@@ -8,7 +8,7 @@ WIF works for both kinds of session:
 - **Organization agents**: sessions launched by the `start ai agent` D&R action, by `ai_agent` Hive records, or through the org-scoped API.
 
 !!! note "Eligibility"
-    WIF is available to unified-billing customers. The issuer is tied to your company's email domain, and LimaCharlie only signs tokens for users and organizations it can attribute to that domain through billing. If the setup screen reports that federation is unavailable for your account, contact LimaCharlie support.
+    WIF is available to unified-billing customers. The issuer is tied to your company's email domain. A user belongs to the domain of their verified LimaCharlie email; an organization belongs to the domain of the verified email of the user who created it. If the setup screen reports that federation is unavailable for your account, contact LimaCharlie support.
 
 ## How it works
 
@@ -26,7 +26,7 @@ Besides `iss`, `aud`, `sub`, `iat`, `nbf` and `exp`, each token carries `session
 
 The tokens deliberately carry no `jti` claim. Several processes inside one session read the same token during its rotation window, and a `jti` would make Anthropic reject the second exchange. Leave the issuer's `check_jti` setting at its default.
 
-The token is only ever handed to the session that it was minted for. When a session ends, or its credential is removed or replaced, LimaCharlie stops issuing tokens for it, and access lapses within the 10-minute token lifetime.
+The token is only ever handed to the session that it was minted for. When a session ends, LimaCharlie stops issuing tokens for it, and access lapses within the 10-minute token lifetime. For user sessions, removing or replacing the user's federation credential has the same effect on sessions already running. For organization agents, see [Revoking access](#revoking-access).
 
 ## Step 1: Get your issuer values from LimaCharlie
 
@@ -93,7 +93,7 @@ The rule decides which LimaCharlie identities may use your Anthropic service acc
 | `subject_prefix: "oid:<oid>"` or `"uid:<uid>"` (no `*`) | Exactly one organization or one user. |
 | `condition: claims.oid in ["<oid1>", "<oid2>"]` | An explicit list of organizations. Use `claims.uid` for users. |
 
-The broad `oid:*` prefix means you do not have to register a new rule each time you create an organization, which suits MSSPs that create and remove tenants often. Organizations are attributed to your domain through their billing customer, which is set from the creating user's verified email when the organization is created and cannot be changed afterwards from the LimaCharlie console or API. If you would rather not trust future organizations automatically, use exact subjects or a CEL condition.
+The broad `oid:*` prefix means you register one issuer and one rule for all your organizations, current and future, which suits MSSPs that manage thousands of tenants. An organization counts as yours when the user who created it has a verified email on your domain. That is fixed when the organization is created and does not change afterwards, so an organization created from someone else's account is not covered, and an organization you later hand to another company stays attributed to your domain. Exclude such organizations with a CEL condition, for example `!(claims.oid in ["<oid>"])`. If you would rather not trust every organization on your domain automatically, use exact subjects or a CEL condition.
 
 User sessions and organization agents present different subjects, so a rule written for one does not match the other. To use WIF for both, create two rules, or one rule whose condition covers both.
 
@@ -115,9 +115,9 @@ curl -X POST https://ai.limacharlie.io/v1/credentials/federation \
   }'
 ```
 
-`workspace_id` is optional. The response is `{"stored": true, "type": "federation"}`, and `GET /v1/credentials` then reports the Anthropic credential type as `federation`.
+`workspace_id` is optional. The response is `{"stored": true, "type": "federation"}`, and `GET /v1/auth/claude/status` then reports `credential_type: federation`.
 
-Federation replaces whichever Claude credential you had before (API key, Claude Max OAuth, Bedrock or Vertex); you have one Claude credential at a time. Switching to another credential, or removing it with `DELETE /v1/credentials`, stops token issuance for your running sessions immediately.
+Federation replaces whichever Claude credential you had before (API key, Claude Max OAuth, Bedrock or Vertex); you have one Claude credential at a time. Switching to another credential, or removing it with `DELETE /v1/auth/claude`, stops token issuance for your running sessions immediately.
 
 ## Step 3b: Use WIF for D&R-triggered and organization agents
 
@@ -155,7 +155,9 @@ The credential envelope replaces `anthropic_secret`, `bedrock:` and `vertex:` on
 
 Because the record holds no secret, the same record can be deployed to every tenant through Git Sync or other infrastructure as code. Each organization presents its own `oid:<oid>` subject, so the federation rule from Step 2 decides which tenants may use the service account.
 
-Changing or deleting the `ai_agent` record does not stop a session that is already running; the session keeps its token until it ends. New sessions pick up the change.
+### Revoking access
+
+Changing or deleting the `ai_agent` record only affects new sessions. A session that is already running keeps getting fresh tokens until it ends. To cut off access immediately, disable the federation rule or the service account in the Claude Console: Anthropic then refuses every new token exchange, and access ends once the current Anthropic access token expires. You can also terminate the running sessions from LimaCharlie.
 
 ## Verifying and troubleshooting
 

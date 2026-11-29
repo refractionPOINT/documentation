@@ -34,7 +34,7 @@ Each provider has its own credential endpoint. All requests use your LimaCharlie
 | `/v1/credentials/google/vertex` | POST | Store a Vertex AI service account for Gemini |
 | `/v1/credentials/openrouter` | POST / DELETE | Store or delete an OpenRouter API key |
 
-Claude credentials keep their existing endpoints under `/v1/auth/claude/*`; see [User Sessions](user-sessions.md#getting-started).
+Claude credentials keep their existing endpoints under `/v1/auth/claude/*`; see [User Sessions](user-sessions.md#getting-started). The exception is [Workload Identity Federation](workload-identity-federation.md), which is stored with `POST /v1/credentials/federation` and removed with `DELETE /v1/auth/claude`.
 
 **OpenAI** (keys start with `sk-`; `org_id` and `project_id` are optional):
 
