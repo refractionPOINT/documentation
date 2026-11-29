@@ -635,6 +635,7 @@ nav:
       - Profile Memory Bank: 9-ai-sessions/profile-memory.md
       - Command Line Interface: 9-ai-sessions/cli.md
       - Alternative Providers: 9-ai-sessions/alternative-providers.md
+      - Anthropic Workload Identity Federation: 9-ai-sessions/workload-identity-federation.md
       - API Reference: 9-ai-sessions/api-reference.md
 
   - Email Security:

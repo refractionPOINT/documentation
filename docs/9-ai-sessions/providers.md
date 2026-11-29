@@ -6,7 +6,7 @@ Supported providers:
 
 | Provider | Key | Authentication options | Default model when none is set |
 |----------|-----|------------------------|-------------------------------|
-| Anthropic Claude | `anthropic` | Claude subscription (OAuth) or Anthropic API key | Managed Claude default |
+| Anthropic Claude | `anthropic` | Claude subscription (OAuth), Anthropic API key, or [Workload Identity Federation](workload-identity-federation.md) | Managed Claude default |
 | OpenAI | `openai` | OpenAI API key, or an Azure OpenAI resource | `gpt-5.2` |
 | Google Gemini | `google` | Google AI Studio API key, or a Vertex AI service account | `gemini-3.7-flash` |
 | OpenRouter | `openrouter` | OpenRouter API key | `openai/gpt-5-mini` |
