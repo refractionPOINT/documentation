@@ -32,7 +32,7 @@ The token is only ever handed to the session that it was minted for. When a sess
 
 The values depend on where the sessions will run, so read them from the screen you will configure:
 
-- **AI Terminal**: open **User Settings → AI Terminal**, connect Claude, and pick **Workload Identity Federation (short-lived tokens)**.
+- **AI Terminal**: open **User Settings → AI Terminal**, connect Claude, and pick **Workload Identity Federation (short-lived tokens)**. If a Claude credential is already connected, the screen only offers **Remove credentials**: remove it first, then connect again and pick federation.
 - **Organization agents**: open the organization's **AI Agents** page, create or edit an agent, keep the provider on Anthropic and set the authentication method to **Workload Identity Federation (short-lived tokens)**.
 
 Both screens show the issuer URL, audience, recommended subject prefix, the exact subject Grid will present, and a CEL condition you can use to restrict trust. Each value has a copy button.
@@ -117,7 +117,7 @@ curl -X POST https://ai.limacharlie.io/v1/credentials/federation \
 
 `workspace_id` is optional. The response is `{"stored": true, "type": "federation"}`, and `GET /v1/auth/claude/status` then reports `credential_type: federation`.
 
-Federation replaces whichever Claude credential you had before (API key, Claude Max OAuth, Bedrock or Vertex); you have one Claude credential at a time. Switching to another credential, or removing it with `DELETE /v1/auth/claude`, stops token issuance for your running sessions immediately.
+You have one Claude credential at a time. Through the API, `POST /v1/credentials/federation` replaces whichever Claude credential you had before (API key, Claude Max OAuth, Bedrock or Vertex); in the console, remove the existing credential first, as described in Step 1. Switching to another credential, or removing it with `DELETE /v1/auth/claude`, stops token issuance for your running sessions immediately.
 
 ## Step 3b: Use WIF for D&R-triggered and organization agents
 
