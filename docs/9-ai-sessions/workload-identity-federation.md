@@ -56,7 +56,7 @@ curl "https://ai.limacharlie.io/v1/federation/issuer?oid=$OID" \
   "issuer_url": "https://ai.limacharlie.io/oidc/d/example.com",
   "audience": "https://api.anthropic.com",
   "subject": "oid:11111111-2222-3333-4444-555555555555",
-  "subject_prefix_hint": "oid:",
+  "subject_prefix_hint": "oid:*",
   "strict_condition_example": "claims.oid in [\"11111111-2222-3333-4444-555555555555\"]",
   "subject_prefix_warning": "...",
   "reason": ""
@@ -71,11 +71,11 @@ Anthropic's [Workload Identity Federation guide](https://platform.claude.com/doc
 
 1. In the Claude Console, open **Settings → Workload identity** and select **Connect workload**.
 2. Choose **Custom OIDC**.
-3. **Issuer**: enter the issuer URL from Step 1 and use discovery as the JWKS source. **Verify issuer** should succeed straight away.
+3. **Issuer**: paste the issuer URL from Step 1 exactly as shown: lowercase domain, no trailing slash. Anthropic compares it byte for byte with the tokens LimaCharlie signs. Use discovery as the JWKS source and leave the discovery base empty. Keep the issuer defaults (maximum token lifetime of one hour, replay check on): LimaCharlie tokens last 10 minutes and carry no `jti`. **Verify issuer** should succeed straight away.
 4. **Service account**: create one and add it to the workspace your sessions should bill to.
 5. **Federation rule**: target that service account and set:
-    - `audience`: `https://api.anthropic.com`
-    - a subject match, chosen as described in [Choosing what to trust](#choosing-what-to-trust)
+    - `audience`: exactly `https://api.anthropic.com`, with no trailing slash
+    - a subject match, chosen as described in [Choosing what to trust](#choosing-what-to-trust). A `subject_prefix` without a trailing `*` matches only that exact subject, so `oid:` on its own matches nothing; use `oid:*`.
     - scope: `workspace:developer`
     - token lifetime: the wizard's default of 600 seconds is fine; AI Sessions requests a new access token whenever it needs one.
 6. Note the **organization ID** (a UUID, shown on the Console's **Organization** settings page), the **federation rule ID** (`fdrl_...`) and the **service account ID** (`svac_...`). If the rule covers more than one workspace, also note the **workspace ID** (`wrkspc_...`) the sessions should use.
@@ -88,7 +88,7 @@ The rule decides which LimaCharlie identities may use your Anthropic service acc
 
 | Rule match | Trusts |
 |------------|--------|
-| `subject_prefix: "oid:*"` | Every LimaCharlie organization billed to your domain, including organizations created later. |
+| `subject_prefix: "oid:*"` | Every LimaCharlie organization created by a user whose verified email is on your domain, including organizations created later. |
 | `subject_prefix: "uid:*"` | Every LimaCharlie user whose verified email is on your domain. |
 | `subject_prefix: "oid:<oid>"` or `"uid:<uid>"` (no `*`) | Exactly one organization or one user. |
 | `condition: claims.oid in ["<oid1>", "<oid2>"]` | An explicit list of organizations. Use `claims.uid` for users. |
@@ -157,7 +157,7 @@ Because the record holds no secret, the same record can be deployed to every ten
 
 ### Revoking access
 
-Changing or deleting the `ai_agent` record only affects new sessions. A session that is already running keeps getting fresh tokens until it ends. To cut off access immediately, disable the federation rule or the service account in the Claude Console: Anthropic then refuses every new token exchange, and access ends once the current Anthropic access token expires. You can also terminate the running sessions from LimaCharlie.
+Changing or deleting the `ai_agent` record only affects new sessions. A session that is already running keeps getting fresh tokens until it ends. To stop it, terminate the running sessions from LimaCharlie; that ends their access at once. To stop new token exchanges for every session, disable the federation rule or the service account in the Claude Console. Sessions that already exchanged a token keep it until it expires, which is at most the rule's token lifetime (600 seconds with the wizard default).
 
 ## Verifying and troubleshooting
 
@@ -166,12 +166,12 @@ Start a session and check that it answers. On the Anthropic side, the Claude Con
 | Symptom | Likely cause |
 |---------|--------------|
 | The setup screen says federation is unavailable, or the issuer API returns `eligible: false` | The account or organization is not attributed to a unified-billing domain. Contact support. |
-| Session fails with `federation_ineligible` | Same as above, for the session's owner. |
+| Session fails with `federation_ineligible` | Same as above, for the session's owner. For an organization, this also happens when LimaCharlie has no record of who created it (some older organizations) or the creator's account has no verified email. Contact support. |
 | Session fails with `federation_domain_unavailable` or `federation_unavailable` | LimaCharlie could not resolve the billing domain or sign the token at that moment. Retry, and contact support if it persists. |
-| Anthropic rejects the exchange: issuer mismatch | The issuer URL in the Console must match the one from Step 1 exactly, including the domain and with no trailing slash. |
-| Anthropic rejects the exchange: no rule matched | The rule's subject match or condition does not cover this session. Compare it with the `subject` the setup screen shows. Remember that user sessions use `uid:` and organization agents use `oid:`. |
+| Anthropic rejects the exchange: issuer mismatch | The issuer URL in the Console must match the one from Step 1 exactly, including the lowercase domain and with no trailing slash. |
+| Anthropic rejects the exchange: no rule matched | The rule's subject match or condition does not cover this session. Compare it with the `subject` the setup screen shows. Remember that user sessions use `uid:` and organization agents use `oid:`, and that a prefix needs a trailing `*` to match more than one subject. |
 | Anthropic rejects the exchange: audience mismatch | The rule's `audience` must be `https://api.anthropic.com`. |
-| Anthropic rejects the exchange: workspace | The rule covers several workspaces and no workspace ID was configured, or the service account is not a member of the configured workspace. |
+| Anthropic rejects the exchange: workspace (`workspace_id_required` or similar) | The rule covers several workspaces, or all of them, and no workspace ID was configured; or the service account is not a member of the configured workspace. |
 
 ## Related pages
 
