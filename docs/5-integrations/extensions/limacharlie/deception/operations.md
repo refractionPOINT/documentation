@@ -143,7 +143,7 @@ If you unsubscribe without uninstalling, the same cleanup runs inside the unsubs
 
 Pricing is per covered machine per period of time. **The price is not set yet and nothing on this page states one.**
 
-A **covered sensor** is a sensor with at least one verified decoy that has a working alert path. A host whose decoys are all broken or retired is not covered. A path whose latest test produced no detection (shown as not proven in `coverage`) does not count toward covering a host either.
+A **covered sensor** is a sensor with at least one verified decoy that has a working alert path. A host whose decoys are all broken or retired is not covered. A path whose latest test produced no detection (shown as not proven in `coverage`, and as a warning on the host in `list_hosts`) does not count toward covering a host either. That is the only count a template's test changes: it never changes a status or the verdict (see [The self-check](board.md#the-self-check)).
 
 Once a day the extension reports two numbers for the last completed UTC day, with an idempotency key per organization and day so a retried run counts once:
 
