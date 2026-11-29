@@ -6,7 +6,7 @@ Supported providers:
 
 | Provider | Key | Authentication options | Default model when none is set |
 |----------|-----|------------------------|-------------------------------|
-| Anthropic Claude | `anthropic` | Claude subscription (OAuth) or Anthropic API key | Managed Claude default |
+| Anthropic Claude | `anthropic` | Claude subscription (OAuth), Anthropic API key, or [Workload Identity Federation](workload-identity-federation.md) | Managed Claude default |
 | OpenAI | `openai` | OpenAI API key, or an Azure OpenAI resource | `gpt-5.2` |
 | Google Gemini | `google` | Google AI Studio API key, or a Vertex AI service account | `gemini-3.7-flash` |
 | OpenRouter | `openrouter` | OpenRouter API key | `openai/gpt-5-mini` |
@@ -34,7 +34,7 @@ Each provider has its own credential endpoint. All requests use your LimaCharlie
 | `/v1/credentials/google/vertex` | POST | Store a Vertex AI service account for Gemini |
 | `/v1/credentials/openrouter` | POST / DELETE | Store or delete an OpenRouter API key |
 
-Claude credentials keep their existing endpoints under `/v1/auth/claude/*`; see [User Sessions](user-sessions.md#getting-started).
+Claude credentials keep their existing endpoints under `/v1/auth/claude/*`; see [User Sessions](user-sessions.md#getting-started). The exception is [Workload Identity Federation](workload-identity-federation.md), which is stored with `POST /v1/credentials/federation` and removed with `DELETE /v1/auth/claude`.
 
 **OpenAI** (keys start with `sk-`; `org_id` and `project_id` are optional):
 

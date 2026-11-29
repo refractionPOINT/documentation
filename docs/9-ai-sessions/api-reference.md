@@ -737,13 +737,22 @@ GET /v1/auth/claude/status
 }
 ```
 
-`credential_type` is one of `api_key`, `oauth_token`, `bedrock`, or `vertex`, whichever was stored most recently. Secrets themselves (API keys, OAuth tokens, AWS keys, service-account JSON) are never returned.
+`credential_type` is one of `api_key`, `oauth_token`, `bedrock`, `vertex`, or `federation`, whichever was stored most recently. Secrets themselves (API keys, OAuth tokens, AWS keys, service-account JSON) are never returned.
 
 #### Delete Credentials
 
 ```text
 DELETE /v1/auth/claude
 ```
+
+#### Workload Identity Federation
+
+```text
+GET  /v1/federation/issuer[?oid=<oid>]   # Issuer URL, audience and subject to register in the Claude Console
+POST /v1/credentials/federation          # Store Anthropic federation IDs as your Claude credential
+```
+
+`GET /v1/federation/issuer` without `oid` returns the values for your own user sessions; with `oid` it returns them for that organization's agents and requires the `ai_agent.get` permission on it. `POST /v1/credentials/federation` takes `organization_id`, `federation_rule_id`, `service_account_id` and an optional `workspace_id`, and replaces your current Claude credential. Remove it with `DELETE /v1/auth/claude`. See [Anthropic Workload Identity Federation](workload-identity-federation.md).
 
 ---
 
