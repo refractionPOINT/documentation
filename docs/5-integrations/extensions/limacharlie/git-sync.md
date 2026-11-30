@@ -334,12 +334,12 @@ A record that uses a refused one is not written either, so the organization neve
 
 A refused record in the `secret`, `yara` or `lookup` hive still stops the pull where it is, as before: D&R rules, outputs and extensions use those records in ways Git Sync cannot see, so it does not go on without them.
 
-A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names each record, and the extension does not retry it, since the same record would be refused again. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
+A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names each record. The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
 
 | Field | What it holds |
 | --- | --- |
-| `refused` | Each refused record: `hive`, `key`, `operation` (`add`, `update` or `remove`), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, such as `legacy_template_format`, else a general one such as `INVALID` or `UNAUTHORIZED`. |
-| `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` and `depends_on`, the records it waits on as `<hive>/<record>`. |
+| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, such as `legacy_template_format`, else a general one such as `INVALID` or `UNAUTHORIZED`. |
+| `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>`. |
 | `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
 
 For example, a repository whose `old-check` template is in the old format, and whose `phishing` template calls it:
@@ -361,6 +361,8 @@ For example, a repository whose `old-check` template is in the old format, and w
   "skipped_count": 1
 }
 ```
+
+This behaviour is always on; there is nothing to configure. The event's `options` show it as `continue_past_refused_records: true`.
 
 Fix the refused record in the repository; the next pull applies it and the records that waited on it. A failure that is not about one record, such as the platform not answering or the key being rejected, still stops the pull with `status: failed`, as before.
 
@@ -404,7 +406,7 @@ respond:
     name: git-sync-failed
 ```
 
-A failed request is retried by the platform a few times. Retries of one request that fail the same way record one event.
+A failed request, other than a partial pull, is retried by the platform a few times. Retries of one request that fail the same way record one event.
 
 ## Removing things
 
