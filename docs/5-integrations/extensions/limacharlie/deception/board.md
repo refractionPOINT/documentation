@@ -65,20 +65,19 @@ Some sensors send no file events at all, so a read, modification or deletion of 
 - A **Windows sensor whose kernel acquisition is not running** (its driver is not loaded on that host).
 - A **Windows sensor 5.2.2 to 5.3.15, or 5.4.0 to 5.4.2** (see [Sensor versions](decoys.md#sensor-versions-windows)).
 
-Each host's inventory finds this out from the sensor itself (`get_debug_data`). The board row counts the targeted hosts in this case that hold, or are due, a decoy whose read or modification alert this takes away. Such a decoy is still placed for its use alert, so those hosts still alert when its credential is used: the row is never **Not alerting** for it, and the verdict is **Working, with gaps**. Above zero, the row reads **Needs attention**, reason `hosts_no_file_events`, "N hosts can't report file reads or changes". This is a lasting gap, not a fault that clears on its own. Not counted:
+Each host's inventory finds this out from the sensor itself (`get_debug_data`). The board row counts the targeted hosts in this case that hold, or are due, a decoy whose read or modification alert this takes away. A decoy that also has a use alert is still placed for it, so those hosts still alert when its credential is used. A decoy whose only alerts are reads and changes (a wallet file, for example) is not placed there at all. Either way the row is never **Not alerting** for this alone, and the verdict is **Working, with gaps**. Above zero, the row reads **Needs attention**, reason `hosts_no_file_events`, "N hosts can't report file reads or changes". This is a lasting gap, not a fault that clears on its own. Not counted:
 
 - A host whose sensor did not answer the question.
 - A host in a sensor mode that turns the file collectors off, such as `lc:epp`: its coverage says the sensor mode instead.
 - A host that takes no decoy at all, such as a sleeper or response-mode sensor or a Kubernetes DaemonSet sensor: it says why on its own row.
 - A template that does not fit the host, such as a Linux-only template on a Windows host.
-- A template whose only alert is a read: nothing of it is placed on such a host.
 
 The extension records, per host, which policies this affects: those that target the host with a template whose read or modification alert it takes away. A policy's own count (its **Coverage** view, or `list_hosts` with that `policy`) counts only the hosts where that policy is affected. A host is counted from its first deployment pass after the check exists, and the row shows it at its next computation (see [Columns and freshness](#columns-and-freshness)).
 
 What to do, per policy:
 
 - **Exclude those hosts** from the policy's targeting, for example by tag or platform. They then stop being counted.
-- **Or accept the gap**: those hosts alert on credential use only. The row stays **Needs attention** while they are targeted.
+- **Or accept the gap**: those hosts alert on credential use only, and get no decoy of a template that alerts only on reads and changes. The row stays **Needs attention** while they are targeted.
 - On the affected **Windows versions**, upgrading the sensor (5.3.16 or later, or 5.4.3 or later) fixes it.
 - For a host with **no kernel monitoring** or whose **kernel acquisition is not running**, an upgrade does not help. The host itself has to give the sensor what it needs: a privileged container, an approved system extension on the Mac, or the sensor's driver loaded on Windows.
 
