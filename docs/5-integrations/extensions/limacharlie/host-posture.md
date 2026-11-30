@@ -165,6 +165,10 @@ The benchmark is part of the identity because control numbers repeat across benc
 
 A control appears only when at least one enabled rule maps to it. A rule can map to several controls, and a control can have several rules. CCE identifiers are a cross-reference registry, not a standard, and are not listed. They stay on findings.
 
+#### Your own frameworks
+
+A rule can use any valid framework key in `standards`, for example `acme-baseline` for an internal baseline. The Standards view lists those controls too: the framework shows as written in the framework filter, the controls get keys such as `acme-baseline//ACME-12` (or `acme-baseline/linux/ACME-12` when the reference names a benchmark), and their counts, status and rules work like any other control. What a custom framework does not have is catalog data. LimaCharlie ships that only for the [built-in benchmarks](#built-in-benchmarks), so for your own framework `benchmark_name`, `title`, `url` and `version` are empty, `platforms` is `[]`, `controls_total` is `null` (the view cannot say "checks N of M"), and `os_specific` is `false`: every host that runs a rule mapped to the control is counted, whatever its OS. Only a malformed framework key is ignored (see the [limits](host-posture-rule-reference.md#limits-on-the-standards-field)).
+
 ### How the numbers are computed
 
 For each control, the extension looks at the hosts that have a current result for **any** of its enabled rules (for an OS-specific benchmark, only the hosts running that OS, see [below](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)).
@@ -216,6 +220,19 @@ A `pass` means the checks that exist pass. It does not mean the host complies wi
 
 CIS and PCI DSS controls are shown by their id, with a link to the benchmark, without titles. DISA STIG and NIST controls also show their title.
 
+### Built-in benchmarks
+
+LimaCharlie ships a catalog of these benchmarks. A benchmark in the catalog has a name, a version, a link and, for most, its size (the "M" of "checks N of M controls"). Benchmarks marked OS-specific count only the hosts running that OS.
+
+| Framework | Benchmarks (slug, version) |
+| --- | --- |
+| `cis` | `docker` 1.6.0, `kubernetes` 2.0, `macos-15` 1.1.0, `macos-26` 1.1.0, `rhel-8` 4.0.0, `rhel-9` 2.0.0, `ubuntu-22.04` 2.0.0, `ubuntu-24.04` 1.0.0, `windows-11` 3.0.0, `windows-server-2022` 4.0.0 |
+| `stig` | `kubernetes` V2R6, `macos-15` V1R8, `macos-26` V1R4, `nginx` V1R2, `ol-7` V3R5, `ol-8` V2R10, `ol-9` V1R7, `rhel-8` V2R9, `rhel-9` V2R10, `sles-12` V3R5, `ubuntu-22.04` V2R10, `ubuntu-24.04` V1R7, `windows-11` V2R11, `windows-server-2022` V2R11 |
+| `nist` | `800-53r5` 5.2.0 (NIST SP 800-53 Rev. 5, the default benchmark) |
+| `pcidss` | `4.0` 4.0.1 (PCI DSS v4.0, the default benchmark) |
+
+Everything except `docker`, `kubernetes`, `nginx`, `800-53r5` and `4.0` is OS-specific. CIS and PCI DSS entries carry only the control id and a link, no control text; DISA STIG and NIST entries also carry the control title. A reference to a benchmark that is not in this table (a CIS benchmark LimaCharlie does not ship, say) is still listed, like a [custom framework](#your-own-frameworks): without name, version or size, and counted on every host.
+
 ### In the web app
 
 The Standards tab of the Host Posture page lists the controls, one row each, with its framework and benchmark, its status, its worst severity and its exact host counts. Above the list, one card per benchmark shows how many controls it checks and how many fail.
@@ -245,7 +262,7 @@ limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6
 limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6 --host-status pass
 ```
 
-`results standards` takes `--framework` (`cis`, `stig`, `nist` or `pcidss`), `--benchmark`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--all` follows every page. If the cursor expires while it pages (see [cursors](#extension-actions)), `--all` starts again from the first page. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row.
+`results standards` takes `--framework` (`cis`, `stig`, `nist`, `pcidss` or a key of your own), `--benchmark`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--all` follows every page. If the cursor expires while it pages (see [cursors](#extension-actions)), `--all` starts again from the first page. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row.
 
 ### Extension actions
 
@@ -264,7 +281,7 @@ limacharlie extension request --name ext-host-posture --action query_standards -
 
 | Parameter | Description |
 | --- | --- |
-| `framework` | `cis`, `stig`, `nist` or `pcidss`. |
+| `framework` | `cis`, `stig`, `nist`, `pcidss`, or the key of a [framework of your own](#your-own-frameworks) that an enabled rule uses. `cce` is never listed. |
 | `benchmark` | A benchmark, such as `rhel-9`, `ubuntu-22.04` or `kubernetes`. |
 | `status` | `fail`, `error`, `pass` or `not_assessed`. |
 | `search` | Case-insensitive text matched against the control id, its title, the benchmark name, and the id or title of a mapped rule. |
@@ -274,8 +291,8 @@ limacharlie extension request --name ext-host-posture --action query_standards -
 All parameters are optional. The response has:
 
 - `summary`: the number of controls in total and by status, over everything that matches the filters, before paging.
-- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known), `os_specific` (`true` when only hosts running that OS are counted), `hosts_os_unknown` (hosts that ran a rule mapped to an `os_specific` benchmark but whose OS is not known yet, so they are not counted under it; see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)) and its own status counts.
-- `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts) and `rules_total`. A list row carries at most 25 rules, most failing first, so `rules_total` can be larger than `rules`. `query_standard` lists every rule of a control.
+- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known), `os_specific` (`true` when only hosts running that OS are counted), `hosts_os_unknown` (hosts that ran a rule mapped to an `os_specific` benchmark but whose OS is not known yet, so they are not counted under it; see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)) and its own status counts. A benchmark that is not in the [built-in catalog](#built-in-benchmarks), such as one of your own frameworks, has an empty `name`, `version` and `url`, `platforms` of `[]`, `controls_total` of `null` and `os_specific` of `false`.
+- `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts) and `rules_total`. A list row carries at most 25 rules, most failing first, so `rules_total` can be larger than `rules`. `query_standard` lists every rule of a control, without the cap.
 - `next_cursor`: empty on the last page.
 - `as_of`: when the counts were read (RFC 3339). Every page of one listing has the same value.
 - `complete`: `false` while some hosts are still counted under an earlier mapping of rules to controls, for example after you change a rule's `standards`, enable or disable a rule, or after the extension is upgraded. While it is `false`, a control's counts mix hosts counted under the old and the new mapping. A caller that needs final numbers should call again until `complete` is `true`, every few minutes rather than in a tight loop. See [How fast counts converge](#how-fast-counts-converge).
@@ -299,7 +316,7 @@ limacharlie extension request --name ext-host-posture --action query_standard --
 
 The response has three keys:
 
-- `control`: the control exactly as a row of `query_standards` returns it, with each rule's `description` and `remediation` added. Both are strings: `remediation` is the rule's `remediation.text`, the manual fix.
+- `control`: the same row `query_standards` returns, with two differences: `rules` lists **every** rule mapped to the control (the list view stops at 25), and each rule also has its `description` and `remediation`. Both are strings: `remediation` is the rule's `remediation.text`, the manual fix. `rules_total` is present here too and equals the length of `rules`.
 - `hosts`: a page of the hosts with the requested `host_status`. Each has `sid`, `hostname`, `platform`, `os` (a display string such as `Ubuntu 22.04`, empty when unknown), `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
 - `next_cursor`: empty on the last page.
 
@@ -340,7 +357,7 @@ The response has three keys:
 }
 ```
 
-The example leaves out some of the control's fields (`benchmark_name`, `title`, `url`, and each rule's `platforms`) for brevity. Note that `hosts` appears twice: inside `control` it holds the counts, and at the top level it is the list of hosts.
+The example leaves out some of the control's fields (`benchmark_name`, `title`, `url`, `rules_total`, and each rule's `platforms`) for brevity. Note that `hosts` appears twice: inside `control` it holds the counts, and at the top level it is the list of hosts.
 
 ## Extension configuration
 

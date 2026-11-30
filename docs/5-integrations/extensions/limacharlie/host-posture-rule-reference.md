@@ -82,9 +82,11 @@ A reference is either **qualified**, `"<benchmark>:<control>"`, or a bare contro
 
 `cce` is a cross-reference registry of configuration identifiers, not a standard. It stays on findings and in events, but the Standards view does not list it.
 
+Any other valid framework key is listed. A rule with `acme-baseline: ["ACME-12"]` gives the Standards view a control `acme-baseline//ACME-12`, shown with its framework as written. LimaCharlie has no catalog for it, so it has no benchmark name, title, link or size, and every host that runs a mapped rule is counted. See [Your own frameworks](host-posture.md#your-own-frameworks).
+
 ### Limits on the `standards` field
 
-- Framework keys must be lowercase slugs matching `^[a-z0-9][a-z0-9_-]{0,31}$`: up to 32 characters, no dots and no spaces (`cis`, `stig`, `nist`, `pcidss`, `acme-baseline`).
+- Framework keys must be lowercase slugs matching `^[a-z0-9][a-z0-9_-]{0,31}$`: up to 32 characters, no dots and no spaces (`cis`, `stig`, `nist`, `pcidss`, or your own such as `acme-baseline`).
 - At most 16 frameworks per rule.
 - At most 32 references per framework. A reference, including the benchmark and colon of a qualified one, is at most 128 bytes, so a control id is at most 128 bytes.
 
