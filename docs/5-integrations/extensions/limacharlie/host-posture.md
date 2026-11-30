@@ -264,9 +264,10 @@ limacharlie extension request --name ext-host-posture --action query_standards -
 All parameters are optional. The response has:
 
 - `summary`: the number of controls in total and by status, over everything that matches the filters, before paging.
-- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known), `hosts_os_unknown` (see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)) and its own status counts.
+- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known), `os_specific` (`true` when only hosts running that OS are counted), `hosts_os_unknown` (hosts that ran a rule mapped to an `os_specific` benchmark but whose OS is not known yet, so they are not counted under it; see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)) and its own status counts.
 - `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts).
 - `next_cursor`: empty on the last page.
+- `complete`: `false` while some hosts are still being re-counted, for example after you change a rule's `standards`, enable or disable a rule, or after the extension is upgraded. The counts converge within minutes, and on a large fleet it can take a few sweep ticks. A caller that needs final numbers should call again until `complete` is `true`. Counts read while it is `false` are consistent per host but may not yet reflect the latest rules.
 
 `query_standard` returns one control and the hosts behind it:
 
