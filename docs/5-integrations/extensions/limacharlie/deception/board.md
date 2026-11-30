@@ -71,7 +71,9 @@ Each host's inventory finds this out from the sensor itself (`get_debug_data`). 
 - A host in a sensor mode that turns the file collectors off, such as `lc:epp`: its coverage says the sensor mode instead.
 - A host that takes no decoy at all, such as a sleeper or response-mode sensor or a Kubernetes DaemonSet sensor: it says why on its own row.
 - A template that does not fit the host, such as a Linux-only template on a Windows host.
-- A template whose only alert is a read: nothing of it is placed on such a host. A host is counted from its first inventory after the check exists, and the row shows it at its next computation (see [Columns and freshness](#columns-and-freshness)).
+- A template whose only alert is a read: nothing of it is placed on such a host.
+
+The extension records, per host, which policies this affects: those that target the host with a template whose read or modification alert it takes away. A policy's own count (its **Coverage** view, or `list_hosts` with that `policy`) counts only the hosts where that policy is affected. A host is counted from its first deployment pass after the check exists, and the row shows it at its next computation (see [Columns and freshness](#columns-and-freshness)).
 
 What to do, per policy:
 
