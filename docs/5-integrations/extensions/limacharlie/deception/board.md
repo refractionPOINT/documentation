@@ -69,9 +69,9 @@ Deception tests itself every day: the daily run fires each policy's test decoys 
 
 | Field | Meaning |
 | --- | --- |
-| `last_run_at` | When the self-check last started tests (daily or manual). Absent when it never ran. |
+| `last_run_at` | When the self-check last started tests (daily, or manual: a policy's `test_fire` or a token's **Send a test hit**). Absent when it never ran. |
 | `result` | `passed`, `problems` (`problems` is above 0), `not_run` (the latest run started no test, `not_run_reason` says why, for example `test_rule_off`) or `never`. |
-| `problems` | How many alert paths and token forms raised no detection at their latest test. A test that ran while `deception-test` was off proves nothing either way and is not counted. |
+| `problems` | How many alert paths and token forms raised no detection at their latest test (of the first 1,000 tested paths; token forms are always among them). A test that ran while `deception-test` was off proves nothing either way and is not counted. |
 | `not_run_reason` | With `not_run` only. |
 
 These are plain facts with no time limit: an old result is not a problem. To see each path's latest result, use [`list_test_paths`](requests.md#list_test_paths).
