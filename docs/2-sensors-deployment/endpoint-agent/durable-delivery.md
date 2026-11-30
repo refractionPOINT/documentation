@@ -6,10 +6,17 @@ copy of the telemetry it sent until LimaCharlie confirms that the telemetry is
 stored. If the confirmation does not arrive, for example because a cloud
 ingestion node was lost, the sensor sends the telemetry again.
 
+## What It Protects Against
+
 Without this mode, a sensor discards telemetry as soon as it has been written
-to its connection to the cloud. If the cloud ingestion node that received it
-fails before the telemetry is stored, that telemetry is lost. Durable delivery
-removes that loss window, within the limits listed under
+to its connection to the cloud. LimaCharlie then stores that telemetry in
+batches, which takes a couple of minutes. If the LimaCharlie endpoint server
+that received the telemetry dies during that time, for example because it
+crashes or its machine is lost, the telemetry it had not yet stored is lost.
+
+Durable delivery removes that loss window: the sensor keeps what it sent until
+LimaCharlie confirms that the telemetry is stored, and sends it again if the
+confirmation does not come. It does this within the limits listed under
 [What It Does Not Cover](#what-it-does-not-cover).
 
 ## When to Use It
@@ -23,25 +30,31 @@ configure on the sensor and no setting in the web application. To have it
 turned on or off for an organization, contact LimaCharlie support at
 [answers@limacharlie.io](mailto:answers@limacharlie.io).
 
-It also needs a sensor version that supports it (see the
-[release notes](../../10-release-notes/endpoint-agent.md)). Sensors that do not
-support it keep working exactly as before, and sensors that do support it stay
-idle until the mode is enabled for the organization.
+It also needs a sensor version that supports it. Support is part of an
+upcoming sensor release; the
+[release notes](../../10-release-notes/endpoint-agent.md) will list the first
+version that has it. Sensors that do not support it keep working exactly as
+before, and sensors that do support it stay idle until the mode is enabled for
+the organization.
 
 Turning the mode off for an organization takes effect on its sensors within
-about five minutes.
+about five minutes, which is the interval at which sensors report their state.
 
 ## At-Least-Once Delivery
 
 With durable delivery, an event that the sensor sent reaches LimaCharlie at
 least once, within the limits listed under
-[What It Does Not Cover](#what-it-does-not-cover). In rare
-cases, typically after a sensor reconnects or a cloud node is lost, the same
-event is received twice.
+[What It Does Not Cover](#what-it-does-not-cover). Delivery is at least once,
+not exactly once: after a sensor reconnects or a LimaCharlie endpoint server is
+lost, the sensor sends again what was not yet confirmed, and some of it may
+already have been stored. In that case the same event is received twice.
 
-To make this visible, an event that the sensor sent again carries
-`routing.replayed` set to `true`, and it receives a new `routing.event_id`.
-Events that were not sent again do not carry the field at all.
+LimaCharlie asks the sensor to send its unconfirmed telemetry again each time
+the sensor starts a new session with it. To make this visible, an event that
+the sensor sent again at that request carries `routing.replayed` set to `true`,
+and it receives a new `routing.event_id`. Events that were not sent again do
+not carry the field at all. A replayed event is either a repeat of an event
+you already have or the only copy, if the original was lost.
 
 ```json
 {
@@ -75,8 +88,12 @@ A replayed event is processed like any other event:
 
 - **Detection and Response rules** run on it. A rule that matched the original
   event can match the replayed one, so the same detection can fire a second
-  time. A replay can also be the only copy that reaches LimaCharlie, in which
-  case it produces a detection that would otherwise have been missed.
+  time. This is most likely when a LimaCharlie endpoint server was lost
+  abruptly: it had already run the rules on the events it received, and the
+  rules run again on the replay. A replay can also be the only copy that
+  reaches LimaCharlie, in which case it produces a detection that would
+  otherwise have been missed. The detection created from a replayed event
+  carries `routing.replayed` too, so you can tell it apart.
 - **Outputs** (webhook, S3, and so on) receive the replayed event as well, so
   the receiving system can see the same activity twice.
 - **Usage**: a replayed event counts toward your usage like any other event.
@@ -152,6 +169,9 @@ field were not sent again.
   produces more telemetry than the bound can hold while it waits for a
   confirmation releases its oldest copies, and those are no longer protected.
   Behavior for them is the same as without the mode.
+- **LimaCharlie not answering.** If the sensor receives no message from
+  LimaCharlie for 10 minutes after it sent telemetry in this mode, it releases
+  its copy and leaves the mode until LimaCharlie turns it on again.
 - **Delivery to your own outputs.** Only the telemetry LimaCharlie stores for
   your organization is confirmed. LimaCharlie does not wait for, or confirm,
   delivery to a webhook, a storage bucket or any other output you configured.
@@ -160,14 +180,16 @@ field were not sent again.
 
 ## Sensor Resource Use
 
-By default, the sensor keeps at most 5,000 events or 25 MiB of recently sent
-telemetry, whichever comes first. This copy shares the sensor's existing 50 MiB queue
-budget, so the maximum memory of the sensor does not grow. A sensor that sends
-little telemetry typically holds little.
+By default, the sensor keeps at most 100,000 events or 24 MiB (estimated size)
+of recently sent telemetry, whichever comes first. The copy is held in memory
+and has a limit of its own, separate from the queue of telemetry waiting to be
+sent, which keeps its usual limits. A sensor that sends little telemetry
+typically holds little: the copy only has to cover the time until LimaCharlie
+confirms the storage, a couple of minutes.
 
-When the sensor's queue is full, the copy is released before unsent telemetry is
-discarded, so the mode does not make the sensor lose more unsent data than it
-would without it.
+The memory the copy uses is larger than the estimated size. In the worst case,
+a sensor that sends a very large number of small events can use about 100 MB of
+additional memory. Plan for that on hosts with little memory.
 
 ## Questions
 
