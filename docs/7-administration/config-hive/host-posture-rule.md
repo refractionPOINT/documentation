@@ -257,7 +257,7 @@ limacharlie host-posture rules delete --key acme.windows.smb.signing-required --
 - Rule document: 128 KiB as JSON. `id` and `title`: 256 bytes each. `standards`: 32 references per framework, 128 bytes each.
 - `scope.sensor_tags` and `scope.exclude_sensor_tags`: 32 tags each, 128 bytes per tag.
 - Enabled rules per organization: the extension runs at most 2,000, in record-name order. A rule past the cap is reported on every host in its scope as an `error` result with the reason `over_capacity`. It is never dropped silently.
-- Rules per sensor: the extension splits a sensor's rules into up to 16 requests of at most 256 rules and 512 KB, and sends each at least 15 minutes after the sensor answered the previous one.
+- Rules per sensor: the extension splits a sensor's rules into up to 16 requests of at most 256 rules and 512 KB, and sends each at least 15 minutes after the sensor answered the previous one. Rules that do not fit in 16 requests are reported as `over_capacity` too.
 - Files per `config` probe: a sensor reads at most 32. See the [rule language reference](../../5-integrations/extensions/limacharlie/host-posture-rule-reference.md#limits).
 
 ## See Also

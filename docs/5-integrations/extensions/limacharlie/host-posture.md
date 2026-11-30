@@ -5,7 +5,7 @@
 Host Posture checks your Windows, macOS and Linux sensors for misconfigurations: a firewall that is off, an SSH server that allows root login, a kernel setting that leaves a known exploit open. It tells you which hosts fail which check, shows the evidence, and says how to fix it.
 
 - The checks are **rules** stored in your organization's [`host_posture_rule`](../../../7-administration/config-hive/host-posture-rule.md) hive. You install LimaCharlie's default pack, edit it, and add your own.
-- Rules run **on the host**, inside the sensor. They only read: no command is executed and nothing is changed. Only the evidence a rule declares leaves the host.
+- Rules run **on the host**, inside the sensor. They only read: no command is executed and nothing is changed. Only what a rule reports leaves the host: its evidence, its instance strings and the message of an expression error.
 - Hosts are checked on a **schedule** and **on demand**. Results are kept **per host**.
 - If the organization is also subscribed to Cloud Security, each failing rule additionally becomes one rolled-up finding there. See [Cloud Security integration](#cloud-security-integration).
 
@@ -26,7 +26,7 @@ Subscribing sets up the extension's adapter and the managed rules that turn find
 
 1. A **rule** says what to read on the host and what counts as a problem. Rules live in the `host_posture_rule` hive, one record per rule.
 2. At each sweep the extension picks, for each sensor, the enabled rules whose platform matches and whose [scope](../../../7-administration/config-hive/host-posture-rule.md#scope) admits the sensor's tags.
-3. It sends the selected rules to the sensor. A sensor accepts at most 256 rules and 512 KB per request, so a larger set is split into several requests (up to 16), each sent at least 15 minutes after the sensor answered the previous one. Enabled rules past the organization's cap of 2,000 are reported as an `error` result with the reason `over_capacity`, never dropped silently.
+3. It sends the selected rules to the sensor. A sensor accepts at most 256 rules and 512 KB per request, so a larger set is split into several requests (up to 16), each sent at least 15 minutes after the sensor answered the previous one. Enabled rules past the organization's cap of 2,000, or that a sensor's 16 requests cannot hold, are reported as an `error` result with the reason `over_capacity`, never dropped silently.
 4. The sensor evaluates every rule and replies. The extension stores one result per host, rule and instance, and raises `config_finding` events when something changes.
 
 Every rule is equally trusted. On sensor 5.4.4 and later, a rule from LimaCharlie's pack and a rule you wrote run the same way and have the same abilities. The `lc.` prefix of the pack's rule ids only tells you where a rule came from.
@@ -223,7 +223,7 @@ By default the Owner, Administrator and Operator roles have all of them, and the
 ## Limits
 
 - A rule document: 128 KiB as JSON.
-- The extension runs at most 2,000 enabled rules per organization, in record-name order. Rules past the cap are reported as `error` with the reason `over_capacity`. A sensor's rules are sent in requests of at most 256 rules and 512 KB each.
+- The extension runs at most 2,000 enabled rules per organization, in record-name order. Rules past the cap are reported as `error` with the reason `over_capacity`. A sensor's rules are sent in up to 16 requests of at most 256 rules and 512 KB each, and rules that do not fit in them are `over_capacity` too.
 - A host runs the rules of one scan within a fixed budget of time, CPU and memory. A rule the host did not get to is reported as `error` with the reason `evaluator_timeout`, never as passing.
 - At most 64 instances per rule per host, with evidence capped in size.
 

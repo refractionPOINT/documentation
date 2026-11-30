@@ -177,7 +177,7 @@ The first two are only caught by tests. The hive does not check field names or t
 
 ### 5. Add evidence and the rest
 
-Evidence is sent only on `fail`, and with the instances it is the only host content that leaves the host. Report what the person fixing the host needs:
+Evidence is sent only on `fail`. With the instance strings and the message of an expression error, it is the only host content that leaves the host. Report what the person fixing the host needs:
 
 ```yaml
 evidence:

@@ -604,7 +604,7 @@ The hive does not require tests, and it does not check that they cover every cas
 | Rules per organization | | 2,000 enabled rules run, in record-name order, applied by the extension when it builds a scan |
 | Requests per host | | 16 requests of at most 256 rules and 512 KB |
 
-A rule past the organization's cap of 2,000 enabled rules is reported as `error` with the reason `over_capacity` on every host in its scope. The extension splits a host's rules into requests of at most 256 rules and 512 KB, and sends each one at least 15 minutes after the previous one was answered.
+A rule past the organization's cap of 2,000 enabled rules, or that a host's 16 requests cannot hold, is reported as `error` with the reason `over_capacity` on every host affected. The extension splits a host's rules into requests of at most 256 rules and 512 KB, and sends each one at least 15 minutes after the previous one was answered.
 
 ## See Also
 
