@@ -27,7 +27,7 @@ Each row has one status: the first of these rules that matches, in this order. A
 | Configuration disabled | The `ext-deception` configuration record is disabled: nothing is planned, placed or tested. |
 | Not configured | No policy is enabled, no token exists and no host holds a decoy: nothing can alert yet. |
 | Broken | Deception is not alerting: at least one alert path is deployed, and the `deception-alert` rule is missing or disabled (no read, modification or use of a decoy raises a detection), no alert path raises an alert, or only Delete paths still do. With nothing deployed the row reads Not configured or Needs attention, never Broken. Only a rule or a source a path needs can break it: a test that raised no detection never does (it is a [self-check](#the-self-check) warning on the host it ran on), and a path partly covered still alerts on the hosts that hold its decoy. |
-| Needs attention | Alerts work, with something to fix: an alert path or token form is broken (a token form also when its daily test raised no detection), a policy is enabled but nothing is deployed yet, a shipped detection rule is missing, disabled, edited or has changed tags (the respond and test rules included), the rules could not be checked, or a path is only partly covered. |
+| Needs attention | Alerts work, with something to fix: an alert path or token form is broken (a token form also when its daily test raised no detection), a policy is enabled but nothing is deployed yet, a shipped detection rule is missing, disabled, edited or has changed tags (the respond and test rules included), the rules could not be checked, a path is only partly covered, or targeted hosts [can't report file reads or changes](#hosts-that-cant-report-file-reads-or-changes). |
 | Unavailable | Policies select templates the organization cannot run. (A quiet source would count here too, but no source is ever judged quiet in this release: see the `blind` status in [Coverage statuses](decoys.md#coverage-statuses).) |
 | Rolling out | A [rollout](operations.md#rollouts) is still running. |
 | Hosts missing decoys | A targeted host is not fully protected (partial, pending, failed, skipped, no decoy yet, not reached, or restricted by ACLs), a targeted sensor has not been reached, or the host counts are lower bounds, so whether every host holds its decoys is unknown (never assumed). |
@@ -56,6 +56,32 @@ Columns: Organization, Status, Hits 24h, Hits 7d, Last hit, Alert paths, Hosts w
 - **Mode** reads Live, or "Observing N of M" with the earliest end time, or "open-ended" when a policy observes with no `observe_until`.
 
 **Details** on a row opens a side panel next to the table (over it on a narrow window) without leaving the board. It shows why the row has its status, its numbers (hosts with decoys, alert paths with the broken ones, mode, hits, tokens, the last self-check, covered sensors for billing, and when the coverage was computed and by what), the top reasons, the requirement missing most often (for example "Subscribe ext-exfil"), and links to the organization's Deception page and its cases.
+
+### Hosts that can't report file reads or changes
+
+Some sensors send no file events at all, so a read, modification or deletion of a decoy on that host can never alert, whatever the rules say:
+
+- A Linux or macOS sensor with **no kernel monitoring**: for example a sensor in a Linux container without the privileges it needs (an unprivileged LXD or ChromeOS container), or a Mac whose system extension is not running.
+- A **Windows sensor whose kernel acquisition is not running** (its driver is not loaded on that host).
+- A **Windows sensor 5.2.2 to 5.3.15, or 5.4.0 to 5.4.2** (see [Sensor versions](decoys.md#sensor-versions-windows)).
+
+Each host's inventory finds this out from the sensor itself (`get_debug_data`). The board row counts the targeted hosts in this case that hold, or are due, a decoy whose read or modification alert this takes away. A decoy that also has a use alert is still placed for it, so those hosts still alert when its credential is used. A decoy whose only alerts are reads and changes (a wallet file, for example) is not placed there at all. Either way the row is never **Not alerting** for this alone, and the verdict is **Working, with gaps**. Above zero, the row reads **Needs attention**, reason `hosts_no_file_events`, "N hosts can't report file reads or changes". This is a lasting gap, not a fault that clears on its own. Not counted:
+
+- A host whose sensor did not answer the question.
+- A host in a sensor mode that turns the file collectors off, such as `lc:epp`: its coverage says the sensor mode instead.
+- A host that takes no decoy at all, such as a sleeper or response-mode sensor or a Kubernetes DaemonSet sensor: it says why on its own row.
+- A template that does not fit the host, such as a Linux-only template on a Windows host.
+
+The extension records, per host, which policies this affects: those that target the host with a template whose read or modification alert it takes away. A policy's own count (its **Coverage** view, or `list_hosts` with that `policy`) counts only the hosts where that policy is affected. A host is counted from its first deployment pass after the check exists, and the row shows it at its next computation (see [Columns and freshness](#columns-and-freshness)).
+
+What to do, per policy:
+
+- **Exclude those hosts** from the policy's targeting, for example by tag or platform. They then stop being counted.
+- **Or accept the gap**: those hosts alert on credential use only, and get no decoy of a template that alerts only on reads and changes. The row stays **Needs attention** while they are targeted.
+- On the affected **Windows versions**, upgrading the sensor (5.3.16 or later, or 5.4.3 or later) fixes it.
+- For a host with **no kernel monitoring** or whose **kernel acquisition is not running**, an upgrade does not help. The host itself has to give the sensor what it needs: a privileged container, an approved system extension on the Mac, or the sensor's driver loaded on Windows.
+
+To see which hosts they are, call [`list_hosts`](requests.md#list_hosts) with `file_events_unavailable: true`. The host's own page keeps saying "unavailable on this sensor" on its read and modify paths. `fleet_summary` returns the count in each row's `hosts`: `file_events_unavailable`, and `file_events_unavailable_exact` (false when the count is a lower bound). An organization-wide [`coverage`](requests.md#coverage) returns the same two fields in `sensors`. Both are absent when the count is not known.
 
 ### The self-check
 
