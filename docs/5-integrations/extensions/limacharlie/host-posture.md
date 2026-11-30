@@ -131,8 +131,9 @@ limacharlie host-posture results host --sid 11111111-2222-3333-4444-555555555555
 limacharlie host-posture results rules --severity critical
 limacharlie host-posture results rule-hosts --rule-id lc.windows.network.smb-signing-not-required --status fail
 
-# How hosts do against each standard
-limacharlie host-posture results standards --framework cis
+# Controls of the standards your rules check, and the hosts failing them
+limacharlie host-posture results standards --status fail
+limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6
 ```
 
 Lists are filtered and paged on the server. Use the `next_cursor` of a page, as `--cursor`, to get the next one. `--limit` defaults to 50 and is at most 200.
@@ -144,6 +145,136 @@ Check the extension's own health, including the number of rules and any record i
 ```bash
 limacharlie host-posture status
 ```
+
+## Standards
+
+The Standards view answers "which controls of CIS, DISA STIG, NIST SP 800-53 or PCI DSS do my hosts fail?". It does this by grouping results by the controls that rules declare in their [`standards`](host-posture-rule-reference.md#standards) field. The same data is available in the web app, in the CLI and through two extension actions, so a script or an AI assistant can read it too.
+
+### What a control is
+
+A control is one requirement of one benchmark, for example `5.2.6` of the CIS Ubuntu 22.04 benchmark or `RHEL-09-255045` of the DISA STIG for Red Hat Enterprise Linux 9. Its key has three parts:
+
+```text
+<framework>/<benchmark>/<control>
+cis/ubuntu-22.04/5.2.6
+stig/rhel-9/RHEL-09-255045
+nist/800-53r5/CM-6
+```
+
+The benchmark is part of the identity because control numbers repeat across benchmarks: CIS `5.2.1` for Linux and CIS `5.2.1` for Kubernetes are two different controls, and they are two different rows. A reference that a rule wrote without a benchmark gets the framework's default (`800-53r5` for NIST, `4.0` for PCI DSS). For other frameworks the benchmark is empty, and the key looks like `cis//5.2.1`; the web app calls it "Unspecified benchmark".
+
+A control appears only when at least one enabled rule maps to it. A rule can map to several controls, and a control can have several rules. CCE identifiers are a cross-reference registry, not a standard, and are not listed. They stay on findings.
+
+### How the numbers are computed
+
+For each control, the extension looks at the hosts that have a current result for **any** of its enabled rules.
+
+| Number | Meaning |
+| --- | --- |
+| Assessed hosts | Hosts with a `pass`, `fail` or `error` result for at least one rule of the control. `not_applicable` and `unsupported` results do not count. |
+| Failing hosts | Assessed hosts that fail at least one rule of the control. |
+| Error hosts | Assessed hosts that fail no rule, but have at least one rule that errored. |
+| Passing hosts | The other assessed hosts. |
+
+Hosts are counted once per control, however many of its rules they fail, and the three groups add up exactly to the assessed hosts. The counts are exact, not estimates.
+
+The control's **status** follows from them:
+
+| Status | When |
+| --- | --- |
+| `fail` | At least one host fails. |
+| `error` | No host fails, and at least one host errored. |
+| `pass` | Hosts were assessed, and none fails or errored. |
+| `not_assessed` | A rule maps to the control, but no host has a result yet (a sweep has not run, or no host is in scope). |
+
+The **worst severity** of a control is the highest severity among its failing rules, or among all its rules when none fails. Controls are sorted `fail`, `error`, `not_assessed`, then `pass`, then by the number of failing hosts.
+
+### Coverage is partial
+
+Host Posture checks the controls that rules exist for. It does not check every control of a benchmark, and some controls cannot be checked from a host at all (a policy document, a process). Each benchmark in the view shows **"checks N of M controls"**: N is the number of its controls that an enabled rule maps to, and M is the size of the benchmark. When the size of a benchmark is not known, only N is shown.
+
+A `pass` means the checks that exist pass. It does not mean the host complies with the benchmark, and the view is not a compliance attestation or a compliance percentage. Use it to find and fix failing controls, and to see where your rules do not reach yet. To cover more controls, [write a rule](#writing-your-own-rules) that declares them.
+
+CIS and PCI DSS controls are shown by their id, with a link to the benchmark, without titles. DISA STIG and NIST controls also show their title.
+
+### In the web app
+
+The Standards tab of the Host Posture page lists the controls, one row each, with its framework and benchmark, its status, its worst severity and its exact host counts. Above the list, one card per benchmark shows how many controls it checks and how many fail.
+
+- Filter by framework, benchmark and status, and search by control id, title, benchmark name or the id or title of a rule mapped to the control. Filtering, sorting and paging happen on the server, so the list and the counts always cover every control, not only the rows loaded in the browser.
+- Select a row to open its panel. It shows the control, its rules with their own host counts, each rule's description and remediation, and the hosts behind the numbers: failing hosts by default, or hosts that errored or pass. Each host lists the rules it fails.
+- Export the filtered list to CSV.
+- The filters and the selected control are in the page address, so you can bookmark or share a view.
+
+### From the CLI
+
+```bash
+# All failing controls
+limacharlie host-posture results standards --status fail
+
+# One framework or benchmark, every page
+limacharlie host-posture results standards --framework stig --benchmark rhel-9 --all
+
+# Search by control id, title, benchmark name, or a rule's id or title
+limacharlie host-posture results standards --search ssh
+
+# One control: its rules, and the failing hosts
+limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6
+
+# The hosts that pass it, or that errored
+limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6 --host-status pass
+```
+
+`results standards` takes `--framework` (`cis`, `stig`, `nist` or `pcidss`), `--benchmark`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--all` follows every page. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row.
+
+### Extension actions
+
+The two actions behind the CLI can be called with `limacharlie extension request` by anything that holds `ext.request`.
+
+`query_standards` lists controls:
+
+```bash
+limacharlie extension request --name ext-host-posture --action query_standards --data '{
+  "framework": "stig",
+  "benchmark": "rhel-9",
+  "status": "fail",
+  "limit": 100
+}'
+```
+
+| Parameter | Description |
+| --- | --- |
+| `framework` | `cis`, `stig`, `nist` or `pcidss`. |
+| `benchmark` | A benchmark, such as `rhel-9`, `ubuntu-22.04` or `kubernetes`. |
+| `status` | `fail`, `error`, `pass` or `not_assessed`. |
+| `search` | Case-insensitive text matched against the control id, its title, the benchmark name, and the id or title of a mapped rule. |
+| `cursor` | The `next_cursor` of the previous page. |
+| `limit` | Controls per page. Default 200, at most 1000. |
+
+All parameters are optional. The response has:
+
+- `summary`: the number of controls in total and by status, over everything that matches the filters, before paging.
+- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known) and its own status counts.
+- `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts).
+- `next_cursor`: empty on the last page.
+
+`query_standard` returns one control and the hosts behind it:
+
+```bash
+limacharlie extension request --name ext-host-posture --action query_standard --data '{
+  "key": "cis/ubuntu-22.04/5.2.6",
+  "host_status": "fail"
+}'
+```
+
+| Parameter | Description |
+| --- | --- |
+| `key` | Required. The control's `<framework>/<benchmark>/<control>` key. An unknown key fails with `control not found`. |
+| `host_status` | Which hosts to list: `fail` (default), `error` or `pass`. |
+| `cursor` | The `next_cursor` of the previous page of hosts. |
+| `limit` | Hosts per page. Default 100, at most 500. |
+
+The response is the control as `query_standards` returns it, with each rule's `description` and `remediation` added, and `hosts`: a page of `sid`, `hostname`, `platform`, `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
 
 ## Extension configuration
 
@@ -199,6 +330,11 @@ A `config_finding` event carries the host (`sid`, `hostname`), the rule (`rule_i
 The events reach LimaCharlie through the extension's adapter, but the detection names the host the finding is about: the rule's report sets `case_sid` and `case_hostname` from the event's `sid` and `hostname`. With [Cases](cases.md), a finding's case is therefore filed under that host, grouped with the host's other detections by your auto-grouping settings, and `limacharlie case list --sid <sensor id>` finds it. If you edit the rule, keep those two metadata keys in its `report` action.
 
 ## Writing your own rules
+
+### Create a rule with AI
+
+On the Rules tab of the Host Posture page, **Create with AI** opens an AI session for writing a rule. The session reads the rule documentation, asks what you want to detect, writes the rule together with its tests, validates it, and saves it to your `host_posture_rule` hive. Review the rule it saved before you rely on it: it is an ordinary record, so you can read it, edit it, or disable it like any other rule. To have it count in the [Standards view](#standards), tell the assistant which benchmark and control the check maps to.
+### Writing a rule yourself
 
 A rule is a YAML or JSON document in the `lc-posture/v1` language. Three pages cover it:
 

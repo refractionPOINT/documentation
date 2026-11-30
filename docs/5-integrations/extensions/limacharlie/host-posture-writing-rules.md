@@ -186,7 +186,7 @@ evidence:
       .map(f, f.path + ": " + global_first(f, "MaxAuthTries").value)
 ```
 
-Then fill in `title`, `description`, `severity`, `remediation.text` and `limitations`, and `standards` if the check maps to a control of a benchmark you follow (for example `cis: ["<control id>"]`, from your own copy of the benchmark). The finding shows the first four. `limitations` tells the next reader what the rule cannot see. Here is the finished rule:
+Then fill in `title`, `description`, `severity`, `remediation.text` and `limitations`, and `standards` if the check maps to a control of a benchmark you follow. Name the benchmark in each reference, `"<benchmark>:<control>"`, for example `cis: ["ubuntu-22.04:5.2.6"]`, with the control id taken from your own copy of the benchmark. CIS control numbers repeat across benchmarks, and without the benchmark the [Standards view](host-posture.md#standards) merges unrelated controls (see [Standards](host-posture-rule-reference.md#standards)). The finding shows the first four. `limitations` tells the next reader what the rule cannot see. Here is the finished rule:
 
 ```yaml
 apiVersion: lc-posture/v1
@@ -378,13 +378,16 @@ Use this list when you write a rule, or when you ask an AI assistant to write on
 
 ## Writing rules with an AI assistant
 
-An assistant writes good rules when it has the language in front of it. Give it the [reference](host-posture-rule-reference.md), one or two [examples](host-posture-rule-examples.md) close to your question, and the four answers of [step 1](#1-write-down-the-question). Ask it to follow the [checklist](#checklist) and to include the tests. Then run `limacharlie hive validate` on what it returns and paste back any problem it reports. The problems name the field or test at fault, which is usually enough for the assistant to fix the rule.
+In the web app, the **Create with AI** button on the Rules tab of the Host Posture page does this for you. It opens an AI session that reads these pages, asks what you want to detect, writes the rule with its tests, validates it and saves it. See [Create with AI](host-posture.md#create-a-rule-with-ai).
+
+With your own assistant, the principle is the same: an assistant writes good rules when it has the language in front of it. Give it the [reference](host-posture-rule-reference.md), one or two [examples](host-posture-rule-examples.md) close to your question, and the four answers of [step 1](#1-write-down-the-question). Ask it to follow the [checklist](#checklist) and to include the tests. Then run `limacharlie hive validate` on what it returns and paste back any problem it reports. The problems name the field or test at fault, which is usually enough for the assistant to fix the rule.
 
 Watch for three mistakes assistants tend to make: comparing host values with integers, guarding file entries with the wrong one of `ok(f)` and `!absent(f)`, and putting probes in `absent_is_pass` whose absence can hide the problem.
 
 ## Tips
 
 - One question per rule. Results, severity and standards are per rule.
+- Qualify every `cis` and `stig` reference with its benchmark (`rhel-9:RHEL-09-255045`).
 - Do not flag a stock configuration unless the default itself is the problem, and then say so in the `description`.
 - Keep platform targeting in `platforms` and sensor targeting in the record's [scope](../../../7-administration/config-hive/host-posture-rule.md#scope).
 - YAML text that contains a colon followed by a space must be quoted or written as a `>` block.
