@@ -13,7 +13,7 @@ The board shows one row per organization, across every organization you can see,
 - **Size**: a scope can hold at most 10,000 organizations. For a larger one, pick an organization group.
 - Organizations without Deception are hidden behind a count. **Show organizations without Deception** lists them.
 
-The board loads every page of organizations before it filters or sorts, so a filter is always complete. Until then it shows "Loading N of M organizations" and the filters are off.
+The sort and the filters are applied on the server over every organization in scope, so the first page already holds the top of the order and a filter is always complete; more rows load as you scroll. Paging follows the order at the time each page is read, so an organization whose numbers change while you scroll can move between pages. If an organization you were paging past by name leaves your scope, the board starts again from the first page.
 
 **Order.** The board is sorted by live hits in the last 24 hours, most first, then by the worst status, then by hits in 7 days, so an organization that is being hit comes before one whose housekeeping is late. Click a column to sort by it. The sort and the filters are kept in the page's address, so a view can be shared.
 
