@@ -550,8 +550,11 @@ Read-only, paginated, newest first: the hits the extension recorded, as they wer
 | `mode` | `observe` or `live`. Hits recorded before observe mode existed read as live. Default: both. |
 | `event_type` | `deception_hit`, `deception_drop_hit` or `deception_coverage_warning`. Default: every type. `event_types` takes a list instead. |
 | `drop_id` | Only the hits of this token. |
+| `case_group_key` | Only the hits of one incident: a hit's `case_group_key` (`<sid>:<incident id>`). Read from that incident's own records, so it stays fast on an organization of any size. |
 | `include_test` | Include the synthetic hits of `test_fire` runs, which are left out by default. |
 | `page_token`, `page_size` | Paging. |
+
+The other filters are applied to the hits newest first until a page is full, so a filter that matches few hits (one sensor, one template, one token) reads more of the 90 days the more hits the organization has. On a large organization, give such a filter a `since`.
 
 A row is the [`deception_hit` event](detections.md#the-deception_hit-event) (or the [token hit](drops.md#what-a-hit-looks-like)): `hit_id`, `event_type`, `time`, `decoy_id`, `kind`, `template`, `policy`, `layer`, `sid`, `hostname`, `on_host`, `classification`, `mode`, `platform`, `reader_key`, `synthetic`, `case_group_key`, `source_ip`, `user_agent`, `process` and `details`, plus `drop_id` and `label` on token hits. Approved reads are not hits and are not listed: they are [`deception_read_allowed`](configuration.md#every-approved-read-is-recorded) events in your telemetry.
 
