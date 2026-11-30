@@ -179,7 +179,7 @@ limacharlie cloudsec ciem public-access
 # Identity facet counts (kinds, external/public splits).
 limacharlie cloudsec ciem facets
 
-# Everything one principal can reach — the Identity 360 rollup (below).
+# One principal's access rollup: grant, privileged and sensitive-target counts (below).
 limacharlie cloudsec ciem identity "lcrn:...:identity:..."
 ```
 
@@ -215,10 +215,20 @@ third-party devices the identity owns (the `owns_device` edge from
 [CAASM](caasm.md), not the sensors reporting into the organization). Each reach
 edge carries its classified access level, so the whole effective blast radius is
 visible in one place. It is the console's Identity & Access → *(an identity)*
-drill-down, served by
-`GET /cloudsec/{oid}/ciem/identity?urn=<identity-urn>` (see
-[API Reference](api-reference.md)) and by
-`limacharlie cloudsec ciem identity "<identity-urn>"` on the CLI.
+drill-down.
+
+The view combines two reads. The console builds the grant list from the
+identity's relationship rows in `GET /cloudsec/{oid}/inventory`
+(`type=HasPermission`, `IsMemberOf`, `CanAssume` and `HasAppAccess`, matched
+with `q=<identity urn>`) and takes display labels from `GET /graph/neighbors`.
+The rollup counts at the top come from
+`GET /cloudsec/{oid}/ciem/identity?urn=<identity-urn>`, also available as
+`limacharlie cloudsec ciem identity "<identity-urn>"` on the CLI. That route
+returns one row of counts and posture facets, not the grants themselves. See
+[Listing an identity's grants](api-reference.md#listing-an-identitys-grants)
+for the request to make, and
+[Identity rollup counts](api-reference.md#identity-rollup-counts) for what each
+count includes.
 
 ## Data security: DSPM facets
 
