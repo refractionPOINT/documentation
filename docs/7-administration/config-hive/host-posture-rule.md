@@ -46,7 +46,7 @@ A comment explaining why the rule exists goes in the metadata `comment`.
 
 The record name must equal `rule.id`. The hive refuses a record whose name differs, with an error that names both.
 
-A rule id is lowercase and dot-separated, with at least two parts, for example `lc.linux.kernel.ptrace-scope` or `acme.windows.rdp.no-nla`. Any prefix is allowed. The default pack uses the `lc.` prefix to show where a rule came from. That is only a label, and an `lc.` rule is treated exactly like any other.
+A rule id is lowercase and dot-separated, with at least two parts, for example `lc.linux.kernel.ptrace-scope` or `acme.windows.rdp.no-nla`. Any prefix is allowed. The default pack uses the `lc.` prefix to show where a rule came from. That is only a label: on sensor 5.4.4 and later, an `lc.` rule is treated exactly like any other.
 
 ## Scope
 
@@ -62,19 +62,19 @@ By default a rule runs on every sensor whose platform is listed in `rule.platfor
 !!! note
     `scope` uses your sensor tags. It is not the same as the `tags` field inside `rule`, which labels the rule itself (for example `baseline:windows`).
 
-The extension's own [`scope_tags`](../../5-integrations/extensions/limacharlie/host-posture.md#extension-configuration) limit which sensors scheduled and on-demand sweeps cover. During a sweep, a rule runs on a sensor only if both admit it. A scan of one sensor ignores `scope_tags`, but still applies each rule's `scope`.
+The extension's own [`scope_tags`](../../5-integrations/extensions/limacharlie/host-posture.md#extension-configuration) limit which sensors a sweep covers, and a `sweep` given tags uses its own tags instead. A scan of one sensor ignores `scope_tags`. Each rule's `scope` applies in every case.
 
 ## Validation
 
 The hive checks a rule when you save it, in three stages, and refuses the record with the problems of the first stage that fails:
 
-1. **The document.** Every field and its type, unknown fields, the `id` format, the required fields (`apiVersion`, `kind`, `id`, `version`, `title`, `severity`, `platforms`, `probes`, `violation`), probe types, the size limits (128 KiB, 16 probes, `config` paths and `discover` settings, `id` and `title` length, `standards`), and the probe types `requires.evaluator` allows.
+1. **The required fields.** `apiVersion`, `kind`, `id`, `version`, `title`, `severity`, `platforms`, `probes` and `violation` are present with the right types; the `id` format, the `title` length, `platforms`, `standards` and the `requires` format are valid; the document is at most 128 KiB.
 2. **The record.** The record name equals `rule.id`, and the `scope` tags are valid.
-3. **The conditions and the tests.** Every expression must compile and use only the functions the language provides, regular expressions must compile, literal selectors must be declared. Then the rule's `tests` run, when it has any. Tests are optional, but if a rule carries them they must all pass, and a test whose result rests on an undeclared absence is refused.
+3. **Everything else.** Unknown top-level fields, probe types and probe names, the limits (16 probes, `config` paths and `discover` settings), the probe types `requires.evaluator` allows, then every expression (it must compile and use only the functions the language provides, regular expressions must compile, literal selectors must be declared), then the rule's `tests`. Tests are optional, but if a rule carries them they must all pass, and a test whose result rests on an undeclared absence is refused.
 
 Each problem names its place in the record, for example `LANG rule.violation: ...` or `FAIL rule.tests[set to 10]: expect fail, got error`. At most 50 are listed.
 
-The hive does **not** check field names inside a condition (`p.valeu`), the types of comparisons (`p.value == 1`), sysctl prefixes, registry roots or catalog item names. Those mistakes show up on hosts as `error` or `invalid`, or in tests that reach them. Write tests. See [Writing rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md#4-find-the-bugs-the-tests-catch-them).
+The hive does **not** check keys inside a probe (`path:` for `paths:`), field names inside a condition (`p.valeu`), the types of comparisons (`p.value == 1`), sysctl prefixes, registry roots or catalog item names. Those mistakes show up on hosts as `error` or `invalid`, or in tests that reach them. Write tests. See [Writing rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md#4-find-the-bugs-the-tests-catch-them).
 
 To check a record without saving it:
 
@@ -115,7 +115,7 @@ See [The default rule pack](../../5-integrations/extensions/limacharlie/host-pos
 
 ### A rule from the pack, kept off developer workstations
 
-This is the `lc.linux.kernel.ptrace-scope` rule of the default pack. It flags Linux hosts where any process can attach to another with `ptrace`, the precondition of [CVE-2026-46333](https://nvd.nist.gov/vuln/detail/CVE-2026-46333). The `scope` here keeps it off developer workstations, where debuggers need `ptrace`. Save it as `ptrace.json`:
+This is based on the `lc.linux.kernel.ptrace-scope` rule of the default pack. It flags Linux hosts where any process can attach to another with `ptrace`, the precondition of [CVE-2026-46333](https://nvd.nist.gov/vuln/detail/CVE-2026-46333). The `scope` here keeps it off developer workstations, where debuggers need `ptrace`. Save it as `ptrace.json`:
 
 ```json
 {
@@ -130,7 +130,7 @@ This is the `lc.linux.kernel.ptrace-scope` rule of the default pack. It flags Li
         "platforms": ["linux"],
         "tags": ["threat-pack:linux-kernel-attack-surface"],
         "threat_refs": { "cves": ["CVE-2026-46333"] },
-        "requires": { "evaluator": "1.0" },
+        "requires": { "evaluator": "1.1" },
         "probes": {
             "ps": { "state": "linux.sysctl.kernel.yama.ptrace_scope" }
         },
@@ -257,7 +257,7 @@ limacharlie host-posture rules delete --key acme.windows.smb.signing-required --
 - Rule document: 128 KiB as JSON. `id` and `title`: 256 bytes each. `standards`: 32 references per framework, 128 bytes each.
 - `scope.sensor_tags` and `scope.exclude_sensor_tags`: 32 tags each, 128 bytes per tag.
 - Enabled rules per organization: the extension runs at most 2,000, in record-name order. A rule past the cap is reported on every host in its scope as an `error` result with the reason `over_capacity`. It is never dropped silently.
-- Rules per sensor: the extension splits a sensor's rules into requests of at most 256 rules and 512 KB, and sends them one after another, about 15 minutes apart.
+- Rules per sensor: the extension splits a sensor's rules into up to 16 requests of at most 256 rules and 512 KB, and sends each at least 15 minutes after the sensor answered the previous one.
 - Files per `config` probe: a sensor reads at most 32. See the [rule language reference](../../5-integrations/extensions/limacharlie/host-posture-rule-reference.md#limits).
 
 ## See Also

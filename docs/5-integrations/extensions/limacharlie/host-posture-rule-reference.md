@@ -15,7 +15,7 @@ Where the two differ, this page says so. A rule can pass its tests at save time 
 | --- | --- |
 | Language | `apiVersion: lc-posture/v1`. The only version. |
 | Evaluator in sensor 5.4.4 and later | 1.2 |
-| Highest `requires.evaluator` the hive accepts with tests | `"1.1"` |
+| Highest `requires.evaluator` the hive's tests can run | `"1.1"` |
 
 Rules you write need **sensor 5.4.4 or later**:
 
@@ -26,11 +26,11 @@ Rules you write need **sensor 5.4.4 or later**:
 Set `requires.evaluator: "1.1"` in every rule. The hive refuses `registry_values` and `state: windows.av.health` without it. Do not set `"1.2"`: the hive's test runner implements 1.1, so with `"1.2"` every test reports `unsupported` and the hive refuses a rule that has tests.
 
 !!! warning "Sensors in containers"
-    The evaluator reads the filesystem that the sensor process sees. A sensor that runs in a container evaluates the container's files, packages and `/proc`, not the node's. On sensor 5.4.4, a sensor in a container that lacks the `DAC_READ_SEARCH` capability reports every rule as `error` with the reason `evaluator_unavailable`.
+    The evaluator reads the filesystem that the sensor process sees. A sensor that runs in a container evaluates the container's files, packages and `/proc`, not the node's. On sensor 5.4.4, a sensor in a container that lacks the `DAC_READ_SEARCH` capability (the default for Docker and Kubernetes) reports every rule as `error` with the reason `evaluator_unavailable`. Grant the capability (`--cap-add DAC_READ_SEARCH`, or `securityContext.capabilities.add: ["DAC_READ_SEARCH"]`). Sensor releases after 5.4.4 run without it, and report only the rules whose files they cannot read, as `unreadable:<probe>:no_cap_dac_read_search`.
 
 ## The document
 
-A rule is one YAML document (JSON in the API). Fields not listed here are refused at save, so a misspelled top-level field cannot be silently ignored.
+A rule is one YAML document (JSON in the API). Top-level fields not listed here are refused at save, so a misspelled top-level field cannot be silently ignored. Keys inside a probe are not checked: see [Probes](#probes).
 
 | Field | Required | Rules |
 | --- | --- | --- |
@@ -64,12 +64,12 @@ A `config_finding` event carries `title`, `description`, `severity`, `remediatio
 
 A probe name is the variable your conditions use.
 
-- It matches `^[A-Za-z_][A-Za-z0-9_]*$`. Use lowercase.
+- It must match `^[a-z_][a-z0-9_]*$`. The hive also accepts uppercase letters, but sensors report a rule with an uppercase probe name `unsupported` on every host.
 - It cannot be a CEL reserved word (`in`, `if`, `true`, `null`, `package` and the rest), nor `now`, `instance`, `size`, `string`, or the name of a [helper](#helpers).
 
 ## Probes
 
-A probe is one read on the host. A probe spec is a map with exactly one probe type key, plus optional `optional: true`:
+A probe is one read on the host. A probe spec is a map with exactly one probe type key, plus optional `optional: true`. The hive checks that key, but **not the keys inside it**:
 
 ```yaml
 probes:
@@ -90,7 +90,10 @@ probes:
 | [`certs`](#certs) | all | Certificates in the trust stores. |
 | [`yara`](#yara) | none yet | Accepted by the hive, not evaluated by sensors. |
 
-A probe type that does not run on the host's platform reads as `unsupported`, and a rule with a required `unsupported` probe is `unsupported` there. List each rule's real platforms in `platforms` instead of relying on this.
+!!! warning "Misspelled keys inside a probe"
+    A misspelled key inside a probe saves without complaint. On the host it is ignored: a `config` probe written with `path:` instead of `paths:`, or `selector:` instead of `selectors:`, reads no file at all, and the rule can **pass** on a host that has the problem. An unknown `format`, or a `discover` entry without `dir` or `file_regex`, saves and then reports `unsupported` on every host. Copy probe specs from this page or from the [examples](host-posture-rule-examples.md), and give every rule a test with a file entry `status: ok` and a found match.
+
+Off its platform, `registry`, `registry_values`, `packages` on Windows and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
 
 ### Status
 
@@ -158,7 +161,7 @@ asr:
 
 Reads every value of one key, for lists whose entries are value names (Defender exclusions, ASR rules). Needs `requires.evaluator: "1.1"`. Same key rules as `registry`.
 
-Result: `{status, source, values: [{name, value}]}`. At most 1,024 values. A value whose data is over 64 KiB or does not fit its type has no `value` field, so test it with `has(v.value)`. A missing key is `absent`.
+Result: `{status, source, truncated, values: [{name, value}]}`. At most 1,024 values. A value whose data is over 64 KiB or does not fit its type has no `value` field, so test it with `has(v.value)`. More than 1,024 values, or a value over 64 KiB, sets `truncated`, so the rule cannot pass on that host. A missing key is `absent`. A key or value name that is not ASCII is `invalid` with `reason: registry_name`.
 
 ### `file`
 
@@ -200,7 +203,7 @@ Parses configuration files and returns only the keys you select.
 | --- | --- |
 | `format` | `sshd`, `ini`, `json`, `yaml`, `nginx` or `raw`. |
 | `paths` | Absolute paths. `*` and `?` match within one path segment, case-sensitively. No `**`, braces or character classes. `${name}` expands from `vars`. |
-| `discover` | Up to 8 entries `{dir, file_regex, depth, max}`. `dir` and `file_regex` are required. `file_regex` matches the path relative to `dir`. `depth` is 1 to 3 (default 1). `max` is 1 to 256 (default 32). At most 64 directories are visited. |
+| `discover` | Up to 8 entries `{dir, file_regex, depth, max}`. `dir` and `file_regex` are required. `file_regex` matches the path relative to `dir`. `depth` is 1 to 3 (default 1). `max` is 1 to 256 (default 32). Each entry visits at most 64 directories. More matching files than `max`, or more than 64 directories, marks the probe `truncated`, so set `max` above the number of files a real host has. |
 | `vars` | A map of name to list of strings, expanded as a cross product in `paths`. |
 | `selectors` | The keys to report. Their syntax depends on the format, below. |
 
@@ -211,10 +214,10 @@ Selectors by format:
 | Format | Selector | Match context |
 | --- | --- | --- |
 | `sshd` | A keyword, matched case-insensitively. Every occurrence is reported. | `context`: the enclosing `Match` line as written, such as `"Match User backup"`. No `context` field outside a `Match` block. |
-| `ini` | A key name, matched case-sensitively. `;` and `#` start comments, values are trimmed and unquoted. | `context`: the section header, such as `"[PHP]"`. No `context` for keys before any section. |
-| `json`, `yaml` | A dotted path with `[n]` indexes, such as `authentication.anonymous.enabled` or `spec.containers[0].command`. `*` is allowed in a non-final segment. A path that ends at a list of scalars gives one match per element, each with its resolved `key` (`hosts[1]`). | For YAML, `context: "document N"` for the second and later documents of a stream. |
-| `nginx` | A dotted directive path (`http.server.listen`), or a bare directive name (`autoindex`) that matches at any depth. | `blocks`: the enclosing blocks, outermost first, each `{name, args}`. For a `server` block, `args` is its `server_name`. Files in `conf.d`, `sites-enabled` and the other standard include directories are placed inside `http`, as nginx reads them. |
-| `raw` | `content`: the whole file as one match, value cut at 4 KB. | None. |
+| `ini` | A key name, matched case-sensitively. Lines starting with `;` or `#` are comments. A comment after a value is part of the value (`On ; note` reads as `"On ; note"`). Values are trimmed, and double quotes around them removed. | `context`: the section header, such as `"[PHP]"`. No `context` for keys before any section. |
+| `json`, `yaml` | A dotted path with `[n]` indexes, such as `authentication.anonymous.enabled` or `spec.containers[0].command`. `*` is allowed in a non-final segment. A path that ends at a list of scalars gives one match per element, each with its resolved `key` (`hosts[1]`). YAML scalars are kept as written: `yes` reads as `"yes"`, `null` as `"null"`. | For YAML, no `context` in the first document of a stream, then `context: "document 1"` for the second, `"document 2"` for the third, and so on. |
+| `nginx` | A dotted directive path (`http.server.listen`), or a bare directive name (`autoindex`) that matches at any depth. | `blocks`: the enclosing blocks, outermost first, each `{name, args}`. For a `server` block, `args` is its `server_name`. `nginx.conf` is read at the top level. Files directly in `/etc/nginx/conf.d`, `sites-enabled`, `sites-available`, `http.d` and `vhosts.d` (and the Homebrew and `/usr/local` equivalents) are placed inside `http`, as nginx includes them, and files in `/etc/nginx/default.d` inside `http` and `server "_"`. A file anywhere else (`/etc/nginx/snippets/`, a subdirectory of `conf.d`) has `context: "unplaced"` and `blocks` relative to the file. |
+| `raw` | `content`: the whole file as one match, value cut at 4 KB. A file over 4 KB is therefore `truncated`, and a `raw` rule cannot pass over it. | None. |
 
 `include` and `Include` lines are reported as ordinary keys and never followed. Use `discover` or globs to read included files.
 
@@ -242,7 +245,7 @@ files:
 - **`discovered`.** `status` is `ok`, `absent` (the directory does not exist, which contributes no files) or `unreadable`. `count` is the number of files selected.
 - **File entries.** `absent`: the file or a parent directory does not exist. `unreadable`: permission or I/O error, or `reason: mount_missing`. `invalid` with a `refusal` (`symlink`, `directory`, `not_regular`, `too_large`, `path_not_canonical`, `prefix_not_allowed`) or a `parse_status` (`syntax_error`, `too_deep`, `binary`, `invalid_encoding`). An entry that is not `ok` has no `matches` field, so reading it is an error.
 - **Matches.** One per selector occurrence. A selector with no occurrence gives one match with `found: false` and `line: 0`, and no other fields. A found match has `key`, `kind` (`scalar`, `mapping`, `sequence` or `alias`), `line`, `value_truncated`, `value` (only for a scalar; JSON `true` reads as `"true"`), and `context` or `blocks` where the table above says so.
-- **Symlinks.** A symlinked file is read when its target stays inside the first two components of the declared path (for `/etc/nginx/sites-enabled/x`, inside `/etc/nginx`). Otherwise the entry is `invalid` with `refusal: symlink`. Directory symlinks are not walked by `discover`.
+- **Symlinks.** A symlinked file is read when its target stays inside the first two components of the declared path (for `/etc/nginx/sites-enabled/x`, inside `/etc/nginx`). Otherwise the entry is `invalid` with `refusal: symlink`. Directory symlinks are not walked by `discover` or by globs. A `discover` `dir` that is itself a symlink is followed.
 - **Caps.** Files up to 10 MB (else `refusal: too_large`). Values cut at 4 KB with `value_truncated: true`. At most 1,024 matches per file. JSON and YAML at most 64 levels deep and 65,536 nodes per selector step. A cut value or a full match budget marks the probe `truncated`.
 - **Order.** Files follow `paths` in the order written (the matches of a glob sorted by name), then the files of each `discover` entry, sorted. A file found twice is read once. Do not rely on order to decide which file wins: compare `f.path`.
 
@@ -259,10 +262,12 @@ Linux only. Result when `ok`:
 | `loaded` | list(string) | Modules in `/proc/modules`. |
 | `available` | list(string) | Modules installed for the running kernel (from `modules.dep`), with `-` normalized to `_`. |
 | `builtin` | list(string) | Modules compiled into the kernel (from `modules.builtin`). |
-| `rules` | list | Effective modprobe rules: `{module, kind: "blacklist" or "install", command, source, line}`. |
+| `rules` | list | The modprobe rules of every modprobe.d directory, in the order modprobe reads them: `{module, kind: "blacklist" or "install", source, line}`, plus `command` on `install` rules. |
 | `truncated` | bool | A cap was hit. |
 
-Read the lists with the helpers `loaded()`, `blacklisted()` and `blocked()` rather than by hand. They treat `-` and `_` alike and handle built-in modules. A missing `modules.dep` or `modules.builtin` (a kernel whose package was removed) makes the probe `unreadable`. Caps: 4,096 loaded modules and 1,024 rules.
+Read the lists with the helpers `loaded()`, `blacklisted()` and `blocked()` rather than by hand. They treat `-` and `_` alike and handle built-in modules. A missing `modules.dep` or `modules.builtin` (a kernel whose package was removed) makes the probe `unreadable` with `reason: modules_dep`. Caps: 4,096 loaded modules and 1,024 rules.
+
+**On the host, a modprobe.d file the sensor cannot read is skipped**, and the probe stays `ok`. A rule that passes only when it finds a blocking `install` line can therefore fail a host whose block is in an unreadable file. Say so in the rule's `limitations`.
 
 ### `packages`
 
@@ -272,8 +277,8 @@ pkg: { packages: { name_regex: '^google-chrome-(stable|beta)$' } }
 
 Lists installed packages whose name matches `name_regex`. Result: `{status, truncated, packages: [{name, version, scheme, source}]}`.
 
-- **Linux:** dpkg and RPM (`scheme` `dpkg` or `rpm`), and snap. RPM is read by running `rpm -qa` from the sensor. A database that exists but cannot be read makes the probe `unreadable`, with a reason such as `dpkg`, `snap` or `rpm_timeout`. A host with Flatpak applications installed reads as `unreadable` with `reason: flatpak_reader_not_implemented`.
-- **macOS:** applications and Homebrew, with `scheme: generic`.
+- **Linux:** dpkg and RPM (`scheme` `dpkg` or `rpm`), and snap (`scheme: generic`). `source` is `dpkg`, `rpm` or `snap`. RPM is read by running `rpm -qa` from the sensor. A database that exists but cannot be read makes the probe `unreadable`, with a reason such as `dpkg`, `snap` or `rpm_timeout`. A host with Flatpak applications installed reads as `unreadable` with `reason: flatpak_reader_not_implemented`.
+- **macOS:** applications and Homebrew (`source` `app` or `homebrew`), with `scheme: generic`.
 - **Windows:** not available. The probe reads as `unsupported` with `reason: no_provider`, so a Windows rule with a required `packages` probe is `unsupported`.
 - A host with none of the known package managers (Alpine, Arch) reads as `unsupported`, never as an empty list.
 - `ok` with `packages: []` means every package database was read and nothing matched. That is evidence, not absence.
@@ -296,9 +301,10 @@ Result: `{status, truncated, certificates: [...]}`, each certificate:
 | `sha256`, `sha1` | string | Lowercase hex of the stored bytes. Always present. |
 | `trusted` | bool | Computed by the evaluator: in a trust store and in no distrust store. Use this rather than testing store names. |
 | `parse_error` | bool | The bytes did not parse. All fields below are then missing. |
-| `subject`, `issuer`, `serial` | string | Such as `"C=US, O=Example, CN=Example Root"`. Match certificates by `sha256`, not by subject text. |
+| `subject`, `issuer` | string | Such as `"C=US, O=Example, CN=Example Root"`. Match certificates by `sha256`, not by subject text. |
+| `serial` | string | Lowercase hex. |
 | `not_before`, `not_after` | timestamp | Use with `days_until()`. |
-| `is_ca`, `is_self_signed` | bool | |
+| `is_ca`, `is_self_signed` | bool | `is_self_signed` means the subject equals the issuer; the signature is not checked. |
 
 A store that cannot be read makes the probe `unreadable` (`reason: store_unreadable`). A certificate with `parse_error: true` makes the probe unreadable for the [decision](#how-a-result-is-decided), so a rule never passes over a certificate it could not parse. A host with no known store reads as `unsupported`. At most 4,096 certificates and 16 MB.
 
@@ -383,10 +389,10 @@ Rules for the operators:
 
 Rules for literals and patterns:
 
-- The pattern of `matches` must be a string literal, and is RE2 syntax. In YAML, a backslash inside a double-quoted CEL string is written twice: `'p.value.matches("^\\d+$")'`.
-- `split()` needs a non-empty string literal.
+- The pattern of `matches` must be a string literal, in RE2 syntax. A backslash inside a CEL string is written twice, as CEL escapes require: `'p.value.matches("^\\d+$")'`. A raw string avoids that: `'p.value.matches(r"^\d+$")'`. On the host `\d` and `\w` also match non-ASCII digits and letters; in tests they match ASCII only. Write `[0-9]` when it matters.
+- `split()` needs a non-empty string literal. The hive refuses only `split("")`: a separator computed from an expression saves, and the rule is `unsupported` on every host.
 - A probe may be indexed only with a literal (`p.files[0]`), never with an expression.
-- A macro variable may not be named like a probe, a helper, `now` or `instance`.
+- A macro variable may not be named like a probe, a helper, `now`, `instance`, `size` or `string`.
 - At most 4 KB of source, 32 levels of brackets and 3 nested macros per expression.
 
 ### No type checking
@@ -395,10 +401,10 @@ Probes are untyped at save. A misspelled field, such as `p.valeu`, is not caught
 
 **On the host, a field that is not in the result is an error.** The hive's test runner fills in some missing fields, so a test can pass where the host fails:
 
-- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing list field reads as `[]`.
-- On the host, `truncated` is missing from a `registry` result, `value_truncated` is missing from a match with `found: false`, `value` is missing from a match that is not a scalar, `context` and `blocks` are missing at the top level of a file, `args` is missing from an nginx block without arguments, and `mode`, `uid` and `gid` are missing on Windows.
+- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin` or `rules` reads as `[]`.
+- On the host, `truncated` is missing from `state`, `sysctl` and `file` results and appears on a `registry` result only when true, `value_truncated` is missing from a match with `found: false`, `value` is missing from a match that is not a scalar, `context` and `blocks` are missing at the top level of a file, `args` is missing from an nginx block without arguments, `command` is missing from `blacklist` rules, and `mode`, `uid` and `gid` are missing on Windows.
 
-Never read `truncated` or `value_truncated` in a condition. The evaluator already turns truncation into `error` where it matters. For a field that is sometimes missing, test it with `has()` first: `has(m.context)`, `has(v.value)`, `has(innermost(m).args)`.
+Never read `truncated` or `value_truncated` in a condition. The evaluator already turns truncation into `error` where it matters. For a field that is sometimes missing, test it with `has()` first: `has(m.context)`, `has(v.value)`. `has()` on `null` is an error on the host, so guard a helper that can return `null`: `innermost(m) != null && has(innermost(m).args)`.
 
 ### Errors
 
@@ -415,24 +421,24 @@ An error in `applies_when` or `violation` makes the result `error`. An error in 
 
 | Helper | Returns | Notes |
 | --- | --- | --- |
-| `ok(x)`, `absent(x)`, `unreadable(x)`, `invalid(x)` | bool | The status of a probe result or of anything with a `status`: a config file entry, a discovered directory. Never an error. |
+| `ok(x)`, `absent(x)`, `unreadable(x)`, `invalid(x)` | bool | The status of a probe result or of anything with a `status`: a config file entry, a discovered directory. On anything without a `status` (`ok(p.value)`, `ok(first(f, "x"))`), the host raises an error, while tests return false. |
 | `num(s)` | int | The integer in a string, trimmed: `^-?[0-9]+$` or `^0x[0-9a-fA-F]+$`. Anything else is an error. |
 | `loaded(mods, name)` | bool | The module is loaded or built in. `-` and `_` are the same. |
-| `blacklisted(mods, name)` | bool | A `blacklist` rule exists. That stops automatic loading only, not `modprobe`. |
-| `blocked(mods, name)` | bool | The effective `install` rule runs `/bin/false`, `/bin/true`, `/usr/bin/false` or `/usr/bin/true`, so the module cannot load. False for a built-in module. |
+| `blacklisted(mods, name)` | bool | A `blacklist` rule exists. That stops automatic loading only, not `modprobe`. False for a built-in module. |
+| `blocked(mods, name)` | bool | The first `install` rule for the module runs `/bin/false`, `/bin/true`, `/usr/bin/false` or `/usr/bin/true`, so the module cannot load. False for a built-in module. Write the command alone (`install usb-storage /bin/false`): with extra arguments, the host counts it as blocking but tests do not. |
 | `found(f, "sel")` | bool | A config file entry has a found match for the selector. `f` must be one file entry (`p.files[...]`, or a macro variable over `p.files`), and `ok`. |
 | `first(f, "sel")`, `last(f, "sel")` | match or `null` | The first or last found match in file order. Use `last` where the last value wins (php.ini, apt). |
-| `global_first(f, "sel")` | match or `null` | The first found match with no `context` and no `blocks`: sshd's "first value wins" outside `Match` blocks. A match after `Match all` counts as global. |
-| `innermost(m)` | `{name, args}` or `null` | The innermost nginx block of a match. `null` at the top level. |
+| `global_first(f, "sel")` | match or `null` | The first found match with no `context` and no `blocks`: sshd's "first value wins" outside `Match` blocks. On the host a match after `Match all` also counts as global; in tests it does not, so do not rely on it. nginx matches in an `unplaced` file are skipped. |
+| `innermost(m)` | `{name, args}` or `null` | The innermost nginx block of a match. `null` at the top level. `args` is missing for a block without arguments. |
 | `version_cmp(a, b, scheme)` | int | `-1`, `0` or `1`. Schemes: `dpkg`, `rpm`, `semver`, `generic`. An unparsable version is an error. |
-| `fixed_in_branch(v, {"1.30": "1.30.6", "1.31": "1.31.7"}, scheme)` | bool | For software that ships fixes per release branch. True when `v` is at or above the fixed version of its branch, or newer than every branch. False when it is older than every branch or between branches. Epochs and revisions are stripped first. |
+| `fixed_in_branch(v, {"1.30": "1.30.6", "1.31": "1.31.7"}, scheme)` | bool | For software that ships fixes per release branch. True when `v` is at or above the fixed version of its branch, or newer than every branch. False when it is older than every branch or between branches. For `dpkg` and `rpm` the epoch and the revision are stripped first; `semver` keeps a pre-release (`1.30.6-rc1` is below `1.30.6`). An error when `v` does not start with a digit, or has fewer components than the keys. |
 | `days_until(ts)` | int | Whole days from `now` to `ts`, rounded down. Negative when `ts` is past: `days_until(f.mtime) < -7` means "not modified for over a week". |
 | `yara_hit(p, "rule")`, `yara_paths(p, "rule")` | bool, list | For `yara` probes, which sensors do not evaluate yet. |
 | `now` | timestamp | The evaluation time. In tests, the test's `now`. |
 
 The selector argument of `found`, `first`, `last` and `global_first` must be a string literal listed in some `config` probe's `selectors`. The hive refuses anything else, so a typo cannot become a silent `false`.
 
-`generic` versions split at `.`, `-`, `_`, `+`, `~`, `:` and at each digit/letter boundary. Numbers compare as integers and sort before letters. Use the package's own `scheme` (`version_cmp(p.version, "1.2.3", p.scheme)`) when you compare distribution packages.
+`generic` versions split at `.`, `-`, `_`, `+`, `~`, `:` and at each digit/letter boundary. Numbers compare as integers and sort before letters, and a longer version sorts after its prefix, so `1.0-rc1` is newer than `1.0` under `generic`. Use the package's own `scheme` (`version_cmp(p.version, "1.2.3", p.scheme)`) when you compare distribution packages.
 
 ## How a result is decided
 
@@ -480,7 +486,7 @@ An empty `packages` list or `certs` list from a complete read is evidence, not a
 
 ### Unreadable probes
 
-List a probe in `tolerate_unreadable` when the rule is decided correctly even if that probe cannot be read. The probe then counts as readable for the decision. A truncated probe still cannot prove a `pass`. A `fail` that read a tolerated, unreadable probe still lists it in `incomplete`, and open instances are not closed by that evaluation.
+List a probe in `tolerate_unreadable` when the rule is decided correctly even if that probe cannot be read. The probe then counts as readable for the decision, so the rule can `pass`. A truncated probe still cannot prove a `pass`. A `fail` that read a tolerated, unreadable probe still lists it in `incomplete`: open instances are not closed by that evaluation, and the rule's error finding opens for that host.
 
 ### Instances
 
@@ -495,7 +501,7 @@ Choose instance strings that stay the same across scans (a path, a store and has
 
 ### Evidence
 
-`evidence` maps a label to an expression, evaluated only when the result is `fail`. Evidence is the only host content that leaves the host. Use it for what the person fixing the host needs: the value found, the file it is in.
+`evidence` maps a label to an expression, evaluated only when the result is `fail`. Evidence, instance strings and expression error messages are the only host content that leaves the host. Use it for what the person fixing the host needs: the value found, the file it is in.
 
 - An expression that references `instance` is evaluated once per instance, and its value is a map from instance to value.
 - An expression that errors is dropped.
@@ -506,8 +512,8 @@ Choose instance strings that stay the same across scans (a path, a store and has
 Some paths and registry values hold secrets. A rule may read them to decide, but nothing read from them leaves the host:
 
 - Evidence that reads a probe marked `deny_listed` becomes `"withheld: read from a deny-listed path"`.
-- When `applies_when` or `violation` reads such a probe, the instances become `["withheld"]` and an expression error message becomes `withheld`.
-- The marking is per probe: one deny-listed file in a multi-file `config` probe withholds evidence for the whole probe.
+- When `applies_when` or `violation` reads such a probe, the instances become `["withheld"]`, evidence that uses `instance` is withheld, and an expression error message becomes `withheld`.
+- The marking is per probe: one deny-listed file in a multi-file `config` probe withholds evidence for the whole probe. Only `config` file entries and `registry` and `registry_values` results are marked.
 
 The list covers, among others: `/etc/shadow`, `/etc/gshadow`, SSH host keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `/root/**`, users' `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube/config`, `.docker/config.json`, `.env`, `.netrc`, `.pgpass`, `.my.cnf`, `wp-config.php`, `/etc/redis/redis.conf`, `/etc/kubernetes/pki/**`, `/var/lib/docker/**`, `/proc/**` (except sysctls), Windows `System32\config`, `NTDS`, DPAPI keys and browser credential stores, and registry values under `Winlogon` named `DefaultUserName` or containing `Password`, and values whose name contains `Password`, `Secret`, `Credential` or `Key` under `HKLM\SYSTEM\CurrentControlSet\Services` and the policy keys.
 
@@ -519,17 +525,17 @@ An `error` result carries one reason:
 
 | Reason | Meaning |
 | --- | --- |
-| `unreadable:<probe>` | The probe, a file of it or a store could not be read. |
-| `unreadable:<probe>:<cause>` | With a cause: `mount_missing`, `no_module_support`, `modules_dep`, `not_collected`, `store_unreadable`, `dpkg`, `snap`, `flatpak_reader_not_implemented`, `rpm_*`, `no_cap_dac_read_search`, or a reason of a sensor-read item such as `timeout` or `wmi_error`. |
-| `invalid:<probe>` | The probe or one of its files was invalid. |
+| `unreadable:<probe>` | The probe could not be read, or one of its file entries is `unreadable` or `invalid`, a discovered directory is `unreadable`, or a certificate did not parse. |
+| `unreadable:<probe>:<cause>` | With a cause: `mount_missing`, `no_module_support`, `modules_dep`, `not_collected`, `store_unreadable`, `dpkg`, `snap`, `flatpak_reader_not_implemented`, `rpm_*`, `no_cap_dac_read_search` (sensor releases after 5.4.4, in a container without `DAC_READ_SEARCH`), or a reason of a sensor-read item such as `timeout` or `wmi_error`. |
+| `invalid:<probe>` | The probe as a whole is `invalid`: a sysctl outside the allowed prefixes, a registry key outside the allowed roots, a bad `name_regex`. A file that does not parse gives `unreadable:<probe>` or an expression error instead. |
 | `truncated:<probe>` | The probe hit a cap, so a negative could not be proven. |
-| `expression:<stage>:<message>` | `applies_when` or `violation` failed, for example `expression:violation:no such key: valeu`. `<stage>:type` means it returned the wrong type. |
+| `expression:<stage>:<message>` | `applies_when` or `violation` failed. When the probe is `ok` but the expression touched a file entry that is not, the message says so: `probe is unreadable` or `probe is invalid` (from a helper such as `global_first`), or `no such key: matches` (from reading `f.matches` directly). Otherwise it is the expression's own error, such as `no such key: valeu` for a misspelled field or `no such overload: string < int`. `<stage>:type` means it returned the wrong type. |
 | `evaluator_timeout` | The scan used up its time or CPU budget before this rule. |
 | `evaluator_crashed`, `evaluator_protocol`, `evaluator_unverified`, `evaluator_unavailable` | The evaluator process failed, produced output the sensor rejected, could not be verified, or could not start. |
-| `reply_truncated` | The reply was full. |
-| `over_capacity` | Set by the extension: the rule did not fit in what the extension sends the host. |
+| `reply_truncated` | The scan's reply reached its 1 MB cap before this result. |
+| `over_capacity` | Set by the extension: the rule is past the organization's cap of 2,000 enabled rules, or a host's rules need more than 16 requests. |
 
-An `unsupported` result carries `platform`, `evaluator_version`, `probe_unsupported` or `language_version <version>`. A rule the sensor cannot parse at all is reported `unsupported` with the parse message.
+An `unsupported` result carries `platform`, `evaluator_version`, `probe_unsupported` or `language_version <version>`. A rule the sensor cannot parse at all (a misspelled `format`, a `discover` entry without `file_regex`, a non-literal `split()`) is reported `unsupported` with the parse message.
 
 ## Tests
 
@@ -558,17 +564,17 @@ tests:
 | `expect` | Yes | `pass`, `fail`, `error`, `not_applicable` or `unsupported`. |
 | `instances` | No | The exact set of instances. |
 | `evidence` | No | Only the labels listed, compared exactly (`"1"` is not `1`). |
-| `by_absence` | No | `true` states that a `not_applicable` result is by absence. |
-| `incomplete` | No | The reasons a `fail` lists for unreadable or truncated probes. |
-| `error_finding` | No | Whether the result opens the rule's error finding. |
+| `by_absence` | No | `true` states that the result is `not_applicable` by absence, and goes with `expect: not_applicable`. `false` is checked too. |
+| `incomplete` | No | The probes a `fail` lists as unreadable or truncated. Give probe names (`incomplete: [sshd]`): the full reason strings differ between tests and hosts. |
+| `error_finding` | No | Avoid it. The test runner does not count tolerated probes here, but in Host Posture the error finding opens whenever `incomplete` is not empty. |
 | `now` | No | The evaluation time, RFC 3339. Defaults to `2026-01-01T00:00:00Z`. Set it in every test of a rule that uses `now` or `days_until`. |
 
 Mock rules:
 
-- A probe left out of a test reads as `unsupported`, which makes the rule `unsupported`. Mock every probe in every test.
+- A probe left out of a test reads as `unsupported`, which makes the rule `unsupported` (an `optional` probe excepted). Mock every probe in every test.
 - Values, keys, paths, names and versions must be strings. Quote them: `value: "1"`, `value: "yes"`, `version: "1.30.0-1"`. `line` must be an integer.
 - Timestamps (`mtime`, `not_before`, `not_after`) are RFC 3339 strings.
-- A `config` mock must have a file entry for every literal path in `paths`, and a `discovered` entry for every `discover` directory. Glob matches and discovered files are yours to list.
+- An `ok` `config` mock must have a file entry for every literal path in `paths` (paths with `${...}` or globs excepted), and a `discovered` entry for every `discover` directory. Glob matches and discovered files are yours to list.
 - A file entry that is not `ok` must not have `matches`.
 - A test whose `pass` or `not_applicable` was decided by an absent item not listed in `absent_is_pass` is refused, unless it says `by_absence: true`.
 
@@ -593,10 +599,12 @@ The hive does not require tests, and it does not check that they cover every cas
 | `registry_values` | | 1,024 values, 64 KiB per value |
 | Instances | | 64 per rule per host, 512 bytes each |
 | One result | | 64 KiB, evidence included |
+| One scan's reply | | 1 MB; later results become `error`, `reply_truncated` |
 | One scan | | 300 s of wall clock, 60 s of CPU, 256 MB of memory (Linux and Windows), one scan at a time, at most 4 scans per hour |
-| Rules per organization | 2,000 enabled rules run, in record-name order | |
+| Rules per organization | | 2,000 enabled rules run, in record-name order, applied by the extension when it builds a scan |
+| Requests per host | | 16 requests of at most 256 rules and 512 KB |
 
-A rule over the organization's cap, or that does not fit in what the extension sends a host, is reported as `error` with the reason `over_capacity`. The extension splits a host's rules into requests of at most 256 rules and 512 KB and sends them one after another.
+A rule past the organization's cap of 2,000 enabled rules is reported as `error` with the reason `over_capacity` on every host in its scope. The extension splits a host's rules into requests of at most 256 rules and 512 KB, and sends each one at least 15 minutes after the previous one was answered.
 
 ## See Also
 

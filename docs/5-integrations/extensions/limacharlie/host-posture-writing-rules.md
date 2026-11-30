@@ -21,7 +21,7 @@ Every rule is equally trusted. A rule you write can do everything a rule of Lima
 Keep these four facts in mind. Most mistakes come from forgetting one of them.
 
 1. **Every probe has a status**: `ok`, `absent`, `unreadable`, `invalid` or `unsupported`. Values (`value`, `files`, `mode`, ...) exist only when the status is `ok`. Reading a value that is not there is an error.
-2. **A pass has to be proven.** If anything the conditions read was unreadable or cut short, the result is `error`, never `pass` and never `not_applicable`. The evaluator enforces this however you write your conditions.
+2. **A pass has to be proven.** If anything the conditions read was unreadable or cut short, the result is `error`, never `pass` and never `not_applicable`. Only a violation found anyway, elsewhere, still gives `fail`. The evaluator enforces this however you write your conditions.
 3. **Absence is not proof.** If a `pass` depended on something being absent (a file, a registry value), it does not close a finding unless the rule declares, in `absent_is_pass`, that the absence really means "not exposed".
 4. **Everything read from a host is a string.** `"1"` is not `1`. Use `num()` to compare numbers.
 
@@ -122,7 +122,7 @@ tests:
     expect: error
 ```
 
-Saving the rule with these conditions is refused:
+Saving the rule with these conditions is refused. The refusal starts with `host_posture_rule: the rule is invalid:` and lists each problem, separated by semicolons. Here it includes:
 
 ```text
 FAIL rule.tests[sshd_config cannot be read]: expect error, got fail
@@ -151,7 +151,7 @@ Now add the test for a host without sshd:
     expect: not_applicable
 ```
 
-The hive refuses it:
+The hive refuses it, with:
 
 ```text
 ABS rule.tests[sshd is not installed]: the result rests on absent items absent_is_pass does not cover (sshd: file /etc/ssh/sshd_config, sshd: discovered /etc/ssh/sshd_config.d)
@@ -165,7 +165,7 @@ absent_is_pass: [sshd]
 
 Had the answer been "a missing file can hide the problem", the right fix would be to keep the declaration out and state the result in the test with `by_absence: true`. A `not_applicable` by absence closes no finding, which is what you want when the default without the file is unsafe.
 
-Other mistakes the tests catch, with the message the hive gives:
+Other mistakes the tests catch, with the problem the hive lists (a mistake can produce one line per affected test):
 
 | Mistake | Message |
 | --- | --- |
@@ -177,7 +177,7 @@ The first two are only caught by tests. The hive does not check field names or t
 
 ### 5. Add evidence and the rest
 
-Evidence is the only host content that leaves the host, and only on `fail`. Report what the person fixing the host needs:
+Evidence is sent only on `fail`, and with the instances it is the only host content that leaves the host. Report what the person fixing the host needs:
 
 ```yaml
 evidence:
@@ -186,7 +186,7 @@ evidence:
       .map(f, f.path + ": " + global_first(f, "MaxAuthTries").value)
 ```
 
-Then fill in `title`, `description`, `severity`, `remediation.text`, `standards` and `limitations`. The finding shows the first four. `limitations` tells the next reader what the rule cannot see. Here is the finished rule:
+Then fill in `title`, `description`, `severity`, `remediation.text` and `limitations`, and `standards` if the check maps to a control of a benchmark you follow (for example `cis: ["<control id>"]`, from your own copy of the benchmark). The finding shows the first four. `limitations` tells the next reader what the rule cannot see. Here is the finished rule:
 
 ```yaml
 apiVersion: lc-posture/v1
@@ -201,8 +201,6 @@ description: >
 severity: low
 platforms: [linux]
 tags: [baseline:sshd]
-standards:
-  cis: ["5.1.16"]
 requires:
   evaluator: "1.1"
 probes:
@@ -326,9 +324,9 @@ limacharlie host-posture rules set \
   --key acme.linux.sshd.max-auth-tries --input-file max-auth-tries.yaml --enabled
 ```
 
-`hive validate` runs the same checks and tests as a save. It prints `Record 'acme.linux.sshd.max-auth-tries' is valid.` or the list of problems, each naming its place in the record, such as `rule.violation` or `rule.tests[set to 10]`. Only the problems of the first stage that fails are listed (document structure, then record name and scope, then conditions and tests), so fix them and validate again. The record name (`--key`) must equal `rule.id`.
+`hive validate` runs the same checks and tests as a save. It prints `Record 'acme.linux.sshd.max-auth-tries' is valid.` or the list of problems, each naming its place in the record, such as `rule.violation` or `rule.tests[set to 10]`. Only the problems of the first stage that fails are listed (required fields and their types, then the record name and scope, then everything else), so fix them and validate again. The record name (`--key`) must equal `rule.id`.
 
-Pass `--enabled`: a new record created with flags but without it is stored disabled.
+Pass `--enabled`. A new record saved with `--comment` or `--tag` but without `--enabled` is stored disabled.
 
 ### 7. Run it on a host
 
@@ -343,20 +341,21 @@ Find `acme.linux.sshd.max-auth-tries` in the host's results. A `fail` shows the 
 
 | Reason | What it means | What to do |
 | --- | --- | --- |
-| `unreadable:sshd` | A file or directory of the probe could not be read. | Check the path's permissions. On a sensor in a container, see [`no_cap_dac_read_search`](host-posture-rule-reference.md#error-reasons). |
-| `invalid:sshd` | A file did not parse, or a path was refused (a symlink leaving its directory, a file over 10 MB). | Check the file on the host. |
-| `truncated:sshd` | The probe hit a cap, such as more than 32 files. | Narrow `paths` or `discover`. |
-| `expression:violation:no such key: valeu` | The condition read a field that is not in the result. | Fix the field name, and add a test that reaches it. |
+| `expression:violation:probe is unreadable` | The condition read a file entry that could not be read: for this rule, an unreadable `sshd_config`. | Check the file's permissions. For a sensor in a container, see [Sensors in containers](host-posture-rule-reference.md#sensor-and-evaluator-versions). |
+| `expression:violation:probe is invalid` | The condition read a file entry that did not parse, or a path that was refused (a symlink leaving its directory, a file over 10 MB). | Check the file on the host. |
+| `unreadable:sshd` | The conditions finished, but a file or directory they depend on could not be read or parsed, so a pass could not be proven. | As above. |
+| `truncated:sshd` | The probe hit a cap: more drop-in files than the `discover` `max` (16 here), or more than 32 files in total. | Raise `max`, or narrow `paths` and `discover`. |
+| `expression:violation:no such key: valeu` | The condition read a field that is not in the result: a misspelled field, or `matches` of a file entry that is not `ok`. | Fix the field name or the guard, and add a test that reaches it. |
 | `expression:violation:no such overload: string < int` | A string compared with an integer. | Use `num()`. |
 | `evaluator_timeout` | The scan ran out of time before this rule. | Look for a rule that reads too much. |
 
-`unsupported` means the host cannot run the rule: a platform not in `platforms`, a sensor older than 5.4.4, or a probe type the platform lacks (`packages` on Windows).
+`unsupported` means the host cannot run the rule: a platform not in `platforms`, sensor 5.4.2, a probe type the platform lacks (`packages` on Windows), or a probe spec the sensor cannot parse. Sensors older than 5.4.2 send nothing and show as not assessed. On sensor 5.4.3, a rule whose `id` does not start with `lc.` can report `error` or `not_applicable` where 5.4.4 reports `pass`.
 
 Results arrive a few seconds after the scan. Scheduled sweeps then check every host the rule applies to on the extension's schedule, daily by default. Rule changes reach the next sweep within about a minute.
 
 ### 8. Change it later
 
-Raise `version` whenever you change the probes or the conditions. Open findings keep their history across versions. A finding closes only when a later scan proves the problem gone: a `pass`, or a `not_applicable` decided on evidence. Disabling or deleting the rule closes its findings as retired.
+Raise `version` whenever you change the probes or the conditions. Open findings keep their history across versions. A finding closes only when a later scan proves the problem gone: a `pass`, or a `not_applicable` decided on evidence. Disabling or deleting the rule closes its findings as retired, on each host at its next scan.
 
 ## Checklist
 
@@ -364,12 +363,12 @@ Use this list when you write a rule, or when you ask an AI assistant to write on
 
 1. `apiVersion: lc-posture/v1`, `kind: Signature`, an `id` of at least two lowercase parts under your own prefix (`acme.linux.sshd.max-auth-tries`), `version`, `title`, `severity`, `platforms`, `probes` and `violation`.
 2. `requires: {evaluator: "1.1"}`. Never `"1.2"`.
-3. Only the probe types of the [reference](host-posture-rule-reference.md#probes). `yara` is not evaluated by sensors, and `packages` does not run on Windows.
+3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe, and a misspelled one can make a rule pass without reading anything. `yara` is not evaluated by sensors, and `packages` does not run on Windows. Probe names in lowercase.
 4. Sysctl keys under `kernel.`, `fs.`, `net.`, `user.`, `vm.` or `dev.`. Registry keys under the [allowed roots](host-posture-rule-reference.md#registry). Catalog names copied from the [catalog](host-posture-rule-reference.md#catalog). The hive does not check these three.
-5. At most 32 files per `config` probe on a host.
+5. At most 32 files per `config` probe on a host, and a `discover` `max` above the number of files a real host has.
 6. A status check before every value: `!absent(p) && p.value == "1"`, or `ok(f)` / `!absent(f)` on file entries as [explained above](#4-find-the-bugs-the-tests-catch-them).
 7. Strings compared with strings: `p.value == "1"`, `num(p.value) >= 2`. Never `p.value == 1`.
-8. `has()` before a field that can be missing (`context`, `blocks`, `args`, `value` in `registry_values`). Never read `truncated` or `value_truncated`.
+8. `has()` before a field that can be missing (`context`, `blocks`, `value` in `registry_values`), and a `null` check before `has()` on a helper's result (`innermost(m) != null && has(innermost(m).args)`). Never read `truncated` or `value_truncated`.
 9. Literals only for `matches()` patterns, `split()` separators, selectors in `found`/`first`/`last`/`global_first`, and probe indexes.
 10. `absent_is_pass` for each probe whose absence really means "not exposed", and nowhere else.
 11. Instances that stay the same across scans (paths, hashes), at most 64.

@@ -26,10 +26,10 @@ Subscribing sets up the extension's adapter and the managed rules that turn find
 
 1. A **rule** says what to read on the host and what counts as a problem. Rules live in the `host_posture_rule` hive, one record per rule.
 2. At each sweep the extension picks, for each sensor, the enabled rules whose platform matches and whose [scope](../../../7-administration/config-hive/host-posture-rule.md#scope) admits the sensor's tags.
-3. It sends the selected rules to the sensor. A sensor accepts at most 256 rules and 512 KB per request, so a larger set is split into several requests, sent one after another about 15 minutes apart. Enabled rules past the organization's cap of 2,000 are reported as an `error` result with the reason `over_capacity`, never dropped silently.
+3. It sends the selected rules to the sensor. A sensor accepts at most 256 rules and 512 KB per request, so a larger set is split into several requests (up to 16), each sent at least 15 minutes after the sensor answered the previous one. Enabled rules past the organization's cap of 2,000 are reported as an `error` result with the reason `over_capacity`, never dropped silently.
 4. The sensor evaluates every rule and replies. The extension stores one result per host, rule and instance, and raises `config_finding` events when something changes.
 
-Every rule is equally trusted. A rule from LimaCharlie's pack and a rule you wrote run the same way and have the same abilities. The `lc.` prefix of the pack's rule ids only tells you where a rule came from.
+Every rule is equally trusted. On sensor 5.4.4 and later, a rule from LimaCharlie's pack and a rule you wrote run the same way and have the same abilities. The `lc.` prefix of the pack's rule ids only tells you where a rule came from.
 
 ### Results
 
@@ -93,7 +93,7 @@ Rules are sent only to sensors that need them: a sweep sends each sensor the rul
 
 ### Sweep now
 
-Start a sweep without waiting for the schedule, for all supported sensors or for the ones carrying given tags:
+Start a sweep without waiting for the schedule, for the sensors that `scope_tags` covers, or for the ones carrying given tags instead (`--tag` replaces `scope_tags` for that sweep; each rule's scope still applies):
 
 ```bash
 limacharlie host-posture sweep
@@ -159,7 +159,7 @@ Organization-wide settings are the extension's configuration (the `extension_con
 | Field | Default | Description |
 | --- | --- | --- |
 | `schedule` | `daily` | `daily`, `weekly` or `off`. Scheduled sweeps use reliable tasking with jitter. |
-| `scope_tags` | `[]` | If not empty, sweeps cover only sensors that carry at least one of these tags. Empty means every supported sensor. |
+| `scope_tags` | `[]` | If not empty, sweeps cover only sensors that carry at least one of these tags. Empty means every supported sensor. A `sweep` given tags uses its own tags instead, and a scan of one sensor ignores `scope_tags`. |
 
 There are no other settings. Per-rule targeting is in each rule's [`scope`](../../../7-administration/config-hive/host-posture-rule.md#scope).
 
@@ -224,7 +224,7 @@ By default the Owner, Administrator and Operator roles have all of them, and the
 
 - A rule document: 128 KiB as JSON.
 - The extension runs at most 2,000 enabled rules per organization, in record-name order. Rules past the cap are reported as `error` with the reason `over_capacity`. A sensor's rules are sent in requests of at most 256 rules and 512 KB each.
-- A host runs the rules of one sweep within a fixed budget of time, CPU and memory. A rule the host did not get to is reported as unreadable (an `error`), never as passing, unless the rule lists that probe in `tolerate_unreadable`.
+- A host runs the rules of one scan within a fixed budget of time, CPU and memory. A rule the host did not get to is reported as `error` with the reason `evaluator_timeout`, never as passing.
 - At most 64 instances per rule per host, with evidence capped in size.
 
 ## See Also

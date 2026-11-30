@@ -202,8 +202,6 @@ description: >
   a non-root user can write, or that root does not own, is a way to run code as root.
 severity: high
 platforms: [linux]
-standards:
-  cis: ["2.4.1.2"]
 requires:
   evaluator: "1.1"
 probes:
@@ -344,8 +342,6 @@ description: >
   compromised container can then attack the rest.
 severity: low
 platforms: [linux]
-standards:
-  cis: ["2.1"]
 requires:
   evaluator: "1.1"
 probes:
@@ -427,8 +423,6 @@ description: >
   production.
 severity: low
 platforms: [linux]
-standards:
-  cis: ["1.2.15"]
 requires:
   evaluator: "1.1"
 probes:
@@ -650,8 +644,6 @@ description: >
   host or bring in tools on a USB drive.
 severity: low
 platforms: [linux]
-standards:
-  cis: ["1.1.1.9"]
 requires:
   evaluator: "1.1"
 probes:
@@ -663,6 +655,9 @@ evidence:
   loaded: 'loaded(mods, "usb_storage")'
   blocked: 'blocked(mods, "usb_storage")'
   blacklisted_only: 'blacklisted(mods, "usb_storage") && !blocked(mods, "usb_storage")'
+limitations: >
+  A modprobe.d file the sensor cannot read is skipped, so an install line in it is not seen
+  and the rule can fail a host where the module is in fact blocked.
 remediation:
   text: >
     Add "install usb-storage /bin/false" and "blacklist usb-storage" to a file in
@@ -697,9 +692,9 @@ tests:
     probes:
       mods: { status: ok, loaded: [ext4], available: [ext4], builtin: [], rules: [] }
     expect: pass
-  - name: a modprobe file is unreadable
+  - name: modules.dep is missing (a kernel whose package was removed)
     probes:
-      mods: { status: unreadable }
+      mods: { status: unreadable, reason: modules_dep }
     expect: error
 ```
 
