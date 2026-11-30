@@ -502,7 +502,7 @@ The answer's `targets` says what is listed: `listed` (false when the filters sel
 
 ## verify, rotate and remove
 
-All three act on the decoys named by `instance_ids`, or on the live decoys of a scope: a `sid`, a `policy`, a `template`, or a combination of them (for example every decoy of one template on one host). `template` need not be in your configuration any more, so the decoys of a removed template stay reachable. `rotate` and `remove` refuse to act on the whole organization: one of `instance_ids`, `sid`, `policy` or `template` is required (`scope_required`). A scoped call never includes test decoys; a test decoy you name by id in `instance_ids` is acted on.
+All three act on the decoys named by `instance_ids`, or on the live decoys of a scope: a `sid`, a `policy`, a `template`, or a combination of them (for example every decoy of one template on one host). `template` need not be in your configuration any more, so the decoys of a removed template stay reachable. `rotate` and `remove` refuse to act on the whole organization: one of `instance_ids`, `sid`, `policy` or `template` is required (`scope_required`). A scoped `verify` or `rotate` never includes test decoys. A scoped `remove` does: removing a policy's, host's or template's decoys also removes the test decoys that scope holds, so no second call is needed. A test decoy you name by id in `instance_ids` is acted on by all three.
 
 The decoys a scoped call acts on are exactly the ones `list` with the same `sid`, `policy` and `template` and `summary: true` counts. Each call handles a bounded batch (verification: at most 200 decoys) and answers `more: true` when there is more: send it again to continue. The web app's **All decoys of …** menu on the Decoys tab does this for you.
 
