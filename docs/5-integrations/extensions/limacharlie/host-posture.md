@@ -12,8 +12,9 @@ Host Posture checks your Windows, macOS and Linux sensors for misconfigurations:
 ## Requirements
 
 - The `ext-host-posture` extension subscribed in the organization. See [Enabling the extension](#enabling-the-extension).
-- Windows, macOS or Linux sensors on a version that supports the posture scan. A sensor that does not support it is reported as `unsupported` for every rule and is never reported as passing.
-- The `host_posture.get` and `host_posture.set` [permissions](../../../8-reference/permissions.md#host-posture). Saving a rule, and enabling, disabling or setting the expiry of one, also needs `sensor.task`.
+- Windows, macOS or Linux sensors on version 5.4.4 or later. Older sensors do not run the rules of your hive correctly (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). A sensor that cannot run a rule reports it `unsupported`, never passing.
+- The [Exfil](exfil.md) extension (`ext-exfil`) subscribed. Sensors send their scan results only for events an exfil rule names, and Host Posture adds its own rule for the scan reply (`ext-host-posture-scan-replies`) to that configuration. `limacharlie host-posture status` reports it under `scan_replies`, and says plainly when the organization's sensors cannot send results.
+- [Permissions](#permissions): `host_posture.get` and `host_posture.set` for rules (saving, enabling, disabling or setting the expiry of a rule also needs `sensor.task`), and `ext.request` to scan, sweep, install the default pack and read results.
 
 ## Enabling the extension
 
@@ -25,7 +26,7 @@ Subscribing sets up the extension's adapter and the managed rules that turn find
 
 1. A **rule** says what to read on the host and what counts as a problem. Rules live in the `host_posture_rule` hive, one record per rule.
 2. At each sweep the extension picks, for each sensor, the enabled rules whose platform matches and whose [scope](../../../7-administration/config-hive/host-posture-rule.md#scope) admits the sensor's tags.
-3. It sends the selected rules to the sensor in one task per sensor, sized to what the sensor accepts per request (512 KB and 256 rules). A rule that does not fit is reported as an `error` result with the reason `over_capacity`. It is never dropped silently.
+3. It sends the selected rules to the sensor. A sensor accepts at most 256 rules and 512 KB per request, so a larger set is split into several requests, sent one after another about 15 minutes apart. Enabled rules past the organization's cap of 2,000 are reported as an `error` result with the reason `over_capacity`, never dropped silently.
 4. The sensor evaluates every rule and replies. The extension stores one result per host, rule and instance, and raises `config_finding` events when something changes.
 
 Every rule is equally trusted. A rule from LimaCharlie's pack and a rule you wrote run the same way and have the same abilities. The `lc.` prefix of the pack's rule ids only tells you where a rule came from.
@@ -57,11 +58,11 @@ The pack is not applied for you. You install it into your own hive, and from the
 limacharlie host-posture install-defaults
 ```
 
-Both write the rules with **your** permissions, so you need `host_posture.set` and `sensor.task`.
+Both write the rules with **your** permissions, so you need `host_posture.set` and `sensor.task`, plus `host_posture.get` and `ext.request` to compare your hive with the pack.
 
 `install-defaults` is careful with what you already have:
 
-- A rule that is not in your hive is created and enabled. Pass `--disabled` to create them disabled and review them first.
+- A rule that is not in your hive is created and enabled. Pass `--disabled` to create them disabled and review them first, and `--id <rule id>` (repeatable) to install only some rules.
 - A rule that already exists is left alone. The command lists what it skipped.
 - `--update` replaces a rule with a newer version from the pack, but only a rule you have not edited. The replacement is conditional on the record not having changed since it was read. Your enabled or disabled state, expiry and comment are kept.
 - A rule you edited, or one whose version is higher than the pack's, is never overwritten unless you pass `--force`.
@@ -78,7 +79,7 @@ To decide what to do, the command asks the extension how each rule of your hive 
 | `edited` | Your record differs from what the pack installed, or has no digest tag. This is checked first. Needs `--force`. |
 | `org_newer` | Your record is unedited but its version is higher than the pack's. Needs `--force`. |
 
-Rules the command writes carry the tag `lc:default-pack`, a tag `lc:pack-sha256:<digest>` and a comment naming the pack version. The extension computes the digest of what it handed out, and recognizes an edit by comparing it with the record as it is now. A rule without the digest tag, for example one you created yourself, counts as edited.
+Every installed rule carries a tag `lc:pack-sha256:<digest>`. The CLI also adds the tag `lc:default-pack` and a comment naming the pack version; the web app writes the digest tag only. The extension computes the digest of what it handed out, over the rule and its scope, and recognizes an edit by comparing it with the record as it is now. A rule without the digest tag, for example one you created yourself, counts as edited, and so does a pack rule whose scope you changed.
 
 Because the pack lives in your hive, you can disable a rule that does not suit your environment, change its [scope](../../../7-administration/config-hive/host-posture-rule.md#scope), or delete it. Disabling or deleting a rule you installed does not come back on its own: the pack is only written when you ask for it.
 
@@ -193,20 +194,27 @@ Each time a host's state for a rule changes, the extension emits an event throug
 | `config_finding_closed` | A finding closes: the host now passes, the rule no longer applies, or the rule was retired. |
 | `config_finding_subject_not_found` | A finding's subject disappeared (for example its configuration file was deleted), so it can no longer be checked. The finding keeps its history and closes later, when a check proves the problem gone. |
 
-A `config_finding` event carries the host (`sid`, `hostname`), the rule (`rule_id`, `signature_version`, `severity`, `title`, `description`), the remediation text, the rule's standards and references, the `instance` and its evidence, and the evaluator version that produced it. A managed D&R rule reports each `config_finding` as a detection. Because that rule is in your organization, you can tune it, for example to alert only on `high` and `critical`, or to send findings to an output.
+A `config_finding` event carries the host (`sid`, `hostname`), the rule (`rule_id`, `signature_version`, `severity`, `title`, `description`), the remediation text, the rule's `standards` and the `references` built from them, the `instance` (and `config_path` when the instance is a path) with its evidence, and the evaluator version that produced it. An `error` finding carries its `reason`, and its title starts with "Could not evaluate". A managed D&R rule reports each `config_finding` as a detection. Because that rule is in your organization, you can tune it, for example to alert only on `high` and `critical`, or to send findings to an output.
 
 The events reach LimaCharlie through the extension's adapter, but the detection names the host the finding is about: the rule's report sets `case_sid` and `case_hostname` from the event's `sid` and `hostname`. With [Cases](cases.md), a finding's case is therefore filed under that host, grouped with the host's other detections by your auto-grouping settings, and `limacharlie case list --sid <sensor id>` finds it. If you edit the rule, keep those two metadata keys in its `report` action.
 
 ## Writing your own rules
 
-A rule is a YAML or JSON document in the `lc-posture/v1` language. See [Writing your own rules](host-posture-writing-rules.md) for the document, the probes that read the host, the condition language and how to test a rule. To store one, see [Host Posture rules](../../../7-administration/config-hive/host-posture-rule.md).
+A rule is a YAML or JSON document in the `lc-posture/v1` language. Three pages cover it:
+
+- [Writing rules](host-posture-writing-rules.md): a walkthrough from the question to a tested rule running on a host, and a checklist.
+- [Rule language reference](host-posture-rule-reference.md): every field, probe, function, result, error reason and limit.
+- [Rule examples](host-posture-rule-examples.md): complete, tested rules for each probe type.
+
+To store one, see [Host Posture rules](../../../7-administration/config-hive/host-posture-rule.md).
 
 ## Permissions
 
 | Permission | Allows |
 | --- | --- |
-| `host_posture.get` | Read rules, and read results through the extension. |
+| `host_posture.get` | Read rules and their metadata. |
 | `host_posture.set` | Create, edit, enable, disable and delete rules, and their metadata. |
+| `ext.request` | Use the extension: scan, sweep, status, install the default pack, and read results. |
 
 Saving a rule, and enabling, disabling or setting the expiry of one, also needs `sensor.task`, because a rule runs on your sensors. Deleting a rule needs only `host_posture.set`. The permissions are checked when you change a rule, not at each sweep.
 
@@ -215,14 +223,16 @@ By default the Owner, Administrator and Operator roles have all of them, and the
 ## Limits
 
 - A rule document: 128 KiB as JSON.
-- A sweep carries at most 512 KB and 256 rules to a sensor, and the extension runs at most 2,000 enabled rules per organization (in record-name order). Rules beyond either limit are reported as `error` with the reason `over_capacity`.
+- The extension runs at most 2,000 enabled rules per organization, in record-name order. Rules past the cap are reported as `error` with the reason `over_capacity`. A sensor's rules are sent in requests of at most 256 rules and 512 KB each.
 - A host runs the rules of one sweep within a fixed budget of time, CPU and memory. A rule the host did not get to is reported as unreadable (an `error`), never as passing, unless the rule lists that probe in `tolerate_unreadable`.
 - At most 64 instances per rule per host, with evidence capped in size.
 
 ## See Also
 
 - [Host Posture rules (Config Hive)](../../../7-administration/config-hive/host-posture-rule.md)
-- [Writing your own rules](host-posture-writing-rules.md)
+- [Writing rules](host-posture-writing-rules.md)
+- [Rule language reference](host-posture-rule-reference.md)
+- [Rule examples](host-posture-rule-examples.md)
 - [Vulnerability Reporting](vulnerability-reporting.md)
 - [Reliable Tasking](reliable-tasking.md)
 - [Permissions](../../../8-reference/permissions.md#host-posture)

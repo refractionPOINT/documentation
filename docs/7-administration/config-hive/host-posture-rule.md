@@ -25,7 +25,7 @@ Like the Application Control hives, `host_posture_rule` is partitioned by organi
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `rule` | Yes | One rule in the `lc-posture/v1` language, as a JSON object. See [Writing your own rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md) for the fields. The rule may carry its own `tests`. |
+| `rule` | Yes | One rule in the `lc-posture/v1` language, as a JSON object. See the [rule language reference](../../5-integrations/extensions/limacharlie/host-posture-rule-reference.md) for the fields, and [Writing rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md) for a walkthrough. The rule may carry its own `tests`. |
 | `scope` | No | Limits the rule to some of your sensors, by tag. See [Scope](#scope). |
 
 Keywords are case-sensitive. The record accepts no other top-level key, and an unknown field is refused when you save the record.
@@ -35,7 +35,7 @@ The `rule` object is the same document you would write in YAML. Convert YAML to 
 Two things live in the record's metadata rather than in its data:
 
 - **Enabled.** Only enabled records run. Disabling a rule stops it on every sensor at the next sweep.
-- **Expiry.** A metadata `expiry` turns the rule off at that time. See [A temporary rule](#a-temporary-rule).
+- **Expiry.** A metadata `expiry` removes the record at that time: it disappears from every read and is then deleted. See [A temporary rule](#a-temporary-rule).
 
 A comment explaining why the rule exists goes in the metadata `comment`.
 
@@ -46,7 +46,7 @@ A comment explaining why the rule exists goes in the metadata `comment`.
 
 The record name must equal `rule.id`. The hive refuses a record whose name differs, with an error that names both.
 
-A rule id is lowercase and dot-separated, for example `lc.linux.kernel.ptrace-scope` or `acme.windows.rdp.no-nla`. Any prefix is allowed. The default pack uses the `lc.` prefix to show where a rule came from. That is only a label, and an `lc.` rule is treated exactly like any other.
+A rule id is lowercase and dot-separated, with at least two parts, for example `lc.linux.kernel.ptrace-scope` or `acme.windows.rdp.no-nla`. Any prefix is allowed. The default pack uses the `lc.` prefix to show where a rule came from. That is only a label, and an `lc.` rule is treated exactly like any other.
 
 ## Scope
 
@@ -57,26 +57,32 @@ By default a rule runs on every sensor whose platform is listed in `rule.platfor
 | `sensor_tags` | If not empty, the rule runs only on sensors that carry at least one of these tags. |
 | `exclude_sensor_tags` | A sensor that carries any of these tags is skipped. |
 
-`exclude_sensor_tags` wins: a sensor that carries a tag from both lists is skipped. Each list holds at most 32 tags, and each tag is at most 128 bytes.
+`exclude_sensor_tags` wins: a sensor that carries a tag from both lists is skipped. Each list holds at most 32 tags, and each tag is at most 128 bytes. An empty tag, or a tag with spaces at its start or end, is refused, since it would match no sensor.
 
 !!! note
     `scope` uses your sensor tags. It is not the same as the `tags` field inside `rule`, which labels the rule itself (for example `baseline:windows`).
 
-Scope is combined with the extension's own [`scope_tags`](../../5-integrations/extensions/limacharlie/host-posture.md#extension-configuration), which limits which sensors are swept at all. A rule runs on a sensor only if both admit it.
+The extension's own [`scope_tags`](../../5-integrations/extensions/limacharlie/host-posture.md#extension-configuration) limit which sensors scheduled and on-demand sweeps cover. During a sweep, a rule runs on a sensor only if both admit it. A scan of one sensor ignores `scope_tags`, but still applies each rule's `scope`.
 
 ## Validation
 
-The hive checks a rule completely when you save it, and refuses a rule with a list of every problem, each naming the field path. It checks:
+The hive checks a rule when you save it, in three stages, and refuses the record with the problems of the first stage that fails:
 
-- The whole document: fields, types, the language version and the minimum evaluator version it asks for. The required fields are `apiVersion`, `kind`, `id`, `version`, `title`, `severity`, `platforms`, `probes` and `violation`.
-- Every limit of the language: probes per rule, expression size and nesting, the cost of each expression, instance and evidence sizes.
-- Every probe type against the evaluator version the rule declares in `requires.evaluator`.
-- Every condition expression: it must compile, type-check and use only the functions the language provides.
-- The rule's embedded `tests`, when it has any. Tests are optional, but if a rule carries them they must all pass.
+1. **The document.** Every field and its type, unknown fields, the `id` format, the required fields (`apiVersion`, `kind`, `id`, `version`, `title`, `severity`, `platforms`, `probes`, `violation`), probe types, the size limits (128 KiB, 16 probes, `config` paths and `discover` settings, `id` and `title` length, `standards`), and the probe types `requires.evaluator` allows.
+2. **The record.** The record name equals `rule.id`, and the `scope` tags are valid.
+3. **The conditions and the tests.** Every expression must compile and use only the functions the language provides, regular expressions must compile, literal selectors must be declared. Then the rule's `tests` run, when it has any. Tests are optional, but if a rule carries them they must all pass, and a test whose result rests on an undeclared absence is refused.
 
-A rule document is at most 128 KiB as JSON. The `id` and the `title` are at most 256 bytes each, and `standards` holds at most 32 references per framework of at most 128 bytes each.
+Each problem names its place in the record, for example `LANG rule.violation: ...` or `FAIL rule.tests[set to 10]: expect fail, got error`. At most 50 are listed.
 
-Because tests run at save time, you can develop a rule by adding the cases you care about to `tests` and saving until the hive accepts it. See [Writing your own rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md#testing-a-rule).
+The hive does **not** check field names inside a condition (`p.valeu`), the types of comparisons (`p.value == 1`), sysctl prefixes, registry roots or catalog item names. Those mistakes show up on hosts as `error` or `invalid`, or in tests that reach them. Write tests. See [Writing rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md#4-find-the-bugs-the-tests-catch-them).
+
+To check a record without saving it:
+
+```bash
+limacharlie hive validate --hive-name host_posture_rule --key acme.linux.sshd.max-auth-tries --input-file rule.yaml
+```
+
+It runs the same checks and tests as a save, and needs the same permissions. It is in CLI 5.14.0 and later.
 
 ## Permissions
 
@@ -95,7 +101,7 @@ By default the Owner, Administrator and Operator roles can do all of the above, 
 
 ## Examples
 
-The examples use the CLI: the generic `limacharlie hive` commands and the `limacharlie host-posture` group, which are equivalent for rules. Pass `--oid <oid>` if your CLI is not already pointed at the organization.
+The examples use the CLI (5.14.0 or later): the generic `limacharlie hive` commands and the `limacharlie host-posture rules` group. Both read and write the same records. `hive set` also takes `--expiry` and adds or removes single tags (`--tag-add`, `--tag-rm`); `host-posture rules set` has no `--expiry`, and its `--tag` replaces the whole tag list. Pass `--oid <oid>` if your CLI is not already pointed at the organization.
 
 ### Installing the default pack
 
@@ -177,7 +183,7 @@ Rules are not limited to the default pack. This one, saved under your own prefix
         "description": "File servers must require SMB signing so that relayed NTLM authentication cannot be used against them.",
         "severity": "high",
         "platforms": ["windows"],
-        "requires": { "evaluator": "1.0" },
+        "requires": { "evaluator": "1.1" },
         "probes": {
             "req": {
                 "registry": {
@@ -227,7 +233,7 @@ limacharlie hive set \
   --comment "Incident check: remove after the window"
 ```
 
-`1797292800` is 2026-12-15 00:00:00 UTC. Replace it with the end of your own window (`date -d '2026-12-15 00:00:00 UTC' +%s` prints it), since a rule with an expiry in the past never runs. The hive stores expiry in milliseconds, so `hive get` shows `1797292800000`. If you write the record with a `usr_mtd` block instead of the flag, give the expiry in milliseconds there.
+`1797292800` is 2026-12-15 00:00:00 UTC. Replace it with the end of your own window (`date -d '2026-12-15 00:00:00 UTC' +%s` prints it). The hive refuses an expiry more than an hour in the past. At the expiry the record disappears and is then deleted, so its findings close as retired. The hive stores expiry in milliseconds, so `hive get` shows `1797292800000`. If you write the record with a `usr_mtd` block instead of the flag, give the expiry in milliseconds there.
 
 ### Listing, reading, disabling and deleting rules
 
@@ -250,10 +256,14 @@ limacharlie host-posture rules delete --key acme.windows.smb.signing-required --
 - Record name (the rule id): the id syntax of the language, lowercase and dot-separated.
 - Rule document: 128 KiB as JSON. `id` and `title`: 256 bytes each. `standards`: 32 references per framework, 128 bytes each.
 - `scope.sensor_tags` and `scope.exclude_sensor_tags`: 32 tags each, 128 bytes per tag.
-- Enabled rules per organization: the extension runs at most 2,000, in record-name order. Rules per request to a sensor: bounded by what one request can carry (512 KB and 256 rules). A rule over either limit is reported as an `error` result with the reason `over_capacity`. It is never dropped silently.
+- Enabled rules per organization: the extension runs at most 2,000, in record-name order. A rule past the cap is reported on every host in its scope as an `error` result with the reason `over_capacity`. It is never dropped silently.
+- Rules per sensor: the extension splits a sensor's rules into requests of at most 256 rules and 512 KB, and sends them one after another, about 15 minutes apart.
+- Files per `config` probe: a sensor reads at most 32. See the [rule language reference](../../5-integrations/extensions/limacharlie/host-posture-rule-reference.md#limits).
 
 ## See Also
 
 - [Host Posture](../../5-integrations/extensions/limacharlie/host-posture.md)
-- [Writing your own rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md)
+- [Writing rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md)
+- [Rule language reference](../../5-integrations/extensions/limacharlie/host-posture-rule-reference.md)
+- [Rule examples](../../5-integrations/extensions/limacharlie/host-posture-rule-examples.md)
 - [Config Hive overview](index.md)
