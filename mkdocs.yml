@@ -1,6 +1,6 @@
 site_name: LimaCharlie Documentation
 site_url: https://docs.limacharlie.io/
-site_description: Official documentation for LimaCharlie Agentic SecOps Workspace
+site_description: "Official documentation for LimaCharlie: cloud-hosted security operations infrastructure that serves as an EDR, a SIEM, or both."
 site_author: refractionPOINT
 repo_url: https://github.com/refractionPOINT/documentation
 repo_name: refractionPOINT/documentation
@@ -77,6 +77,8 @@ plugins:
         '9-ai-sessions/compliance/skills.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/case-reviewer-agent.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/gap-analysis.md': 'cloud-security/compliance.md'
+        # Retired SOC Prime legacy service page
+        '3-detection-response/managed-rulesets/soc-prime.md': '3-detection-response/managed-rulesets/community-rules.md'
         # Extension website fields (old Readme.io /docs/<slug> format)
         'docs/binlib.md': '5-integrations/extensions/limacharlie/binlib.md'
         'docs/ext-artifact.md': '5-integrations/extensions/limacharlie/artifact.md'
@@ -243,6 +245,14 @@ nav:
       - Core Concepts: 1-getting-started/core-concepts.md
       - Starting an MSSP — Walkthrough: 1-getting-started/mssp-walkthrough.md
       - MSSP Infrastructure as Code with Git Sync: 1-getting-started/mssp-iac-tutorial.md
+      - Recommended Deployment for MSSPs:
+          - Overview: 1-getting-started/mssp-deployment/index.md
+          - Telemetry and Routing: 1-getting-started/mssp-deployment/telemetry.md
+          - Protection and Posture: 1-getting-started/mssp-deployment/protection-posture.md
+          - Detection and Response: 1-getting-started/mssp-deployment/detection-response.md
+          - What the Products Do Together: 1-getting-started/mssp-deployment/synergy.md
+          - AI as a Main User: 1-getting-started/mssp-deployment/ai.md
+          - Operations: 1-getting-started/mssp-deployment/operations.md
       - Tutorials:
           - Overview: 1-getting-started/tutorials/index.md
 
@@ -391,7 +401,6 @@ nav:
       - Managed Rulesets:
           - Community Rules: 3-detection-response/managed-rulesets/community-rules.md
           - Sigma Converter: 3-detection-response/managed-rulesets/sigma-converter.md
-          - SOC Prime: 3-detection-response/managed-rulesets/soc-prime.md
           - Soteria EDR: 3-detection-response/managed-rulesets/soteria/edr.md
           - Soteria AWS: 3-detection-response/managed-rulesets/soteria/aws.md
           - Soteria M365: 3-detection-response/managed-rulesets/soteria/m365.md
@@ -415,6 +424,7 @@ nav:
       - Outputs:
           - Overview: 5-integrations/outputs/index.md
           - Stream Structures: 5-integrations/outputs/stream-structures.md
+          - Delivery Guarantees: 5-integrations/outputs/delivery.md
           - Testing: 5-integrations/outputs/testing.md
           - Allowlisting: 5-integrations/outputs/allowlisting.md
           - Billing: 5-integrations/outputs/billing.md
@@ -460,6 +470,10 @@ nav:
               - Exfil: 5-integrations/extensions/limacharlie/exfil.md
               - Feedback: 5-integrations/extensions/limacharlie/feedback.md
               - Git Sync: 5-integrations/extensions/limacharlie/git-sync.md
+              - Host Posture: 5-integrations/extensions/limacharlie/host-posture.md
+              - 'Host Posture: Writing Rules': 5-integrations/extensions/limacharlie/host-posture-writing-rules.md
+              - 'Host Posture: Rule Language Reference': 5-integrations/extensions/limacharlie/host-posture-rule-reference.md
+              - 'Host Posture: Rule Examples': 5-integrations/extensions/limacharlie/host-posture-rule-examples.md
               - Infrastructure: 5-integrations/extensions/limacharlie/infrastructure.md
               - Integrity: 5-integrations/extensions/limacharlie/integrity.md
               - Lookup Manager: 5-integrations/extensions/limacharlie/lookup-manager.md
@@ -538,6 +552,9 @@ nav:
       - Using the CLI with other Frontier Models: 6-developer-guide/frontier-models.md
       - Building Extensions:
           - Getting Started: 6-developer-guide/extensions/building-extensions.md
+          - Step-by-Step Walkthrough: 6-developer-guide/extensions/walkthrough.md
+          - Common Patterns: 6-developer-guide/extensions/patterns.md
+          - Design Considerations & Gotchas: 6-developer-guide/extensions/design-considerations.md
           - Schema & Data Types: 6-developer-guide/extensions/schema-data-types.md
           - User Interface: 6-developer-guide/extensions/building-ui.md
           - Testing Extensions: 6-developer-guide/extensions/testing.md
@@ -546,6 +563,7 @@ nav:
 
   - Administration:
       - Overview: 7-administration/index.md
+      - Organization Lifecycle: 7-administration/org-lifecycle.md
       - Access:
           - API Keys: 7-administration/access/api-keys.md
           - User Access: 7-administration/access/user-access.md
@@ -568,6 +586,7 @@ nav:
           - Cloud Sensors: 7-administration/config-hive/cloud-sensors.md
           - Application Control Policies: 7-administration/config-hive/app-control-policy.md
           - Application Control Rules: 7-administration/config-hive/app-control-rule.md
+          - Host Posture Rules: 7-administration/config-hive/host-posture-rule.md
           - Apps: 7-administration/config-hive/apps.md
 
   - Reference:
@@ -586,6 +605,7 @@ nav:
       - Permissions: 8-reference/permissions.md
       - Cloud Security API & IaC: 8-reference/cloud-security-api-iac.md
       - Error Codes: 8-reference/error-codes.md
+      - API Rate Limits: 8-reference/api-rate-limits.md
       - Auth Resource Locator: 8-reference/authentication-resource-locator.md
       - YARA Modules: 8-reference/yara-modules.md
       - Latency: 8-reference/latency.md
@@ -622,6 +642,7 @@ nav:
       - Profile Memory Bank: 9-ai-sessions/profile-memory.md
       - Command Line Interface: 9-ai-sessions/cli.md
       - Alternative Providers: 9-ai-sessions/alternative-providers.md
+      - Anthropic Workload Identity Federation: 9-ai-sessions/workload-identity-federation.md
       - API Reference: 9-ai-sessions/api-reference.md
 
   - Email Security:
@@ -687,6 +708,7 @@ nav:
           - Amazon Web Services: cloud-security/provider-setup/aws.md
           - Microsoft Azure: cloud-security/provider-setup/azure.md
           - Microsoft Entra ID / Microsoft 365: cloud-security/provider-setup/entra.md
+          - Microsoft US Government clouds: cloud-security/provider-setup/microsoft-government-clouds.md
           - Okta: cloud-security/provider-setup/okta.md
           - Google Workspace: cloud-security/provider-setup/google-workspace.md
           - 1Password: cloud-security/provider-setup/onepassword.md

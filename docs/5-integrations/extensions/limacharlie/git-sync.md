@@ -55,7 +55,9 @@ Git Sync handles these types:
 | Installation keys | `installation_keys:` | `sync_installation_keys`, `export_installation_keys` |
 | Hive records | `hives: <hive>:` | `sync_hives.<hive>`, `export_hives.<hive>` |
 
-Detection rules, false-positive rules, lookups, saved queries, YARA rules, AI agents and the settings of extensions such as Exfil, Integrity and Artifact are all hive records: `dr-general`, `fp`, `lookup`, `query`, `yara`, `ai_agent` and `extension_config` (one record per extension, named after it, for example `ext-exfil`). The hives you can enable are listed by `limacharlie extension schema --name ext-git-sync`.
+Detection rules, false-positive rules, lookups, saved queries, YARA rules, AI agents and the settings of extensions such as Exfil, Integrity and Artifact are all hive records: `dr-general`, `fp`, `lookup`, `query`, `yara`, `ai_agent` and `extension_config` (one record per extension, named after it, for example `ext-exfil`). So is the configuration of Email Security, Cloud Security and Host Posture; see [Email Security, Cloud Security and Host Posture](#email-security-cloud-security-and-host-posture). The hives you can enable are listed by `limacharlie extension schema --name ext-git-sync`.
+
+A pull applies `secret`, `yara` and `lookup` first, so records that reference them find them. The other hives follow in a fixed order, with each product's connection records before its other records.
 
 The older top-level sections `rules`, `fps`, `integrity`, `exfil`, `artifact` and `yara` that the `limacharlie sync` command can write are **ignored** by Git Sync, without an error. Write them as `hives:` records.
 
@@ -371,11 +373,42 @@ limacharlie hive delete --hive-name <hive> --key <record> --confirm --oid <OID>
 limacharlie output delete --name <output> --confirm --oid <OID>
 ```
 
-To make an organization match its files exactly, run `limacharlie sync push --force` with the same `index.yaml` and the same types. Force deletes every record of those types that is not in the files, including records created in the web app, so run it with `--dry-run` first. See [the tutorial](../../../1-getting-started/mssp-iac-tutorial.md#step-11-delete-things).
+To make an organization match its files exactly, run `limacharlie sync push --force` with the same `index.yaml` and the same types. Force deletes every record of those types that is not in the files, including records created in the web app, so run it with `--dry-run` first. A hive with no records in the files is left alone, even with `--force`. So when you remove the last record of a hive from the files, `--force` does not delete it from the organization; delete it with `limacharlie hive delete`. See [the tutorial](../../../1-getting-started/mssp-iac-tutorial.md#step-11-delete-things).
+
+## Email Security, Cloud Security and Host Posture
+
+Git Sync carries the configuration of these products, so one repository configures them in every tenant along with everything else:
+
+| Product | Hive | Holds |
+| --- | --- | --- |
+| Cloud Security | `cloudsec_provider` | one connection per cloud, identity or SaaS account |
+| Cloud Security | `cloudsec_policy` | classification, coverage, exclusions, suppressions, compliance, custom posture rules, SLAs |
+| Cloud Security | `cloudsec_query` | saved graph queries |
+| Cloud Security | `cloudsec_code_rule` | Code Security static-analysis rules |
+| Email Security | `mailsec_provider` | the mail connection (Microsoft 365, Google Workspace or IMAP) |
+| Email Security | `mailsec_policy` | automations, exclusions, VIPs, thresholds, banners, retention |
+| Email Security | `dr-mail` | custom mail rules |
+| Host Posture (coming soon) | `host_posture_rule` | posture rules, one per record, named after the rule's `id` |
+
+Each hive has its own `sync_hives` and `export_hives` switch, off by default. Records use the same `data` and `usr_mtd` wrapper as every other hive. A pull sends `usr_mtd.enabled` as written, so a record without `usr_mtd: {enabled: true}` is saved disabled.
+
+**Credentials stay out of Git.** A `cloudsec_provider` or `mailsec_provider` record never holds a credential. Its `credentials` field (on an IMAP connection, each mailbox's) is a `hive://secret/<name>` reference, and Hive refuses anything else. Exporting these hives writes the reference and the connection settings, such as account IDs and mailbox scope, but no secret. The secrets themselves are in the `secret` hive, which keeps its own switch: leave it off, and write each tenant's secrets out of band (for example from your CI's secret store) before the first pull that includes the connection. Email Security refuses a connection whose secret does not exist yet.
+
+**Email Security connections.** Hive tags each `mailsec_provider` record `mailsec:provider:<provider>` itself. Git Sync leaves that tag out of exports and comparisons, so you do not write it in the repository. Hive allows one enabled connection per provider type in an organization, and a pull that would enable a second one fails.
+
+**Host Posture rules.** Host Posture is not generally available yet. Saving or enabling a rule makes the extension run it on the organization's sensors. Hive therefore requires `sensor.task` as well as `host_posture.set` for that write, and Git Sync has both.
+
+**Older subscriptions need a rekey.** An organization's Git Sync key gets its permissions when the organization subscribes. If a pull or push of these hives fails with `UNAUTHORIZED - access to <OID> requires mailsec.get` (or `mailsec_provider.get`, `host_posture.get`), the subscription predates them. Rekey it once, as an Owner of the organization (the call needs `billing.ctrl` and `user.ctrl`):
+
+```bash
+limacharlie extension rekey --name ext-git-sync --oid <OID>
+```
+
+A rekey replaces the extension's key in that organization. It changes nothing in the Git Sync configuration and needs no other step.
 
 ## Investigation policies and plans
 
-On versions with investigation hive synchronization, select `investigation_policy` and `investigation_plan` under `sync_hives` for apply and `export_hives` for export. A policy's `autonomy` section controls actions; a plan defines the investigation. See [Investigation Action Policies](../../../7-administration/config-hive/investigation-policy.md) for modes, reopening guards, sampling, track records and permissions.
+On versions with investigation hive synchronization, select `investigation_policy` and `investigation_plan` under `sync_hives` for apply and `export_hives` for export. A policy's `autonomy` section controls actions; a plan defines the investigation. See [Investigation Action Policies](../../../7-administration/config-hive/investigation-policy.md) for modes, limits, emergency pause, engine performance stats and permissions.
 
 !!! note "Check version support"
     These hive selections require a Git Sync version that includes them in its catalog. If absent, upgrade support is needed. SDK and CLI capabilities depend on their installed release; this YAML example does not imply that new CLI flags or SDK helpers are already released.
@@ -398,12 +431,6 @@ hives:
             max_targets_per_hour: 50
             lease: 2h
             approval_timeout: 15m
-            spot_check: "5%"
-            pause_when:
-              reopened: 3
-              within: 7d
-              by: people
-              max_source_lag: 5m
           eradicate.*:
             mode: approve
           tag.remove:
@@ -420,16 +447,16 @@ Plans use `hives.investigation_plan.<record-name>` with the same `data` / `usr_m
 ### Review, apply and verify
 
 1. Export selected records and review the full diff, keeping unrelated fields and existing includes.
-2. Start new policies in `suggest`. Inspect would-do proposals and effective policy contributors before changing a governing entry to `auto`. A named auto record cannot loosen a matching default restriction.
+2. Start new policies in `suggest`. Inspect the would-do proposals before changing a governing entry to `auto`. A named auto record cannot loosen a matching default restriction.
 3. Use credentials with native Hive grants, including `investigation_policy.get` and `investigation_policy.set` for policy management, and `investigation_policy.del` for deletion. Git Sync does not bypass permissions or grant product execution access.
 4. Apply, re-export and compare data and user metadata. Native versions are read at apply time for compare-and-swap; a version in git does not authorize an unconditional overwrite. On a conflict, reload, reconcile and retry.
-5. Check effective policy and history in the track record. Whether reporting is available is separate from whether Hive saved a record.
+5. Read the record back through the Hive to confirm it saved, then watch the [engine performance report](../../../7-administration/config-hive/investigation-policy.md#engine-performance) to see what the engine does under it.
 
 Force deletion through configuration sync remains limited to selected hives and existing tag selection; unselected hives are untouched and existing ACL exclusions remain. The extension's ordinary pull still adds and updates without deleting. See [Removing things](#removing-things) before using a deletion-enabled sync workflow.
 
 ### Preserve emergency pauses
 
-The emergency pause is an enabled `investigation_policy` record named `autonomy-manual-pause` with `data` equal to `autonomy: {"*": {mode: suggest}}`. Keep it in the authoritative git configuration for as long as the pause is intended, or adjust sync selection so it is preserved. A force-deleting sync could remove a console-created pause absent from git.
+The emergency pause is an enabled `investigation_policy` record named `autonomy-manual-pause` with `data` equal to `autonomy: {"*": {mode: approve}}`. Records written by consoles before 2026-11-21 hold `mode: suggest` and still pause, with a stricter cap (see [Emergency pause and resume](../../../7-administration/config-hive/investigation-policy.md#emergency-pause-and-resume)). Keep it in the authoritative git configuration for as long as the pause is intended, or adjust sync selection so it is preserved. A force-deleting sync could remove a console-created pause absent from git.
 
 To resume, remove the pause from git and delete the record with normal Hive deletion permission. An ordinary extension pull will not delete it for you. If left in git, a later pull can recreate it. Other policy restrictions still apply, and previously held suggestions never automatically execute on resume.
 

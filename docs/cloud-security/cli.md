@@ -57,7 +57,7 @@ limacharlie cloudsec chokepoint restore "lcrn:..."
 # Identity & data
 limacharlie cloudsec ciem public-access
 limacharlie cloudsec ciem facets
-limacharlie cloudsec ciem identity "lcrn:..."             # Identity 360
+limacharlie cloudsec ciem identity "lcrn:..."             # one identity's access rollup (counts)
 limacharlie cloudsec data-security facets
 
 # Inventory & graph
