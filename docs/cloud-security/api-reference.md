@@ -107,7 +107,7 @@ the key's presence and not for `null`.
 `/ciem/identity` returns counts only. To list the grants behind them, read the
 `HasPermission` rows from the inventory:
 
-```
+```text
 GET /cloudsec/{oid}/inventory?type=HasPermission&q=<identity urn>&limit=1000
 ```
 
