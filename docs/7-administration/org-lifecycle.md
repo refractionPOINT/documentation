@@ -42,7 +42,7 @@ The REST call also accepts `description` and `template`, an [Infrastructure as C
 
 ### Organization limit
 
-Each user account has a limit on how many organizations it can create. It is a sign-up safeguard, not a plan limit. It belongs to the user, not to an organization, so moving an organization from the free tier to a paid plan does not change it. Support raises it on request, for example for a service user that creates customer organizations from automation.
+Each user account has a limit on creating organizations, based on how many organizations it is a direct member of. It is a sign-up safeguard, not a plan limit. It belongs to the user, not to an organization, so moving an organization from the free tier to a paid plan does not change it. Support raises it on request, for example for a service user that creates customer organizations from automation.
 
 By default, a user can create a new organization only while they are a direct member of fewer than 2 organizations. Every organization the user is a direct member of counts: the ones they created, where they become Owner, and the ones they were added to individually. Access through an [Organization Group](access/user-access.md) does not count. The limit only applies to creating organizations: other people can still add the user to more organizations.
 
@@ -50,7 +50,7 @@ The limit does not apply to users whose email domain is on [Unified Billing](bil
 
 If you create one organization per customer (as an MSSP, or a platform calling `POST /v1/orgs/new`), do one of the following before you onboard customers:
 
-- Put your billing domain on Unified Billing. Users on that domain are not limited.
+- Put your billing domain on Unified Billing ([contact us](https://limacharlie.io/contact) to set it up). Users on that domain are not limited.
 - Ask support to raise the limit for the user that creates the organizations. That user can stay a direct member of every organization it creates.
 
 Give your analysts access through Organization Groups rather than direct membership, so their own limit stays free.

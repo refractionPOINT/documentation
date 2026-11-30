@@ -14,6 +14,8 @@ All the options described below apply based on the "billing domain", which is th
 
 All organizations under the same billing domain will have their billing cycles on the same day, regardless of the creation time or the time the organization first exits free tier. Instead of receiving one invoice per organization, all invoices for a billing domain will be aggregated together under a single invoice sent manually monthly.
 
+Users whose email is on a Unified Billing domain are not subject to the per-user [organization limit](../org-lifecycle.md#organization-limit).
+
 The following are the options you can customize as a part of the Unified Billing:
 
 - Override the email where each individual organization's invoice goes to. Instead of the email of the creator, a central email address (like <billing@mycorp.com>) is used. Billing domains with unified billing enabled will receive a monthly report summarizing all organizations under the domain and their respective billing.
