@@ -5,6 +5,33 @@ Release notes for the LimaCharlie web application. For the latest releases of ev
 !!! tip "Subscribe"
     Get each release as it ships with the [Web App RSS feed](https://docs.limacharlie.io/10-release-notes/web-app.xml).
 
+## 2026-11-30
+
+### Web App 6.6.11
+
+US government clouds for Azure and Entra in Cloud Security, a Create with AI button for Host Posture rules, SentinelOne Identity alerts, and clearer sign-in recovery.
+
+#### New Features
+
+- **Cloud Security**:
+  - Azure and Microsoft Entra ID / M365 connections have a Microsoft cloud select: Commercial, GCC, GCC High, or DoD. The setup commands, scripts, and portal links follow the chosen cloud.
+  - AWS connections show which accounts, regions, and services were not scanned because your AWS organization's service control policies deny them. Services blocked in the same regions are grouped on one line.
+- **Host Posture**: the Rules tab has a "Create with AI" button. It starts an AI session that writes, tests, and saves a rule with you. A "How to write rules" link on the Rules tab and a Documentation menu in the rule editor open the rule docs.
+- **SentinelOne adapter**: new options collect SentinelOne Unified Alerts, including Singularity Identity (ITDR) alerts. You can limit them to some detection products and set a delay.
+- **Vulnerability Management**: findings on Kali Linux hosts say they are verified against Debian's security tracker. Kali does not publish security verdicts of its own.
+- **Email Security**: attachment evidence in Message Detail and Analyze Email explains each scan limit: file count, file size, scan time, and clipped findings.
+- **Sensor delete and restore**: the confirm dialogs say a deleted sensor can be restored for 30 days. After that, the deletion is permanent and the sensor's tags are removed.
+- **Workload Identity Federation**: the setup shows the subject prefix exactly as you must enter it, with a copy button. The exact subject also has a copy button, and a warning shows when the prefix trusts more than one account.
+- **Accessibility**: every button shows a focus ring on keyboard focus. Dialogs keep keyboard focus inside them.
+
+#### Bug Fixes
+
+- The Add sensor wizard now creates a Default installation key on new orgs. Before, keys created by extensions blocked it.
+- Settings > AI Terminal loads and saves AI credentials for users who have never opened the AI Terminal.
+- The SOC Prime and legacy Velociraptor service settings are removed, because both services are retired. The Velociraptor extension is not affected.
+
+---
+
 ## 2026-11-23
 
 ### Web App 6.6.10
