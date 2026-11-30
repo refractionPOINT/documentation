@@ -136,7 +136,7 @@ limacharlie host-posture results standards --status fail
 limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6
 ```
 
-Lists are filtered and paged on the server. Use the `next_cursor` of a page, as `--cursor`, to get the next one. `--limit` defaults to 50 and is at most 200.
+Lists are filtered and paged on the server. Use the `next_cursor` of a page, as `--cursor`, to get the next one. `--limit` defaults to 50 and is at most 200 for the host and rule lists. The `standards` commands have their own limits: see [From the CLI](#from-the-cli).
 
 Statuses are `pass`, `fail`, `error`, `not_applicable` and `unsupported`. Severities are `critical`, `high`, `medium`, `low` and `info`.
 
@@ -167,7 +167,7 @@ A control appears only when at least one enabled rule maps to it. A rule can map
 
 ### How the numbers are computed
 
-For each control, the extension looks at the hosts that have a current result for **any** of its enabled rules.
+For each control, the extension looks at the hosts that have a current result for **any** of its enabled rules (for an OS-specific benchmark, only the hosts running that OS, see [below](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)).
 
 | Number | Meaning |
 | --- | --- |
@@ -186,14 +186,16 @@ So for a benchmark written for one operating system and version (RHEL 9, Ubuntu 
 
 Host Posture learns each host's operating system during its scans: it asks the sensor for the OS version along with each posture scan. A host is therefore counted under an OS-specific benchmark after its **first scan**. Until then its OS is unknown, and it is not counted for those benchmarks. Each benchmark reports `hosts_os_unknown`: the number of hosts that run a rule mapped to that benchmark, on the benchmark's platform, whose OS is not known yet. A new or never-scanned host raises it. It drops as sweeps run.
 
-The control's **status** follows from them:
+#### Status, severity and order
+
+The control's **status** follows from its host counts:
 
 | Status | When |
 | --- | --- |
 | `fail` | At least one host fails. |
 | `error` | No host fails, and at least one host errored. |
 | `pass` | Hosts were assessed, and none fails or errored. |
-| `not_assessed` | A rule maps to the control, but no host has a result yet (a sweep has not run, or no host is in scope). |
+| `not_assessed` | A rule maps to the control, but no host is assessed for it: a sweep has not run, no host is in scope, or, for an OS-specific benchmark, no host with a known OS runs that OS (see `hosts_os_unknown`). |
 
 The **worst severity** of a control is the highest severity among its failing rules, or among all its rules when none fails. Controls are sorted `fail`, `error`, `not_assessed`, then `pass`, then by the number of failing hosts.
 
@@ -284,7 +286,7 @@ limacharlie extension request --name ext-host-posture --action query_standard --
 
 The response has three keys:
 
-- `control`: the control exactly as a row of `query_standards` returns it, with each rule's `description` and `remediation` added.
+- `control`: the control exactly as a row of `query_standards` returns it, with each rule's `description` and `remediation` added. Both are strings: `remediation` is the rule's `remediation.text`, the manual fix.
 - `hosts`: a page of the hosts with the requested `host_status`. Each has `sid`, `hostname`, `platform`, `os` (a display string such as `Ubuntu 22.04`, empty when unknown), `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
 - `next_cursor`: empty on the last page.
 
