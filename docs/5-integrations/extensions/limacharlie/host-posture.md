@@ -117,12 +117,15 @@ The response gives a `job_id`, the sensor's platform and the number of tasks iss
 Results are stored per host, in a store the extension owns. You read them in the web app's Host Posture page and with the CLI:
 
 ```bash
-# Counts across the org: hosts assessed and failing, results by status,
+# Counts across the org: hosts scanned and failing, results by status,
 # failing by severity, enabled rules, last sweep, Cloud Security state
 limacharlie host-posture results summary
 
 # Hosts, worst first, filtered on the server
 limacharlie host-posture results hosts --severity high --platform windows
+
+# Hosts whose operating system is not identified yet
+limacharlie host-posture results hosts --os-state unknown
 
 # One host: every rule, its status, evidence and when it was first and last seen
 limacharlie host-posture results host --sid 11111111-2222-3333-4444-555555555555
@@ -134,11 +137,38 @@ limacharlie host-posture results rule-hosts --rule-id lc.windows.network.smb-sig
 # Controls of the standards your rules check, and the hosts failing them
 limacharlie host-posture results standards --status fail
 limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6
+
+# Every framework and benchmark the extension knows
+limacharlie host-posture results benchmarks
 ```
 
 Lists are filtered and paged on the server. Use the `next_cursor` of a page, as `--cursor`, to get the next one. `--limit` defaults to 50 and is at most 200 for the host and rule lists. The `standards` commands have their own limits: see [From the CLI](#from-the-cli).
 
 Statuses are `pass`, `fail`, `error`, `not_applicable` and `unsupported`. Severities are `critical`, `high`, `medium`, `low` and `info`.
+
+### Hosts scanned, and what "assessed" means
+
+The word "assessed" has been used for three different numbers, so check which one you are reading. In the web app, Standards and Results by rule both show hosts with a `pass`, `fail` or `error` result as assessed, and the summary counts hosts scanned:
+
+| Where | What it counts |
+| --- | --- |
+| Standards (`results standards`, `results standard`, and the host counts of every control and benchmark) | Hosts with a `pass`, `fail` or `error` result. |
+| Results by rule (`results rules`) | The same number, shown as **Assessed** in the web app. The API field is `evaluated` (pass + fail + error), split exactly into `failing`, `errors` and `passing`. |
+| The summary (`results summary`, field `hosts_assessed`) | Hosts that hold a current result of any status, which means every host that answered a scan. The web app and this page call it "hosts scanned". |
+
+The `assessed` field of `query_rules` is a different, older definition (pass + fail + `subject_not_found`, errors left out) that Cloud Security uses to resolve findings. Read `evaluated` for the number of hosts a rule assessed. `subject_not_found` counts the hosts where a failure closed because the thing it checked is gone. An older extension build does not return `evaluated`.
+
+### A host's operating system
+
+Each host row has `os`, a display name such as `Ubuntu 22.04` (empty when not known), and `os_state`:
+
+| `os_state` | Meaning |
+| --- | --- |
+| `identified` | The OS is known precisely enough to count the host under OS-specific benchmarks: the product for Windows (such as Windows Server 2022), the version for other systems. |
+| `pending` | The host has not answered the OS question yet. Its next scan asks, so it is identified after that scan. |
+| `undetermined` | The host answered, but its OS cannot be classified: a Windows build shared by a client and a server release with no product type, or a Linux host whose release files name no distribution. Scans keep asking, but another scan rarely changes it, so do not wait for one. |
+
+A host that is **not identified** (`pending` or `undetermined`) is not counted under OS-specific benchmarks, because LimaCharlie cannot tell which of them applies to it. `results hosts --os-state` (and the `os_state` parameter of `query_hosts`) lists hosts in one state; `unknown` means `pending` or `undetermined`. `os` and `os_state` are also on `results host` and on the hosts of `results standard`.
 
 Check the extension's own health, including the number of rules and any record it could not read:
 
@@ -175,19 +205,21 @@ For each control, the extension looks at the hosts that have a current result fo
 
 | Number | Meaning |
 | --- | --- |
-| Assessed hosts | Hosts with a `pass`, `fail` or `error` result for at least one rule of the control. `not_applicable` and `unsupported` results do not count. |
+| Assessed hosts | Hosts with a `pass`, `fail` or `error` result for at least one rule of the control. `not_applicable` and `unsupported` results do not count. (This is the "assessed" of Standards; see [what "assessed" means](#hosts-scanned-and-what-assessed-means).) |
 | Failing hosts | Assessed hosts that fail at least one rule of the control. |
 | Error hosts | Assessed hosts that fail no rule, but have at least one rule that errored. |
 | Passing hosts | The other assessed hosts. |
 
-Hosts are counted once per control, however many of its rules they fail, and the three groups add up exactly to the assessed hosts. The counts are exact distinct hosts, not estimates, under the mapping of rules to controls each host was counted with. While the response's `complete` is `false`, some hosts are still counted under an earlier mapping (after a rule was enabled, disabled or had its `standards` edited, or after the extension was upgraded), so a control's counts mix hosts counted under the old and the new mapping. `complete_detail` says what is mixed. See [How fast counts converge](#how-fast-counts-converge).
+Hosts are counted once per control, however many of its rules they fail, and the three groups add up exactly to the assessed hosts. The counts are exact distinct hosts, not estimates, under the mapping of rules to controls each host was counted with. While the `complete` of a `query_standards` response (or the `results standards` output) is `false`, some hosts are still counted under an earlier mapping (after a rule was enabled, disabled or had its `standards` edited, or after the extension was upgraded), so a control's counts mix hosts counted under the old and the new mapping. `complete_detail` says what is mixed. See [How fast counts converge](#how-fast-counts-converge).
 
 #### How fast counts converge
 
 Re-counting runs with every scan reply and every 30 minutes. How fast it finishes depends on scans replying, and these figures are estimates, not measurements:
 
-- A change that touches a few rules (enabling a rule, editing its `standards`) reaches a fleet of 100,000 hosts in roughly one to two 30-minute ticks.
-- The full re-count after the extension is upgraded takes about one to two hours with a daily sweep, several hours with a weekly sweep, and days when no sweep runs.
+- A change that touches a few rules (enabling a rule, editing its `standards`) reaches a fleet of 100,000 hosts in roughly one to two 30-minute ticks. A change to rules of a large benchmark takes more ticks, because each host that moves re-reads its rows of every benchmark the change touches.
+- The full re-count after the extension is upgraded takes about one to two hours with a daily sweep, several hours with a weekly sweep, and days when no sweep runs. Right after an upgrade, hosts recorded by an earlier version are also sorted by operating system, roughly 10,000 hosts per tick (an estimate), and until that finishes `complete` is `false` and OS-specific benchmarks leave them out of `hosts_in_scope`.
+
+The 30-minute tick re-counts results the extension already holds. What waits for a **scan** is anything that needs the host to answer again, such as a host whose OS is `pending`: it is identified when it next replies, which with a weekly [sweep](#scheduled-sweeps) can be up to a week away, and never when no sweep runs and nobody scans it. That is why the "several hours" and "days" figures above are about re-counting stored results, and why a host can stay not identified longer than `complete` stays `false`.
 
 If you call the API, ask again periodically, for example every few minutes, until `complete` is `true`. Do not poll in a tight loop: the counts only move as scans reply and on the 30-minute ticks.
 
@@ -197,7 +229,20 @@ One rule can map to controls of several benchmarks: a rule that checks `sshd_con
 
 So for a benchmark written for one operating system and version (RHEL 9, Ubuntu 22.04, Windows Server 2022 and so on), a control counts only the hosts whose operating system matches. Benchmarks that are not tied to one OS, such as NIST SP 800-53, PCI DSS, CIS Docker and CIS Kubernetes, count every host that runs a rule mapped to the control.
 
-Host Posture learns each host's operating system during its scans: it asks the sensor for the OS version along with each posture scan. A host is therefore counted under an OS-specific benchmark after its **first scan**. Until then its OS is unknown, and it is not counted for those benchmarks. Each benchmark reports `hosts_os_unknown`: the number of hosts that run a rule mapped to that benchmark, on the benchmark's platform, whose OS is not known yet. A new or never-scanned host raises it. It drops as sweeps run.
+Host Posture learns each host's operating system during its scans: it asks the sensor for the OS version along with each posture scan. A host is therefore counted under an OS-specific benchmark once it is **identified** (see [A host's operating system](#a-hosts-operating-system)), normally after its first scan. A host that is `pending` is identified by its next scan. A host that is `undetermined` answered but cannot be classified, so another scan rarely changes it. Neither is counted for OS-specific benchmarks.
+
+Each benchmark reports two host numbers that answer different questions:
+
+- `hosts_in_scope`: how many hosts the benchmark applies to. For an OS-specific benchmark, the identified hosts whose OS matches it, **with or without results yet**. For any other benchmark, the hosts with a result on any of its controls.- `hosts_os_unknown`: the number of hosts that run a rule mapped to that benchmark, on the benchmark's platform, whose OS is not identified, so they are not counted under it. A new or never-scanned host raises it. It drops as sweeps run.
+
+What a `hosts_in_scope` of 0 means depends on the benchmark:
+
+- **OS-specific benchmark**: no identified host runs that OS. The web app shows "No hosts on this OS", and the benchmark's `not_assessed` controls are not waiting for a scan. Only say this for an OS-specific benchmark, and even then 0 can still change while `hosts_os_unknown` is above 0 or `complete` is `false`, because some hosts may turn out to run that OS.
+- **Any other benchmark** (NIST SP 800-53, PCI DSS, CIS Docker, CIS Kubernetes, your own frameworks): no host has a result on it yet, for example in a new organization before its first scan. That does not mean it does not apply, and the web app does not say "No hosts on this OS".
+
+The benchmark's `hosts` (`assessed`, `failing`, `error`, `passing`) counts distinct hosts with a result on any of its controls: a host fails the benchmark if it fails any of its controls, else it errors if any control errored, else it passes. A host is counted once, however many controls it fails.
+
+The top-level `hosts_os_unknown` of the response is the number of distinct hosts counted in at least one benchmark's `hosts_os_unknown`, whatever the filters. The per-benchmark values overlap (one host can be unidentified for several benchmarks), so never add them up. The list that `results hosts --os-state unknown` returns is a superset of that number, because it also holds unidentified hosts that ran no rule of an OS-specific benchmark, whose OS changes no count. A link such as "View unidentified hosts" is accurate; "N hosts" next to the list is not, as the list can be longer.
 
 #### Status, severity and order
 
@@ -208,7 +253,7 @@ The control's **status** follows from its host counts:
 | `fail` | At least one host fails. |
 | `error` | No host fails, and at least one host errored. |
 | `pass` | Hosts were assessed, and none fails or errored. |
-| `not_assessed` | A rule maps to the control, but no host is assessed for it: a sweep has not run, no host is in scope, or, for an OS-specific benchmark, no host with a known OS runs that OS (see `hosts_os_unknown`). |
+| `not_assessed` | A rule maps to the control, but no host is assessed for it: a sweep has not run, no host is in scope, or, for an OS-specific benchmark, no identified host runs that OS (see `hosts_in_scope` and `hosts_os_unknown`). |
 
 The **worst severity** of a control is the highest severity among its failing rules, or among all its rules when none fails. Controls are sorted `fail`, `error`, `not_assessed`, then `pass`, then by the number of failing hosts.
 
@@ -231,6 +276,8 @@ LimaCharlie ships a catalog of these benchmarks. A benchmark in the catalog has 
 | `nist` | `800-53r5` 5.2.0 (NIST SP 800-53 Rev. 5, the default benchmark) |
 | `pcidss` | `4.0` 4.0.1 (PCI DSS v4.0, the default benchmark) |
 
+Each benchmark also has a short name for compact labels, such as `RHEL 9 STIG`, `CIS Ubuntu 22.04`, `NIST 800-53 r5`, `PCI DSS 4.0` or `Windows Server 2022 STIG` (`short_name`, and `benchmark_short_name` on each control). A benchmark that is not in the catalog has an empty short name. To read the whole catalog, used by a rule or not, with `limacharlie host-posture results benchmarks` or the [`list_benchmarks`](#extension-actions) action, for example to check the benchmark slug of a rule's `standards` reference.
+
 Everything except `docker`, `kubernetes`, `nginx`, `800-53r5` and `4.0` is OS-specific. CIS and PCI DSS entries carry only the control id and a link, no control text; DISA STIG and NIST entries also carry the control title. A reference to a benchmark that is not in this table (a CIS benchmark LimaCharlie does not ship, say) is still listed, like a [custom framework](#your-own-frameworks): without name, version or size, and counted on every host.
 
 ### In the web app
@@ -238,7 +285,7 @@ Everything except `docker`, `kubernetes`, `nginx`, `800-53r5` and `4.0` is OS-sp
 The Standards tab of the Host Posture page lists the controls, one row each, with its framework and benchmark, its status, its worst severity and its exact host counts. Above the list, one card per benchmark shows how many controls it checks and how many fail.
 
 - Filter by framework, benchmark and status, and search by control id, title, benchmark name or the id or title of a rule mapped to the control. Filtering, sorting and paging happen on the server, so the list and the counts always cover every control, not only the rows loaded in the browser.
-- Select a row to open its panel. It shows the control, its rules with their own host counts, each rule's description and remediation, and the hosts behind the numbers: failing hosts by default, or hosts that errored or pass. Each host shows its operating system and the rules it fails. For an OS-specific benchmark, the number of hosts whose OS is not known yet is shown too.
+- Select a row to open its panel. It shows the control, its rules with their own host counts, each rule's description and remediation, and the hosts behind the numbers: failing hosts by default, or hosts that errored or pass. Each host shows its operating system and the rules it fails. For an OS-specific benchmark, the number of hosts whose OS is not identified yet is shown too. A benchmark with no host on its OS says "No hosts on this OS", and only an OS-specific benchmark can say it (see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)).
 - Export the filtered list to CSV.
 - While counts are being re-counted (`complete` is `false`), a "counts are updating" note above the list shows the `complete_detail`. A "counts as of" time shows the `as_of` of the page you are looking at.
 - The filters and the selected control are in the page address, so you can bookmark or share a view.
@@ -262,11 +309,26 @@ limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6
 limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6 --host-status pass
 ```
 
-`results standards` takes `--framework` (`cis`, `stig`, `nist`, `pcidss` or a key of your own), `--benchmark`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--all` follows every page. If the cursor expires while it pages (see [cursors](#extension-actions)), `--all` starts again from the first page. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row.
+`results standards` takes `--framework` (`cis`, `stig`, `nist`, `pcidss` or a key of your own), `--benchmark`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--all` follows every page. If the cursor expires while it pages (see [cursors](#extension-actions)), `--all` starts again from the first page. Its output includes `as_of`, `complete` and, when `complete` is `false`, `complete_detail`; with `--all`, `complete` is `true` only when every page was complete. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row. `results standard` prints neither `as_of` nor `complete`: to know whether a control's counts are final, read `complete` from `results standards`.
+
+`results hosts` takes `--os-state` (`unknown`, `identified`, `pending` or `undetermined`) besides `--platform`, `--severity`, `--status` and `--search`. `results benchmarks` takes no options and prints `{frameworks, benchmarks}`: see [`list_benchmarks`](#extension-actions).
 
 ### Extension actions
 
-The two actions behind the CLI can be called with `limacharlie extension request` by anything that holds `ext.request`.
+The actions behind the CLI can be called with `limacharlie extension request` by anything that holds `ext.request`. Besides `query_standards` and `query_standard` below, the results actions are `query_summary`, `query_hosts`, `query_host`, `query_rules`, `query_rule_hosts` and `list_benchmarks`.
+
+`query_hosts` takes `platform`, `severity`, `status`, `search`, `os_state` (`unknown`, `identified`, `pending` or `undetermined`, see [A host's operating system](#a-hosts-operating-system)), `cursor` and `limit`. Hosts are ordered worst first, also when searching and with `os_state`. Each host has `sid`, `hostname`, `platform`, `failing`, `errors`, `worst_severity`, `last_scan_at`, `os` and `os_state`. `query_host` also returns `os` and `os_state`. `query_rules` returns for each rule `evaluated`, `failing`, `errors`, `passing`, `subject_not_found`, `not_applicable` and `assessed`, as described under [what "assessed" means](#hosts-scanned-and-what-assessed-means).
+
+`list_benchmarks` takes no parameters and returns the whole catalog, whether an enabled rule uses a benchmark or not:
+
+```bash
+limacharlie extension request --name ext-host-posture --action list_benchmarks
+```
+
+- `frameworks`: `id`, `name`, `cross_reference` (`true` for CCE, an id registry that is never shown as a standard) and `default_benchmark` (the benchmark an unqualified reference belongs to, such as `800-53r5` for NIST; empty when the framework has none).
+- `benchmarks`: `framework`, `benchmark` (the slug used in references, such as `rhel-9`), `name`, `short_name`, `version` (the benchmark release the catalog targets), `platforms`, `os_specific`, `url` and `controls_total` (`null` when not known).
+
+A rule's `standards` entry is `<benchmark>:<control>`. A benchmark slug that is not in this list is accepted but has no name, link or OS attribution, so use the list to catch a typo in a slug.
 
 `query_standards` lists controls:
 
@@ -291,12 +353,14 @@ limacharlie extension request --name ext-host-posture --action query_standards -
 All parameters are optional. The response has:
 
 - `summary`: the number of controls in total and by status, over everything that matches the filters, before paging.
-- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known), `os_specific` (`true` when only hosts running that OS are counted), `hosts_os_unknown` (hosts that ran a rule mapped to an `os_specific` benchmark but whose OS is not known yet, so they are not counted under it; see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)) and its own status counts. A benchmark that is not in the [built-in catalog](#built-in-benchmarks), such as one of your own frameworks, has an empty `name`, `version` and `url`, `platforms` of `[]`, `controls_total` of `null` and `os_specific` of `false`.
-- `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts) and `rules_total`. A list row carries at most 25 rules, most failing first, so `rules_total` can be larger than `rules`. `query_standard` lists every rule of a control, without the cap.
+- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `short_name` (such as `RHEL 9 STIG`; empty for a benchmark that is not in the catalog), `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known), `os_specific` (`true` when only hosts running that OS are counted), `hosts_in_scope` (the hosts the benchmark applies to: for an `os_specific` benchmark the identified hosts whose OS matches, with or without results; otherwise the hosts with a result on it. 0 means "no hosts on this OS" only when `os_specific` is `true`), `hosts` (`assessed`, `failing`, `error`, `passing`: distinct hosts with a result on any of its controls), `hosts_os_unknown` (hosts that ran a rule mapped to an `os_specific` benchmark but whose OS is not identified, so they are not counted under it; see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)) and its own status counts. A benchmark that is not in the [built-in catalog](#built-in-benchmarks), such as one of your own frameworks, has an empty `name`, `version` and `url`, `platforms` of `[]`, `controls_total` of `null` and `os_specific` of `false`.
+- `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `benchmark_short_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts) and `rules_total`. A list row carries at most 25 rules, most failing first, so `rules_total` can be larger than `rules`. `query_standard` lists every rule of a control, without the cap.
 - `next_cursor`: empty on the last page.
 - `as_of`: when the counts were read (RFC 3339). Every page of one listing has the same value.
-- `complete`: `false` while some hosts are still counted under an earlier mapping of rules to controls, for example after you change a rule's `standards`, enable or disable a rule, or after the extension is upgraded. While it is `false`, a control's counts mix hosts counted under the old and the new mapping. A caller that needs final numbers should call again until `complete` is `true`, every few minutes rather than in a tight loop. See [How fast counts converge](#how-fast-counts-converge).
+- `complete`: `false` while some hosts are still counted under an earlier mapping of rules to controls, for example after you change a rule's `standards`, enable or disable a rule, or after the extension is upgraded. Right after an upgrade it is also `false` while hosts recorded by an earlier version are being sorted by operating system. While it is `false`, a control's counts mix hosts counted under the old and the new mapping. A caller that needs final numbers should call again until `complete` is `true`, every few minutes rather than in a tight loop. See [How fast counts converge](#how-fast-counts-converge).
 - `complete_detail`: set when `complete` is `false`. It says what is mixed and how it converges.
+- `frameworks`: `id` and `name` of every framework of the enabled rules, whatever the filters (for building a filter list), in catalog order (`cis`, `stig`, `nist`, `pcidss`) and then your own frameworks by id. A framework of your own has its id as `name`.
+- `hosts_os_unknown`: the distinct hosts that are not identified in at least one benchmark, whatever the filters. The per-benchmark values overlap, so never add them up.
 
 `query_standard` returns one control and the hosts behind it:
 
@@ -314,10 +378,10 @@ limacharlie extension request --name ext-host-posture --action query_standard --
 | `cursor` | The `next_cursor` of the previous page of hosts. |
 | `limit` | Hosts per page. Default 100, at most 500. |
 
-The response has three keys:
+The response has three keys, and no `as_of`, `complete` or `complete_detail`: those belong to `query_standards`. To know whether a control's counts are final, read `complete` from `query_standards` (the CLI's `results standards`).
 
 - `control`: the same row `query_standards` returns, with two differences: `rules` lists **every** rule mapped to the control (the list view stops at 25), and each rule also has its `description` and `remediation`. Both are strings: `remediation` is the rule's `remediation.text`, the manual fix. `rules_total` is present here too and equals the length of `rules`.
-- `hosts`: a page of the hosts with the requested `host_status`. Each has `sid`, `hostname`, `platform`, `os` (a display string such as `Ubuntu 22.04`, empty when unknown), `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
+- `hosts`: a page of the hosts with the requested `host_status`. Each has `sid`, `hostname`, `platform`, `os` (a display string such as `Ubuntu 22.04`, empty when unknown), `os_state` (`identified`, `pending` or `undetermined`), `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
 - `next_cursor`: empty on the last page.
 
 ```json
@@ -347,6 +411,7 @@ The response has three keys:
       "hostname": "web-01",
       "platform": "linux",
       "os": "Ubuntu 22.04",
+      "os_state": "identified",
       "status": "fail",
       "failing_rules": ["acme.linux.sshd.max-auth-tries"],
       "error_rules": [],
