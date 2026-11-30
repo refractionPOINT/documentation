@@ -20,7 +20,7 @@ finding-class enum), `findings/causes` (findings grouped by the object whose sin
 edit fixes them), `attack-paths` (with the same filter selectors), `chokepoints`
 (incl. the principal-exposure metrics), `ciem/public-access`, `ciem/facets`,
 `ciem/identities` (the filtered, paginated Access list), `ciem/identity` (the
-Identity 360 view of one principal, `?urn=`), `inventory` (+`inventory/facets`),
+rollup row of one principal, `?urn=`: counts and posture facets, not its grants), `inventory` (+`inventory/facets`),
 `data-security/facets` (+`data-security/stores`), `topology` (server-side estate
 aggregates), `compliance` (+`compliance/frameworks`,
 `compliance/assignments`), `policy/vocabulary` (the
