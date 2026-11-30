@@ -94,7 +94,7 @@ do, so they count only grants that confer access.
 
 | Field | Meaning |
 |---|---|
-| `grant_count` | The identity's **direct** grants that confer access. Excludes `effect: deny` entries, and excludes grants an AWS Organizations SCP or RCP positively blocks (`authorization_decision` of `blocked` or `not_allowed`). A grant whose organization policy could not be read still counts, so a blind spot shows up as access and never as a missing grant. Counted once per target, role or policy, and grant mechanism, **not** once per policy statement: AWS inventory has one `HasPermission` row per policy statement, so several rows can share a target and a role, and they add one to the count. Access inherited through a group, and access gained by assuming a role, is not included. |
+| `grant_count` | The identity's **direct** grants that confer access. Excludes `effect: deny` entries, and excludes grants an organization-level policy layer positively blocks (AWS SCPs and RCPs, GCP deny and organization policies, Azure deny assignments; `authorization_decision` of `blocked` or `not_allowed`). A grant whose organization policy could not be read still counts, so a blind spot shows up as access and never as a missing grant. Counted once per target, role or policy, and grant mechanism, **not** once per policy statement: AWS inventory has one `HasPermission` row per policy statement, so several rows can share a target and a role, and they add one to the count. Access inherited through a group, and access gained by assuming a role, is not included. |
 | `privileged_count` | The subset of `grant_count` that is admin-level. |
 | `resource_count` | The number of distinct targets of those grants. |
 | `sensitive_target_count` | The number of distinct sensitive (crown-jewel) targets among them. A value above zero means the identity holds a conferring grant on a sensitive resource. |
@@ -118,7 +118,7 @@ list.
   row's own URN, which has the form
   `lcrn:…:lc:has_permission:<identity urn>|<target urn>|<qualifier>`. The
   response therefore also contains rows where your identity is the *target*, and
-  rows for other identities whose URN starts with the same text. Keep only the
+  rows for other identities whose URN contains the same text. Keep only the
   rows whose `props.identity_urn` equals the identity URN exactly.
 - **Paging.** Pass `next_cursor` back as `cursor` until it comes back empty.
   `limit` goes up to 1000. The default `sort=urn` is stable, so a full walk
@@ -137,13 +137,14 @@ Properties worth reading on each row's `props`:
 | `resource_urn` | The target resource, the edge destination. |
 | `role` | The granting role (GCP) or policy name (AWS). |
 | `effect` | `allow` or `deny`. |
-| `granted_via` | The mechanism: `direct`, `group`, `role`, `resource_policy`, or `scp`. |
+| `granted_via` | How the grant was made: a base mechanism such as `direct`, `group`, `role`, `resource_policy` or `scp`, optionally with qualifiers such as `inherited`, joined with `+` (for example `resource_policy+inherited+group`). Treat it as provenance of the row, not a closed list. Access the identity gains through an `IsMemberOf` or `CanAssume` edge is a separate set of rows, described above. |
 | `privileged` | `true` for an admin-level grant. |
 | `conditional` | `true` when an IAM condition narrows the grant. |
 | `actions` | The effective action set. It can be a representative sample of a very large expanded role, not the full list. |
 
-A row can also carry `authorization_decision` when an AWS organization policy
-was evaluated. A `blocked` or `not_allowed` row is listed here but is not
+A row can also carry `authorization_decision` when an organization-level policy
+layer was evaluated (AWS SCPs and RCPs, GCP deny and organization policies, Azure
+deny assignments). A `blocked` or `not_allowed` row is listed here but is not
 counted in `grant_count`.
 
 ## Fleet (multi-org)
