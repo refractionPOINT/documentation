@@ -338,7 +338,7 @@ A pull that refused records ends as a failure, never as a success: it records an
 
 | Field | What it holds |
 | --- | --- |
-| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, such as `legacy_template_format`, else a general one such as `INVALID` or `UNAUTHORIZED`. |
+| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, such as `legacy_template_format`, else a general one such as `INVALID`. |
 | `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>`. |
 | `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
 
@@ -364,7 +364,7 @@ For example, a repository whose `old-check` template is in the old format, and w
 
 This behaviour is always on; there is nothing to configure. The event's `options` show it as `continue_past_refused_records: true`.
 
-Fix the refused record in the repository; the next pull applies it and the records that waited on it. A failure that is not about one record, such as the platform not answering or the key being rejected, still stops the pull with `status: failed`, as before.
+Fix the refused record in the repository; the next pull applies it and the records that waited on it. A failure that is not about one record's content, such as the platform not answering, the key lacking a permission, or someone changing the same record at the same moment, still stops the pull with `status: failed`, as before.
 
 ### Alerting on failures
 
