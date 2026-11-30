@@ -178,6 +178,14 @@ For each control, the extension looks at the hosts that have a current result fo
 
 Hosts are counted once per control, however many of its rules they fail, and the three groups add up exactly to the assessed hosts. The counts are exact, not estimates.
 
+#### Controls of an OS-specific benchmark count only hosts running that OS
+
+One rule can map to controls of several benchmarks: a rule that checks `sshd_config` may map to a control of the RHEL 9 STIG and to a control of the CIS Ubuntu 22.04 benchmark. An Ubuntu host that fails that rule fails the Ubuntu control. It is not counted under the RHEL 9 control.
+
+So for a benchmark written for one operating system and version (RHEL 9, Ubuntu 22.04, Windows Server 2022 and so on), a control counts only the hosts whose operating system matches. Benchmarks that are not tied to one OS, such as NIST SP 800-53, PCI DSS, CIS Docker and CIS Kubernetes, count every host that runs a rule mapped to the control.
+
+Host Posture learns each host's operating system during its scans: it asks the sensor for the OS version along with each posture scan. A host is therefore counted under an OS-specific benchmark after its **first scan**. Until then its OS is unknown, and it is not counted for those benchmarks. Each benchmark reports `hosts_os_unknown`: the number of hosts that run a rule mapped to that benchmark, on the benchmark's platform, whose OS is not known yet. A new or never-scanned host raises it. It drops as sweeps run.
+
 The control's **status** follows from them:
 
 | Status | When |
@@ -202,7 +210,7 @@ CIS and PCI DSS controls are shown by their id, with a link to the benchmark, wi
 The Standards tab of the Host Posture page lists the controls, one row each, with its framework and benchmark, its status, its worst severity and its exact host counts. Above the list, one card per benchmark shows how many controls it checks and how many fail.
 
 - Filter by framework, benchmark and status, and search by control id, title, benchmark name or the id or title of a rule mapped to the control. Filtering, sorting and paging happen on the server, so the list and the counts always cover every control, not only the rows loaded in the browser.
-- Select a row to open its panel. It shows the control, its rules with their own host counts, each rule's description and remediation, and the hosts behind the numbers: failing hosts by default, or hosts that errored or pass. Each host lists the rules it fails.
+- Select a row to open its panel. It shows the control, its rules with their own host counts, each rule's description and remediation, and the hosts behind the numbers: failing hosts by default, or hosts that errored or pass. Each host shows its operating system and the rules it fails. For an OS-specific benchmark, the number of hosts whose OS is not known yet is shown too.
 - Export the filtered list to CSV.
 - The filters and the selected control are in the page address, so you can bookmark or share a view.
 
@@ -254,7 +262,7 @@ limacharlie extension request --name ext-host-posture --action query_standards -
 All parameters are optional. The response has:
 
 - `summary`: the number of controls in total and by status, over everything that matches the filters, before paging.
-- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known) and its own status counts.
+- `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known), `hosts_os_unknown` (see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)) and its own status counts.
 - `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts).
 - `next_cursor`: empty on the last page.
 
@@ -277,7 +285,7 @@ limacharlie extension request --name ext-host-posture --action query_standard --
 The response has three keys:
 
 - `control`: the control exactly as a row of `query_standards` returns it, with each rule's `description` and `remediation` added.
-- `hosts`: a page of the hosts with the requested `host_status`. Each has `sid`, `hostname`, `platform`, `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
+- `hosts`: a page of the hosts with the requested `host_status`. Each has `sid`, `hostname`, `platform`, `os` (a display string such as `Ubuntu 22.04`, empty when unknown), `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
 - `next_cursor`: empty on the last page.
 
 ```json
@@ -306,6 +314,7 @@ The response has three keys:
       "sid": "11111111-2222-3333-4444-555555555555",
       "hostname": "web-01",
       "platform": "linux",
+      "os": "Ubuntu 22.04",
       "status": "fail",
       "failing_rules": ["acme.linux.sshd.max-auth-tries"],
       "error_rules": [],
