@@ -77,6 +77,8 @@ plugins:
         '9-ai-sessions/compliance/skills.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/case-reviewer-agent.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/gap-analysis.md': 'cloud-security/compliance.md'
+        # Retired SOC Prime legacy service page
+        '3-detection-response/managed-rulesets/soc-prime.md': '3-detection-response/managed-rulesets/community-rules.md'
         # Extension website fields (old Readme.io /docs/<slug> format)
         'docs/binlib.md': '5-integrations/extensions/limacharlie/binlib.md'
         'docs/ext-artifact.md': '5-integrations/extensions/limacharlie/artifact.md'
@@ -398,7 +400,6 @@ nav:
       - Managed Rulesets:
           - Community Rules: 3-detection-response/managed-rulesets/community-rules.md
           - Sigma Converter: 3-detection-response/managed-rulesets/sigma-converter.md
-          - SOC Prime: 3-detection-response/managed-rulesets/soc-prime.md
           - Soteria EDR: 3-detection-response/managed-rulesets/soteria/edr.md
           - Soteria AWS: 3-detection-response/managed-rulesets/soteria/aws.md
           - Soteria M365: 3-detection-response/managed-rulesets/soteria/m365.md

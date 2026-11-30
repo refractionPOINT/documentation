@@ -34,7 +34,7 @@ Start every tenant with the Soteria rulesets that match what it runs:
 - [Soteria EDR](../../3-detection-response/managed-rulesets/soteria/edr.md) (`soteria-rules-edr`) for Windows, Linux and macOS endpoints.
 - [Soteria AWS](../../3-detection-response/managed-rulesets/soteria/aws.md) and [Soteria Microsoft 365](../../3-detection-response/managed-rulesets/soteria/m365.md) where the customer runs those clouds. Each needs its adapter sending events first.
 
-You can't read or edit Soteria's rules, so they are a baseline, not your detection content. Put your own on top (next section). Other managed sources exist for specific needs: [SOC Prime](../../3-detection-response/managed-rulesets/soc-prime.md) if you have a SOC Prime account, the [Community Rules](../../3-detection-response/managed-rulesets/community-rules.md) library for one-off additions, and the [Sigma converter](../../3-detection-response/managed-rulesets/sigma-converter.md) if you already hold Sigma rules you want to translate.
+You can't read or edit Soteria's rules, so they are a baseline, not your detection content. Put your own on top (next section). Other managed sources exist for specific needs: the [Community Rules](../../3-detection-response/managed-rulesets/community-rules.md) library for one-off additions, and the [Sigma converter](../../3-detection-response/managed-rulesets/sigma-converter.md) if you already hold Sigma rules you want to translate.
 
 Each managed ruleset has its own subscription terms. The Soteria EDR rules bill per endpoint per month. Check each marketplace listing and the [pricing page](https://limacharlie.io/pricing).
 
