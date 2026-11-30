@@ -163,11 +163,11 @@ A new release of the extension takes effect for every subscribed organization at
 - **It never replaces a detection rule it installed earlier.** Rules in `dr-general` are yours once installed. A shipped rule that is missing (for example a rule new in this release) is installed automatically, but an existing one stays as it is, whether you edited it or it is simply the older shipped version. `plan` lists each shipped rule as `missing`, `current` or `modified` (its content differs; enabling, tags and expiry are not compared), with the current shipped copy, and `coverage` reads an older or edited rule as `unverified (rule edited: <rule>)`. Review the difference, then apply the shipped version when you choose. Applying a rule also enables it, so do not name a rule you keep switched off on purpose (and do not send `apply_all_pack`):
 
     ```bash
-    limacharlie deception deploy --apply-pack deception-alert --apply-pack deception-alert-sanctioned-agent \
-      --apply-pack deception-respond --oid "$OID"
+    limacharlie deception deploy --apply-pack deception-alert --apply-pack deception-alert-observe \
+      --apply-pack deception-alert-sanctioned-agent --apply-pack deception-respond --oid "$OID"
     ```
 
-    Some behavior depends on the current rules. Observe mode, for example, needs the current `deception-alert`, `deception-alert-sanctioned-agent` and `deception-respond`, which leave observe-mode hits out: with older copies, an observe-mode read alerts at priority 10, and `plan` warns about it while a policy observes.
+    Some behavior depends on the current rules. Observe mode, for example, needs the current `deception-alert`, `deception-alert-observe`, `deception-alert-sanctioned-agent` and `deception-respond`, which leave observe-mode hits out: with older copies, an observe-mode read alerts at priority 10, and `plan` warns about it while a policy observes.
 - **It never rewrites your configuration record.** A field a new release adds is off until you set it.
 - **It never re-keys a subscription.** A new permission the extension asks for (such as `lookup.get`) reaches an existing organization only when you run `limacharlie extension rekey`.
 
