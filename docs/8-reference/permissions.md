@@ -18,10 +18,10 @@ LimaCharlie uses a granular permission system that controls access to all platfo
 | Permission | Description |
 | --- | --- |
 | org.get | View organization information |
-| org.del | Delete organization |
-| org.set\_quota | Manage organization quotas |
 | org.conf.get | View organization configuration |
 | org.conf.set | Modify organization configuration |
+
+To delete an organization, use a user with `billing.ctrl` and `user.ctrl` on it. See [Organization Lifecycle](../7-administration/org-lifecycle.md#deleting-an-organization). Sensor quota changes need `billing.ctrl`. Creating an organization needs no permission.
 
 ### User & Access Control
 
@@ -289,6 +289,15 @@ approval; they do not grant organization API permissions. See
 | --- | --- |
 | app_control.get | Read Application Control policies and rules |
 | app_control.set | Create, modify and delete Application Control policies and rules, and their metadata |
+
+### Host Posture
+
+| Permission | Description |
+| --- | --- |
+| host_posture.get | Read Host Posture rules and their metadata |
+| host_posture.set | Create, modify, enable, disable and delete Host Posture rules, and their metadata |
+
+Saving a rule, and enabling, disabling or setting the expiry of one, also requires `sensor.task`, because a rule runs on your sensors. Deleting a rule requires only `host_posture.set`. These are checked when the rule is changed. Scanning hosts, sweeping, installing the default pack and reading results go through the extension and require `ext.request`.
 
 ### External Adapters
 

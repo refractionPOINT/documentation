@@ -32,9 +32,9 @@ curl -X POST https://ai.limacharlie.io/v1/register \
 
 AI Sessions uses a Bring Your Own Key (BYOK) model. Sessions run on Claude by default. You can supply your Anthropic credentials as an API key or through Claude Max OAuth, or route Claude through your own cloud account with Amazon Bedrock or Google Cloud Vertex AI. You can also connect OpenAI, Azure OpenAI, Google Gemini, or OpenRouter credentials and run sessions on those providers instead; see [AI Providers](providers.md). Credentials for every provider can be managed in the web application under **User Settings → AI Terminal**.
 
-A user holds one Claude credential at a time. Storing an API key, OAuth token, Bedrock config, or Vertex config replaces whichever of the four was stored before. Credentials for the other vendors are stored separately and do not affect it.
+A user holds one Claude credential at a time. Storing an API key, OAuth token, Bedrock config, Vertex config, or Workload Identity Federation config replaces whichever one was stored before. Credentials for the other vendors are stored separately and do not affect it.
 
-The `credential_type` field returned by `GET /v1/auth/claude/status` is one of `api_key`, `oauth_token`, `bedrock`, or `vertex`.
+The `credential_type` field returned by `GET /v1/auth/claude/status` is one of `api_key`, `oauth_token`, `bedrock`, `vertex`, or `federation`.
 
 #### Option A: API Key
 
@@ -127,6 +127,10 @@ curl -X POST https://ai.limacharlie.io/v1/auth/claude/vertex \
 
 See [Alternative AI Providers: Google Cloud Vertex AI](alternative-providers.md#google-cloud-vertex-ai) for GCP-side setup, region selection, and model ID format.
 
+#### Option E: Workload Identity Federation
+
+Use short-lived identity tokens that LimaCharlie signs for each session instead of a long-lived Anthropic API key. You register LimaCharlie as a trusted OIDC issuer in your Claude Console, then store the non-secret Anthropic organization, federation rule, and service account IDs with `POST /v1/credentials/federation`. See [Anthropic Workload Identity Federation](workload-identity-federation.md) for the full setup.
+
 ### Step 3: Create a Session
 
 Create a new session to start working with Claude:
@@ -197,6 +201,7 @@ curl -X POST https://ai.limacharlie.io/v1/profiles \
 | `permission_mode` | string | `acceptEdits`, `plan`, or `bypassPermissions`. See [Tool Permissions & Profiles](tool-permissions.md#permission_mode). |
 | `provider` | string | AI provider for the session: `anthropic` (default), `openai`, `google`, or `openrouter`. See [AI Providers](providers.md). |
 | `model` | string | Model to use, in the chosen provider's naming. Defaults to the provider's default model. |
+| `effort` | string | Reasoning effort: `low`, `medium`, `high`, `xhigh` (Extra high) or `max`. Higher levels think longer and use more tokens on your AI provider's bill. Omit it to let the model choose. See [Reasoning effort](providers.md#reasoning-effort). |
 | `max_turns` | integer | Maximum conversation turns |
 | `max_budget_usd` | float | Maximum spend limit in USD |
 | `one_shot` | boolean | When `true`, session terminates after completing its initial work. Default: `false` for user sessions. |

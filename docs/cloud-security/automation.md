@@ -46,7 +46,12 @@ limacharlie hive set --hive-name cloudsec_policy --key classification \
 
 ## Multi-tenant policy push
 
-The same records applied to N organizations is the MSSP fleet-policy story:
+The same records applied to N organizations is the MSSP fleet-policy story. The
+way to run it at scale is
+[Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture):
+keep the `cloudsec_*` records in one repository, include the shared files from
+each tenant's `index.yaml`, and turn on the matching `sync_hives` switches. Every
+scheduled pull then applies them. For a one-off push, loop over the tenants:
 
 ```bash
 for OID in $(cat tenant-oids.txt); do
@@ -341,7 +346,9 @@ operator/policy disposition).
     - `cloud_resource.created` / `.updated` / `.deleted` — inventory-level
       change events, gated by the [`emission`
       policy](configuration.md#emission-the-event-feed)'s `resource_events`
-      flag (**off by default**).
+      flag (**off by default**). `.deleted` fires when a resource has been
+      missing from two consecutive sweeps (see
+      [When a deleted resource disappears](providers.md#when-a-deleted-resource-disappears)).
     - `cloud_query.match` / `.resolved` / `.overbudget` — the
       [scheduled-query](configuration.md#scheduled-queries-any-saved-query-as-a-detection-source)
       feed: a saved graph query becomes a detection source, emitting per anchor
