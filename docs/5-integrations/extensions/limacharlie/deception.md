@@ -89,7 +89,8 @@ Deception works with what your organization already sends. The extension checks 
 | For | You need |
 | --- | --- |
 | Placing any file decoy | The `ext-artifact` extension subscribed, and a LimaCharlie sensor on the host in a supported mode (see [Sensor modes](deception/decoys.md#sensor-modes-and-what-they-cost)) |
-| Read, modify and delete alerts | `ext-exfil` (read) and `ext-integrity` (modify and delete) subscribed, sensors with the file collectors on, and, on Windows, a sensor that reports file events: 5.3.16 or later on the 5.3 line, or 5.4.3 or later (see [Sensor versions](deception/decoys.md#sensor-versions-windows)) |
+| Read, modify and delete alerts | `ext-exfil` (read) and `ext-integrity` (modify and delete) subscribed, sensors with the file collectors on, and, on Windows, a sensor that reports file events: 5.3.16 or later on the 5.3 line, or 5.4.3 or later (see [Sensor versions](deception/decoys.md#sensor-versions-windows)). On Linux and macOS the sensor needs kernel monitoring (not available in an unprivileged container, or on a Mac whose system extension is not running). Hosts that can't report file activity are counted on the [board](deception/board.md#hosts-that-cant-report-file-activity). |
+| Placing a decoy on a host | The extension's key must hold `payload.use` (it runs the placement helper on the sensor). The platform copies the permissions into the key when you subscribe: if a decoy fails with a reason naming the missing `payload.use` permission, run `limacharlie extension rekey --name ext-deception --oid "$OID"` once. See [Permissions](deception/operations.md#for-the-extension). |
 | Use alerts for credential files, MCP configs, documents, and registry-form hostnames | Nothing else. The destination is LimaCharlie's collector. |
 | Tokens | Nothing: no sensor and no other extension. |
 | Phantom accounts, UPN form | The Entra ID adapter with the `sign_ins` source (Entra ID P1 or P2), or the Okta adapter |
