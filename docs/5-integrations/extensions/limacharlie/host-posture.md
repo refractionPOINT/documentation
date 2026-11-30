@@ -12,7 +12,7 @@ Host Posture checks your Windows, macOS and Linux sensors for misconfigurations:
 ## Requirements
 
 - The `ext-host-posture` extension subscribed in the organization. See [Enabling the extension](#enabling-the-extension).
-- Windows, macOS or Linux sensors on version 5.4.4 or later. Older sensors do not run the rules of your hive correctly (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). A sensor that cannot run a rule reports it `unsupported`, never passing.
+- Windows, macOS or Linux sensors on version 5.4.4 or later. Older sensors do not run the rules of your hive correctly (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Rules that scan files or process memory with YARA, or read the installed programs of Windows, need a sensor release after 5.4.4. A sensor that cannot run a rule reports it `unsupported`, never passing.
 - The [Exfil](exfil.md) extension (`ext-exfil`) subscribed. Sensors send their scan results only for events an exfil rule names, and Host Posture adds its own rule for the scan reply (`ext-host-posture-scan-replies`) to that configuration. `limacharlie host-posture status` reports it under `scan_replies`, and says plainly when the organization's sensors cannot send results.
 - [Permissions](#permissions): `host_posture.get` and `host_posture.set` for rules (saving, enabling, disabling or setting the expiry of a rule also needs `sensor.task`), and `ext.request` to scan, sweep, install the default pack and read results.
 
