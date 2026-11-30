@@ -97,6 +97,7 @@ The list holds at most 10,000 entries; the record's 1 MB size limit is usually r
 | `drop_preview_match` entries | 50 | `invalid_config` |
 
 LimaCharlie can raise or lower the token and target-check limits for an organization. Hidden test tokens (below) count toward neither. The per-minute target-check limit counts calendar minutes, so across a minute boundary an organization can be admitted up to twice that number within any 60 seconds (up to 2,000 checks).
+
 ## Redirects
 
 A url or qr token can send the visitor on to a page you choose after the hit is recorded, so the link looks real. Without a redirect the visitor sees a sign-in page, so a curious person who types a password produces a second, richer hit.
