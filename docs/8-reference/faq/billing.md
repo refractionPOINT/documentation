@@ -8,7 +8,7 @@ Please note that our pricing is transparent, and is available via our [Pricing w
 
 ## How Can I Change My Quota/Upgrade to the Paid Tier?
 
-When you sign up, new organizations start on the free tier: two sensors each, with all add-ons and additional services free. Separately, a new user account can create two organizations by default. That limit belongs to the user, not to the tier, and support raises it on request. See [Organization limit](../../7-administration/org-lifecycle.md#organization-limit).
+When you sign up, new organizations start on the free tier: two sensors each, with all add-ons and additional services free. Separately, by default a user can create an organization only while they are a direct member of fewer than two. That limit belongs to the user, not to the tier, and support raises it on request. See [Organization limit](../../7-administration/org-lifecycle.md#organization-limit).
 
 To upgrade to paid tier, simply navigate to the Setup section of the Organization you are looking to upgrade and perform the following actions:
 
