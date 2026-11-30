@@ -189,7 +189,7 @@ Each issue also says `edited` (always `true` or `false`), a narrower question: w
 
 A missing or disabled `deception-alert` marks the read, modify and use layers `broken`; a missing or disabled `deception-alert-decoy-deleted` marks the delete layer `broken`. For the other shipped rules the finding is reported but marks no path. The answer carries `pack_issues` and a `pack_check` object: `status` (`ok`: every rule verified; `issues`: one is missing or disabled; `unverified`: a rule was edited, or the check itself could not run, with a `reason`), `checked_at` (the last check that ran to an answer) and `attempted_at` (the latest attempt). If an attempt fails, the platform error is logged and not returned, `checked_at` keeps the last good result, and the two times differ. Never read `unverified` as healthy.
 
-Test results are read for every alert path of the configuration, in bounded batches. If a request could not read some of them, `test_results_unread` says how many; those paths are not marked broken by that request. The `deception_coverage_warning` event is a separate, narrower signal, described under [Detections](detections.md#the-deception_coverage_warning-event).
+Test results are read for every alert path of the configuration, in bounded batches. If a request could not read some of them, `test_results_unread` says how many, and their self-check results are missing from that answer. A test result never marks a path `broken`: a test that raised no detection makes it "not proven" on that host. The `deception_coverage_warning` event is a separate, narrower signal, described under [Detections](detections.md#the-deception_coverage_warning-event).
 
 ## Host status
 
