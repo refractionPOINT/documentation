@@ -186,7 +186,7 @@ evidence:
       .map(f, f.path + ": " + global_first(f, "MaxAuthTries").value)
 ```
 
-Then fill in `title`, `description`, `severity`, `remediation.text` and `limitations`, and `standards` if the check maps to a control of a benchmark you follow. Name the benchmark in each reference, `"<benchmark>:<control>"`, for example `cis: ["ubuntu-22.04:5.2.6"]`, with the control id taken from your own copy of the benchmark. CIS control numbers repeat across benchmarks, and without the benchmark the [Standards view](host-posture.md#standards) merges unrelated controls (see [Standards](host-posture-rule-reference.md#standards)). The finding shows the first four. `limitations` tells the next reader what the rule cannot see. Here is the finished rule:
+Then fill in `title`, `description`, `severity`, `remediation.text` and `limitations`. The finding shows the first four. `limitations` tells the next reader what the rule cannot see. Add `standards` if the check maps to a control of a benchmark you follow. Name the benchmark in each reference, `"<benchmark>:<control>"`, for example `cis: ["ubuntu-22.04:5.2.6"]`, with the control id taken from your own copy of the benchmark. CIS control numbers repeat across benchmarks, and without the benchmark the [Standards view](host-posture.md#standards) merges unrelated controls (see [Standards](host-posture-rule-reference.md#standards)). Here is the finished rule:
 
 ```yaml
 apiVersion: lc-posture/v1

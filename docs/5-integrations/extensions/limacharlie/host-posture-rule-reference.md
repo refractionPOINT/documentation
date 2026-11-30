@@ -74,7 +74,7 @@ standards:
 A reference is either **qualified**, `"<benchmark>:<control>"`, or a bare control id.
 
 - `<benchmark>` is a lowercase slug of the product and version, matching `^[a-z0-9][a-z0-9._-]{0,63}$`, without the framework name: `rhel-9`, `ubuntu-22.04`, `windows-server-2022`, `docker`, `kubernetes`, `nginx`.
-- LimaCharlie splits a reference at the **first** `:`, and only when the text before it looks like a benchmark slug. Anything else is a bare control id, so a control id that itself contains a colon still works unqualified.
+- LimaCharlie splits a reference at the **first** `:`, and only when the text before it looks like a benchmark slug. Anything else is a bare control id, so a control id that itself contains a colon still works unqualified, as long as the text before its first colon is not a valid benchmark slug. Qualify such an id to be safe: `rhel-9:ab:12` is benchmark `rhel-9`, control `ab:12`.
 - A bare id gets the framework's default benchmark. Only two frameworks have one: `nist` is `800-53r5` and `pcidss` is `4.0`. For every other framework the benchmark stays unspecified, and the Standards view lists the control under "Unspecified benchmark".
 - Control ids are trimmed. PCI DSS ids are shown as plain numbers: `Req-2.2.4` becomes `2.2.4`.
 
