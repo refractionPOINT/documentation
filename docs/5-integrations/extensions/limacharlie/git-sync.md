@@ -334,12 +334,12 @@ A record that uses a refused one is not written either, so the organization neve
 
 A refused record in the `secret`, `yara` or `lookup` hive still stops the pull where it is, as before: D&R rules, outputs and extensions use those records in ways Git Sync cannot see, so it does not go on without them.
 
-A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names each record. The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
+A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more). The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
 
 | Field | What it holds |
 | --- | --- |
 | `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, such as `legacy_template_format`, else a general one such as `INVALID`. |
-| `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>`. |
+| `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>` (at most 10, then an `and N more` entry). |
 | `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
 
 For example, a repository whose `old-check` template is in the old format, and whose `phishing` template calls it:
