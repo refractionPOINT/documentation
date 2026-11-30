@@ -1,6 +1,6 @@
 # Durable Telemetry Delivery
 
-Durable telemetry delivery is an opt-in mode for the native Endpoint Agent
+Durable telemetry delivery is a mode of the native Endpoint Agent
 (Windows, Linux and macOS). In this mode the sensor keeps a bounded, in-memory
 copy of the telemetry it sent until LimaCharlie confirms that the telemetry is
 stored. If the confirmation does not arrive, for example because a LimaCharlie
@@ -19,25 +19,19 @@ LimaCharlie confirms that the telemetry is stored, and sends it again if the
 confirmation does not come. It does this within the limits listed under
 [What It Does Not Cover](#what-it-does-not-cover).
 
-## When to Use It
+## Availability
 
-Ask for it when losing the most recently sent telemetry during an infrastructure
-failure on the LimaCharlie side is not acceptable for your organization, and
-you can tolerate the occasional duplicate described below.
-
-The mode is enabled per organization by LimaCharlie. There is nothing to
-configure on the sensor and no setting in the web application. To have it
-turned on or off for an organization, contact LimaCharlie support at
-[answers@limacharlie.io](mailto:answers@limacharlie.io).
+The mode is turned on per organization by LimaCharlie. There is nothing to
+configure on the sensor and no setting in the web application.
 
 It also needs a sensor version that supports it. Support is part of an
 upcoming sensor release; the
 [release notes](../../10-release-notes/endpoint-agent.md) will list the first
 version that has it. Sensors that do not support it keep working exactly as
-before, and sensors that do support it stay idle until the mode is enabled for
+before, and sensors that do support it stay idle until the mode is on for
 the organization.
 
-Turning the mode off for an organization takes effect on its sensors within
+When the mode is turned off for an organization, its sensors leave it within
 about five minutes, which is the interval at which sensors report their state.
 
 ## At-Least-Once Delivery
@@ -79,10 +73,9 @@ The field is documented with the other fields in
 !!! note "No indicator that the mode is on"
     The only sign of the mode in your data is the `routing.replayed` field on
     events that were sent again. Replays are rare, so the absence of the field
-    does not show that the mode is off. Ask LimaCharlie support to confirm the
-    state for your organization.
+    does not show that the mode is off.
 
-## What Changes for Detections, Outputs and Usage
+## What Changes for Detections and Outputs
 
 A replayed event is processed like any other event:
 
@@ -96,7 +89,6 @@ A replayed event is processed like any other event:
   carries `routing.replayed` too, so you can tell it apart.
 - **Outputs** (webhook, S3, and so on) receive the replayed event as well, so
   the receiving system can see the same activity twice.
-- **Usage**: a replayed event counts toward your usage like any other event.
 - **Event IDs**: because a replayed event has a new `routing.event_id`, you
   cannot detect duplicates by comparing event IDs.
 
