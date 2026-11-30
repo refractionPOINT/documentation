@@ -176,7 +176,16 @@ For each control, the extension looks at the hosts that have a current result fo
 | Error hosts | Assessed hosts that fail no rule, but have at least one rule that errored. |
 | Passing hosts | The other assessed hosts. |
 
-Hosts are counted once per control, however many of its rules they fail, and the three groups add up exactly to the assessed hosts. The counts are exact, not estimates.
+Hosts are counted once per control, however many of its rules they fail, and the three groups add up exactly to the assessed hosts. The counts are exact distinct hosts, not estimates, under the mapping of rules to controls each host was counted with. While the response's `complete` is `false`, some hosts are still counted under an earlier mapping (after a rule was enabled, disabled or had its `standards` edited, or after the extension was upgraded), so a control's counts mix hosts counted under the old and the new mapping. `complete_detail` says what is mixed. See [How fast counts converge](#how-fast-counts-converge).
+
+#### How fast counts converge
+
+Re-counting runs with every scan reply and every 30 minutes. How fast it finishes depends on scans replying, and these figures are estimates, not measurements:
+
+- A change that touches a few rules (enabling a rule, editing its `standards`) reaches a fleet of 100,000 hosts in roughly one to two 30-minute ticks.
+- The full re-count after the extension is upgraded takes about one to two hours with a daily sweep, several hours with a weekly sweep, and days when no sweep runs.
+
+If you call the API, ask again periodically, for example every few minutes, until `complete` is `true`. Do not poll in a tight loop: the counts only move as scans reply and on the 30-minute ticks.
 
 #### Controls of an OS-specific benchmark count only hosts running that OS
 
@@ -214,6 +223,7 @@ The Standards tab of the Host Posture page lists the controls, one row each, wit
 - Filter by framework, benchmark and status, and search by control id, title, benchmark name or the id or title of a rule mapped to the control. Filtering, sorting and paging happen on the server, so the list and the counts always cover every control, not only the rows loaded in the browser.
 - Select a row to open its panel. It shows the control, its rules with their own host counts, each rule's description and remediation, and the hosts behind the numbers: failing hosts by default, or hosts that errored or pass. Each host shows its operating system and the rules it fails. For an OS-specific benchmark, the number of hosts whose OS is not known yet is shown too.
 - Export the filtered list to CSV.
+- While counts are being re-counted (`complete` is `false`), a "counts are updating" note above the list shows the `complete_detail`. A "counts as of" time shows the `as_of` of the page you are looking at.
 - The filters and the selected control are in the page address, so you can bookmark or share a view.
 
 ### From the CLI
@@ -235,7 +245,7 @@ limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6
 limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6 --host-status pass
 ```
 
-`results standards` takes `--framework` (`cis`, `stig`, `nist` or `pcidss`), `--benchmark`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--all` follows every page. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row.
+`results standards` takes `--framework` (`cis`, `stig`, `nist` or `pcidss`), `--benchmark`, `--status` (`fail`, `error`, `pass` or `not_assessed`), `--search`, `--limit` (default 200, at most 1000) and `--cursor`. `--all` follows every page. If the cursor expires while it pages (see [cursors](#extension-actions)), `--all` starts again from the first page. `results standard <key>` takes `--host-status` (`fail`, the default, `error` or `pass`), `--limit` (default 100, at most 500) and `--cursor`. Copy `<key>` from the `key` of a `results standards` row.
 
 ### Extension actions
 
@@ -258,16 +268,18 @@ limacharlie extension request --name ext-host-posture --action query_standards -
 | `benchmark` | A benchmark, such as `rhel-9`, `ubuntu-22.04` or `kubernetes`. |
 | `status` | `fail`, `error`, `pass` or `not_assessed`. |
 | `search` | Case-insensitive text matched against the control id, its title, the benchmark name, and the id or title of a mapped rule. |
-| `cursor` | The `next_cursor` of the previous page. |
+| `cursor` | The `next_cursor` of the previous page, with the same filters. Every page of one listing reads the counts as of the first page (`as_of`), so results that land meanwhile neither skip nor repeat a control. A cursor expires 50 minutes after the first page, and also when the enabled rules change after it. The request then fails with an error asking you to "request the first page again": call again without a cursor. |
 | `limit` | Controls per page. Default 200, at most 1000. |
 
 All parameters are optional. The response has:
 
 - `summary`: the number of controls in total and by status, over everything that matches the filters, before paging.
 - `benchmarks`: one entry per benchmark with enabled rules (after the `framework` filter), with its `name`, `version`, `url`, `platforms`, `controls_checked`, `controls_total` (`null` when not known), `os_specific` (`true` when only hosts running that OS are counted), `hosts_os_unknown` (hosts that ran a rule mapped to an `os_specific` benchmark but whose OS is not known yet, so they are not counted under it; see [above](#controls-of-an-os-specific-benchmark-count-only-hosts-running-that-os)) and its own status counts.
-- `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts).
+- `standards`: the page of controls. Each has its `key`, `framework`, `benchmark`, `control`, `benchmark_name`, `title` (empty when none), `url`, `status`, `worst_severity`, `hosts` (`assessed`, `failing`, `error`, `passing`) and `rules` (each with its `rule_id`, `title`, `severity`, `platforms` and own `hosts` counts) and `rules_total`. A list row carries at most 25 rules, most failing first, so `rules_total` can be larger than `rules`. `query_standard` lists every rule of a control.
 - `next_cursor`: empty on the last page.
-- `complete`: `false` while some hosts are still being re-counted, for example after you change a rule's `standards`, enable or disable a rule, or after the extension is upgraded. The counts converge within minutes, and on a large fleet it can take a few sweep ticks. A caller that needs final numbers should call again until `complete` is `true`. Counts read while it is `false` are consistent per host but may not yet reflect the latest rules.
+- `as_of`: when the counts were read (RFC 3339). Every page of one listing has the same value.
+- `complete`: `false` while some hosts are still counted under an earlier mapping of rules to controls, for example after you change a rule's `standards`, enable or disable a rule, or after the extension is upgraded. While it is `false`, a control's counts mix hosts counted under the old and the new mapping. A caller that needs final numbers should call again until `complete` is `true`, every few minutes rather than in a tight loop. See [How fast counts converge](#how-fast-counts-converge).
+- `complete_detail`: set when `complete` is `false`. It says what is mixed and how it converges.
 
 `query_standard` returns one control and the hosts behind it:
 

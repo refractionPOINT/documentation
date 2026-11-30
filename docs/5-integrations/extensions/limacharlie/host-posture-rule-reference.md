@@ -51,7 +51,7 @@ A rule is one YAML document (JSON in the API). Top-level fields not listed here 
 | `description` | No | What is wrong and why it matters. Shown in findings. |
 | `remediation` | No | `text` (the manual fix, shown in findings), and optionally `action` and `args` naming a remediation. |
 | `limitations` | No | What the rule cannot see. |
-| `standards` | No | A map of framework to control references, such as `cis: ["ubuntu-22.04:5.2.6"]`. A reference should name its benchmark: see [Standards](#standards). Findings turn `cce`, `cis`, `stig`, `nist` and `pcidss` into references, and Host Posture reports results per control in its [Standards view](host-posture.md#standards). At most 32 references per framework, 128 bytes each. |
+| `standards` | No | A map of framework to control references, such as `cis: ["ubuntu-22.04:5.2.6"]`. A reference should name its benchmark: see [Standards](#standards). Findings turn `cce`, `cis`, `stig`, `nist` and `pcidss` into references, and Host Posture reports results per control in its [Standards view](host-posture.md#standards). At most 16 frameworks, framework keys lowercase slugs of up to 32 characters, at most 32 references per framework, 128 bytes each: see [Limits](#limits-on-the-standards-field). |
 | `threat_refs` | No | `cves` (list), `kev` (bool), `links` (list). |
 | `tags` | No | Labels for the rule itself, such as `baseline:sshd`. These are not sensor tags: to target sensors, use the record's [scope](../../../7-administration/config-hive/host-posture-rule.md#scope). |
 | `tests` | No | Test cases, run at save. See [Tests](#tests). |
@@ -81,6 +81,14 @@ A reference is either **qualified**, `"<benchmark>:<control>"`, or a bare contro
 **Qualify `cis` and `stig` references.** Control numbers repeat across benchmarks: `5.2.1` is a different control in the CIS Linux benchmarks and in the CIS Kubernetes benchmark. Without a benchmark, the Standards view cannot tell them apart and merges unrelated rules under one control. Qualify each reference with the benchmark whose numbering you took it from. If one rule implements the same check in several benchmarks, list one reference per benchmark.
 
 `cce` is a cross-reference registry of configuration identifiers, not a standard. It stays on findings and in events, but the Standards view does not list it.
+
+### Limits on the `standards` field
+
+- Framework keys must be lowercase slugs matching `^[a-z0-9][a-z0-9_-]{0,31}$`: up to 32 characters, no dots and no spaces (`cis`, `stig`, `nist`, `pcidss`, `acme-baseline`).
+- At most 16 frameworks per rule.
+- At most 32 references per framework. A reference, including the benchmark and colon of a qualified one, is at most 128 bytes, so a control id is at most 128 bytes.
+
+The hive refuses a rule that breaks these limits when you save it. A rule that is already enabled with such a key keeps being evaluated, but the Standards view ignores the invalid key.
 
 ### Probe names
 
@@ -609,7 +617,7 @@ The hive does not require tests, and it does not check that they cover every cas
 | Rule document | 128 KiB as compact JSON, 32 levels deep, 50,000 values | |
 | `id`, `title` | 256 bytes each | |
 | `platforms` | at most 5 entries | |
-| `standards` | 32 references per framework, 128 bytes each (a qualified reference counts the benchmark and the colon) | |
+| `standards` | 16 frameworks, framework keys lowercase slugs of up to 32 characters (`^[a-z0-9][a-z0-9_-]{0,31}$`), 32 references per framework, 128 bytes each (a qualified reference counts the benchmark and the colon) | See [Limits on the `standards` field](#limits-on-the-standards-field) |
 | Probes per rule | 16 | |
 | `config` files per probe | 256 expanded paths; `max` up to 256 | **32 files read**; more marks the probe `truncated` |
 | `discover` | 8 entries, `depth` up to 3 | 64 directories visited |

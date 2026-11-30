@@ -268,7 +268,7 @@ limacharlie host-posture rules delete --key acme.windows.smb.signing-required --
 ## Limits
 
 - Record name (the rule id): the id syntax of the language, lowercase and dot-separated.
-- Rule document: 128 KiB as JSON. `id` and `title`: 256 bytes each. `standards`: 32 references per framework, 128 bytes each, counting the benchmark prefix of a qualified reference.
+- Rule document: 128 KiB as JSON. `id` and `title`: 256 bytes each. `standards`: at most 16 frameworks per rule, each key a lowercase slug of up to 32 characters (`^[a-z0-9][a-z0-9_-]{0,31}$`, no dots or spaces), 32 references per framework, 128 bytes each (so a control id is at most 128 bytes), counting the benchmark prefix of a qualified reference. The hive refuses a record that breaks these limits when you save it.
 - `scope.sensor_tags` and `scope.exclude_sensor_tags`: 32 tags each, 128 bytes per tag.
 - Enabled rules per organization: the extension runs at most 2,000, in record-name order. A rule past the cap is reported on every host in its scope as an `error` result with the reason `over_capacity`. It is never dropped silently.
 - Rules per sensor: the extension splits a sensor's rules into up to 16 requests of at most 256 rules and 512 KB, and sends each at least 15 minutes after the sensor answered the previous one. Rules that do not fit in 16 requests are reported as `over_capacity` too.

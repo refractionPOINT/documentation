@@ -351,7 +351,7 @@ Find `acme.linux.sshd.max-auth-tries` in the host's results. A `fail` shows the 
 
 `unsupported` means the host cannot run the rule: a platform not in `platforms`, sensor 5.4.2, a probe type the platform lacks (`packages` on Windows), or a probe spec the sensor cannot parse. Sensors older than 5.4.2 send nothing and show as not assessed. On sensor 5.4.3, a rule whose `id` does not start with `lc.` can report `error` or `not_applicable` where 5.4.4 reports `pass`.
 
-Results arrive a few seconds after the scan. Scheduled sweeps then check every host the rule applies to on the extension's schedule, daily by default. Rule changes reach the next sweep within about a minute.
+Results arrive a few seconds after the scan. Scheduled sweeps then check every host the rule applies to on the extension's schedule, daily by default. Rule changes reach the next sweep within about a minute. If a change enables, disables or edits the `standards` of rules, the Standards view re-counts hosts as scans reply and every 30 minutes; the view says so while counts are updating. See [How fast counts converge](host-posture.md#how-fast-counts-converge).
 
 ### 8. Change it later
 
