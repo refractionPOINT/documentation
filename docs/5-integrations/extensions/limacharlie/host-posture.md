@@ -274,7 +274,49 @@ limacharlie extension request --name ext-host-posture --action query_standard --
 | `cursor` | The `next_cursor` of the previous page of hosts. |
 | `limit` | Hosts per page. Default 100, at most 500. |
 
-The response is the control as `query_standards` returns it, with each rule's `description` and `remediation` added, and `hosts`: a page of `sid`, `hostname`, `platform`, `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
+The response has three keys:
+
+- `control`: the control exactly as a row of `query_standards` returns it, with each rule's `description` and `remediation` added.
+- `hosts`: a page of the hosts with the requested `host_status`. Each has `sid`, `hostname`, `platform`, `status`, `failing_rules`, `error_rules` and `last_seen`. `failing_rules` and `error_rules` name the rules that put the host in that status.
+- `next_cursor`: empty on the last page.
+
+```json
+{
+  "control": {
+    "key": "cis/ubuntu-22.04/5.2.6",
+    "framework": "cis",
+    "benchmark": "ubuntu-22.04",
+    "control": "5.2.6",
+    "status": "fail",
+    "worst_severity": "low",
+    "hosts": { "assessed": 50, "failing": 12, "error": 1, "passing": 37 },
+    "rules": [
+      {
+        "rule_id": "acme.linux.sshd.max-auth-tries",
+        "title": "SSH allows more than 4 authentication attempts per connection",
+        "severity": "low",
+        "hosts": { "assessed": 50, "failing": 12, "error": 1, "passing": 37 },
+        "description": "...",
+        "remediation": "..."
+      }
+    ]
+  },
+  "hosts": [
+    {
+      "sid": "11111111-2222-3333-4444-555555555555",
+      "hostname": "web-01",
+      "platform": "linux",
+      "status": "fail",
+      "failing_rules": ["acme.linux.sshd.max-auth-tries"],
+      "error_rules": [],
+      "last_seen": "2026-11-30T14:03:00Z"
+    }
+  ],
+  "next_cursor": ""
+}
+```
+
+The example leaves out some of the control's fields (`benchmark_name`, `title`, `url`, and each rule's `platforms`) for brevity. Note that `hosts` appears twice: inside `control` it holds the counts, and at the top level it is the list of hosts.
 
 ## Extension configuration
 
@@ -334,6 +376,7 @@ The events reach LimaCharlie through the extension's adapter, but the detection 
 ### Create a rule with AI
 
 On the Rules tab of the Host Posture page, **Create with AI** opens an AI session for writing a rule. The session reads the rule documentation, asks what you want to detect, writes the rule together with its tests, validates it, and saves it to your `host_posture_rule` hive. Review the rule it saved before you rely on it: it is an ordinary record, so you can read it, edit it, or disable it like any other rule. To have it count in the [Standards view](#standards), tell the assistant which benchmark and control the check maps to.
+
 ### Writing a rule yourself
 
 A rule is a YAML or JSON document in the `lc-posture/v1` language. Three pages cover it:
