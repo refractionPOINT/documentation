@@ -233,7 +233,8 @@ Host Posture learns each host's operating system during its scans: it asks the s
 
 Each benchmark reports two host numbers that answer different questions:
 
-- `hosts_in_scope`: how many hosts the benchmark applies to. For an OS-specific benchmark, the identified hosts whose OS matches it, **with or without results yet**. For any other benchmark, the hosts with a result on any of its controls.- `hosts_os_unknown`: the number of hosts that run a rule mapped to that benchmark, on the benchmark's platform, whose OS is not identified, so they are not counted under it. A new or never-scanned host raises it. It drops as sweeps run.
+- `hosts_in_scope`: how many hosts the benchmark applies to. For an OS-specific benchmark, the identified hosts whose OS matches it, **with or without results yet**. For any other benchmark, the hosts with a result on any of its controls.
+- `hosts_os_unknown`: the number of hosts that run a rule mapped to that benchmark, on the benchmark's platform, whose OS is not identified, so they are not counted under it. A new or never-scanned host raises it. It drops as sweeps run.
 
 What a `hosts_in_scope` of 0 means depends on the benchmark:
 
@@ -267,7 +268,7 @@ CIS and PCI DSS controls are shown by their id, with a link to the benchmark, wi
 
 ### Built-in benchmarks
 
-LimaCharlie ships a catalog of these benchmarks. A benchmark in the catalog has a name, a version, a link and, for most, its size (the "M" of "checks N of M controls"). Benchmarks marked OS-specific count only the hosts running that OS.
+LimaCharlie ships a catalog of these benchmarks. A benchmark in the catalog has a name, a version, a link and, for most, its size (the "M" of "checks N of M controls"). OS-specific benchmarks (every benchmark except those named under the table) count only the hosts running that OS.
 
 | Framework | Benchmarks (slug, version) |
 | --- | --- |
@@ -276,7 +277,7 @@ LimaCharlie ships a catalog of these benchmarks. A benchmark in the catalog has 
 | `nist` | `800-53r5` 5.2.0 (NIST SP 800-53 Rev. 5, the default benchmark) |
 | `pcidss` | `4.0` 4.0.1 (PCI DSS v4.0, the default benchmark) |
 
-Each benchmark also has a short name for compact labels, such as `RHEL 9 STIG`, `CIS Ubuntu 22.04`, `NIST 800-53 r5`, `PCI DSS 4.0` or `Windows Server 2022 STIG` (`short_name`, and `benchmark_short_name` on each control). A benchmark that is not in the catalog has an empty short name. To read the whole catalog, used by a rule or not, with `limacharlie host-posture results benchmarks` or the [`list_benchmarks`](#extension-actions) action, for example to check the benchmark slug of a rule's `standards` reference.
+Each benchmark also has a short name for compact labels, such as `RHEL 9 STIG`, `CIS Ubuntu 22.04`, `NIST 800-53 r5`, `PCI DSS 4.0` or `Windows Server 2022 STIG` (`short_name`, and `benchmark_short_name` on each control). A benchmark that is not in the catalog has an empty short name. To read the whole catalog, used by a rule or not, run `limacharlie host-posture results benchmarks` or the [`list_benchmarks`](#extension-actions) action, for example to check the benchmark slug of a rule's `standards` reference.
 
 Everything except `docker`, `kubernetes`, `nginx`, `800-53r5` and `4.0` is OS-specific. CIS and PCI DSS entries carry only the control id and a link, no control text; DISA STIG and NIST entries also carry the control title. A reference to a benchmark that is not in this table (a CIS benchmark LimaCharlie does not ship, say) is still listed, like a [custom framework](#your-own-frameworks): without name, version or size, and counted on every host.
 
