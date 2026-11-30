@@ -3,8 +3,8 @@
 Durable telemetry delivery is an opt-in mode for the native Endpoint Agent
 (Windows, Linux and macOS). In this mode the sensor keeps a bounded, in-memory
 copy of the telemetry it sent until LimaCharlie confirms that the telemetry is
-stored. If the confirmation does not arrive, for example because a cloud
-ingestion node was lost, the sensor sends the telemetry again.
+stored. If the confirmation does not arrive, for example because a LimaCharlie
+endpoint server was lost, the sensor sends the telemetry again.
 
 ## What It Protects Against
 
@@ -44,8 +44,8 @@ about five minutes, which is the interval at which sensors report their state.
 
 With durable delivery, an event that the sensor sent reaches LimaCharlie at
 least once, within the limits listed under
-[What It Does Not Cover](#what-it-does-not-cover). Delivery is at least once,
-not exactly once: after a sensor reconnects or a LimaCharlie endpoint server is
+[What It Does Not Cover](#what-it-does-not-cover). This is not exactly once:
+after a sensor reconnects or a LimaCharlie endpoint server is
 lost, the sensor sends again what was not yet confirmed, and some of it may
 already have been stored. In that case the same event is received twice.
 
