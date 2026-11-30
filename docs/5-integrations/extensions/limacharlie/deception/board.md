@@ -61,16 +61,24 @@ Columns: Organization, Status, Hits 24h, Hits 7d, Last hit, Alert paths, Hosts w
 
 Some sensors send no file events at all, so a read, modification or deletion of a decoy on that host can never alert, whatever the rules say:
 
-- A Linux or macOS sensor with **no kernel monitoring**: for example a sensor in a Linux container without the privileges it needs (an unprivileged LXD or ChromeOS container), or a Mac whose system extension is not running. Windows sensors whose kernel acquisition is not running are in the same case.
+- A Linux or macOS sensor with **no kernel monitoring**: for example a sensor in a Linux container without the privileges it needs (an unprivileged LXD or ChromeOS container), or a Mac whose system extension is not running.
+- A **Windows sensor whose kernel acquisition is not running** (its driver is not loaded on that host).
 - A **Windows sensor 5.2.2 to 5.3.15, or 5.4.0 to 5.4.2** (see [Sensor versions](decoys.md#sensor-versions-windows)).
 
-Each host's inventory finds this out from the sensor itself (`get_debug_data`). The board row counts the targeted hosts in this case that a policy targets whose templates alert on reads or modifications. Above zero, the row reads **Needs attention**, reason `hosts_no_file_events`, "N hosts can't report file reads or changes". This is a lasting gap, not a fault that clears on its own. Those hosts still alert when the credential in a decoy is used, so the row is never **Not alerting** for it, and the verdict is **Working, with gaps**. A host whose sensor did not answer the question is not counted. A host is counted from its first inventory after the check exists, and the row shows it at its next computation (see [Columns and freshness](#columns-and-freshness)).
+Each host's inventory finds this out from the sensor itself (`get_debug_data`). The board row counts the targeted hosts in this case that hold, or are due, a decoy whose read or modification alert this takes away. Such a decoy is still placed for its use alert, so those hosts still alert when its credential is used: the row is never **Not alerting** for it, and the verdict is **Working, with gaps**. Above zero, the row reads **Needs attention**, reason `hosts_no_file_events`, "N hosts can't report file reads or changes". This is a lasting gap, not a fault that clears on its own. Not counted:
+
+- A host whose sensor did not answer the question.
+- A host in a sensor mode that turns the file collectors off, such as `lc:epp`: its coverage says the sensor mode instead.
+- A host that takes no decoy at all, such as a sleeper or response-mode sensor or a Kubernetes DaemonSet sensor: it says why on its own row.
+- A template that does not fit the host, such as a Linux-only template on a Windows host.
+- A template whose only alert is a read: nothing of it is placed on such a host. A host is counted from its first inventory after the check exists, and the row shows it at its next computation (see [Columns and freshness](#columns-and-freshness)).
 
 What to do, per policy:
 
 - **Exclude those hosts** from the policy's targeting, for example by tag or platform. They then stop being counted.
 - **Or accept the gap**: those hosts alert on credential use only. The row stays **Needs attention** while they are targeted.
-- On the affected **Windows versions**, upgrading the sensor (5.3.16 or later, or 5.4.3 or later) fixes it. For a host with no kernel monitoring, an upgrade does not help: the host itself has to give the sensor what it needs, such as a privileged container or an approved system extension.
+- On the affected **Windows versions**, upgrading the sensor (5.3.16 or later, or 5.4.3 or later) fixes it.
+- For a host with **no kernel monitoring** or whose **kernel acquisition is not running**, an upgrade does not help. The host itself has to give the sensor what it needs: a privileged container, an approved system extension on the Mac, or the sensor's driver loaded on Windows.
 
 To see which hosts they are, call [`list_hosts`](requests.md#list_hosts) with `file_events_unavailable: true`. The host's own page keeps saying "unavailable on this sensor" on its read and modify paths. `fleet_summary` returns the count in each row's `hosts`: `file_events_unavailable`, and `file_events_unavailable_exact` (false when the count is a lower bound). An organization-wide [`coverage`](requests.md#coverage) returns the same two fields in `sensors`. Both are absent when the count is not known.
 
