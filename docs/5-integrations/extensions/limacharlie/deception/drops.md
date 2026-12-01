@@ -15,12 +15,12 @@ Tokens need no sensor and no other extension. They are included with a Deception
 
 ### Documents
 
-A document token calls home when a viewer loads a linked image inside it. What loads it depends on the viewer:
+A document token calls home when a viewer loads a linked image inside it, or when someone follows the visible link it carries to a sign-in page (`details.signal: link_followed`). What loads the image depends on the viewer:
 
-- **Word (`docx`)**: desktop Word on Windows and macOS loads the image without asking when the file is opened. A file that carries the "downloaded from the internet" mark opens in Protected View and fetches nothing until the reader clicks **Enable Editing**. Files copied off a host with tools such as `scp`, `rclone` or SMB usually carry no such mark. Word for the web, mobile apps and preview panes are **not verified** and probably fetch nothing.
+- **Word (`docx`)**: desktop Word on Windows and macOS loads the image when the file is opened. A file that carries the "downloaded from the internet" mark opens in Protected View and fetches nothing until the reader clicks **Enable Editing**, though following the link still raises a hit. Files copied off a host with tools such as `scp`, `rclone` or SMB usually carry no such mark. Word for the web, mobile apps and preview panes may not load the image, but following the link works from any viewer, including Google Docs and Drive previews and phones.
 - **SVG (`svg`)**: fires when the file is opened in a web browser, which is what double-clicking an `.svg` file does on most desktops. It never fires as an embedded image or a thumbnail. Mail gateways often block SVG files, so use it on file shares and desktops, not in email.
 
-Excel and PDF documents are not offered in this release (`format_unavailable`). No viewer has been tested in a lab for this release: the behavior above comes from vendor documentation and published research, and is **not verified**. The same document format is also available for decoys placed on hosts, through the `document` [kind](decoys.md#decoy-kinds).
+The same document formats are also available for decoys placed on hosts, through the `document` [kind](decoys.md#decoy-kinds).
 
 ## Create a token
 
@@ -39,7 +39,7 @@ The answer holds the token (`drop`) and what to put where it goes (`paste`): `ur
 | `label` | Where you put it, at most 128 characters (and 253 bytes), one line. The case for a hit shows it where a host name usually is. It is never written into the token, its page or the document. |
 | `memo` | Notes for the analyst, at most 1,024 characters. |
 | `format` | Documents only: `docx` or `svg`. |
-| `domain` | One of the deployment's decoy domains. Default: the first. [Custom domains](configuration.md#custom-domains) are not used. |
+| `domain` | One of LimaCharlie's decoy domains. Default: the first. |
 | `redirect_url` | url and qr only. See [Redirects](#redirects). |
 | `mode` | `live` (default) or `observe`. See [Observe mode for tokens](#observe-mode-for-tokens). |
 
@@ -67,12 +67,9 @@ drops:
 - Each time the record changes, the extension makes the organization's named tokens match the list: a new name creates its token with its own secret, a changed entry updates it, and a removed entry deletes it (it stops alerting at once). Renaming an entry deletes the old token and creates a new one.
 - A name that comes back within 90 days of its token's deletion gets the same token and secret back, so reverting a commit revives copies already pasted or printed. After 90 days the name creates a new token.
 - `form`, `format` and `domain` cannot change. An entry that changes one is refused with `drop_config_immutable`: give it a new name.
-- An entry that is malformed, or that this deployment cannot serve (an unknown domain or format, a redirect target that is not an acceptable public `https` URL), refuses the whole record when it is saved (code `invalid_config`, each problem naming its field). A disabled or unreadable record never deletes a token.
-- Some problems are found only when the list is applied, entry by entry, and do not stop the other entries. Those entries are left as they were while the other entries are applied, as follows.
-- **Left until you change the entry:** a change of `form`, `format` or `domain` on an existing token (`drop_config_immutable`), and a redirect target Google Web Risk lists (`redirect_flagged`). The list still counts as applied: `drops.sync: applied` means the sync has finished, not that every entry took effect.
-- **Left until there is room:** an entry that does not fit under the token limit (`drop_cap`) is created by the next `deploy` or daily run once tokens are deleted.
-- **Retried on their own:** the hourly create rate, the target-check budget, a Web Risk check that could not be made right now (`redirect_check_unavailable`) and a concurrent change. The sync stays `pending` and the 30-minute sweep tries again; nothing needs to change.
-- **Checking the outcome.** Each `deploy` answers what its own pass did in `drops`: `created`, `restored`, `updated`, `deleted`, `changes`, `blocked` (at most 50 listed, `blocked_count` in all), and `done` and `more`. A pass that stopped at its bound (`done` false or `more` true) did not reach every entry, so an empty `blocked` is not proof by itself. `plan` shows the entries it can judge without writing (`drops.blocked`) and the creates that would not fit (`drops.cap.short`), but makes no Web Risk check. To confirm one token, read it with `get_drop` and its `name`.
+- An entry that is malformed (an unknown domain or format, a redirect target that is not an acceptable public `https` URL) refuses the whole record when it is saved (code `invalid_config`, each problem naming its field). A disabled or unreadable record never deletes a token.
+- Some problems are found only when the list is applied, and do not stop the other entries. A change of `form`, `format` or `domain` (`drop_config_immutable`) and a redirect target Google Web Risk lists (`redirect_flagged`) leave the entry as it was until you change it. An entry over the token limit (`drop_cap`) is created once there is room. Rate limits and a Web Risk check that could not be made right now are retried on their own.
+- `deploy` answers what it applied in `drops` (`created`, `restored`, `updated`, `deleted`, `blocked`). To confirm one token, read it with `get_drop` and its `name`.
 - Tokens made with `create_drop` or the web app have no name and are never touched by the list. A token the list declares cannot be edited or deleted with `update_drop` or `delete_drop` (`drop_config_managed`): change its entry instead. `rotate_drop` and `test_fire` work on it.
 - Read a declared token's link, host name, QR code or document with `get_drop` and its `name`:
 
@@ -80,10 +77,10 @@ drops:
     limacharlie deception drops get --name finance-wiki-payroll --oid "$OID"
     ```
 
-- `plan` shows what the next sync would create, restore, update and delete (`drops.pending`), whether the list is applied (`drops.sync`: `applied`, `pending`, `running` or `blocked`), and how many pending creates would not fit under the [limit](#limits) (`drops.cap`). `deploy` and the daily run apply the list again and report what they did (`drops`: `created`, `restored`, `updated`, `deleted`, `blocked`).
-- A large list is applied in bounded passes (about 20 seconds and 2,000 token writes each). The configuration change runs the first pass, and the rest is picked up by the 30-minute sweep, so thousands of new tokens can take up to about 30 minutes to all exist. Wait for `drops.sync: applied` in `plan`, and check the blocked entries as above, before handing out their links or documents.
+- `plan` shows what the next sync would create, restore, update and delete (`drops.pending`), whether the list is applied (`drops.sync`: `applied`, `pending`, `running` or `blocked`), and the entries it can already tell are blocked (`drops.blocked`).
+- Thousands of new tokens can take up to about 30 minutes to all exist. Wait for `drops.sync: applied` in `plan` before handing out their links or documents.
 
-The list holds at most 10,000 entries; the record's 1 MB size limit is usually reached first, at a few thousand. Creates count toward the organization's token limit and hourly create rate. An entry that does not fit because of tokens made in the web app is reported (`drop_cap`) and created by the next `deploy` or daily run once there is room.
+The list holds at most 10,000 entries; the record's 1 MB size limit is usually reached first, at a few thousand. Creates count toward the organization's token limit and hourly create rate.
 
 ## Limits
 
@@ -95,7 +92,7 @@ The list holds at most 10,000 entries; the record's 1 MB size limit is usually r
 | Redirect target checks per organization | 10,000 an hour, 1,000 a minute | `target_check_rate_hour`, `target_check_rate_minute` |
 | `drop_preview_match` entries | 50 | `invalid_config` |
 
-LimaCharlie can raise or lower the token and target-check limits for an organization. Hidden test tokens (below) count toward neither. The per-minute target-check limit counts calendar minutes, so across a minute boundary an organization can be admitted up to twice that number within any 60 seconds (up to 2,000 checks).
+Hidden test tokens (below) count toward none of these limits.
 
 ## Redirects
 
@@ -134,7 +131,7 @@ An entry sets `user_agent` (a case-insensitive substring of at least 3 character
 
 ## Observe mode for tokens
 
-A token in `mode: observe` records its hits and reports them at priority 3 (a medium case), so you can see what fetches it before it goes live. A token in observe stays in observe until you set `mode: live`. To trial a token for a period, change the mode in your configuration when you are ready. The `observe_until` field of earlier releases is removed: a `create_drop` or `update_drop` request that sends it is refused with `observe_until_removed` (see the note under [Policies](configuration.md#policies)).
+A token in `mode: observe` records its hits and reports them at priority 3 (a medium case), so you can see what fetches it before it goes live. It stays in observe until you set `mode: live`.
 
 ## What a hit looks like
 
@@ -146,7 +143,7 @@ A token hit is a `deception_drop_hit` event, through the same `ext-deception` ad
 | `label` | The token's label. |
 | `kind` | `token` (url, qr, hostname) or `document`. |
 | `template` | `drop:url`, `drop:qr`, `drop:hostname` or `drop:document`. |
-| `layer` | `use`. A document's hit has `details.signal: "opened"`. |
+| `layer` | `use`. A document's hit has `details.signal: "opened"`, or `"link_followed"` when its link was followed. |
 | `sid`, `hostname`, `policy` | Empty: a token is on no machine. |
 | `reporting_sid` | The sensor that reported a DNS lookup of a hostname token, else empty. |
 | `on_host` | Always `false`. |
@@ -177,16 +174,16 @@ There is no machine to isolate: a token hit arrives on the extension's adapter o
 
 The token stays wherever you put it. Deleting it stops the alerts. Remove it from the wiki, ticket or share too.
 
-Page through tokens with `list_drops` (filters `forms`, `states`, `text`, `name`, `managed_by` (`config` or `api`) and `include_test`, applied before paging, newest first). Every token carries `managed_by` and, for a declared token, its `name`. Every row of `list_drops` and the token of `get_drop` carries `hit_count_7d`: the token's hits over the last 7 days (the current UTC hour and the 167 before it), `0` when there were none. It counts real hits, in live and observe mode alike, including link previews and scanners (it counts hits, not alerts). It does not count test hits, `deception_coverage_warning` events, or hits of other tokens, and a redelivered hit counts once.
+Page through tokens with `list_drops` (filters `forms`, `states`, `text`, `name`, `managed_by` (`config` or `api`) and `include_test`, newest first). Every token carries `managed_by` and, for a declared token, its `name`, and `hit_count_7d`: its real hits over the last 7 days, live and observe, link previews and scanners included, test hits excluded.
 
 ## Testing and coverage
 
-The first time your organization creates a token of a form, the extension makes a hidden test token of that form, and the daily test-fire fires each one through an internal collector path. `test_fire` with a `drop_id` fires one token now (the web app's **Send a test hit**). Test hits are `deception_hit` events with `synthetic: true`: they show in the token's hits as test hits and never open a case.
+The first time your organization creates a token of a form, the extension makes a hidden test token of that form, and the daily self-check fires each one. `test_fire` with a `drop_id` fires one token now (the web app's **Send a test hit**). Test hits are marked `synthetic: true`: they show in the token's hits as test hits and never open a case.
 
-`coverage` returns `drops`: one row per form your organization uses, `active`, `broken` (its latest test found no detection, or a token rule is missing or disabled: a token's test has no host, it goes through your organization's own webhook path, so unlike a decoy's path a failed token test still means broken) or `unverified` (a token rule was edited, or could not be checked). A form not tested yet, or whose latest test ran while the `deception-test` rule was missing or disabled, is judged by its rules alone: `active` when they are fine. On the [board](board.md#statuses) a broken form is **Needs attention** (`drop_form_broken`). While `deception-test` is missing or disabled no test token is fired, by the daily run or by `test_fire`. There is no per-token coverage: a token has nothing that can break on its own. A test proves the path from the collector to a detection, not that anyone will read the place where you put the token.
+`coverage` returns `drops`: one row per form your organization uses, `active`, `broken` (its latest test found no detection, or a token rule is missing or disabled) or `unverified` (a token rule was edited, or could not be checked). A form not tested yet is judged by its rules alone. On the [board](board.md#statuses) a broken form is **Needs attention** (`drop_form_broken`). There is no per-token coverage: a token has nothing that can break on its own. A test proves the path from the collector to a detection, not that anyone will read the place where you put the token.
 
 ## Uninstall and billing
 
 The [uninstall](operations.md#uninstalling-before-you-unsubscribe) removes the rules and the adapter, so tokens go silent, but it does not remove them from where you put them. After an unsubscribe a token's redirect keeps working until the organization's stored data is purged, so a printed QR code does not break the moment someone unsubscribes by mistake.
 
-Tokens are included with a Deception subscription. The daily report carries an `active_drops` count (active tokens, test tokens excluded) as `ext-deception:active_drops`, with no price attached.
+Tokens are included with a Deception subscription. The daily report carries an `active_drops` count (active tokens, test tokens excluded) as `ext-deception:active_drops`.

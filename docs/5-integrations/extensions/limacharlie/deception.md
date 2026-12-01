@@ -1,9 +1,8 @@
 # Deception
 
-!!! warning "Early release"
-    Deception has not been validated on a broad set of real hosts and identity tenants yet. Statements below that depend on real endpoint or log-source behavior are marked **not verified**. Read [Known limitations](deception/limitations.md) before relying on it as a primary control.
+Deception plants unique decoys on your endpoints through the LimaCharlie sensor: credential files, service, MCP and LLM configuration files, crypto wallet files, documents, notes naming decoy hostnames, and notes holding phantom cloud accounts. It also gives you **tokens**: links, QR codes, hostnames and documents you put anywhere an intruder would look, such as a wiki page, a ticket or a file share. Nothing legitimate has a reason to touch a decoy, so a decoy that is read or used is a high-fidelity signal.
 
-Deception plants unique decoys on your endpoints through the LimaCharlie sensor: credential files, service and MCP configuration files, documents, notes naming decoy hostnames, and notes holding phantom accounts (cloud-account form in this release). It also gives you **tokens**: links, QR codes, hostnames and documents you put anywhere an intruder would look, such as a wiki page, a ticket or a file share. Nothing legitimate has a reason to touch a decoy, so a decoy that is read or used is a high-fidelity signal. With the default rules enabled, a real hit that is not a deletion becomes a priority 10 detection, and, if `ext-cases` is subscribed, opens a critical case. Cases are optional: without `ext-cases` every hit is still a normal detection (see [Hits are detections first](deception/detections.md#hits-are-detections-first)). A hit can also isolate the host if you opt in, and only when the evidence is an event the decoy's own sensor reported (never a network address). Deletion hits are priority 5, hits in observe mode priority 2, token hits that look like a link preview or a scanner priority 3, and test hits never open a case. The rules are yours to edit.
+With the default rules, a real hit that is not a deletion becomes a priority 10 detection, and, if `ext-cases` is subscribed, opens a critical case. Deletion hits are priority 5, hits in observe mode priority 2, token hits that look like a link preview or a scanner priority 3, and test hits never open a case. Cases are optional: without `ext-cases` every hit is still a normal detection (see [Hits are detections first](deception/detections.md#hits-are-detections-first)). You can also write a rule that isolates the host, and it acts only on evidence the decoy's own sensor reported, never on a network address. The rules are yours to edit.
 
 It is built mainly to catch AI-driven attackers early. An AI agent that lands on a host reads every credential file it finds, tries every key and follows every breadcrumb, usually within minutes. A human attacker who goes through the same files trips the same decoys.
 
@@ -26,7 +25,7 @@ Deception is self-serve. It never creates accounts, mailboxes, cloud keys, or DN
 
 1. You subscribe to the extension and describe what you want in its configuration record: **templates** (what each decoy looks like), **policies** (which templates go on which sensors, whether they start in [observe mode](deception/configuration.md#observe-mode), and which touches alert), approved readers, and optionally [tokens](deception/drops.md#declare-tokens-in-the-configuration). Everything that changes what alerts is in that record, so it deploys the same way to one tenant or thousands. The default [template library](deception/decoys.md#default-template-library) is built into the extension and ships with each release. Nothing in it is placed until you copy a template into your own configuration, and the copy is yours to edit.
 2. `deploy`, or any change to the record, starts a [rollout](deception/operations.md#rollouts) that places decoys through sensor tasking on every targeted sensor and finishes on its own, however large the organization. A decoy counts as covered only after the extension checks the file's hash on the host. A task acknowledgement alone is not proof. A folder with a generated name that the host does not have is created by the extension and removed again with its last decoy (see [File names and paths](deception/decoys.md#file-names-and-paths)).
-3. Decoy reads reach the cloud through rules the extension writes in other extensions' configurations (Exfil watch rules, Integrity FIM rules), which reach only the hosts that hold a decoy of their template, and through its own rules. Decoy use reaches the cloud through a public LimaCharlie-operated collector, or through the sign-in logs you already send.
+3. Decoy reads reach LimaCharlie through Exfil watch rules and Integrity FIM rules the extension manages, which reach only the hosts that hold a decoy of their template. Decoy use reaches LimaCharlie through a public LimaCharlie-operated collector, or through the sign-in logs you already send.
 4. Every candidate event is checked against a registry of the decoys the extension planted. Only a confirmed match becomes a `deception_hit` event. Everything else is dropped.
 5. The default detection rules turn `deception_hit` events into detections. The extension takes no action on a host: you respond with your own D&R rule, for example to isolate the host on a live hit it saw itself (see [Respond to a hit](deception/detections.md#respond-to-a-hit)).
 
@@ -69,16 +68,8 @@ What it does not do:
 
 - **It does not prevent anything.** It tells you early. Any response, such as isolating the host, is a rule you write.
 - **It is not a defense against an attacker who ignores credential files.** A hit needs the attacker to touch a decoy.
-- **It does not hide from someone with read access to your LimaCharlie organization.** Detections, the files on disk, and placement events let an insider with that access learn some decoys. Generated decoy instances and their secrets are kept out of customer-readable configuration, and no request returns the secret value of a decoy placed on a host, but the residual risk exists. (A [token](deception/drops.md)'s value is returned by the requests that hand it to you to paste.)
-- **It does not catch a decoy secret used somewhere LimaCharlie cannot see.** For example, an AWS decoy whose keys are copied to another machine without its config file will talk to real AWS, where the keys are invalid and nothing is reported. The read of the file on the original host is still caught.
-
-## What this release covers
-
-Deception ships a deliberately narrow, complete scope:
-
-- **Available:** credential and configuration file decoys, Word and SVG document decoys, fake MCP and service endpoints, decoy hostnames under LimaCharlie-operated decoy domains, phantom cloud accounts (UPN form) watched through Entra ID or Okta sign-in logs, and tokens (links, QR codes, hostnames and Word or SVG documents).
-- **Not available in this release, on every layer:** fake Active Directory accounts, and decoy hostnames under your own internal domain. Their templates stay in the library and your configuration still accepts them, but they report as unavailable in `plan`, `coverage` and `test_fire`, and nothing is planted, collected or forwarded for them.
-- **Deferred:** an alert when a phantom account signs in **successfully**. Failed sign-ins against a phantom account still alert.
+- **It does not hide from someone with read access to your LimaCharlie organization.** Detections, the files on disk and placement events let such a person learn some decoys. No request returns the secret of a decoy placed on a host. (A [token](deception/drops.md)'s value is returned by the requests that hand it to you to paste.)
+- **It does not catch a decoy secret used somewhere LimaCharlie cannot see.** For example, AWS decoy keys copied to another machine without their config file go to real AWS, where they are invalid and nothing is reported. The read of the file on the original host is still caught.
 
 See [Known limitations](deception/limitations.md).
 
@@ -91,11 +82,9 @@ Deception works with what your organization already sends. The extension checks 
 | Placing any file decoy | The `ext-artifact` extension subscribed, and a LimaCharlie sensor on the host in a supported mode (see [Sensor modes](deception/decoys.md#sensor-modes-and-what-they-cost)) |
 | Read, modify and delete alerts | `ext-exfil` (read) and `ext-integrity` (modify and delete) subscribed, sensors with the file collectors on, and, on Windows, a sensor that reports file events: 5.3.16 or later on the 5.3 line, or 5.4.3 or later (see [Sensor versions](deception/decoys.md#sensor-versions-windows)). On Linux and macOS the sensor needs kernel monitoring (not available in an unprivileged container, or on a Mac whose system extension is not running). Hosts that can't report file activity are counted on the [board](deception/board.md#hosts-that-cant-report-file-activity). |
 | Placing a decoy on a host | The extension's key must hold `payload.use` (it runs the placement helper on the sensor). The platform copies the permissions into the key when you subscribe: if a decoy fails with a reason naming the missing `payload.use` permission, run `limacharlie extension rekey --name ext-deception --oid "$OID"` once. See [Permissions](deception/operations.md#for-the-extension). |
-| Use alerts for credential files, MCP configs, documents, and registry-form hostnames | Nothing else. The destination is LimaCharlie's collector. |
+| Use alerts for credential files, MCP and LLM configs, documents, and decoy hostnames | Nothing else. The destination is LimaCharlie's collector. |
 | Tokens | Nothing: no sensor and no other extension. |
-| Phantom accounts, UPN form | The Entra ID adapter with the `sign_ins` source (Entra ID P1 or P2), or the Okta adapter |
-| Phantom accounts, AD form | **Not available in this release.** See [Known limitations](deception/limitations.md#not-built). |
-| Hostnames under your internal domain | **Not available in this release.** See [Known limitations](deception/limitations.md#not-built). |
+| Phantom cloud accounts | The Entra ID adapter with the `sign_ins` source (Entra ID P1 or P2), or the Okta adapter |
 | Cases for hits | Optional. The `ext-cases` extension, if you want hits to open cases (token hits open cases with no sensor). Without it every hit is still a detection, in the Detections stream and in every output that sends detections. |
 | Shared reader allowlists in a Lookup | On organizations subscribed before Lookup support, a one-time `limacharlie extension rekey --name ext-deception` |
 
@@ -108,7 +97,7 @@ Subscribe to `ext-deception` from the Add-ons marketplace, selecting the organiz
 On subscribe, the extension:
 
 - creates a webhook adapter named `ext-deception` in the organization. Confirmed hits arrive through it as `deception_hit` events.
-- writes its own plumbing rules in `dr-service` (names start with `ext-deception-`) and installs the default detection rules in your `dr-general` hive (names start with `deception-`). A default rule is installed only when missing. An edited rule is never overwritten.
+- writes its own rules in `dr-service` (names start with `ext-deception-`) and installs the default detection rules in your `dr-general` hive (names start with `deception-`). A default rule is installed only when missing. An edited rule is never overwritten.
 - places nothing. No decoy goes on any host until you write and enable a policy that selects templates. After that, decoys are placed by [rollouts](deception/operations.md#rollouts) (started by `deploy`, by a configuration change, and by a weekly recheck in the daily run), and when a new sensor connects to a policy that sets `setup_on_new_sensors`.
 - does not enable your configuration record. The extension never writes it. See [Enabling the configuration record](deception/configuration.md#enabling-the-configuration-record).
 
