@@ -6,13 +6,13 @@ Every AI session keeps its conversation. This page explains how long ended sessi
 
 An ended session stays available for **90 days after it ends**. This applies to every organization and every session type: sessions started by [D&R rules](dr-sessions.md), by the API or CLI, and chats in the web console.
 
-During those 90 days you can list the session, read its details, read its history and download its full transcript. After 90 days the session is removed and requests for it return `404`.
+During those 90 days you can list the session, read its details, read its history and download its full transcript. After 90 days LimaCharlie deletes the session together with every stored copy of its conversation, including the full transcript download. Requests for it then return `404`.
 
 There is no limit on how many ended sessions you can keep during that time. An organization that runs hundreds of sessions a day can still look back over the last 90 days.
 
 Retention is fixed. It is not a setting you change per organization.
 
-If you need a record of sessions for longer than 90 days, forward the [`ai_session_ended` event](session-ended-event.md) to your own storage with an Output. It carries the summary of every organization session (started by a D&R rule, the API, the CLI or another LimaCharlie feature): who started it, why it ended, the cost, and the final answer. Chats that people start in the web console do not produce it.
+To keep a transcript longer, download it within the 90 days. To keep a record of every session for longer than 90 days, forward the [`ai_session_ended` event](session-ended-event.md) to your own storage with an Output. It carries the summary of every organization session (started by a D&R rule, the API, the CLI or another LimaCharlie feature): who started it, why it ended, the cost, and the final answer. Chats that people start in the web console do not produce it.
 
 ## What the history endpoint returns
 
