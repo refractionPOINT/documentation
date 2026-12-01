@@ -8,9 +8,9 @@ There is nothing to enable. The event is on for every organization.
 
 The event is sent once for every org session, whatever the reason it ended. The `end_reason` field says which reason it was. See the [End Reasons](user-sessions.md#end-reasons) table for the values.
 
-"Org session" means a session started by a D&R rule, the API, the CLI or a schedule. Chats that people start in the web console are personal to the user and do not produce this event.
+"Org session" means a session started by a D&R rule, the API, the CLI or another LimaCharlie feature. Chats that people start in the web console are personal to the user and do not produce this event.
 
-The event is delivered at least once. In rare cases you can receive it twice for the same session. Use `session_id` to de-duplicate.
+The event is delivered at least once. In rare cases you can receive it twice for the same session. Use `session_id` to de-duplicate. Delivery does not slow down the end of the session. If a delivery fails, LimaCharlie retries for about a day, so an event can arrive some time after the session ended.
 
 The event contains a summary and the final message. It does not contain the conversation, secrets or environment values. To read the conversation, use `history_api_path`, or [download the full transcript](session-history.md#download-the-full-transcript).
 
@@ -26,6 +26,7 @@ Every field is always present. A value that is not known is `null`.
 
 | Field | Description |
 |-------|-------------|
+| `event_type` | Always `ai_session_ended`. |
 | `session_id` | The session ID. Use it as the de-duplication key. |
 | `agent_name` | Name of the `ai_agent` record the session ran, or `null` if the session was not started from one. |
 | `session_type` | The kind of session. |
@@ -45,28 +46,29 @@ Every field is always present. A value that is not known is `null`.
 | `message_count` | Number of messages in the conversation. |
 | `final_message` | The last text answer from the assistant, cut to 32 KiB. |
 | `final_message_truncated` | `true` when `final_message` was cut. |
-| `history_truncated` | `true` when the session history is longer than the recent window that the history endpoint returns. |
+| `history_truncated` | `true` when older messages are not in the history endpoint's response. Use the [full download](session-history.md#download-the-full-transcript) to get everything. |
 | `history_api_path` | Path to read the session history: `/v1/org/sessions/<session_id>/history`. |
 
 `trigger` is an object:
 
 | Field | Description |
 |-------|-------------|
-| `kind` | `dr_rule`, `api`, `cli` or `schedule`. |
+| `kind` | `dr_rule` for a D&R rule, `cli` for the LimaCharlie CLI or Python SDK, and `api` for any other API call. Sessions started by another LimaCharlie feature carry that feature's name. |
 | `rule_name` | The D&R rule that started the session, when `kind` is `dr_rule`. |
-| `detect_id` | The detection ID, when the session was started from a detection. |
+| `detect_id` | The detection ID, when the caller recorded one. It is `null` for sessions started by a D&R rule today. |
 
 ## Sample
 
 ```json
 {
+  "event_type": "ai_session_ended",
   "session_id": "3f6c2a1e-0000-0000-0000-000000000000",
   "agent_name": "detection-investigator",
   "session_type": "api",
   "trigger": {
     "kind": "dr_rule",
     "rule_name": "encoded-powershell-command",
-    "detect_id": "9a8b7c6d-0000-0000-0000-000000000000"
+    "detect_id": null
   },
   "started_by": "triage-bot-key",
   "created_at": "2026-12-01T10:30:00Z",
