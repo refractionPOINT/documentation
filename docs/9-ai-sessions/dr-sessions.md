@@ -10,7 +10,7 @@ When a D&R rule matches, the `start ai agent` response action launches a Claude 
 - The auto-installed `limacharlie` CLI for LimaCharlie operations (authenticated via `lc_api_key_secret`), plus any built-in tools and external MCP servers you configure
 - Optional event data extracted and included automatically
 
-The session runs autonomously, performing the investigation or analysis you've defined, and the results can be captured via outputs or stored for later review.
+The session runs autonomously, performing the investigation or analysis you've defined, and the outcome is available in two ways. When a session ends, LimaCharlie writes an [`ai_session_ended` event](session-ended-event.md) into your organization's event stream, with the status, cost and final message, so you can forward it with an Output or match it in a D&R rule. The full conversation stays available for [90 days](session-history.md#retention).
 
 ## The `start ai agent` Action
 
@@ -620,5 +620,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 ## See Also
 
 - [Tool Permissions & Profiles](tool-permissions.md) -- Configure `allowed_tools` / `denied_tools` for D&R sessions.
+- [Session Ended Event](session-ended-event.md) -- Forward a summary of every session with an Output or react to it in a D&R rule.
+- [Session History and Retention](session-history.md) -- How long sessions are kept and how to download a full transcript.
 - [Runner Environment](runner-environment.md) -- What's pre-installed in the session container.
 - [Alternative AI Providers](alternative-providers.md) -- Route through AWS Bedrock or Google Cloud Vertex AI instead of Anthropic direct.

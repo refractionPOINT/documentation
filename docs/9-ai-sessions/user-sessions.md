@@ -313,9 +313,13 @@ curl -X DELETE https://ai.limacharlie.io/v1/sessions/{sessionId} \
   -H "Authorization: Bearer $LC_JWT"
 ```
 
+### Retention
+
+An ended session stays available for 90 days after it ends. You can read its history and download its full transcript during that time. After that the session and its stored conversation, full transcript included, are deleted. See [Session History and Retention](session-history.md).
+
 ### Deleting Session Records
 
-After a session is terminated, you can delete its record:
+After a session is terminated, you can delete its record before the 90 days are over. This also deletes its stored conversation, including the full transcript:
 
 ```bash
 curl -X DELETE https://ai.limacharlie.io/v1/sessions/{sessionId}/record \

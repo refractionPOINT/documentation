@@ -253,7 +253,7 @@ DELETE /v1/sessions/{sessionId}
 DELETE /v1/sessions/{sessionId}/record
 ```
 
-Delete a terminated session from history. Only sessions in the `ended` state can be deleted.
+Delete a terminated session from history. Only sessions in the `ended` state can be deleted. This also deletes its stored conversation, including the full transcript. Without this call, ended sessions are deleted 90 days after they end (see [Session History and Retention](session-history.md)).
 
 ##### Response: 200 OK
 
@@ -338,6 +338,132 @@ Returns the new session object, the same shape as [Create Session](#create-sessi
 | `410` | Source workspace archive is no longer available. |
 | `412` | Source uses MCP servers missing from the fork profile; acknowledge them via `acknowledge_missing_tools`. |
 | `429` | Maximum concurrent sessions reached. |
+
+---
+
+### Organization Sessions
+
+These endpoints cover sessions owned by your organization: sessions started by D&R rules, the API, the CLI or another LimaCharlie feature. They use the same base URL as the rest of the API. Send the organization ID in the `X-LC-OID` header, and the credential in the `Authorization` header:
+
+```text
+Authorization: Bearer <LC-JWT or API key>
+X-LC-OID: <organization ID>
+```
+
+The credential can be a JWT for that organization or a LimaCharlie API key. For a user API key, also send the user ID in `X-LC-UID`. Reads need the `ai_agent.get` permission. Terminating needs `ai_agent.set` and a JWT. Terminating with an API key returns `401`.
+
+Ended sessions stay available for 90 days after they end. See [Session History and Retention](session-history.md).
+
+#### List Organization Sessions
+
+```text
+GET /v1/org/sessions
+```
+
+**Query Parameters:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `status` | string | Filter by status: `starting`, `running`, `hibernating`, `dormant`, `resuming`, `ended` |
+| `limit` | integer | Max results (default 50, max 200) |
+| `cursor` | string | Pagination cursor from the previous response |
+
+##### Response: 200 OK
+
+```json
+{
+  "sessions": [
+    {
+      "id": "abc123",
+      "status": "ended",
+      "name": "investigate-ws-042",
+      "agent_name": "detection-investigator",
+      "created_at": "2026-12-01T10:30:00Z",
+      "trigger_source": "dr_rule",
+      "trigger_rule": "encoded-powershell-command",
+      "model": "claude-sonnet-4-6",
+      "input_tokens": 184200,
+      "output_tokens": 9120,
+      "total_cost_usd": 0.69,
+      "end_reason": "completed",
+      "is_forkable": true
+    }
+  ],
+  "next_cursor": "xyz789"
+}
+```
+
+`next_cursor` is empty when there are no more results. The list is paginated and ordered from newest to oldest, so it stays fast for organizations with many sessions. The `initial_prompt` field is cut in the list. Use [Get Organization Session](#get-organization-session) for the full session.
+
+#### Get Organization Session
+
+```text
+GET /v1/org/sessions/{sessionId}
+```
+
+Returns one session in the same shape as an entry of the list. Returns `404` when the session does not exist or is past retention.
+
+#### Terminate Organization Session
+
+```text
+DELETE /v1/org/sessions/{sessionId}
+```
+
+Terminates a running session. Returns `{"terminated": true}`. Returns `409` when the session has already ended.
+
+#### Get Organization Session History
+
+```text
+GET /v1/org/sessions/{sessionId}/history
+```
+
+Returns the most recent part of the conversation, up to about 2 MiB compressed. It works for running and ended sessions.
+
+##### Response: 200 OK
+
+```json
+{
+  "messages": [ { "type": "user", "timestamp": "2026-12-01T10:30:00Z", "payload": { "text": "..." } } ],
+  "truncated": false,
+  "full_history_available": true
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `messages` | The messages, oldest first. |
+| `truncated` | `true` when older messages exist that are not in this response. |
+| `full_history_available` | `true` when [Download Full History](#download-full-history) works for this session. |
+
+The same `truncated` and `full_history_available` fields are returned by `GET /v1/sessions/{sessionId}/history` for your own sessions.
+
+#### Download Full History
+
+```text
+GET /v1/org/sessions/{sessionId}/history/full
+GET /v1/sessions/{sessionId}/history/full
+```
+
+Returns a link to the complete transcript of an **ended** session. The first form needs `ai_agent.get`. The second form is for sessions you own.
+
+##### Response: 200 OK
+
+```json
+{
+  "url": "https://storage.googleapis.com/...",
+  "expires_at": "2026-12-01T18:15:00Z",
+  "size_bytes": 482113,
+  "content_type": "application/gzip",
+  "filename": "ai-session-abc123.json.gz"
+}
+```
+
+The link is valid for 15 minutes. The file is gzip-compressed JSON of the form `{"session_id": "...", "messages": [...]}`.
+
+**Error Responses:**
+
+- `404`: No such session, the session is past the 90 day retention, or it has no history
+- `409 session_running`: The session has not ended yet (it is running or waiting)
 
 ---
 

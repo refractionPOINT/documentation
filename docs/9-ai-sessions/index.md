@@ -99,6 +99,8 @@ Event fields go in `data:`, which the platform marks as untrusted for the model.
 - [Architecture](architecture.md) - How the platform is organized, the isolation model
 - [D&R-Driven Sessions](dr-sessions.md) - Automated sessions triggered by D&R rules
 - [User Sessions](user-sessions.md) - Interactive sessions via web UI or API, including the session lifecycle
+- [Session History and Retention](session-history.md) - 90 day retention, `truncated` history and full transcript download
+- [Session Ended Event](session-ended-event.md) - The `ai_session_ended` event for Outputs and D&R rules
 - [SOC Bots](soc-bots.md) - Named bots, groups and ready-made teams in the web app
 - [AI Providers](providers.md) - Running user sessions on OpenAI, Azure OpenAI, Google Gemini, or OpenRouter with your own keys
 - [Tool Permissions & Profiles](tool-permissions.md) - How `allowed_tools`, `denied_tools`, and `permission_mode` work
