@@ -63,7 +63,7 @@ These apply at every step.
 7. **Plain words.** Explain what each step does and why, in a sentence or two, with no jargon. When you must use a term such as "installation key" or "adapter", define it the first time.
 8. **Few questions at a time.** Ask two to four, offer a default for each, and move on when the person says they do not know.
 9. **No response actions.** Do not isolate machines, kill processes, delete sensors or delete other people's rules during onboarding. If the person asks, confirm the exact target first.
-10. **Do not touch existing production setups blindly.** If the person already has a LimaCharlie organization, ask which one to use. For a first try, suggest a new one. The free tier allows two organizations.
+10. **Do not touch existing production setups blindly.** If the person already has a LimaCharlie organization, ask which one to use. For a first try, suggest a new one. By default, an account can create an organization only while it is a direct member of fewer than two.
 11. **Privacy and other people.** A sensor records what programs run on a computer, with their command lines, plus network connections and similar activity. See the [privacy FAQ](8-reference/faq/privacy.md) for what LimaCharlie collects, and [Core Concepts](1-getting-started/core-concepts.md) for retention. Answer privacy questions from those pages only. If the computers belong to employees, suggest the person tell them and check any policy or contract that applies before installing. Do not give legal advice.
 
 ### Step 1: Work out what you can do

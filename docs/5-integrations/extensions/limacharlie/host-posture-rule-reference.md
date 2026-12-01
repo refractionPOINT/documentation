@@ -14,8 +14,9 @@ Where the two differ, this page says so. A rule can pass its tests at save time 
 | Item | Value |
 | --- | --- |
 | Language | `apiVersion: lc-posture/v1`. The only version. |
-| Evaluator in sensor 5.4.4 and later | 1.2 |
-| Highest `requires.evaluator` the hive's tests can run | `"1.1"` |
+| Evaluator in sensors 5.4.3 and 5.4.4 | 1.2 |
+| Evaluator in sensor 5.4.5 and later | 1.3 |
+| Highest `requires.evaluator` the hive's tests can run | `"1.3"` |
 
 Rules you write need **sensor 5.4.4 or later**:
 
@@ -23,14 +24,30 @@ Rules you write need **sensor 5.4.4 or later**:
 - Sensor 5.4.3 runs every rule, but for a rule whose `id` does not start with `lc.` it ignores `absent_is_pass` and `tolerate_unreadable`. Such a rule can report `error` or `not_applicable` where 5.4.4 reports `pass`.
 - Sensors older than 5.4.2 have no posture scan. Host Posture does not count them as passing.
 
-Set `requires.evaluator: "1.1"` in every rule. The hive refuses `registry_values` and `state: windows.av.health` without it. Do not set `"1.2"`: the hive's test runner implements 1.1, so with `"1.2"` every test reports `unsupported` and the hive refuses a rule that has tests.
+What each evaluator version adds (sensor 5.4.3 already carries evaluator 1.2, but the rules you write need 5.4.4 or later, as above):
+
+| Evaluator | Adds | Sensors |
+| --- | --- | --- |
+| 1.1 | The [`registry_values`](#registry_values) probe and the `windows.av.health` catalog item. | 5.4.3 and later |
+| 1.2 | The [`code_signature`](#code_signature) probe. | 5.4.3 and later |
+| 1.3 | The [`yara`](#yara) probe runs (older sensors report it `unsupported`), and the [`packages`](#packages) probe reads Windows' installed-programs list (older sensors report it `unsupported` on Windows). | 5.4.5 and later |
+
+Set `requires.evaluator` in every rule, to the version of the newest feature it uses:
+
+- `"1.1"` for most rules. The hive refuses `registry_values` and `state: windows.av.health` without it.
+- `"1.2"` for a rule with a `code_signature` probe. The hive refuses the probe without it.
+- `"1.3"` for a rule with a `yara` probe, or a `packages` probe on Windows. The hive does not require it, but it makes an older sensor report the rule `unsupported` with the reason `evaluator_version`, which names the cause. Without it, the same sensor reports `unsupported` with `probe_unsupported`. Neither ever reports `pass`.
+
+Do not set a version above `"1.3"`: the hive's test runner implements 1.3, so with a higher version every test reports `unsupported` and the hive refuses a rule that has tests.
 
 !!! warning "Sensors in containers"
-    The evaluator reads the filesystem that the sensor process sees. A sensor that runs in a container evaluates the container's files, packages and `/proc`, not the node's. On sensor 5.4.4, a sensor in a container that lacks the `DAC_READ_SEARCH` capability (the default for Docker and Kubernetes) reports every rule as `error` with the reason `evaluator_unavailable`. Grant the capability (`--cap-add DAC_READ_SEARCH`, or `securityContext.capabilities.add: ["DAC_READ_SEARCH"]`). Sensor releases after 5.4.4 run without it, and report only the rules whose files they cannot read, as `unreadable:<probe>:no_cap_dac_read_search`.
+    The evaluator reads the filesystem that the sensor process sees. A sensor that runs in a container evaluates the container's files, packages and `/proc`, not the node's. On sensor 5.4.4, a sensor in a container that lacks the `DAC_READ_SEARCH` capability (the default for Docker and Kubernetes) reports every rule as `error` with the reason `evaluator_unavailable`. Grant the capability (`--cap-add DAC_READ_SEARCH`, or `securityContext.capabilities.add: ["DAC_READ_SEARCH"]`). Sensor 5.4.5 and later run without it, and report only the rules whose files they cannot read, as `unreadable:<probe>:no_cap_dac_read_search`. YARA process scans need a further capability, `CAP_SYS_PTRACE` (see [Limits of process scans](#limits-of-process-scans)).
+
+The evaluator does not run on 32-bit x86 Linux (i386) sensors: it refuses to start without its confinement, which that platform does not support. Host Posture rules do not run there, and report `error`, never `pass`.
 
 ## The document
 
-A rule is one YAML document (JSON in the API). Top-level fields not listed here are refused at save, so a misspelled top-level field cannot be silently ignored. Keys inside a probe are not checked: see [Probes](#probes).
+A rule is one YAML document (JSON in the API). Top-level fields not listed here are refused at save, so a misspelled top-level field cannot be silently ignored. Keys inside most probes are not checked: see [Probes](#probes).
 
 | Field | Required | Rules |
 | --- | --- | --- |
@@ -47,7 +64,7 @@ A rule is one YAML document (JSON in the API). Top-level fields not listed here 
 | `evidence` | No | A map of label to condition. Evaluated only on `fail`. See [Evidence](#evidence). |
 | `absent_is_pass` | No | A list of probe names. See [Absence](#absence). |
 | `tolerate_unreadable` | No | A list of probe names. See [Unreadable probes](#unreadable-probes). |
-| `requires` | No | `evaluator: "<major>.<minor>"`. Set `"1.1"`. |
+| `requires` | No | `evaluator: "<major>.<minor>"`. Set `"1.1"`, `"1.2"` or `"1.3"`, as [Sensor and evaluator versions](#sensor-and-evaluator-versions) says. |
 | `description` | No | What is wrong and why it matters. Shown in findings. |
 | `remediation` | No | `text` (the manual fix, shown in findings), and optionally `action` and `args` naming a remediation. |
 | `limitations` | No | What the rule cannot see. |
@@ -101,7 +118,7 @@ A probe name is the variable your conditions use.
 
 ## Probes
 
-A probe is one read on the host. A probe spec is a map with exactly one probe type key, plus optional `optional: true`. The hive checks that key, but **not the keys inside it**:
+A probe is one read on the host. A probe spec is a map with exactly one probe type key, plus optional `optional: true`. The hive checks that key, but **not the keys inside it**, except in `code_signature` and `yara` probes, whose keys it checks in full:
 
 ```yaml
 probes:
@@ -118,14 +135,15 @@ probes:
 | [`file`](#file) | all | File metadata. |
 | [`config`](#config) | all | Selected keys of configuration files. |
 | [`modules`](#modules) | Linux | Kernel modules and modprobe rules. |
-| [`packages`](#packages) | Linux, macOS | Installed packages. |
+| [`packages`](#packages) | all | Installed packages. On Windows, from sensor 5.4.5. |
 | [`certs`](#certs) | all | Certificates in the trust stores. |
-| [`yara`](#yara) | none yet | Accepted by the hive, not evaluated by sensors. |
+| [`code_signature`](#code_signature) | Windows, macOS | Whether files are validly signed, and by whom. Needs `requires.evaluator: "1.2"`. |
+| [`yara`](#yara) | all | YARA rules over files, a directory tree or process memory. From sensor 5.4.5. |
 
 !!! warning "Misspelled keys inside a probe"
-    A misspelled key inside a probe saves without complaint. On the host it is ignored: a `config` probe written with `path:` instead of `paths:`, or `selector:` instead of `selectors:`, reads no file at all, and the rule can **pass** on a host that has the problem. An unknown `format`, or a `discover` entry without `dir` or `file_regex`, saves and then reports `unsupported` on every host. Copy probe specs from this page or from the [examples](host-posture-rule-examples.md), and give every rule a test with a file entry `status: ok` and a found match.
+    A misspelled key inside a probe other than `code_signature` and `yara` saves without complaint. On the host it is ignored: a `config` probe written with `path:` instead of `paths:`, or `selector:` instead of `selectors:`, reads no file at all, and the rule can **pass** on a host that has the problem. An unknown `format`, or a `discover` entry without `dir` or `file_regex`, saves and then reports `unsupported` on every host. Copy probe specs from this page or from the [examples](host-posture-rule-examples.md), and give every rule a test with a file entry `status: ok` and a found match.
 
-Off its platform, `registry`, `registry_values`, `packages` on Windows and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
+Off its platform, `registry`, `registry_values`, `code_signature` on Linux and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. So do `packages` on Windows and `yara` everywhere on sensors older than 5.4.5. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
 
 ### Status
 
@@ -311,12 +329,40 @@ Lists installed packages whose name matches `name_regex`. Result: `{status, trun
 
 - **Linux:** dpkg and RPM (`scheme` `dpkg` or `rpm`), and snap (`scheme: generic`). `source` is `dpkg`, `rpm` or `snap`. RPM is read by running `rpm -qa` from the sensor. A database that exists but cannot be read makes the probe `unreadable`, with a reason such as `dpkg`, `snap` or `rpm_timeout`. A host with Flatpak applications installed reads as `unreadable` with `reason: flatpak_reader_not_implemented`.
 - **macOS:** applications and Homebrew (`source` `app` or `homebrew`), with `scheme: generic`.
-- **Windows:** not available. The probe reads as `unsupported` with `reason: no_provider`, so a Windows rule with a required `packages` probe is `unsupported`.
+- **Windows** (sensor 5.4.5 and later): the installed-programs list that Windows' "Installed apps" shows, with `source: uninstall` and `scheme: generic`. Details below. On sensors older than 5.4.5 the probe reads as `unsupported` with `reason: no_provider`, so a Windows rule with a required `packages` probe is `unsupported` there.
 - A host with none of the known package managers (Alpine, Arch) reads as `unsupported`, never as an empty list.
 - `ok` with `packages: []` means every package database was read and nothing matched. That is evidence, not absence.
 - At most 4,096 matching packages.
 
 Distributions backport security fixes without changing the upstream version number. Compare versions only for packages whose version follows upstream (a vendor's own repository), and leave distribution packages to vulnerability management.
+
+#### Windows programs
+
+On Windows, a package is a program registered under `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` or, for 32-bit programs on 64-bit Windows, under `HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall`:
+
+- A subkey is listed when it has a `DisplayName` string and its `SystemComponent` value is not the DWORD 1. Programs that Windows hides from "Installed apps" are not listed.
+- `name` is `DisplayName` and `version` is `DisplayVersion`, both trimmed. `version` is `""` when the program registers none, or registers it as something other than a string.
+- A program registered with the same name and version in both views is listed once.
+- MSI and winget installs register in these keys and are listed. **Not listed:** programs installed for one user only (such as Chrome installed without administrator rights into a user's profile), Microsoft Store apps, and Windows updates (KBs).
+- A key or subkey that cannot be read makes the probe `unreadable` with `reason: uninstall`. A program uninstalled while the list is read is skipped.
+- More than 16,384 subkeys in one key marks the probe `truncated`.
+
+```yaml
+status: ok
+truncated: false
+packages:
+  - { name: Google Chrome, version: "131.0.6778.86", scheme: generic, source: uninstall }
+```
+
+Windows versions follow no common scheme. Compare them with `generic`, and only after checking that the version is dotted numbers: `version_cmp` is an error on an empty version, or on one with a space such as `"1.2 (x64)"`, and that error makes the rule `error` on the host. Guard each comparison with the version's shape, and decide what an unparsable version means for your rule:
+
+```yaml
+violation: >
+  pkg.packages.filter(p, !p.version.matches("^[0-9]+(\\.[0-9]+)*$") ||
+    version_cmp(p.version, "131.0.6778.85", "generic") < 0).map(p, p.name)
+```
+
+This reports a program whose version cannot be compared, rather than letting it pass. [A minimum program version on Windows](host-posture-rule-examples.md#a-minimum-program-version-on-windows) is the complete rule.
 
 ### `certs`
 
@@ -340,9 +386,174 @@ Result: `{status, truncated, certificates: [...]}`, each certificate:
 
 A store that cannot be read makes the probe `unreadable` (`reason: store_unreadable`). A certificate with `parse_error: true` makes the probe unreadable for the [decision](#how-a-result-is-decided), so a rule never passes over a certificate it could not parse. A host with no known store reads as `unsupported`. At most 4,096 certificates and 16 MB.
 
+### `code_signature`
+
+```yaml
+dlls:  { code_signature: { registry: { key: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows', value: AppInit_DLLs, format: list } } }
+agent: { code_signature: { path: /Library/Acme/agent/acmed } }
+```
+
+Checks whether files are validly signed, and by whom. Windows and macOS only: on Linux the probe reads as `unsupported`. Needs `requires.evaluator: "1.2"`. The probe takes exactly one of:
+
+- **`path`**: one file. An empty path is refused at save.
+- **`registry: {key, value, format}`** (Windows): reads one registry value, under the same key rules and [deny list](#the-deny-list) as the [`registry`](#registry) probe, and checks every file it names. That lets a rule judge whatever a load point points at today. `format` says how the value names its files:
+
+| `format` | The value is | Such as |
+| --- | --- | --- |
+| `path` (default) | One path. | A service's `ServiceDll`. |
+| `list` | Paths separated by commas or white space. | `AppInit_DLLs`, Winlogon's `Userinit`. |
+| `multi_sz` | One path per string of a multi-string. | LSA `Notification Packages`. |
+| `command` | A command line, whose program is the file. The program is found the way Windows finds it, quoted or not. | A service's `ImagePath`, Winlogon's `Shell`. |
+
+The hive refuses a probe with both or neither of `path` and `registry`, an unknown key, an unknown `format`, or a `key` outside the allowed roots. Each entry is unquoted and trimmed, and empty entries are dropped. On Windows, an entry may be a bare file name, looked up in `System32` and then the Windows directory (with `.dll` added to a `path`, `list` or `multi_sz` entry without an extension, and `.exe` to a `command`). It may use `%SystemRoot%`, `%windir%`, `%SystemDrive%`, `%ProgramData%`, `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramW6432%`, `%CommonProgramFiles%` and `%CommonProgramFiles(x86)%`. Any other variable makes the entry `unresolved`. A network (UNC) path is never opened.
+
+Result: `{status, source, targets: [...]}`, plus `truncated: true` and `deny_listed: true` when they apply. A `registry` probe whose value does not exist is `absent`, and a value that cannot be read is `unreadable` or `invalid` as for `registry`. A `path` probe is never `absent` as a whole: its one target is. Every target has **every one** of these fields:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | string | `ok` (a signature was looked for), `absent` (no such file) or `unreadable` (no answer). |
+| `entry` | string | The entry as the value spelled it, after unquoting. |
+| `path` | string | The file checked, with variables expanded. `""` for an `unresolved` entry. |
+| `state` | string | See below. |
+| `reason` | string | Why there is no answer. `""` for every other state. |
+| `subject`, `issuer` | string | The signing certificate's names. `""` unless a signature is present. On macOS, `subject` is the signing Team ID when there is one. |
+| `chain` | list(string) | The SHA-256 of each certificate of the chain the platform validated, lowercase hex, signing certificate first. `[]` unless a signature is present, and always `[]` on macOS. |
+| `platform_binary` | bool | macOS: signed by Apple as part of the operating system. `false` otherwise. |
+
+| `state` | `status` | Meaning |
+| --- | --- | --- |
+| `valid` | `ok` | A signature is present, matches the file and chains to a trusted authority. |
+| `invalid` | `ok` | A signature is present and does not match the file. |
+| `untrusted` | `ok` | A signature is present and matches, but chains to no trusted authority. On macOS also: a signature Apple did not issue. |
+| `expired` | `ok` | A signature is present and its certificate has expired. |
+| `unsigned` | `ok` | There is no signature. |
+| `missing` | `absent` | No such file. |
+| `unresolved` | `unreadable` | The entry cannot be turned into a local file. `reason`: `unknown_variable`, `remote_path`, `command_line` (a quote left in a path: the value is a command line, so use `format: command`), `relative_path` or `alternate_stream`. |
+| `unknown` | `unreadable` | The check could not be made. `reason`: `verification_failed` (including a file that cannot be parsed) or `budget_exceeded`. |
+
+- **Readable** means every target is `ok` or `absent`. A target with no answer makes the whole probe unreadable for the [decision](#how-a-result-is-decided): the rule cannot `pass` over it.
+- **Absent items** are a missing file and an absent registry value. A rule that passes because of one declares the probe in [`absent_is_pass`](#absence).
+- **On Windows, `subject` is not an identity.** Windows' own files carry many different signing certificates, and a catalog-signed file reports the catalog's signer. To require "signed by a given vendor", pin the issuing authority's certificate in `chain`: `t.chain.exists(c, c in ["<sha256 of the issuing CA>"])`. On macOS, compare `subject` with the vendor's Team ID.
+- Verification never uses the network.
+- At most 32 entries per probe: more marks the probe `truncated`. At most 128 files are checked per scan, and checking stops 120 seconds after the scan began. A file past either limit is `unknown` with `reason: budget_exceeded`.
+
+A rule that judges the files of a load point:
+
+```yaml
+violation: '!absent(dlls) && dlls.targets.exists(t, t.state in ["unsigned", "invalid", "untrusted", "expired"])'
+absent_is_pass: [dlls]   # no value: nothing is loaded
+```
+
 ### `yara`
 
-The hive accepts `yara` probes (`targets` with `paths`, `crawl` or `processes`, `rules`, `version_string`), but sensors do not evaluate them yet: a `yara` probe reads as `unsupported`, and a rule that needs one is `unsupported` on every host. The default pack leaves out its YARA rules for this reason.
+```yaml
+bin:
+  yara:
+    targets:                     # exactly one of paths, crawl or processes
+      paths: [/usr/sbin/nginx, /usr/local/nginx/sbin/nginx]
+    version_string:              # optional: rules generated from version ranges
+      - rule: nginx_below_minimum
+        prefix: "nginx/"
+        vulnerable_below: { "1.26": "1.26.3", "1.27": "1.27.4" }
+    rules: |                     # optional: YARA source
+      rule nginx_present { strings: $v = "nginx/" condition: $v }
+```
+
+Runs YARA rules over files, a directory tree or the memory of processes, to find what no package manager knows about: the version of a binary built from source, a web shell, any byte pattern. Sensor 5.4.5 and later run it. Older sensors read the probe as `unsupported`, which makes the rule `unsupported`. Set `requires.evaluator: "1.3"` so that those sensors give the reason `evaluator_version`.
+
+The hive checks every key of a `yara` probe, and checks that its rules compile (below).
+
+#### Targets
+
+| Target | Fields | Scans |
+| --- | --- | --- |
+| `paths` | A list of 1 to 8 file paths. | Each file. |
+| `crawl` | `dir` (required), `file_pattern` (required), `depth` (0 to 16, default 12), `max_files` (1 to 5,000, default 1,000). | Every regular file under `dir`, down to `depth` levels of subdirectories, whose name matches `file_pattern`. A subdirectory below `depth`, or more matching files than `max_files`, makes the crawl `truncated`, so set both above what a real host has. |
+| `processes` | `path_pattern` (required). | The memory of every running process whose executable path matches `path_pattern`. |
+
+- `file_pattern` matches the file's name only, and `path_pattern` the whole executable path. Both are globs with `?`, `*`, `[...]` and `[!...]`. In `path_pattern`, `*` also matches path separators, so `*/nginx` matches any executable named `nginx`.
+- A `crawl` `dir` must be under `/var/www`, `/srv/www`, `/usr/share/nginx`, `/opt`, `/srv`, `/tmp` or `/var/tmp`, or on Windows under `C:\inetpub`. The hive refuses any other directory, checked for every platform the rule names. One crawl per rule.
+- A process scan never reads the sensor's own memory. A process without an executable path (kernel and minimal system processes on Windows and macOS) cannot match. A process that exits during the scan is left out.
+
+#### Limits of process scans
+
+- **Linux needs `CAP_SYS_PTRACE`.** Reading another process's memory is a ptrace access. A sensor in a default Docker container or Kubernetes pod does not hold the capability, so it cannot read other processes: every matched process lands in `failed`, and a rule that needs a clean scan reports `error`. Grant it with `--cap-add SYS_PTRACE`, or `securityContext.capabilities.add: ["SYS_PTRACE"]`.
+- **Windows protected processes** cannot be read. They land in `failed`, so a process scan that matches them, such as one of the System32 processes, reports `unreadable:<probe>`.
+- **macOS hardened-runtime and platform processes** cannot be read either, and are reported the same way.
+- **macOS skips the dyld shared cache**, the system libraries every process maps, except the pages the process modified. A pattern found only in an unmodified Apple system library does not match.
+- **Scope `path_pattern` narrowly.** A scan of every process on a busy host can use up the evaluator's 60 s CPU limit, and the rules it did not reach report `error` with the reason `evaluator_timeout`.
+
+#### Rules
+
+`rules` is YARA source, and `version_string` generates more rules from version ranges. Together, at most 32 rules and 64 KB of source per probe. Each probe compiles on its own, so rule names need only be unique within the probe. The sensor compiles them with libyara 4.2.3, with:
+
+- `include` disabled.
+- `import` limited to the `pe`, `elf`, `math` and `hash` modules.
+- `global` and `private` rules refused.
+- These externals defined, set for each scanned file: `filename`, `filepath`, `extension` (with its leading dot), `owner` (the owning user on Linux and macOS, empty on Windows), and `filetype` and `md5`, which are always empty. A rule may not be named after an external.
+
+The hive refuses a probe whose rules would not compile on the sensor, with the line and the reason: a syntax error, an undefined string or identifier, an `include`, a module outside the four, a `global` or `private` rule, a regular expression past libyara's limits, or a string over 8,190 bytes. On a host, a probe that does not compile anyway makes every evaluation of the rule `error` with the reason `yara_compile`.
+
+#### `version_string`
+
+A YARA match only says which rule fired. `version_string` turns a version range into a rule, so that a match means "a vulnerable version is embedded here". Each entry:
+
+| Field | Rules |
+| --- | --- |
+| `rule` | The generated rule's name, for `yara_hit` and `yara_paths`. |
+| `prefix` | The text just before the version in the binary, such as `nginx/`. |
+| `vulnerable_below` | A map of release branch to the first fixed version on it, such as `{"1.26": "1.26.3", "1.27": "1.27.4"}`. At most 32 branches. |
+| `unsupported_below` | Optional. A floor: versions below it are not matched at all, for products whose older lines predate the bug. It must not exceed the oldest branch. |
+
+The generated rule matches `prefix` followed by a version that is:
+
+- on a branch that is a key, and below that branch's fixed version;
+- older than the oldest key (a branch that never received the fix);
+- between two keys (a branch with no fixed release in the map).
+
+A version newer than the newest key is not matched. This is the same rule as [`fixed_in_branch`](#helpers). The version must be followed by a non-digit, so `1.30.5` is not matched inside `1.30.50`. Branch keys are compared as numbers component by component, so `1.3` and `1.30` are different branches. A version has at most 8 components. A product that replaces the prefix (OpenResty writes `openresty/` where nginx writes `nginx/`) needs an entry of its own for each prefix.
+
+#### Result
+
+```yaml
+# paths
+status: ok
+truncated: false
+targets:
+  - { path: /usr/sbin/nginx, status: absent }
+  - { path: /usr/local/nginx/sbin/nginx, status: ok }
+matches:
+  - { rule: nginx_below_minimum, path: /usr/local/nginx/sbin/nginx }
+---
+# crawl
+status: ok
+truncated: false
+root: { status: ok }
+scanned: 412
+failed: []
+skipped: []
+refused: []
+matches:
+  - { rule: php_eval_request, path: /var/www/html/uploads/thumb.php }
+---
+# processes
+status: ok
+truncated: false
+scanned: 3
+failed: []
+matches:
+  - { rule: miner_config, path: /tmp/.x/kworker, pid: 4182 }   # path is the process's executable
+```
+
+- **`paths` targets.** One per declared path, `ok` when it was scanned. A missing file is `absent`. A target is `unreadable` when it is not a regular file (`reason: not_regular`), is over 64 MB (`too_large`), is a symlink to nothing (`dangling_symlink`), its scan timed out after 60 seconds (`timeout`) or the scan's time ran out (`budget`). A symlink that leaves the root is `invalid` with `refusal: symlink`.
+- **`crawl`.** `root.status` is `ok`, `absent` (no such directory) or `unreadable`. `scanned` counts the files scanned. A subdirectory that cannot be listed, or a file that cannot be scanned (10 seconds at most per file), is listed in `failed`. A symlink whose target is outside `dir` is listed in `skipped`: a web server would follow it, so the crawl cannot vouch for it. A file that turned into a link or a special file between listing and opening is listed in `refused`. Links inside `dir` are followed, and each file and directory is visited once.
+- **`processes`.** A process that could not be read is listed in `failed` as `{pid, path}`. "No process matched" and "every matched process was clean" both give an empty `matches`, so use another probe, such as `packages` or `file`, in `applies_when` to tell whether the software is there.
+- **Truncation.** A crawl that stops early is `truncated`, with `cap` naming why: `max_files` (more matching files than `max_files`), `depth` (a directory below `depth`), `budget` (out of time) or `directory_entries` (a directory of more than 20,000 entries). A crawl may use at most half of the scan's remaining time, and so may a process scan, which allows 60 seconds per process.
+- **Readable** means every `paths` target is `ok` or `absent`, the crawl root is not `unreadable`, and `failed`, `skipped` and `refused` are empty. Anything else makes the probe unreadable for the [decision](#how-a-result-is-decided): a negative over it is `error`, never `pass`, while a match found elsewhere is still a `fail`.
+- **Absent items** are a `paths` target that does not exist and a crawl root that does not exist. A rule that passes because of one declares the probe in [`absent_is_pass`](#absence).
+- **What leaves the host:** rule names, paths and process ids. Never the matched bytes.
+
+Read a result with the [helpers](#helpers) `yara_hit(probe, "rule")` and `yara_paths(probe, "rule")`. The rule name must be a string literal naming a rule of a `yara` probe of the rule, declared in its `rules` or `version_string`. The hive refuses any other name.
 
 ### Catalog
 
@@ -433,7 +644,7 @@ Probes are untyped at save. A misspelled field, such as `p.valeu`, is not caught
 
 **On the host, a field that is not in the result is an error.** The hive's test runner fills in some missing fields, so a test can pass where the host fails:
 
-- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin` or `rules` reads as `[]`.
+- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin`, `rules`, `targets`, `failed`, `skipped` or `refused` reads as `[]`.
 - On the host, `truncated` is missing from `state`, `sysctl` and `file` results and appears on a `registry` result only when true, `value_truncated` is missing from a match with `found: false`, `value` is missing from a match that is not a scalar, `context` and `blocks` are missing at the top level of a file, `args` is missing from an nginx block without arguments, `command` is missing from `blacklist` rules, and `mode`, `uid` and `gid` are missing on Windows.
 
 Never read `truncated` or `value_truncated` in a condition. The evaluator already turns truncation into `error` where it matters. For a field that is sometimes missing, test it with `has()` first: `has(m.context)`, `has(v.value)`. `has()` on `null` is an error on the host, so guard a helper that can return `null`: `innermost(m) != null && has(innermost(m).args)`.
@@ -462,13 +673,14 @@ An error in `applies_when` or `violation` makes the result `error`. An error in 
 | `first(f, "sel")`, `last(f, "sel")` | match or `null` | The first or last found match in file order. Use `last` where the last value wins (php.ini, apt). |
 | `global_first(f, "sel")` | match or `null` | The first found match with no `context` and no `blocks`: sshd's "first value wins" outside `Match` blocks. On the host a match after `Match all` also counts as global; in tests it does not, so do not rely on it. nginx matches in an `unplaced` file are skipped. |
 | `innermost(m)` | `{name, args}` or `null` | The innermost nginx block of a match. `null` at the top level. `args` is missing for a block without arguments. |
-| `version_cmp(a, b, scheme)` | int | `-1`, `0` or `1`. Schemes: `dpkg`, `rpm`, `semver`, `generic`. An unparsable version is an error. |
+| `version_cmp(a, b, scheme)` | int | `-1`, `0` or `1`. Schemes: `dpkg`, `rpm`, `semver`, `generic`. An unparsable version is an error, and so is an empty one: guard Windows program versions as in [Windows programs](#windows-programs). |
 | `fixed_in_branch(v, {"1.30": "1.30.6", "1.31": "1.31.7"}, scheme)` | bool | For software that ships fixes per release branch. True when `v` is at or above the fixed version of its branch, or newer than every branch. False when it is older than every branch or between branches. For `dpkg` and `rpm` the epoch and the revision are stripped first; `semver` keeps a pre-release (`1.30.6-rc1` is below `1.30.6`). An error when `v` does not start with a digit, or has fewer components than the keys. |
 | `days_until(ts)` | int | Whole days from `now` to `ts`, rounded down. Negative when `ts` is past: `days_until(f.mtime) < -7` means "not modified for over a week". |
-| `yara_hit(p, "rule")`, `yara_paths(p, "rule")` | bool, list | For `yara` probes, which sensors do not evaluate yet. |
+| `yara_hit(p, "rule")` | bool | A [`yara`](#yara) probe matched the rule somewhere. `p` must be an `ok` probe: on any other status, the helper is an error. A `false` proves nothing by itself: whether the probe was complete decides `pass` or `error`. |
+| `yara_paths(p, "rule")` | list(string) | The paths where a `yara` probe matched the rule: files for `paths` and `crawl`, process executables for `processes`. Use it as a list `violation` for one instance per file. Same rules as `yara_hit`. |
 | `now` | timestamp | The evaluation time. In tests, the test's `now`. |
 
-The selector argument of `found`, `first`, `last` and `global_first` must be a string literal listed in some `config` probe's `selectors`. The hive refuses anything else, so a typo cannot become a silent `false`.
+The selector argument of `found`, `first`, `last` and `global_first` must be a string literal listed in some `config` probe's `selectors`, and the rule argument of `yara_hit` and `yara_paths` a string literal naming a rule the `yara` probe declares. The hive refuses anything else, so a typo cannot become a silent `false`.
 
 `generic` versions split at `.`, `-`, `_`, `+`, `~`, `:` and at each digit/letter boundary. Numbers compare as integers and sort before letters, and a longer version sorts after its prefix, so `1.0-rc1` is newer than `1.0` under `generic`. Use the package's own `scheme` (`version_cmp(p.version, "1.2.3", p.scheme)`) when you compare distribution packages.
 
@@ -491,7 +703,7 @@ The evaluator applies these steps in order:
 3. Evaluate `violation`. An error gives `error`. True, or a non-empty list, gives `fail`, even when some other input was unreadable: a hit is a hit.
 4. `violation` is false or empty. If every probe that `applies_when` and `violation` read is readable and not truncated, the result is `pass`. Otherwise `error`.
 
-A probe is **readable** when its status is `ok` or `absent`, and also, for `config`, every file entry is `ok` or `absent` and no discovered directory is `unreadable`, and for `certs`, no certificate has `parse_error`. "The probes an expression reads" is decided by reading the expression, not by what ran, so how you write a guard does not change the outcome: `ok(p) && p.value == "0"` on an unreadable `p` is still an `error`, never a `pass`.
+A probe is **readable** when its status is `ok` or `absent`, and also, for `config`, every file entry is `ok` or `absent` and no discovered directory is `unreadable`, for `certs`, no certificate has `parse_error`, for `code_signature`, every target is `ok` or `absent`, and for `yara`, every `paths` target is `ok` or `absent`, the crawl root is not `unreadable`, and `failed`, `skipped` and `refused` are empty. "The probes an expression reads" is decided by reading the expression, not by what ran, so how you write a guard does not change the outcome: `ok(p) && p.value == "0"` on an unreadable `p` is still an `error`, never a `pass`.
 
 This is the most important property of the language: **a `pass` has to be proven.** An unreadable or truncated input never produces `pass` or `not_applicable`.
 
@@ -510,11 +722,11 @@ When you iterate over the files of a `config` probe, the guard decides what an u
 
 After deciding `pass` or `not_applicable`, the evaluator checks whether an absent item decided it: it re-evaluates with every absent item replaced by a value on which any access is an error. If the result changes, the absence was decisive, and the result is reported as **`not_applicable` by absence**. It closes no finding. Open failures move to "subject not found" and keep their history, until a later scan proves the problem gone.
 
-Absent items are: a whole `state`, `sysctl`, `registry`, `registry_values` or `file` probe, a `config` file entry, and a `discover` directory.
+Absent items are: a whole `state`, `sysctl`, `registry`, `registry_values` or `file` probe, a `config` file entry, a `discover` directory, a `code_signature` probe whose registry value does not exist, a `code_signature` target whose file does not exist, a `yara` `paths` target that does not exist, and a `yara` crawl root that does not exist.
 
 List a probe in `absent_is_pass` to claim that its absence really means "not exposed", for example "no `sshd_config` means sshd is not installed". Its absences then count as evidence, and the `pass` or `not_applicable` they decide closes findings. Make the claim deliberately. Deleting a configuration file must not close a finding about a setting whose default is unsafe. The pack's kubelet rule leaves its config file undeclared for that reason: with no config file, the kubelet allows anonymous access.
 
-An empty `packages` list or `certs` list from a complete read is evidence, not absence, and needs no declaration. The same is true of a glob that matches no file.
+An empty `packages` list or `certs` list from a complete read is evidence, not absence, and needs no declaration. The same is true of a glob that matches no file, a crawl of an existing directory that holds no matching file, and a process scan that found no matching process.
 
 ### Unreadable probes
 
@@ -545,7 +757,8 @@ Some paths and registry values hold secrets. A rule may read them to decide, but
 
 - Evidence that reads a probe marked `deny_listed` becomes `"withheld: read from a deny-listed path"`.
 - When `applies_when` or `violation` reads such a probe, the instances become `["withheld"]`, evidence that uses `instance` is withheld, and an expression error message becomes `withheld`.
-- The marking is per probe: one deny-listed file in a multi-file `config` probe withholds evidence for the whole probe. Only `config` file entries and `registry` and `registry_values` results are marked.
+- The marking is per probe: one deny-listed file in a multi-file `config` probe withholds evidence for the whole probe. Only `config` file entries and `registry`, `registry_values` and `code_signature` results are marked. A `code_signature` probe is marked when its registry value, or one of the files it checks, is on the list.
+- A `yara` probe scans deny-listed files like any other and names them in `matches`: what it reports is only rule names, paths and process ids, never file content.
 
 The list covers, among others: `/etc/shadow`, `/etc/gshadow`, SSH host keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `/root/**`, users' `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube/config`, `.docker/config.json`, `.env`, `.netrc`, `.pgpass`, `.my.cnf`, `wp-config.php`, `/etc/redis/redis.conf`, `/etc/kubernetes/pki/**`, `/var/lib/docker/**`, `/proc/**` (except sysctls), Windows `System32\config`, `NTDS`, DPAPI keys and browser credential stores, and registry values under `Winlogon` named `DefaultUserName` or containing `Password`, and values whose name contains `Password`, `Secret`, `Credential` or `Key` under `HKLM\SYSTEM\CurrentControlSet\Services` and the policy keys.
 
@@ -557,10 +770,11 @@ An `error` result carries one reason:
 
 | Reason | Meaning |
 | --- | --- |
-| `unreadable:<probe>` | The probe could not be read, or one of its file entries is `unreadable` or `invalid`, a discovered directory is `unreadable`, or a certificate did not parse. |
-| `unreadable:<probe>:<cause>` | With a cause: `mount_missing`, `no_module_support`, `modules_dep`, `not_collected`, `store_unreadable`, `dpkg`, `snap`, `flatpak_reader_not_implemented`, `rpm_*`, `no_cap_dac_read_search` (sensor releases after 5.4.4, in a container without `DAC_READ_SEARCH`), or a reason of a sensor-read item such as `timeout` or `wmi_error`. |
+| `unreadable:<probe>` | The probe could not be read, or one of its file entries is `unreadable` or `invalid`, a discovered directory is `unreadable`, a certificate did not parse, a `code_signature` or `yara` target got no answer, or a crawl or process scan has entries in `failed`, `skipped` or `refused`. |
+| `unreadable:<probe>:<cause>` | With a cause: `mount_missing`, `no_module_support`, `modules_dep`, `not_collected`, `store_unreadable`, `dpkg`, `snap`, `flatpak_reader_not_implemented`, `rpm_*`, `uninstall` (the Windows installed-programs list), `no_cap_dac_read_search` (sensor 5.4.5 and later, in a container without `DAC_READ_SEARCH`), or a reason of a sensor-read item such as `timeout` or `wmi_error`. |
 | `invalid:<probe>` | The probe as a whole is `invalid`: a sysctl outside the allowed prefixes, a registry key outside the allowed roots, a bad `name_regex`. A file that does not parse gives `unreadable:<probe>` or an expression error instead. |
-| `truncated:<probe>` | The probe hit a cap, so a negative could not be proven. |
+| `truncated:<probe>` | The probe hit a cap, so a negative could not be proven. A `yara` crawl adds the cap that stopped it: `truncated:<probe>:max_files`, `:depth`, `:budget` or `:directory_entries`. |
+| `yara_compile` | A `yara` probe's rules do not compile on the sensor. Every evaluation of the rule gives this, whatever its expressions read. The hive refuses rules that do not compile when they are saved. |
 | `expression:<stage>:<message>` | `applies_when` or `violation` failed. When the probe is `ok` but the expression touched a file entry that is not, the message says so: `probe is unreadable` or `probe is invalid` (from a helper such as `global_first`), or `no such key: matches` (from reading `f.matches` directly). Otherwise it is the expression's own error, such as `no such key: valeu` for a misspelled field or `no such overload: string < int`. `<stage>:type` means it returned the wrong type. |
 | `evaluator_timeout` | The scan used up its time or CPU budget before this rule. |
 | `evaluator_crashed`, `evaluator_protocol`, `evaluator_unverified`, `evaluator_unavailable` | The evaluator process failed, produced output the sensor rejected, could not be verified, or could not start. |
@@ -608,6 +822,8 @@ Mock rules:
 - Timestamps (`mtime`, `not_before`, `not_after`) are RFC 3339 strings.
 - An `ok` `config` mock must have a file entry for every literal path in `paths` (paths with `${...}` or globs excepted), and a `discovered` entry for every `discover` directory. Glob matches and discovered files are yours to list.
 - A file entry that is not `ok` must not have `matches`.
+- A `code_signature` mock must be a result the sensor can produce: every target has all nine fields, a `state` that goes with its `status`, a `reason` only for `unresolved` and `unknown` (`""` otherwise), no `subject`, `issuer` or `chain` for a file without a signature, `chain` in lowercase hex, `path` empty exactly when the state is `unresolved`, at most 32 targets, and for a `path` probe exactly one target whose `entry` is that path.
+- An `ok` `yara` `paths` mock must have a target for every declared path.
 - A test whose `pass` or `not_applicable` was decided by an absent item not listed in `absent_is_pass` is refused, unless it says `by_absence: true`.
 
 The hive does not require tests, and it does not check that they cover every case. Write at least one `fail`, one `pass` and one `error` test, a `not_applicable` test when there is an `applies_when`, and a test that checks `instances` when `violation` returns a list. The `error` test, with a probe `unreadable`, is the one that catches a rule that would wrongly fail or pass on a host it could not read.
@@ -627,8 +843,12 @@ The hive does not require tests, and it does not check that they cover every cas
 | Expression | 4 KB, 32 bracket levels, 3 nested macros, 10,000 cost units per evaluation in tests | |
 | Tests | all tests of a rule within 200,000 work units | |
 | `certs` | | 4,096 certificates, 16 MB |
-| `packages` | | 4,096 matching packages |
+| `packages` | | 4,096 matching packages; on Windows, 16,384 subkeys per Uninstall key |
 | `registry_values` | | 1,024 values, 64 KiB per value |
+| `code_signature` | | 32 entries per probe; 128 files checked and 120 s per scan |
+| `yara` rules | 32 rules and 64 KB of source per probe, 8,190 bytes per string; must compile | |
+| `yara` targets | 8 `paths`; one crawl per rule, `depth` up to 16, `max_files` up to 5,000 | Files up to 64 MB; 60 s per file (10 s in a crawl) and per process; a crawl or process scan uses at most half the scan's remaining time; 20,000 entries read per directory |
+| `yara` process scans | | Linux: `CAP_SYS_PTRACE` required. Windows protected processes and macOS hardened-runtime and platform processes are unreadable. macOS skips the dyld shared cache except pages the process modified. See [Limits of process scans](#limits-of-process-scans) |
 | Instances | | 64 per rule per host, 512 bytes each |
 | One result | | 64 KiB, evidence included |
 | One scan's reply | | 1 MB; later results become `error`, `reply_truncated` |

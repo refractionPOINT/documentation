@@ -5,13 +5,13 @@ A [Host Posture](host-posture.md) rule is a YAML document in the `lc-posture/v1`
 This page walks through writing one rule from start to finish. Two other pages go with it:
 
 - [Rule language reference](host-posture-rule-reference.md): every field, probe, result shape, function, error reason and limit.
-- [Rule examples](host-posture-rule-examples.md): twelve complete, tested rules, one per probe type and pattern.
+- [Rule examples](host-posture-rule-examples.md): seventeen complete, tested rules, one per probe type and pattern.
 
 Every rule is equally trusted. A rule you write can do everything a rule of LimaCharlie's default pack can do, and the same safety rules apply to both: reads only, bounded in time and memory, and a [deny list](host-posture-rule-reference.md#the-deny-list) that keeps secrets out of findings.
 
 ## Before you start
 
-- **Sensors 5.4.4 or later.** Older sensors do not run rules from your hive correctly. See [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions).
+- **Sensors 5.4.4 or later.** Older sensors do not run rules from your hive correctly. Rules with a `yara` probe, or a `packages` probe on Windows, need sensor 5.4.5 or later. See [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions).
 - **Permissions.** Saving a rule needs `host_posture.set` and `sensor.task`. Scanning a host and reading results go through the extension and need `ext.request`.
 - **CLI 5.14.0 or later** for the commands on this page (`pip install --upgrade limacharlie`). You can also write rules in the web app: on the Host Posture page, open **Rules** and choose **Create rule**. The editor takes the same YAML, and saving runs the same checks.
 - **The default pack as a model.** `limacharlie host-posture install-defaults --disabled` writes LimaCharlie's rules into your hive without turning them on, and `limacharlie host-posture rules get --key <id>` shows one. Reading two or three that check something close to your question is the fastest way to learn the patterns.
@@ -349,7 +349,7 @@ Find `acme.linux.sshd.max-auth-tries` in the host's results. A `fail` shows the 
 | `expression:violation:no such overload: string < int` | A string compared with an integer. | Use `num()`. |
 | `evaluator_timeout` | The scan ran out of time before this rule. | Look for a rule that reads too much. |
 
-`unsupported` means the host cannot run the rule: a platform not in `platforms`, sensor 5.4.2, a probe type the platform lacks (`packages` on Windows), or a probe spec the sensor cannot parse. Sensors older than 5.4.2 send nothing and show as not assessed. On sensor 5.4.3, a rule whose `id` does not start with `lc.` can report `error` or `not_applicable` where 5.4.4 reports `pass`.
+`unsupported` means the host cannot run the rule: a platform not in `platforms`, sensor 5.4.2, a `requires.evaluator` above the sensor's (`evaluator_version`), a probe type the platform or sensor lacks (`code_signature` on Linux, `yara` or Windows `packages` on a sensor older than 5.4.5), or a probe spec the sensor cannot parse. Sensors older than 5.4.2 send nothing and show as not assessed. On sensor 5.4.3, a rule whose `id` does not start with `lc.` can report `error` or `not_applicable` where 5.4.4 reports `pass`.
 
 Results arrive a few seconds after the scan. Scheduled sweeps then check every host the rule applies to on the extension's schedule, daily by default. Rule changes reach the next sweep within about a minute. If a change enables, disables or edits the `standards` of rules, the Standards view re-counts hosts as scans reply and every 30 minutes; the view says so while counts are updating. See [How fast counts converge](host-posture.md#how-fast-counts-converge).
 
@@ -362,19 +362,20 @@ Raise `version` whenever you change the probes or the conditions. Open findings 
 Use this list when you write a rule, or when you ask an AI assistant to write one. It covers what the hive checks and what it cannot.
 
 1. `apiVersion: lc-posture/v1`, `kind: Signature`, an `id` of at least two lowercase parts under your own prefix (`acme.linux.sshd.max-auth-tries`), `version`, `title`, `severity`, `platforms`, `probes` and `violation`.
-2. `requires: {evaluator: "1.1"}`. Never `"1.2"`.
-3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe, and a misspelled one can make a rule pass without reading anything. `yara` is not evaluated by sensors, and `packages` does not run on Windows. Probe names in lowercase.
-4. Sysctl keys under `kernel.`, `fs.`, `net.`, `user.`, `vm.` or `dev.`. Registry keys under the [allowed roots](host-posture-rule-reference.md#registry). Catalog names copied from the [catalog](host-posture-rule-reference.md#catalog). The hive does not check these three.
+2. `requires: {evaluator: "1.1"}`, or `"1.2"` with a `code_signature` probe, or `"1.3"` with a `yara` probe or a Windows `packages` probe. Never above `"1.3"`.
+3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe other than `code_signature` and `yara`, and a misspelled one can make a rule pass without reading anything. `code_signature` runs on Windows and macOS only. `yara` and Windows `packages` run on sensor 5.4.5 and later. Probe names in lowercase.
+4. Sysctl keys under `kernel.`, `fs.`, `net.`, `user.`, `vm.` or `dev.`. Registry keys under the [allowed roots](host-posture-rule-reference.md#registry). Catalog names copied from the [catalog](host-posture-rule-reference.md#catalog). The hive does not check these three for `registry`, `registry_values` and `state`, but it does check the `key` roots of a `code_signature` probe when you save.
 5. At most 32 files per `config` probe on a host, and a `discover` `max` above the number of files a real host has.
 6. A status check before every value: `!absent(p) && p.value == "1"`, or `ok(f)` / `!absent(f)` on file entries as [explained above](#4-find-the-bugs-the-tests-catch-them).
 7. Strings compared with strings: `p.value == "1"`, `num(p.value) >= 2`. Never `p.value == 1`.
 8. `has()` before a field that can be missing (`context`, `blocks`, `value` in `registry_values`), and a `null` check before `has()` on a helper's result (`innermost(m) != null && has(innermost(m).args)`). Never read `truncated` or `value_truncated`.
-9. Literals only for `matches()` patterns, `split()` separators, selectors in `found`/`first`/`last`/`global_first`, and probe indexes.
-10. `absent_is_pass` for each probe whose absence really means "not exposed", and nowhere else.
-11. Instances that stay the same across scans (paths, hashes), at most 64.
-12. Small evidence, never a secret.
-13. Tests: a `fail`, a `pass`, an `error` with a probe `unreadable`, a `not_applicable` when there is an `applies_when`, and an `instances` check when `violation` returns a list. Every probe mocked in every test, every value quoted.
-14. `hive validate` before saving.
+9. Literals only for `matches()` patterns, `split()` separators, selectors in `found`/`first`/`last`/`global_first`, rule names in `yara_hit`/`yara_paths`, and probe indexes.
+10. Windows program versions checked with `p.version.matches("^[0-9]+(\\.[0-9]+)*$")` before `version_cmp`, which is an error on an empty or non-numeric version. On Windows, a signer is judged by an issuing authority in `chain`, not by `subject`.
+11. `absent_is_pass` for each probe whose absence really means "not exposed", and nowhere else.
+12. Instances that stay the same across scans (paths, hashes), at most 64.
+13. Small evidence, never a secret.
+14. Tests: a `fail`, a `pass`, an `error` with a probe `unreadable`, a `not_applicable` when there is an `applies_when`, and an `instances` check when `violation` returns a list. Every probe mocked in every test, every value quoted.
+15. `hive validate` before saving.
 
 ## Writing rules with an AI assistant
 

@@ -279,10 +279,12 @@ A pull or push you run by hand returns its outcome to you: a toast in the web ap
 
 | Event | Sent when | Fields |
 | --- | --- | --- |
-| `apply` | A pull succeeded. | `options`, `changed`, `unchanged` |
-| `export` | A push succeeded. | `oid`, `options` |
-| `apply_failed` | A pull failed. | `oid`, `stage`, `error`, `branch`, `options` |
-| `export_failed` | A push failed. | `oid`, `stage`, `error`, `branch`, `options` |
+| `apply` | A pull succeeded. | `status`, `options`, `changed`, `unchanged` |
+| `export` | A push succeeded. | `status`, `oid`, `options` |
+| `apply_failed` | A pull failed, or applied only part of the repository. | `status`, `oid`, `stage`, `error`, `branch`, `options`; when partial, also `changed`, `unchanged`, `refused`, `skipped`, `refused_count`, `skipped_count` |
+| `export_failed` | A push failed. | `status`, `oid`, `stage`, `error`, `branch`, `options` |
+
+`status` is `ok` on `apply` and `export`, `failed` on a failure, and `partial` on an `apply_failed` whose pull applied every record it could but not all of them (see [Records the platform refuses](#records-the-platform-refuses)).
 
 An `apply` event has two lists. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
 
@@ -321,6 +323,49 @@ limacharlie event list --sid "$SID" --event-type apply_failed --oid <OID> \
   --start "$(date -d '1 day ago' +%s)" --end "$(date +%s)" --output json
 ```
 
+### Records the platform refuses
+
+A pull applies the records of the repository one by one, and the platform checks each one as it is written. When it refuses a hive record, for example an investigation template still in a format it no longer accepts, the pull reports that record and goes on with the rest of the repository. One bad record no longer holds back every record after it.
+
+A record that uses a refused one is not written either, so the organization never holds half of a change. It is listed as skipped, with the records it waits on. Git Sync knows these uses:
+
+- an investigation template that calls a check (`use: template:<name>` or `check: template:<name>`) or uses a pack (`use: <pack>`);
+- any hive record that names another one as `hive://<hive>/<record>`.
+
+A refused record in the `secret`, `yara` or `lookup` hive still stops the pull where it is, as before: D&R rules, outputs and extensions use those records in ways Git Sync cannot see, so it does not go on without them.
+
+A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more). The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
+
+| Field | What it holds |
+| --- | --- |
+| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, such as `legacy_template_format`, else a general one such as `INVALID`. |
+| `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>` (at most 10, then an `and N more` entry). |
+| `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
+
+For example, a repository whose `old-check` template is in the old format, and whose `phishing` template calls it:
+
+```json
+{
+  "event": "apply_failed",
+  "status": "partial",
+  "oid": "a326700d-3cd7-49d1-ad08-20b396d8549d",
+  "stage": "sync",
+  "error": "partial apply: 1 record(s) refused and 1 skipped: investigation_plan/old-check refused (legacy_template_format): ...; investigation_plan/phishing skipped (depends on investigation_plan/old-check)",
+  "branch": "main",
+  "options": {"sync_hives": {"investigation_plan": true}, "continue_past_refused_records": true},
+  "changed": [{"type": "hives", "name": "investigation_plan/triage", "is_added": true, "is_removed": false}],
+  "unchanged": [],
+  "refused": [{"hive": "investigation_plan", "key": "old-check", "operation": "update", "code": "legacy_template_format", "error": "lc_error_code:INVALID - investigation_plan/old-check: [legacy_template_format] the template is in the old format (it has facts): ..."}],
+  "skipped": [{"hive": "investigation_plan", "key": "phishing", "operation": "update", "depends_on": ["investigation_plan/old-check"]}],
+  "refused_count": 1,
+  "skipped_count": 1
+}
+```
+
+This behaviour is always on; there is nothing to configure. The event's `options` show it as `continue_past_refused_records: true`.
+
+Fix the refused record in the repository; the next pull applies it and the records that waited on it. A failure that is not about one record's content, such as the platform not answering, the key lacking a permission, or someone changing the same record at the same moment, still stops the pull with `status: failed`, as before.
+
 ### Alerting on failures
 
 Because a failure is an event, a D&R rule can turn it into a detection, and from there into a notification through an output or any [response action](../../../8-reference/response-actions.md). This rule reports any failed pull or push of Git Sync:
@@ -338,7 +383,7 @@ respond:
     name: git-sync-failed
 ```
 
-The detection carries the whole event, so `detect/event/stage` and `detect/event/error` say what failed. To watch only pulls, use `event: apply_failed` in place of `events:`.
+The detection carries the whole event, so `detect/event/stage` and `detect/event/error` say what failed, and `detect/event/status` whether the pull applied part of the repository (`partial`). To watch only pulls, use `event: apply_failed` in place of `events:`.
 
 Before Git Sync is configured, and while its configuration is disabled, the scheduled pull fails with `stage: config`. To alert only on a configured Git Sync, leave those out:
 
@@ -361,7 +406,7 @@ respond:
     name: git-sync-failed
 ```
 
-A failed request is retried by the platform a few times. Retries of one request that fail the same way record one event.
+A failed request, other than a partial pull, is retried by the platform a few times. Retries of one request that fail the same way record one event.
 
 ## Removing things
 

@@ -84,11 +84,11 @@ The hive checks a rule when you save it, in three stages, and refuses the record
 
 1. **The required fields.** `apiVersion`, `kind`, `id`, `version`, `title`, `severity`, `platforms`, `probes` and `violation` are present with the right types; the `id` format, the `title` length, `platforms`, `standards` and the `requires` format are valid; the document is at most 128 KiB.
 2. **The record.** The record name equals `rule.id`, and the `scope` tags are valid.
-3. **Everything else.** Unknown top-level fields, probe types and probe names, the limits (16 probes, `config` paths and `discover` settings), the probe types `requires.evaluator` allows, then every expression (it must compile and use only the functions the language provides, regular expressions must compile, literal selectors must be declared), then the rule's `tests`. Tests are optional, but if a rule carries them they must all pass, and a test whose result rests on an undeclared absence is refused.
+3. **Everything else.** Unknown top-level fields, probe types and probe names, the limits (16 probes, `config` paths and `discover` settings, `yara` targets and rules), the probe types `requires.evaluator` allows (`registry_values` needs `"1.1"`, `code_signature` needs `"1.2"`), every key of `code_signature` and `yara` probes, whether each `yara` probe's rules compile as the sensor compiles them (no `include`, only the `pe`, `elf`, `math` and `hash` modules, no `global` or `private` rules), then every expression (it must compile and use only the functions the language provides, regular expressions must compile, literal selectors must be declared), then the rule's `tests`. Tests are optional, but if a rule carries them they must all pass, and a test whose result rests on an undeclared absence is refused.
 
 Each problem names its place in the record, for example `LANG rule.violation: ...` or `FAIL rule.tests[set to 10]: expect fail, got error`. At most 50 are listed.
 
-The hive does **not** check keys inside a probe (`path:` for `paths:`), field names inside a condition (`p.valeu`), the types of comparisons (`p.value == 1`), sysctl prefixes, registry roots or catalog item names. Those mistakes show up on hosts as `error` or `invalid`, or in tests that reach them. Write tests. See [Writing rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md#4-find-the-bugs-the-tests-catch-them).
+The hive does **not** check keys inside other probes (`path:` for `paths:` in a `config` probe), field names inside a condition (`p.valeu`), the types of comparisons (`p.value == 1`), sysctl prefixes, the registry roots of `registry` and `registry_values` probes, or catalog item names. Those mistakes show up on hosts as `error` or `invalid`, or in tests that reach them. Write tests. See [Writing rules](../../5-integrations/extensions/limacharlie/host-posture-writing-rules.md#4-find-the-bugs-the-tests-catch-them).
 
 To check a record without saving it:
 
@@ -272,7 +272,7 @@ limacharlie host-posture rules delete --key acme.windows.smb.signing-required --
 - `scope.sensor_tags` and `scope.exclude_sensor_tags`: 32 tags each, 128 bytes per tag.
 - Enabled rules per organization: the extension runs at most 2,000, in record-name order. A rule past the cap is reported on every host in its scope as an `error` result with the reason `over_capacity`. It is never dropped silently.
 - Rules per sensor: the extension splits a sensor's rules into up to 16 requests of at most 256 rules and 512 KB, and sends each at least 15 minutes after the sensor answered the previous one. Rules that do not fit in 16 requests are reported as `over_capacity` too.
-- Files per `config` probe: a sensor reads at most 32. See the [rule language reference](../../5-integrations/extensions/limacharlie/host-posture-rule-reference.md#limits).
+- Files per `config` probe: a sensor reads at most 32. Each `yara` probe: at most 32 rules, 64 KB of YARA source and 8 `paths`. See the [rule language reference](../../5-integrations/extensions/limacharlie/host-posture-rule-reference.md#limits).
 
 ## See Also
 

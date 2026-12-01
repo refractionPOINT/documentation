@@ -52,9 +52,9 @@ Shared behaviors:
 | `GET /ciem/public-access` | `{access, identity_kpis, principals}` — public/external access to sensitive resources, the identity-posture headline counts, and the risk-ranked per-principal effective-access rollup (top 500). The two extra blocks are best-effort: a read failure omits the key rather than failing the call. |
 | `GET /ciem/facets` | `{facets}` — identity facet counts. |
 | `GET /ciem/identities` | `{principals, next_cursor}` — the same per-principal effective-access rows `public-access` carries, but server-filtered and keyset-paginated instead of a top-N. Takes the same selectors as `/ciem/facets`, so the rail's counts always describe the population in the list. Ranked by risk score by default, so a walk that spans a projector rebuild can move a row across the cursor — use it for browsing, and `/inventory` with `type=Identity` and the default `urn` sort for an exact export. |
-| `GET /ciem/identity?urn=` | `{identity}` — the Identity 360 single-identity rollup for one principal URN: its grants, reachable sensitive resources, access levels, and escalation paths. |
+| `GET /ciem/identity?urn=` | `{identity}` for one principal URN, or `{"identity": null}` when the URN is unknown. `identity` is one rollup row, the same shape a `/ciem/identities` row carries, for any identity and not only the ranked top-N. It holds counts (`grant_count`, `privileged_count`, `resource_count`, `sensitive_target_count`, defined [below](#identity-rollup-counts)) and posture facets such as `risk_score` and `can_escalate`. It does **not** list the grants themselves. To list them, see [Listing an identity's grants](#listing-an-identitys-grants). |
 | `GET /code/repos`, `/code/status`, `/code/capabilities`, `/code/fixes`, `/code/sbom?repo=`, `/code/images`, `/code/image-repos` | Code Security reads: repositories, run status, GitHub capabilities, the dependency fix queue, SBOM links and container images. See [Code Security API routes](code-security/reference.md#api-routes). |
-| `GET /inventory` | `{resources, next_cursor}`. Filters: `type`, `provider`, `account`, `region`, `q`, `account_unscoped` (drop the account scoping and walk the whole estate), `sort` (`urn`, the default and the safe order for a full walk or export; `risk` with `type=Identity`; `last_seen` with `type=ThirdPartyAsset`), paging. With `type=Identity`, `provider`/`source`, `account`, and `region` become repeatable and the identity cross-filter applies: `kind`, `criticality`, `risk_band`, `mfa` (`on`/`off`/`unknown`), and the tri-state `admin`, `external`, `public`, `disabled`, `crown_jewel`, `can_escalate`, `dormant_90d`, `with_sensitive`. Pages served from the materialized view also carry `served_from` and `data_as_of` (the snapshot's build time) so a client can render "as of" instead of implying live. |
+| `GET /inventory` | `{resources, next_cursor}`. Filters: `type`, `provider`, `account`, `region`, `q`, `account_unscoped` (drop the account scoping and walk the whole estate), `sort` (`urn`, the default and the safe order for a full walk or export; `risk` with `type=Identity`; `last_seen` with `type=ThirdPartyAsset`), paging. With `type=Identity`, `provider`/`source`, `account`, and `region` become repeatable and the identity cross-filter applies: `kind`, `criticality`, `risk_band`, `mfa` (`on`/`off`/`unknown`), and the tri-state `admin`, `external`, `public`, `disabled`, `crown_jewel`, `can_escalate`, `dormant_90d`, `with_sensitive`. Pages served from the materialized view also carry `served_from` and `data_as_of` (the snapshot's build time) so a client can render "as of" instead of implying live. Relationship types such as `HasPermission`, `IsMemberOf` and `CanAssume` are also valid `type` values. `source_urn` matches a relationship row's source exactly: with `type=HasPermission`, only the grants that identity holds. It requires `type` to be `HasPermission`, `IsMemberOf` or `HasAppAccess`; anything else returns HTTP 400 with an `error` starting `invalid_selector:`. See [Listing an identity's grants](#listing-an-identitys-grants). |
 | `GET /inventory/facets` | Inventory facet counts by type/account/region. |
 | `GET /data-security/facets` | `{facets}` — DSPM data-store rollup. |
 | `GET /data-security/stores` | `{stores, next_cursor}` — the filtered, paginated data-store list, under the same selectors as `data-security/facets`: `provider`, `account`, `region`, `store_kind`, `tier`, and the tri-state `sensitivity` / `exposure`. Served from the materialized graph, so the list stays exact at any estate size. |
@@ -85,6 +85,91 @@ Shared behaviors:
     and `m365/certificate` are `POST` routes, below, and `manifest` is a `GET`, above. Creating, editing, and
     deleting provider *records* is not a `/cloudsec` route: it goes through the
     `cloudsec_provider` Hive.
+
+### Identity rollup counts
+
+Each identity row from `/ciem/identity`, `/ciem/identities` and
+`/ciem/public-access` carries four counts. They describe what the identity can
+do, so they count only grants that confer access.
+
+| Field | Meaning |
+|---|---|
+| `grant_count` | The identity's **direct** grants that confer access. Excludes `effect: deny` entries, and excludes grants an organization-level policy layer positively blocks (AWS SCPs and RCPs, GCP deny and organization policies, Azure deny assignments; `authorization_decision` of `blocked` or `not_allowed`). A grant whose organization policy could not be read still counts, so a blind spot shows up as access and never as a missing grant. Counted once per target, role or policy, and grant mechanism, **not** once per policy statement: AWS inventory has one `HasPermission` row per policy statement, so several rows can share a target and a role, and they add one to the count. Access inherited through a group, and access gained by assuming a role, is not included. |
+| `privileged_count` | The subset of `grant_count` that is admin-level. |
+| `resource_count` | The number of distinct targets of those grants. |
+| `sensitive_target_count` | The number of distinct sensitive (crown-jewel) targets among them. A value above zero means the identity holds a conferring grant on a sensitive resource. |
+
+`mfa_enabled` is omitted from the row when MFA state is unknown, so test for
+the key's presence and not for `null`.
+
+### Listing an identity's grants
+
+`/ciem/identity` returns counts only. To list the grants behind them, read the
+identity's `HasPermission` rows from the inventory with `source_urn`:
+
+```text
+GET /cloudsec/{oid}/inventory?type=HasPermission&source_urn=<identity urn>&limit=1000
+```
+
+This is the same data the console's Identity 360 view uses to draw its grant
+list.
+
+- **`source_urn` is an exact match** on the grant's source, the identity that
+  holds it (`props.identity_urn`). It is case-sensitive: pass the identity URN
+  exactly as the API returned it, URL-encoded (URNs can contain `|` and `/`).
+  The response contains only that identity's own grants. Grants that target
+  the identity and grants of identities whose URN starts with the same text are
+  excluded.
+- **`q` is a substring search, not a filter by identity.** It is
+  case-insensitive and runs against the row's own URN, which has the form
+  `lcrn:…:lc:has_permission:<identity urn>|<target urn>|<qualifier>`. Searching
+  with `q=<identity urn>` also returns rows where the identity is the *target*,
+  and rows for other identities whose URN contains the same text. Use
+  `source_urn` to list one identity's grants. `q` still composes with it, for
+  example to narrow the grants to one target.
+- **Supported types.** `source_urn` works with `type=HasPermission` (the
+  grantee), `type=IsMemberOf` (the member) and `type=HasAppAccess` (the
+  assigned identity). Any other `type`, or no `type`, returns HTTP 400 with an
+  `error` that starts with `invalid_selector:`. So does an empty or repeated
+  `source_urn`. `CanAssume` is not supported: read those rows with
+  `type=CanAssume&q=<identity urn>` and keep the rows whose `props.src_urn`
+  equals the identity URN.
+- **Paging.** Pass `next_cursor` back as `cursor` until it comes back empty.
+  `limit` goes up to 1000. A page can hold fewer rows than `limit`, or none,
+  while `next_cursor` is still set, so follow the cursor instead of stopping at
+  a short page. The default `sort=urn` is stable, so a full walk returns each
+  row once. `format=csv` exports the same rows.
+- **Check that the filter was applied.** A JSON response that applied
+  `source_urn` includes `"applied_source_urn"` equal to the URN you sent. A
+  CSV export that applied it starts with a
+  `# lc_source_urn_v1=<unpadded base64url of the URN>` row. When the API
+  cannot apply the filter, it returns HTTP 503, never the unfiltered rows.
+  Still, if a 200 response lacks that field or row (for example, an older API
+  version that ignored the parameter), treat its rows as unfiltered and do
+  not use them as the identity's grants.
+- **Direct grants only.** The rows are the identity's own grants. For inherited
+  access, read the identity's `IsMemberOf` rows (and `HasAppAccess` for
+  application assignments) the same way, plus its `CanAssume` rows as described
+  above, then fetch the `HasPermission` rows of each group or role they name.
+  `GET /graph/neighbors?urn=` supplies display labels for the URNs.
+
+Properties worth reading on each row's `props`:
+
+| Property | Meaning |
+|---|---|
+| `identity_urn` | The grantee, the edge source. |
+| `resource_urn` | The target resource, the edge destination. |
+| `role` | The granting role (GCP) or policy name (AWS). |
+| `effect` | `allow` or `deny`. |
+| `granted_via` | How the grant was made: a base mechanism such as `direct`, `group`, `role`, `resource_policy` or `scp`, optionally with qualifiers such as `inherited`, joined with `+` (for example `resource_policy+inherited+group`). Treat it as provenance of the row, not a closed list. Access the identity gains through an `IsMemberOf` or `CanAssume` edge is a separate set of rows, described above. |
+| `privileged` | `true` for an admin-level grant. |
+| `conditional` | `true` when an IAM condition narrows the grant. |
+| `actions` | The effective action set. It can be a representative sample of a very large expanded role, not the full list. |
+
+A row can also carry `authorization_decision` when an organization-level policy
+layer was evaluated (AWS SCPs and RCPs, GCP deny and organization policies, Azure
+deny assignments). A `blocked` or `not_allowed` row is listed here but is not
+counted in `grant_count`.
 
 ## Fleet (multi-org)
 

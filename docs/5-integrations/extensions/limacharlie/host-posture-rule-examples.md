@@ -1,6 +1,6 @@
 # Host Posture: Rule Examples
 
-Complete [Host Posture](host-posture.md) rules, one per probe type and pattern. Every rule on this page is accepted by the `host_posture_rule` hive with all its tests passing, and runs on sensor 5.4.4 and later. Copy one, change the `id` to your own prefix, and adapt it.
+Complete [Host Posture](host-posture.md) rules, one per probe type and pattern. Every rule on this page is accepted by the `host_posture_rule` hive with all its tests passing. The rules run on sensor 5.4.4 and later, except those using `yara` or `packages` on Windows, which run on sensor 5.4.5 and later (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Copy one, change the `id` to your own prefix, and adapt it.
 
 For how the pieces work, see [Writing rules](host-posture-writing-rules.md) and the [Rule language reference](host-posture-rule-reference.md).
 
@@ -32,8 +32,13 @@ limacharlie host-posture rules set --key acme.linux.net.ip-forwarding --input-fi
 | [A flag in a YAML list](#a-flag-in-a-yaml-list) | config (yaml) | a selector that ends at a list, one match per element |
 | [An nginx directive at any depth](#an-nginx-directive-at-any-depth) | config (nginx, discover) | bare directive selectors, include context, `innermost()` in evidence |
 | [A minimum package version](#a-minimum-package-version) | packages | `version_cmp`, an empty list as evidence of not installed |
+| [A minimum program version on Windows](#a-minimum-program-version-on-windows) | packages (Windows) | guarding `version_cmp` against versions that are not dotted numbers |
 | [A kernel module that should not load](#a-kernel-module-that-should-not-load) | modules | `loaded()`, `blocked()` and `blacklisted()` |
 | [An expired certificate that is still trusted](#an-expired-certificate-that-is-still-trusted) | certs | `trusted`, `days_until()` and `now` in tests |
+| [A load point that runs an unsigned program](#a-load-point-that-runs-an-unsigned-program) | code_signature (registry) | `list` and `command` formats, one instance per file across two probes |
+| [A file signed by its vendor](#a-file-signed-by-its-vendor) | code_signature (path) | a macOS Team ID, an absent target |
+| [A version string inside a binary](#a-version-string-inside-a-binary) | yara (paths) | `version_string`, `yara_paths()` |
+| [A web shell anywhere in a web root](#a-web-shell-anywhere-in-a-web-root) | yara (crawl) | YARA source in `rules`, an incomplete crawl |
 | [Two catalog items together](#two-catalog-items-together) | state | a catalog `applies_when`, a stated `by_absence` test |
 
 ## A sysctl
@@ -580,7 +585,7 @@ tests:
 
 ## A minimum package version
 
-Google's own repository ships upstream version numbers, so a version comparison is reliable. Do not compare distribution packages this way: distributions backport fixes without changing the version. Windows sensors read no package list, so this rule is Linux-only.
+Google's own repository ships upstream version numbers, so a version comparison is reliable. Do not compare distribution packages this way: distributions backport fixes without changing the version. On Windows, programs have other names and versions, so Windows gets [its own rule](#a-minimum-program-version-on-windows).
 
 ```yaml
 apiVersion: lc-posture/v1
@@ -606,8 +611,8 @@ evidence:
 remediation:
   text: Update Chrome from Google's repository (apt upgrade google-chrome-stable, or dnf upgrade google-chrome-stable).
 limitations: >
-  Linux only: sensors read no package list on Windows. Chrome installed outside the package
-  manager is not seen.
+  Linux only: Windows has its own rule. Chrome installed outside the package manager is not
+  seen.
 tests:
   - name: old stable
     probes:
@@ -626,6 +631,64 @@ tests:
   - name: package database unreadable
     probes:
       pkg: { status: unreadable, reason: dpkg }
+    expect: error
+```
+
+## A minimum program version on Windows
+
+On Windows, `packages` reads the installed-programs list (sensor 5.4.5 and later), with `source: uninstall` and `scheme: generic`. Program names are display names, such as `Google Chrome`. Windows versions follow no common scheme, and `version_cmp` is an error on an empty version, so the rule checks that a version is dotted numbers before comparing it, and reports one that is not. `requires.evaluator: "1.3"` makes older sensors report the rule `unsupported` with the reason `evaluator_version`.
+
+```yaml
+apiVersion: lc-posture/v1
+kind: Signature
+id: acme.windows.chrome.below-minimum
+version: 1
+title: Google Chrome on Windows is older than the approved minimum
+description: >
+  The security team's minimum Chrome version is 131.0.6778.85. This rule reads the
+  installed-programs list of Windows. A version that is not dotted numbers cannot be
+  compared, so it is reported too.
+severity: medium
+platforms: [windows]
+requires:
+  evaluator: "1.3"
+probes:
+  pkg: { packages: { name_regex: '^Google Chrome$' } }
+applies_when: 'size(pkg.packages) > 0'
+violation: >
+  pkg.packages.filter(p, !p.version.matches("^[0-9]+(\\.[0-9]+)*$") ||
+    version_cmp(p.version, "131.0.6778.85", "generic") < 0)
+    .map(p, p.name)
+evidence:
+  installed: 'pkg.packages.filter(p, p.name == instance).map(p, p.version == "" ? "no version" : p.version)'
+remediation:
+  text: Update Chrome, or let Google Update run. Managed fleets can set a minimum version by policy.
+limitations: >
+  Machine-wide installs only. Chrome installed into a user's profile without administrator
+  rights is not in the machine-wide list and is not seen.
+tests:
+  - name: old version
+    probes:
+      pkg: { status: ok, packages: [{ name: Google Chrome, version: "130.0.6723.117", scheme: generic, source: uninstall }] }
+    expect: fail
+    instances: [Google Chrome]
+    evidence: { installed: { Google Chrome: ["130.0.6723.117"] } }
+  - name: current version
+    probes:
+      pkg: { status: ok, packages: [{ name: Google Chrome, version: "131.0.6778.109", scheme: generic, source: uninstall }] }
+    expect: pass
+  - name: no version registered
+    probes:
+      pkg: { status: ok, packages: [{ name: Google Chrome, version: "", scheme: generic, source: uninstall }] }
+    expect: fail
+    evidence: { installed: { Google Chrome: ["no version"] } }
+  - name: chrome not installed
+    probes:
+      pkg: { status: ok, packages: [] }
+    expect: not_applicable
+  - name: the installed-programs list cannot be read
+    probes:
+      pkg: { status: unreadable, reason: uninstall }
     expect: error
 ```
 
@@ -754,6 +817,337 @@ tests:
         truncated: false
         certificates:
           - { store: /etc/ssl/certs/ca-certificates.crt, sha256: "ee55", sha1: "ff66", parse_error: true, trusted: true }
+    expect: error
+```
+
+## A load point that runs an unsigned program
+
+`code_signature` with `registry` reads a registry value and checks every file it names, so the rule judges whatever the value points at today. `format: list` splits Winlogon's comma-separated `Userinit` value, and `format: command` finds the program of the `Shell` command line. Both probes' targets are joined into one list, so each program that is not validly signed is its own finding. A program that does not exist is an absent target, which `absent_is_pass` claims as "nothing runs". A target with no answer, such as a network path, makes the rule `error`. The probe needs `requires.evaluator: "1.2"`.
+
+```yaml
+apiVersion: lc-posture/v1
+kind: Signature
+id: acme.windows.persistence.winlogon-unsigned
+version: 1
+title: Winlogon starts a program that is not validly signed
+description: >
+  At every sign-in, Winlogon runs the programs named by its Userinit and Shell values.
+  Adding a program there is a known persistence technique (MITRE ATT&CK T1547.004). The
+  defaults, userinit.exe and explorer.exe, are signed by Microsoft.
+severity: high
+platforms: [windows]
+requires:
+  evaluator: "1.2"
+probes:
+  userinit:
+    code_signature:
+      registry:
+        key: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+        value: Userinit
+        format: list      # "C:\Windows\system32\userinit.exe," is a comma-separated list
+  shell:
+    code_signature:
+      registry:
+        key: 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+        value: Shell
+        format: command   # "explorer.exe" is a command line
+violation: >
+  ((absent(userinit) ? [] : userinit.targets) + (absent(shell) ? [] : shell.targets))
+    .filter(t, t.state in ["unsigned", "invalid", "untrusted", "expired"])
+    .map(t, t.path)
+evidence:
+  state: >
+    ((absent(userinit) ? [] : userinit.targets) + (absent(shell) ? [] : shell.targets))
+      .filter(t, t.path == instance).map(t, t.state + " (from " + t.entry + ")")
+absent_is_pass: [userinit, shell]   # no value, or a file that does not exist: nothing runs
+remediation:
+  text: >
+    Set Userinit to "C:\Windows\system32\userinit.exe," and Shell to "explorer.exe", preserve
+    the program the value named, and investigate how the value was changed: it takes
+    administrator rights.
+limitations: >
+  Reads the machine-wide values only, not a Shell value set in a user's own registry hive. A
+  validly signed program passes, whoever signed it.
+tests:
+  - name: the defaults
+    probes:
+      userinit:
+        status: ok
+        targets:
+          - { status: ok, entry: 'C:\Windows\system32\userinit.exe', path: 'C:\Windows\system32\userinit.exe', state: valid, reason: "", subject: "CN=Microsoft Windows, O=Microsoft Corporation", issuer: "CN=Microsoft Windows Production PCA 2011", chain: [aa11, bb22, cc33], platform_binary: false }
+      shell:
+        status: ok
+        targets:
+          - { status: ok, entry: explorer.exe, path: 'C:\Windows\explorer.exe', state: valid, reason: "", subject: "CN=Microsoft Windows, O=Microsoft Corporation", issuer: "CN=Microsoft Windows Production PCA 2011", chain: [dd44, bb22, cc33], platform_binary: false }
+    expect: pass
+  - name: an unsigned program added to Userinit
+    probes:
+      userinit:
+        status: ok
+        targets:
+          - { status: ok, entry: 'C:\Windows\system32\userinit.exe', path: 'C:\Windows\system32\userinit.exe', state: valid, reason: "", subject: "CN=Microsoft Windows, O=Microsoft Corporation", issuer: "CN=Microsoft Windows Production PCA 2011", chain: [aa11, bb22, cc33], platform_binary: false }
+          - { status: ok, entry: 'C:\ProgramData\svchelper.exe', path: 'C:\ProgramData\svchelper.exe', state: unsigned, reason: "", subject: "", issuer: "", chain: [], platform_binary: false }
+      shell:
+        status: ok
+        targets:
+          - { status: ok, entry: explorer.exe, path: 'C:\Windows\explorer.exe', state: valid, reason: "", subject: "CN=Microsoft Windows, O=Microsoft Corporation", issuer: "CN=Microsoft Windows Production PCA 2011", chain: [dd44, bb22, cc33], platform_binary: false }
+    expect: fail
+    instances: ['C:\ProgramData\svchelper.exe']
+    evidence: { state: { 'C:\ProgramData\svchelper.exe': ['unsigned (from C:\ProgramData\svchelper.exe)'] } }
+  - name: Shell not set
+    probes:
+      userinit:
+        status: ok
+        targets:
+          - { status: ok, entry: 'C:\Windows\system32\userinit.exe', path: 'C:\Windows\system32\userinit.exe', state: valid, reason: "", subject: "CN=Microsoft Windows, O=Microsoft Corporation", issuer: "CN=Microsoft Windows Production PCA 2011", chain: [aa11, bb22, cc33], platform_binary: false }
+      shell: { status: absent }
+    expect: pass
+  - name: Shell names a program on a network share
+    probes:
+      userinit:
+        status: ok
+        targets:
+          - { status: ok, entry: 'C:\Windows\system32\userinit.exe', path: 'C:\Windows\system32\userinit.exe', state: valid, reason: "", subject: "CN=Microsoft Windows, O=Microsoft Corporation", issuer: "CN=Microsoft Windows Production PCA 2011", chain: [aa11, bb22, cc33], platform_binary: false }
+      shell:
+        status: ok
+        targets:
+          - { status: unreadable, entry: '\\fileserver\share\shell.exe', path: "", state: unresolved, reason: remote_path, subject: "", issuer: "", chain: [], platform_binary: false }
+    expect: error
+  - name: the Winlogon key cannot be read
+    probes:
+      userinit: { status: unreadable }
+      shell: { status: unreadable }
+    expect: error
+```
+
+## A file signed by its vendor
+
+A `path` probe checks one file. On macOS, `subject` is the signing Team ID, so the rule compares it with the vendor's. On Windows, compare an issuing authority in `chain` instead: `subject` is not an identity there (see [`code_signature`](host-posture-rule-reference.md#code_signature)). A missing file is an absent target, and `absent_is_pass` claims it as "not installed".
+
+```yaml
+apiVersion: lc-posture/v1
+kind: Signature
+id: acme.macos.agent.not-signed-by-acme
+version: 1
+title: The Acme agent is not signed by Acme
+description: >
+  The Acme agent runs as root on every Mac. A copy that is unsigned, whose signature no
+  longer matches the file, or that another developer signed, is not the one Acme shipped.
+severity: high
+platforms: [macos]
+requires:
+  evaluator: "1.2"
+probes:
+  agent: { code_signature: { path: /Library/Acme/agent/acmed } }
+violation: >
+  agent.targets.filter(t, t.state in ["unsigned", "invalid", "untrusted", "expired"] ||
+    (t.state == "valid" && t.subject != "ABCDE12345")).map(t, t.path)
+evidence:
+  signature: 'agent.targets.map(t, t.state + (t.subject == "" ? "" : ", team " + t.subject))'
+absent_is_pass: [agent]   # no agent installed: nothing to check
+remediation:
+  text: Reinstall the Acme agent from the package server, and investigate how the file changed.
+limitations: >
+  On macOS, subject is the signing Team ID. A validly signed but outdated copy of the agent
+  passes.
+tests:
+  - name: signed by Acme
+    probes:
+      agent:
+        status: ok
+        targets:
+          - { status: ok, entry: /Library/Acme/agent/acmed, path: /Library/Acme/agent/acmed, state: valid, reason: "", subject: ABCDE12345, issuer: "Developer ID Certification Authority", chain: [], platform_binary: false }
+    expect: pass
+  - name: signed by another team
+    probes:
+      agent:
+        status: ok
+        targets:
+          - { status: ok, entry: /Library/Acme/agent/acmed, path: /Library/Acme/agent/acmed, state: valid, reason: "", subject: ZZZZZ99999, issuer: "Developer ID Certification Authority", chain: [], platform_binary: false }
+    expect: fail
+    instances: [/Library/Acme/agent/acmed]
+    evidence: { signature: ["valid, team ZZZZZ99999"] }
+  - name: unsigned copy
+    probes:
+      agent:
+        status: ok
+        targets:
+          - { status: ok, entry: /Library/Acme/agent/acmed, path: /Library/Acme/agent/acmed, state: unsigned, reason: "", subject: "", issuer: "", chain: [], platform_binary: false }
+    expect: fail
+    instances: [/Library/Acme/agent/acmed]
+  - name: agent not installed
+    probes:
+      agent:
+        status: ok
+        targets:
+          - { status: absent, entry: /Library/Acme/agent/acmed, path: /Library/Acme/agent/acmed, state: missing, reason: "", subject: "", issuer: "", chain: [], platform_binary: false }
+    expect: pass
+  - name: the check could not be made
+    probes:
+      agent:
+        status: ok
+        targets:
+          - { status: unreadable, entry: /Library/Acme/agent/acmed, path: /Library/Acme/agent/acmed, state: unknown, reason: verification_failed, subject: "", issuer: "", chain: [], platform_binary: false }
+    expect: error
+```
+
+## A version string inside a binary
+
+`yara` with `version_string` generates a rule that matches only the versions below the minimum of their branch, and `yara_paths` turns each matching binary into a finding. Both paths are read on every host: a missing one is an absent target, claimed by `absent_is_pass`, and one that cannot be scanned makes the rule `error`. The `yara` probe runs on sensor 5.4.5 and later, and `requires.evaluator: "1.3"` makes older sensors report the rule `unsupported` with the reason `evaluator_version`.
+
+```yaml
+apiVersion: lc-posture/v1
+kind: Signature
+id: acme.app.nginx.binary-below-minimum
+version: 1
+title: An nginx binary is older than the approved minimum
+description: >
+  The security team's minimum nginx is 1.26.3 on the 1.26 branch and 1.27.4 on the 1.27
+  branch. An nginx built from source or shipped inside an application is invisible to the
+  package manager, so this rule reads the version string inside the binary itself.
+severity: medium
+platforms: [linux]
+requires:
+  evaluator: "1.3"
+probes:
+  bin:
+    yara:
+      targets:
+        paths: [/usr/sbin/nginx, /usr/local/nginx/sbin/nginx]
+      version_string:
+        - rule: nginx_below_minimum
+          prefix: "nginx/"
+          vulnerable_below: { "1.26": "1.26.3", "1.27": "1.27.4" }
+violation: 'yara_paths(bin, "nginx_below_minimum")'
+absent_is_pass: [bin]   # neither binary exists: no nginx in these places
+remediation:
+  text: Upgrade nginx to at least 1.26.3 (1.26 branch) or 1.27.4 (1.27 branch), or to a newer branch.
+limitations: >
+  Reads the two paths listed. Distribution packages backport fixes without changing the
+  version, so a patched distribution nginx can fail here: point the rule at the builds you
+  manage yourself. Builds that replace the "nginx/" version string (OpenResty, Tengine) need
+  their own version_string entry.
+tests:
+  - name: old build in /usr/local
+    probes:
+      bin:
+        status: ok
+        truncated: false
+        targets:
+          - { path: /usr/sbin/nginx, status: absent }
+          - { path: /usr/local/nginx/sbin/nginx, status: ok }
+        matches: [{ rule: nginx_below_minimum, path: /usr/local/nginx/sbin/nginx }]
+    expect: fail
+    instances: [/usr/local/nginx/sbin/nginx]
+  - name: current build
+    probes:
+      bin:
+        status: ok
+        truncated: false
+        targets:
+          - { path: /usr/sbin/nginx, status: ok }
+          - { path: /usr/local/nginx/sbin/nginx, status: absent }
+        matches: []
+    expect: pass
+  - name: nginx not installed
+    probes:
+      bin:
+        status: ok
+        truncated: false
+        targets:
+          - { path: /usr/sbin/nginx, status: absent }
+          - { path: /usr/local/nginx/sbin/nginx, status: absent }
+        matches: []
+    expect: pass
+  - name: a binary could not be scanned
+    probes:
+      bin:
+        status: ok
+        truncated: false
+        targets:
+          - { path: /usr/sbin/nginx, status: unreadable, reason: too_large }
+          - { path: /usr/local/nginx/sbin/nginx, status: absent }
+        matches: []
+    expect: error
+```
+
+## A web shell anywhere in a web root
+
+A `crawl` scans every file under a directory whose name matches `file_pattern`, with the YARA rules in `rules`. The hive compiles the rules when the rule is saved and refuses them if they do not compile on the sensor. A crawl that could not scan everything (a file in `failed`, a link out of the root in `skipped`, more files than `max_files`) cannot prove a `pass` and gives `error`, while a web shell found anyway is still a `fail`.
+
+```yaml
+apiVersion: lc-posture/v1
+kind: Signature
+id: acme.web.php-eval-request
+version: 1
+title: A PHP file in the web root runs code sent in a request
+description: >
+  A PHP file that passes a request parameter to eval() or assert() runs whatever code the
+  request carries. That is the core of most PHP web shells, and almost never found in
+  legitimate code. Each file found is its own finding.
+severity: critical
+platforms: [linux]
+requires:
+  evaluator: "1.3"
+probes:
+  web:
+    yara:
+      targets:
+        crawl: { dir: /var/www, file_pattern: "*.php", depth: 12, max_files: 5000 }
+      rules: |
+        rule php_eval_request
+        {
+          strings:
+            $eval = /(eval|assert)\s*\(\s*(base64_decode|gzinflate|str_rot13)?\s*\(?\s*\$_(POST|GET|REQUEST|COOKIE)/ nocase
+          condition:
+            $eval
+        }
+violation: 'yara_paths(web, "php_eval_request")'
+evidence:
+  scanned: 'string(web.scanned) + " PHP files scanned"'
+absent_is_pass: [web]   # no /var/www: no web root to plant a file in
+remediation:
+  text: >
+    Preserve the file for investigation, remove it from the web root, and find how it was
+    written (an upload form, a vulnerable plugin, stolen credentials).
+limitations: >
+  Crawls /var/www only, 12 directories deep and at most 5,000 PHP files: a deeper tree or more
+  files makes the rule error. A web root elsewhere needs its own rule. Obfuscation that hides
+  the eval() call is not matched.
+tests:
+  - name: a web shell in uploads
+    probes:
+      web:
+        status: ok
+        truncated: false
+        root: { status: ok }
+        scanned: 412
+        failed: []
+        skipped: []
+        refused: []
+        matches: [{ rule: php_eval_request, path: /var/www/html/wp-content/uploads/2026/11/thumb.php }]
+    expect: fail
+    instances: [/var/www/html/wp-content/uploads/2026/11/thumb.php]
+    evidence: { scanned: "412 PHP files scanned" }
+  - name: clean web root
+    probes:
+      web: { status: ok, truncated: false, root: { status: ok }, scanned: 412, failed: [], skipped: [], refused: [], matches: [] }
+    expect: pass
+  - name: no web root
+    probes:
+      web: { status: ok, truncated: false, root: { status: absent }, scanned: 0, failed: [], skipped: [], refused: [], matches: [] }
+    expect: pass
+  - name: a file could not be scanned
+    probes:
+      web: { status: ok, truncated: false, root: { status: ok }, scanned: 411, failed: [/var/www/html/index.php], skipped: [], refused: [], matches: [] }
+    expect: error
+  - name: a link points out of the web root
+    probes:
+      web: { status: ok, truncated: false, root: { status: ok }, scanned: 412, failed: [], skipped: [/var/www/html/uploads], refused: [], matches: [] }
+    expect: error
+  - name: more PHP files than max_files
+    probes:
+      web: { status: ok, truncated: true, cap: max_files, root: { status: ok }, scanned: 5000, failed: [], skipped: [], refused: [], matches: [] }
     expect: error
 ```
 
