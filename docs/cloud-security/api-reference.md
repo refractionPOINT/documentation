@@ -139,11 +139,14 @@ list.
   while `next_cursor` is still set, so follow the cursor instead of stopping at
   a short page. The default `sort=urn` is stable, so a full walk returns each
   row once. `format=csv` exports the same rows.
-- **Unsupported server.** A response that does not include
-  `"applied_source_urn"` equal to the URN you sent did not apply the filter.
-  The API returns HTTP 503 in that case rather than the unfiltered rows. CSV
-  exports start with a `# lc_source_urn_v1=<unpadded base64url of the URN>`
-  row instead.
+- **Check that the filter was applied.** A JSON response that applied
+  `source_urn` includes `"applied_source_urn"` equal to the URN you sent. A
+  CSV export that applied it starts with a
+  `# lc_source_urn_v1=<unpadded base64url of the URN>` row. When the API
+  cannot apply the filter, it returns HTTP 503, never the unfiltered rows.
+  Still, if a 200 response lacks that field or row (for example, an older API
+  version that ignored the parameter), treat its rows as unfiltered and do
+  not use them as the identity's grants.
 - **Direct grants only.** The rows are the identity's own grants. For inherited
   access, read the identity's `IsMemberOf` rows (and `HasAppAccess` for
   application assignments) the same way, plus its `CanAssume` rows as described
