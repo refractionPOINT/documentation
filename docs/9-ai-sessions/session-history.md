@@ -83,7 +83,7 @@ Each entry in `messages` has the same shape as an entry returned by the history 
 Example with `curl`:
 
 ```bash
-URL=$(curl -s -H "Authorization: Bearer $LC_JWT" \
+URL=$(curl -s -H "Authorization: Bearer $LC_JWT" -H "X-LC-OID: $LC_OID" \
   https://ai.limacharlie.io/v1/org/sessions/$SESSION_ID/history/full | jq -r .url)
 curl -s "$URL" -o ai-session-$SESSION_ID.json.gz
 ```
