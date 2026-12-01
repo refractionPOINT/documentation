@@ -146,6 +146,16 @@ Lists are filtered and paged on the server. Use the `next_cursor` of a page, as 
 
 Statuses are `pass`, `fail`, `error`, `not_applicable` and `unsupported`. Severities are `critical`, `high`, `medium`, `low` and `info`.
 
+### The Host Posture page
+
+The page in the web app has an Overview, Results (per rule), Hosts, Rules and Standards tab, with the same data as the commands above.
+
+- **First run.** With no enabled rule, the Hosts and Results tabs say so and point to the Rules tab, where you can install the default rule pack or write your own. With rules enabled but nothing scanned yet, the Overview and Standards tabs point to **Scan** and **Sweep**.
+- **Scan and Sweep failures.** If a scan or a sweep does not start, a plain notice stays on the page, with **Retry** and **Dismiss**, until you act on it. It does not disappear like a toast. When the extension did not answer, it says the scan or sweep may not have started.
+- **Rule list.** The Results tab shows how much of the list is loaded ("50 of 110 rules loaded"), counting every rule that matches the filters, not only the pages loaded.
+- **Host links.** A host opens in a side sheet whose address you can share, and the hosts listed in a rule's sheet link to it too. A link to a sensor that Host Posture has no record of says so, with a way back to the list. A link that does not name a host at all says "Not a host link".
+- **Times.** Times on a host's results, and the "counts as of" time of the Standards tab, follow the time zone in your preferences, and the Standards tab names the zone.
+
 ### Hosts scanned, and what "assessed" means
 
 The word "assessed" has been used for three different numbers, so check which one you are reading. In the web app, Standards and Results by rule both show hosts with a `pass`, `fail` or `error` result as assessed, and the summary counts hosts scanned:
@@ -345,7 +355,7 @@ limacharlie host-posture results standard cis/ubuntu-22.04/5.2.6 --host-status p
 
 The actions behind the CLI can be called with `limacharlie extension request` by anything that holds `ext.request`. Besides `query_standards` and `query_standard` below, the results actions are `query_summary`, `query_hosts`, `query_host`, `query_rules`, `query_rule_hosts` and `list_benchmarks`.
 
-`query_hosts` takes `platform`, `severity`, `status`, `search`, `os_state` (`unknown`, `identified`, `pending` or `undetermined`, see [A host's operating system](#a-hosts-operating-system)), `cursor` and `limit`. Hosts are ordered worst first, also when searching and with `os_state`. Each host has `sid`, `hostname`, `platform`, `failing`, `errors`, `worst_severity`, `last_scan_at`, `os`, `os_state` and `os_reason` (empty unless `os_state` is `undetermined`, see [A host's operating system](#a-hosts-operating-system)). `query_host` also returns `os`, `os_state` and `os_reason`. `query_rule_hosts` takes `rule_id`, `status`, `cursor` and `limit`, and each host has `sid`, `hostname`, `platform`, `instances`, `first_seen`, `last_seen`, `os`, `os_state` and `os_reason`. `query_rules` returns for each rule `evaluated`, `failing`, `errors`, `passing`, `subject_not_found`, `not_applicable` and `assessed`, as described under [what "assessed" means](#hosts-scanned-and-what-assessed-means).
+`query_hosts` takes `platform`, `severity`, `status`, `search`, `os_state` (`unknown`, `identified`, `pending` or `undetermined`, see [A host's operating system](#a-hosts-operating-system)), `cursor` and `limit`. Hosts are ordered worst first, also when searching and with `os_state`. Each host has `sid`, `hostname`, `platform`, `failing`, `errors`, `worst_severity`, `last_scan_at`, `os`, `os_state` and `os_reason` (empty unless `os_state` is `undetermined`, see [A host's operating system](#a-hosts-operating-system)). `query_host` also returns `os`, `os_state` and `os_reason`, and `found`: `false` means Host Posture has no record of that sensor id (it was never tasked or scanned by the extension, or was removed with its sensor), and the call still succeeds, with empty fields and no results. `found: true` with no results and `last_scan_at` null is a sensor that is known but has not answered a scan yet. `query_rule_hosts` takes `rule_id`, `status`, `cursor` and `limit`, and each host has `sid`, `hostname`, `platform`, `instances`, `first_seen`, `last_seen`, `os`, `os_state` and `os_reason`. `query_rules` returns for each rule `evaluated`, `failing`, `errors`, `passing`, `subject_not_found`, `not_applicable` and `assessed`, as described under [what "assessed" means](#hosts-scanned-and-what-assessed-means). It also returns `total`: the number of enabled rules matching the `severity`, `platform` and `search` filters, whatever the `cursor` and `limit`, so a client can say "50 of 110 rules loaded". It is the same on every page.
 
 `list_benchmarks` takes no parameters and returns the whole catalog, whether an enabled rule uses a benchmark or not:
 
