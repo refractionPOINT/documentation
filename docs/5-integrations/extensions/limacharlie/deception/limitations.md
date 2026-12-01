@@ -30,11 +30,11 @@ Read this page before you rely on Deception. It lists what Deception does not co
 - **Only a hit seen by the decoy's own sensor can act on the host.** A secret used over the network and a sign-in with a phantom account carry a source address, and an address does not prove which machine used the secret. These hits raise their detection, but they have no [host copy](detections.md#the-host-copy-deception_host_hit), so a response rule cannot isolate a host for them.
 - **Approving a reader needs what the event names.** On Windows and macOS a reader is approved by its code signer, and on Linux by its path. A read whose event names neither keeps alerting. `list_readers` shows these reads with the reason. See [Reader allowlist](configuration.md#reader-allowlist).
 - **A Lookup that can't be read approves nothing**, so the reads it was meant to approve alert. It never hides a read.
-- **Documents depend on the viewer.** Word's Protected View blocks the image until **Enable Editing**, and SVG fires only in a browser. See [Documents](drops.md#documents).
+- **Documents depend on the viewer.** Word's Protected View blocks the image until **Enable Editing**, and an SVG loads its image only in a browser. Following the document's visible link raises a hit from any viewer. See [Documents](drops.md#documents).
 - **Mail sandboxes look like people.** A mail security product that opens links in a real browser raises a critical token hit. Start such tokens in observe mode. See [Link previews](drops.md#link-previews-and-mail-scanners).
 - **Sign-in sources.** Phantom accounts depend on your identity provider logging failed sign-ins for unknown usernames. Entra ID sign-in logs need Entra ID P1 or P2, and Google Workspace is not supported. Confirm with a test sign-in against your tenant before you rely on them. Deception does not alert when a sign-in source goes quiet: monitor your Entra ID and Okta sources yourself.
-- **Latency.** Cloud sign-in logs add their own delay. A file read that happens while the extension is working on that decoy can be held for up to about 40 minutes while the extension rules out its own activity.
-- **Duplicate hits.** In rare failure cases a hit is delivered twice, with the same `hit_id`. Deduplicate on `hit_id` if you need exactly-once handling.
+- **Latency.** Cloud sign-in logs add their own delay. A file read that happens while the extension is working on that decoy can be held for about 40 minutes, or longer under a backlog, while the extension rules out its own activity.
+- **Duplicate hits.** In rare failure cases a hit is delivered more than once, with the same `hit_id`. Deduplicate on `hit_id` if you need exactly-once handling.
 - **Edited shipped rules are not judged.** If you edit a shipped detection rule, `coverage` reports it as `unverified (rule edited: <rule>)`. See [Rule integrity](decoys.md#rule-integrity).
 
 ## Security

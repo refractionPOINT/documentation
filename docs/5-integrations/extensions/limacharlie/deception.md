@@ -71,7 +71,7 @@ What it does not do:
 - **It does not hide from someone with read access to your LimaCharlie organization.** Detections, the files on disk and placement events let such a person learn some decoys. No request returns the secret of a decoy placed on a host. (A [token](deception/drops.md)'s value is returned by the requests that hand it to you to paste.)
 - **It does not catch a decoy secret used somewhere LimaCharlie cannot see.** For example, AWS decoy keys copied to another machine without their config file go to real AWS, where they are invalid and nothing is reported. The read of the file on the original host is still caught.
 
-Fake Active Directory accounts and decoy hostnames under your own internal domain are not available. See [Known limitations](deception/limitations.md).
+See [Known limitations](deception/limitations.md).
 
 ## Requirements
 

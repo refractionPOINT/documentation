@@ -108,11 +108,13 @@ policies:
 
 An invalid `mode` or `alert_on` value skips the policy, with a problem naming the field in `plan`.
 
+`responses`, `isolation_cap_per_hour` and `observe_until` are no longer accepted. A save that sets one is refused with `responses_removed` or `observe_until_removed`, naming the field. A record already stored with one keeps working, with the key ignored.
+
 A policy has no response setting: the extension takes no action on a hit. Respond with your own D&R rule, see [Respond to a hit](detections.md#respond-to-a-hit).
 
 A policy that names a template that does not exist, or a tag no template carries, is rejected when you save the record.
 
-Policies that target the same sensor and select the same template share one decoy. The policy that placed it owns it and supplies its settings (allowlist, mode and `alert_on`). When several policies could place it, the first one in the order of the record does. A decoy is retired when no enabled policy selects its template any more. A sensor that stops matching a policy's targeting (for example it loses a targeting tag) keeps its decoys, and they stay fully watched: remove them with `remove` and `sid` if you no longer want them there.
+Policies that target the same sensor and select the same template share one decoy. The policy that placed it owns it and supplies its settings (allowlist, mode and `alert_on`). When several policies could place it, the first one in the order of the record does. If the owning policy is disabled or removed while another policy keeps the decoy, hits on it are judged with the defaults (`live`, `read_and_use`) and the organization-wide allowlist only. A decoy is retired when no enabled policy selects its template any more. A sensor that stops matching a policy's targeting (for example it loses a targeting tag) keeps its decoys, and they stay fully watched: remove them with `remove` and `sid` if you no longer want them there.
 
 ### Which policy's settings apply to a hit
 
@@ -329,4 +331,3 @@ av-scanner-windows:
 ### Starter list of benign readers
 
 `list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`, with entries ready to paste), Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). These Linux paths are the only ones `list_readers` offers an entry for; any other Linux program is written by hand. Spotlight, OneDrive, Dropbox and backup agents are not in it, because their signers could not be verified in LimaCharlie's format: find them with `list_readers`.
-

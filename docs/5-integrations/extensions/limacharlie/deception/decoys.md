@@ -50,7 +50,7 @@ The library is built into the extension and ships with each release, so a newer 
 | `docker-config-backup` | file | Linux, macOS, Windows | Docker `config.json` backup naming a fake registry |
 | `env-ops-file` | file | Linux, macOS, Windows | `.env` with internal API base URLs and bearer tokens |
 | `llm-env-file` | file | Linux, macOS, Windows | A leftover `.env` with an Anthropic and an OpenAI API key next to `ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL` on the collector. A script, agent or tool that loads it sends the key to the collector, which answers like the API: listing models works, a request for a completion is refused as an account with no credit. |
-| `llm-proxy-config` | file | Linux, macOS, Windows | An LLM gateway's model list routing models to each vendor, each with a key and an `api_base` on the collector |
+| `llm-proxy-config` | file | Linux, macOS, Windows | An LLM gateway's model list routing models to each vendor, each with a key and an `api_base` on the collector. |
 | `git-credentials-backup`, `git-checkout-config-leftover` | file | Linux, macOS, Windows | Git credentials file and a leftover checkout config pointing at a fake git server |
 | `npmrc-backup`, `pypirc-backup` | file | Linux, macOS, Windows | Package registry credentials for a fake registry |
 | `pip-conf-backup` | file | Linux, macOS | `pip.conf` pointing at a fake index |

@@ -74,6 +74,7 @@ A code's meaning never changes; new codes may be added.
 | `config_disabled` | The ext-deception configuration record is disabled, so there are no policies. |
 | `config_unreadable` | The configuration record could not be read just now; try again. |
 | `invalid_config` | The configuration is invalid; the text names the fields. |
+| `responses_removed`, `observe_until_removed` | The configuration (or a token request) sets a key that is no longer accepted: `responses`, `isolation_cap_per_hour` or `observe_until`. Remove the key. A stored record that still has one keeps working with the key ignored, and `plan` notes it with the same code. |
 | `config_etag_mismatch` | The configuration record changed while it was being written. |
 | `request_timeout` | The request ran out of time before it finished; it is retried. |
 
@@ -86,6 +87,7 @@ A code's meaning never changes; new codes may be added.
 | `sensor_not_in_org` | The platform says the sensor does not exist in this organization. |
 | `sensor_offline` | The sensor is offline or unreachable. |
 | `platform_rate_limited` | The platform is rate limiting the organization or its quota is used up. |
+| `acl_restricted` | The sensor's `acl:` tags name a scope the extension's API key is not a member of. |
 
 ### Codes: request shape and filters
 
@@ -203,6 +205,7 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `no_enabled_policy` | No policy is enabled: nothing to deploy. |
 | `observe_no_end` | The policy is in observe mode: its on-host hits alert at low priority until mode is set to live. |
 | `observe_rule_not_shipped` | A detection rule that judges observe-mode hits is not the shipped one; rule names it. |
+| `respond_rule_kept` | Your edited copy of the retired `deception-respond` rule was left in place. It calls a request that no longer exists: delete it, or change it into your own response. |
 | `use_only_policy` | The policy alerts on use only: on-host touches of its decoys are recorded for context and never alert. |
 | `use_only_template_no_use` | A use-only policy selects a template that raises no use alert; template names it. |
 | `lookup_approves_nothing` | A reader allowlist Lookup approves no reader; lookup names it, status says why. |
@@ -390,7 +393,7 @@ All three act on the decoys named by `instance_ids`, or on the live decoys of a 
 Each call handles a bounded batch and answers `more: true` when there is more: send it again to continue. The web app's **All decoys of …** menu on the Decoys tab does this for you.
 
 - **`verify`** checks the hash of each decoy on its host. The daily run also verifies decoys. An offline sensor is not queued: run it again when the sensor is online.
-- **`rotate`** retires the decoys and plants replacements with new secrets at new paths, for example after a decoy leaked. A replacement is planted only where the path is free: if a changed file still occupies it, the replacement fails as `path in use`. For decoys on offline sensors, rotate the ones its issues name by `instance_ids` later.
+- **`rotate`** retires the decoys and plants replacements with new secrets at new paths, for example after a decoy leaked. A replacement is planted only where the path is free: if a changed file still occupies it, the replacement fails as `path in use`. For decoys on offline sensors, rotate the ones its issues name by `instance_ids` later: running the scoped rotation again would rotate the whole scope again, its new replacements included.
 - **`remove`** removes the decoys from their hosts after checking that each file is still the one the extension placed. A file the extension cannot prove is its own is left in place and the instance is retired. A removal for an offline sensor is queued and runs when it connects. While a policy still selects the template, the next rollout round plants a replacement. For a full cleanup before unsubscribing, use [`uninstall`](operations.md#uninstalling-before-you-unsubscribe).
 
 ```bash

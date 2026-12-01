@@ -17,10 +17,10 @@ Tokens need no sensor and no other extension. They are included with a Deception
 
 A document token calls home when a viewer loads a linked image inside it, or when someone follows the visible link it carries to a sign-in page (`details.signal: link_followed`). What loads the image depends on the viewer:
 
-- **Word (`docx`)**: desktop Word on Windows and macOS loads the image when the file is opened. A file that carries the "downloaded from the internet" mark opens in Protected View and fetches nothing until the reader clicks **Enable Editing**, though following the link still raises a hit. Files copied off a host with tools such as `scp`, `rclone` or SMB usually carry no such mark. Word for the web, mobile apps and preview panes may fetch nothing.
+- **Word (`docx`)**: desktop Word on Windows and macOS loads the image when the file is opened. A file that carries the "downloaded from the internet" mark opens in Protected View and fetches nothing until the reader clicks **Enable Editing**, though following the link still raises a hit. Files copied off a host with tools such as `scp`, `rclone` or SMB usually carry no such mark. Word for the web, mobile apps and preview panes may not load the image, but following the link works from any viewer, including Google Docs and Drive previews and phones.
 - **SVG (`svg`)**: fires when the file is opened in a web browser, which is what double-clicking an `.svg` file does on most desktops. It never fires as an embedded image or a thumbnail. Mail gateways often block SVG files, so use it on file shares and desktops, not in email.
 
-Excel and PDF documents are not available. The same document formats are also available for decoys placed on hosts, through the `document` [kind](decoys.md#decoy-kinds).
+The same document formats are also available for decoys placed on hosts, through the `document` [kind](decoys.md#decoy-kinds).
 
 ## Create a token
 
@@ -186,4 +186,4 @@ The first time your organization creates a token of a form, the extension makes 
 
 The [uninstall](operations.md#uninstalling-before-you-unsubscribe) removes the rules and the adapter, so tokens go silent, but it does not remove them from where you put them. After an unsubscribe a token's redirect keeps working until the organization's stored data is purged, so a printed QR code does not break the moment someone unsubscribes by mistake.
 
-Tokens are included with a Deception subscription. The daily report carries an `active_drops` count (active tokens, test tokens excluded) as `ext-deception:active_drops`, with no price attached.
+Tokens are included with a Deception subscription. The daily report carries an `active_drops` count (active tokens, test tokens excluded) as `ext-deception:active_drops`.

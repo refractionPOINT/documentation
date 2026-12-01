@@ -110,7 +110,7 @@ On subscribe the extension installs eight rules in your `dr-general` hive, named
 | --- | --- | --- |
 | `deception-alert` | A real (not synthetic) hit, layer not `delete`, mode not `observe`, and not a sanctioned-agent read | Report, category `deception.<kind>.<layer>`, **priority 10**, with the case grouping key |
 | `deception-alert-observe` | A real hit, layer not `delete`, mode `observe` | Report, priority 2 |
-| `deception-alert-sanctioned-agent` | A real hit classified as a sanctioned agent, layer not `use`, mode not `observe` | Report, priority 6 (never matches today) |
+| `deception-alert-sanctioned-agent` | A real hit classified as a sanctioned agent, layer not `use`, mode not `observe` | Report, priority 6 (never matches) |
 | `deception-alert-decoy-deleted` | A real hit with layer `delete` | Report, priority 5 |
 | `deception-test` | A synthetic hit | Report under the reserved category `__deception-test` |
 | `deception-coverage-warning` | A `deception_coverage_warning` event | Report `deception.coverage`, priority 3 |
@@ -282,7 +282,8 @@ Test-fire checks that each read, modify and use alert path works, on demand with
 - **Test decoys only.** Each policy gets its own test-only decoys, recorded as test instances. A real decoy is never fired, so a hit on a real decoy is always real.
 - **Bound to a run the extension started.** A hit on a test decoy counts as a test only when it matches a run the extension started, within the run's 5-minute window, from the process the extension tasked on that sensor. Sign-in tests never send real failed sign-ins to your tenant.
 - **Anything unmatched is real.** A hit on a test decoy that matches no run is a real `deception_hit`: it covers an attacker who found the test file. The [reader allowlist](configuration.md#reader-allowlist) still applies, as on a real decoy.
-- **Tests never open cases or act.** Test hits are marked `synthetic`, reported under `__deception-test`, skipped by `ext-cases`, and never sent as a host copy. If a test hit cannot be tied to its run for certain, the extension sends a [`deception_coverage_warning`](#the-deception_coverage_warning-event) instead.
+- **Tests never open cases or act.** Test hits are marked `synthetic`, reported under `__deception-test`, skipped by `ext-cases`, and never sent as a host copy.
+- **An uncertain test hit is a warning.** If a hit on a test decoy during a run cannot be tied to that run for certain, the extension sends a [`deception_coverage_warning`](#the-deception_coverage_warning-event) instead of an alert, so no response rule acts on it.
 - **Failed tests show up.** If a run produces no detection, `coverage` marks the path not proven on that run's host, and the board's [self-check](board.md#the-self-check) counts a problem. This never changes a status or the verdict. A token form's failed test is different: the form is broken.
 - **New test decoys wait for their rules.** A read or modify test runs only once the test decoy's sensor has carried the template's [tag](decoys.md#per-host-watch-rules) for 10 minutes. The use test runs at once.
 - **Tokens are tested too.** One hidden test token per form your organization uses is fired each day, and `test_fire` with `drop_id` fires one token now. See [Testing and coverage](drops.md#testing-and-coverage).
@@ -291,11 +292,11 @@ Test-fire checks that each read, modify and use alert path works, on demand with
 
 ## The `deception_coverage_warning` event
 
-`deception_coverage_warning` is sent in one case: a hit on a test decoy during a test run that the extension cannot tie to that run for certain. It never opens a case and has no host copy. The shipped `deception-coverage-warning` rule reports it as a priority 3 detection named `deception.coverage`, and `list_hits` lists it (filter with `event_type`). It is not sent when a log source goes quiet or an alert path breaks: a broken path shows in `coverage` and on the [board](board.md#statuses).
+`deception_coverage_warning` is sent in one case: a hit on a test decoy during a test run that the extension cannot tie to that run for certain. It has no host copy. The shipped `deception-coverage-warning` rule reports it as a priority 3 detection named `deception.coverage`, which opens a medium case if `ext-cases` ingests your detections. `list_hits` lists it (filter with `event_type`). It is not sent when a log source goes quiet or an alert path breaks: a broken path shows in `coverage` and on the [board](board.md#statuses).
 
 ## Alert latency
 
 - Entra ID and Okta sign-in logs are not real time and add their own delay to phantom account hits.
-- A file read that happens while the extension is placing, verifying or removing that same decoy is held while the extension rules out its own activity. That normally takes seconds, and can take up to about 40 minutes when it cannot be confirmed quickly. Reads of decoys the extension is not working on are not delayed.
+- A file read that happens while the extension is placing, verifying or removing that same decoy is held while the extension rules out its own activity. That normally takes seconds. When it cannot be confirmed quickly it takes about 40 minutes, and longer under a backlog. Reads of decoys the extension is not working on are not delayed.
 - A host's first decoy of a template is watched for reads and modifications once the sensor reloads its rules, up to 5 minutes later (see [Per-host watch rules](decoys.md#per-host-watch-rules)). Use alerts are not affected.
 - On a very busy Linux server, the sensor's file collector can drop records, so a decoy read can be missed.
