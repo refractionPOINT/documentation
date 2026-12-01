@@ -11,7 +11,7 @@ The token vocabulary asserted here mirrors the LimaCharlie Query Language
 * Platform and tag operators: ``is platform``, ``is tagged``
 * Stateful operators: ``with child``, ``with descendant``, ``with events``
 * Boolean operators: ``and`` (``&&``), ``or`` (``||``), ``not`` (``!``)
-* Aggregation functions: ``COUNT``, ``COUNT_UNIQUE``
+* Aggregation functions: ``COUNT``, ``COUNT_UNIQUE``, ``SUM``
 * Projection / sorting / limiting: ``AS``, ``GROUP BY``, ``ORDER BY``,
   ``LIMIT``, ``asc``, ``desc``
 * Bounded time ranges: ``to``
@@ -46,7 +46,7 @@ GRAMMAR_KEYWORDS = [
 # Projection / sorting / limiting keywords.
 GRAMMAR_PROJECTION = ["AS", "GROUP", "BY", "ORDER", "LIMIT", "asc", "desc"]
 # Aggregation functions.
-GRAMMAR_AGGREGATIONS = ["COUNT", "COUNT_UNIQUE"]
+GRAMMAR_AGGREGATIONS = ["COUNT", "COUNT_UNIQUE", "SUM"]
 # Symbolic operators: comparison (==, !=, >, <) and boolean (&&, ||, !).
 GRAMMAR_SYMBOLIC_OPERATORS = ["==", "!=", ">", "<", "&&", "||", "!"]
 
@@ -62,6 +62,9 @@ EXAMPLE_QUERIES = [
     "with child (event/FILE_PATH ends with \"calc.exe\")",
     "-24h to -12h | 1a2b3c4d-1111-2222-3333-444455556666 | NEW_PROCESS | "
     "event/FILE_PATH ends with \".exe\"",
+    "-24h | plat == windows | NETWORK_CONNECTIONS | * | routing/hostname as host "
+    "COUNT(event) as conns SUM(event/NETWORK_ACTIVITY/BYTES_SENT) as total "
+    "GROUP BY(host) ORDER BY(total desc)",
 ]
 
 
@@ -140,3 +143,22 @@ def test_example_queries_have_no_error_tokens(query):
     assert all(tok is not Error for tok, _ in tokens), (
         f"query produced Error tokens: {query!r}"
     )
+
+
+@pytest.mark.parametrize("text", ["sum_bytes", "summary", "SUMMARY(event)", "COUNTER(event)"])
+def test_name_starting_with_aggregation_is_not_a_function(text):
+    # An aggregation name is only a function directly before "(": a field or
+    # alias that merely starts with one keeps its full name as a single token.
+    tok, val = _first_significant_token(text)
+    assert tok not in Name.Function, f"{text!r} tokenized as {tok}"
+    assert val == text.split("(")[0]
+
+
+def test_sum_in_projection_is_highlighted_as_function():
+    tokens = [
+        (tok, val)
+        for tok, val in LCQLLexer().get_tokens("SUM(event/FILE_SIZE) as total")
+        if val.strip()
+    ]
+    assert tokens[0] == (Name.Function, "SUM")
+    assert tokens[2] == (Name.Variable, "event/FILE_SIZE")

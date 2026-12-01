@@ -273,10 +273,56 @@ The sensor field accepts `*` (whole org), a [Sensor Selector](../8-reference/sen
 ```
 
 !!! note "Aggregation functions"
-    LCQL provides two aggregation functions: `COUNT(...)` (number of matching rows) and `COUNT_UNIQUE(...)` (number of distinct values of a field). There is no `SUM`, `AVG`, `MIN`, or `MAX`.
+    LCQL provides three aggregation functions: `COUNT(...)` (number of matching rows), `COUNT_UNIQUE(...)` (number of distinct values of a field) and `SUM(...)` (total of a numeric field, see [Summing Numeric Fields](#summing-numeric-fields)). There is no `AVG`, `MIN`, or `MAX`.
 
     - Do not wrap a field in `COUNT_UNIQUE` that is also a `GROUP BY` key - the result is always 1.
     - Avoid `GROUP BY` on high-cardinality fields (for example a full command line, a file hash, or a raw timestamp). It produces a very large number of groups, is inefficient, and rarely yields useful insight - group by a coarser field instead.
+
+---
+
+## Summing Numeric Fields
+
+`SUM(<field>)` adds up the values of a numeric field. It is written like `COUNT` and `COUNT_UNIQUE`: give it an alias with `AS`, use it with or without `GROUP BY`, sort on its alias with `ORDER BY`, and mix it with `COUNT` and `COUNT_UNIQUE` in the same projection. The keyword is case-insensitive (`SUM`, `sum`).
+
+### Data Pulled from Endpoints by Host
+
+How many files were retrieved from each host with the `file_get` command over the last week, and how many bytes they add up to, largest first:
+
+```lcql
+-168h | * | FILE_GET_REP | * | routing/hostname as host COUNT(event) as files SUM(event/FILE_SIZE) as bytes GROUP BY(host) ORDER BY(bytes desc)
+```
+
+which could result in:
+
+| host        | files |     bytes |
+|-------------|-------|-----------|
+| web-01      |    12 |  48210944 |
+| dc-02       |     3 |    236640 |
+
+### Bytes Read by `file_grep` Searches
+
+The total amount of data `file_grep` searches read on each host, with the number of files they considered:
+
+```lcql
+-24h | * | FILE_GREP_REP | * | routing/hostname as host SUM(event/SCAN_FILES_SCANNED) as files SUM(event/SCAN_BYTES_PROCESSED) as bytes GROUP BY(host) ORDER BY(bytes desc) LIMIT 20
+```
+
+Without `GROUP BY`, `SUM` returns a single row with the total across every matching event:
+
+```lcql
+-24h | * | FILE_GREP_REP | * | SUM(event/SCAN_BYTES_PROCESSED) as total_bytes
+```
+
+### How `SUM` Treats Values
+
+- **Only JSON numbers are summed**, both integers and floating-point values. Events where the field is missing, `null`, a boolean, a string or an object are skipped, not treated as errors.
+- **Numeric strings are not summed by default.** A number stored as text, such as `"bytes": "78"` extracted from a parsed log line, is skipped like any other string.
+- **Arrays are summed one level deep.** If the field resolves to an array, its numeric elements are added up; nested arrays and objects inside it are skipped.
+- **A group with no numeric values reports `0`.**
+- **Integer inputs give an exact integer result.** If any value is a floating-point number, or the integer total overflows a 64-bit integer, the result is a floating-point number, and its last digits can vary slightly between runs. A floating-point total that overflows to infinity is returned as `null`.
+- **Output names must be unique.** Two aggregated fields with the same output name where one is `SUM` (for example `COUNT(event/FILE_SIZE) SUM(event/FILE_SIZE)` without aliases) are rejected. Give each one its own name with `AS`.
+- **`SUM` is additive across time windows**, like `COUNT` and unlike `COUNT_UNIQUE`: you can split a large query into smaller time ranges and add the per-window totals together.
+- Like the other aggregations, `SUM` has to scan the whole time range before it returns, so results are not paginated (see [Query Types](query-limits-and-performance.md#query-types)).
 
 ---
 

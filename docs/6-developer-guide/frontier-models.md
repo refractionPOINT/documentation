@@ -130,7 +130,8 @@ Regardless of tool, agents perform dramatically better with standing context abo
       `event/DOMAIN_NAME contains 'example'`, operators: `==`, `!=`,
       `contains`, `ends with`, `>`, `is`.
     - Projection: `event/X as Alias`, `COUNT()`, `COUNT_UNIQUE()`,
-      `GROUP BY()`, `ORDER BY(x desc)`, `LIMIT n`.
+      `SUM()` (numeric fields only), `GROUP BY()`, `ORDER BY(x desc)`,
+      `LIMIT n`.
 
     Examples:
 

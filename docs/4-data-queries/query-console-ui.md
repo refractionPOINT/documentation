@@ -17,7 +17,7 @@ To view and operate the Query Console, the following permissions are required:
     1. *Sensor Selector -* precisely define the sensors that produced the desired events.
     2. *Event Type* - filter results to only return specific types of events.
     3. Filter - the actual query filter using individual fields and operations on top of them.
-    4. Projections (optional) - control output columns, sort results via `ORDER BY` and/or aggregate the data with `GROUP BY` , `COUNT`, `COUNT_UNIQUE`  and more. See LCQL reference and Examples for details.
+    4. Projections (optional) - control output columns, sort results via `ORDER BY` and/or aggregate the data with `GROUP BY` , `COUNT`, `COUNT_UNIQUE`, `SUM`  and more. See LCQL reference and Examples for details.
 
 3. **Time period:** Set the searchable time period using three options: last [time period],  around [time frame], and absolute "from start→to finish".
 
