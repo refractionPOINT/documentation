@@ -24,11 +24,11 @@ Deception is self-serve. It never creates accounts, mailboxes, cloud keys, or DN
 
 ## How it works
 
-1. You subscribe to the extension and describe what you want in its configuration record: **templates** (what each decoy looks like), **policies** (which templates go on which sensors, whether they start in [observe mode](deception/configuration.md#observe-mode), and what to do on a hit), approved readers, and optionally [tokens](deception/drops.md#declare-tokens-in-the-configuration). Everything that changes what alerts is in that record, so it deploys the same way to one tenant or thousands. The default [template library](deception/decoys.md#default-template-library) is built into the extension and ships with each release. Nothing in it is placed until you copy a template into your own configuration, and the copy is yours to edit.
+1. You subscribe to the extension and describe what you want in its configuration record: **templates** (what each decoy looks like), **policies** (which templates go on which sensors, whether they start in [observe mode](deception/configuration.md#observe-mode), and which touches alert), approved readers, and optionally [tokens](deception/drops.md#declare-tokens-in-the-configuration). Everything that changes what alerts is in that record, so it deploys the same way to one tenant or thousands. The default [template library](deception/decoys.md#default-template-library) is built into the extension and ships with each release. Nothing in it is placed until you copy a template into your own configuration, and the copy is yours to edit.
 2. `deploy`, or any change to the record, starts a [rollout](deception/operations.md#rollouts) that places decoys through sensor tasking on every targeted sensor and finishes on its own, however large the organization. A decoy counts as covered only after the extension checks the file's hash on the host. A task acknowledgement alone is not proof. A folder with a generated name that the host does not have is created by the extension and removed again with its last decoy (see [File names and paths](deception/decoys.md#file-names-and-paths)).
 3. Decoy reads reach the cloud through rules the extension writes in other extensions' configurations (Exfil watch rules, Integrity FIM rules), which reach only the hosts that hold a decoy of their template, and through its own rules. Decoy use reaches the cloud through a public LimaCharlie-operated collector, or through the sign-in logs you already send.
 4. Every candidate event is checked against a registry of the decoys the extension planted. Only a confirmed match becomes a `deception_hit` event. Everything else is dropped.
-5. The default detection rules turn `deception_hit` events into detections, and, if you opted in, a guarded isolation of the host.
+5. The default detection rules turn `deception_hit` events into detections. The extension takes no action on a host: you respond with your own D&R rule, for example to isolate the host on a live hit it saw itself (see [Respond to a hit](deception/detections.md#respond-to-a-hit)).
 
 See [Decoys and coverage](deception/decoys.md), [Tokens](deception/drops.md), [Configuration](deception/configuration.md), [Requests](deception/requests.md), [Detections, cases and response](deception/detections.md), [Operations](deception/operations.md), [Managing many organizations](deception/board.md) and [Known limitations](deception/limitations.md).
 
@@ -39,19 +39,19 @@ The **Deception** page of your organization in the web app is the way to manage 
 | Tab | What it does |
 | --- | --- |
 | Overview | Led by what needs you now: a banner with the live hits of the last 7 days, and one with the alert paths that cannot alert. Then the numbers (active alert paths, **Hosts protected: N of M targeted**, enabled policies, live hits and observe records in 7 days), the latest hits, and what needs attention (such as failed decoys). The setup checklist (subscribe what the decoys rely on, choose templates and a policy, place decoys) comes first while nothing is placed, and last once decoys are in place. |
-| Hits | Every hit the extension recorded, newest first, over the last 24 hours, 7 days, 30 days or 90 days. Filter by layer, template, host, class, coverage warnings, and decoys on hosts or tokens. A hit shows what happened, the evidence, the case it opened and, where the [guards](deception/detections.md#isolation) allow it, **Isolate host** and **Tag host**. |
+| Hits | Every hit the extension recorded, newest first, over the last 24 hours, 7 days, 30 days or 90 days. Filter by layer, template, host, class, coverage warnings, and decoys on hosts or tokens. A hit shows what happened, the evidence and the case it opened. |
 | Decoys | Every decoy, with filters for state, policy, template, kind and host, and **Verify**, **Rotate** and **Remove** on selected decoys or, through **All decoys of …**, on every live decoy of a policy, template or host. Failed decoys are grouped by cause, and list what is not protected now: one row per host, template and path, with earlier attempts that were replaced hidden (see [Failed decoys](deception/decoys.md#failed-decoys)). **View: Hosts** lists every host your policies target, with or without a decoy, with its status (Protected, Partial, Pending, Failed, No decoy yet), the last rollout visit and **Place on this host now** (see [Host status](deception/decoys.md#host-status)). Test decoys are hidden unless you ask. |
 | Tokens | Your [tokens](deception/drops.md): **Create token**, the link, QR code or document to put in place, **Send a test hit**, edit, disable, rotate and delete. |
 | Coverage | Each alert path (a template on a layer) with its status and what is stopping alerts, the token alert paths, template tag gaps, the per-sensor watch-rule budget, the shipped detection rules, and the last [self-check](deception/board.md#the-self-check) with **Run self-check** (the latest test result of every path). |
 | Policies | Your policies: **Create a policy** (the guided flow: choose templates, choose hosts, place), add one by hand, edit, enable, disable, deploy and delete. A policy's mode and what it alerts on are shown per row. |
 | Templates | Your templates: add them from the **Template library** (**Add from library**), write a new one, view, edit (as a form or as its JSON), duplicate, enable, disable and delete them. Each row shows what the template alerts on. |
-| Settings | The organization-wide settings, each in a form that checks what the extension checks: the reader allowlists (the organization's and each policy's), the link previews of your tokens, and the isolation cap with the cap in force. **Configuration as code** copies the whole record as YAML, with the CLI lines that apply it. |
+| Settings | The organization-wide settings, each in a form that checks what the extension checks: the reader allowlists (the organization's and each policy's), and the link previews of your tokens. **Configuration as code** copies the whole record as YAML, with the CLI lines that apply it. |
 
 A hit, a decoy, a host and a coverage row open in a detail drawer: a full-height sheet over the page that you close to come back to the list, with the same actions as the row.
 
 The **Overview** page of each sensor in the web app also has a **Deception** section for that sensor: the decoys planted on it, its policies, the last rollout visit, and the hits of the last 30 days. It shows why nothing is placed when that is the case (no policy targets the sensor, or placement is blocked and why), and links to the Deception page.
 
-A policy's **Mode** (Live or Observe) and **Observe until** are in the policy editor. The reader allowlists, link previews and the isolation cap are on the **Settings** tab. Link previews are added from a token's hit (**Add as link preview**) and listed and removed on **Settings**. Tokens declared as code (`drops`) are edited in your configuration as code. Every save from the web app writes the whole record on the version you were shown and keeps every field the page does not show.
+A policy's **Mode** (Live or Observe) and **Observe until** are in the policy editor. The reader allowlists and link previews are on the **Settings** tab. Link previews are added from a token's hit (**Add as link preview**) and listed and removed on **Settings**. Tokens declared as code (`drops`) are edited in your configuration as code. Every save from the web app writes the whole record on the version you were shown and keeps every field the page does not show.
 
 The **Deception** board, in the web app's top navigation, shows every organization you can see in one table: see [Managing many organizations](deception/board.md).
 
@@ -67,7 +67,7 @@ Deception is designed to detect an attacker who has a foothold on an endpoint an
 
 What it does not do:
 
-- **It does not prevent anything.** It tells you early. Isolation is an opt-in response, not a guarantee.
+- **It does not prevent anything.** It tells you early. Any response, such as isolating the host, is a rule you write.
 - **It is not a defense against an attacker who ignores credential files.** A hit needs the attacker to touch a decoy.
 - **It does not hide from someone with read access to your LimaCharlie organization.** Detections, the files on disk, and placement events let an insider with that access learn some decoys. Generated decoy instances and their secrets are kept out of customer-readable configuration, and no request returns the secret value of a decoy placed on a host, but the residual risk exists. (A [token](deception/drops.md)'s value is returned by the requests that hand it to you to paste.)
 - **It does not catch a decoy secret used somewhere LimaCharlie cannot see.** For example, an AWS decoy whose keys are copied to another machine without its config file will talk to real AWS, where the keys are invalid and nothing is reported. The read of the file on the original host is still caught.
@@ -148,8 +148,6 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
         setup_on_new_sensors: true
         mode: observe                          # start quietly; see who reads the decoys
         observe_until: "2026-12-15T00:00:00Z"  # live again from then on
-        responses:
-          isolate: false
     ```
 
     `spec: {}` above is a placeholder: copy the full `spec` of the library entry. See [Configuration](deception/configuration.md). In the web app, **Templates** > **Add from library** does the copy for you.
@@ -172,7 +170,7 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
     limacharlie deception rollout-status --oid "$OID"
     ```
 
-4. Check what is covered, and check the synthetic detection path (`test_fire` does not prove your real-alert rules, cases or isolation, and a run with no detection is final about an hour after it starts; see [Test-fire](deception/detections.md#test-fire)):
+4. Check what is covered, and check the synthetic detection path (`test_fire` does not prove your real-alert rules, cases or response rules, and a run with no detection is final about an hour after it starts; see [Test-fire](deception/detections.md#test-fire)):
 
     ```bash
     limacharlie deception coverage --oid "$OID"
@@ -184,5 +182,7 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
     ```bash
     limacharlie deception list-readers --oid "$OID"
     ```
+
+6. Decide how to respond, and write it as your own D&R rule: for example, isolate the host on a live hit seen on that host, at most a few hosts an hour. Copy the example in [Respond to a hit](deception/detections.md#respond-to-a-hit).
 
 Before you unsubscribe, run [`uninstall`](deception/operations.md#uninstalling-before-you-unsubscribe), then check it with `limacharlie deception uninstall-status` until it reports `safe_to_unsubscribe`.

@@ -43,9 +43,10 @@ Secret values of decoys placed on hosts never appear in any response or log: dec
 | [`draft_drop_document`](#draft_drop_document) | The content a document token would be generated with. |
 | [`uninstall`](operations.md#uninstalling-before-you-unsubscribe) | Remove everything the extension owns, before you unsubscribe. |
 | [`uninstall_status`](#uninstall_status) | Read where an uninstall stands, without changing anything. |
-| [`respond`](detections.md#the-respond-request) | Called by detection rules on a hit, and by the web app's Isolate host and Tag host actions. |
 
 Every `list*` request applies its filters before it cuts a page, so a page holds `page_size` rows unless it is the last one, and `next_page_token` is empty exactly when nothing more exists. A token is opaque and tied to the filters it was issued for (`invalid_page_token` otherwise). `page_size` is at most 500, default 100.
+
+There is no `respond` request any more: the extension takes no action on a host. Respond with your own D&R rule (see [Respond to a hit](detections.md#respond-to-a-hit)).
 
 `candidate`, `task_reply`, `helper_start`, `sweep`, `rollout`, `connected`, `daily` and `test_detected` are internal. The extension's own rules call them, and you do not need to send them. The `daily` request advances each organization once a day, `sweep` runs every 30 minutes, and `rollout` continues a [rollout](operations.md#rollouts).
 
@@ -64,8 +65,7 @@ The sentence may be reworded in a later release; the code will not. Scripts, pip
 Codes also appear:
 
 - in `issues` (of `deploy`, `plan`, `verify`, `rotate`, `remove`, `test_fire`, `uninstall`, the rollout and the daily run), as a `code` field next to the `reason`. Every issue has one: a refusal's code from the tables below, or, for a note about what was or was not done, a [note code](#codes-notes-of-plan-deploy-test_fire-and-the-daily-run). A failed step whose cause is internal carries `step_failed`;
-- in the daily run's response, as `config_error_code` beside `config_error`;
-- in `respond`, as the `code` of each action that was not done, next to its `reason`.
+- in the daily run's response, as `config_error_code` beside `config_error`.
 
 A failure on the extension's side, a store or platform error for example, never shows its internal text. It reads `internal error (ref <id>)`, with an id that is new for each failure and that LimaCharlie support can use to find the details. Quote the id when you contact support. The `reason` of a failed decoy (in `list`) keeps its own form, for example `placement could not start: internal error [placement_start_failed]`, and is grouped by its [failure cause](#list).
 
@@ -78,8 +78,9 @@ The codes, by area. A code's meaning never changes; new codes may be added.
 | `not_subscribed` | The organization is not subscribed to ext-deception, or is being unsubscribed. |
 | `subscribed_again` | The organization subscribed again while a cleanup of its earlier subscription ran; the cleanup was abandoned. |
 | `config_disabled` | The ext-deception configuration record is disabled, so there are no policies. |
-| `config_unreadable` | The configuration record could not be read or confirmed just now (retried); in a respond action: the isolation cap is unknown because of it. |
+| `config_unreadable` | The configuration record could not be read or confirmed just now (retried). |
 | `invalid_config` | The configuration is invalid; the text names the fields. |
+| `responses_removed` | The configuration sets a policy's `responses` or `isolation_cap_per_hour`, settings of the removed automatic response: a save is refused; a stored record keeps working with the key ignored and a `plan` note of this code. Respond with your own D&R rule instead. |
 | `config_etag_mismatch` | The configuration record changed while the extension was writing it. |
 | `entry_not_owned` | The extension refused to change an entry it did not create. |
 | `engine_unavailable` | Decoy planning and placement are not available in this deployment. |
@@ -196,37 +197,14 @@ The codes, by area. A code's meaning never changes; new codes may be added.
 | `drop_ref_required` | Get_drop takes a drop_id or a name, exactly one of them. |
 | `unknown_managed_by` | A managed_by filter is neither config nor api. |
 
-### Codes: `respond`: the request
+### Codes: a sensor or an organization that is gone
 
 | Code | Meaning |
 | --- | --- |
-| `hit_id_required` | Respond names no hit_id. |
-| `unknown_action` | Respond names an action other than isolate, tag, ai_triage or policy. |
-
-### Codes: `respond`: an action not done (the action's code)
-
-| Code | Meaning |
-| --- | --- |
-| `hit_not_found` | The hit is not one of the organization's. |
-| `synthetic_hit` | The hit is a synthetic (test) hit. |
-| `unmatched_test_instance_hit` | The hit is on a test decoy that no test run matches. |
-| `delete_only_hit` | The hit is a delete only, which never isolates. |
-| `off_host_hit` | The hit has no on-host evidence from the sensor. |
-| `scanner_likely_hit` | The hit looks like a scanner. |
 | `sensor_gone` | The decoy's sensor is gone. |
-| `host_rebuilt` | The host was enrolled again after the hit. |
-| `hit_too_old` | The hit is older than the response window. |
-| `isolation_in_progress` | Another request is isolating for the same incident. |
-| `already_isolated_for_incident` | The incident was already isolated. |
-| `org_hourly_cap` | The organization's hourly isolation cap is reached. |
 | `org_inactive` | The organization is unsubscribed. |
-| `no_endpoint` | The hit names no endpoint (a drop hit, or a hit without a sensor). |
-| `isolation_cap_invalid` | The configuration's isolation_cap_per_hour is invalid, so the isolation cap is unknown. |
-| `observe_mode_hit` | The hit was judged in observe mode: no automatic response. |
-| `no_automatic_response` | The hit's policy asks for no automatic response. |
-| `policy_disabled` | The hit's policy is disabled, so it asks for no automatic response. |
-| `policy_not_in_config` | The hit's policy is not in the configuration, so it asks for no automatic response. |
-| `ai_triage_unavailable` | Starting an AI triage session from the extension is not available in this release. |
+
+The `respond` request and its codes (`hit_id_required`, `unknown_action`, `hit_not_found`, `synthetic_hit`, `unmatched_test_instance_hit`, `delete_only_hit`, `off_host_hit`, `scanner_likely_hit`, `host_rebuilt`, `hit_too_old`, `isolation_in_progress`, `already_isolated_for_incident`, `org_hourly_cap`, `no_endpoint`, `isolation_cap_invalid`, `observe_mode_hit`, `no_automatic_response`, `policy_disabled`, `policy_not_in_config`, `ai_triage_unavailable`) are removed with the automatic response.
 
 ### Codes: notes of plan, deploy, test_fire and the daily run
 
@@ -269,10 +247,11 @@ An issue that is not a refusal still has a `code`, taken from this table, and na
 | `deploy_policy_disabled` | The policy is disabled: nothing to deploy. |
 | `no_enabled_policy` | No policy is enabled: nothing to deploy. |
 | `dc_logon_ignored` | The policy's dc_logon_collection is ignored in this release. |
-| `observe_no_end` | The policy is in observe mode with no observe_until: its on-host hits alert at low priority with no automatic response until mode is set back to live. |
+| `observe_no_end` | The policy is in observe mode with no observe_until: its on-host hits alert at low priority until mode is set back to live. |
 | `observe_until_set` | The policy is in observe mode until its observe_until. |
 | `observe_ended` | The policy's observe_until has passed, so it is live; set mode: live to make that explicit. |
 | `observe_rule_not_shipped` | A detection rule that judges observe-mode hits is not the shipped one; rule names it. |
+| `respond_rule_kept` | The retired shipped rule `deception-respond` was edited, so it was left in place: it calls the removed `respond` request. Delete it or change it to your own response. |
 | `lookups_partly_checked` | The reader allowlists reference more Lookups than plan checks; count is how many, total how many were checked. |
 | `lookup_approves_nothing` | A reader allowlist Lookup approves no reader; lookup names it, status says why. |
 | `lookup_invalid_records` | Records of a reader allowlist Lookup are not valid allowlist entries and approve nothing; count of total. |
@@ -374,9 +353,8 @@ It also reports:
 - `watch_budget`: Exfil watch rules per sensor against the limit of 100 (see [Watch-rule budget](decoys.md#watch-rule-budget)).
 - `sources`: which of `ext-artifact`, `ext-exfil`, `ext-integrity` are subscribed and which adapters the organization has.
 - `reader_lookups`: every Lookup the reader allowlists reference, read now, with its `status`, records, entries, where it is used and its invalid records (see [Lookups](configuration.md#share-one-list-across-organizations-lookups)).
-- `isolation_cap`: the hourly isolation cap in effect (`per_hour`, `source`). Absent when `respond` could not know it and would refuse to isolate.
 - `drops`: what the next sync of your declared tokens would do (see [Declare tokens in the configuration](drops.md#declare-tokens-in-the-configuration)).
-- `warnings` (a list of strings) and `warning_details` (the same warnings in the same order, each an issue whose `reason` is the text, with its `code` and subject fields, for example `config_problem` with the `field`): configuration records skipped on read, rule signals skipped as unsafe, policies that observe and until when, a passed `observe_until`, shipped observe rules that are missing or not current, Lookups that approve nothing, and a warning for each policy that sets `dc_logon_collection` (ignored in this release).
+- `warnings` (a list of strings) and `warning_details` (the same warnings in the same order, each an issue whose `reason` is the text, with its `code` and subject fields, for example `config_problem` with the `field`): configuration records skipped on read, rule signals skipped as unsafe, policies that observe and until when, a passed `observe_until`, shipped observe rules that are missing or not current, an edited `deception-respond` the extension left in place (`respond_rule_kept`), a removed `responses` or `isolation_cap_per_hour` still in the record (`responses_removed`, with the `field`), Lookups that approve nothing, and a warning for each policy that sets `dc_logon_collection` (ignored in this release).
 
 ```bash
 limacharlie deception plan --policy linux-servers --oid "$OID"
@@ -400,8 +378,7 @@ limacharlie deception plan --policy linux-servers --oid "$OID"
   },
   "pack": [{"name": "deception-alert", "state": "current"}],
   "watch_budget": {"limit": 100, "sensors": 100, "sid": "…", "owned": 3, "customer": 12, "total": 15, "over": false},
-  "sources": {"ext_artifact": true, "ext_exfil": false, "ext_integrity": true},
-  "isolation_cap": {"per_hour": 5, "source": "default"}
+  "sources": {"ext_artifact": true, "ext_exfil": false, "ext_integrity": true}
 }
 ```
 
@@ -430,7 +407,7 @@ limacharlie deception deploy --oid "$OID"
 limacharlie deception deploy --apply-pack deception-alert --oid "$OID"
 ```
 
-The response has `ops` (`started`, `skipped`, `operations` ids, `issues`, `rollout` with the round's progress, and `more`, true while the round is not finished), `plumbing_written`, `pack_installed`, `pack_applied`, `others_updated`, `not_subscribed`, `drops` and `warnings`. Placement is asynchronous: sensors reply later, and a decoy counts only after its hash is verified. Use `plan`, `list` and `coverage` to follow it. Every sensor a deploy reaches also gets the missing [template tags](decoys.md#per-host-watch-rules) of the decoys it already holds.
+The response has `ops` (`started`, `skipped`, `operations` ids, `issues`, `rollout` with the round's progress, and `more`, true while the round is not finished), `plumbing_written`, `pack_installed`, `pack_applied`, `others_updated`, `not_subscribed`, `drops` and `warnings`, and `respond_rule_removed` (this deploy deleted the retired `deception-respond`, still a version the extension shipped) or `respond_rule_kept` (your edited `deception-respond` stays, with a warning; see [Default detection rules](detections.md#default-detection-rules)). Placement is asynchronous: sensors reply later, and a decoy counts only after its hash is verified. Use `plan`, `list` and `coverage` to follow it. Every sensor a deploy reaches also gets the missing [template tags](decoys.md#per-host-watch-rules) of the decoys it already holds.
 
 ## list
 
@@ -618,12 +595,12 @@ limacharlie deception rollout-status --oid "$OID"
 
 ## restore_rules
 
-Writes the current shipped version of each named shipped detection rule over your organization's record and enables it: the repair for a shipped rule that is disabled, missing, expired or edited (`coverage`'s rule issues, `plan`'s `pack`), `deception-respond` among them. It starts no rollout and places nothing; `deploy` with `apply_pack` writes the same and then deploys to the sensors. `rules` (required, at least one: `rules_required`) names the rules; an unknown name is refused (`unknown_pack_rule`), and the request is refused while an uninstall is in progress (`uninstalling`). Each rule is restored on its own, and the answer has one row per rule: `name`, `restored` (the shipped version was written), `enabled` (the record reads enabled afterwards), and `error` and `code` when it was not restored or could not be read back. The CLI command exits 1 unless every rule was restored and reads enabled.
+Writes the current shipped version of each named shipped detection rule over your organization's record and enables it: the repair for a shipped rule that is disabled, missing, expired or edited (`coverage`'s rule issues, `plan`'s `pack`). It starts no rollout and places nothing; `deploy` with `apply_pack` writes the same and then deploys to the sensors. `rules` (required, at least one: `rules_required`) names the rules; an unknown name is refused (`unknown_pack_rule`), and the request is refused while an uninstall is in progress (`uninstalling`). Each rule is restored on its own, and the answer has one row per rule: `name`, `restored` (the shipped version was written), `enabled` (the record reads enabled afterwards), and `error` and `code` when it was not restored or could not be read back. The CLI command exits 1 unless every rule was restored and reads enabled.
 
 Restoring replaces the whole record: any change you made to that rule (its detection, response, scopes, tags or expiry) is lost, even when the rule was only disabled. Check `edited` in `coverage`'s `pack_issues` (or `rule_edited` on a token form's row) before you restore a rule you may have changed.
 
 ```bash
-limacharlie deception restore-rules --rule deception-respond --oid "$OID"
+limacharlie deception restore-rules --rule deception-alert --oid "$OID"
 ```
 
 ## list_test_paths

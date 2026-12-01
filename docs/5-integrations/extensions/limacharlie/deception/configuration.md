@@ -11,7 +11,7 @@ limacharlie deception config set --input-file ext-deception.yaml --oid "$OID"
 
 `config get` prints the whole record: the configuration under `data`, its metadata and its etag. Edit `data` and give the file back to `config set`: the etag makes the save a compare-and-set, refused without overwriting anything if someone saved the record since you read it. `config set` also takes a file holding only the configuration (`schema_version`, `policies`, `templates`, ...). These commands are in the LimaCharlie CLI from version 5.14.0; with an older CLI, use `limacharlie extension config-get --name ext-deception` and `limacharlie extension config-set --name ext-deception --input-file <file>`.
 
-You can also edit the record in the web app: the **Policies** tab edits policies (a policy's mode and observe end are in the policy editor), the **Templates** tab edits templates and copies them from the Template library, and the **Settings** tab edits the reader allowlists, link previews and the isolation cap, and copies the whole record as YAML with the CLI lines that apply it. A save from the web app keeps every field the page does not show (`schema_version`, `key_sources`, `drops`, `custom_domains`, and any field a newer release adds). Tokens made in the **Tokens** tab are not part of the record; tokens you declare under `drops` are. The extension validates a save the same way, and a save that conflicts with a newer version is refused without overwriting it.
+You can also edit the record in the web app: the **Policies** tab edits policies (a policy's mode and observe end are in the policy editor), the **Templates** tab edits templates and copies them from the Template library, and the **Settings** tab edits the reader allowlists and link previews, and copies the whole record as YAML with the CLI lines that apply it. A save from the web app keeps every field the page does not show (`schema_version`, `key_sources`, `drops`, `custom_domains`, and any field a newer release adds). Tokens made in the **Tokens** tab are not part of the record; tokens you declare under `drops` are. The extension validates a save the same way, and a save that conflicts with a newer version is refused without overwriting it.
 
 ## Enabling the configuration record
 
@@ -46,7 +46,6 @@ While the record is disabled:
 - `plan`, `deploy`, `verify`, `rotate`, `remove`, `test_fire`, `list_test_paths`, `coverage` and the token requests (and `list` or `list_hosts` with a `policy` filter) refuse with "the ext-deception configuration is disabled" (the full list is in [Requests](requests.md)).
 - Hits on decoys already planted are still judged and alerted.
 - The daily run and a configuration update leave the candidate rules derived from your templates and the entries in other extensions' configurations as they are and retire no decoy (the base plumbing rules and any missing shipped detection rules are still repaired), and the daily response says why until the record is enabled. A disabled or unreadable record is never read as "you removed everything".
-- `respond` refuses to isolate, because your isolation cap is unknown. Tagging still works.
 
 The extension never writes this record, so it never enables it for you. The web app shows a banner with **Enable configuration** to anyone who can read and write the record (`ext.conf.get` and `ext.conf.set`).
 
@@ -54,7 +53,7 @@ The extension never writes this record, so it never enables it for you. The web 
 
 The extension validates the whole record when it is saved, including each template's `spec`, and rejects it with errors that name the field (for example `templates[3].spec.file_name: required`). Unknown fields are rejected too.
 
-A record can still reach the extension without that check (written while the extension was down, or written for a newer format than the running extension supports). On read, the extension skips individual policy and template records it cannot use (for example one written for a newer record or kind version) and reports each, with the field and the reason, in the `warnings` of `plan` and in `coverage`. The top-level record is different: if its own `schema_version` is newer than the running extension supports, the whole record is refused and requests that read the configuration fail with an error (`respond` also refuses to isolate) until you rewrite the record or the extension is upgraded. A skipped record's already-placed decoys stay as they are. The extension never removes what it does not understand, and never rewrites your records.
+A record can still reach the extension without that check (written while the extension was down, or written for a newer format than the running extension supports). On read, the extension skips individual policy and template records it cannot use (for example one written for a newer record or kind version) and reports each, with the field and the reason, in the `warnings` of `plan` and in `coverage`. The top-level record is different: if its own `schema_version` is newer than the running extension supports, the whole record is refused and requests that read the configuration fail with an error until you rewrite the record or the extension is upgraded. A skipped record's already-placed decoys stay as they are. The extension never removes what it does not understand, and never rewrites your records.
 
 A record that cannot be saved is refused with the code `invalid_config` at the end of its message (see [Errors and refusal codes](requests.md#errors-and-refusal-codes)).
 
@@ -65,11 +64,10 @@ Limits: 100 policies, 300 templates, 20 custom domains, 200 reader allowlist ent
 | Field | Meaning |
 | --- | --- |
 | `schema_version` | Version of the record format. Currently `1`. Required. A newer value than the extension supports makes requests fail (see [Validation](#validation)). |
-| `policies` | Which templates go on which sensors, and what to do on a hit. |
+| `policies` | Which templates go on which sensors, and how their hits alert. |
 | `templates` | The decoys you use. |
 | `custom_domains` | Bring-your-own decoy domains. See [Custom domains](#custom-domains). |
 | `reader_allowlist` | Approved readers of decoys, applied to every policy. See [Reader allowlist](#reader-allowlist). |
-| `isolation_cap_per_hour` | Most automatic isolations per hour for the organization. `0` or absent means the default, **5**. Maximum 1000. `plan` reports the cap in effect as `isolation_cap` (`per_hour`, and `source`: `config` or `default`). |
 | `drops` | Tokens declared as code. See [Declare tokens in the configuration](drops.md#declare-tokens-in-the-configuration). |
 | `drop_preview_match` | What fetches your tokens with no person behind it (a mail gateway, a chat unfurler). See [Link previews](drops.md#link-previews-and-mail-scanners). |
 | `key_sources` | Reserved for real AWS decoy keys. Must be empty. See [AWS key sources](#aws-key-sources). |
@@ -90,9 +88,6 @@ policies:
     templates:
       select_tags: [credentials]   # every template in this record with one of these tags
       names: [mcp-config-ops]      # plus these, by name
-    responses:
-      isolate: true
-      start_ai: false
     setup_on_new_sensors: true
     mode: observe                         # live (default) or observe
     observe_until: "2026-12-15T00:00:00Z" # optional: live again from then on
@@ -103,27 +98,30 @@ policies:
 | Field | Meaning |
 | --- | --- |
 | `name` | Unique. Required. |
-| `enabled` | A disabled policy plants nothing and supplies nothing to a hit: no allowlist, no mode and no automatic response. The daily run retires its decoys unless another enabled policy still selects their templates. Until then, a hit on one of them is judged live and only the organization-wide `reader_allowlist` approves its reader, but the rules that forward a template's on-host events (reads, modifications, deletions, command lines) are removed at the next configuration update once no enabled policy selects it, so only use hits still reach those decoys: through the collector, and DNS lookups of a hostname decoy reported by your sensors. A failed sign-in under a phantom account still reaches it only while another enabled policy selects a template that needs the same sign-in source. |
+| `enabled` | A disabled policy plants nothing and supplies nothing to a hit: no allowlist and no mode. The daily run retires its decoys unless another enabled policy still selects their templates. Until then, a hit on one of them is judged live and only the organization-wide `reader_allowlist` approves its reader, but the rules that forward a template's on-host events (reads, modifications, deletions, command lines) are removed at the next configuration update once no enabled policy selects it, so only use hits still reach those decoys: through the collector, and DNS lookups of a hostname decoy reported by your sensors. A failed sign-in under a phantom account still reaches it only while another enabled policy selects a template that needs the same sign-in source. |
 | `targeting` | `tags`, `platforms` and `sids` combine. At least one must be set: an empty targeting would match every sensor and is rejected. |
 | `templates` | `select_tags` and `names`; at least one required. Only templates in this same record are selectable. The default library is outside it. |
-| `responses.isolate` | Lets the default `deception-respond` rule isolate the host when the evidence is an event the decoy's own sensor reported. Default `false`. See [Isolation](detections.md#isolation). |
-| `responses.start_ai`, `responses.ai_sop` | Recorded, but starting an AI triage session from the extension is **not built**: `respond` with `ai_triage` answers that it is not available. To launch an AI agent, add a `start ai agent` response to your own detection rule. `ai_sop` is accepted only together with `start_ai`. |
 | `setup_on_new_sensors` | Place decoys when a matching sensor first connects. |
 | `dc_logon_collection` | Reserved for the AD-form phantom accounts, which are **not available in this release**. The field is accepted and **ignored**: nothing is tagged on your domain controllers and no Windows event collection is installed because of it, and `plan` and `deploy` warn about it for each policy that sets it. Leave it `false`. |
 | `mode` | `live` (default) or `observe`. See [Observe mode](#observe-mode). Any other value skips the policy with a problem on its `mode` field. |
 | `observe_until` | An RFC 3339 time, with `mode: observe` only: from then on the policy is live, judged by the time the extension processes the event. Unset: observe until you set `mode: live`. |
 | `reader_allowlist` | Approved readers for this policy's decoys, in addition to the organization-wide list. |
 
+A policy has no response setting: the extension takes no action on a hit. Respond with your own D&R rule, see [Respond to a hit](detections.md#respond-to-a-hit).
+
+!!! note "`responses` and `isolation_cap_per_hour` are removed"
+    Earlier releases had a policy `responses` setting (`isolate`, `start_ai`, `ai_sop`) and an organization-wide `isolation_cap_per_hour`. Both are removed. Saving a record that sets either is refused with code `responses_removed`, naming the field; remove the key from your infrastructure as code. A record already stored with them keeps working: the keys are ignored, and `plan` notes each one with code `responses_removed` and its field.
+
 A policy that names a template that does not exist, or a tag no template carries, is rejected when you save the record. If such a record is already stored, the policy stays usable for the rest of its selection and `plan` reports a warning.
 
-Policies that match the same sensor and select the same template share its placements. A decoy is keyed by sensor and template, so the policy that places it owns it and supplies its response settings, and another policy that selects the same template adds nothing on that sensor while the decoy exists. When one planning pass covers several policies (a `deploy` or the daily run without a `policy`), the first matching policy in the order the policies are stored in the record is the one that places it. A `deploy` with a `policy` still plans every enabled policy in that order; only a `deploy` with both `policy` and `sid` plans that one policy on that sensor. A decoy that already exists keeps its owner: a `deploy` with a later policy and a `sid` that runs first makes that policy the owner on that sensor, and a decoy is not handed to another policy if its owner is removed while another policy keeps the decoy alive, so a hit on it finds no policy and the `policy` response does nothing. A decoy is retired when no enabled policy selects its template any more, not when one of several policies that select it is removed. A sensor that stops matching a policy's targeting (for example it loses a targeting tag) does not retire its decoys either, and they stay fully watched: the read, modify and delete rules reach a sensor through a tag the extension manages for each template it holds (see [Per-host watch rules](decoys.md#per-host-watch-rules)), not through your targeting tags. Remove such decoys with `remove` and `sid` if you no longer want them there.
+Policies that match the same sensor and select the same template share its placements. A decoy is keyed by sensor and template, so the policy that places it owns it and supplies its settings (allowlist and mode), and another policy that selects the same template adds nothing on that sensor while the decoy exists. When one planning pass covers several policies (a `deploy` or the daily run without a `policy`), the first matching policy in the order the policies are stored in the record is the one that places it. A `deploy` with a `policy` still plans every enabled policy in that order; only a `deploy` with both `policy` and `sid` plans that one policy on that sensor. A decoy that already exists keeps its owner: a `deploy` with a later policy and a `sid` that runs first makes that policy the owner on that sensor, and a decoy is not handed to another policy if its owner is removed while another policy keeps the decoy alive, so a hit on it finds no policy (it is judged live, with the organization-wide allowlist only). A decoy is retired when no enabled policy selects its template any more, not when one of several policies that select it is removed. A sensor that stops matching a policy's targeting (for example it loses a targeting tag) does not retire its decoys either, and they stay fully watched: the read, modify and delete rules reach a sensor through a tag the extension manages for each template it holds (see [Per-host watch rules](decoys.md#per-host-watch-rules)), not through your targeting tags. Remove such decoys with `remove` and `sid` if you no longer want them there.
 
 ### Which policy's settings apply to a hit
 
 A hit follows the policy that placed its decoy, by name, and nothing else:
 
 - That policy's `reader_allowlist` and `mode` apply, plus the organization-wide `reader_allowlist`. Another policy that also selects the template, or also targets the host, lends the hit nothing: its allowlist does not approve the read and its mode does not change it.
-- A disabled policy, or one no longer in the record, contributes no allowlist, no mode (its decoys are live) and no automatic response.
+- A disabled policy, or one no longer in the record, contributes no allowlist and no mode (its decoys are live).
 - So, in infrastructure as code: to approve a reader for every decoy whatever placed it, put it in the organization-wide list. To observe a rollout, set `mode: observe` on the policy that places those decoys.
 
 ## Templates
@@ -211,11 +209,11 @@ policies:
     templates: {select_tags: [credentials]}
 ```
 
-- **Reads and modifications.** In observe mode, an on-host read or modification of one of the policy's decoys by a reader no allowlist approves is still a `deception_hit`, with `mode: observe`, and is recorded. The shipped `deception-alert-observe` rule reports it at priority 2: `ext-cases` files it as a low-severity case, and a critical hit on the same host joins that case and raises it. There is no automatic response: the shipped alert and respond rules leave observe hits out, and `respond` with `action: policy` refuses them (`observe_mode_hit`) whatever an edited rule asks. An analyst can still isolate or tag by hand.
+- **Reads and modifications.** In observe mode, an on-host read or modification of one of the policy's decoys by a reader no allowlist approves is still a `deception_hit`, with `mode: observe`, and is recorded. The shipped `deception-alert-observe` rule reports it at priority 2: `ext-cases` files it as a low-severity case, and a critical hit on the same host joins that case and raises it. The shipped `deception-alert` rule leaves observe hits out. Your own response rules see `mode: observe` on the event and its [host copy](detections.md#the-host-copy-deception_host_hit); the [example rule](detections.md#respond-to-a-hit) leaves them out. An analyst can still isolate or tag the host by hand.
 - **A use is never observed.** A decoy credential, link or host name being used means someone extracted it and acted on it, which no indexer or backup agent does. A use alerts at full priority in either mode. So does a copied decoy (seen on another sensor) and a read of a test decoy that no test run claims, by a reader no allowlist approves.
 - **Nothing is dropped and nothing is learned.** Observe mode only lowers the priority of reads and modifications while it lasts. The extension never decides on its own that a reader is benign: you approve readers in the `reader_allowlist`.
 - **Going live.** Set `mode: live`, or set `observe_until`, after which the policy is live by itself. `plan` lists the policies that observe and until when, and says when an `observe_until` has passed.
-- **The shipped rules must be current.** Observe hits are told apart by the shipped rules. If your `deception-alert`, `deception-alert-observe`, `deception-alert-sanctioned-agent` or `deception-respond` rule is missing or older than the release's, `plan` warns while a policy observes: an older `deception-alert` reports observe hits at priority 10. Install the current ones with `deploy` and `apply_pack` (see [Upgrading](operations.md#upgrading)).
+- **The shipped rules must be current.** Observe hits are told apart by the shipped rules. If your `deception-alert`, `deception-alert-observe` or `deception-alert-sanctioned-agent` rule is missing or older than the release's, `plan` warns while a policy observes: an older `deception-alert` reports observe hits at priority 10. Install the current ones with `deploy` and `apply_pack` (see [Upgrading](operations.md#upgrading)).
 
 Tokens have an observe mode of their own, at priority 3: see [Observe mode for tokens](drops.md#observe-mode-for-tokens).
 
@@ -334,7 +332,3 @@ What exists today for AWS are two decoy templates whose keys are not real AWS ke
 - `aws-credentials-backup` is a credentials file whose profile itself carries `endpoint_url`, so use is caught when the file is passed with `AWS_SHARED_CREDENTIALS_FILE` and its generated profile is selected with `--profile` or `AWS_PROFILE`, without a separate config file.
 
 The clients verified to honor `endpoint_url` in the credentials file are botocore-based ones (the AWS CLI and boto3). Other SDKs, and endpoint overrides set through other mechanisms, are **not verified**. Keys copied to another machine without the file go to real AWS, where they are invalid and nothing is reported.
-
-## Isolation cap
-
-`isolation_cap_per_hour` bounds how many hosts the extension may isolate automatically per hour for the organization. Absent or `0` means the default, 5. The cap also applies when the extension re-tries an incident whose earlier attempt failed. If the organization's configuration cannot be read, or this field is invalid, `respond` refuses to isolate at all, because the cap would be unknown. The value is a whole number from 0 to 1,000. The **Settings** tab of the web app shows the cap in force (and whether it is yours or the default) and sets it; **Use the default** removes the field.

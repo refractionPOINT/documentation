@@ -135,7 +135,7 @@ An entry sets `user_agent` (a case-insensitive substring of at least 3 character
 
 ## Observe mode for tokens
 
-A token in `mode: observe` records its hits and reports them at priority 3 (a medium case) with no automatic response, so you can see what fetches it before it goes live. With `observe_until` (an RFC 3339 time) it turns live by itself at that time. `observe_until` is refused on a live token (`observe_until_live`). Setting `mode: live` clears it.
+A token in `mode: observe` records its hits and reports them at priority 3 (a medium case), so you can see what fetches it before it goes live. With `observe_until` (an RFC 3339 time) it turns live by itself at that time. `observe_until` is refused on a live token (`observe_until_live`). Setting `mode: live` clears it.
 
 ## What a hit looks like
 
@@ -165,7 +165,7 @@ Your existing rules that match `deception_hit` do not match token hits. The two 
 
 With `ext-cases` subscribed, a token hit opens one case per token and incident. The case is filed with no sensor and shows the token's label as its host name (the web app shows "(no sensor)"). Priority 10 opens a critical case, priority 3 a medium one.
 
-There is no machine to isolate, so `respond` refuses to isolate or tag on a token hit (`no_endpoint`). A hostname token looked up by one of your sensors names that sensor in `reporting_sid`, but never isolates it automatically: looking a name up is weak evidence (a mail scanner resolves links too). An analyst can isolate that sensor by hand. Notification outputs and `start ai agent` responses in your own rules work as for any detection.
+There is no machine to isolate: a token hit arrives on the extension's adapter only, with no [host copy](detections.md#the-host-copy-deception_host_hit), so a response action in a rule on it would act on the adapter. A hostname token looked up by one of your sensors names that sensor in `reporting_sid`, but the hit is not copied onto it: looking a name up is weak evidence (a mail scanner resolves links too). An analyst can isolate that sensor by hand. Notification outputs and `start ai agent` responses in your own rules work as for any detection.
 
 ## Lifecycle
 

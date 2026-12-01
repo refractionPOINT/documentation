@@ -123,7 +123,7 @@ The first time the sensor sees a binary at a path, [BinLib](../../5-integrations
 
 ### Deception, endpoints and Cases (coming soon)
 
-Decoys are placed through the endpoint agent on sensors that a policy selects by tag. Read and modify alerts ride on Exfil and Integrity rules that Deception writes for you, only on hosts that hold a decoy. A qualifying live decoy hit becomes a priority-10 detection. If Cases ingests it, it is a critical case under the endpoint that held the decoy, not under the Deception adapter. A policy can also isolate that endpoint if you turn isolation on, with guards against scanners and a rate limit.
+Decoys are placed through the endpoint agent on sensors that a policy selects by tag. Read and modify alerts ride on Exfil and Integrity rules that Deception writes for you, only on hosts that hold a decoy. A qualifying live decoy hit becomes a priority-10 detection. If Cases ingests it, it is a critical case under the endpoint that held the decoy, not under the Deception adapter. To isolate that endpoint, write your own rule on the hit's host copy, which lands on the endpoint's own sensor: the Deception docs give a ready-to-copy rule that leaves out scanners and observe-mode hits and caps isolations per hour with `suppression` ([Respond to a hit](../../5-integrations/extensions/limacharlie/deception/detections.md#respond-to-a-hit)).
 
 ### Host Posture and Cloud Security (coming soon)
 
@@ -190,4 +190,4 @@ Do not build a service on these. They are listed because each is a reasonable th
 - **Cloud Security custom posture rules that use lookups, tags or sensor context.** Their operator allowlist excludes them.
 - **Cases that extract indicators from detections by themselves.** People, agents and the API attach entities to cases.
 - **App Control allow lists built from general process telemetry.** Observations come from App Control's own audit and enforcement events.
-- **AI triage as a built-in Deception response** (coming soon). Start an agent from your own rule on Deception detections instead.
+- **Any built-in Deception response.** Deception reports and never acts on a host. Isolate, tag or start an agent from your own rule on the hit's host copy (`deception_host_hit`).
