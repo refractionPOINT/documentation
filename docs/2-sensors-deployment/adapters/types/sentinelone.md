@@ -24,6 +24,11 @@ Adapter Type: `sentinel_one`
 - `account_ids` - optional comma-separated SentinelOne Account IDs; like `site_ids` but at the account level.
 - `collect_agents` - optional boolean. When `true`, the adapter also polls the agent (endpoint) inventory (`/web/api/v2.1/agents`) and ships one `agents` record per agent, re-shipping a record whenever the agent's details change. The first poll walks the full inventory, so the endpoints in scope appear in LimaCharlie as individual sensors right away — even before they produce any threat/alert/activity telemetry. Decommissioned agents are excluded. Off by default. The API token must be allowed to view Endpoints; like any permission problem on a polled endpoint, a `403` stops the adapter with a visible error rather than silently skipping the feed.
 - `agents_poll_interval` - optional, how often the agent inventory is re-polled when `collect_agents` is on, as a Go duration in nanoseconds. Default 15 minutes.
+- `time_between_requests` - optional, how long the adapter waits between polls, as a Go duration in nanoseconds (`60000000000` is 1 minute). For threats, alerts and activities the wait applies only after a poll that returned nothing, and a poll that returned data is followed by another one right away. Unified alerts wait between every poll. Default: 1 minute for adapters you run yourself, 10 minutes for cloud-hosted adapters. Cloud-hosted adapters accept any value from 1 minute up, and a smaller value is raised to 1 minute. A shorter interval brings alerts in sooner but uses more of your SentinelOne console's API rate limit. For example, in the adapter configuration:
+
+  ```yaml
+  time_between_requests: 60000000000
+  ```
 - `collect_unified_alerts` - optional boolean. When `true`, the adapter also collects alerts from SentinelOne Unified Alert Management (the console's unified Alerts inbox), including Singularity Identity (ITDR) alerts. See [Unified alerts and Identity (ITDR)](#unified-alerts-and-identity-itdr). Off by default.
 - `unified_alerts_products` - optional comma-separated list of detection products to collect when `collect_unified_alerts` is on, for example `Identity`. Each value is matched exactly against the alert's `detectionSource.product`. If empty, alerts from every product are collected. Setting this without `collect_unified_alerts` is a configuration error.
 - `unified_alerts_delay` - optional, how far behind the current time each unified alerts poll stops, as a Go duration in nanoseconds. Default 5 minutes. SentinelOne makes an alert searchable a short time after creating it, and this delay keeps the adapter from passing over alerts that are still being indexed. A lower value delivers alerts sooner but can miss some.
@@ -51,7 +56,7 @@ These events land on the adapter's own sensor rather than on per-endpoint sensor
 
 How collection works:
 
-- The adapter polls every `time_between_requests` (default 1 minute). Each poll asks for the alerts created since the previous poll, up to `unified_alerts_delay` before the current time.
+- The adapter polls every `time_between_requests` (see the default above). Each poll asks for the alerts created since the previous poll, up to `unified_alerts_delay` before the current time.
   - Consecutive polls don't overlap, so each alert is shipped once.
   - When an API call keeps failing, the same poll is retried on the next interval. Nothing is skipped.
   - The first poll starts at `start_time` when it is set, like the other feeds.
