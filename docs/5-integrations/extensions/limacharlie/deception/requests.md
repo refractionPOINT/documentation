@@ -531,7 +531,7 @@ Read-only, paginated, newest first: the hits the extension recorded, as they wer
 | `include_test` | Include the synthetic hits of `test_fire` runs, which are left out by default. |
 | `page_token`, `page_size` | Paging. |
 
-The other filters are applied to the hits newest first until a page is full, so a filter that matches few hits (one sensor, one template, one token) reads more of the 90 days the more hits the organization has. On a large organization, give such a filter a `since`.
+Each filter is read from the hits of its own value (one sensor, one token, one template, one policy, one class, layer, mode or event type), so a filter that matches few hits stays fast on an organization of any size, with or without `since`; `total` is exact up to 10,000 hits of that value.
 
 A row is the [`deception_hit` event](detections.md#the-deception_hit-event) (or the [token hit](drops.md#what-a-hit-looks-like)): `hit_id`, `event_type`, `time`, `decoy_id`, `kind`, `template`, `policy`, `layer`, `sid`, `hostname`, `on_host`, `classification`, `mode`, `platform`, `reader_key`, `synthetic`, `case_group_key`, `source_ip`, `user_agent`, `process` and `details`, plus `drop_id` and `label` on token hits. Approved reads are not hits and are not listed: they are [`deception_read_allowed`](configuration.md#every-approved-read-is-recorded) events in your telemetry.
 
