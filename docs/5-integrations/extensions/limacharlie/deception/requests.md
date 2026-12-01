@@ -80,6 +80,7 @@ The codes, by area. A code's meaning never changes; new codes may be added.
 | `config_disabled` | The ext-deception configuration record is disabled, so there are no policies. |
 | `config_unreadable` | The configuration record could not be read or confirmed just now (retried). |
 | `invalid_config` | The configuration is invalid; the text names the fields. |
+| `observe_until_removed` | The configuration sets `observe_until` on a policy or token: observe periods were removed, so a save is refused; a stored record keeps working with the key ignored and a `plan` note of this code. Set `mode: live` in your configuration when you are ready. |
 | `responses_removed` | The configuration sets a policy's `responses` or `isolation_cap_per_hour`, settings of the removed automatic response: a save is refused; a stored record keeps working with the key ignored and a `plan` note of this code. Respond with your own D&R rule instead. |
 | `config_etag_mismatch` | The configuration record changed while the extension was writing it. |
 | `entry_not_owned` | The extension refused to change an entry it did not create. |
@@ -168,8 +169,6 @@ The codes, by area. A code's meaning never changes; new codes may be added.
 | `unknown_form` | The drop form is not url, qr, hostname or document. |
 | `invalid_label` | The drop label is missing, too long or holds control characters. |
 | `invalid_memo` | The drop memo is too long or holds control characters. |
-| `invalid_observe_until` | Observe_until is not an RFC 3339 time. |
-| `observe_until_live` | Observe_until is set on a drop that is not in observe mode. |
 | `unknown_domain` | The domain is not one of this deployment's decoy domains. |
 | `format_document_only` | A format is given for a drop that is not a document. |
 | `format_unavailable` | The document format is not generated in this release. |
@@ -247,9 +246,8 @@ An issue that is not a refusal still has a `code`, taken from this table, and na
 | `deploy_policy_disabled` | The policy is disabled: nothing to deploy. |
 | `no_enabled_policy` | No policy is enabled: nothing to deploy. |
 | `dc_logon_ignored` | The policy's dc_logon_collection is ignored in this release. |
-| `observe_no_end` | The policy is in observe mode with no observe_until: its on-host hits alert at low priority until mode is set back to live. |
-| `observe_until_set` | The policy is in observe mode until its observe_until. |
-| `observe_ended` | The policy's observe_until has passed, so it is live; set mode: live to make that explicit. |
+| `observe_no_end` | The policy is in observe mode: its on-host hits alert at low priority until mode is set to live. |
+| `observe_until_removed` | The stored configuration still has an `observe_until` on a policy or token (`policies[N].observe_until`). The key is ignored: the policy follows its mode only. |
 | `observe_rule_not_shipped` | A detection rule that judges observe-mode hits is not the shipped one; rule names it. |
 | `respond_rule_kept` | The retired shipped rule `deception-respond` was edited, so it was left in place: it calls the removed `respond` request. Delete it or change it to your own response. |
 | `lookups_partly_checked` | The reader allowlists reference more Lookups than plan checks; count is how many, total how many were checked. |
@@ -354,7 +352,7 @@ It also reports:
 - `sources`: which of `ext-artifact`, `ext-exfil`, `ext-integrity` are subscribed and which adapters the organization has.
 - `reader_lookups`: every Lookup the reader allowlists reference, read now, with its `status`, records, entries, where it is used and its invalid records (see [Lookups](configuration.md#share-one-list-across-organizations-lookups)).
 - `drops`: what the next sync of your declared tokens would do (see [Declare tokens in the configuration](drops.md#declare-tokens-in-the-configuration)).
-- `warnings` (a list of strings) and `warning_details` (the same warnings in the same order, each an issue whose `reason` is the text, with its `code` and subject fields, for example `config_problem` with the `field`): configuration records skipped on read, rule signals skipped as unsafe, policies that observe and until when, a passed `observe_until`, shipped observe rules that are missing or not current, an edited `deception-respond` the extension left in place (`respond_rule_kept`), a removed `responses` or `isolation_cap_per_hour` still in the record (`responses_removed`, with the `field`), Lookups that approve nothing, and a warning for each policy that sets `dc_logon_collection` (ignored in this release).
+- `warnings` (a list of strings) and `warning_details` (the same warnings in the same order, each an issue whose `reason` is the text, with its `code` and subject fields, for example `config_problem` with the `field`): configuration records skipped on read, rule signals skipped as unsafe, policies that observe, a stored `observe_until` that is ignored (`observe_until_removed`, with the `field`), shipped observe rules that are missing or not current, an edited `deception-respond` the extension left in place (`respond_rule_kept`), a removed `responses` or `isolation_cap_per_hour` still in the record (`responses_removed`, with the `field`), Lookups that approve nothing, and a warning for each policy that sets `dc_logon_collection` (ignored in this release).
 
 ```bash
 limacharlie deception plan --policy linux-servers --oid "$OID"
@@ -577,7 +575,7 @@ Per template and layer: `active`, `unavailable` with the missing piece, `partial
 - `alert_paths` (organization-wide requests) also has `alerting: {paths, touch, touch_alerting}`: `paths` is the alert paths that raise an alert now (active, or partial only because some hosts hold no decoy while at least one holds a verified decoy, or a working token form); `touch` is the paths whose detection tells a touch apart (the templates' read, modify and use paths and the token forms), and `touch_alerting` how many of them alert. With `touch_alerting` at 0, only a Delete can still alert. `alert_paths` says nothing about tests.
 - `verdict` (organization-wide requests): `state` is `working`, `gaps` or `not_alerting`, and `reasons` the [board's](board.md#one-verdict) reasons that decide it, in order, the same answer as the organization's board row. These reasons make it `not_alerting`: `alert_rule_off`, `no_alert_path_works`, `only_delete_alerts`. Every other reason makes it `gaps`: `not_configured`, `alert_path_broken`, `drop_form_broken` (a drop rule off, or a token form whose latest test raised no detection), `pack_rule_broken`, `respond_rule_off`, `test_rule_off`, `rule_edited`, `rule_unverified`, `rules_unchecked`, `paths_partial`, `nothing_deployed`, `hosts_no_file_events` (targeted hosts that [can't report file activity](board.md#hosts-that-cant-report-file-activity)), `templates_unavailable`, `source_quiet`, `rollout_incomplete`, `rollout_unknown`, `hosts_not_protected` and `hosts_unknown`. No reason: `working`. A missing, old or failed template test never changes the verdict. `reasons` never includes `deploy_in_progress`, `uninstalling` or `config_disabled`: a running rollout round, an uninstall in progress and a disabled configuration never change the verdict (they still appear in the board row's `status_reasons`). A `not_configured` organization never also has `nothing_deployed`. It includes `observe_mode` when a policy observes now, and that reason never changes `state` either.
 - `self_check` (organization-wide requests): the daily test's last run, the same object as the board row's (see [The self-check](board.md#the-self-check)): `last_run_at`, `result` (`passed`, `problems`, `not_run`, `never`), `problems` and `not_run_reason`. Of what it counts, only a token form whose test raised no detection reaches `verdict`, through `drop_form_broken`. Absent when the test run records could not be read.
-- `observing`: the enabled policies in [observe mode](configuration.md#observe-mode) now, each `{policy, until}` (`until` absent when observe mode has no end); with `policy`, only that policy. `[]` when none. Their items say `observe: true` on the read, modify and delete layers.
+- `observing`: the enabled policies in [observe mode](configuration.md#observe-mode) now, each `{policy}`; with `policy`, only that policy. `[]` when none. Their items say `observe: true` on the read, modify and delete layers.
 - An item whose latest test produced no detection while every rule and source it needs is fine keeps its status, with note code `test_not_proven` and `not_proven`: `run_id`, `at`, and when known `sid` and `hostname` of the host the test ran on and `offline_now` (whether that host is offline now). See [Coverage statuses](decoys.md#coverage-statuses).
 - An item whose latest test ran while the `deception-test` rule was missing or disabled keeps the status its other checks give it, with note code `test_rule_off`: that test proves nothing either way.
 - `coverage.test_results_unread`: how many alert paths' latest test result this request could not read. Their self-check results are missing from this answer; a test result never marks a path `broken`.
