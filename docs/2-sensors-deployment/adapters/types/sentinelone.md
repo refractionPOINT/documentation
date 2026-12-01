@@ -29,6 +29,7 @@ Adapter Type: `sentinel_one`
   ```yaml
   time_between_requests: 60000000000
   ```
+
 - `collect_unified_alerts` - optional boolean. When `true`, the adapter also collects alerts from SentinelOne Unified Alert Management (the console's unified Alerts inbox), including Singularity Identity (ITDR) alerts. See [Unified alerts and Identity (ITDR)](#unified-alerts-and-identity-itdr). Off by default.
 - `unified_alerts_products` - optional comma-separated list of detection products to collect when `collect_unified_alerts` is on, for example `Identity`. Each value is matched exactly against the alert's `detectionSource.product`. If empty, alerts from every product are collected. Setting this without `collect_unified_alerts` is a configuration error.
 - `unified_alerts_delay` - optional, how far behind the current time each unified alerts poll stops, as a Go duration in nanoseconds. Default 5 minutes. SentinelOne makes an alert searchable a short time after creating it, and this delay keeps the adapter from passing over alerts that are still being indexed. A lower value delivers alerts sooner but can miss some.
