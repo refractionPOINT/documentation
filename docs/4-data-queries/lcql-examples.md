@@ -292,7 +292,7 @@ How many files were requested from each host with the `file_get` command over th
 -168h | * | FILE_GET_REP | * | routing/hostname as host COUNT(event) as files SUM(event/FILE_SIZE) as size GROUP BY(host) ORDER BY(size desc)
 ```
 
-`FILE_SIZE` is the size of the file on the endpoint, not the number of bytes returned: a read cut short (`IS_TRUNCATED` is `1`, see [file_get](../8-reference/endpoint-commands.md#file_get)) returned less, and failed reads are still counted by `COUNT(event)`. To total only files received whole, filter on `event/IS_TRUNCATED == 0` instead of `*`.
+`FILE_SIZE` is the size of the file on the endpoint, not the number of bytes returned: a read cut short (`IS_TRUNCATED` is `1`, see [file_get](../8-reference/endpoint-commands.md#file_get)) returned less, and failed reads are still counted by `COUNT(event)` and still add their `FILE_SIZE`. To narrow it to complete reads, filter on `event/IS_TRUNCATED == 0` instead of `*`. `IS_TRUNCATED` is sent only by sensors from version 5.4.2, so that filter also drops every reply from older sensors, and it does not exclude failed reads, which carry `ERROR`.
 
 which could result in:
 
