@@ -343,7 +343,7 @@ Returns the new session object, the same shape as [Create Session](#create-sessi
 
 ### Organization Sessions
 
-These endpoints cover sessions owned by your organization: sessions started by D&R rules, the API, the CLI or a schedule. They use the same base URL as the rest of the API. Send the organization ID in the `X-LC-OID` header, and the credential in the `Authorization` header:
+These endpoints cover sessions owned by your organization: sessions started by D&R rules, the API, the CLI or another LimaCharlie feature. They use the same base URL as the rest of the API. Send the organization ID in the `X-LC-OID` header, and the credential in the `Authorization` header:
 
 ```text
 Authorization: Bearer <LC-JWT or API key>

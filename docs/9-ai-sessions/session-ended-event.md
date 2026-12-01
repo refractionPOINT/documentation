@@ -2,7 +2,7 @@
 
 When an AI session started by your organization ends, LimaCharlie writes one `ai_session_ended` event into your organization's event stream. You can forward it with an [Output](../5-integrations/outputs/index.md) to your SIEM, a bucket or a webhook. You can also match it in a [D&R rule](../3-detection-response/index.md).
 
-There is nothing to enable. The event is on for every organization.
+There is nothing to enable. The event is on by default for every organization. See [Where the event appears](#where-the-event-appears) to turn it off.
 
 ## When it is emitted
 
