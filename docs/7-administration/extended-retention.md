@@ -28,7 +28,7 @@ Data from a deleted sensor stays searchable until it ages out. Whether a search 
 
 ## Pricing
 
-Extended retention needs a paid plan. It is billed per GB-month of data kept beyond the first 12 months. LimaCharlie measures the amount of extended data every day, rounded up to the next whole GB, and adds the daily amounts up on your monthly invoice. Data inside the first 12 months costs nothing extra, as before. See the [pricing page](https://limacharlie.io/pricing) for the current rate.
+Extended retention needs a paid plan. It is billed per GB-month of data kept beyond the first 12 months. LimaCharlie measures the amount of extended data every day, rounded up to the next whole GB, and bills each GB kept for a day at 1/30 of the GB-month rate. Your monthly invoice shows the total of those GB-days. Data inside the first 12 months costs nothing extra, as before. See the [pricing page](https://limacharlie.io/pricing) for the current rate.
 
 ## Changing the setting
 
