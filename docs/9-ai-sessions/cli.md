@@ -409,7 +409,7 @@ limacharlie ai chats terminate --id <SESSION_ID>
 |---|---|---|
 | `chats list` | `session list` | Lists sessions where you are the owning UID. Same `--status`, `--limit`, `--cursor` flags. |
 | `chats get` | `session get` | Same `--full-prompt` toggle. |
-| `chats history` | `session history` | Same internal-system-message filter; same `--raw` to disable it. Same `--full` and `--output` to download the full transcript. |
+| `chats history` | `session history` | Same internal-system-message filter; same `--raw` to disable it. |
 | `chats terminate` | `session terminate` | Calls `DELETE /v1/sessions/{id}` (user-scoped). |
 
 Sessions you create with `ai chat` will appear in `chats list`. Sessions you create with `ai start-session` (or that DR rules trigger) will appear in `session list`. The two sets do not overlap; a `chats get --id <org-session-id>` returns "not found" rather than the org session, and vice versa.

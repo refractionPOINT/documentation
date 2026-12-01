@@ -103,9 +103,9 @@ limacharlie ai session history --id <SESSION_ID> --full --output - | jq '.messag
 
 Without `--full`, the command returns the recent window. When the session has more history than the window, the CLI prints one line on stderr that points you to `--full`.
 
-User chats use the same flag: `limacharlie ai chats history --id <SESSION_ID> --full`.
+The CLI download works for org sessions. For your own chats, use the API or the web console.
 
-The Python SDK offers `get_session_full_history_url(session_id)` to get the link, and `download_session_full_history(session_id, path)` to save the file.
+In the Python SDK, the `AI` class has `get_session_full_history_url(session_id)` to get the link, and `download_session_full_history(session_id, path)` to save the file.
 
 ### Web console
 
