@@ -68,7 +68,7 @@ A rule is one YAML document (JSON in the API). Top-level fields not listed here 
 | `description` | No | What is wrong and why it matters. Shown in findings. |
 | `remediation` | No | `text` (the manual fix, shown in findings), and optionally `action` and `args` naming a remediation. |
 | `limitations` | No | What the rule cannot see. |
-| `standards` | No | A map of framework to control ids, such as `cis: ["5.1.16"]`. Findings turn `cce`, `cis`, `stig`, `nist` and `pcidss` into references, and Host Posture reports results per standard. At most 32 ids per framework, 128 bytes each. |
+| `standards` | No | A map of framework to control references, such as `cis: ["ubuntu-22.04:5.2.6"]`. A reference should name its benchmark: see [Standards](#standards). Findings turn `cce`, `cis`, `stig`, `nist` and `pcidss` into references, and Host Posture reports results per control in its [Standards view](host-posture.md#standards). At most 16 frameworks, framework keys lowercase slugs of up to 32 characters, at most 32 references per framework, 128 bytes each: see [Limits](#limits-on-the-standards-field). |
 | `threat_refs` | No | `cves` (list), `kev` (bool), `links` (list). |
 | `tags` | No | Labels for the rule itself, such as `baseline:sshd`. These are not sensor tags: to target sensors, use the record's [scope](../../../7-administration/config-hive/host-posture-rule.md#scope). |
 | `tests` | No | Test cases, run at save. See [Tests](#tests). |
@@ -76,6 +76,38 @@ A rule is one YAML document (JSON in the API). Top-level fields not listed here 
 Only the fields that evaluation needs travel to the sensor: `apiVersion`, `kind`, `id`, `version`, `platforms`, `requires`, `probes`, `applies_when`, `violation`, `evidence`, `tolerate_unreadable` and `absent_is_pass`. The rest stays in the cloud.
 
 A `config_finding` event carries `title`, `description`, `severity`, `remediation.text`, `standards` and the references made from them. `threat_refs`, `tags`, `limitations` and `remediation.action` are kept with the rule but are not copied into events.
+
+### Standards
+
+`standards` maps a framework to the controls the rule checks. Host Posture groups results by control in its [Standards view](host-posture.md#standards), so a rule only shows up there if it declares them.
+
+```yaml
+standards:
+  cis: ["ubuntu-22.04:5.2.6", "rhel-9:5.1.12"]
+  stig: ["rhel-9:RHEL-09-255045"]
+  nist: ["CM-6"]
+```
+
+A reference is either **qualified**, `"<benchmark>:<control>"`, or a bare control id.
+
+- `<benchmark>` is a lowercase slug of the product and version, matching `^[a-z0-9][a-z0-9._-]{0,63}$`, without the framework name: `rhel-9`, `ubuntu-22.04`, `windows-server-2022`, `docker`, `kubernetes`, `nginx`.
+- LimaCharlie splits a reference at the **first** `:`, and only when the text before it looks like a benchmark slug. Anything else is a bare control id, so a control id that itself contains a colon still works unqualified, as long as the text before its first colon is not a valid benchmark slug. Qualify such an id to be safe: `rhel-9:ab:12` is benchmark `rhel-9`, control `ab:12`.
+- A bare id gets the framework's default benchmark. Only two frameworks have one: `nist` is `800-53r5` and `pcidss` is `4.0`. For every other framework the benchmark stays unspecified, and the Standards view lists the control under "Unspecified benchmark".
+- Control ids are trimmed. PCI DSS ids are shown as plain numbers: `Req-2.2.4` becomes `2.2.4`.
+
+**Qualify `cis` and `stig` references.** Control numbers repeat across benchmarks: `5.2.1` is a different control in the CIS Linux benchmarks and in the CIS Kubernetes benchmark. Without a benchmark, the Standards view cannot tell them apart and merges unrelated rules under one control. Qualify each reference with the benchmark whose numbering you took it from. If one rule implements the same check in several benchmarks, list one reference per benchmark.
+
+`cce` is a cross-reference registry of configuration identifiers, not a standard. It stays on findings and in events, but the Standards view does not list it.
+
+Any other valid framework key is listed. A rule with `acme-baseline: ["ACME-12"]` gives the Standards view a control `acme-baseline//ACME-12`, shown with its framework as written. LimaCharlie has no catalog for it, so it has no benchmark name, title, link or size, and every host that runs a mapped rule is counted. See [Your own frameworks](host-posture.md#your-own-frameworks).
+
+### Limits on the `standards` field
+
+- Framework keys must be lowercase slugs matching `^[a-z0-9][a-z0-9_-]{0,31}$`: up to 32 characters, no dots and no spaces (`cis`, `stig`, `nist`, `pcidss`, or your own such as `acme-baseline`).
+- At most 16 frameworks per rule.
+- At most 32 references per framework. A reference, including the benchmark and colon of a qualified one, is at most 128 bytes, so a control id is at most 128 bytes.
+
+The hive refuses a rule that breaks these limits when you save it. A rule that is already enabled with such a key keeps being evaluated, but the Standards view ignores the invalid key.
 
 ### Probe names
 
@@ -803,7 +835,7 @@ The hive does not require tests, and it does not check that they cover every cas
 | Rule document | 128 KiB as compact JSON, 32 levels deep, 50,000 values | |
 | `id`, `title` | 256 bytes each | |
 | `platforms` | at most 5 entries | |
-| `standards` | 32 ids per framework, 128 bytes each | |
+| `standards` | 16 frameworks, framework keys lowercase slugs of up to 32 characters (`^[a-z0-9][a-z0-9_-]{0,31}$`), 32 references per framework, 128 bytes each (a qualified reference counts the benchmark and the colon) | See [Limits on the `standards` field](#limits-on-the-standards-field) |
 | Probes per rule | 16 | |
 | `config` files per probe | 256 expanded paths; `max` up to 256 | **32 files read**; more marks the probe `truncated` |
 | `discover` | 8 entries, `depth` up to 3 | 64 directories visited |
