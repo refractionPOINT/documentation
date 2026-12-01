@@ -253,7 +253,7 @@ DELETE /v1/sessions/{sessionId}
 DELETE /v1/sessions/{sessionId}/record
 ```
 
-Delete a terminated session from history. Only sessions in the `ended` state can be deleted.
+Delete a terminated session from history. Only sessions in the `ended` state can be deleted. This also deletes its stored conversation, including the full transcript. Without this call, ended sessions are deleted 90 days after they end (see [Session History and Retention](session-history.md)).
 
 ##### Response: 200 OK
 

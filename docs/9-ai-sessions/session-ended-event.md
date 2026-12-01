@@ -28,7 +28,7 @@ Every field is always present. A value that is not known is `null`.
 |-------|-------------|
 | `event_type` | Always `ai_session_ended`. |
 | `session_id` | The session ID. Use it as the de-duplication key. |
-| `agent_name` | Name of the `ai_agent` record the session ran, or `null` if the session was not started from one. |
+| `agent_name` | Name of the `ai_agent` record the session ran, for sessions started by a D&R rule. `null` for sessions started through the API or CLI, which send the agent's definition rather than its name. |
 | `session_type` | The kind of session. |
 | `trigger` | What started the session. See below. |
 | `started_by` | The user email or the API key name that started the session. |
