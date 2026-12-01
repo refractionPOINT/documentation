@@ -33,7 +33,7 @@ Some queries cannot be done in paged mode, like queries that do aggregation (`CO
 For example:
 `q event/DOMAIN_NAME contains 'google' | event/DOMAIN_NAME as domain COUNT_UNIQUE(routing/sid) as count GROUP BY(domain)`
 
-`SUM` adds up a numeric field, for example the total size of the files retrieved from each host (with `set_events FILE_GET_REP`):
+`SUM` adds up a numeric field, for example the total size of the files requested from each host (with `set_events FILE_GET_REP`):
 `q * | routing/hostname as host SUM(event/FILE_SIZE) as bytes GROUP BY(host) ORDER BY(bytes desc)`
 
 This command supports tab completion for elements of the query, like `event/DO` + "tab" will suggest `event/DOMAIN_NAME` or other relevant elements that exist as part of the schema.

@@ -284,17 +284,19 @@ The sensor field accepts `*` (whole org), a [Sensor Selector](../8-reference/sen
 
 `SUM(<field>)` adds up the values of a numeric field. It is written like `COUNT` and `COUNT_UNIQUE`: give it an alias with `AS`, use it with or without `GROUP BY`, sort on its alias with `ORDER BY`, and mix it with `COUNT` and `COUNT_UNIQUE` in the same projection. The keyword is case-insensitive (`SUM`, `sum`).
 
-### Data Pulled from Endpoints by Host
+### Size of Files Requested from Endpoints by Host
 
-How many files were retrieved from each host with the `file_get` command over the last week, and how many bytes they add up to, largest first:
+How many files were requested from each host with the `file_get` command over the last week, and the total size of those files, largest first:
 
 ```lcql
--168h | * | FILE_GET_REP | * | routing/hostname as host COUNT(event) as files SUM(event/FILE_SIZE) as bytes GROUP BY(host) ORDER BY(bytes desc)
+-168h | * | FILE_GET_REP | * | routing/hostname as host COUNT(event) as files SUM(event/FILE_SIZE) as size GROUP BY(host) ORDER BY(size desc)
 ```
+
+`FILE_SIZE` is the size of the file on the endpoint, not the number of bytes returned: a read cut short (`IS_TRUNCATED` is `1`, see [file_get](../8-reference/endpoint-commands.md#file_get)) returned less, and failed reads are still counted by `COUNT(event)`. To total only files received whole, filter on `event/IS_TRUNCATED == 0` instead of `*`.
 
 which could result in:
 
-| host        | files |     bytes |
+| host        | files |      size |
 |-------------|-------|-----------|
 | web-01      |    12 |  48210944 |
 | dc-02       |     3 |    236640 |

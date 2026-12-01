@@ -162,3 +162,14 @@ def test_sum_in_projection_is_highlighted_as_function():
     ]
     assert tokens[0] == (Name.Function, "SUM")
     assert tokens[2] == (Name.Variable, "event/FILE_SIZE")
+
+
+@pytest.mark.parametrize("text", ["sum(event/FILE_SIZE)", "Sum(event/FILE_SIZE)", "count(event)", "count_unique(routing/sid)"])
+def test_lowercase_aggregation_is_highlighted(text):
+    # LCQL keywords are case-insensitive: lowercase calls are functions too.
+    tokens = [
+        (tok, val)
+        for tok, val in LCQLLexer().get_tokens(text)
+        if val.strip()
+    ]
+    assert tokens[0] == (Name.Function, text.split("(")[0])
