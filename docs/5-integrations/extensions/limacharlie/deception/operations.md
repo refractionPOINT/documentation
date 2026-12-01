@@ -51,9 +51,8 @@ A sensor that starts matching after the round passed its position waits for the 
 | Send requests (`plan`, `deploy`, `uninstall` and the rest) | `ext.request` |
 | Read or write the extension's configuration record | `ext.conf.get`, `ext.conf.set` |
 | Subscribe to the extension from the web app | `billing.ctrl` and `user.ctrl` |
-| Place, verify, rotate, remove or test decoys, or isolate a host, from the web app | `ext.request` and `sensor.task`, with the configuration record enabled |
+| Place, verify, rotate, remove or test decoys from the web app | `ext.request` and `sensor.task`, with the configuration record enabled |
 | Start an uninstall from the web app | `ext.request` and `sensor.task`, with the configuration record enabled. From the CLI or API, `uninstall` works even when the record is disabled. |
-| Tag a host from the web app | `ext.request` and `sensor.tag` |
 | Read hits, test runs, readers and the uninstall status | `ext.request` |
 | Create, edit, rotate, delete or test tokens | `ext.request` |
 | Place decoys on one host now (**Place on this host now**) | `ext.request` and `sensor.task` |
@@ -67,8 +66,8 @@ The extension acts in your organization through an API key that needs these 22 p
 | Permission | Why |
 | --- | --- |
 | `sensor.list`, `sensor.get` | List sensors and their liveness, read one sensor and its tags. |
-| `sensor.task` | Task sensors (placement, verification, removal, inventory) and isolate a sensor for `respond`. |
-| `sensor.tag` | Add and remove the [template tags](decoys.md#per-host-watch-rules) (`deception-t-*`), tag hit sensors `deception-hit`, and remove a leftover `deception-dc` tag. |
+| `sensor.task` | Task sensors (placement, verification, removal, inventory). The extension never isolates a sensor. |
+| `sensor.tag` | Add and remove the [template tags](decoys.md#per-host-watch-rules) (`deception-t-*`), and remove a leftover `deception-dc` tag. |
 | `dr.list.service`, `dr.set.service`, `dr.del.service` | Its plumbing rules in `dr-service`. |
 | `dr.list`, `dr.set`, `dr.del` | The default detection rules in `dr-general`. |
 | `ikey.list`, `ikey.set`, `ikey.del` | The installation key of its webhook adapter. |
@@ -92,7 +91,7 @@ In other extensions' configurations it changes only entries whose name starts wi
 | `ext-exfil` | Watch rules, one per file-name pattern of each template, filtered by the template's tag, so they reach only the sensors holding a decoy of it. See [Per-host watch rules](decoys.md#per-host-watch-rules) and the [watch-rule budget](decoys.md#watch-rule-budget). |
 | `ext-integrity` | One FIM rule per template, on the generated file name (never per-host paths), filtered the same way. |
 | `ext-artifact` | Nothing is installed here in this release. Windows event collection for domain controllers is not used. |
-| Sensors | The decoy files, the folders it made for templates with a generated folder name (removed again with the last decoy in them), one `deception-t-*` tag per template the sensor holds a decoy of, and the `deception-hit` tag, only if you call `respond` with `tag`. No sensor is tagged for domain controller collection. |
+| Sensors | The decoy files, the folders it made for templates with a generated folder name (removed again with the last decoy in them), and one `deception-t-*` tag per template the sensor holds a decoy of. A `deception-hit` tag an earlier release put on a sensor (through `respond` with `tag`) expires on its own within 30 days. No sensor is tagged for domain controller collection. |
 | Adapters | One webhook adapter, `ext-deception`, with its installation key. |
 
 Plumbing rules contain no secret, token or per-host or per-decoy value. They do carry organization-level match values: the generated file and folder names (from your organization's own vocabulary) that your templates use, because the rules watch for them. Those names are the same on every host of the organization. Nothing generated per host or per decoy is written to a rule or to any record you can read.
@@ -164,10 +163,10 @@ A new release of the extension takes effect for every subscribed organization at
 
     ```bash
     limacharlie deception deploy --apply-pack deception-alert --apply-pack deception-alert-observe \
-      --apply-pack deception-alert-sanctioned-agent --apply-pack deception-respond --oid "$OID"
+      --apply-pack deception-alert-sanctioned-agent --oid "$OID"
     ```
 
-    Some behavior depends on the current rules. Observe mode, for example, needs the current `deception-alert`, `deception-alert-observe`, `deception-alert-sanctioned-agent` and `deception-respond`, which leave observe-mode hits out: with older copies, an observe-mode read alerts at priority 10, and `plan` warns about it while a policy observes.
+    Some behavior depends on the current rules. Observe mode, for example, needs the current `deception-alert`, `deception-alert-observe` and `deception-alert-sanctioned-agent`, which leave observe-mode hits out: with older copies, an observe-mode read alerts at priority 10, and `plan` warns about it while a policy observes.
 - **It never rewrites your configuration record.** A field a new release adds is off until you set it.
 - **It never re-keys a subscription.** A new permission the extension asks for (such as `lookup.get`) reaches an existing organization only when you run `limacharlie extension rekey`.
 

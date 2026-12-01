@@ -39,7 +39,7 @@ Every confirmed hit is one normalized event of type `deception_hit`, sent throug
 | `sid` | The endpoint the decoy was **planted on**, even when the evidence came from elsewhere. |
 | `hostname` | The hostname of that endpoint: the sensor's current name when the extension can look it up, otherwise the hostname recorded when the decoy was placed. A collector hit therefore carries it too. It is empty only for a decoy placed before the extension recorded hostnames. |
 | `reporting_sid` | The sensor that reported it, when different from `sid`. |
-| `on_host` | True only when the evidence is an event the decoy's own sensor reported (a file read, a modification, a command-line match or, for a `hostname` decoy, a DNS lookup of a decoy name, on the host the decoy was planted on); `details.on_host_basis` is then `sensor_event`. **It is always `false` for a collector hit and for a sign-in**, whatever the source address, by design: see [Isolation](#isolation). |
+| `on_host` | True only when the evidence is an event the decoy's own sensor reported (a file read, a modification, a command-line match or, for a `hostname` decoy, a DNS lookup of a decoy name, on the host the decoy was planted on); `details.on_host_basis` is then `sensor_event`. **It is always `false` for a collector hit and for a sign-in**, whatever the source address, by design: see [Respond to a hit](#respond-to-a-hit). |
 | `classification` | A label, see below. |
 | `mode` | `observe` for an on-host read or modification of a decoy whose policy is in [observe mode](configuration.md#observe-mode), `live` for everything else, uses included. |
 | `platform` | The decoy sensor's platform, when known. |
@@ -47,14 +47,26 @@ Every confirmed hit is one normalized event of type `deception_hit`, sent throug
 | `synthetic` | True only for the extension's own test hits. It is set on the server side. Nothing in an incoming request can set it. |
 | `case_group_key` | `<sid>:<incident id>`. Hits on the same sensor within an incident window (30 minutes by default) share an incident. |
 | `source_ip`, `user_agent` | For collector hits. |
-| `process` | The acting process, when the event carried it. |
-| `details` | Kind-specific, from an allowlist of fields. Secret values are scrubbed from every string, and headers that carry credentials are never copied. For collector hits it includes the service, method, path and request details such as an MCP tool name. For sensor events: the event type, the observed path and the decoy path. For hits that carry a source address, it also holds [address evidence](#address-evidence-is-enrichment-only). |
+| `process` | The acting process (the reader), when the event carried it: `pid`, `image_path`, `command_line`, `user`, `user_id`, `signer`, `parent`, `ancestry`. |
+| `details` | Kind-specific, from an allowlist of fields. Secret values are scrubbed from every string, and headers that carry credentials are never copied. For collector hits it includes the service, method, path and request details such as an MCP tool name. For sensor events: the event type, the observed path (`observed_path`) and the decoy path (`decoy_path`). For hits that carry a source address, it also holds [address evidence](#address-evidence-is-enrichment-only). |
+| `test_decoy` | True on every hit of a test decoy. Without `synthetic`, it is someone who found the test decoy: a real hit. |
+| `host_sid` | Only on the [host copy](#the-host-copy-deception_host_hit): the sensor the copy was put on. |
 
 The envelope is common to every kind, so the default rules match on it and a new kind raises detections with no rule change. Token hits use the same envelope under their own event type, `deception_drop_hit` (see [What a token hit looks like](drops.md#what-a-hit-looks-like)), so rules written for `deception_hit` do not match them. An approved reader's read is not a hit: it is a [`deception_read_allowed`](configuration.md#every-approved-read-is-recorded) event.
 
 A command-line match and the file read of the same access, and a launcher shell and the shell it starts, are collapsed into one hit (see [One access, one hit](decoys.md#one-access-one-hit)). The extension's own placement and verification reads never raise a hit (see [The extension's own reads never alert](decoys.md#the-extensions-own-reads-never-alert)).
 
 You can read the hits the extension recorded with the `list_hits` request, or in the **Hits** tab of the web app. They are kept for 90 days. See [Requests](requests.md#list_hits).
+
+### The host copy: `deception_host_hit`
+
+A `deception_hit` arrives on the extension's adapter, so its `routing.sid` is the adapter's, not the host's. A hit judged on its host's own evidence (`on_host` is `true`, `details.on_host_basis` is `sensor_event`) is therefore also sent as a `deception_host_hit`: the same fields, plus `host_sid`. The platform copies that event onto the host's own sensor, where:
+
+- `routing.sid`, `routing.hostname`, `routing.plat` and `routing.tags` are the host's, so a response action in your rule (`isolate network`, `add tag`, a task, `start ai agent`) acts on the host;
+- `routing.src_sid` is the adapter's sensor id. Only the copy on the host has it: the original `deception_host_hit` also stays on the adapter, without `routing.src_sid`, so a rule that matches `routing/src_sid` with `exists` runs on the host's copy only;
+- the event shows on the host's timeline next to the read that caused it.
+
+The copy is sent in the same request as the hit, whatever its mode, layer or class: your rule reads those fields and decides. It is never sent for a hit from the collector or a sign-in (no address is evidence of a host), a token hit, a test hit or a coverage warning. No shipped rule matches `deception_host_hit`, so the copy raises no second alert.
 
 ### Address evidence is enrichment only
 
@@ -67,11 +79,11 @@ A collector hit or a sign-in hit carries a source address. Where the extension c
 | `sensor_last_seen` | When the sensor last reported, when known. |
 | `uniqueness` | Always `not_established`: the address is not compared with the rest of your sensors, so a shared egress or a reused range would match many hosts. `complete` is `false`. |
 
-This is information for the analyst. It never changes `on_host`, never changes the classification, and never lets a hit isolate a host.
+This is information for the analyst. It never changes `on_host`, never changes the classification, and never gives a hit a [host copy](#the-host-copy-deception_host_hit), so no rule acts on a machine because of an address.
 
 ### Delivery
 
-Each confirmed hit is delivered to the `ext-deception` adapter once across all the instances of the extension, with narrow exceptions that each send another identical event (same `hit_id`, same `case_group_key`): the adapter accepted the event but the acknowledgement was lost, and the extension then retried; or the extension process stopped, or every write of its sent marker failed, after the adapter accepted the event. There is no ceiling of two copies if the failure repeats. The platform does not drop such a duplicate, so the shipped rules would report it twice. A duplicate does not isolate a host again, because a recorded isolation prevents repeats (see [Isolation](#isolation) for the one narrow exception). If you need exactly-once handling, deduplicate on `hit_id` in your own rules or downstream. How `ext-cases` handles a second detection with the same grouping key is **not verified**.
+Each confirmed hit is delivered to the `ext-deception` adapter once across all the instances of the extension, with narrow exceptions that each send another identical event (same `hit_id`, same `case_group_key`): the adapter accepted the event but the acknowledgement was lost, and the extension then retried; or the extension process stopped, or every write of its sent marker failed, after the adapter accepted the event. There is no ceiling of two copies if the failure repeats. The platform does not drop such a duplicate, so the shipped rules would report it twice, and your response rules see it twice too (the [example rule](#respond-to-a-hit) tags the host before isolating it, so a duplicate does not isolate it again). If you need exactly-once handling, deduplicate on `hit_id` in your own rules or downstream. How `ext-cases` handles a second detection with the same grouping key is **not verified**.
 
 ### Classification
 
@@ -92,21 +104,22 @@ The labels based on how many decoys one process or address touched within a minu
 
 ## Default detection rules
 
-On subscribe the extension installs nine rules in your `dr-general` hive, named `deception-*`. They are ordinary D&R rules. You own them: edit, disable or replace them. The extension installs a shipped rule that is missing (on subscribe, on every `deploy` and configuration update, and in the daily run), but it never overwrites one that exists, whether you edited it or it is an older shipped version. When a newer shipped version differs, `plan` shows it as `modified` with the shipped copy, and `deploy` applies it only when you pass `apply_pack` or `apply_all_pack`; applying a rule restores the shipped rule as a whole, including its tags and expiry, and enables it (an IaC pipeline that keeps a shipped rule off must not name it). See [Upgrading](operations.md#upgrading). `coverage` checks the stored rules against the shipped ones (see [Rule integrity](decoys.md#rule-integrity)). On unsubscribe or uninstall, only rules still equal to the shipped version are removed. A rule you edited stays.
+On subscribe the extension installs eight rules in your `dr-general` hive, named `deception-*`. They are ordinary D&R rules. You own them: edit, disable or replace them. The extension installs a shipped rule that is missing (on subscribe, on every `deploy` and configuration update, and in the daily run), but it never overwrites one that exists, whether you edited it or it is an older shipped version. When a newer shipped version differs, `plan` shows it as `modified` with the shipped copy, and `deploy` applies it only when you pass `apply_pack` or `apply_all_pack`; applying a rule restores the shipped rule as a whole, including its tags and expiry, and enables it (an IaC pipeline that keeps a shipped rule off must not name it). See [Upgrading](operations.md#upgrading). `coverage` checks the stored rules against the shipped ones (see [Rule integrity](decoys.md#rule-integrity)). On unsubscribe or uninstall, only rules still equal to the shipped version are removed. A rule you edited stays.
 
 | Rule | Matches | Does |
 | --- | --- | --- |
 | `deception-alert` | A real (not synthetic) hit, layer not `delete`, mode not `observe`, and not a sanctioned-agent read | Report, category `deception.<kind>.<layer>`, **priority 10**, with the case grouping key |
-| `deception-alert-observe` | A real hit, layer not `delete`, mode `observe` | Report, priority 2. No response. |
+| `deception-alert-observe` | A real hit, layer not `delete`, mode `observe` | Report, priority 2 |
 | `deception-alert-sanctioned-agent` | A real hit classified as a sanctioned agent, layer not `use`, mode not `observe` | Report, priority 6 (never matches in this release, see above) |
-| `deception-alert-decoy-deleted` | A real hit with layer `delete` | Report, priority 5. Never isolates. |
-| `deception-respond` | A real hit, not `delete`, mode not `observe`, `on_host` true, classification neither `scanner-likely` nor sanctioned | Calls the extension's `respond` request with the hit id and action `policy` (which isolates only if the hit's policy sets `responses.isolate`) |
-| `deception-test` | A synthetic hit | Report under the reserved category `__deception-test`, no response |
+| `deception-alert-decoy-deleted` | A real hit with layer `delete` | Report, priority 5 |
+| `deception-test` | A synthetic hit | Report under the reserved category `__deception-test` |
 | `deception-coverage-warning` | A `deception_coverage_warning` event | Report `deception.coverage`, priority 3 |
 | `deception-drop-alert` | A real `deception_drop_hit`, live, not `link-preview-likely` or `scanner-likely` | Report, priority 10, filed with no sensor (see [Tokens](drops.md#cases-and-response)) |
 | `deception-drop-preview` | A real `deception_drop_hit` that is `link-preview-likely`, `scanner-likely` or in observe mode | Report, priority 3 |
 
-The detection metadata carries `case_group_key`, `case_sid` and `case_hostname` (the hit's own endpoint, so a case is filed under the host the decoy was planted on, not under the extension's adapter), and a `deception` object (`hit_id`, `decoy_id`, `kind`, `template`, `layer`, `classification`) so your own rules and cases can use them.
+The shipped rules only report: none isolates, tags or starts anything. Responding is up to your own rules (see [Respond to a hit](#respond-to-a-hit)). Earlier releases shipped a `deception-respond` rule that called the extension's `respond` request; both are removed. The extension deletes your `deception-respond` when it is still a version it shipped, and leaves it in place when you edited it (`deploy` answers `respond_rule_kept: true` and `plan` notes it with code `respond_rule_kept`): such a rule calls a request that no longer exists, so delete it or change it to your own response.
+
+The detection metadata carries `case_group_key`, `case_sid` and `case_hostname` (the hit's own endpoint, so a case is filed under the host the decoy was planted on, not under the extension's adapter), and a `deception` object (`hit_id`, `decoy_id`, `kind`, `template`, `layer`, `classification`) so your own rules and cases can use them. The detection also carries the whole `deception_hit` as `detect`, so a rule on the detection reads every field of the event (with the adapter as its `routing`: act on a host from the [host copy](#the-host-copy-deception_host_hit)).
 
 The shipped alert rule looks like this:
 
@@ -150,7 +163,7 @@ respond:
 
 (Shortened. The installed rule carries the full metadata.) The rules contain no generated value (no token, planted username or per-host path), so they stay the same size whatever your fleet does.
 
-Do not use a plain `isolate network` response in a rule that matches `deception_hit`. The event arrives through the extension's adapter, so a plain isolation would act on the adapter instead of the endpoint. Call the extension's `respond` request instead, as the shipped rule does.
+Do not put `isolate network` (or another response that acts on a sensor) in a rule that matches `deception_hit` or its detection: the event arrives through the extension's adapter, so the action would act on the adapter instead of the endpoint. Match the [host copy](#the-host-copy-deception_host_hit) instead.
 
 The `deception-test` rule raises only the test hits. While it is missing or disabled, `test_fire` and the daily run start no test (no test could pass) and say `not_run: test_rule_off`, and a test that ran while it was off is "not proven" (`test_rule_off`), never a failure: it never marks a path `broken`, because real alerts do not go through that rule. On the [board](board.md#statuses) the rule off is **Needs attention** (`test_rule_off`), like any shipped rule you disabled. If you edit it so it no longer produces a detection, the rule reads `unverified (rule edited: deception-test)` and the next tests come back not proven (`test_not_proven`); no path becomes `broken`. Deleting or disabling `deception-alert` or `deception-alert-decoy-deleted` marks the paths they serve `broken` in `coverage` through the [rule integrity](decoys.md#rule-integrity) check, not through `test_fire`. An edit to a shipped rule reads `unverified (rule edited: <rule>)`: the extension does not evaluate your rule, so it can neither call an edit working nor broken.
 
@@ -162,7 +175,7 @@ Cases are optional. Deception does not need `ext-cases` for anything. Every conf
 - it goes to every [output](../../../outputs/index.md) you have set up for detections (syslog, a webhook, a SIEM, a bucket and so on), and your own D&R rules can react to the `deception_hit` event or to the detection;
 - the **Hits** tab of the Deception page reads the extension's own store, so it lists every hit whether or not anything else is subscribed.
 
-`ext-cases` only reads those detections. If it is subscribed and ingesting detections, it opens a case for each one as described below; if it is not, nothing about the detection, its priority, an output or an isolation changes, and no case exists. Subscribe it when you want hits grouped into cases and worked as incidents.
+`ext-cases` only reads those detections. If it is subscribed and ingesting detections, it opens a case for each one as described below; if it is not, nothing about the detection, its priority, an output or your response rules changes, and no case exists. Subscribe it when you want hits grouped into cases and worked as incidents.
 
 ## Cases
 
@@ -176,57 +189,94 @@ If the `ext-cases` extension is subscribed and ingesting your detections, a `dec
 
 Test hits are reported under `__deception-test`. `ext-cases` ignores categories that start with `__`, so tests never open a case. The `deception.coverage` detection (priority 3) is a normal detection. Whether it opens a case depends on how Cases ingests your detections, which is **not verified** here.
 
-## Response
+## Respond to a hit
 
-### The `respond` request
+The extension detects and reports. It never isolates a host, tags a sensor or starts anything on its own. How to respond is your decision, written as your own D&R rule: explicit, in your infrastructure as code, and yours to change. Deploy it like any other rule (for example with `limacharlie dr set` or Git Sync), to every tenant that should respond the same way.
 
-`respond` is called by detection rules and by the web app's manual **Isolate host** and **Tag host** actions on a hit. It takes `hit_id` and an `action`: `isolate`, `tag`, `ai_triage` or `policy`. It resolves the endpoint from the stored hit, under the organization of the caller, and applies the guards to that stored record, never to anything the caller supplies. An edited rule or a caller that lies cannot turn a test or a cleanup into an isolation.
+Write a response rule on the [host copy](#the-host-copy-deception_host_hit), `deception_host_hit`: it is on the host's own sensor, so an action acts on the host. The example below isolates a host on a live hit seen on that host, and leaves out what should not take a machine off the network:
 
-| Action | Does |
-| --- | --- |
-| `isolate` | Network-isolates the decoy's sensor, behind the guards below. |
-| `tag` | Tags the sensor `deception-hit` for 30 days. Refused for a synthetic hit, a hit that names no sensor, or an inactive organization. The shipped rules do not call it. |
-| `ai_triage` | **Not built.** The request says so. Add a `start ai agent` response to your own detection rule instead. |
-| `policy` | Does what the hit's policy asks: `isolate` if `responses.isolate` is `true`. `responses.start_ai` produces the `ai_triage` answer above. It does nothing, whatever the rule that calls it, when the hit was in observe mode (`observe_mode_hit`), its policy is disabled (`policy_disabled`) or no longer in the configuration (`policy_not_in_config`), or the policy asks for nothing (`no_automatic_response`). The hit still alerts. |
+```yaml
+detect:
+  target: edr
+  event: deception_host_hit
+  op: and
+  rules:
+    # The copy on the host, not the original on the extension's adapter.
+    - op: exists
+      path: routing/src_sid
+    # Live only: an observe-mode policy is still being tuned.
+    - op: is
+      path: event/mode
+      value: live
+    - op: is
+      path: event/synthetic
+      value: false
+    - op: is
+      path: event/on_host
+      value: true
+    # A deletion is more often a cleanup than an attack.
+    - op: is
+      not: true
+      path: event/layer
+      value: delete
+    - op: is
+      not: true
+      path: event/classification
+      value: scanner-likely
+    - op: is
+      not: true
+      path: event/classification
+      value: sanctioned-agent-touched-decoy
+    # Once per host: the response below tags it.
+    - op: is tagged
+      not: true
+      tag: deception-isolated
+respond:
+  - action: report
+    name: deception-isolate-host
+  - action: add tag
+    tag: deception-isolated
+    ttl: 604800
+  # At most 5 isolations an hour across the organization.
+  - action: isolate network
+    suppression:
+      is_global: true
+      max_count: 5
+      period: 1h
+      keys:
+        - deception-isolate-host
+```
 
-The answer lists each action with `done` and, for an action not done, its `reason` and a stable `code` (see [Errors and refusal codes](requests.md#errors-and-refusal-codes)). An explicit `isolate` or `tag`, from the web app or your own rule, is a person's or a rule's decision: it still acts on an observe-mode hit or a hit whose policy is disabled, behind the same guards.
+How it reads:
 
-### Isolation
+- **Only what the host itself saw.** A host copy exists only for a hit on the decoy's own sensor's evidence. A decoy credential used against the collector, a sign-in with a decoy account, and a token hit have no host copy, so this rule never isolates a machine because of a network address (NAT, DHCP, VPNs and cloud egress put one address on many machines). Those hits still raise their priority 10 detection.
+- **Not test traffic.** A test hit is `synthetic` and has no host copy; the `synthetic` condition is a second guard.
+- **Live hits.** `mode: observe` is the tuning period of a policy (see [Observe mode](configuration.md#observe-mode)); leave it out until the policy is live. A token hit and a context hit (an on-host touch under a policy's `alert_on: use_only`, see [Policies](configuration.md#policies)) never reach this rule.
+- **A cap per period.** The `suppression` on `isolate network` lets at most 5 isolations run per hour in the organization (`is_global: true`); past it the detection is still reported, and the host is not isolated. See [Suppression](../../../../8-reference/response-actions.md#suppression).
+- **Once per host.** The tag `deception-isolated` (7 days) keeps a burst of reads, or a [duplicate delivery](#delivery), from isolating the host again and from using up the cap. Remove the tag when you release the host.
 
-A secret can be replayed long after it leaked, from anywhere, so a use hit with no matching activity on the host means "this host leaked a credential", not "this host is under attack right now". Automatic isolation is therefore opt-in (`responses.isolate: true` in the policy) and guarded, and it rests only on on-host evidence: a read, a modification, a command-line match or a DNS lookup of a decoy hostname that the decoy's own sensor reported. A `use` hit can therefore isolate when its evidence is such a lookup, but never when it arrives from the collector or a sign-in log.
+Adapt it: add `- op: is tagged` with your own `vip` or `server` tag to scope it, change the cap, respond to `classification` `ai-agent-likely` or `human-likely` only, or replace the isolation with `start ai agent` for an AI triage or with a ticket or a notification. The fields you can match on are those of [`deception_hit`](#the-deception_hit-event), plus `host_sid`. Generate and check your own rules with the CLI:
 
-!!! note "A network address never isolates a host (by design)"
-    A source address is a poor proof of which machine sent a request: NAT, DHCP churn, shared cloud egress, VPNs and an offline sensor's stale address all put one address on many machines or move one machine across addresses, and a wrong answer would isolate the wrong host. So a hit that arrives through the collector, and a sign-in hit, never has `on_host` true, even when the secret is used from the decoy's own host and the address matches the sensor's. `respond` also refuses any stored hit that rests on an address, including hits stored before this rule. These hits still raise the priority 10 detection and, if `ext-cases` is subscribed, open a case. The [address evidence](#address-evidence-is-enrichment-only) on the hit helps an analyst decide.
+```bash
+limacharlie ai generate-response --description "isolate the sensor, at most 5 per hour across the organization" --oid "$OID" --output yaml
+limacharlie dr validate --detect detect.yaml --respond respond.yaml --oid "$OID"
+limacharlie dr test --input-file rule.yaml --events events.json --oid "$OID" --output yaml
+```
 
-The extension refuses to isolate, whatever your rules say, when the hit is:
-
-| Refusal reason | Case |
-| --- | --- |
-| `no_endpoint` | A token hit, or a hit that names no sensor: there is no machine to isolate. |
-| `synthetic_hit`, `unmatched_test_instance_hit` | A test hit, or a hit on a test decoy that no test run claims. |
-| `delete_only_hit` | A deletion. |
-| `off_host_hit` | Not from the decoy's own host: not `on_host`, or resting on a source address. |
-| `scanner_likely_hit` | Classified as a scanner. |
-| `sensor_gone`, `host_rebuilt` | The sensor was deleted, or enrolled again after the hit. |
-| `hit_too_old` | Older than 7 days. |
-| `org_inactive` | The organization is unsubscribing or unsubscribed (checked at the start and again right before acting). |
-| `already_isolated_for_incident`, `isolation_in_progress` | A recorded isolation prevents repeats: an incident is isolated once, even if an analyst later releases the host. A concurrent delivery sees it in progress. If the host was isolated but the extension could not record it (a storage failure that outlasts its retries), nothing marks the incident as done, and a later delivery can isolate it again once the claim lapses. This is a narrow window. |
-| `org_hourly_cap` | The organization already isolated its [hourly cap](configuration.md#isolation-cap) of hosts in the last hour (default 5). |
-
-A failed isolation frees the incident for a retry. `respond` also refuses to isolate when it cannot know your isolation cap: the configuration is disabled (`config_disabled`), cannot be read (`config_unreadable`), or its `isolation_cap_per_hour` is invalid (`isolation_cap_invalid`). `plan` shows the cap in effect as `isolation_cap`.
+Before isolating on your own production tenants, run the rule with only the `report` action for a while to see what it would have isolated.
 
 ## Test-fire
 
 Test-fire checks that each read, modify and use alert path works, on demand with `test_fire` (the console's **Run self-check**) and automatically each day, without ever hiding a real attack. The console calls it the self-check: a background check that never decides a status, so a tenant reads **Protected** or **Working** without it (see [The self-check](board.md#the-self-check)). It does not exercise deletion: a test touches a test decoy to read, modify and use it, never to delete it. The `deception-alert-decoy-deleted` rule gets only the [rule integrity](decoys.md#rule-integrity) check, which marks the delete layer `broken` if the rule is missing or disabled.
 
 !!! warning "What test-fire does not prove"
-    A test hit is synthetic, so it matches only the `deception-test` rule, which reports under `__deception-test`. Test-fire therefore checks the extension's detection path, from the decoy to a detection. It does **not** prove that the real-alert rules (`deception-alert` and the others), cases or isolation work. A test never opens a case and never isolates. To check those, review your rules and the case integration yourself.
+    A test hit is synthetic, so it matches only the `deception-test` rule, which reports under `__deception-test`. Test-fire therefore checks the extension's detection path, from the decoy to a detection. It does **not** prove that the real-alert rules (`deception-alert` and the others), cases or your response rules work. A test never opens a case and has no host copy, so no response rule acts on it. To check those, review your rules and the case integration yourself (`limacharlie dr test` runs a rule against sample events).
 
 - **Test decoys only.** Each policy gets its own test-only decoys, recorded as test instances. A real decoy is never fired, so a hit on a real decoy is always real.
 - **Bound to a run the extension started.** A hit on a test decoy counts as a test only when it matches a run the extension started, within the run's 5-minute window. File reads, command lines and modifications must come from the process the extension tasked on that sensor. Collector tests go over an internal, authenticated path, never the public one. Sign-in tests are injected by the extension straight into its hit pipeline, because real failed sign-ins to your tenant every day would look like a password spray.
 - **Anything unmatched is real.** A hit on a test decoy that matches no run is a real `deception_hit`. This is deliberate: it covers an attacker who found the test file. The [reader allowlist](configuration.md#reader-allowlist) still applies, as on a real decoy: a read or modification of a test decoy by a reader your allowlist approves (a backup agent or antivirus sweeping the disk) is dropped and recorded as a `deception_read_allowed` event with `test_decoy: true`.
 - **A path it cannot check.** If a run covers the event's time but its binding cannot be verified, the extension emits a `deception_coverage_warning` instead of an alert, so a rule of yours cannot isolate a host on the extension's own traffic.
-- **Tests never open cases or act.** Test hits are marked `synthetic` on the server side, reported under `__deception-test`, skipped by `ext-cases`, and refused by `respond`.
+- **Tests never open cases or act.** Test hits are marked `synthetic` on the server side, reported under `__deception-test`, skipped by `ext-cases`, and never sent as a host copy.
 - **Failed tests show up.** If a run produces no detection, `coverage` marks the path not proven on that run's host (note code `test_not_proven`, with the host), the host list shows a warning on that host, and the board's [self-check](board.md#the-self-check) counts a problem; none of this changes a status or the verdict. A token form's failed test is different: the form is broken. Only a missing or disabled rule, or a missing source, marks a path `broken`. A run that ran while `deception-test` was missing or disabled is not proven either way and marks nothing; no run starts while it is. `coverage` reads the latest test result of every alert path in your configuration, in bounded batches, and says how many it could not read (`test_results_unread`). The response of `test_fire` also carries a `pack_check` object with the rule integrity result (see [Rule integrity](decoys.md#rule-integrity)).
 - **Paths that are unavailable in this release are not tested.** `test_fire` runs nothing for the fake AD account and internal-domain hostname templates. It lists at most 10 such policy and template pairs in its `issues` ("not tested: the alert paths are unavailable"), then says how many more there are. The `coverage` request lists every one.
 
@@ -241,7 +291,7 @@ Test history is bounded: a test operation's full record expires 7 days after it 
 
 ## The `deception_coverage_warning` event
 
-`deception_coverage_warning` is a non-alerting event. In this release the extension emits it in one case: a hit on its own test decoy that falls inside a test run's window, but whose run binding cannot be checked. The extension sends it as an event through its adapter. It is not returned by `list` or `coverage`: you see it as the emitted event, as the detection of the shipped rule, and in `list_hits` (filter with `event_type`). It carries no case grouping key and never isolates. The shipped `deception-coverage-warning` rule reports it as a priority 3 detection named `deception.coverage`.
+`deception_coverage_warning` is a non-alerting event. In this release the extension emits it in one case: a hit on its own test decoy that falls inside a test run's window, but whose run binding cannot be checked. The extension sends it as an event through its adapter. It is not returned by `list` or `coverage`: you see it as the emitted event, as the detection of the shipped rule, and in `list_hits` (filter with `event_type`). It carries no case grouping key and has no host copy. The shipped `deception-coverage-warning` rule reports it as a priority 3 detection named `deception.coverage`.
 
 It is not sent when a log source goes quiet or an alert path breaks. A broken path shows in `coverage` only, and the quiet-source status is not active in this release (see [Coverage statuses](decoys.md#coverage-statuses)).
 
