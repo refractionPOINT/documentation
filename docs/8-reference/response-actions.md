@@ -231,19 +231,17 @@ When the network isolation feature is used, LimaCharlie will block connections t
 
 ### seal
 
-Seals the sensor in a persistent fashion (if the sensor/host reboots, it will remain sealed). Only works on platforms supporting the `seal` [sensor command](endpoint-commands.md).
+Seals the sensor, turning on its tamper resistance: local users, administrators included, can no longer stop, replace or uninstall it. Windows only.
 
 ```text
 - action: seal
 ```
 
-Sealing a sensor enables tamper resistance, preventing direct modifications to the installed EDR.
-
-> The `seal` command is stateless, so if the endpoint reboots, it will not be in effect. The seal command in D&R rules is stateful, so it sets a flag in the cloud to make sure the endpoint remains sealed even after reboots.
+The seal is recorded in the cloud and applied again every time the sensor connects, so it holds across restarts and reboots. See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
 
 ### unseal
 
-Removes the seal status of a sensor that had it set using `seal`.
+Removes the seal from a sensor, so that it can be stopped or uninstalled locally again.
 
 ```text
 - action: unseal

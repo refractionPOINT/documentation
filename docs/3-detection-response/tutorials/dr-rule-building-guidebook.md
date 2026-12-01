@@ -769,7 +769,7 @@ Controls sensor network connectivity for containment. Isolation is persistent (s
 
 ### `seal` / `unseal` - Tamper Resistance
 
-Controls sensor tamper resistance. Sealing is persistent (survives reboots).
+Controls sensor tamper resistance on Windows. Sealing is persistent (survives reboots). See [Tamper Resistance](../../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
 
 ```yaml
 - action: seal
