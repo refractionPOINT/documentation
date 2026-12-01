@@ -37,6 +37,7 @@ consent.
 | **ExchangeMessageTrace.Read.All** (Microsoft Graph) | Provider quarantine, spam filtering and delivery-failure visibility | Message-trace coverage reports `not_granted`; ingestion continues |
 | **SecurityAnalyzedMessage.ReadWrite.All** (Microsoft Graph, optional beta) | Hosted quarantine and move-to-Inbox restore; requires Defender for Office 365 Plan 2 | Microsoft target reports `not_granted` and quarantine records its LC-folder fallback |
 | **ActivityFeed.Read** (Office 365 Management APIs) | Hosted-quarantine release requests and release/denial history from Audit.General | Release-activity coverage reports `not_granted`; ingestion continues |
+| **GroupMember.Read.All** (or **Group.Read.All**) | Only for a connection scoped by `include_groups`: reading the groups' members, so only they are protected | A group-scoped connection reports an error naming the permission, and protects none of the groups' members. Check `group_scope` fails. Not needed without `include_groups` |
 | **Mail.Send** | Reporter auto-replies — the templated acknowledgement sent to a person who reported a message | Reporter replies are **refused by name**, reported as an explicitly unavailable capability rather than silently skipped. Everything else is unaffected. Check `mail_send` reports `skipped`. |
 
 !!! info "Why the consented set is readable at all"
@@ -143,7 +144,8 @@ it can connect without using your personal password.
     GRAPH=00000003-0000-0000-c000-000000000000
 
     # Resolve each app-role id from Graph itself rather than pasting a GUID.
-    for PERM in Mail.ReadWrite User.Read.All Mail.Send; do   # Mail.Send is optional
+    # Mail.Send is optional; add GroupMember.Read.All only if you scope by include_groups.
+    for PERM in Mail.ReadWrite User.Read.All Mail.Send; do
       ROLE_ID=$(az ad sp show --id "$GRAPH" \
         --query "appRoles[?value=='$PERM'].id | [0]" -o tsv)
       az ad app permission add --id "$APP_ID" --api "$GRAPH" \
@@ -250,7 +252,10 @@ in this scope too; otherwise user reports cannot arrive. Omitting `scope`
 or leaving its include lists empty covers **every discovered mailbox**, subject
 to exclusions and any domain filter. `include_addresses` and `exclude_addresses`
 entries must contain `@`; `domains` entries must be bare domains containing a dot,
-with no `@` or slash. Exclusions win over inclusions.
+with no `@` or slash. Exclusions win over inclusions. To protect a group's
+members instead of listing addresses, use `include_groups` with each group's
+object ID or mail address (this needs `GroupMember.Read.All`). See
+[Protecting a subset of mailboxes with groups](../providers.md#protecting-a-subset-of-mailboxes-with-groups).
 
 `ingest.backfill_days` accepts **0–90**, default **14**. `0` disables the initial
 connection-setup history pass; it does not delete already indexed mail and is

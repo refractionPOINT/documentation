@@ -31,6 +31,7 @@ impersonating a Workspace admin.
 |---|:--:|---|---|
 | `https://www.googleapis.com/auth/admin.directory.user.readonly` | ✅ | Read the list of users in your domain, so we know which mailboxes to protect | No mailbox can be discovered, so nothing is protected at all |
 | `https://www.googleapis.com/auth/gmail.modify` | ✅ | Read messages, change their labels, and move them to trash. It does **not** permit permanent deletion | No mail can be analyzed, quarantined or restored |
+| `https://www.googleapis.com/auth/admin.directory.group.member.readonly` | — | Only for a connection scoped by `include_groups`: read the groups' members, so only they are protected | A group-scoped connection reports an error naming the scope, and protects none of the groups' members. Not needed without `include_groups` |
 | `https://mail.google.com/` | — | Insert and delete messages, which is the only way to place a warning banner on delivered mail — Gmail has no API to edit a message in place. Also enables reporter auto-replies | Everything works except banners and reporter replies. Quarantine, trash, restore and move-to-spam are unaffected. Grant it only if you want those; it is broader access than the rest |
 
 !!! info "Mail *configuration* is a different product"
@@ -285,6 +286,12 @@ mail access:
 https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.googleapis.com/auth/gmail.modify,https://mail.google.com/
 ```
 
+**Optional — group scope:** if you will scope the connection with
+`include_groups`, append
+`,https://www.googleapis.com/auth/admin.directory.group.member.readonly` to the
+line you paste. The administrator in `admin_email` must be able to see those
+groups.
+
 The `https://mail.google.com/` scope is **not required** for mailbox discovery,
 analysis, quarantine, or restore. Leaving it out can produce an optional
 `mail_full` failure in the connection test; that alone does not block collection.
@@ -517,7 +524,10 @@ in this scope too; otherwise user reports cannot arrive. Omitting `scope`
 or leaving its include lists empty covers **every discovered mailbox**, subject
 to exclusions and any domain filter. `include_addresses` and `exclude_addresses`
 entries must contain `@`; `domains` entries must be bare domains containing a dot,
-with no `@` or slash. Exclusions win over inclusions.
+with no `@` or slash. Exclusions win over inclusions. To protect a group's
+members instead of listing addresses, use `include_groups` with each group's
+email address or ID. See
+[Protecting a subset of mailboxes with groups](../providers.md#protecting-a-subset-of-mailboxes-with-groups).
 
 `ingest.backfill_days` accepts **0–90**, default **14**. `0` disables the initial
 connection-setup history pass; it does not delete already indexed mail and is

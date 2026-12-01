@@ -168,7 +168,11 @@ in this scope too; otherwise user reports cannot arrive. Omitting `scope`
 or leaving its include lists empty covers **every discovered mailbox**, subject
 to exclusions and any domain filter. `include_addresses` and `exclude_addresses`
 entries must contain `@`; `domains` entries must be bare domains containing a dot,
-with no `@` or slash. Exclusions win over inclusions.
+with no `@` or slash. Exclusions win over inclusions. To protect a group's
+members instead, list the groups under `include_groups`: on Microsoft 365, the
+group's object ID or mail address; on Google Workspace, its email address or ID.
+This needs one extra grant. See
+[Protecting a subset of mailboxes with groups](providers.md#protecting-a-subset-of-mailboxes-with-groups).
 
 `ingest.backfill_days` accepts **0–90**, default **14**. `0` disables the initial
 connection-setup history pass; it does not delete already indexed mail and is
@@ -277,7 +281,8 @@ entitlement:
 ```
 
 `mailboxes_over_cap` is the number that matters: those mailboxes were found and
-are not being watched. Narrow the connection's `scope`, or raise the sensor quota
+are not being watched. Narrow the connection's `scope` (for example with
+`include_groups`), or raise the sensor quota
 above 2. See
 [Plans, the free tier, and the mailbox cap](policy.md#plans-the-free-tier-and-the-mailbox-cap).
 

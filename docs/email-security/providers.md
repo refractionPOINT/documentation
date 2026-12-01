@@ -97,18 +97,59 @@ mailbox list is the scope.)
 
 | Field | Meaning |
 |---|---|
-| `include_addresses` | Exact mailbox addresses to cover. **Empty means every discovered mailbox** — the intended default. |
+| `include_addresses` | Exact mailbox addresses to cover. **When both include lists are empty, every discovered mailbox is covered** — the intended default. |
 | `exclude_addresses` | Mailboxes never to cover. Excludes always win over includes. |
-| `include_groups` | Directory groups to expand into addresses before discovery. |
+| `include_groups` | Directory groups whose members are covered, in addition to `include_addresses`. Members of nested groups are included. See [Protecting a subset of mailboxes with groups](#protecting-a-subset-of-mailboxes-with-groups). |
 | `domains` | Restrict to mailboxes in these domains. **Every listed domain is enumerated**, so an account hosting several domains can name as many as it needs. **Empty means every domain in the account** — the intended default, and what the setup wizard writes. |
 | `internal_domains` | Extra domains your organization sends from, used only to label mail from them as `internal`. It does not change which mailboxes are covered. Most organizations leave it empty, because your mailbox and alias domains are detected automatically. See [Internal Domains](internal-domains.md). |
 
 Addresses and domains are lowercased on save.
 
-!!! warning "Group expansion is fail-closed on the connection, not on the scope"
-    A group-scoped connection whose groups cannot be expanded is treated as a
-    **connection error** rather than proceeding — because an unexpanded group
-    scope would silently widen to every mailbox.
+### Protecting a subset of mailboxes with groups
+
+A mailbox is covered when it is listed in `include_addresses` **or** is a member
+of one of `include_groups`, directly or through a nested group. `domains` and
+`exclude_addresses` still apply on top, and an exclusion always wins. Each
+protected mailbox counts toward billing, so a group scope is also how you limit
+what you pay for.
+
+Name each group by an identifier that points at exactly one group:
+
+| Provider | Accepted identifiers |
+|---|---|
+| Microsoft 365 | The group's **object ID** (a GUID, shown in Entra ID → Groups) or its **mail address** |
+| Google Workspace | The group's **email address** (or one of its aliases) or its **group ID** from the Admin console or Directory API |
+
+Display names such as `Finance Team` are refused when the record is saved,
+because a name can match more than one group. A connection takes up to 50
+groups; to cover more, name a parent group.
+
+Reading group membership needs one more grant than the rest of the connection:
+
+- **Microsoft 365:** the `GroupMember.Read.All` application permission (or
+  `Group.Read.All`), with admin consent.
+- **Google Workspace:** the
+  `https://www.googleapis.com/auth/admin.directory.group.member.readonly` scope
+  in domain-wide delegation, and the administrator in `admin_email` must be able
+  to see the groups. A group whose member is the whole organization cannot be
+  expanded. Use `domains` for that instead.
+
+The connection test resolves every configured group and names any group it
+cannot read, along with the reason.
+
+Membership is read again on every discovery pass, every 6 hours. A new member is
+then protected. A removed member stops being protected and its subscription is
+removed, the same as an address taken out of `include_addresses`.
+
+!!! warning "A group that cannot be read never widens coverage"
+    If a group cannot be read (the permission was removed, the group was
+    deleted, or the directory is unavailable), the connection reports an
+    **error** that names the group and what to grant. Coverage is never widened
+    to every mailbox. Members already protected stay protected for up to
+    **72 hours** after the group was last read successfully, so a temporary
+    outage does not unprotect anyone. If the group still cannot be read after
+    that, its members are no longer protected, unless `include_addresses`
+    names them. New members are not added while the group cannot be read.
 
 ### `ingest`
 
