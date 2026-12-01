@@ -53,7 +53,7 @@ Columns: Organization, Status, Hits 24h, Hits 7d, Last hit, Alert paths, Hosts w
 - **Hosts with decoys** is the number of hosts that hold a placed or verified decoy of an enabled policy, out of the distinct hosts the enabled policies target (`coverage.sensors`, see [`coverage`](requests.md#coverage)). It is not the billing count, and it says how far the rollout got, not how many hosts a decoy has been verified on. The billed covered-sensor count of the last completed UTC day, at its peak, is in the organization's side panel.
 - A count shown as `≥N` is a lower bound: the extension stopped counting at a bound, so the real number can be higher.
 - The targeted hosts are counted from the platform's resolution of the policies' targeting, which the extension reuses for up to a minute: a change to a host's tags or enrollment in the minute before a computation (added or removed) can show only at the next one.
-- **Mode** reads Live, or "Observing N of M" when N of the M enabled policies are in observe mode. They stay there until you set `mode: live`.
+- **Mode** reads Live, or "Observing N of M" when N of the M enabled policies observe on-host reads (a policy that alerts on use only is not counted). They stay there until you set `mode: live`.
 
 **Details** on a row opens a side panel next to the table (over it on a narrow window) without leaving the board. It shows why the row has its status, its numbers (hosts with decoys, alert paths with the broken ones, mode, hits, tokens, the last self-check, covered sensors for billing, and when the coverage was computed and by what), the top reasons, the requirement missing most often (for example "Subscribe ext-exfil"), and links to the organization's Deception page and its cases.
 

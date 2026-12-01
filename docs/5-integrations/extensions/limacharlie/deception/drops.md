@@ -134,7 +134,7 @@ An entry sets `user_agent` (a case-insensitive substring of at least 3 character
 
 ## Observe mode for tokens
 
-A token in `mode: observe` records its hits and reports them at priority 3 (a medium case), so you can see what fetches it before it goes live. A token in observe stays in observe until you set `mode: live`. To trial a token for a period, change the mode in your configuration when you are ready. The `observe_until` field of earlier releases is removed (see the note under [Policies](configuration.md#policies)).
+A token in `mode: observe` records its hits and reports them at priority 3 (a medium case), so you can see what fetches it before it goes live. A token in observe stays in observe until you set `mode: live`. To trial a token for a period, change the mode in your configuration when you are ready. The `observe_until` field of earlier releases is removed: a `create_drop` or `update_drop` request that sends it is refused with `observe_until_removed` (see the note under [Policies](configuration.md#policies)).
 
 ## What a hit looks like
 

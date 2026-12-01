@@ -146,7 +146,7 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
         templates:
           select_tags: [credentials]
         setup_on_new_sensors: true
-        mode: observe                          # start quietly; see who reads the decoys, until you set mode: live
+        mode: observe                          # start quietly and see who reads the decoys; stays in observe until mode: live
     ```
 
     `spec: {}` above is a placeholder: copy the full `spec` of the library entry. See [Configuration](deception/configuration.md). In the web app, **Templates** > **Add from library** does the copy for you.

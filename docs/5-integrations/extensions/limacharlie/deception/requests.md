@@ -80,7 +80,7 @@ The codes, by area. A code's meaning never changes; new codes may be added.
 | `config_disabled` | The ext-deception configuration record is disabled, so there are no policies. |
 | `config_unreadable` | The configuration record could not be read or confirmed just now (retried). |
 | `invalid_config` | The configuration is invalid; the text names the fields. |
-| `observe_until_removed` | The configuration sets `observe_until` on a policy or token: observe periods were removed, so a save is refused; a stored record keeps working with the key ignored and a `plan` note of this code. Set `mode: live` in your configuration when you are ready. |
+| `observe_until_removed` | The configuration, or a `create_drop` or `update_drop` request, sets `observe_until` on a policy or token: observe periods were removed, so the save or request is refused; a stored record keeps working with the key ignored and a `plan` note of this code. Set `mode: live` in your configuration when you are ready. |
 | `responses_removed` | The configuration sets a policy's `responses` or `isolation_cap_per_hour`, settings of the removed automatic response: a save is refused; a stored record keeps working with the key ignored and a `plan` note of this code. Respond with your own D&R rule instead. |
 | `config_etag_mismatch` | The configuration record changed while the extension was writing it. |
 | `entry_not_owned` | The extension refused to change an entry it did not create. |
@@ -247,7 +247,7 @@ An issue that is not a refusal still has a `code`, taken from this table, and na
 | `no_enabled_policy` | No policy is enabled: nothing to deploy. |
 | `dc_logon_ignored` | The policy's dc_logon_collection is ignored in this release. |
 | `observe_no_end` | The policy is in observe mode: its on-host hits alert at low priority until mode is set to live. |
-| `observe_until_removed` | The stored configuration still has an `observe_until` on a policy or token (`policies[N].observe_until`). The key is ignored: the policy follows its mode only. |
+| `observe_until_removed` | The stored configuration still has an `observe_until` on a policy or token (`policies[N].observe_until` or `drops[N].observe_until`). The key is ignored: the policy follows its mode only. |
 | `observe_rule_not_shipped` | A detection rule that judges observe-mode hits is not the shipped one; rule names it. |
 | `respond_rule_kept` | The retired shipped rule `deception-respond` was edited, so it was left in place: it calls the removed `respond` request. Delete it or change it to your own response. |
 | `lookups_partly_checked` | The reader allowlists reference more Lookups than plan checks; count is how many, total how many were checked. |
