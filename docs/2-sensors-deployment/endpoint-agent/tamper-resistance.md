@@ -1,6 +1,6 @@
 # Tamper Resistance
 
-An attacker who gains administrator rights on a host will often try to switch off its security tools first. The LimaCharlie sensor is built to make that hard to do, and impossible to do unnoticed.
+An attacker who gains administrator rights on a host will often try to switch off its security tools first. The LimaCharlie sensor is built to make that hard to do, and, paired with the alerts described below, hard to do unnoticed.
 
 ## Sealing a sensor (Windows)
 
