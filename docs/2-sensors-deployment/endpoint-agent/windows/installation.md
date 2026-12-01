@@ -6,17 +6,23 @@ This guide walks you through installing the LimaCharlie Endpoint Detection and R
 
 **Desktop:**
 
-- Windows 7, 8, 8.1, 10, 11
+- Windows 7 SP1, 8, 8.1, 10, 11
 
 **Server:**
 
-- Windows Server 2008 R2, 2012, 2012 R2, 2016, 2019, 2022
+- Windows Server 2008 R2 SP1, 2012, 2012 R2, 2016, 2019, 2022, 2025
 
 **Architectures:**
 
 - x64 (64-bit) - Most common
 - x86 (32-bit) - Legacy systems
-- ARM64 - Windows on ARM devices
+- ARM64 - Windows 10 and 11 on ARM devices
+
+Windows Vista and Windows Server 2008 (not R2) are not supported.
+
+!!! note "Windows 7 and Windows Server 2008 R2"
+    - Install Microsoft's SHA-2 code signing updates, [KB4474419](https://support.microsoft.com/help/4474419) and [KB4490628](https://support.microsoft.com/help/4490628). The sensor's kernel driver is signed with SHA-2 only, and without these updates Windows refuses to load it.
+    - The kernel driver does not load on Windows 7 or Windows Server 2008 R2 in sensor versions 5.3.8 and every later 5.3.x release, or in 5.4.0 through 5.4.4. The fix is in 5.4.5, and no 5.3.x release has it. To move sensors to a fixed version once it is released, see [Upgrading to Specific Versions](../versioning-upgrades.md#upgrading-to-specific-versions).
 
 ## Prerequisites
 
