@@ -343,7 +343,14 @@ Returns the new session object, the same shape as [Create Session](#create-sessi
 
 ### Organization Sessions
 
-These endpoints cover sessions owned by your organization: sessions started by D&R rules, the API, the CLI or a schedule. They use the same base URL as the rest of the API. The organization comes from the credential you send, which can be an organization-scoped JWT or a LimaCharlie API key. Reads need the `ai_agent.get` permission. Terminating needs `ai_agent.set` and a JWT.
+These endpoints cover sessions owned by your organization: sessions started by D&R rules, the API, the CLI or a schedule. They use the same base URL as the rest of the API. Send the organization ID in the `X-LC-OID` header, and the credential in the `Authorization` header:
+
+```text
+Authorization: Bearer <LC-JWT or API key>
+X-LC-OID: <organization ID>
+```
+
+The credential can be a JWT for that organization or a LimaCharlie API key. For a user API key, also send the user ID in `X-LC-UID`. Reads need the `ai_agent.get` permission. Terminating needs `ai_agent.set` and a JWT. Terminating with an API key returns `401`.
 
 Ended sessions stay available for 90 days after they end. See [Session History and Retention](session-history.md).
 

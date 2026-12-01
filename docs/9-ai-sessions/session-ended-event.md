@@ -6,7 +6,7 @@ There is nothing to enable. The event is on for every organization.
 
 ## When it is emitted
 
-The event is sent once for every org session, whatever the reason it ended: completed, failed, timed out, over budget, terminated by a person, or expired after hibernation.
+The event is sent once for every org session, whatever the reason it ended. The `end_reason` field says which reason it was. See the [End Reasons](user-sessions.md#end-reasons) table for the values.
 
 "Org session" means a session started by a D&R rule, the API, the CLI or a schedule. Chats that people start in the web console are personal to the user and do not produce this event.
 
@@ -112,8 +112,8 @@ respond:
   - action: report
     name: ai-session-failed
     metadata:
-      session_id: "{{ .event.session_id }}"
-      end_error: "{{ .event.end_error }}"
+      session_id: "{{ .detect.event.session_id }}"
+      end_error: "{{ .detect.event.end_error }}"
 ```
 
 This rule flags sessions that cost more than 5 USD:
@@ -134,5 +134,6 @@ respond:
 
 - Keep a record of every AI investigation for audit, beyond the 90 days of [retention](session-history.md#retention).
 - Send the `final_message` of each session to a chat channel or a ticket.
-- Alert on sessions that fail, time out or run out of budget.
+- Alert on sessions that fail or time out. Match `end_reason` values such as `failed`, `max_duration_exceeded` or `startup_timeout`.
+- Alert on sessions that cost more than you expect, with `cost_usd`.
 - Track cost per agent or per rule across your organization.

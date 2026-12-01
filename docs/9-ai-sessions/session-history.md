@@ -12,7 +12,7 @@ There is no limit on how many ended sessions you can keep during that time. An o
 
 Retention is fixed. It is not a setting you change per organization.
 
-If you need a record of sessions for longer than 90 days, forward the [`ai_session_ended` event](session-ended-event.md) to your own storage with an Output. It carries the summary of every session: who started it, why it ended, the cost, and the final answer.
+If you need a record of sessions for longer than 90 days, forward the [`ai_session_ended` event](session-ended-event.md) to your own storage with an Output. It carries the summary of every organization session (started by a D&R rule, the API, the CLI or a schedule): who started it, why it ended, the cost, and the final answer. Chats that people start in the web console do not produce it.
 
 ## What the history endpoint returns
 
