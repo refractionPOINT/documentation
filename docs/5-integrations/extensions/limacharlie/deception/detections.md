@@ -234,10 +234,17 @@ detect:
 respond:
   - action: report
     name: deception-isolate-host
+  # At most 5 hosts an hour across the organization: the tag and the
+  # isolation stop together at the cap.
   - action: add tag
     tag: deception-isolated
     ttl: 604800
-  # At most 5 isolations an hour across the organization.
+    suppression:
+      is_global: true
+      max_count: 5
+      period: 1h
+      keys:
+        - deception-isolate-host-tag
   - action: isolate network
     suppression:
       is_global: true
@@ -252,8 +259,8 @@ How it reads:
 - **Only what the host itself saw.** A host copy exists only for a hit on the decoy's own sensor's evidence. A decoy credential used against the collector, a sign-in with a decoy account, and a token hit have no host copy, so this rule never isolates a machine because of a network address (NAT, DHCP, VPNs and cloud egress put one address on many machines). Those hits still raise their priority 10 detection.
 - **Not test traffic.** A test hit is `synthetic` and has no host copy; the `synthetic` condition is a second guard.
 - **Live hits.** `mode: observe` is the tuning period of a policy (see [Observe mode](configuration.md#observe-mode)); leave it out until the policy is live. A token hit and a context hit (an on-host touch under a policy's `alert_on: use_only`, see [Policies](configuration.md#policies)) never reach this rule.
-- **A cap per period.** The `suppression` on `isolate network` lets at most 5 isolations run per hour in the organization (`is_global: true`); past it the detection is still reported, and the host is not isolated. See [Suppression](../../../../8-reference/response-actions.md#suppression).
-- **Once per host.** The tag `deception-isolated` (7 days) keeps a burst of reads, or a [duplicate delivery](#delivery), from isolating the host again and from using up the cap. Remove the tag when you release the host.
+- **A cap per period.** The same `suppression` on `add tag` and `isolate network` lets at most 5 hosts be tagged and isolated per hour in the organization (`is_global: true`). Past it the `deception-isolate-host` detection is still reported, but the host is neither tagged nor isolated, so the next hit on it after the hour isolates it. Check the sensor's isolation state (or the tag) to see whether a reported host was isolated. See [Suppression](../../../../8-reference/response-actions.md#suppression).
+- **Once per host.** The tag `deception-isolated` (7 days), put on only together with the isolation, keeps a burst of reads, or a [duplicate delivery](#delivery), from isolating the host again and from using up the cap. Remove the tag when you release the host.
 
 Adapt it: add `- op: is tagged` with your own `vip` or `server` tag to scope it, change the cap, respond to `classification` `ai-agent-likely` or `human-likely` only, or replace the isolation with `start ai agent` for an AI triage or with a ticket or a notification. The fields you can match on are those of [`deception_hit`](#the-deception_hit-event), plus `host_sid`. Generate and check your own rules with the CLI:
 
