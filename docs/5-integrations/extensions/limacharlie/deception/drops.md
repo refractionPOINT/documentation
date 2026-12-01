@@ -41,7 +41,7 @@ The answer holds the token (`drop`) and what to put where it goes (`paste`): `ur
 | `format` | Documents only: `docx` or `svg`. |
 | `domain` | One of the deployment's decoy domains. Default: the first. [Custom domains](configuration.md#custom-domains) are not used. |
 | `redirect_url` | url and qr only. See [Redirects](#redirects). |
-| `mode`, `observe_until` | `live` (default) or `observe`. See [Observe mode for tokens](#observe-mode-for-tokens). |
+| `mode` | `live` (default) or `observe`. See [Observe mode for tokens](#observe-mode-for-tokens). |
 
 ## Declare tokens in the configuration
 
@@ -61,7 +61,6 @@ drops:
     format: docx
     label: "IT share: VPN setup"
     mode: observe
-    observe_until: "2026-12-15T00:00:00Z"
 ```
 
 - `name` is the key: unique in the list, 1 to 64 lowercase letters, digits, `.`, `_` or `-`, starting with a letter or digit. The other fields are the ones of `create_drop`, plus `state` (`active`, the default, or `disabled`). `name`, `form` and `label` are required.
@@ -135,7 +134,7 @@ An entry sets `user_agent` (a case-insensitive substring of at least 3 character
 
 ## Observe mode for tokens
 
-A token in `mode: observe` records its hits and reports them at priority 3 (a medium case), so you can see what fetches it before it goes live. With `observe_until` (an RFC 3339 time) it turns live by itself at that time. `observe_until` is refused on a live token (`observe_until_live`). Setting `mode: live` clears it.
+A token in `mode: observe` records its hits and reports them at priority 3 (a medium case), so you can see what fetches it before it goes live. A token in observe stays in observe until you set `mode: live`. To trial a token for a period, change the mode in your configuration when you are ready. The `observe_until` field of earlier releases is removed: a `create_drop` or `update_drop` request that sends it is refused with `observe_until_removed` (see the note under [Policies](configuration.md#policies)).
 
 ## What a hit looks like
 

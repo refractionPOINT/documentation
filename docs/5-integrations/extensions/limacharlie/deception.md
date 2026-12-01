@@ -51,7 +51,7 @@ A hit, a decoy, a host and a coverage row open in a detail drawer: a full-height
 
 The **Overview** page of each sensor in the web app also has a **Deception** section for that sensor: the decoys planted on it, its policies, the last rollout visit, and the hits of the last 30 days. It shows why nothing is placed when that is the case (no policy targets the sensor, or placement is blocked and why), and links to the Deception page.
 
-A policy's **Mode** (Live or Observe) and **Observe until** are in the policy editor. The reader allowlists and link previews are on the **Settings** tab. Link previews are added from a token's hit (**Add as link preview**) and listed and removed on **Settings**. Tokens declared as code (`drops`) are edited in your configuration as code. Every save from the web app writes the whole record on the version you were shown and keeps every field the page does not show.
+A policy's **Mode** (Live or Observe) is in the policy editor. The reader allowlists and link previews are on the **Settings** tab. Link previews are added from a token's hit (**Add as link preview**) and listed and removed on **Settings**. Tokens declared as code (`drops`) are edited in your configuration as code. Every save from the web app writes the whole record on the version you were shown and keeps every field the page does not show.
 
 The **Deception** board, in the web app's top navigation, shows every organization you can see in one table: see [Managing many organizations](deception/board.md).
 
@@ -146,8 +146,7 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
         templates:
           select_tags: [credentials]
         setup_on_new_sensors: true
-        mode: observe                          # start quietly; see who reads the decoys
-        observe_until: "2026-12-15T00:00:00Z"  # live again from then on
+        mode: observe                          # start quietly and see who reads the decoys; stays in observe until mode: live
     ```
 
     `spec: {}` above is a placeholder: copy the full `spec` of the library entry. See [Configuration](deception/configuration.md). In the web app, **Templates** > **Add from library** does the copy for you.
@@ -177,7 +176,7 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
     limacharlie deception test-fire --oid "$OID"
     ```
 
-5. While the policy observes, list who reads the decoys and copy the benign readers into `reader_allowlist`, then set `mode: live` (or let `observe_until` pass):
+5. While the policy observes, list who reads the decoys and copy the benign readers into `reader_allowlist`, then set `mode: live` in your configuration. A policy in observe stays in observe until you do:
 
     ```bash
     limacharlie deception list-readers --oid "$OID"

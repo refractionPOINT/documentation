@@ -11,7 +11,7 @@ limacharlie deception config set --input-file ext-deception.yaml --oid "$OID"
 
 `config get` prints the whole record: the configuration under `data`, its metadata and its etag. Edit `data` and give the file back to `config set`: the etag makes the save a compare-and-set, refused without overwriting anything if someone saved the record since you read it. `config set` also takes a file holding only the configuration (`schema_version`, `policies`, `templates`, ...). These commands are in the LimaCharlie CLI from version 5.14.0; with an older CLI, use `limacharlie extension config-get --name ext-deception` and `limacharlie extension config-set --name ext-deception --input-file <file>`.
 
-You can also edit the record in the web app: the **Policies** tab edits policies (a policy's mode and observe end are in the policy editor), the **Templates** tab edits templates and copies them from the Template library, and the **Settings** tab edits the reader allowlists and link previews, and copies the whole record as YAML with the CLI lines that apply it. A save from the web app keeps every field the page does not show (`schema_version`, `key_sources`, `drops`, `custom_domains`, and any field a newer release adds). Tokens made in the **Tokens** tab are not part of the record; tokens you declare under `drops` are. The extension validates a save the same way, and a save that conflicts with a newer version is refused without overwriting it.
+You can also edit the record in the web app: the **Policies** tab edits policies (a policy's mode is in the policy editor), the **Templates** tab edits templates and copies them from the Template library, and the **Settings** tab edits the reader allowlists and link previews, and copies the whole record as YAML with the CLI lines that apply it. A save from the web app keeps every field the page does not show (`schema_version`, `key_sources`, `drops`, `custom_domains`, and any field a newer release adds). Tokens made in the **Tokens** tab are not part of the record; tokens you declare under `drops` are. The extension validates a save the same way, and a save that conflicts with a newer version is refused without overwriting it.
 
 ## Enabling the configuration record
 
@@ -90,7 +90,6 @@ policies:
       names: [mcp-config-ops]      # plus these, by name
     setup_on_new_sensors: true
     mode: observe                         # live (default) or observe
-    observe_until: "2026-12-15T00:00:00Z" # optional: live again from then on
     dc_logon_collection: false
     reader_allowlist: []
 ```
@@ -104,13 +103,15 @@ policies:
 | `setup_on_new_sensors` | Place decoys when a matching sensor first connects. |
 | `dc_logon_collection` | Reserved for the AD-form phantom accounts, which are **not available in this release**. The field is accepted and **ignored**: nothing is tagged on your domain controllers and no Windows event collection is installed because of it, and `plan` and `deploy` warn about it for each policy that sets it. Leave it `false`. |
 | `mode` | `live` (default) or `observe`. See [Observe mode](#observe-mode). Any other value skips the policy with a problem on its `mode` field. |
-| `observe_until` | An RFC 3339 time, with `mode: observe` only: from then on the policy is live, judged by the time the extension processes the event. Unset: observe until you set `mode: live`. |
 | `reader_allowlist` | Approved readers for this policy's decoys, in addition to the organization-wide list. |
 
 A policy has no response setting: the extension takes no action on a hit. Respond with your own D&R rule, see [Respond to a hit](detections.md#respond-to-a-hit).
 
 !!! note "`responses` and `isolation_cap_per_hour` are removed"
     Earlier releases had a policy `responses` setting (`isolate`, `start_ai`, `ai_sop`) and an organization-wide `isolation_cap_per_hour`. Both are removed. Saving a record that sets either is refused with code `responses_removed`, naming the field; remove the key from your infrastructure as code. A record already stored with them keeps working: the keys are ignored, and `plan` notes each one with code `responses_removed` and its field.
+
+!!! note "`observe_until` is removed"
+    Earlier releases had an `observe_until` time on a policy (and on a token) that made it live by itself. It is removed: observe periods no longer end on a date. Saving a record that sets it is refused with code `observe_until_removed`, naming the field; remove the key from your infrastructure as code and set `mode: live` when you are ready. A record already stored with it keeps working: the key is ignored (the policy follows its `mode` only), and `plan` notes each one with code `observe_until_removed` and its field.
 
 A policy that names a template that does not exist, or a tag no template carries, is rejected when you save the record. If such a record is already stored, the policy stays usable for the rest of its selection and `plan` reports a warning.
 
@@ -204,15 +205,14 @@ policies:
     name: workstations
     enabled: true
     mode: observe
-    observe_until: "2026-12-15T00:00:00Z"
     targeting: {tags: [workstation]}
     templates: {select_tags: [credentials]}
 ```
 
 - **Reads and modifications.** In observe mode, an on-host read or modification of one of the policy's decoys by a reader no allowlist approves is still a `deception_hit`, with `mode: observe`, and is recorded. The shipped `deception-alert-observe` rule reports it at priority 2: `ext-cases` files it as a low-severity case, and a critical hit on the same host joins that case and raises it. The shipped `deception-alert` rule leaves observe hits out. Your own response rules see `mode: observe` on the event and its [host copy](detections.md#the-host-copy-deception_host_hit); the [example rule](detections.md#respond-to-a-hit) leaves them out. An analyst can still isolate or tag the host by hand.
 - **A use is never observed.** A decoy credential, link or host name being used means someone extracted it and acted on it, which no indexer or backup agent does. A use alerts at full priority in either mode. So does a copied decoy (seen on another sensor) and a read of a test decoy that no test run claims, by a reader no allowlist approves.
-- **Nothing is dropped and nothing is learned.** Observe mode only lowers the priority of reads and modifications while it lasts. The extension never decides on its own that a reader is benign: you approve readers in the `reader_allowlist`.
-- **Going live.** Set `mode: live`, or set `observe_until`, after which the policy is live by itself. `plan` lists the policies that observe and until when, and says when an `observe_until` has passed.
+- **Nothing is dropped and nothing is learned.** Observe mode only lowers the priority of reads and modifications while the policy is in it. The extension never decides on its own that a reader is benign: you approve readers in the `reader_allowlist`.
+- **Going live.** A policy in observe stays in observe until you set `mode: live`. To trial a policy for a period, change the mode in your configuration when you are ready. Nothing changes the mode by itself, so what the configuration says is what happens. `plan` lists the policies that observe.
 - **The shipped rules must be current.** Observe hits are told apart by the shipped rules. If your `deception-alert`, `deception-alert-observe` or `deception-alert-sanctioned-agent` rule is missing or older than the release's, `plan` warns while a policy observes: an older `deception-alert` reports observe hits at priority 10. Install the current ones with `deploy` and `apply_pack` (see [Upgrading](operations.md#upgrading)).
 
 Tokens have an observe mode of their own, at priority 3: see [Observe mode for tokens](drops.md#observe-mode-for-tokens).
