@@ -373,6 +373,9 @@ Older installers failed partway through instead. The MSI reported a generic erro
 
 ## Uninstallation
 
+!!! note "Sealed sensors"
+    A [sealed](../tamper-resistance.md) sensor cannot be uninstalled locally, even by an administrator. Uninstall it from LimaCharlie, or unseal it first.
+
 ### Using the Executable
 
 Run the installer with the clean uninstall flag:
@@ -420,6 +423,9 @@ For MSI installations, use: `uninstall --msi`
 For more uninstallation options, see [Endpoint Agent Uninstallation](../uninstallation.md).
 
 ## Next Steps
+
+!!! tip "Recommended: seal your sensors"
+    [Sealing](../tamper-resistance.md) stops local users, administrators included, from stopping or removing the sensor. Seal sensors automatically with a D&R rule so that every new Windows sensor is protected.
 
 Now that your sensor is installed, you can:
 

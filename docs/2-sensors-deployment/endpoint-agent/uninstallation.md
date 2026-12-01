@@ -8,6 +8,8 @@ When uninstalling macOS and Windows Sensors, please attempt to utilize a method 
 
 Details on manual uninstallation is found at the bottom of each respective OS' installation procedures.
 
+A [sealed](tamper-resistance.md) Windows sensor cannot be uninstalled locally. Uninstall it from the platform as described below, or unseal it first.
+
 ## Uninstalling Endpoint Agents from the Platform
 
 ### Sensor Commands
