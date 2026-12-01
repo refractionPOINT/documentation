@@ -14,6 +14,12 @@ The event is delivered at least once. In rare cases you can receive it twice for
 
 The event contains a summary and the final message. It does not contain the conversation, secrets or environment values. To read the conversation, use `history_api_path`, or [download the full transcript](session-history.md#download-the-full-transcript).
 
+## Where the event appears
+
+The first time one of your sessions ends, LimaCharlie creates a webhook adapter named `ai-sessions` in your organization. It is a record in the `cloud_sensor` Hive, with its own installation key and the `lc:system` tag. You do not configure it and you do not send anything to it. Events from it appear as a sensor with the hostname `ai-sessions`, so you can find them in the Timeline and in search, match them in D&R rules with `event: ai_session_ended`, and forward them with an Output on the `event` stream.
+
+To stop the event, disable the `ai-sessions` record in the `cloud_sensor` Hive. LimaCharlie leaves a disabled record alone. If you delete the record instead, it is created again the next time a session ends.
+
 ## Fields
 
 Every field is always present. A value that is not known is `null`.
