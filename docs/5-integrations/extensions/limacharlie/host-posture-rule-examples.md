@@ -1,6 +1,6 @@
 # Host Posture: Rule Examples
 
-Complete [Host Posture](host-posture.md) rules, one per probe type and pattern. Every rule on this page is accepted by the `host_posture_rule` hive with all its tests passing. The rules run on sensor 5.4.4 and later, except those using `yara` or `packages` on Windows, which run on sensor releases after 5.4.4 (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Copy one, change the `id` to your own prefix, and adapt it.
+Complete [Host Posture](host-posture.md) rules, one per probe type and pattern. Every rule on this page is accepted by the `host_posture_rule` hive with all its tests passing. The rules run on sensor 5.4.4 and later, except those using `yara` or `packages` on Windows, which run on sensor 5.4.5 and later (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Copy one, change the `id` to your own prefix, and adapt it.
 
 For how the pieces work, see [Writing rules](host-posture-writing-rules.md) and the [Rule language reference](host-posture-rule-reference.md).
 
@@ -636,7 +636,7 @@ tests:
 
 ## A minimum program version on Windows
 
-On Windows, `packages` reads the installed-programs list (sensor releases after 5.4.4), with `source: uninstall` and `scheme: generic`. Program names are display names, such as `Google Chrome`. Windows versions follow no common scheme, and `version_cmp` is an error on an empty version, so the rule checks that a version is dotted numbers before comparing it, and reports one that is not. `requires.evaluator: "1.3"` makes older sensors report the rule `unsupported` with the reason `evaluator_version`.
+On Windows, `packages` reads the installed-programs list (sensor 5.4.5 and later), with `source: uninstall` and `scheme: generic`. Program names are display names, such as `Google Chrome`. Windows versions follow no common scheme, and `version_cmp` is an error on an empty version, so the rule checks that a version is dotted numbers before comparing it, and reports one that is not. `requires.evaluator: "1.3"` makes older sensors report the rule `unsupported` with the reason `evaluator_version`.
 
 ```yaml
 apiVersion: lc-posture/v1
@@ -993,7 +993,7 @@ tests:
 
 ## A version string inside a binary
 
-`yara` with `version_string` generates a rule that matches only the versions below the minimum of their branch, and `yara_paths` turns each matching binary into a finding. Both paths are read on every host: a missing one is an absent target, claimed by `absent_is_pass`, and one that cannot be scanned makes the rule `error`. The `yara` probe runs on sensor releases after 5.4.4, and `requires.evaluator: "1.3"` makes older sensors report the rule `unsupported` with the reason `evaluator_version`.
+`yara` with `version_string` generates a rule that matches only the versions below the minimum of their branch, and `yara_paths` turns each matching binary into a finding. Both paths are read on every host: a missing one is an absent target, claimed by `absent_is_pass`, and one that cannot be scanned makes the rule `error`. The `yara` probe runs on sensor 5.4.5 and later, and `requires.evaluator: "1.3"` makes older sensors report the rule `unsupported` with the reason `evaluator_version`.
 
 ```yaml
 apiVersion: lc-posture/v1

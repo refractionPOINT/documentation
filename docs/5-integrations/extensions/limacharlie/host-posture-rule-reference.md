@@ -15,7 +15,7 @@ Where the two differ, this page says so. A rule can pass its tests at save time 
 | --- | --- |
 | Language | `apiVersion: lc-posture/v1`. The only version. |
 | Evaluator in sensors 5.4.3 and 5.4.4 | 1.2 |
-| Evaluator in sensor releases after 5.4.4 | 1.3 |
+| Evaluator in sensor 5.4.5 and later | 1.3 |
 | Highest `requires.evaluator` the hive's tests can run | `"1.3"` |
 
 Rules you write need **sensor 5.4.4 or later**:
@@ -24,13 +24,13 @@ Rules you write need **sensor 5.4.4 or later**:
 - Sensor 5.4.3 runs every rule, but for a rule whose `id` does not start with `lc.` it ignores `absent_is_pass` and `tolerate_unreadable`. Such a rule can report `error` or `not_applicable` where 5.4.4 reports `pass`.
 - Sensors older than 5.4.2 have no posture scan. Host Posture does not count them as passing.
 
-What each evaluator version adds:
+What each evaluator version adds (sensor 5.4.3 already carries evaluator 1.2, but the rules you write need 5.4.4 or later, as above):
 
 | Evaluator | Adds | Sensors |
 | --- | --- | --- |
-| 1.1 | The [`registry_values`](#registry_values) probe and the `windows.av.health` catalog item. | 5.4.4 and later |
-| 1.2 | The [`code_signature`](#code_signature) probe. | 5.4.4 and later |
-| 1.3 | The [`yara`](#yara) probe runs (older sensors report it `unsupported`), and the [`packages`](#packages) probe reads Windows' installed-programs list (older sensors report it `unsupported` on Windows). | Releases after 5.4.4 |
+| 1.1 | The [`registry_values`](#registry_values) probe and the `windows.av.health` catalog item. | 5.4.3 and later |
+| 1.2 | The [`code_signature`](#code_signature) probe. | 5.4.3 and later |
+| 1.3 | The [`yara`](#yara) probe runs (older sensors report it `unsupported`), and the [`packages`](#packages) probe reads Windows' installed-programs list (older sensors report it `unsupported` on Windows). | 5.4.5 and later |
 
 Set `requires.evaluator` in every rule, to the version of the newest feature it uses:
 
@@ -41,7 +41,9 @@ Set `requires.evaluator` in every rule, to the version of the newest feature it 
 Do not set a version above `"1.3"`: the hive's test runner implements 1.3, so with a higher version every test reports `unsupported` and the hive refuses a rule that has tests.
 
 !!! warning "Sensors in containers"
-    The evaluator reads the filesystem that the sensor process sees. A sensor that runs in a container evaluates the container's files, packages and `/proc`, not the node's. On sensor 5.4.4, a sensor in a container that lacks the `DAC_READ_SEARCH` capability (the default for Docker and Kubernetes) reports every rule as `error` with the reason `evaluator_unavailable`. Grant the capability (`--cap-add DAC_READ_SEARCH`, or `securityContext.capabilities.add: ["DAC_READ_SEARCH"]`). Sensor releases after 5.4.4 run without it, and report only the rules whose files they cannot read, as `unreadable:<probe>:no_cap_dac_read_search`.
+    The evaluator reads the filesystem that the sensor process sees. A sensor that runs in a container evaluates the container's files, packages and `/proc`, not the node's. On sensor 5.4.4, a sensor in a container that lacks the `DAC_READ_SEARCH` capability (the default for Docker and Kubernetes) reports every rule as `error` with the reason `evaluator_unavailable`. Grant the capability (`--cap-add DAC_READ_SEARCH`, or `securityContext.capabilities.add: ["DAC_READ_SEARCH"]`). Sensor 5.4.5 and later run without it, and report only the rules whose files they cannot read, as `unreadable:<probe>:no_cap_dac_read_search`. YARA process scans need a further capability, `CAP_SYS_PTRACE` (see [Limits of process scans](#limits-of-process-scans)).
+
+The evaluator does not run on 32-bit x86 Linux (i386) sensors: it refuses to start without its confinement, which that platform does not support. Host Posture rules do not run there, and report `error`, never `pass`.
 
 ## The document
 
@@ -101,15 +103,15 @@ probes:
 | [`file`](#file) | all | File metadata. |
 | [`config`](#config) | all | Selected keys of configuration files. |
 | [`modules`](#modules) | Linux | Kernel modules and modprobe rules. |
-| [`packages`](#packages) | all | Installed packages. On Windows, from sensor releases after 5.4.4. |
+| [`packages`](#packages) | all | Installed packages. On Windows, from sensor 5.4.5. |
 | [`certs`](#certs) | all | Certificates in the trust stores. |
 | [`code_signature`](#code_signature) | Windows, macOS | Whether files are validly signed, and by whom. Needs `requires.evaluator: "1.2"`. |
-| [`yara`](#yara) | all | YARA rules over files, a directory tree or process memory. From sensor releases after 5.4.4. |
+| [`yara`](#yara) | all | YARA rules over files, a directory tree or process memory. From sensor 5.4.5. |
 
 !!! warning "Misspelled keys inside a probe"
     A misspelled key inside a probe other than `code_signature` and `yara` saves without complaint. On the host it is ignored: a `config` probe written with `path:` instead of `paths:`, or `selector:` instead of `selectors:`, reads no file at all, and the rule can **pass** on a host that has the problem. An unknown `format`, or a `discover` entry without `dir` or `file_regex`, saves and then reports `unsupported` on every host. Copy probe specs from this page or from the [examples](host-posture-rule-examples.md), and give every rule a test with a file entry `status: ok` and a found match.
 
-Off its platform, `registry`, `registry_values`, `code_signature` on Linux and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. So do `packages` on Windows and `yara` everywhere on sensors 5.4.4 and older. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
+Off its platform, `registry`, `registry_values`, `code_signature` on Linux and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. So do `packages` on Windows and `yara` everywhere on sensors older than 5.4.5. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
 
 ### Status
 
@@ -295,7 +297,7 @@ Lists installed packages whose name matches `name_regex`. Result: `{status, trun
 
 - **Linux:** dpkg and RPM (`scheme` `dpkg` or `rpm`), and snap (`scheme: generic`). `source` is `dpkg`, `rpm` or `snap`. RPM is read by running `rpm -qa` from the sensor. A database that exists but cannot be read makes the probe `unreadable`, with a reason such as `dpkg`, `snap` or `rpm_timeout`. A host with Flatpak applications installed reads as `unreadable` with `reason: flatpak_reader_not_implemented`.
 - **macOS:** applications and Homebrew (`source` `app` or `homebrew`), with `scheme: generic`.
-- **Windows** (sensor releases after 5.4.4): the installed-programs list that Windows' "Installed apps" shows, with `source: uninstall` and `scheme: generic`. Details below. On sensor 5.4.4 and older the probe reads as `unsupported` with `reason: no_provider`, so a Windows rule with a required `packages` probe is `unsupported` there.
+- **Windows** (sensor 5.4.5 and later): the installed-programs list that Windows' "Installed apps" shows, with `source: uninstall` and `scheme: generic`. Details below. On sensors older than 5.4.5 the probe reads as `unsupported` with `reason: no_provider`, so a Windows rule with a required `packages` probe is `unsupported` there.
 - A host with none of the known package managers (Alpine, Arch) reads as `unsupported`, never as an empty list.
 - `ok` with `packages: []` means every package database was read and nothing matched. That is evidence, not absence.
 - At most 4,096 matching packages.
@@ -425,7 +427,7 @@ bin:
       rule nginx_present { strings: $v = "nginx/" condition: $v }
 ```
 
-Runs YARA rules over files, a directory tree or the memory of processes, to find what no package manager knows about: the version of a binary built from source, a web shell, any byte pattern. Sensor releases after 5.4.4 run it. Sensor 5.4.4 and older read the probe as `unsupported`, which makes the rule `unsupported`. Set `requires.evaluator: "1.3"` so that those sensors give the reason `evaluator_version`.
+Runs YARA rules over files, a directory tree or the memory of processes, to find what no package manager knows about: the version of a binary built from source, a web shell, any byte pattern. Sensor 5.4.5 and later run it. Older sensors read the probe as `unsupported`, which makes the rule `unsupported`. Set `requires.evaluator: "1.3"` so that those sensors give the reason `evaluator_version`.
 
 The hive checks every key of a `yara` probe, and checks that its rules compile (below).
 
@@ -440,6 +442,14 @@ The hive checks every key of a `yara` probe, and checks that its rules compile (
 - `file_pattern` matches the file's name only, and `path_pattern` the whole executable path. Both are globs with `?`, `*`, `[...]` and `[!...]`. In `path_pattern`, `*` also matches path separators, so `*/nginx` matches any executable named `nginx`.
 - A `crawl` `dir` must be under `/var/www`, `/srv/www`, `/usr/share/nginx`, `/opt`, `/srv`, `/tmp` or `/var/tmp`, or on Windows under `C:\inetpub`. The hive refuses any other directory, checked for every platform the rule names. One crawl per rule.
 - A process scan never reads the sensor's own memory. A process without an executable path (kernel and minimal system processes on Windows and macOS) cannot match. A process that exits during the scan is left out.
+
+#### Limits of process scans
+
+- **Linux needs `CAP_SYS_PTRACE`.** Reading another process's memory is a ptrace access. A sensor in a default Docker container or Kubernetes pod does not hold the capability, so it cannot read other processes: every matched process lands in `failed`, and a rule that needs a clean scan reports `error`. Grant it with `--cap-add SYS_PTRACE`, or `securityContext.capabilities.add: ["SYS_PTRACE"]`.
+- **Windows protected processes** cannot be read. They land in `failed`, so a process scan that matches them, such as one of the System32 processes, reports `unreadable:<probe>`.
+- **macOS hardened-runtime and platform processes** cannot be read either, and are reported the same way.
+- **macOS skips the dyld shared cache**, the system libraries every process maps, except the pages the process modified. A pattern found only in an unmodified Apple system library does not match.
+- **Scope `path_pattern` narrowly.** A scan of every process on a busy host can use up the evaluator's 60 s CPU limit, and the rules it did not reach report `error` with the reason `evaluator_timeout`.
 
 #### Rules
 
@@ -729,7 +739,7 @@ An `error` result carries one reason:
 | Reason | Meaning |
 | --- | --- |
 | `unreadable:<probe>` | The probe could not be read, or one of its file entries is `unreadable` or `invalid`, a discovered directory is `unreadable`, a certificate did not parse, a `code_signature` or `yara` target got no answer, or a crawl or process scan has entries in `failed`, `skipped` or `refused`. |
-| `unreadable:<probe>:<cause>` | With a cause: `mount_missing`, `no_module_support`, `modules_dep`, `not_collected`, `store_unreadable`, `dpkg`, `snap`, `flatpak_reader_not_implemented`, `rpm_*`, `uninstall` (the Windows installed-programs list), `no_cap_dac_read_search` (sensor releases after 5.4.4, in a container without `DAC_READ_SEARCH`), or a reason of a sensor-read item such as `timeout` or `wmi_error`. |
+| `unreadable:<probe>:<cause>` | With a cause: `mount_missing`, `no_module_support`, `modules_dep`, `not_collected`, `store_unreadable`, `dpkg`, `snap`, `flatpak_reader_not_implemented`, `rpm_*`, `uninstall` (the Windows installed-programs list), `no_cap_dac_read_search` (sensor 5.4.5 and later, in a container without `DAC_READ_SEARCH`), or a reason of a sensor-read item such as `timeout` or `wmi_error`. |
 | `invalid:<probe>` | The probe as a whole is `invalid`: a sysctl outside the allowed prefixes, a registry key outside the allowed roots, a bad `name_regex`. A file that does not parse gives `unreadable:<probe>` or an expression error instead. |
 | `truncated:<probe>` | The probe hit a cap, so a negative could not be proven. A `yara` crawl adds the cap that stopped it: `truncated:<probe>:max_files`, `:depth`, `:budget` or `:directory_entries`. |
 | `yara_compile` | A `yara` probe's rules do not compile on the sensor. Every evaluation of the rule gives this, whatever its expressions read. The hive refuses rules that do not compile when they are saved. |
@@ -806,6 +816,7 @@ The hive does not require tests, and it does not check that they cover every cas
 | `code_signature` | | 32 entries per probe; 128 files checked and 120 s per scan |
 | `yara` rules | 32 rules and 64 KB of source per probe, 8,190 bytes per string; must compile | |
 | `yara` targets | 8 `paths`; one crawl per rule, `depth` up to 16, `max_files` up to 5,000 | Files up to 64 MB; 60 s per file (10 s in a crawl) and per process; a crawl or process scan uses at most half the scan's remaining time; 20,000 entries read per directory |
+| `yara` process scans | | Linux: `CAP_SYS_PTRACE` required. Windows protected processes and macOS hardened-runtime and platform processes are unreadable. macOS skips the dyld shared cache except pages the process modified. See [Limits of process scans](#limits-of-process-scans) |
 | Instances | | 64 per rule per host, 512 bytes each |
 | One result | | 64 KiB, evidence included |
 | One scan's reply | | 1 MB; later results become `error`, `reply_truncated` |
