@@ -289,8 +289,9 @@ https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.google
 **Optional — group scope:** if you will scope the connection with
 `include_groups`, append
 `,https://www.googleapis.com/auth/admin.directory.group.member.readonly` to the
-line you paste. The administrator in `admin_email` must be able to see those
-groups.
+line you paste (the setup script adds it with `--groups`). The administrator in
+`admin_email` must be able to see those groups. Authorizing a delegation link
+again replaces the client ID's scopes, so include this scope every time.
 
 The `https://mail.google.com/` scope is **not required** for mailbox discovery,
 analysis, quarantine, or restore. Leaving it out can produce an optional
@@ -564,6 +565,7 @@ limacharlie mailsec connection test gws-prod --include-watch --oid $OID --output
 | `mail_modify` | ✅ | `gmail.modify` is not delegated — no analysis or remediation |
 | `mail_full` | — | `https://mail.google.com/` not delegated; banners and reporter replies are unavailable. Reported as `skipped`, and `ok` stays true |
 | `mailbox_read` | ✅ | Delegation is in place but the directory returned nothing, or the impersonated admin cannot list users |
+| `group_members` / `group_scope` | ✅ (only with `include_groups`) | The group-member scope is not delegated, a group does not exist or the administrator cannot see it, or a group's member is the whole organization. Each failing group is named. Present only when the connection sets `include_groups` |
 | `pubsub_pull` | ✅ | The service account lacks `roles/pubsub.subscriber` on the subscription, or the subscription name is wrong |
 | `pubsub_watch` | ✅ (with `--include-watch`) | Gmail cannot publish to the topic — usually the missing publisher binding, or a topic outside the service account's project. Without the flag it is reported as `skipped` and is not required, because it is the one probe with a side effect |
 

@@ -289,6 +289,7 @@ limacharlie mailsec connection test m365-prod --oid $OID --output yaml
 | `provider_quarantine` | — | Message trace permission missing; optional capability unavailable |
 | `release_requests` | — | Management Activity permission missing or not evaluated; optional capability unavailable |
 | `mail_send` | — | `Mail.Send` not consented; reporter replies unavailable. Reported as `skipped`, and `ok` stays true |
+| `group_scope` | ✅ (only with `include_groups`) | `GroupMember.Read.All` (or `Group.Read.All`) not consented, a group does not exist, or an entry is not a group object ID or mail address. Each failing group is named. Present only when the connection sets `include_groups` |
 
 !!! warning "A passing `provider_quarantine` check does not prove message trace works"
     The connection test reads the permissions consented to the app. It cannot see
