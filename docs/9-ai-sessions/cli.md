@@ -44,8 +44,8 @@ Options:
 | Flag | Description |
 |---|---|
 | `--status` | Filter by status: `running`, `starting`, `ended`. |
-| `--limit` | Maximum results per page (1 – 200, default 50). |
-| `--cursor` | Pagination cursor from a previous response. |
+| `--limit` | Total cap on returned sessions. Without it, the CLI returns every matching session and follows pagination for you. With `--cursor`, it is the page size (1 – 200). |
+| `--cursor` | Fetch a single page starting at this cursor and return the raw `{sessions, next_cursor}` response. |
 
 The `initial_prompt` field is truncated in the list view. Use `ai session get --id <SESSION_ID> --full-prompt` to see the full prompt.
 
@@ -60,12 +60,27 @@ limacharlie ai session get --id <SESSION_ID> --full-prompt
 
 ## `limacharlie ai session history`
 
-Retrieve the full conversation log of a session (user prompts, assistant responses, tool calls, tool results).
+Retrieve the recent part of a session's conversation (user prompts, assistant responses, tool calls, tool results). The response holds at most about 2 MiB of compressed messages. A very long session can have more history than that. When it does, the CLI prints one line on stderr that tells you older messages were left out and points you to `--full`.
 
 ```bash
 limacharlie ai session history --id <SESSION_ID>
 limacharlie ai session history --id <SESSION_ID> --raw
 ```
+
+To get the complete transcript of an ended session, pass `--full`:
+
+```bash
+# Saves ai-session-<SESSION_ID>.json.gz in the current directory
+limacharlie ai session history --id <SESSION_ID> --full
+
+# Choose the file name
+limacharlie ai session history --id <SESSION_ID> --full --output transcript.json.gz
+
+# Write decompressed JSON to stdout
+limacharlie ai session history --id <SESSION_ID> --full --output - | jq '.messages | length'
+```
+
+`--full` works only after the session has ended. For a running session the CLI reports that the session is still running. Ended sessions are kept for 90 days. See [Session History and Retention](session-history.md).
 
 Internal system bootstrap messages (credential diagnostics, `claude_md_loaded`, MCP config debug, etc.) are filtered out by default — same set hidden from the live stream by [`ai session attach`](#default-noise-filter). Pass `--raw` to include them.
 
@@ -394,7 +409,7 @@ limacharlie ai chats terminate --id <SESSION_ID>
 |---|---|---|
 | `chats list` | `session list` | Lists sessions where you are the owning UID. Same `--status`, `--limit`, `--cursor` flags. |
 | `chats get` | `session get` | Same `--full-prompt` toggle. |
-| `chats history` | `session history` | Same internal-system-message filter; same `--raw` to disable it. |
+| `chats history` | `session history` | Same internal-system-message filter; same `--raw` to disable it. Same `--full` and `--output` to download the full transcript. |
 | `chats terminate` | `session terminate` | Calls `DELETE /v1/sessions/{id}` (user-scoped). |
 
 Sessions you create with `ai chat` will appear in `chats list`. Sessions you create with `ai start-session` (or that DR rules trigger) will appear in `session list`. The two sets do not overlap; a `chats get --id <org-session-id>` returns "not found" rather than the org session, and vice versa.
@@ -404,4 +419,6 @@ Sessions you create with `ai chat` will appear in `chats list`. Sessions you cre
 - [User Sessions](user-sessions.md) — concepts, session states, profiles, the web UI.
 - [D&R-Driven Sessions](dr-sessions.md) — triggering the same `ai_agent` records automatically from Detection & Response rules.
 - [Tool Permissions & Profiles](tool-permissions.md) — reference for `--allowed-tools`, `--denied-tools`, and `--permission-mode`.
+- [Session History and Retention](session-history.md) — 90 day retention and full transcript download.
+- [Session Ended Event](session-ended-event.md) — forward a summary of every session to your own storage.
 - [API Reference](api-reference.md) — the REST and WebSocket endpoints the CLI wraps.
