@@ -219,8 +219,9 @@ drill-down.
 
 The view combines two reads. The console builds the grant list from the
 identity's relationship rows in `GET /cloudsec/{oid}/inventory`
-(`type=HasPermission`, `IsMemberOf`, `CanAssume` and `HasAppAccess`, matched
-with `q=<identity urn>`) and takes display labels from `GET /graph/neighbors`.
+(`type=HasPermission`, `IsMemberOf`, `CanAssume` and `HasAppAccess`) and
+takes display labels from `GET /graph/neighbors`. An API client lists one
+identity's grants exactly with `source_urn=<identity urn>`.
 The rollup counts at the top come from
 `GET /cloudsec/{oid}/ciem/identity?urn=<identity-urn>`, also available as
 `limacharlie cloudsec ciem identity "<identity-urn>"` on the CLI. That route
