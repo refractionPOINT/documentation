@@ -27,11 +27,13 @@ Two fields tell you what you got:
 
 When `truncated` is `true`, download the full transcript to read the beginning of the session.
 
-Sessions that ended before this feature was released keep the history they already had. For those, `truncated` reflects what was stored at the time. LimaCharlie does not rebuild messages that were not saved.
+Sessions that ended before this feature was released keep the history they already had. Their full download holds whatever was saved when they ended. LimaCharlie does not rebuild messages that were already dropped.
+
+In rare cases a very long session can have a gap in its full transcript, for example if a storage write failed while the session was running. The gap is only in the oldest part of the conversation.
 
 ## Download the full transcript
 
-The full transcript is available once a session has **ended**. While a session is running, use the history endpoint.
+The full transcript is available once a session has **ended**. While a session is running or waiting (dormant), use the history endpoint.
 
 ### API
 
@@ -63,8 +65,8 @@ The link works for 15 minutes. Request a new one if it expires. Opening the link
 
 | Status | Meaning |
 |--------|---------|
-| `404` | The session does not exist, or it is past the 90 day retention. |
-| `409` | The session is still running. The body is `{"error": "session_running"}`. |
+| `404` | The session does not exist, it is past the 90 day retention, or it has no history. |
+| `409` | The session is still running or waiting. The body is `{"error": "session_running"}`. |
 
 The file is gzip-compressed JSON:
 

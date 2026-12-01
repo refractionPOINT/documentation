@@ -462,8 +462,8 @@ The link is valid for 15 minutes. The file is gzip-compressed JSON of the form `
 
 **Error Responses:**
 
-- `404`: No such session, or the session is past the 90 day retention
-- `409 session_running`: The session has not ended yet
+- `404`: No such session, the session is past the 90 day retention, or it has no history
+- `409 session_running`: The session has not ended yet (it is running or waiting)
 
 ---
 
