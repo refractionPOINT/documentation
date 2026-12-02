@@ -86,5 +86,6 @@ jobs:
           from limacharlie.sdk.cloudsec import CloudSec
           from limacharlie.sdk.sensor import Sensor
           from limacharlie.sdk.usp import USP
+          from limacharlie.sdk.insight import Insight
           print("SDK import paths used by the documentation snippets all resolve.")
           PY

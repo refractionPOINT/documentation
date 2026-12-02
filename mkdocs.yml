@@ -259,6 +259,7 @@ nav:
   - Sensors:
       - Overview: 2-sensors-deployment/index.md
       - Installation Keys: 2-sensors-deployment/installation-keys.md
+      - Supported Platforms: 2-sensors-deployment/supported-platforms.md
       - Sensor Connectivity: 2-sensors-deployment/connectivity.md
       - Sensor Tags: 2-sensors-deployment/sensor-tags.md
       - Asset Tags (lc:asset:*): 2-sensors-deployment/asset-tags.md
@@ -412,6 +413,7 @@ nav:
       - Query Console UI: 4-data-queries/query-console-ui.md
       - Query CLI: 4-data-queries/query-cli.md
       - Query Limits & Performance: 4-data-queries/query-limits-and-performance.md
+      - Cross-Tenant IOC Search: 4-data-queries/ioc-search.md
       - Template Strings: 4-data-queries/template-strings.md
       - Template Transforms: 4-data-queries/template-transforms.md
       - Events:
