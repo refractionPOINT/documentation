@@ -55,7 +55,8 @@ class LCQLLexer(RegexLexer):
     # Projection / sorting / limiting keywords.
     _projection = ("AS", "GROUP", "BY", "ORDER", "LIMIT", "asc", "desc")
     # Aggregation functions, each name before any name that is a prefix of it
-    # (COUNT_UNIQUE before COUNT), so the longer one wins.
+    # (COUNT_UNIQUE before COUNT), so the longer one wins. LCQL keywords are
+    # case-insensitive, so they are matched in any case (sum_unique(, Count().
     _aggregations = ("COUNT_UNIQUE", "COUNT", "SUM_UNIQUE", "AVG_UNIQUE")
 
     tokens = {
@@ -69,7 +70,8 @@ class LCQLLexer(RegexLexer):
             # Sensor IDs (UUIDs) before the number rule so they stay intact.
             (r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
              Name.Constant),
-            (words(_aggregations, suffix=r"(?=\()"), Name.Function),
+            (words(_aggregations, prefix=r"(?i:", suffix=r")(?=\()"),
+             Name.Function),
             (words(_projection, prefix=r"\b", suffix=r"\b"), Keyword.Declaration),
             (words(_keywords, prefix=r"\b", suffix=r"\b"), Keyword),
             (r"==|!=|>|<|&&|!|\*", Operator),

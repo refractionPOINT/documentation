@@ -97,6 +97,14 @@ def test_aggregation_function_is_highlighted(agg):
     assert val == agg, f"aggregation split: got {val!r}, expected {agg!r}"
 
 
+@pytest.mark.parametrize("agg", ["count", "Count_Unique", "sum_unique", "Avg_Unique"])
+def test_aggregation_function_is_case_insensitive(agg):
+    # LCQL keywords are case-insensitive, so any case is a function call.
+    tok, val = _first_significant_token(f"{agg}(event)")
+    assert tok in Name.Function, f"{agg!r} tokenized as {tok}, expected Name.Function"
+    assert val == agg, f"aggregation split: got {val!r}, expected {agg!r}"
+
+
 @pytest.mark.parametrize("name", ["SUM_UNIQUEX", "sum_unique_bytes", "AVG_UNIQUE"])
 def test_aggregation_lookalike_without_call_is_not_a_function(name):
     # A name that only starts with an aggregation, or one not followed by "(",
