@@ -60,7 +60,7 @@ For commands which emit a report/reply event type from the agent, the correspond
 | restart | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [restart\_core](#restart_core) | SERVICE\_RESTART\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [run](#run) | N/A | ☑️ | ☑️ | ☑️ |  |  |
-| [seal](#seal) | N/A |  | ☑️ |  |  |  |
+| [seal](#seal) | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [segregate\_network](#segregate_network) | [SEGREGATE\_NETWORK](edr-events.md#segregate_network) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | set\_performance\_mode | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | shutdown |  | ☑️ | ☑️ | ☑️ |  |  |
@@ -1763,7 +1763,7 @@ limacharlie sensor task <SID> run --command "ps aux | grep chrome"
 
 Seal or unseal the sensor. A sealed sensor cannot be stopped, replaced or uninstalled locally, even by an administrator.
 
-**Platforms:** Windows
+**Platforms:** Windows, macOS, Linux (macOS and Linux need sensor version 5.5.0 or later)
 
 **Parameters:**
 
@@ -1772,7 +1772,7 @@ Seal or unseal the sensor. A sealed sensor cannot be stopped, replaced or uninst
 
 **Response Event:** None
 
-Sent directly, the command lasts only until the sensor restarts. To keep a sensor sealed, seal it from the web app, the CLI (`limacharlie endpoint-policy seal`) or the [`seal` response action](response-actions.md#seal): the cloud then applies the seal again every time the sensor connects. See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
+The sensor keeps its seal across restarts. The cloud, however, applies your organization's recorded setting every time the sensor connects, so a seal sent directly with this command can be undone at the next connection. To keep a sensor sealed, seal it from the web app, the CLI (`limacharlie endpoint-policy seal`) or the [`seal` response action](response-actions.md#seal). See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
 
 ---
 

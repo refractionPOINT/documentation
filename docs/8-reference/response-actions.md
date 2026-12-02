@@ -231,7 +231,7 @@ When the network isolation feature is used, LimaCharlie will block connections t
 
 ### seal
 
-Seals the sensor, turning on its tamper resistance: local users, administrators included, can no longer stop, replace or uninstall it. Windows only.
+Seals the sensor, turning on its tamper resistance: local users, administrators included, can no longer stop, replace or uninstall it. Works on Windows, macOS and Linux (macOS and Linux need sensor version 5.5.0 or later).
 
 ```text
 - action: seal
