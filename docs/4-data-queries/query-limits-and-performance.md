@@ -370,7 +370,7 @@ A single query has a maximum execution time of roughly **8 to 9 minutes**. If a 
 
     Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `set_time`, or the API `startTime` / `endTime` parameters.
 
-    Splitting and summing works for additive aggregations like `COUNT` and `SUM`: add the per-window counts or totals together. `MIN` and `MAX` combine too: take the smallest or largest of the per-window results. A `COUNT_UNIQUE` or `AVG` result cannot simply be combined across windows; for an average, add up per-window `SUM` totals and divide by the number of events that carried a numeric value. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
+    Splitting and summing works for additive aggregations like `COUNT` and `SUM`: add the per-window counts or totals together. `MIN` and `MAX` combine too: take the smallest or largest of the per-window results. A `COUNT_UNIQUE` or `AVG` result cannot be combined across windows: averaging the per-window averages is wrong whenever the windows hold different numbers of values. For an exact average over a range that times out, narrow the scope (sensors, event type, filter) rather than splitting the time range. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
 
 ## Aggregation Limits
 
