@@ -82,7 +82,7 @@ docker run --privileged --net=host \
 
 Ensure that you replace `<your_key>` with your actual LimaCharlie installation key.
 
-The host's files are mounted read-only (`:ro`), which is all monitoring needs. To let [Deception](../../../5-integrations/extensions/limacharlie/deception.md) place decoy files on the host, the sensor needs a writable view of them: see [Decoys and writable host mounts](../containers/clusters.md#decoys-and-writable-host-mounts).
+In the `docker run` example the host's files are mounted read-only (`:ro`), which is all monitoring needs. To let [Deception](../../../5-integrations/extensions/limacharlie/deception.md) place decoy files on the host, the sensor needs a writable view of them: see [Decoys and writable host mounts](../containers/clusters.md#decoys-and-writable-host-mounts). The Docker Compose example below mounts `/:/rootfs` read-write with Docker's default propagation, which is not enough for decoys (host mounts made after the container started stay invisible to it): use `/:/rootfs:rw,rslave` to opt in to decoys, or `/:/rootfs:ro` if you do not want the sensor to be able to change host files.
 
 ## Running the Agent Using Docker Compose
 

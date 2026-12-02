@@ -914,8 +914,8 @@ Three commands that create a file with given content and owner, check that a pat
 **Requirements** (all three commands):
 
 - **Sensor version:** SENSOR_VERSION_TBD or later. An older sensor does not run them: it sends only the usual `RECEIPT`, never a reply event of these commands. The sensor reports whether it can run them in its [`DEBUG_DATA_REP`](edr-events.md#debug_data_rep) (see below).
-- **Permission:** `sensor.task`. They can change any file on the host as the sensor's account (root or SYSTEM), like `file_del`, `file_mov` and `put`. They are not available to `sensor.task.read`.
-- **An expiry on every task.** The task must be sent with an expiry (the `expiry` parameter of the tasking API: a Unix time in seconds, in the future and at most 15 minutes ahead). A task without one, or with a later one, is refused before it is sent. The sensor does not start a task whose expiry has passed, so a task delayed in transit is not run late. Sending these commands with an expiry:
+- **Permission:** `sensor.task`. They can change any file on the host as the sensor's account (root or SYSTEM), like `file_del`, `file_mov` and `put`.
+- **An expiry on every task.** The task must be sent with an expiry (the `expiry` parameter of the tasking API: a Unix time in seconds, in the future and at most 15 minutes ahead). A task without one, or with a later one, is refused before it is sent. The sensor does not start a task whose expiry has passed, so a task delayed in transit is not run late. Because of this, these commands cannot be sent with `limacharlie sensor task` or from the sensor console, which send no expiry: send them through the API with `expiry`, for example:
 
     ```bash
     EXPIRY=$(( $(date +%s) + 300 ))
@@ -934,9 +934,9 @@ A sensor that has the commands says so in its `DEBUG_DATA_REP`: `FILE_PLACE_VERS
 
 | `FILE_PLACE_UNAVAILABLE` | Meaning |
 | --- | --- |
-| `no_module_pin` | The sensor's core executable is too old for this feature. Reinstall the sensor or run its binary upgrade. |
+| `no_module_pin` | The sensor's core executable is too old for this feature, and a version change does not replace it. Reinstall the sensor. |
 | `pid_namespace` | A containerized sensor on a Linux kernel that cannot identify the sensor's own file activity from inside a container. |
-| `no_host_fs` | A Linux sensor in a container with no view of the host's files. Set `HOST_FS` (see [Decoys on container sensors](../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts)). |
+| `no_host_fs` | A Linux sensor in a container that cannot prove it sees the host's root file system: `HOST_FS` is not set or is not a mount of the host's root, the container lacks `SYS_CHROOT` or `SYS_PTRACE` (or the host PID namespace), or it runs in a remapped user namespace (not supported). See [Decoys on container sensors](../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts). |
 | `host_fs_read_only` | A Linux sensor in a container whose view of the host's files is read-only. Mount the host's files writable. |
 | `state_unwritable` | The sensor cannot write its own state directory. It recovers by itself once a write succeeds. |
 | `no_kernel_file_events` | The sensor has no kernel file events on this host. It recovers by itself when kernel acquisition returns. |
@@ -960,7 +960,7 @@ Create a file exclusively with the given content, owner and permissions. The fil
 - `--tmp-name` (required): the one path component the file is written under before it is put in place: a `.`, then at most 200 bytes of the file's name, a `.`, and 16 lowercase hexadecimal digits. It is never the file's own name. If something is already at that name, the answer is `tmp_exists` and nothing changes.
 - `--mode`: Linux and macOS only (refused on Windows). Permission bits as 3 or 4 octal digits, without setuid, setgid or sticky. Default `0600`.
 - `--mtime-days`: 0 to 3650. Sets the file's modification and access times that many days in the past. Default 0 (leave the times as created).
-- `--create-from`: the file's directory or one of its ancestors. Directories missing below it, at most 8 levels, are created and owned by `--owner`. Without it, the directory must already exist (otherwise `not_found`). A directory that exists is never changed, and a symbolic link, junction or mount point on the way is refused.
+- `--create-from`: the file's directory or one of its ancestors. Directories missing below it, at most 8 levels, are created and owned by `--owner`. Without it, the directory must already exist (otherwise `not_found`). A directory that exists is never changed, and a symbolic link on the way is refused (on Windows also a junction, a volume mount point or any other reparse point).
 - `--file-attrs`, `--dir-attrs`: Windows only. `hidden`, `system` or `hidden,system`, set on the file and on the created directories (`--dir-attrs` needs `--create-from`).
 
 **Response Event:** [FILE_PLACE_REP](edr-events.md#file_place_rep)
@@ -1041,7 +1041,7 @@ Every reply carries `FILE_PLACE_RESULT` with one of these. A reply to a command 
 | `same_file` | verify, remove (Linux) | The temporary name and the file's name are links to the same file; remove takes the temporary name away. |
 | `hardlinked` | place | A hard link to the new file appeared during the placement; the file was taken back. |
 | `not_regular` | all | A symbolic link, pipe, directory, device or reparse point at the path. |
-| `symlink_in_path` | all | A symbolic link, junction, mount point or reparse point on the way. |
+| `symlink_in_path` | all | A symbolic link on the way (on Windows also a junction, a volume mount point or another reparse point). |
 | `dir_raced` | place | A directory of the `--create-from` chain appeared during the placement; it was not used. |
 | `path_changed` | place, remove | The path stopped being the file the command holds between two steps. |
 | `owner_unknown` | place | The owner does not resolve to a user. |
@@ -1051,7 +1051,7 @@ Every reply carries `FILE_PLACE_RESULT` with one of these. A reply to a command 
 | `unsupported_fs` | all | A directory on the way is on a file system the sensor does not enter. |
 | `hash_mismatch` | place | The content does not match `--sha256`, or the read-back does not. |
 | `write_failed`, `create_failed`, `mkdir_failed`, `chown_failed`, `chmod_failed`, `attrs_failed`, `rename_failed`, `unlink_failed`, `open_failed`, `probe_failed` | as named | That step failed; anything the command made was taken back. |
-| `timed_out` | all | The command passed its 30 second deadline. A final reply (`FILE_PLACE_LATE`) follows when it finishes. |
+| `timed_out` | all | The command passed its 30 second deadline. A final reply (`FILE_PLACE_LATE`) may follow when it finishes (a sensor that restarts or reloads in the meantime sends none). |
 | `cancelled` | all | The sensor stopped the command between steps; what it made was taken back except what the reply lists. |
 | `busy` | all | Another file placement command is running on the sensor. Send it again. |
 | `unavailable` | all | The sensor reports a `FILE_PLACE_UNAVAILABLE` reason, named in the reply. |

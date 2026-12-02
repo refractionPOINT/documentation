@@ -233,7 +233,7 @@ The examples on this page and on the [Docker](../docker/installation.md) page mo
 To opt in on a node, change the host root mount of the sensor:
 
 - **Docker:** mount the host root writable with `rslave` propagation and keep `HOST_FS` pointing at it: `-v /:/rootfs:rw,rslave` and `--env HOST_FS=/rootfs`.
-- **Kubernetes:** in the DaemonSet, the `hostPath` volume of `/` is mounted with `readOnly: false` and `mountPropagation: HostToContainer`, and `HOST_FS` is set to the mount path of that volume:
+- **Kubernetes:** in the DaemonSet manifest above, change only the host root mount (the `/` `hostPath` volume): set `readOnly: false` and add `mountPropagation: HostToContainer`, and keep `HOST_FS` set to its mount path. The rest of the manifest (`NET_NS`, the installation key, the other mounts) stays as it is:
 
     ```yaml
           env:
@@ -252,11 +252,11 @@ What you see when it is not in place, on the sensor's host status in the Decepti
 
 | Status | Meaning |
 | --- | --- |
-| The sensor's container cannot see the host's files | `HOST_FS` is not set, or does not point at the host's root. Give the sensor the host file system (`HOST_FS`) to place decoys. |
+| The sensor's container cannot see the host's files | The sensor cannot prove that `HOST_FS` is the host's root. Check that `HOST_FS` is set and is a mount of the host's `/` (mounted recursively, so the host's `/proc` is visible), that the container is privileged or has `SYS_CHROOT` and `SYS_PTRACE` with the host PID namespace, and that it does not run in a remapped user namespace (rootless Docker, `userns-remap`), which is not supported. |
 | The sensor's container sees the host's files read-only | Every host mount the sensor sees is read-only. Mount the host file system writable, as above. |
 | The decoy's folder is on a read-only file system | The sensor has a writable view of some host mounts, but the folder of this decoy is on a read-only one. Only that decoy is affected. |
 
-On nodes whose own root file system is read-only by design (Amazon Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable mounts, such as the user's home or data volumes. A Kubernetes DaemonSet sensor follows the same rule: with a writable host view it is covered like any host.
+On nodes whose own root file system is read-only by design (Amazon Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable file systems, such as `/var` or data volumes. A decoy's path on a network or FUSE file system (NFS, SMB, sshfs) is never used. A Kubernetes DaemonSet sensor follows the same rule: with a writable host view it is covered like any host.
 
 ## Kubernetes DaemonSet (no eBPF)
 

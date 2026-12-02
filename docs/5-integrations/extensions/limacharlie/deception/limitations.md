@@ -13,7 +13,7 @@ Read this page before you rely on Deception. It lists what Deception does not co
 
 ## Sensors and platforms
 
-- **Hosts that can't report file activity** raise no read, modify or delete alerts. That covers Windows sensors 5.2.2 to 5.3.15 and 5.4.0 to 5.4.2 (upgrade to 5.3.16 or later, or 5.4.3 or later), Windows sensors whose kernel acquisition is not running, Linux sensors with no kernel monitoring (for example in an unprivileged container), and Macs whose system extension is not running. Their decoys still alert on use. See [Hosts that can't report file activity](board.md#hosts-that-cant-report-file-activity).
+- **Hosts that can't report file activity get no decoys.** That covers Windows sensors whose kernel acquisition is not running, Linux sensors with no kernel monitoring (for example in an unprivileged container), and Macs whose system extension is not running. They are planned again by themselves once kernel monitoring starts. See [Hosts that can't report file activity](board.md#hosts-that-cant-report-file-activity).
 - **Sensor modes.** Sensors in `lc:response` or `lc:sleeper` mode get no decoys. Sensors in `lc:epp` or performance mode get decoys that alert on use only. The extension never changes a sensor's mode.
 - **How file reads are reported.** On Windows a read is reported once per file each time a different process reads it, and never for the process that created the file. On macOS every open counts as a read, including opens for writing. On Linux an open for read-write is reported as a modification, which also alerts.
 - **Busy Linux servers.** The Linux file collector can drop records under load, so a decoy read on a very busy server can be missed.
@@ -40,6 +40,7 @@ Read this page before you rely on Deception. It lists what Deception does not co
 
 ## Security
 
+- **On Windows, test-fire runs a small probe program** that the sensor keeps in its own data folder. Application control or attack-surface-reduction rules may block it; the test then reports that the test probe could not run. Placement itself runs inside the sensor and is not affected.
 - **Decoys are placed by the sensor, and anyone who can task the sensor can read them.** No program is copied to the host and no payload is stored in your organization. The file content travels in the placement task, which is never written to the audit log or to the sensor's receipt, but a person who is allowed to task the sensor (`sensor.task`) or to read the host's files can read a decoy.
 - **People with read access to your organization can learn some decoys** from detections, placement events and the files on disk. No request returns the secret of a decoy placed on a host. A token's value is returned by `create_drop`, `get_drop` and `rotate_drop`, because you paste it: treat those answers as secret.
 - **Names are per organization, not per attacker.** Decoy names and the fake services' answers differ in every organization, but someone who has seen decoys in your environment can learn your names. `rotate` replaces secrets and paths.

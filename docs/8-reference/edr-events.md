@@ -567,7 +567,7 @@ The analysis, for a small memory dump only:
 
 ### DEBUG\_DATA\_REP
 
-Response from a `get_debug_data` request. It reports the sensor's own internal state at the moment of the request, including `PACKAGE_VERSION_STRING` and `PACKAGE_VERSION_GIT` (the running build), `UPTIME`, `PROCESS_ID`, `PERCENT_CPU`, `MEMORY_USAGE`, `TIMEDELTA` (the sensor's clock offset), `KERNEL_ACQ_AVAILABLE`, and, starting with sensor version 5.3.6, `LOSS_ACCOUNTING`. Sensors that can run the [file placement commands](endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove) also report `FILE_PLACE_VERSION` (`1` or more), or, when they have the commands but cannot run them now, `FILE_PLACE_UNAVAILABLE` with the reason.
+Response from a `get_debug_data` request. It reports the sensor's own internal state at the moment of the request, including `PACKAGE_VERSION_STRING` and `PACKAGE_VERSION_GIT` (the running build), `UPTIME`, `PROCESS_ID`, `PERCENT_CPU`, `MEMORY_USAGE`, `TIMEDELTA` (the sensor's clock offset), `KERNEL_ACQ_AVAILABLE`, and, starting with sensor version 5.3.6, `LOSS_ACCOUNTING`. Sensors that can run the [file placement commands](endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove) also report `FILE_PLACE_VERSION` (`1` or more), or, when they have the commands but cannot run them now, `FILE_PLACE_UNAVAILABLE` with the reason. They also report `FILE_PLACE_EVENT_PID` (the sensor's process id as its file events carry it), `FILE_PLACE_BUSY_SINCE` while a placement command is running and `FILE_PLACE_STUCK_STATE` when one is past its deadline.
 
 **Platforms:**
 
@@ -1082,11 +1082,11 @@ The reply never contains the file's content. Times are the sensor's clock in mil
 | `ERROR` | Present only when the command did not run (`bad_args`, `bad_path`, `busy`, `unavailable`, `expired`, `clock_off`, `no_file_events`, `state_unwritable`). |
 | `ERROR_MESSAGE` | With `ERROR`: a short text. Never a path or content. |
 | `HASH` | SHA-256 of what the file held, when something was hashed. |
-| `FILE_PLACE_START`, `FILE_PLACE_END` | The sensor time just before the first and just after the last file system call. Absent on `busy` and `unavailable`. |
+| `FILE_PLACE_START`, `FILE_PLACE_END` | The sensor time just before the first and just after the last file system call. `FILE_PLACE_START` is absent on `busy` and `unavailable`, and `FILE_PLACE_END` also on `timed_out`. |
 | `PROCESS_ID` | The sensor process's id as its own file events carry it. |
-| `FILE_PLACE_PROCESS_START` | When this sensor process started. |
+| `FILE_PLACE_PROCESS_START` | When this sensor process started. Absent on the replies a process sends before its first accepted command. |
 | `FILE_PLACE_NOT_AFTER` | The expiry the sensor enforced, in seconds. |
-| `FILE_PLACE_DIRS` | A list of directories: for a placement, those it created and that still exist (`FILE_PLACE_DIR_LEVEL`, `FILE_PLACE_DIR_ID`); for a removal, one entry per requested directory with its result (`removed`, `absent`, `notempty`, `changed`, `failed` or `skipped`). |
+| `FILE_PLACE_DIRS` | A list of directories: for a placement, those it created and that still exist (`FILE_PLACE_DIR_LEVEL`, `FILE_PLACE_DIR_ID`); for a verification with `--create-from`, the chain of directories that exist; for a removal, one entry per requested directory with its result (`removed`, `absent`, `notempty`, `changed`, `failed` or `skipped`). |
 | `FILE_PLACE_TMPS` | A list with one entry per temporary name asked about (`FILE_PLACE_TMP_NAME`, `FILE_PLACE_RESULT`). |
 | `FILE_PLACE_LATE` | `1` on the final reply sent after a `timed_out`. |
 | `FILE_PLACE_BUSY_SINCE` | On `busy`: when the running command started. |
@@ -1115,7 +1115,7 @@ A command normally gets one reply. A command that passes its 30 second deadline 
 
 ### FILE\_PLACE\_PROCESS
 
-Sent by a sensor on its own, not as the reply to a command: the sensor process says which process it is (`PROCESS_ID`, `FILE_PLACE_PROCESS_START`, `FILE_PLACE_VERSION`). It is sent when the process first runs a [file placement command](endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove), when the sensor starts, and on every connection to the cloud, so a restarted sensor process is always known. A few small events per sensor per day, and only from sensors that have the commands.
+Sent by a sensor on its own, not as the reply to a command: the sensor process says which process it is (`PROCESS_ID`, `FILE_PLACE_PROCESS_START`, `FILE_PLACE_VERSION`). It is sent when a sensor process first runs a [file placement command](endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove), and after that each time the sensor's modules reload and on every connection to the cloud, so a sensor process that has run these commands is known again after it restarts. A process that has never run one sends nothing. A few small events per sensor per day, and only from sensors that have the commands.
 
 **Platforms:**
 
