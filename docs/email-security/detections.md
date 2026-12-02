@@ -292,6 +292,7 @@ chain).
 | `enrichments/link_features[]` | Per link, aligned with `links[]`: `domain`, `domain_age_days`, `popularity_bucket` (`top1k` / `top100k` / `top1m` / `unranked`), `in_urlhaus`, `mixed_script` (a homograph label mixing writing systems), `credentials_in_url` (the `https://apple.com@evil.example/` trick) |
 | `enrichments/lookalike` | `vip_hit` (`display_name:<name>` when the display name matches a VIP whose address does not, `email:<addr>` when the sender *is* the VIP), `org_domain_distance` and `brand_domain_distance` — edit distances against your own domains and known brands |
 | `enrichments/detonation` | What [link detonation](#link-detonation) found at the other end of a link, when it ran: `hops[]` with each hop's `resolved_ips`, `connected_addr` and `tls`, a `landing` (`effective_url`, `title`, `has_password_input`, `form_action_hosts`, …), or a `refusal` (`kind`, `reason`). **Added after the first verdict**, so it is absent on a message that was never detonated — which is most of them |
+| `links[].source`, `links[].qr_sources` | Where a link was found: `html`, `plain` or `qr`. `qr_sources[]` (`attachment`, `attachment_sha256`, and `file` / `file_sha256` when the code was in a file extracted from it) is set on every link a QR code carries, including a body link whose URL a code repeats, so ask `qr_sources` rather than `source` whether a link came from a QR code |
 | `attachments[].explode` | Attachment explosion: recursive `children` with their own names, hashes, magic types and depth; `archive` (`encrypted`, `file_count`, `max_depth_hit`); `vba` (`auto_exec`, `suspicious`, `hex_strings`); `qr[].url`; `ocr_excerpt`; `yara_matches`; the `scanners` that ran |
 
 Attachment explosion is bounded — a per-message time budget and size and event
@@ -355,6 +356,7 @@ checks, read [How a Message Is Processed](pipeline.md#analysis-applied-to-each-p
 | Impersonation and business email compromise | A protected person's name ([VIPs](vips.md)) sent from another address, a new domain or a consumer webmail account. Domains one or two edits from yours or from a commonly impersonated brand. A display name that is a well-known brand, or another email address. A Reply-To that moves the conversation elsewhere. A request to change payment details, send gift cards or redirect funds to a new beneficiary, and pressure to keep it secret. A reply into a conversation your organization never took part in (thread verification) |
 | Sender authentication and reputation | SPF, DMARC (including a domain that asked for rejection) and the mail platform's own composite authentication. First contact from a sender, and senders or domains your organization flagged before. Domain age. A first-time sender who mails many recipients or hides the recipient list. Registries that throwaway domains cluster on |
 | Phishing links | Link text that names a different site than the destination. Credentials in the URL. Look-alike, mixed-script and punycode domains. Bare IP addresses and `data:` URIs. URL shorteners and open redirectors. Free or anonymous hosting. Domains outside the top-1M ranking, or with generated-looking names. Login-shaped paths and login forms inside the message. Links in platform notifications that lead to anonymous hosting. Known-bad URLs from the [threat feeds you configure](policy.md#threat_feeds) |
+| QR code phishing ("quishing") | A QR code from a sender your organization has not heard from. The code's destination is judged by every phishing-link check in the row above: an unranked or feed-listed domain, a login path, a shortener, free hosting. Codes are read from images and from the first three pages of PDFs, including inside archives and attached emails |
 | Link detonation | Where a suspicious link really goes: redirect chain, certificate, password forms and brand mismatch on the landing page. See [Link detonation](#link-detonation) |
 | Malicious attachments | Executables and scripts, including files whose bytes are executable under a harmless name. Double extensions and right-to-left overrides in file names. Disk images. Macros that run on open. Encrypted archives, especially with the password in the message. Executables extracted from archives. OneNote files from strangers. Password-locked PDFs with the password in the message. Delivery-failure notices that carry a credential page or an executable |
 | Smuggling and evasion | HTML and SVG files that assemble a payload in the browser. Sign-in pages delivered as files. Messages built to defeat the parser, such as extreme nesting. Files that could not be fully inspected are scored as an inspection gap and never treated as clean |
@@ -497,8 +499,11 @@ Four conditions, all of them required:
 | It is a **first ingest**, not a redelivery | A re-delivered message has already had its turn |
 | The environment is deployed in that region | Otherwise absent |
 
-Up to **five distinct URLs per message**, taken in message order after
-duplicates are folded together. Five, because a phishing message's payload link
+Up to **five distinct URLs per message**, after duplicates are folded together.
+Links whose own facts look forged come first, then destinations decoded from QR
+codes, then links whose text names a different site, then links to unranked
+domains, then the rest in message order, so a newsletter's tracking links do not
+crowd out a QR code's destination. Five, because a phishing message's payload link
 is in the first few and a newsletter has hundreds — and stated honestly: a
 message whose sixth link is the malicious one is not fully examined.
 
