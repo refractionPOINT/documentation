@@ -255,10 +255,10 @@ Microsoft 365 connection and keeping Google Workspace):
 limacharlie hive delete --hive-name mailsec_provider --key <name> --confirm --oid <oid>
 ```
 
-- **Right away**, the connection and its mailboxes leave the Overview coverage
-  numbers and stop counting toward billing. Billing counts the day's highest
-  number of protected mailboxes, so the day you remove a connection is billed at
-  that day's highest count. The change shows from the next day.
+- **Right away**, the Overview coverage numbers drop the connection and its
+  mailboxes. Billing uses each UTC day's highest count of protected mailboxes,
+  so the day of removal is still billed at that day's peak; the lower count
+  applies from the next UTC day.
 - **About 24 hours later**, the connection's own state is cleaned up: its
   connection status and its mailbox list. If you recreate a connection for the
   same provider within those 24 hours, nothing is cleaned up and the new
@@ -266,10 +266,20 @@ limacharlie hive delete --hive-name mailsec_provider --key <name> --confirm --oi
 - **Mail history stays.** Messages, verdicts, flagged evidence, campaigns and
   sender history from the removed connection follow the organization's
   [retention policy](policy.md#retention), like any other mail.
+- **Credentials are not touched.** The connection's secret (or, for IMAP, one
+  secret per mailbox) stays in the secret Hive, and the app registration or
+  service account keeps its consent at the provider. Delete the secret with
+  `limacharlie hive delete --hive-name secret --key <name> --confirm --oid <oid>`
+  and revoke the consent at the provider if you no longer need them. Mailbox
+  subscriptions the connection created at the provider expire on their own
+  within a few days; any notification they still send is discarded.
 
-Disabling a record (instead of deleting it) keeps the connection and its
-mailboxes. Unsubscribing the organization from Email Security is different: it
-keeps the connection records so a resubscribe is reversible, and deletes the
+Disabling a record (instead of deleting it) pauses the connection without
+removing it: nothing is cleaned up, its mailboxes still show in coverage, and
+they still count toward billing while the organization has another active
+connection. Delete the record to remove the connection.
+Unsubscribing the organization from Email Security is different: it keeps the
+connection records so a resubscribe is reversible, and deletes the
 organization's Email Security data 30 days later (see
 [Data retention and deletion](policy.md#data-retention-and-deletion)).
 
