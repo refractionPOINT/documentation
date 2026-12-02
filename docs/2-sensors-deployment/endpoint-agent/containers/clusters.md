@@ -226,6 +226,38 @@ After deployment, verify that sensors are using kernel-level (eBPF) acquisition 
 
 If `is_kernel_available` is false on a Linux deployment, the usual causes are: an Alpine-based image (no eBPF support), a missing `/sys/kernel/debug` mount, a kernel without BTF, or a non-privileged container.
 
+## Decoys and writable host mounts
+
+The examples on this page and on the [Docker](../docker/installation.md) page mount the host's files read-only, which is all monitoring needs. [Deception](../../../5-integrations/extensions/limacharlie/deception.md) also places decoy files on the host, and a container sensor can do that only with a **writable** view of the host's files. This is an opt-in: without it the sensor still monitors the host, and Deception reports the host as not covered and says why. The trade-off, in one sentence: a writable host mount lets the sensor container change host files, as a sensor installed on the host can.
+
+To opt in on a node, change the host root mount of the sensor:
+
+- **Docker:** mount the host root writable with `rslave` propagation and keep `HOST_FS` pointing at it: `-v /:/rootfs:rw,rslave` and `--env HOST_FS=/rootfs`.
+- **Kubernetes:** in the DaemonSet, the `hostPath` volume of `/` is mounted with `readOnly: false` and `mountPropagation: HostToContainer`, and `HOST_FS` is set to the mount path of that volume:
+
+    ```yaml
+          env:
+            - name: HOST_FS
+              value: /rootfs
+          volumeMounts:
+            - mountPath: /rootfs
+              name: host-root
+              readOnly: false
+              mountPropagation: HostToContainer
+    ```
+
+- The container must also be privileged, or at least have the `SYS_CHROOT` and `SYS_PTRACE` capabilities with the host's process namespace (`hostPID: true`). The sensor uses them to prove that `HOST_FS` really is the host's root (it reads `<HOST_FS>/proc/1/root`) before it touches anything below it.
+
+What you see when it is not in place, on the sensor's host status in the Deception page:
+
+| Status | Meaning |
+| --- | --- |
+| The sensor's container cannot see the host's files | `HOST_FS` is not set, or does not point at the host's root. Give the sensor the host file system (`HOST_FS`) to place decoys. |
+| The sensor's container sees the host's files read-only | Every host mount the sensor sees is read-only. Mount the host file system writable, as above. |
+| The decoy's folder is on a read-only file system | The sensor has a writable view of some host mounts, but the folder of this decoy is on a read-only one. Only that decoy is affected. |
+
+On nodes whose own root file system is read-only by design (Amazon Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable mounts, such as the user's home or data volumes. A Kubernetes DaemonSet sensor follows the same rule: with a writable host view it is covered like any host.
+
 ## Kubernetes DaemonSet (no eBPF)
 
 For clusters with older kernels (before 5.8) or where the eBPF prerequisites cannot be met, deploy the same DaemonSet without the `/sys/kernel/debug`, `/sys/kernel/btf` and `/lib/modules` mounts. The sensor will automatically operate in usermode acquisition (process events via the kernel's process-events netlink connector, plus periodic state snapshots); `privileged`, `hostPID`, `hostNetwork` and the `HOST_FS` / `NET_NS` mounts are still required for host-level visibility.

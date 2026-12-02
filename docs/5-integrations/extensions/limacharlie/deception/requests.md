@@ -189,10 +189,9 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `template_unknown_kind` | The template's kind is not one this extension knows: it is skipped. |
 | `template_spec_invalid` | The template's spec is not valid for its kind; the text says why. |
 | `template_plan_failed` | The template could not be planned on the sensor; the text says why. |
-| `template_needs_ext_artifact` | The template places a file, which needs a subscription to ext-artifact. |
 | `placement_skipped` | A planned decoy was not placed on the sensor this time; the text says why. |
 | `host_cloud_sensor` | The sensor is an adapter or cloud sensor: no decoy is ever placed on it. |
-| `host_daemonset` | The sensor is a Kubernetes DaemonSet sensor: no decoy can be placed. |
+| `sensor_too_old`, `sensor_core_too_old`, `sensor_no_host_fs`, `sensor_host_fs_read_only`, `sensor_state_unwritable`, `sensor_clock_off` | The sensor cannot place files right now: nothing is planned for the host. See [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement). |
 | `host_sleeper_mode` | The sensor is in lc:sleeper mode: no decoy can be placed. |
 | `host_response_mode` | The sensor is in lc:response mode: no decoy can be placed. |
 | `host_only_unavailable_templates` | Every template that targets the sensor is unavailable: nothing is placed on it. |
@@ -269,7 +268,7 @@ It also reports:
 - `plan.deploy`: `in_progress` while a [rollout](operations.md#rollouts) round is running, and `rollout`, its progress.
 - `pack`: the state of each shipped detection rule (`missing`, `current` or `modified`). `modified` compares the rule's content: a rule that was only disabled, or whose tags or expiry changed, is `current` here. For a modified rule it includes the current shipped version, so you can compare it with yours. A newer shipped version is never applied on its own (see [Upgrading](operations.md#upgrading)).
 - `watch_budget`: Exfil watch rules per sensor against the limit of 100 (see [Watch-rule budget](decoys.md#watch-rule-budget)).
-- `sources`: which of `ext-artifact`, `ext-exfil`, `ext-integrity` are subscribed and which adapters the organization has.
+- `sources`: which of `ext-exfil`, `ext-integrity` are subscribed and which adapters the organization has.
 - `reader_lookups`: every Lookup the reader allowlists reference, read now, with its `status`, records, entries, where it is used and its invalid records (see [Lookups](configuration.md#share-one-list-across-organizations-lookups)).
 - `drops`: what the next sync of your declared tokens would do (see [Declare tokens in the configuration](drops.md#declare-tokens-in-the-configuration)).
 - `warnings` and `warning_details` (the same warnings, each with its `code` and subject fields): configuration records skipped on read, unsafe template matchers that were skipped, policies that observe, use-only policies, shipped observe rules that are missing or not current, and Lookups that approve nothing.
@@ -296,7 +295,7 @@ limacharlie deception plan --policy linux-servers --oid "$OID"
   },
   "pack": [{"name": "deception-alert", "state": "current"}],
   "watch_budget": {"limit": 100, "sensors": 100, "sid": "…", "owned": 3, "customer": 12, "total": 15, "over": false},
-  "sources": {"ext_artifact": true, "ext_exfil": false, "ext_integrity": true}
+  "sources": {"ext_exfil": false, "ext_integrity": true}
 }
 ```
 
@@ -380,7 +379,7 @@ Paginated by sensor id: every **targeted** sensor, with a decoy or not, with its
 
 Each row has the counts per state (`counts.failed` counts faults only, and `skipped` counts the skips), and up to 50 decoys in the same shape as `list` (`more` marks a cut list).
 
-Every row carries `rollout`: `{outcome, detail, code, visited_at, policies}`, what the last rollout round did when it reached the host. `outcome` is `offline`, `blocked` (nothing can be placed on it; `code` is the reason, for example `host_cloud_sensor`, `host_daemonset`, `host_sleeper_mode`, `host_response_mode` or `host_only_unavailable_templates`), `inventory` (its inventory was started; decoys follow), `planned`, `nothing_planned` (no room, or no template fits) or `failed` (retried next round). It is the state at that visit, not live.
+Every row carries `rollout`: `{outcome, detail, code, visited_at, policies}`, what the last rollout round did when it reached the host. `outcome` is `offline`, `blocked` (nothing can be placed on it; `code` is the reason, for example `host_cloud_sensor`, `host_sleeper_mode`, `host_response_mode` or `host_only_unavailable_templates`), `inventory` (its inventory was started; decoys follow), `planned`, `nothing_planned` (no room, or no template fits) or `failed` (retried next round). It is the state at that visit, not live.
 
 A host can also carry `warnings`: one `{code: test_not_proven, policy, template, layer, run_id, at}` per path whose latest [self-check](board.md#the-self-check) test ran on this host and produced no detection. A warning never changes the host's `status`.
 

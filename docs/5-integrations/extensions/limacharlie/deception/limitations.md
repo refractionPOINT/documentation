@@ -7,7 +7,8 @@ Read this page before you rely on Deception. It lists what Deception does not co
 - **Fake Active Directory accounts** (`phantom-ad-credentials`, `win-groups-xml`, `win-unattend-xml`, and the `ad` form of `phantom_account`) and **decoy hostnames under your own internal domain** (`hostname-internal-inventory`, the `internal` form of `hostname`). Your configuration accepts these templates, but nothing is placed for them, and `plan`, `coverage` and `test_fire` report them as unavailable.
 - **Successful sign-ins under a phantom account do not alert.** Only failed sign-ins do. If a planted name later becomes a real account, remove or rotate that decoy.
 - **Excel and PDF documents.** Documents are Word (`docx`) or SVG (`svg`).
-- **Decoys inside containers, and on Kubernetes DaemonSet sensors.** A DaemonSet sensor sees the node read-only, so it gets no decoys. A sensor installed on the node itself is covered.
+- **Decoys on sensors that run in containers, including Kubernetes DaemonSet sensors, need a writable view of the host's files.** By default these sensors see the host read-only (or not at all) and get no decoys; the host says why. Mounting the host's files writable is an opt-in: see [Decoys and writable host mounts](../../../../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts). On nodes whose own root is read-only by design (Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable file systems. A sensor installed on the node itself is covered.
+- **Decoys need a recent sensor.** Hosts whose sensor is older than SENSOR_VERSION_TBD get no decoys and show "sensor too old". See [Sensor requirements](decoys.md#sensor-requirements-for-placement).
 - **The extension does not respond on its own.** It never isolates, tags or starts anything. Write your own D&R rule: see [Respond to a hit](detections.md#respond-to-a-hit).
 
 ## Sensors and platforms
@@ -39,6 +40,6 @@ Read this page before you rely on Deception. It lists what Deception does not co
 
 ## Security
 
-- **The placement helper is not code-signed.** The extension runs a small static program on the host, by absolute path, to place and remove decoys. Endpoint protection or application control on the host may flag or block it. Allow it by its hash if needed.
+- **Decoys are placed by the sensor, and anyone who can task the sensor can read them.** No program is copied to the host and no payload is stored in your organization. The file content travels in the placement task, which is never written to the audit log or to the sensor's receipt, but a person who is allowed to task the sensor (`sensor.task`) or to read the host's files can read a decoy.
 - **People with read access to your organization can learn some decoys** from detections, placement events and the files on disk. No request returns the secret of a decoy placed on a host. A token's value is returned by `create_drop`, `get_drop` and `rotate_drop`, because you paste it: treat those answers as secret.
 - **Names are per organization, not per attacker.** Decoy names and the fake services' answers differ in every organization, but someone who has seen decoys in your environment can learn your names. `rotate` replaces secrets and paths.

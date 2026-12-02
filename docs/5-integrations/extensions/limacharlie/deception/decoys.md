@@ -36,7 +36,7 @@ One access to a decoy raises one alert, even when the sensor reports it in sever
 
 ### The extension's own reads never alert
 
-Placing and verifying a decoy makes the sensor and the placement helper touch the file. Neither raises a hit: the extension confirms with the sensor which process it is before it treats a read as its own. Any read it cannot confirm is a real hit. A `file_hash` of a decoy that you run from the console or the API alerts like any other read.
+Placing, verifying and removing a decoy makes the sensor itself touch the file. None of it raises a hit: the extension confirms with the sensor which process it is before it treats a read as its own. Any read it cannot confirm is a real hit. A `file_hash` of a decoy that you run from the console or the API alerts like any other read.
 
 ## Default template library
 
@@ -89,7 +89,7 @@ Decoy secrets that carry their own destination point at a public collector that 
 
 ## Platforms
 
-The extension places decoys on Windows, Linux and macOS sensors. The placement helper is built for x86-64 and ARM64 on each. Other architectures are not supported.
+The extension places decoys on Windows, Linux and macOS sensors that have the [file placement commands](../../../../8-reference/endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove) (see [Sensor requirements for placement](#sensor-requirements-for-placement)).
 
 A template declares its platforms. The planner skips a host whose platform a template does not list, a host where the tool the template imitates is absent (`requires_packages`, `requires_files`), and a host where a fixed-name target folder does not exist. A folder with a generated name is created by the extension (see [File names and paths](#file-names-and-paths)).
 
@@ -101,13 +101,39 @@ The extension never changes a sensor's mode. It plans around it:
 | --- | --- | --- | --- |
 | Normal mode | Yes | Yes | Yes |
 | `lc:epp` or performance mode | Yes | **No.** These modes drop the file collectors. | Yes. Decoys here are use-only, and count as covered only once verified. |
-| `lc:response` | **No.** `put` and `run` are disabled. | Not covered | Not covered |
+| `lc:response` | **No.** The mode does not allow the tasks placement needs. | Not covered | Not covered |
 | `lc:sleeper` | **No.** The sensor runs nothing. | Not covered | Not covered |
-| Kubernetes DaemonSet sensor | **No.** It sees the node through a read-only mount and writes only inside its own container. | Not covered | Not covered |
+| Linux sensor in a container (including a Kubernetes DaemonSet sensor) | Only with a writable view of the host's files: see [Containers](#containers-and-kubernetes). | Same as a normal sensor, once placed | Same as a normal sensor, once placed |
 
-A sensor in one of the excluded modes, and a Kubernetes DaemonSet sensor, gets no decoys (a sensor in `lc:epp` or performance mode gets use-only decoys). The extension works this out per sensor while it plans, and `list_hosts` shows the result per host: a targeted sensor that nothing can be placed on has the status `no_decoy` and a `rollout` outcome of `blocked` with the reason (`host_daemonset`, `host_sleeper_mode`, `host_response_mode`, `host_cloud_sensor`: see [Host status](#host-status)). `plan` gives counts per policy (sensors targeted, placed, to place, to retire), the missing requirements per policy and a list of issues. `coverage` is an organization-level view of each template and layer: it does not list hosts, and an `active` status is not proof that every selected host is covered. To see which sensors have decoys, use `list_hosts` or the **Decoys** tab: a targeted sensor with no decoy is a `no_decoy` row. Kubernetes nodes that run the sensor installed on the node itself are covered. Decoys inside containers are not supported.
+A sensor in one of the excluded modes gets no decoys (a sensor in `lc:epp` or performance mode gets use-only decoys). A containerized sensor gets decoys only when it can write to the host's files. The extension works this out per sensor while it plans, and `list_hosts` shows the result per host: a targeted sensor that nothing can be placed on has the status `no_decoy` and a `rollout` outcome of `blocked` with the reason (`host_sleeper_mode`, `host_response_mode`, `host_cloud_sensor`, or a sensor cause such as `sensor_too_old`: see [Host status](#host-status) and [Sensor requirements for placement](#sensor-requirements-for-placement)). `plan` gives counts per policy (sensors targeted, placed, to place, to retire), the missing requirements per policy and a list of issues. `coverage` is an organization-level view of each template and layer: it does not list hosts, and an `active` status is not proof that every selected host is covered. To see which sensors have decoys, use `list_hosts` or the **Decoys** tab: a targeted sensor with no decoy is a `no_decoy` row.
 
 On Linux, read alerts need the eBPF-capable sensor.
+
+## Sensor requirements for placement
+
+The sensor places, checks and removes the decoy files itself. Nothing is copied to the host and no other extension is involved. What the host needs:
+
+- **A sensor of version SENSOR_VERSION_TBD or later.** The extension reads whether the sensor can place files from the sensor's own inventory (`get_debug_data`) on every platform. A host whose sensor cannot gets nothing planned, shows the cause **sensor too old** ("the sensor cannot place decoys: upgrade it to SENSOR_VERSION_TBD or later") and its coverage says the same. Decoys already on such a host cannot be checked or removed from the cloud: they show "pending" with the host's cause and are retried once the host's sensor can run the commands. Uninstall reports them as left behind with that cause.
+- **Kernel file monitoring**, so the sensor can tell its own file activity from anyone else's: otherwise the host shows "file events unavailable" and decoys are paused (this recovers by itself when kernel monitoring returns).
+- **A clock in step with LimaCharlie's.** Placement tasks carry a short expiry and the sensor checks its clock against the task. A host whose clock is more than 30 seconds behind shows "the sensor's clock is not in step with LimaCharlie's; decoys are paused until it is", and recovers by itself once the clock is right.
+
+When the sensor has the commands but cannot run them right now, the host shows one of these causes (one at a time, the first that applies):
+
+| Host cause | What it means | What to do |
+| --- | --- | --- |
+| `sensor_too_old` | The sensor is older than SENSOR_VERSION_TBD, or a containerized sensor runs on a kernel that cannot identify the sensor's own file activity from inside a container. | Upgrade the sensor (or the host's kernel). |
+| `sensor_core_too_old` | The sensor's core executable predates this feature, and a version change does not replace it. | Reinstall the sensor or run its binary upgrade. |
+| `sensor_no_host_fs` | A Linux sensor in a container cannot see the host's files. | Give it the host file system (`HOST_FS`): see [Containers and Kubernetes](#containers-and-kubernetes). |
+| `sensor_host_fs_read_only` | A Linux sensor in a container sees all of the host's files read-only. | Mount the host file system writable: see [Containers and Kubernetes](#containers-and-kubernetes). |
+| `sensor_state_unwritable` | The sensor cannot write its own state directory. Decoys are paused. | Fix the host's disk or permissions. It recovers by itself (the sensor retries every 10 minutes). |
+| `file_events_unavailable` | The sensor has no kernel file events on this host. Decoys are paused. | See [Hosts that can't report file activity](board.md#hosts-that-cant-report-file-activity). |
+| `sensor_clock_off` | The sensor's clock is not in step with LimaCharlie's. Decoys are paused. | Fix the host's clock. |
+
+When one decoy's folder is the problem, not the whole host, the decoy says so on its own: "the decoy's folder is on a read-only file system" (the folder is on a read-only mount, for example on a node whose root is read-only by design), "a process holds the file locked" (another program holds the file open in a way the sensor does not wait for; it is observed again later), or "sensor busy with a file since …" (the sensor was still working on another placement). These are retried by the next rollout round.
+
+### Containers and Kubernetes
+
+A Linux sensor that runs in a container places decoys on the host only when it has a **writable** view of the host's files, so it changes host files exactly as a sensor installed on the host does. This is an opt-in with a few steps: see [Decoys and writable host mounts](../../../../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts). A Kubernetes DaemonSet sensor follows the same rule: covered when it has a writable host view, otherwise shown as not covered with the cause above. On nodes whose own root is read-only by design (Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable file systems.
 
 ## Sensor versions (Windows)
 
@@ -121,7 +147,7 @@ The extension reads the version from the sensor itself during the daily inventor
 
 | Decoy | Needs | Without it |
 | --- | --- | --- |
-| File decoys, placement | `ext-artifact` subscribed, a supported sensor | Placement is Unavailable for the whole organization, with "Subscribe ext-artifact". |
+| File decoys, placement | A supported sensor on the host (see [Sensor requirements for placement](#sensor-requirements-for-placement)). No other extension. | The host gets no decoys and shows its cause, for example "sensor too old". |
 | File decoys, read alert | `ext-exfil` subscribed, file collectors on, and on Windows a sensor that [reports file events](#sensor-versions-windows) | Each layer is judged on its own. A template that also alerts on use is still planted: the read layer shows `partial`, and use is caught (plus modify and delete when `ext-integrity` is subscribed). A template whose only alert is read has three layers (read, modify, delete): it is planted as long as at least one of them works, for example with `ext-integrity` subscribed and `ext-exfil` missing, when only modify and delete are caught. It is not planted, and shows `unavailable`, only when none of its layers can work. |
 | File decoys, modify and delete alerts | `ext-integrity` subscribed, file collectors on | The modify and delete layers show `partial` or `unavailable` in the same way. Losing `ext-integrity` does not remove the read layer, which depends on `ext-exfil`. |
 | File, MCP and registry-hostname decoys, use alert | Nothing else | Always available. |
@@ -196,7 +222,7 @@ A host's status says whether it holds a decoy to touch. It is judged over the ho
 | `restricted` | A policy targets the host, but access-control scopes (ACLs) keep the extension's key from reaching the sensor, so no decoy is placed there. The host's `rollout` names the scopes involved. |
 | `none` | Only retired or removed decoys. |
 
-`list_hosts` lists **every targeted host**, with or without a decoy, so "which hosts are not protected" has an answer: a targeted host with nothing placed is a `no_decoy` row, not a missing one. Each row carries `rollout`, the outcome of the last rollout visit to that host (`offline`, `blocked` with the reason, `inventory`, `planned`, `nothing_planned` or `failed`), the policies that targeted it and when, so you can tell an offline host from one nothing can be placed on (a cloud sensor, a Kubernetes DaemonSet sensor, a sensor in sleeper or response mode). It is the state at that visit, not live. A targeted host the rollout has not reached is listed as `not_reached` once it has connected since the last round; until then it has no row, and while a round runs the response says how many targeted sensors it has not reached yet.
+`list_hosts` lists **every targeted host**, with or without a decoy, so "which hosts are not protected" has an answer: a targeted host with nothing placed is a `no_decoy` row, not a missing one. Each row carries `rollout`, the outcome of the last rollout visit to that host (`offline`, `blocked` with the reason, `inventory`, `planned`, `nothing_planned` or `failed`), the policies that targeted it and when, so you can tell an offline host from one nothing can be placed on (a cloud sensor, a sensor in sleeper or response mode, or a sensor that cannot place files: see [Sensor requirements for placement](#sensor-requirements-for-placement)). It is the state at that visit, not live. A targeted host the rollout has not reached is listed as `not_reached` once it has connected since the last round; until then it has no row, and while a round runs the response says how many targeted sensors it has not reached yet.
 
 The web app shows this in **Decoys** > **View: Hosts**, with a count per status, and on the sensor's own **Overview** page. The Overview tab's **Hosts protected: N of M targeted** counts the hosts with a verified decoy out of the hosts your enabled policies target, and says how many have failed, are being placed, were offline at the last rollout, or have no decoy yet. A host number that is a lower bound reads "at least". `coverage` also returns the organization's host counts as `sensors` (hosts targeted, and hosts holding a placed or verified decoy: see [`coverage`](requests.md#coverage)).
 

@@ -79,9 +79,10 @@ Deception works with what your organization already sends. The extension checks 
 
 | For | You need |
 | --- | --- |
-| Placing any file decoy | The `ext-artifact` extension subscribed, and a LimaCharlie sensor on the host in a supported mode (see [Sensor modes](deception/decoys.md#sensor-modes-and-what-they-cost)) |
+| Placing any file decoy | A LimaCharlie sensor of version SENSOR_VERSION_TBD or later on the host (Windows, Linux or macOS), in a supported mode (see [Sensor modes](deception/decoys.md#sensor-modes-and-what-they-cost)). The sensor places, checks and removes the files itself with its [file placement commands](../../../8-reference/endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove): no other extension and no payload are involved. A host whose sensor is older shows the status "sensor too old" and gets no decoys; upgrade it. |
+| Linux sensors in a container, including Kubernetes DaemonSet sensors | A writable view of the host's files (`HOST_FS`). It is an opt-in with a few steps: see [Decoys and writable host mounts](../../../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts). Without it the host shows "the sensor's container cannot see the host's files" or "sees them read-only" and gets no decoys. |
 | Read, modify and delete alerts | `ext-exfil` (read) and `ext-integrity` (modify and delete) subscribed, sensors with the file collectors on, and, on Windows, a sensor that reports file events: 5.3.16 or later on the 5.3 line, or 5.4.3 or later (see [Sensor versions](deception/decoys.md#sensor-versions-windows)). On Linux and macOS the sensor needs kernel monitoring (not available in an unprivileged container, or on a Mac whose system extension is not running). Hosts that can't report file activity are counted on the [board](deception/board.md#hosts-that-cant-report-file-activity). |
-| Placing a decoy on a host | The extension's key must hold `payload.use` (it runs the placement helper on the sensor). The platform copies the permissions into the key when you subscribe: if a decoy fails with a reason naming the missing `payload.use` permission, run `limacharlie extension rekey --name ext-deception --oid "$OID"` once. See [Permissions](deception/operations.md#for-the-extension). |
+| Permissions to place decoys | `sensor.task`, which the extension's key already holds. It needs no payload permission (`payload.ctrl` and `payload.use` are not used). See [Permissions](deception/operations.md#for-the-extension). |
 | Use alerts for credential files, MCP and LLM configs, documents, and decoy hostnames | Nothing else. The destination is LimaCharlie's collector. |
 | Tokens | Nothing: no sensor and no other extension. |
 | Phantom cloud accounts | The Entra ID adapter with the `sign_ins` source (Entra ID P1 or P2), or the Okta adapter |
@@ -101,7 +102,7 @@ On subscribe, the extension:
 - places nothing. No decoy goes on any host until you write and enable a policy that selects templates. After that, decoys are placed by [rollouts](deception/operations.md#rollouts) (started by `deploy`, by a configuration change, and by a weekly recheck in the daily run), and when a new sensor connects to a policy that sets `setup_on_new_sensors`.
 - does not enable your configuration record. The extension never writes it. See [Enabling the configuration record](deception/configuration.md#enabling-the-configuration-record).
 
-Then subscribe the extensions your decoys depend on (`ext-artifact`, `ext-exfil`, `ext-integrity`, and optionally `ext-cases`).
+Then subscribe the extensions your decoys depend on (`ext-exfil`, `ext-integrity`, and optionally `ext-cases`).
 
 ## Quick start
 

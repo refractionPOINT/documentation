@@ -74,7 +74,7 @@ Each host's inventory finds this out from the sensor itself. The board row count
 
 - A host whose sensor did not answer the question.
 - A host in a sensor mode that turns the file collectors off, such as `lc:epp`: its coverage says the sensor mode instead.
-- A host that takes no decoy at all, such as a sleeper or response-mode sensor or a Kubernetes DaemonSet sensor: it says why on its own row.
+- A host that takes no decoy at all, such as a sleeper or response-mode sensor, a sensor older than the minimum version for placement, or a containerized sensor with no writable view of the host's files: it says why on its own row.
 - A template that does not fit the host, such as a Linux-only template on a Windows host.
 
 A policy's own count (its **Coverage** view, or `list_hosts` with that `policy`) counts only the hosts where that policy's alerts are affected. The count follows each host's last deployment pass, so a host you exclude by tag stays counted until the next rollout round reaches it. Past 5,000 hosts per organization the number is a lower bound (shown as `≥N`).

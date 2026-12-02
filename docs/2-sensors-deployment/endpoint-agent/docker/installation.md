@@ -82,6 +82,8 @@ docker run --privileged --net=host \
 
 Ensure that you replace `<your_key>` with your actual LimaCharlie installation key.
 
+The host's files are mounted read-only (`:ro`), which is all monitoring needs. To let [Deception](../../../5-integrations/extensions/limacharlie/deception.md) place decoy files on the host, the sensor needs a writable view of them: see [Decoys and writable host mounts](../containers/clusters.md#decoys-and-writable-host-mounts).
+
 ## Running the Agent Using Docker Compose
 
 You can also manage the LimaCharlie agent using Docker Compose. Below is a sample `docker-compose.yml` file:
