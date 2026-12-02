@@ -11,7 +11,7 @@ limacharlie deception config set --input-file ext-deception.yaml --oid "$OID"
 
 `config get` prints the whole record: the configuration under `data`, its metadata and its etag. Edit `data` and give the file back to `config set`: the etag makes the save a compare-and-set, refused without overwriting anything if someone saved the record since you read it. `config set` also takes a file holding only the configuration (`schema_version`, `policies`, `templates`, ...). These commands are in the LimaCharlie CLI from version 5.14.0; with an older CLI, use `limacharlie extension config-get --name ext-deception` and `limacharlie extension config-set --name ext-deception --input-file <file>`.
 
-You can also edit the record in the web app: the **Policies** tab edits policies (a policy's mode and observe end are in the policy editor), the **Templates** tab edits templates and copies them from the Template library, and the **Settings** tab edits the reader allowlists and link previews, and copies the whole record as YAML with the CLI lines that apply it. A save from the web app keeps every field the page does not show (`schema_version`, `key_sources`, `drops`, `custom_domains`, and any field a newer release adds). Tokens made in the **Tokens** tab are not part of the record; tokens you declare under `drops` are. The extension validates a save the same way, and a save that conflicts with a newer version is refused without overwriting it.
+You can also edit the record in the web app: the **Policies** tab edits policies (a policy's mode is in the policy editor), the **Templates** tab edits templates and copies them from the Template library, and the **Settings** tab edits the reader allowlists and link previews, and copies the whole record as YAML with the CLI lines that apply it. A save from the web app keeps every field the page does not show (`schema_version`, `key_sources`, `drops`, `custom_domains`, and any field a newer release adds). Tokens made in the **Tokens** tab are not part of the record; tokens you declare under `drops` are. The extension validates a save the same way, and a save that conflicts with a newer version is refused without overwriting it.
 
 ## Enabling the configuration record
 
@@ -45,7 +45,7 @@ While the record is disabled:
 
 - `plan`, `deploy`, `verify`, `rotate`, `remove`, `test_fire`, `list_test_paths`, `coverage` and the token requests (and `list` or `list_hosts` with a `policy` filter) refuse with "the ext-deception configuration is disabled" (the full list is in [Requests](requests.md)).
 - Hits on decoys already planted are still judged and alerted.
-- The daily run and a configuration update leave the candidate rules derived from your templates and the entries in other extensions' configurations as they are and retire no decoy (the base plumbing rules and any missing shipped detection rules are still repaired), and the daily response says why until the record is enabled. A disabled or unreadable record is never read as "you removed everything".
+- No decoy is retired. A disabled or unreadable record is never read as "you removed everything".
 
 The extension never writes this record, so it never enables it for you. The web app shows a banner with **Enable configuration** to anyone who can read and write the record (`ext.conf.get` and `ext.conf.set`).
 
@@ -53,7 +53,7 @@ The extension never writes this record, so it never enables it for you. The web 
 
 The extension validates the whole record when it is saved, including each template's `spec`, and rejects it with errors that name the field (for example `templates[3].spec.file_name: required`). Unknown fields are rejected too.
 
-A record can still reach the extension without that check (written while the extension was down, or written for a newer format than the running extension supports). On read, the extension skips individual policy and template records it cannot use (for example one written for a newer record or kind version) and reports each, with the field and the reason, in the `warnings` of `plan` and in `coverage`. The top-level record is different: if its own `schema_version` is newer than the running extension supports, the whole record is refused and requests that read the configuration fail with an error until you rewrite the record or the extension is upgraded. A skipped record's already-placed decoys stay as they are. The extension never removes what it does not understand, and never rewrites your records.
+If a stored policy or template cannot be used anyway (for example one written for a newer format), the extension skips it and reports the field and the reason in the `warnings` of `plan` and in `coverage`. Its decoys already in place stay as they are. The extension never removes what it does not understand, and never rewrites your record.
 
 A record that cannot be saved is refused with the code `invalid_config` at the end of its message (see [Errors and refusal codes](requests.md#errors-and-refusal-codes)).
 
@@ -66,11 +66,11 @@ Limits: 100 policies, 300 templates, 20 custom domains, 200 reader allowlist ent
 | `schema_version` | Version of the record format. Currently `1`. Required. A newer value than the extension supports makes requests fail (see [Validation](#validation)). |
 | `policies` | Which templates go on which sensors, and how their hits alert. |
 | `templates` | The decoys you use. |
-| `custom_domains` | Bring-your-own decoy domains. See [Custom domains](#custom-domains). |
 | `reader_allowlist` | Approved readers of decoys, applied to every policy. See [Reader allowlist](#reader-allowlist). |
 | `drops` | Tokens declared as code. See [Declare tokens in the configuration](drops.md#declare-tokens-in-the-configuration). |
 | `drop_preview_match` | What fetches your tokens with no person behind it (a mail gateway, a chat unfurler). See [Link previews](drops.md#link-previews-and-mail-scanners). |
-| `key_sources` | Reserved for real AWS decoy keys. Must be empty. See [AWS key sources](#aws-key-sources). |
+| `custom_domains` | Accepted and stored, but no decoy uses it: hostnames and links are always under LimaCharlie-operated decoy domains. Each entry is a subdomain you control (at least three labels, no wildcard). |
+| `key_sources` | Must be empty. |
 
 ## Policies
 
@@ -90,31 +90,31 @@ policies:
       names: [mcp-config-ops]      # plus these, by name
     setup_on_new_sensors: true
     mode: observe                         # live (default) or observe
-    observe_until: "2026-12-15T00:00:00Z" # optional: live again from then on
-    dc_logon_collection: false
+    alert_on: read_and_use                # read_and_use (default) or use_only
     reader_allowlist: []
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `name` | Unique. Required. |
-| `enabled` | A disabled policy plants nothing and supplies nothing to a hit: no allowlist and no mode. The daily run retires its decoys unless another enabled policy still selects their templates. Until then, a hit on one of them is judged live and only the organization-wide `reader_allowlist` approves its reader, but the rules that forward a template's on-host events (reads, modifications, deletions, command lines) are removed at the next configuration update once no enabled policy selects it, so only use hits still reach those decoys: through the collector, and DNS lookups of a hostname decoy reported by your sensors. A failed sign-in under a phantom account still reaches it only while another enabled policy selects a template that needs the same sign-in source. |
+| `enabled` | A disabled policy places nothing and gives its decoys no allowlist and no mode. The daily run retires its decoys unless another enabled policy still selects their templates. Until then, only use hits reach them. |
 | `targeting` | `tags`, `platforms` and `sids` combine. At least one must be set: an empty targeting would match every sensor and is rejected. |
 | `templates` | `select_tags` and `names`; at least one required. Only templates in this same record are selectable. The default library is outside it. |
 | `setup_on_new_sensors` | Place decoys when a matching sensor first connects. |
-| `dc_logon_collection` | Reserved for the AD-form phantom accounts, which are **not available in this release**. The field is accepted and **ignored**: nothing is tagged on your domain controllers and no Windows event collection is installed because of it, and `plan` and `deploy` warn about it for each policy that sets it. Leave it `false`. |
-| `mode` | `live` (default) or `observe`. See [Observe mode](#observe-mode). Any other value skips the policy with a problem on its `mode` field. |
-| `observe_until` | An RFC 3339 time, with `mode: observe` only: from then on the policy is live, judged by the time the extension processes the event. Unset: observe until you set `mode: live`. |
+| `mode` | `live` (default) or `observe`. See [Observe mode](#observe-mode). |
+| `alert_on` | `read_and_use` (default) or `use_only`. See [Alert on use only](#alert-on-use-only). |
 | `reader_allowlist` | Approved readers for this policy's decoys, in addition to the organization-wide list. |
+| `dc_logon_collection` | Accepted and ignored. Leave it `false`. |
+
+An invalid `mode` or `alert_on` value skips the policy, with a problem naming the field in `plan`.
+
+`responses`, `isolation_cap_per_hour` and `observe_until` are no longer accepted. A save that sets one is refused with `responses_removed` or `observe_until_removed`, naming the field. A record already stored with one keeps working, with the key ignored.
 
 A policy has no response setting: the extension takes no action on a hit. Respond with your own D&R rule, see [Respond to a hit](detections.md#respond-to-a-hit).
 
-!!! note "`responses` and `isolation_cap_per_hour` are removed"
-    Earlier releases had a policy `responses` setting (`isolate`, `start_ai`, `ai_sop`) and an organization-wide `isolation_cap_per_hour`. Both are removed. Saving a record that sets either is refused with code `responses_removed`, naming the field; remove the key from your infrastructure as code. A record already stored with them keeps working: the keys are ignored, and `plan` notes each one with code `responses_removed` and its field.
+A policy that names a template that does not exist, or a tag no template carries, is rejected when you save the record.
 
-A policy that names a template that does not exist, or a tag no template carries, is rejected when you save the record. If such a record is already stored, the policy stays usable for the rest of its selection and `plan` reports a warning.
-
-Policies that match the same sensor and select the same template share its placements. A decoy is keyed by sensor and template, so the policy that places it owns it and supplies its settings (allowlist and mode), and another policy that selects the same template adds nothing on that sensor while the decoy exists. When one planning pass covers several policies (a `deploy` or the daily run without a `policy`), the first matching policy in the order the policies are stored in the record is the one that places it. A `deploy` with a `policy` still plans every enabled policy in that order; only a `deploy` with both `policy` and `sid` plans that one policy on that sensor. A decoy that already exists keeps its owner: a `deploy` with a later policy and a `sid` that runs first makes that policy the owner on that sensor, and a decoy is not handed to another policy if its owner is removed while another policy keeps the decoy alive, so a hit on it finds no policy (it is judged live, with the organization-wide allowlist only). A decoy is retired when no enabled policy selects its template any more, not when one of several policies that select it is removed. A sensor that stops matching a policy's targeting (for example it loses a targeting tag) does not retire its decoys either, and they stay fully watched: the read, modify and delete rules reach a sensor through a tag the extension manages for each template it holds (see [Per-host watch rules](decoys.md#per-host-watch-rules)), not through your targeting tags. Remove such decoys with `remove` and `sid` if you no longer want them there.
+Policies that target the same sensor and select the same template share one decoy. The policy that placed it owns it and supplies its settings (allowlist, mode and `alert_on`). When several policies could place it, the first one in the order of the record does. If the owning policy is disabled or removed while another policy keeps the decoy, hits on it are judged with the defaults (`live`, `read_and_use`) and the organization-wide allowlist only. A decoy is retired when no enabled policy selects its template any more. A sensor that stops matching a policy's targeting (for example it loses a targeting tag) keeps its decoys, and they stay fully watched: remove them with `remove` and `sid` if you no longer want them there.
 
 ### Which policy's settings apply to a hit
 
@@ -190,9 +190,9 @@ This is the complete `kubeconfig-backup` library template. Every name written in
 
 Content must not mention `limacharlie`. A template is checked by rendering it once at write time. Write your own templates the same way as the library ones: take every name you put in or on a file from `{{vocab "..."}}` rather than typing a fixed word, because a fixed word is the same in every organization that copies it.
 
-The `hostname` kind adds `form` (`registry` or `internal`), `hosts` and `zone` (`resolved`, the default, or `unresolved`: names that answer "does not exist", used by `win-desktop-ini-folder` so that Windows stops at the lookup and never connects), and holds a `file` spec for the file that names the hosts. The `document` kind takes the `file` placement fields (`platforms`, `file_name`, `directories`, `alerts`, `mode`, `mtime_days_*`, `max_users`) and, instead of `content`, a `document` block: `format` (`docx` or `svg` in this release), `title`, `lines` (1 to 20) and optionally `author` and `company`. Each of those is a template limited to `vocab`, `user`, `hostname`, `guid` and `timestamp` (not `domain`, `collector` or `home`). `alerts` must include `use` (`[use]` or `[read, use]`), because a document always carries its beacon. The file name must end in the format's extension. Its `use` layer is the document being opened (see [Documents](drops.md#documents) for which viewers fire). The `phantom_account` kind adds `form` (`upn` or `ad`), `source` (`any`, `entra`, `okta`, UPN form only), `upn_domain`, `ad_domain` and a `file` spec; its content uses `{{account}}` and `{{password}}`. Copy these from the default library, or read the schema from `list_kinds`. The library is built into the extension and ships with each release. A template you copy from it is stored in your configuration and is yours to edit: a later release does not change your copy, and the library itself is never changed. In the web app, **Templates** > **Add from library** copies templates for you, and the template viewer and editor edit your own templates as a form or as JSON. Library templates are read-only in the editor: customize a copy.
+The `hostname` kind adds `form` (`registry` or `internal`), `hosts` and `zone` (`resolved`, the default, or `unresolved`: names that answer "does not exist", used by `win-desktop-ini-folder` so that Windows stops at the lookup and never connects), and holds a `file` spec for the file that names the hosts. The `document` kind takes the `file` placement fields (`platforms`, `file_name`, `directories`, `alerts`, `mode`, `mtime_days_*`, `max_users`) and, instead of `content`, a `document` block: `format` (`docx` or `svg`), `title`, `lines` (1 to 20) and optionally `author` and `company`. Each of those is a template limited to `vocab`, `user`, `hostname`, `guid` and `timestamp` (not `domain`, `collector` or `home`). `alerts` must include `use` (`[use]` or `[read, use]`), because a document always carries its beacon. The file name must end in the format's extension. Its `use` layer is the document being opened, or its link followed (see [Documents](drops.md#documents) for which viewers fire). The `phantom_account` kind adds `form` (`upn` or `ad`), `source` (`any`, `entra`, `okta`, UPN form only), `upn_domain`, `ad_domain` and a `file` spec; its content uses `{{account}}` and `{{password}}`. Copy these from the default library, or read the schema from `list_kinds`. The library is built into the extension and ships with each release. A template you copy from it is stored in your configuration and is yours to edit: a later release does not change your copy, and the library itself is never changed. In the web app, **Templates** > **Add from library** copies templates for you, and the template viewer and editor edit your own templates as a form or as JSON. Library templates are read-only in the editor: customize a copy.
 
-The `internal` hostname form and the `ad` phantom-account form are **not available in this release**. They still validate, so an existing configuration keeps loading, but every alert layer of a template that uses one reports as unavailable ("not available in this release"), nothing is planted, and a decoy of these forms planted by an earlier build is retired by the daily run. Use the `registry` hostname form and the `upn` phantom-account form.
+The `internal` hostname form and the `ad` phantom-account form are accepted but not available: nothing is placed for them. Use the `registry` hostname form and the `upn` phantom-account form.
 
 ## Observe mode
 
@@ -204,18 +204,36 @@ policies:
     name: workstations
     enabled: true
     mode: observe
-    observe_until: "2026-12-15T00:00:00Z"
     targeting: {tags: [workstation]}
     templates: {select_tags: [credentials]}
 ```
 
 - **Reads and modifications.** In observe mode, an on-host read or modification of one of the policy's decoys by a reader no allowlist approves is still a `deception_hit`, with `mode: observe`, and is recorded. The shipped `deception-alert-observe` rule reports it at priority 2: `ext-cases` files it as a low-severity case, and a critical hit on the same host joins that case and raises it. The shipped `deception-alert` rule leaves observe hits out. Your own response rules see `mode: observe` on the event and its [host copy](detections.md#the-host-copy-deception_host_hit); the [example rule](detections.md#respond-to-a-hit) leaves them out. An analyst can still isolate or tag the host by hand.
 - **A use is never observed.** A decoy credential, link or host name being used means someone extracted it and acted on it, which no indexer or backup agent does. A use alerts at full priority in either mode. So does a copied decoy (seen on another sensor) and a read of a test decoy that no test run claims, by a reader no allowlist approves.
-- **Nothing is dropped and nothing is learned.** Observe mode only lowers the priority of reads and modifications while it lasts. The extension never decides on its own that a reader is benign: you approve readers in the `reader_allowlist`.
-- **Going live.** Set `mode: live`, or set `observe_until`, after which the policy is live by itself. `plan` lists the policies that observe and until when, and says when an `observe_until` has passed.
+- **Nothing is dropped and nothing is learned.** Observe mode only lowers the priority of reads and modifications while the policy is in it. The extension never decides on its own that a reader is benign: you approve readers in the `reader_allowlist`.
+- **Going live.** A policy stays in observe until you set `mode: live` in your configuration. Nothing changes the mode by itself. `plan` lists the policies that observe.
 - **The shipped rules must be current.** Observe hits are told apart by the shipped rules. If your `deception-alert`, `deception-alert-observe` or `deception-alert-sanctioned-agent` rule is missing or older than the release's, `plan` warns while a policy observes: an older `deception-alert` reports observe hits at priority 10. Install the current ones with `deploy` and `apply_pack` (see [Upgrading](operations.md#upgrading)).
 
 Tokens have an observe mode of their own, at priority 3: see [Observe mode for tokens](drops.md#observe-mode-for-tokens).
+
+## Alert on use only
+
+A read of a decoy file on its own host is sometimes benign: an indexer, a backup agent, an antivirus, a person browsing a folder. A use of a decoy is not: the planted key sent to AWS, a link followed, a sign-in tried with a phantom account. A policy can alert on uses only:
+
+```yaml
+policies:
+  - schema_version: 1
+    name: workstations
+    enabled: true
+    alert_on: use_only
+    targeting: {tags: [workstation]}
+    templates: {select_tags: [credentials]}
+```
+
+- Under `use_only`, a read, modification or deletion of the policy's decoy on its own host is recorded as a hit with `mode: context`, and raises no detection and no case. It is there for the investigation: `list_hits` with `mode: context`, and `list_readers`.
+- Every use still alerts, wherever it is seen, and so does a copy of a decoy found on another sensor. Approved readers stay approved. Observe mode changes nothing on a use-only policy.
+- `coverage` marks the policy's read, modify and delete paths as context only: they are not alert paths and are not tested. `plan` names each template of the policy that has no use alert, since its decoys would alert on nothing. `list_kinds` says which templates alert on use (`library_alerts` for the library, `template_alerts` for yours).
+- **Choosing.** `use_only` gives fewer alerts and later warning: an attacker who reads a decoy and never uses it raises no alert. Use it for broad workstation fleets where reads are noisy, and keep `read_and_use` for servers and admin hosts, where any read of a decoy is suspicious.
 
 ## Reader allowlist
 
@@ -236,7 +254,8 @@ reader_allowlist:
 - `image_path` is a full absolute path with no wildcards.
 - Windows and macOS entries need the code `signer`, written the way LimaCharlie renders a certificate subject (take it from `list_readers`).
 - A Linux entry is either `match: path` or the image's SHA-256 in `file_hash` (Linux has no code signer). No Linux event carries the image's hash, so a `file_hash` entry approves no Linux read today: use `match: path`.
-- `match: path` (Linux only) approves a program by its exact, case-sensitive path, with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader (the event's `PARENT`), never a process the sensor reports in a container, and only on hosts whose sensor release reports `PARENT`.
+- `match: path` (Linux only) approves a program by its exact, case-sensitive path, with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader, never a process the sensor reports in a container, and only on hosts whose sensor release reports the reading process.
+- A path entry trusts the path the sensor reports. A local user can sometimes make their own program report an approved path (with user-space mounts, or user namespaces where ordinary users may create them), and code injected into an approved program is approved with it. Approve only programs you would trust with the file. A program that reads files named on its command line, such as a backup tool, should carry a `user`. For a path under `/opt`, make sure the program and every folder above it are root-owned and not writable by group, others or the vendor's service account.
 - A shared interpreter (Python, Node, a shell, PowerShell and similar) is only approved when you also set `user` and `ancestry`, the image paths of at least one required ancestor (the service that launches it). An ancestry entry may not itself be a shared interpreter.
 - `package` (Linux), `user` and `ancestry` narrow the match further. Every field you set must match.
 - A field missing from the observed event never matches, so unknown data fails toward alerting.
@@ -312,23 +331,3 @@ av-scanner-windows:
 ### Starter list of benign readers
 
 `list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`, with entries ready to paste), Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). These Linux paths are the only ones `list_readers` offers an entry for; any other Linux program is written by hand. Spotlight, OneDrive, Dropbox and backup agents are not in it, because their signers could not be verified in LimaCharlie's format: find them with `list_readers`.
-
-## Custom domains
-
-```yaml
-custom_domains:
-  - domain: decoy.example.com
-```
-
-A custom domain is a subdomain you control (at least three labels, no wildcard, no `limacharlie` in the name). It is validated and stored. **In this release no decoy uses it.** Hostnames and URLs in decoys are generated under LimaCharlie-operated decoy domains only. Do not rely on a custom domain until the release notes say it is used. The `verified` field is set only by the extension after its own ownership check, and a value you write is never trusted. The web app does not show custom domains while no decoy uses them: set them in your configuration as code, and a save from the web app keeps them as they are.
-
-## AWS key sources
-
-`key_sources` is reserved for decoys made of real AWS access keys with a deny-all policy, which would also catch a key used from anywhere, not only from the host. It is **not built**: the field must be empty, and a non-empty value is rejected.
-
-What exists today for AWS are two decoy templates whose keys are not real AWS keys, and whose `endpoint_url` points at the collector's fake AWS API:
-
-- `aws-config-backup` is a config file with a named profile. It catches use when the file is passed explicitly with `AWS_CONFIG_FILE` and its profile is selected with `--profile` or `AWS_PROFILE`.
-- `aws-credentials-backup` is a credentials file whose profile itself carries `endpoint_url`, so use is caught when the file is passed with `AWS_SHARED_CREDENTIALS_FILE` and its generated profile is selected with `--profile` or `AWS_PROFILE`, without a separate config file.
-
-The clients verified to honor `endpoint_url` in the credentials file are botocore-based ones (the AWS CLI and boto3). Other SDKs, and endpoint overrides set through other mechanisms, are **not verified**. Keys copied to another machine without the file go to real AWS, where they are invalid and nothing is reported.
