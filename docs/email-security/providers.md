@@ -245,6 +245,34 @@ over.
 | One IMAP mailbox reports a credential fault | Its app password was revoked or its account password changed | Update that mailbox's secret; other mailboxes are unaffected |
 | `connections.state` is `unconfigured` | No connection record exists, or none has completed a pass | Create/enable the record; an empty list is never reported as healthy |
 
+## Removing a connection
+
+Delete the connection's `mailsec_provider` record to remove a connection while
+keeping Email Security on for the organization (for example, removing the
+Microsoft 365 connection and keeping Google Workspace):
+
+```bash
+limacharlie hive delete --hive-name mailsec_provider --key <name> --confirm --oid <oid>
+```
+
+- **Right away**, the connection and its mailboxes leave the Overview coverage
+  numbers and stop counting toward billing. Billing counts the day's highest
+  number of protected mailboxes, so the day you remove a connection is billed at
+  that day's highest count. The change shows from the next day.
+- **About 24 hours later**, the connection's own state is cleaned up: its
+  connection status and its mailbox list. If you recreate a connection for the
+  same provider within those 24 hours, nothing is cleaned up and the new
+  connection picks up the existing mailboxes.
+- **Mail history stays.** Messages, verdicts, flagged evidence, campaigns and
+  sender history from the removed connection follow the organization's
+  [retention policy](policy.md#retention), like any other mail.
+
+Disabling a record (instead of deleting it) keeps the connection and its
+mailboxes. Unsubscribing the organization from Email Security is different: it
+keeps the connection records so a resubscribe is reversible, and deletes the
+organization's Email Security data 30 days later (see
+[Data retention and deletion](policy.md#data-retention-and-deletion)).
+
 ## Cleaning up an unwanted backfill
 
 Setting `ingest.backfill_days: 0` disables the connection-setup history pass. It
