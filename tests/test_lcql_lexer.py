@@ -11,7 +11,8 @@ The token vocabulary asserted here mirrors the LimaCharlie Query Language
 * Platform and tag operators: ``is platform``, ``is tagged``
 * Stateful operators: ``with child``, ``with descendant``, ``with events``
 * Boolean operators: ``and`` (``&&``), ``or`` (``||``), ``not`` (``!``)
-* Aggregation functions: ``COUNT``, ``COUNT_UNIQUE``
+* Aggregation functions: ``COUNT``, ``COUNT_UNIQUE``, ``SUM_UNIQUE``,
+  ``AVG_UNIQUE``
 * Projection / sorting / limiting: ``AS``, ``GROUP BY``, ``ORDER BY``,
   ``LIMIT``, ``asc``, ``desc``
 * Bounded time ranges: ``to``
@@ -46,7 +47,7 @@ GRAMMAR_KEYWORDS = [
 # Projection / sorting / limiting keywords.
 GRAMMAR_PROJECTION = ["AS", "GROUP", "BY", "ORDER", "LIMIT", "asc", "desc"]
 # Aggregation functions.
-GRAMMAR_AGGREGATIONS = ["COUNT", "COUNT_UNIQUE"]
+GRAMMAR_AGGREGATIONS = ["COUNT", "COUNT_UNIQUE", "SUM_UNIQUE", "AVG_UNIQUE"]
 # Symbolic operators: comparison (==, !=, >, <) and boolean (&&, ||, !).
 GRAMMAR_SYMBOLIC_OPERATORS = ["==", "!=", ">", "<", "&&", "||", "!"]
 
@@ -62,6 +63,9 @@ EXAMPLE_QUERIES = [
     "with child (event/FILE_PATH ends with \"calc.exe\")",
     "-24h to -12h | 1a2b3c4d-1111-2222-3333-444455556666 | NEW_PROCESS | "
     "event/FILE_PATH ends with \".exe\"",
+    "-1h | * | flow | * | routing/hostname as host COUNT(event) as records "
+    "SUM_UNIQUE(event/bytes_sent) as distinct_sent "
+    "AVG_UNIQUE(event/bytes_sent) as avg_distinct GROUP BY(host) ORDER BY(host)",
 ]
 
 
@@ -91,6 +95,14 @@ def test_aggregation_function_is_highlighted(agg):
     tok, val = _first_significant_token(f"{agg}(event)")
     assert tok in Name.Function, f"{agg!r} tokenized as {tok}, expected Name.Function"
     assert val == agg, f"aggregation split: got {val!r}, expected {agg!r}"
+
+
+@pytest.mark.parametrize("name", ["SUM_UNIQUEX", "sum_unique_bytes", "AVG_UNIQUE"])
+def test_aggregation_lookalike_without_call_is_not_a_function(name):
+    # A name that only starts with an aggregation, or one not followed by "(",
+    # is a plain name, not a function.
+    tokens = [(tok, val) for tok, val in LCQLLexer().get_tokens(f"{name} as x") if val.strip()]
+    assert tokens[0] == (Name, name), f"{name!r} tokenized as {tokens[0]}"
 
 
 @pytest.mark.parametrize("op", GRAMMAR_SYMBOLIC_OPERATORS)

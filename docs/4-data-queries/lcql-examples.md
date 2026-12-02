@@ -273,10 +273,77 @@ The sensor field accepts `*` (whole org), a [Sensor Selector](../8-reference/sen
 ```
 
 !!! note "Aggregation functions"
-    LCQL provides two aggregation functions: `COUNT(...)` (number of matching rows) and `COUNT_UNIQUE(...)` (number of distinct values of a field). There is no `SUM`, `AVG`, `MIN`, or `MAX`.
+    LCQL provides these aggregation functions: `COUNT(...)` (number of matching rows), `COUNT_UNIQUE(...)` (number of distinct values of a field), and `SUM_UNIQUE(...)` and `AVG_UNIQUE(...)` (sum and average of the distinct numeric values of a field, see [Sums and Averages of Distinct Values](#sums-and-averages-of-distinct-values)).
 
     - Do not wrap a field in `COUNT_UNIQUE` that is also a `GROUP BY` key - the result is always 1.
     - Avoid `GROUP BY` on high-cardinality fields (for example a full command line, a file hash, or a raw timestamp). It produces a very large number of groups, is inefficient, and rarely yields useful insight - group by a coarser field instead.
+
+---
+
+## Sums and Averages of Distinct Values
+
+`SUM_UNIQUE(<field>)` adds up the **distinct** numeric values of a field, each value once, and `AVG_UNIQUE(<field>)` is that sum divided by how many distinct values there are. They are SQL's `SUM(DISTINCT x)` and `AVG(DISTINCT x)`. Give each an alias with `AS`, use them with or without `GROUP BY`, sort on their alias with `ORDER BY`, and mix them with the other aggregations in the same projection. The keywords are case-insensitive (`SUM_UNIQUE`, `sum_unique`).
+
+### Sample Events
+
+The examples below use 10 events from a flow log ingested through an adapter, with the event type `flow`. Each records the host that sent data (`routing/hostname`) and how many bytes it sent (`event/bytes_sent`). The log collector delivered some records twice, so the same transfer appears more than once:
+
+| #  | `routing/hostname` | `event/bytes_sent`   |
+|----|--------------------|----------------------|
+| 1  | web-01             | 1200                 |
+| 2  | web-01             | 1200                 |
+| 3  | web-01             | 800                  |
+| 4  | web-01             | `"800"` (text)       |
+| 5  | web-01             | *(missing)*          |
+| 6  | db-02              | 4096                 |
+| 7  | db-02              | 4096.0               |
+| 8  | db-02              | 2048.5               |
+| 9  | db-02              | `[512, 4096]` (array) |
+| 10 | printer-03         | `null`               |
+
+### Per Host
+
+```lcql
+-1h | * | flow | * | routing/hostname as host COUNT(event) as records SUM_UNIQUE(event/bytes_sent) as distinct_sent AVG_UNIQUE(event/bytes_sent) as avg_distinct GROUP BY(host) ORDER BY(host)
+```
+
+| host       | records | distinct_sent |       avg_distinct |
+|------------|---------|---------------|--------------------|
+| db-02      |       4 |        6656.5 | 2218.8333333333335 |
+| printer-03 |       1 |             0 |               null |
+| web-01     |       5 |          2000 |               1000 |
+
+- web-01's distinct values are 1200 and 800: event 2 repeats event 1, event 4's `"800"` is text and is skipped, and event 5 has no value. Its sum is 2000 and its average 2000 / 2 = 1000.
+- db-02's distinct values are 4096, 2048.5 and 512. Event 7's `4096.0` is the same number as event 6's `4096`, and so is the second element of event 9's array, so 4096 counts once. The sum is 6656.5 and the average 6656.5 / 3.
+- printer-03 has no numeric value: `SUM_UNIQUE` reports `0` and `AVG_UNIQUE` reports `null`.
+
+### Across All Events
+
+Without `GROUP BY`, the distinct values are taken across all matching events. 4096 appears on db-02 three times but counts once, so the five distinct values are 1200, 800, 4096, 2048.5 and 512:
+
+```lcql
+-1h | * | flow | * | COUNT(event) as records SUM_UNIQUE(event/bytes_sent) as distinct_sent AVG_UNIQUE(event/bytes_sent) as avg_distinct
+```
+
+| records | distinct_sent | avg_distinct |
+|---------|---------------|--------------|
+|      10 |        8656.5 |       1731.3 |
+
+Distinct means distinct **values**, not distinct events: two different transfers of exactly 1200 bytes also count once. `SUM_UNIQUE` removes repeated values, so use it when a repeated value is a repeat of the same fact, such as a duplicated record or the same file size reported for one file by several events.
+
+### How `SUM_UNIQUE` and `AVG_UNIQUE` Treat Values
+
+- **Values are compared as numbers.** `1`, `1.0` and `1.00` are one value, and so are `0` and `-0`. Two numbers are the same value only when they are exactly equal: a large integer and a floating-point number that is close to it but not equal stay two values.
+- **Only JSON numbers are used.** Events where the field is missing, `null`, a boolean, a string or an object are skipped. A number stored as text, such as `"800"`, is skipped like any other string.
+- **Arrays contribute their elements, one level deep.** Nested arrays and objects inside an array are skipped.
+- **A group with no numeric values reports `0` for `SUM_UNIQUE` and `null` for `AVG_UNIQUE`.**
+- **The results are exact.** The distinct values are added up exactly and the result is rounded once, so it does not depend on the order the events were read in and does not vary between runs. An integer result is returned as an integer when it fits a 64-bit integer; `AVG_UNIQUE` is always a floating-point number.
+- **A result that is not a finite number is returned as `null`**, for example a sum that overflows.
+- **Output names must be unique.** Give each aggregation its own name with `AS` when two would otherwise share one, for example `COUNT_UNIQUE(event/bytes_sent) as n SUM_UNIQUE(event/bytes_sent) as s`.
+- **`COUNT_UNIQUE` compares text, not numbers.** On the same field it can differ from the number of values `SUM_UNIQUE` adds up: it counts `1` and `1.0` as two values, and a missing or `null` value as one more.
+- **Combining time windows:** `SUM_UNIQUE` and `AVG_UNIQUE` results from separate time ranges cannot be added or averaged together, because a value seen in two windows would count twice.
+- **Every distinct value is kept while the query runs**, as for `COUNT_UNIQUE`, so the same guidance on the number of distinct values applies (see [Aggregation Limits](query-limits-and-performance.md#aggregation-limits)).
+- Like the other aggregations, they have to scan the whole time range before they return, so results are not paginated (see [Query Types](query-limits-and-performance.md#query-types)).
 
 ---
 

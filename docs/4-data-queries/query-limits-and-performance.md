@@ -370,7 +370,7 @@ A single query has a maximum execution time of roughly **8 to 9 minutes**. If a 
 
     Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `set_time`, or the API `startTime` / `endTime` parameters.
 
-    Splitting and summing works for additive aggregations like `COUNT`; a `COUNT_UNIQUE` result cannot simply be added across windows. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
+    Splitting and summing works for additive aggregations like `COUNT`; a `COUNT_UNIQUE`, `SUM_UNIQUE` or `AVG_UNIQUE` result cannot simply be added across windows. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
 
 ## Aggregation Limits
 
@@ -378,6 +378,7 @@ Aggregations build in-memory groupings as they scan, so very high-cardinality ag
 
 - `GROUP BY` distinct groups: keep well under **~1,000,000** distinct groups.
 - `COUNT_UNIQUE` distinct values per field per group: keep well under **~5,000,000** distinct values.
+- `SUM_UNIQUE` and `AVG_UNIQUE` keep every distinct value too, so the same guidance applies to them. Where a limit on distinct values is enforced, a `SUM_UNIQUE` or `AVG_UNIQUE` that passes it fails the query with an error rather than return a sum of part of the values.
 
 The usual cause of blowing past these numbers is grouping by a near-unique field (see [Anti-patterns](#anti-patterns) below). Group by a coarser field, or narrow the scope, so the number of groups stays bounded.
 

@@ -54,8 +54,9 @@ class LCQLLexer(RegexLexer):
     )
     # Projection / sorting / limiting keywords.
     _projection = ("AS", "GROUP", "BY", "ORDER", "LIMIT", "asc", "desc")
-    # Aggregation functions (longest first so COUNT_UNIQUE wins over COUNT).
-    _aggregations = ("COUNT_UNIQUE", "COUNT")
+    # Aggregation functions, each name before any name that is a prefix of it
+    # (COUNT_UNIQUE before COUNT), so the longer one wins.
+    _aggregations = ("COUNT_UNIQUE", "COUNT", "SUM_UNIQUE", "AVG_UNIQUE")
 
     tokens = {
         "root": [
