@@ -246,7 +246,9 @@ To opt in on a node, change the host root mount of the sensor:
               mountPropagation: HostToContainer
     ```
 
-- The container must also be privileged, or at least have the `SYS_CHROOT` and `SYS_PTRACE` capabilities with the host's process namespace (`hostPID: true`). The sensor uses them to prove that `HOST_FS` really is the host's root (it reads `<HOST_FS>/proc/1/root`) before it touches anything below it.
+- **Capabilities:** the container must also be privileged, or at least have the `SYS_CHROOT` and `SYS_PTRACE` capabilities with the host's process namespace. `SYS_PTRACE` is what lets the sensor prove that `HOST_FS` really is the host's root: it reads `<HOST_FS>/proc/1/root`, the host's init process, and the kernel refuses that read to a container without it. Without `SYS_PTRACE` the proof fails and the sensor reports the host's files as unavailable (the "cannot see the host's files" status below), even when the mount itself is writable and correct. The privileged examples on this page already have it, so nothing changes there. If you run the sensor without `privileged`, add the capabilities yourself:
+    - **Docker:** `--pid=host --cap-add SYS_PTRACE --cap-add SYS_CHROOT`, in addition to the capabilities the sensor already needs for monitoring.
+    - **Kubernetes:** `hostPID: true` on the pod and, in the sensor container's `securityContext`, `capabilities: { add: ["SYS_PTRACE", "SYS_CHROOT"] }`, in addition to the capabilities the sensor already needs for monitoring.
 
 What you see when it is not in place, on the sensor's host status in the Deception page:
 
