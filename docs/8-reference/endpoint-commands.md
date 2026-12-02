@@ -913,7 +913,7 @@ Three commands that create a file with given content and owner, check that a pat
 
 **Requirements** (all three commands):
 
-- **Sensor version:** SENSOR_VERSION_TBD or later. An older sensor does not run them and sends no reply event. The sensor reports whether it can run them in its [`DEBUG_DATA_REP`](edr-events.md#debug_data_rep) (see below).
+- **Sensor version:** SENSOR_VERSION_TBD or later. An older sensor does not run them: it sends only the usual `RECEIPT`, never a reply event of these commands. The sensor reports whether it can run them in its [`DEBUG_DATA_REP`](edr-events.md#debug_data_rep) (see below).
 - **Permission:** `sensor.task`. They can change any file on the host as the sensor's account (root or SYSTEM), like `file_del`, `file_mov` and `put`. They are not available to `sensor.task.read`.
 - **An expiry on every task.** The task must be sent with an expiry (the `expiry` parameter of the tasking API: a Unix time in seconds, in the future and at most 15 minutes ahead). A task without one, or with a later one, is refused before it is sent. The sensor does not start a task whose expiry has passed, so a task delayed in transit is not run late. Sending these commands with an expiry:
 
@@ -983,7 +983,7 @@ Check that a path still holds exactly what was placed. Without `--probe` it writ
 
 - `--path` (required): absolute path, as for `file_place`.
 - `--sha256`: expected SHA-256. With it the answer is `match`, or `changed` when the file holds other content (the reply's `HASH` says what it holds). Without it the command only observes: the answer is `present` with the `HASH` of what the file holds, or a code that says why it is not a plain file.
-- `--probe`: `read` or `modify` (needs `--sha256`). Runs a real read, or a rewrite of the file's own first byte with the same value, from a separate short-lived process, so you can check that your monitoring sees an access. The content never changes. The answer is `read` or `modified` (and carries the probe process's id and times).
+- `--probe`: `read` or `modify` (needs `--sha256`). Runs a real read, or a write that gives one byte the value it already has, from a separate short-lived process, so you can check that your monitoring sees an access. The content never changes. The answer is `read` or `modified` (and carries the probe process's id and times).
 - `--create-from`: also report the identity of every directory from there down to the file's parent. Nothing is created.
 - `--tmp-name` (repeatable, at most 8): report whether each temporary name exists (`present` or `absent`).
 
