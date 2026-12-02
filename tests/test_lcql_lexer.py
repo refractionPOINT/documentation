@@ -12,7 +12,7 @@ The token vocabulary asserted here mirrors the LimaCharlie Query Language
 * Stateful operators: ``with child``, ``with descendant``, ``with events``
 * Boolean operators: ``and`` (``&&``), ``or`` (``||``), ``not`` (``!``)
 * Aggregation functions: ``COUNT``, ``COUNT_UNIQUE``, ``SUM``, ``AVG``,
-  ``MIN``, ``MAX``
+  ``MIN``, ``MAX``, ``SUM_UNIQUE``, ``AVG_UNIQUE``
 * Projection / sorting / limiting: ``AS``, ``GROUP BY``, ``ORDER BY``,
   ``LIMIT``, ``asc``, ``desc``
 * Bounded time ranges: ``to``
@@ -27,7 +27,7 @@ import os
 import sys
 
 import pytest
-from pygments.token import Error, Keyword, Name, Number, Operator, String
+from pygments.token import Error, Keyword, Name, Number, Operator, Punctuation, String
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "hooks"))
 
@@ -47,7 +47,9 @@ GRAMMAR_KEYWORDS = [
 # Projection / sorting / limiting keywords.
 GRAMMAR_PROJECTION = ["AS", "GROUP", "BY", "ORDER", "LIMIT", "asc", "desc"]
 # Aggregation functions.
-GRAMMAR_AGGREGATIONS = ["COUNT", "COUNT_UNIQUE", "SUM", "AVG", "MIN", "MAX"]
+GRAMMAR_AGGREGATIONS = [
+    "COUNT", "COUNT_UNIQUE", "SUM", "AVG", "MIN", "MAX", "SUM_UNIQUE", "AVG_UNIQUE",
+]
 # Symbolic operators: comparison (==, !=, >, <) and boolean (&&, ||, !).
 GRAMMAR_SYMBOLIC_OPERATORS = ["==", "!=", ">", "<", "&&", "||", "!"]
 
@@ -68,6 +70,9 @@ EXAMPLE_QUERIES = [
     "GROUP BY(host) ORDER BY(total desc)",
     "-24h | * | FILE_GET_REP | * | routing/hostname as host AVG(event/FILE_SIZE) as avg "
     "MIN(event/FILE_SIZE) as lo MAX(event/FILE_SIZE) as hi GROUP BY(host) ORDER BY(hi desc)",
+    "-1h | * | flow | * | routing/hostname as host SUM(event/bytes_sent) as sent "
+    "SUM_UNIQUE(event/bytes_sent) as distinct_sent AVG(event/bytes_sent) as avg_sent "
+    "AVG_UNIQUE(event/bytes_sent) as avg_distinct GROUP BY(host) ORDER BY(host)",
 ]
 
 
@@ -202,3 +207,24 @@ def test_value_aggregation_in_projection_is_highlighted_as_function(fn):
     # An alias spelled like an aggregation is not followed by "(", so it is
     # not a function.
     assert tokens[-1][0] not in Name.Function
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["sum_unique(event/bytes_sent)", "Sum_Unique(event/bytes_sent)", "avg_unique(event/bytes_sent)", "AVG_unique(event/bytes_sent)"],
+)
+def test_unique_aggregation_is_one_function_token_in_any_case(text):
+    # SUM_UNIQUE and AVG_UNIQUE must match whole, before their SUM and AVG
+    # prefixes, in any case.
+    tokens = [(tok, val) for tok, val in LCQLLexer().get_tokens(text) if val.strip()]
+    assert tokens[0] == (Name.Function, text.split("(")[0])
+    assert tokens[1] == (Punctuation, "(")
+
+
+@pytest.mark.parametrize("name", ["SUM_UNIQUEX", "sum_unique_bytes", "AVG_UNIQUE", "avg_uniqueness(event)"])
+def test_unique_aggregation_lookalike_is_not_a_function(name):
+    # A name that only starts with SUM_UNIQUE or AVG_UNIQUE, or one not
+    # followed by "(", stays a single plain name.
+    tokens = [(tok, val) for tok, val in LCQLLexer().get_tokens(f"{name} as x") if val.strip()]
+    assert tokens[0][0] not in Name.Function, f"{name!r} tokenized as {tokens[0]}"
+    assert tokens[0][1] == name.split("(")[0]

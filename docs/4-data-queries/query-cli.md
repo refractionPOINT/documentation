@@ -28,7 +28,7 @@ The main method of running a query as described above (in paged mode) is to use 
 
 Paged mode means that an initial subset of the results will be returned (usually in the 1000s of elements) and if you want to fetch more of the results, you can use the `n` (for "next") command to fetch the next page.
 
-Some queries cannot be done in paged mode, like queries that do aggregation (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `GROUP BY`) or queries that use a stateful filter (like `with child`). In those cases, all results over the entire timeline are computed.
+Some queries cannot be done in paged mode, like queries that do aggregation (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, `GROUP BY`) or queries that use a stateful filter (like `with child`). In those cases, all results over the entire timeline are computed.
 
 For example:
 `q event/DOMAIN_NAME contains 'google' | event/DOMAIN_NAME as domain COUNT_UNIQUE(routing/sid) as count GROUP BY(domain)`

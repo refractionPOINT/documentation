@@ -273,7 +273,7 @@ The sensor field accepts `*` (whole org), a [Sensor Selector](../8-reference/sen
 ```
 
 !!! note "Aggregation functions"
-    LCQL provides six aggregation functions: `COUNT(...)` (number of matching rows), `COUNT_UNIQUE(...)` (number of distinct values of a field), `SUM(...)` (total of a numeric field, see [Summing Numeric Fields](#summing-numeric-fields)), `AVG(...)` (average of a numeric field), and `MIN(...)` and `MAX(...)` (smallest and largest value of a field), see [Averages, Minimums and Maximums](#averages-minimums-and-maximums). [Aggregation Functions by Example](#aggregation-functions-by-example) runs all six over the same sample events.
+    LCQL provides eight aggregation functions: `COUNT(...)` (number of matching rows), `COUNT_UNIQUE(...)` (number of distinct values of a field), `SUM(...)` (total of a numeric field, see [Summing Numeric Fields](#summing-numeric-fields)), `AVG(...)` (average of a numeric field), `MIN(...)` and `MAX(...)` (smallest and largest value of a field, see [Averages, Minimums and Maximums](#averages-minimums-and-maximums)), and `SUM_UNIQUE(...)` and `AVG_UNIQUE(...)` (sum and average of the distinct numeric values of a field, see [Sums and Averages of Distinct Values](#sums-and-averages-of-distinct-values)). [Aggregation Functions by Example](#aggregation-functions-by-example) runs all eight over the same sample events.
 
     - Do not wrap a field in `COUNT_UNIQUE` that is also a `GROUP BY` key - the result is always 1.
     - Avoid `GROUP BY` on high-cardinality fields (for example a full command line, a file hash, or a raw timestamp). It produces a very large number of groups, is inefficient, and rarely yields useful insight - group by a coarser field instead.
@@ -291,7 +291,7 @@ The examples use 11 network connection events from a flow log ingested through a
 | #  | `routing/hostname` | `event/dst_ip` | `event/dst_port` | `event/bytes_sent` | `event/process`  |
 |----|--------------------|----------------|------------------|--------------------|------------------|
 | 1  | web-01             | 198.51.100.10  | 443              | 1200               | nginx            |
-| 2  | web-01             | 198.51.100.10  | 443              | 800                | nginx            |
+| 2  | web-01             | 198.51.100.10  | 443              | 1200               | nginx            |
 | 3  | web-01             | 203.0.113.5    | 53               | 64                 | systemd-resolved |
 | 4  | web-01             | 198.51.100.22  | 443              | *(missing)*        | curl             |
 | 5  | db-02              | 192.0.2.15     | 5432             | 4096               | postgres         |
@@ -302,8 +302,9 @@ The examples use 11 network connection events from a flow log ingested through a
 | 10 | printer-03         | 192.0.2.50     | 9100             | `null`             | lpd              |
 | 11 | printer-03         | 192.0.2.50     | 9100             | *(missing)*        | lpd              |
 
-Three events are unusual on purpose:
+Four events are unusual on purpose:
 
+- Event 2 is an exact copy of event 1, as a log collector that delivers the same record twice would produce.
 - Event 4 has no `bytes_sent` field at all.
 - Event 7 holds the number as text (`"bytes_sent": "512"`), as a log parser that extracts every value as a string would write it.
 - Event 10 has `"bytes_sent": null`.
@@ -385,7 +386,7 @@ Without `GROUP BY`, the distinct values are counted across all matching events. 
 |-------------|--------------|-------|
 |          11 |            7 |     4 |
 
-A missing or `null` value counts as one more distinct value. For example `COUNT_UNIQUE(event/bytes_sent)` returns 1 for printer-03, where event 10 has `null` and event 11 has no value, and 4 for web-01: three numbers plus event 4's missing value.
+A missing or `null` value counts as one more distinct value. For example `COUNT_UNIQUE(event/bytes_sent)` returns 1 for printer-03, where event 10 has `null` and event 11 has no value, and 3 for web-01: the two numbers 1200 and 64 plus event 4's missing value.
 
 ### SUM
 
@@ -398,11 +399,11 @@ A missing or `null` value counts as one more distinct value. For example `COUNT_
 | host        | connections | sent |
 |-------------|-------------|------|
 | db-02       |           3 | 6144 |
-| web-01      |           4 | 2064 |
+| web-01      |           4 | 2464 |
 | laptop-anna |           2 | 1005 |
 | printer-03  |           2 |    0 |
 
-- web-01 is 1200 + 800 + 64. Event 4 has no `bytes_sent` and is skipped.
+- web-01 is 1200 + 1200 + 64. Event 2 repeats event 1 and is added again, and event 4 has no `bytes_sent` and is skipped. To add each value only once, see [SUM_UNIQUE and AVG_UNIQUE](#sum_unique-and-avg_unique).
 - db-02 is 4096 + 2048. Event 7's `"512"` is text, not a number, and is skipped.
 - printer-03 has no numeric value at all, so its `SUM` is `0`.
 
@@ -414,7 +415,7 @@ Without `GROUP BY`:
 
 | sent |
 |------|
-| 9213 |
+| 9613 |
 
 See [How `SUM` Treats Values](#how-sum-treats-values) for the full rules.
 
@@ -426,29 +427,29 @@ See [How `SUM` Treats Values](#how-sum-treats-values) for the full rules.
 -1h | * | flow | * | routing/hostname as host COUNT(event) as connections SUM(event/bytes_sent) as sent AVG(event/bytes_sent) as avg_sent GROUP BY(host) ORDER BY(host)
 ```
 
-| host        | connections | sent | avg_sent |
-|-------------|-------------|------|----------|
-| db-02       |           3 | 6144 |     3072 |
-| laptop-anna |           2 | 1005 |    502.5 |
-| printer-03  |           2 |    0 |     null |
-| web-01      |           4 | 2064 |      688 |
+| host        | connections | sent |          avg_sent |
+|-------------|-------------|------|-------------------|
+| db-02       |           3 | 6144 |              3072 |
+| laptop-anna |           2 | 1005 |             502.5 |
+| printer-03  |           2 |    0 |              null |
+| web-01      |           4 | 2464 | 821.3333333333334 |
 
-- web-01's average is 2064 / 3 = 688, not 2064 / 4 = 516: event 4 has no value and does not count towards the divisor.
+- web-01's average is 2464 / 3, not 2464 / 4 = 616: event 4 has no value and does not count towards the divisor.
 - db-02's average is 6144 / 2 = 3072: event 7's text value is skipped, like event 4's missing one.
 - printer-03 has no numeric value, so its average is `null`, while its `SUM` is `0`.
-- `AVG` is always a floating-point number. A whole-number average such as 688 is written without a decimal point.
+- `AVG` is always a floating-point number. A whole-number average such as 3072 is written without a decimal point.
 
-Without `GROUP BY`, the 7 numeric values add up to 9213 across 11 events:
+Without `GROUP BY`, the 7 numeric values add up to 9613 across 11 events:
 
 ```lcql
 -1h | * | flow | * | COUNT(event) as connections SUM(event/bytes_sent) as sent AVG(event/bytes_sent) as avg_sent
 ```
 
-| connections | sent |          avg_sent |
-|-------------|------|-------------------|
-|          11 | 9213 | 1316.142857142857 |
+| connections | sent |           avg_sent |
+|-------------|------|--------------------|
+|          11 | 9613 | 1373.2857142857142 |
 
-The average is 9213 / 7, returned at full floating-point precision, not rounded.
+The average is 9613 / 7, returned at full floating-point precision, not rounded.
 
 ### MIN and MAX
 
@@ -467,7 +468,7 @@ The average is 9213 / 7, returned at full floating-point precision, not rounded.
 
 - db-02 mixes numbers (4096, 2048) and a string (`"512"`). Numbers sort before strings, so `MIN` returns the smallest number, 2048, and `MAX` returns the string `"512"`, not 4096.
 - printer-03 has no usable value, so both are `null`.
-- Event 4's missing value is skipped, so web-01's values are 1200, 800 and 64.
+- Event 4's missing value is skipped, so web-01's values are 1200, 1200 and 64.
 
 Without `GROUP BY`, the same rule applies across all events: the smallest number is 64, and the only string, `"512"`, is the largest value:
 
@@ -496,20 +497,51 @@ If a field can hold both numbers and text, filter the text out before taking `MA
 
 The comparison is case-sensitive: every uppercase letter sorts before every lowercase one, so on laptop-anna `Teams.exe` comes before `chrome.exe`. On db-02, `pg_dump` comes before `postgres` because `g` sorts before `o`.
 
-### All Aggregations Together
+### SUM_UNIQUE and AVG_UNIQUE
 
-All six functions can share one projection. The connections, distinct destinations and bytes-sent statistics of each host, by total bytes sent:
+`SUM_UNIQUE(<field>)` adds up the **distinct** numeric values of a field, each value once, and `AVG_UNIQUE(<field>)` divides that sum by the number of distinct values. Next to `SUM` and `AVG`, they show what the duplicated event 2 does to web-01's totals:
 
 ```lcql
--1h | * | flow | * | routing/hostname as host COUNT(event) as connections COUNT_UNIQUE(event/dst_ip) as destinations SUM(event/bytes_sent) as sent AVG(event/bytes_sent) as avg_sent MIN(event/bytes_sent) as smallest MAX(event/bytes_sent) as largest GROUP BY(host) ORDER BY(sent desc)
+-1h | * | flow | * | routing/hostname as host SUM(event/bytes_sent) as sent SUM_UNIQUE(event/bytes_sent) as distinct_sent AVG(event/bytes_sent) as avg_sent AVG_UNIQUE(event/bytes_sent) as avg_distinct GROUP BY(host) ORDER BY(host)
 ```
 
-| host        | connections | destinations | sent | avg_sent | smallest | largest |
-|-------------|-------------|--------------|------|----------|----------|---------|
-| db-02       |           3 |            2 | 6144 |     3072 |     2048 | "512"   |
-| web-01      |           4 |            3 | 2064 |      688 |       64 | 1200    |
-| laptop-anna |           2 |            2 | 1005 |    502.5 |       70 | 935     |
-| printer-03  |           2 |            1 |    0 |     null |     null | null    |
+| host        | sent | distinct_sent |          avg_sent | avg_distinct |
+|-------------|------|---------------|-------------------|--------------|
+| db-02       | 6144 |          6144 |              3072 |         3072 |
+| laptop-anna | 1005 |          1005 |             502.5 |        502.5 |
+| printer-03  |    0 |             0 |              null |         null |
+| web-01      | 2464 |          1264 | 821.3333333333334 |          632 |
+
+- web-01's numeric values are 1200, 1200 and 64. `SUM` adds all three (2464), and `AVG` divides by 3. `SUM_UNIQUE` adds 1200 only once (1200 + 64 = 1264), and `AVG_UNIQUE` divides by the 2 distinct values (1264 / 2 = 632).
+- The other hosts have no repeated value, so `SUM_UNIQUE` equals `SUM` and `AVG_UNIQUE` equals `AVG` for them. As for `SUM` and `AVG`, event 7's text `"512"` and the missing and `null` values are skipped.
+- printer-03 has no numeric value: `SUM_UNIQUE` reports `0`, like `SUM`, and `AVG_UNIQUE` reports `null`, like `AVG`.
+
+Without `GROUP BY`, the distinct values are taken across all matching events. The 7 numeric values hold 6 distinct ones, 1200, 64, 4096, 2048, 70 and 935:
+
+```lcql
+-1h | * | flow | * | SUM(event/bytes_sent) as sent SUM_UNIQUE(event/bytes_sent) as distinct_sent AVG(event/bytes_sent) as avg_sent AVG_UNIQUE(event/bytes_sent) as avg_distinct
+```
+
+| sent | distinct_sent |           avg_sent |       avg_distinct |
+|------|---------------|--------------------|--------------------|
+| 9613 |          8413 | 1373.2857142857142 | 1402.1666666666667 |
+
+`AVG_UNIQUE` is 8413 / 6. Distinct means distinct **values**, not distinct events: if two different hosts had each sent exactly 1200 bytes, the 1200 would also count once here. Use `SUM_UNIQUE` when a repeated value is a repeat of the same fact, such as a duplicated record. See [How `SUM_UNIQUE` and `AVG_UNIQUE` Treat Values](#how-sum_unique-and-avg_unique-treat-values) for the full rules.
+
+### All Aggregations Together
+
+All eight functions can share one projection. The connections, distinct destinations and bytes-sent statistics of each host, by total bytes sent:
+
+```lcql
+-1h | * | flow | * | routing/hostname as host COUNT(event) as connections COUNT_UNIQUE(event/dst_ip) as destinations SUM(event/bytes_sent) as sent SUM_UNIQUE(event/bytes_sent) as distinct_sent AVG(event/bytes_sent) as avg_sent AVG_UNIQUE(event/bytes_sent) as avg_distinct MIN(event/bytes_sent) as smallest MAX(event/bytes_sent) as largest GROUP BY(host) ORDER BY(sent desc)
+```
+
+| host        | connections | destinations | sent | distinct_sent |          avg_sent | avg_distinct | smallest | largest |
+|-------------|-------------|--------------|------|---------------|-------------------|--------------|----------|---------|
+| db-02       |           3 |            2 | 6144 |          6144 |              3072 |         3072 |     2048 | "512"   |
+| web-01      |           4 |            3 | 2464 |          1264 | 821.3333333333334 |          632 |       64 | 1200    |
+| laptop-anna |           2 |            2 | 1005 |          1005 |             502.5 |        502.5 |       70 | 935     |
+| printer-03  |           2 |            1 |    0 |             0 |              null |         null |     null | null    |
 
 ---
 
@@ -612,6 +644,24 @@ Byte-wise comparison is case-sensitive and not numeric or version-aware: `"Z"` s
 - **Output names must be unique.** `MIN(event/FILE_SIZE) MAX(event/FILE_SIZE)` without aliases is rejected because both columns would have the same name, and so is an aggregation whose output name matches another aggregated field or a `GROUP BY` key. Give each one its own name with `AS`, for example `MIN(event/FILE_SIZE) as lo MAX(event/FILE_SIZE) as hi`.
 - **Combining time windows:** `MIN` and `MAX` results from separate time ranges can be combined by taking the smallest or largest of them. `AVG` results cannot be averaged together unless every window holds the same number of values.
 - Like the other aggregations, `AVG`, `MIN` and `MAX` have to scan the whole time range before they return, so results are not paginated (see [Query Types](query-limits-and-performance.md#query-types)).
+
+## Sums and Averages of Distinct Values
+
+`SUM_UNIQUE(<field>)` adds up the **distinct** numeric values of a field, each value once, and `AVG_UNIQUE(<field>)` is that sum divided by how many distinct values there are. They are SQL's `SUM(DISTINCT x)` and `AVG(DISTINCT x)`. They are written like `SUM` and `AVG`: give each an alias with `AS`, use them with or without `GROUP BY`, sort on their alias with `ORDER BY`, and mix them with the other aggregations in the same projection. The keywords are case-insensitive (`SUM_UNIQUE`, `sum_unique`). [SUM_UNIQUE and AVG_UNIQUE](#sum_unique-and-avg_unique) works through both on the sample events.
+
+### How `SUM_UNIQUE` and `AVG_UNIQUE` Treat Values
+
+- **Values are compared as numbers.** `1`, `1.0` and `1.00` are one value, and so are `0` and `-0`. Two numbers are the same value only when they are exactly equal: a large integer and a floating-point number that is close to it but not equal stay two values.
+- **Only JSON numbers are used**, as for `SUM` and `AVG`. Events where the field is missing, `null`, a boolean, a string or an object are skipped. Numeric strings are not used by default: a number stored as text, such as `"512"`, is skipped like any other string.
+- **Arrays contribute their elements, one level deep.** Nested arrays and objects inside an array are skipped.
+- **A group with no numeric values reports `0` for `SUM_UNIQUE` and `null` for `AVG_UNIQUE`**, as `SUM` and `AVG` do.
+- **The results are exact.** The distinct values are added up exactly and the result is rounded once, so it does not depend on the order the events were read in and does not vary between runs. An integer result is returned as an integer when it fits a 64-bit integer; `AVG_UNIQUE` is always a floating-point number.
+- **A result that is not a finite number is returned as `null`**, for example a sum that overflows.
+- **Output names must be unique.** Give each aggregation its own name with `AS` when two would otherwise share one, for example `COUNT_UNIQUE(event/bytes_sent) as n SUM_UNIQUE(event/bytes_sent) as s`.
+- **`COUNT_UNIQUE` compares text, not numbers.** On the same field it can differ from the number of values `SUM_UNIQUE` adds up: it counts `1` and `1.0` as two values, and a missing or `null` value as one more.
+- **Combining time windows:** `SUM_UNIQUE` and `AVG_UNIQUE` results from separate time ranges cannot be added or averaged together, because a value seen in two windows would count twice.
+- **Every distinct value is kept while the query runs**, as for `COUNT_UNIQUE`. When a group holds more distinct values than the limit allows, the query fails with a `distinct value limit exceeded` error instead of returning a sum of only part of the values. Narrow the time range, filter the query, or group it by a finer key (see [Aggregation Limits](query-limits-and-performance.md#aggregation-limits)).
+- Like the other aggregations, they have to scan the whole time range before they return, so results are not paginated (see [Query Types](query-limits-and-performance.md#query-types)).
 
 ---
 

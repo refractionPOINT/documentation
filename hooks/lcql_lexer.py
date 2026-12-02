@@ -54,11 +54,16 @@ class LCQLLexer(RegexLexer):
     )
     # Projection / sorting / limiting keywords.
     _projection = ("AS", "GROUP", "BY", "ORDER", "LIMIT", "asc", "desc")
-    # Aggregation functions (longest first so COUNT_UNIQUE wins over COUNT).
+    # Aggregation functions, longest first (COUNT_UNIQUE before COUNT,
+    # SUM_UNIQUE before SUM, AVG_UNIQUE before AVG) so the longer name wins.
     # Each is only matched directly before "(", so a field or alias that merely
-    # starts with one of these names (e.g. sum_bytes, minute) stays a plain name.
-    # LCQL keywords are case-insensitive, so sum( and count( match too.
-    _aggregations = ("COUNT_UNIQUE", "COUNT", "SUM", "AVG", "MIN", "MAX")
+    # starts with one of these names (e.g. sum_bytes, minute) stays a plain
+    # name, and SUM_UNIQUE( can never be split into SUM plus a name. LCQL
+    # keywords are case-insensitive, so sum( and sum_unique( match too.
+    _aggregations = (
+        "COUNT_UNIQUE", "COUNT", "SUM_UNIQUE", "SUM", "AVG_UNIQUE", "AVG",
+        "MIN", "MAX",
+    )
 
     tokens = {
         "root": [

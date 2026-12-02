@@ -131,6 +131,7 @@ Regardless of tool, agents perform dramatically better with standing context abo
       `contains`, `ends with`, `>`, `is`.
     - Projection: `event/X as Alias`, `COUNT()`, `COUNT_UNIQUE()`,
       `SUM()` and `AVG()` (numeric fields only), `MIN()`, `MAX()`,
+      `SUM_UNIQUE()` and `AVG_UNIQUE()` (distinct numeric values only),
       `GROUP BY()`, `ORDER BY(x desc)`, `LIMIT n`.
 
     Examples:
