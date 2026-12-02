@@ -11,7 +11,8 @@ The token vocabulary asserted here mirrors the LimaCharlie Query Language
 * Platform and tag operators: ``is platform``, ``is tagged``
 * Stateful operators: ``with child``, ``with descendant``, ``with events``
 * Boolean operators: ``and`` (``&&``), ``or`` (``||``), ``not`` (``!``)
-* Aggregation functions: ``COUNT``, ``COUNT_UNIQUE``, ``SUM``
+* Aggregation functions: ``COUNT``, ``COUNT_UNIQUE``, ``SUM``, ``AVG``,
+  ``MIN``, ``MAX``
 * Projection / sorting / limiting: ``AS``, ``GROUP BY``, ``ORDER BY``,
   ``LIMIT``, ``asc``, ``desc``
 * Bounded time ranges: ``to``
@@ -46,7 +47,7 @@ GRAMMAR_KEYWORDS = [
 # Projection / sorting / limiting keywords.
 GRAMMAR_PROJECTION = ["AS", "GROUP", "BY", "ORDER", "LIMIT", "asc", "desc"]
 # Aggregation functions.
-GRAMMAR_AGGREGATIONS = ["COUNT", "COUNT_UNIQUE", "SUM"]
+GRAMMAR_AGGREGATIONS = ["COUNT", "COUNT_UNIQUE", "SUM", "AVG", "MIN", "MAX"]
 # Symbolic operators: comparison (==, !=, >, <) and boolean (&&, ||, !).
 GRAMMAR_SYMBOLIC_OPERATORS = ["==", "!=", ">", "<", "&&", "||", "!"]
 
@@ -65,6 +66,8 @@ EXAMPLE_QUERIES = [
     "-24h | plat == windows | NETWORK_CONNECTIONS | * | routing/hostname as host "
     "COUNT(event) as conns SUM(event/NETWORK_ACTIVITY/BYTES_SENT) as total "
     "GROUP BY(host) ORDER BY(total desc)",
+    "-24h | * | FILE_GET_REP | * | routing/hostname as host AVG(event/FILE_SIZE) as avg "
+    "MIN(event/FILE_SIZE) as lo MAX(event/FILE_SIZE) as hi GROUP BY(host) ORDER BY(hi desc)",
 ]
 
 
@@ -145,7 +148,13 @@ def test_example_queries_have_no_error_tokens(query):
     )
 
 
-@pytest.mark.parametrize("text", ["sum_bytes", "summary", "SUMMARY(event)", "COUNTER(event)"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sum_bytes", "summary", "SUMMARY(event)", "COUNTER(event)",
+        "minute", "max_bytes", "average", "MINUTE(event)", "MAXIMUM(event)", "AVERAGE(event)",
+    ],
+)
 def test_name_starting_with_aggregation_is_not_a_function(text):
     # An aggregation name is only a function directly before "(": a field or
     # alias that merely starts with one keeps its full name as a single token.
@@ -164,7 +173,13 @@ def test_sum_in_projection_is_highlighted_as_function():
     assert tokens[2] == (Name.Variable, "event/FILE_SIZE")
 
 
-@pytest.mark.parametrize("text", ["sum(event/FILE_SIZE)", "Sum(event/FILE_SIZE)", "count(event)", "count_unique(routing/sid)"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "sum(event/FILE_SIZE)", "Sum(event/FILE_SIZE)", "count(event)", "count_unique(routing/sid)",
+        "avg(event/FILE_SIZE)", "Min(event/FILE_SIZE)", "mAx(event/FILE_SIZE)",
+    ],
+)
 def test_lowercase_aggregation_is_highlighted(text):
     # LCQL keywords are case-insensitive: lowercase calls are functions too.
     tokens = [
@@ -173,3 +188,17 @@ def test_lowercase_aggregation_is_highlighted(text):
         if val.strip()
     ]
     assert tokens[0] == (Name.Function, text.split("(")[0])
+
+
+@pytest.mark.parametrize("fn", ["AVG", "MIN", "MAX"])
+def test_value_aggregation_in_projection_is_highlighted_as_function(fn):
+    tokens = [
+        (tok, val)
+        for tok, val in LCQLLexer().get_tokens(f"{fn}(event/FILE_SIZE) as {fn.lower()}")
+        if val.strip()
+    ]
+    assert tokens[0] == (Name.Function, fn)
+    assert tokens[2] == (Name.Variable, "event/FILE_SIZE")
+    # An alias spelled like an aggregation is not followed by "(", so it is
+    # not a function.
+    assert tokens[-1][0] not in Name.Function

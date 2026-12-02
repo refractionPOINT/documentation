@@ -273,7 +273,7 @@ The sensor field accepts `*` (whole org), a [Sensor Selector](../8-reference/sen
 ```
 
 !!! note "Aggregation functions"
-    LCQL provides three aggregation functions: `COUNT(...)` (number of matching rows), `COUNT_UNIQUE(...)` (number of distinct values of a field) and `SUM(...)` (total of a numeric field, see [Summing Numeric Fields](#summing-numeric-fields)). There is no `AVG`, `MIN`, or `MAX`.
+    LCQL provides six aggregation functions: `COUNT(...)` (number of matching rows), `COUNT_UNIQUE(...)` (number of distinct values of a field), `SUM(...)` (total of a numeric field, see [Summing Numeric Fields](#summing-numeric-fields)), `AVG(...)` (average of a numeric field), and `MIN(...)` and `MAX(...)` (smallest and largest value of a field), see [Averages, Minimums and Maximums](#averages-minimums-and-maximums).
 
     - Do not wrap a field in `COUNT_UNIQUE` that is also a `GROUP BY` key - the result is always 1.
     - Avoid `GROUP BY` on high-cardinality fields (for example a full command line, a file hash, or a raw timestamp). It produces a very large number of groups, is inefficient, and rarely yields useful insight - group by a coarser field instead.
@@ -325,6 +325,60 @@ Without `GROUP BY`, `SUM` returns a single row with the total across every match
 - **Output names must be unique.** Two aggregated fields with the same output name where one is `SUM` (for example `COUNT(event/FILE_SIZE) SUM(event/FILE_SIZE)` without aliases) are rejected. Give each one its own name with `AS`.
 - **`SUM` is additive across time windows**, like `COUNT` and unlike `COUNT_UNIQUE`: you can split a large query into smaller time ranges and add the per-window totals together.
 - Like the other aggregations, `SUM` has to scan the whole time range before it returns, so results are not paginated (see [Query Types](query-limits-and-performance.md#query-types)).
+
+## Averages, Minimums and Maximums
+
+`AVG(<field>)` returns the average of a numeric field, and `MIN(<field>)` and `MAX(<field>)` return its smallest and largest value. They are written like `SUM`: give each an alias with `AS`, use them with or without `GROUP BY`, sort on their alias with `ORDER BY`, and mix them with the other aggregations in the same projection. The keywords are case-insensitive (`AVG`, `avg`, `Min`) and are not reserved words: a field such as `event/minute` or an alias such as `AS max` still works.
+
+### File Size Statistics by Host
+
+The number of files requested from each host with the `file_get` command over the last week, with their average, smallest and largest size, largest first:
+
+```lcql
+-168h | * | FILE_GET_REP | * | routing/hostname as host COUNT(event) as files AVG(event/FILE_SIZE) as avg_size MIN(event/FILE_SIZE) as min_size MAX(event/FILE_SIZE) as max_size GROUP BY(host) ORDER BY(max_size desc)
+```
+
+which could result in:
+
+| host        | files |   avg_size | min_size | max_size |
+|-------------|-------|------------|----------|----------|
+| web-01      |    12 | 4017578.67 |     1024 | 31457280 |
+| dc-02       |     3 |      78880 |    12288 |   180224 |
+
+The same caveat as for [`SUM`](#size-of-files-requested-from-endpoints-by-host) applies: `FILE_SIZE` is the size of the file on the endpoint, not the number of bytes returned.
+
+### First and Last Seen
+
+`MIN` and `MAX` of `routing/event_time` (Unix milliseconds) give when something was first and last seen. The 20 domains most recently resolved for the first time in the last day:
+
+```lcql
+-24h | * | DNS_REQUEST | * | event/DOMAIN_NAME as domain COUNT(event) as lookups MIN(routing/event_time) as first_seen MAX(routing/event_time) as last_seen GROUP BY(domain) ORDER BY(first_seen desc) LIMIT 20
+```
+
+### Text Values
+
+`MIN` and `MAX` also work on text, compared byte by byte. For example, the alphabetically first and last process path started on each host:
+
+```lcql
+-24h | * | NEW_PROCESS | * | routing/hostname as host MIN(event/FILE_PATH) as first_path MAX(event/FILE_PATH) as last_path GROUP BY(host)
+```
+
+Byte-wise comparison is case-sensitive and not numeric or version-aware: `"Z"` sorts before `"a"`, and `"10.0"` sorts before `"9.0"`.
+
+### How `AVG`, `MIN` and `MAX` Treat Values
+
+- **Missing and `null` values are ignored**, as in SQL. They neither count as zero nor make the result `null`.
+- **A group with no usable values reports `null`** for `AVG`, `MIN` and `MAX`. This differs from `SUM`, which reports `0` for such a group, and from `COUNT`, which reports `0`.
+- **`AVG` is always a floating-point number.** It is the exact sum of the numeric values divided by the number of numeric values, rounded once. Events where the field is missing or not a number do not count towards the divisor, so `AVG(x)` is not the same as `SUM(x)` divided by `COUNT(event)`.
+- **`AVG` uses only JSON numbers**, like `SUM`. Strings, booleans and objects are skipped.
+- **`MIN` and `MAX` keep the type of the value** they return: an integer stays an integer and a string stays a string. Numbers are compared exactly, whether they are integers or floating-point values.
+- **`MIN` and `MAX` accept numbers and strings.** Strings are compared byte by byte. If a group contains both, numbers sort below strings, so `MIN` returns the smallest number and `MAX` returns the largest string. Booleans and objects are skipped.
+- **Numeric strings are not treated as numbers by default.** A number stored as text, such as `"12"`, is skipped by `AVG`, and `MIN` and `MAX` compare it as a string.
+- **Arrays contribute their elements, one level deep**, as for `SUM`. Nested arrays and objects inside an array are skipped.
+- **A result that is not a finite number is returned as `null`**, for example an average whose values overflow.
+- **Output names must be unique.** `MIN(event/FILE_SIZE) MAX(event/FILE_SIZE)` without aliases is rejected because both columns would have the same name, and so is an aggregation whose output name matches another aggregated field or a `GROUP BY` key. Give each one its own name with `AS`, for example `MIN(event/FILE_SIZE) as lo MAX(event/FILE_SIZE) as hi`.
+- **Combining time windows:** `MIN` and `MAX` results from separate time ranges can be combined by taking the smallest or largest of them. `AVG` results cannot be averaged together unless every window holds the same number of values.
+- Like the other aggregations, `AVG`, `MIN` and `MAX` have to scan the whole time range before they return, so results are not paginated (see [Query Types](query-limits-and-performance.md#query-types)).
 
 ---
 

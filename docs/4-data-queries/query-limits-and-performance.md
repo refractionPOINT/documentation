@@ -12,7 +12,7 @@ How a query executes - and therefore how it behaves against the limits below - d
 |------------|--------------|-----------|
 | **Stateless** | Evaluates each event independently against the filter and returns the matching events. This is the default. | Paged: results come back a page at a time, and you fetch more on demand. |
 | **Projection** | Adds a projection clause at the end of the query to return only selected or renamed fields instead of whole events. | Paged, as long as it only selects or renames fields; `GROUP BY`, `ORDER BY`, or an aggregation function make it whole-timeline. |
-| **Aggregation** | Uses aggregation functions in the projection (`COUNT`, `COUNT_UNIQUE`, `SUM`, `GROUP BY`, and similar) to summarize matching events. | Whole timeline: the entire selected time range is scanned before any result is returned. |
+| **Aggregation** | Uses aggregation functions in the projection (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `GROUP BY`, and similar) to summarize matching events. | Whole timeline: the entire selected time range is scanned before any result is returned. |
 | **Stateful** | Uses a filter that correlates across events, such as `with child`, so a match depends on more than one event. | Whole timeline: the entire selected time range is scanned before any result is returned. |
 
 **Paged** queries (a stateless filter, or a projection that only selects fields) stream results incrementally and rarely run long. **Whole-timeline** queries (anything that sorts, groups, aggregates, or correlates across events) must scan the full range before returning, so they consume the most resources and are the ones that can reach the [query timeout](#query-timeouts).
@@ -357,7 +357,7 @@ A single query has a maximum execution time of roughly **8 to 9 minutes**. If a 
 
 **Paged queries (a stateless filter or a field-only projection).** Each page fetches a bounded number of events and returns quickly, so paged queries should effectively never reach the timeout. When you need more results, fetch the next page rather than trying to widen a single request.
 
-**Whole-timeline queries (sorting, aggregation, and stateful).** Sorting (`ORDER BY`), aggregations (`COUNT`, `COUNT_UNIQUE`, `SUM`, `GROUP BY`), and stateful filters (such as `with child`) must scan the entire selected time range before they can return results, because the outcome is only complete once every matching event has been evaluated. Over a very large time range or a high volume of data, the scan can exceed the timeout and the query returns an error. See [Query Types](#query-types) for the distinction.
+**Whole-timeline queries (sorting, aggregation, and stateful).** Sorting (`ORDER BY`), aggregations (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `GROUP BY`), and stateful filters (such as `with child`) must scan the entire selected time range before they can return results, because the outcome is only complete once every matching event has been evaluated. Over a very large time range or a high volume of data, the scan can exceed the timeout and the query returns an error. See [Query Types](#query-types) for the distinction.
 
 !!! note "Working around whole-timeline timeouts"
     If a large aggregation times out, narrow the time range and split the work into several smaller queries that each cover an incremental slice of the range, then combine the results yourself.
@@ -370,7 +370,7 @@ A single query has a maximum execution time of roughly **8 to 9 minutes**. If a 
 
     Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `set_time`, or the API `startTime` / `endTime` parameters.
 
-    Splitting and summing works for additive aggregations like `COUNT` and `SUM`: add the per-window counts or totals together. A `COUNT_UNIQUE` result cannot simply be added across windows. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
+    Splitting and summing works for additive aggregations like `COUNT` and `SUM`: add the per-window counts or totals together. `MIN` and `MAX` combine too: take the smallest or largest of the per-window results. A `COUNT_UNIQUE` or `AVG` result cannot simply be combined across windows; for an average, add up per-window `SUM` totals and divide by the number of events that carried a numeric value. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
 
 ## Aggregation Limits
 
@@ -516,7 +516,7 @@ For "top N" style questions, always add `ORDER BY(...) LIMIT N` so the result se
 
 ### Aggregate Instead of Pulling Raw Events
 
-When you only need counts or summaries, use `COUNT`, `COUNT_UNIQUE`, `SUM`, and `GROUP BY` rather than downloading raw events and counting or adding them up yourself. Aggregating in the query returns a small summary instead of a large event stream.
+When you only need counts or summaries, use `COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, and `GROUP BY` rather than downloading raw events and counting, adding up or comparing them yourself. Aggregating in the query returns a small summary instead of a large event stream.
 
 ### Split Large Aggregations
 
