@@ -244,6 +244,7 @@ over.
 | An `imap` record is refused for `credentials`, `scope` or `ingest.mode` | IMAP takes credentials per mailbox, uses the mailbox list as its scope, and supports `auto` only | Move `credentials` into each mailbox entry, remove `include_*`/`domains`/`include_groups`, and use `mode: auto` |
 | One IMAP mailbox reports a credential fault | Its app password was revoked or its account password changed | Update that mailbox's secret; other mailboxes are unaffected |
 | `connections.state` is `unconfigured` | No connection record exists, or none has completed a pass | Create/enable the record; an empty list is never reported as healthy |
+| A connection's state is `disabled` | Its `mailsec_provider` record is disabled; its mailboxes are not protected or billed | `limacharlie hive enable --hive-name mailsec_provider --key <name>` |
 
 ## Removing a connection
 
@@ -274,10 +275,16 @@ limacharlie hive delete --hive-name mailsec_provider --key <name> --confirm --oi
   subscriptions the connection created at the provider expire on their own
   within a few days; any notification they still send is discarded.
 
-Disabling a record (instead of deleting it) pauses the connection without
-removing it: nothing is cleaned up, its mailboxes still show in coverage, and
-they still count toward billing while the organization has another active
-connection. Delete the record to remove the connection.
+Disabling a record (instead of deleting it) pauses the connection:
+`limacharlie hive disable --hive-name mailsec_provider --key <name> --oid <oid>`.
+A disabled connection protects no mail, so its mailboxes stop counting as
+protected in coverage and stop being billed (from the next UTC day, as with a
+removal). Coverage still lists the connection, with the state `disabled`.
+Nothing is deleted: the connection's status, its mailbox list and its mail
+history all stay. Re-enabling the record
+(`limacharlie hive enable --hive-name mailsec_provider --key <name> --oid <oid>`)
+resumes the connection with the same mailboxes, and they count as protected
+and billed again. Delete the record to remove the connection for good.
 Unsubscribing the organization from Email Security is different: it keeps the
 connection records so a resubscribe is reversible, and deletes the
 organization's Email Security data 30 days later (see
