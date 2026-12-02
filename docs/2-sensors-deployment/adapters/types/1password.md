@@ -106,7 +106,7 @@ sensor_type: "1password"
 
 ## Events
 
-LimaCharlie creates one Sensor per user, keyed by the user's email address.
+LimaCharlie creates one Sensor per user, keyed by the user's email address. With Events API v3, an actor that has no email (for example a service account or a system actor) is keyed by its name, or by its ID when it has no name.
 
 With **Events API v3**, each event is ingested exactly as 1Password sends it, with these LimaCharlie conventions:
 
@@ -131,7 +131,7 @@ Move to Events API v3 before June 30, 2027, when 1Password retires the legacy Ev
 - **One stream:** v3 returns every category in a single stream. There are no separate audit, item usage and sign-in feeds.
 - **Event type:** the event type is now the v3 `action` (for example `sign-in.evaluate`) instead of the legacy category (for example `credentials_failed`).
 - **Timestamp:** the event time comes from `create_time`.
-- **Sensors:** sensors are still keyed by user email, so existing per-user sensors continue to be used.
+- **Sensors:** sensors are still keyed by user email when the actor has one, so existing per-user sensors continue to be used. Actors without an email fall back to their name or ID.
 - **Payload:** the payload is 1Password's v3 schema, unchanged. There is **no one-to-one mapping** between legacy and v3 fields.
 
 Because of the last point, D&R rules, outputs and saved searches that reference legacy event types or fields must be rewritten against the v3 schema. To migrate without a gap, add a second adapter using v3 credentials, update your rules so they cover both shapes, then retire the legacy adapter once the v3 data looks right.
