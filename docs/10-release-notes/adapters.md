@@ -30,6 +30,32 @@ Release notes for the adapters that bring third-party telemetry into LimaCharlie
 
 ---
 
+## 2026-11-21
+
+### Adapters 1.32.52 to 1.32.62
+
+#### New Features
+
+- New adapter for Palo Alto Networks SaaS Security (Prisma SaaS).
+- The `mapping.events_path` setting can be given in a configuration file.
+
+#### Improvements
+
+- Adapters that read from a queue or a bucket (SQS, SQS files, S3, Pub/Sub and the like) acknowledge a message, or delete a source object, only after LimaCharlie has confirmed it received the events. An adapter stopped mid-batch no longer loses events.
+- Okta and Entra ID replay their most recent events on restart, deduplicated against what LimaCharlie confirmed, so nothing is missed around a restart.
+- Office 365: duplicate markers are recorded only after delivery is confirmed.
+- Errors name the vendor's own error text instead of a generic message, and a failure that persists is reported as such.
+- CrowdStrike Falcon: a data feed that ends is reported instead of going silent.
+- SQS files: the object version given in the S3 notification is the one read.
+- Office 365 GCC: the documented token audience is used.
+
+#### Bug Fixes
+
+- Pagination fixes so that no page is skipped and a failed page is retried before moving on: Microsoft Graph, Microsoft Defender, Duo, Slack, HubSpot, IT Glue, SentinelOne, Cylance, Wiz, Bitwarden, Check Point Harmony and S3 one-time loads.
+- Okta: a malformed event is skipped instead of stalling collection.
+
+---
+
 ## 2026-10-28
 
 ### Adapters 1.32.51
