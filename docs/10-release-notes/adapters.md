@@ -5,6 +5,31 @@ Release notes for the adapters that bring third-party telemetry into LimaCharlie
 !!! tip "Subscribe"
     Get each release as it ships with the [Adapters RSS feed](https://docs.limacharlie.io/10-release-notes/adapters.xml).
 
+## 2026-12-02
+
+### Adapters 1.32.69
+
+#### New Features
+
+- Crash reporting: when an adapter crashes (an unrecovered panic or a fatal runtime error), it keeps the error and stack trace and sends them to LimaCharlie the next time it connects, so crashes can be found and fixed. A report holds the adapter version, the error and the stack trace (function names, source files and lines). It holds no configuration, credentials, environment variables or event data. Set the environment variable `USP_NO_CRASH_REPORT=1` to turn it off. In a container, set `USP_CRASH_DIR` to a persistent volume so a report survives a restart.
+- 1Password: support for the Events API v3, authenticated with OAuth client credentials. Existing configurations keep working unchanged.
+- SentinelOne: optional collection of Unified Alert Management (UAM) alerts.
+
+#### Improvements
+
+- The adapter binaries are about 73% smaller: around 60 MB instead of around 220 MB.
+- Windows: the executable now shows the LimaCharlie icon and its version, product name and copyright in its file properties.
+- macOS: the version is now embedded in the binary.
+- The USP client spreads its reconnection attempts with a capped exponential backoff.
+- Microsoft Graph based adapters use the right token scopes for national clouds.
+
+#### Bug Fixes
+
+- 1Password: sensitive fields are redacted before an event is truncated, and events without a date are no longer duplicated.
+- Okta: clearer errors on invalid pages, and next links with host name variants are followed.
+
+---
+
 ## 2026-10-28
 
 ### Adapters 1.32.51
