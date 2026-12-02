@@ -273,10 +273,243 @@ The sensor field accepts `*` (whole org), a [Sensor Selector](../8-reference/sen
 ```
 
 !!! note "Aggregation functions"
-    LCQL provides six aggregation functions: `COUNT(...)` (number of matching rows), `COUNT_UNIQUE(...)` (number of distinct values of a field), `SUM(...)` (total of a numeric field, see [Summing Numeric Fields](#summing-numeric-fields)), `AVG(...)` (average of a numeric field), and `MIN(...)` and `MAX(...)` (smallest and largest value of a field), see [Averages, Minimums and Maximums](#averages-minimums-and-maximums).
+    LCQL provides six aggregation functions: `COUNT(...)` (number of matching rows), `COUNT_UNIQUE(...)` (number of distinct values of a field), `SUM(...)` (total of a numeric field, see [Summing Numeric Fields](#summing-numeric-fields)), `AVG(...)` (average of a numeric field), and `MIN(...)` and `MAX(...)` (smallest and largest value of a field), see [Averages, Minimums and Maximums](#averages-minimums-and-maximums). [Aggregation Functions by Example](#aggregation-functions-by-example) runs all six over the same sample events.
 
     - Do not wrap a field in `COUNT_UNIQUE` that is also a `GROUP BY` key - the result is always 1.
     - Avoid `GROUP BY` on high-cardinality fields (for example a full command line, a file hash, or a raw timestamp). It produces a very large number of groups, is inefficient, and rarely yields useful insight - group by a coarser field instead.
+
+---
+
+## Aggregation Functions by Example
+
+This section runs every aggregation function over the same small set of events, so you can compare what each one returns. The results shown are exactly what the queries return for these events.
+
+### Sample Events
+
+The examples use 11 network connection events from a flow log ingested through an adapter, with the event type `flow`. Each event records the host that opened the connection (`routing/hostname`), the destination address and port, the number of bytes sent, and the process that opened it:
+
+| #  | `routing/hostname` | `event/dst_ip` | `event/dst_port` | `event/bytes_sent` | `event/process`  |
+|----|--------------------|----------------|------------------|--------------------|------------------|
+| 1  | web-01             | 198.51.100.10  | 443              | 1200               | nginx            |
+| 2  | web-01             | 198.51.100.10  | 443              | 800                | nginx            |
+| 3  | web-01             | 203.0.113.5    | 53               | 64                 | systemd-resolved |
+| 4  | web-01             | 198.51.100.22  | 443              | *(missing)*        | curl             |
+| 5  | db-02              | 192.0.2.15     | 5432             | 4096               | postgres         |
+| 6  | db-02              | 192.0.2.15     | 5432             | 2048               | postgres         |
+| 7  | db-02              | 192.0.2.16     | 5432             | `"512"` (text)     | pg_dump          |
+| 8  | laptop-anna        | 203.0.113.5    | 53               | 70                 | chrome.exe       |
+| 9  | laptop-anna        | 198.51.100.80  | 8080             | 935                | Teams.exe        |
+| 10 | printer-03         | 192.0.2.50     | 9100             | `null`             | lpd              |
+| 11 | printer-03         | 192.0.2.50     | 9100             | *(missing)*        | lpd              |
+
+Three events are unusual on purpose:
+
+- Event 4 has no `bytes_sent` field at all.
+- Event 7 holds the number as text (`"bytes_sent": "512"`), as a log parser that extracts every value as a string would write it.
+- Event 10 has `"bytes_sent": null`.
+
+Event 7 looks like this in full:
+
+```json
+{
+  "routing": { "hostname": "db-02", "event_type": "flow" },
+  "event": { "dst_ip": "192.0.2.16", "dst_port": 5432, "bytes_sent": "512", "process": "pg_dump" }
+}
+```
+
+Without `ORDER BY`, the rows of a `GROUP BY` result come back in no particular order, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
+
+### COUNT
+
+`COUNT(event)` counts the matching events in each group:
+
+```lcql
+-1h | * | flow | * | routing/hostname as host COUNT(event) as connections GROUP BY(host) ORDER BY(host)
+```
+
+| host        | connections |
+|-------------|-------------|
+| db-02       |           3 |
+| laptop-anna |           2 |
+| printer-03  |           2 |
+| web-01      |           4 |
+
+Without `GROUP BY`, the result is a single row for all matching events:
+
+```lcql
+-1h | * | flow | * | COUNT(event) as connections
+```
+
+| connections |
+|-------------|
+|          11 |
+
+`COUNT` counts events, whatever its argument is: `COUNT(event/bytes_sent)` also returns 4 for web-01, although event 4 has no `bytes_sent`. To count only the events that have the field, filter on it with `exists` (for example `event/bytes_sent exists`).
+
+### COUNT_UNIQUE
+
+`COUNT_UNIQUE(<field>)` counts the distinct values of a field. Next to `COUNT`, it shows how many different destinations each host connected to:
+
+```lcql
+-1h | * | flow | * | routing/hostname as host COUNT(event) as connections COUNT_UNIQUE(event/dst_ip) as destinations GROUP BY(host) ORDER BY(host)
+```
+
+| host        | connections | destinations |
+|-------------|-------------|--------------|
+| db-02       |           3 |            2 |
+| laptop-anna |           2 |            2 |
+| printer-03  |           2 |            1 |
+| web-01      |           4 |            3 |
+
+web-01 made 4 connections to 3 addresses, because events 1 and 2 go to the same address. Grouping the other way round gives prevalence: how many hosts used each destination port. Port 53 is the only one used by more than one host:
+
+```lcql
+-1h | * | flow | * | event/dst_port as port COUNT(event) as connections COUNT_UNIQUE(routing/hostname) as hosts GROUP BY(port) ORDER BY(port)
+```
+
+| port | connections | hosts |
+|------|-------------|-------|
+|   53 |           2 |     2 |
+|  443 |           3 |     1 |
+| 5432 |           3 |     1 |
+| 8080 |           1 |     1 |
+| 9100 |           2 |     1 |
+
+Without `GROUP BY`, the distinct values are counted across all matching events. Events 3 and 8 go to the same address from different hosts, so there are 7 distinct destinations, not 8 as the per-host rows above add up to:
+
+```lcql
+-1h | * | flow | * | COUNT(event) as connections COUNT_UNIQUE(event/dst_ip) as destinations COUNT_UNIQUE(routing/hostname) as hosts
+```
+
+| connections | destinations | hosts |
+|-------------|--------------|-------|
+|          11 |            7 |     4 |
+
+A missing or `null` value counts as one more distinct value. For example `COUNT_UNIQUE(event/bytes_sent)` returns 1 for printer-03, where event 10 has `null` and event 11 has no value, and 4 for web-01: three numbers plus event 4's missing value.
+
+### SUM
+
+`SUM(<field>)` adds up a numeric field. The total bytes each host sent, largest first:
+
+```lcql
+-1h | * | flow | * | routing/hostname as host COUNT(event) as connections SUM(event/bytes_sent) as sent GROUP BY(host) ORDER BY(sent desc)
+```
+
+| host        | connections | sent |
+|-------------|-------------|------|
+| db-02       |           3 | 6144 |
+| web-01      |           4 | 2064 |
+| laptop-anna |           2 | 1005 |
+| printer-03  |           2 |    0 |
+
+- web-01 is 1200 + 800 + 64. Event 4 has no `bytes_sent` and is skipped.
+- db-02 is 4096 + 2048. Event 7's `"512"` is text, not a number, and is skipped.
+- printer-03 has no numeric value at all, so its `SUM` is `0`.
+
+Without `GROUP BY`:
+
+```lcql
+-1h | * | flow | * | SUM(event/bytes_sent) as sent
+```
+
+| sent |
+|------|
+| 9213 |
+
+See [How `SUM` Treats Values](#how-sum-treats-values) for the full rules.
+
+### AVG
+
+`AVG(<field>)` is the sum of the numeric values divided by **how many numeric values there are**, not by the number of events:
+
+```lcql
+-1h | * | flow | * | routing/hostname as host COUNT(event) as connections SUM(event/bytes_sent) as sent AVG(event/bytes_sent) as avg_sent GROUP BY(host) ORDER BY(host)
+```
+
+| host        | connections | sent | avg_sent |
+|-------------|-------------|------|----------|
+| db-02       |           3 | 6144 |     3072 |
+| laptop-anna |           2 | 1005 |    502.5 |
+| printer-03  |           2 |    0 |     null |
+| web-01      |           4 | 2064 |      688 |
+
+- web-01's average is 2064 / 3 = 688, not 2064 / 4 = 516: event 4 has no value and does not count towards the divisor.
+- db-02's average is 6144 / 2 = 3072: event 7's text value is skipped, like event 4's missing one.
+- printer-03 has no numeric value, so its average is `null`, while its `SUM` is `0`.
+- `AVG` is always a floating-point number. A whole-number average such as 688 is written without a decimal point.
+
+Without `GROUP BY`, the 7 numeric values add up to 9213 across 11 events:
+
+```lcql
+-1h | * | flow | * | COUNT(event) as connections SUM(event/bytes_sent) as sent AVG(event/bytes_sent) as avg_sent
+```
+
+| connections | sent |          avg_sent |
+|-------------|------|-------------------|
+|          11 | 9213 | 1316.142857142857 |
+
+The average is 9213 / 7, returned at full floating-point precision, not rounded.
+
+### MIN and MAX
+
+`MIN(<field>)` and `MAX(<field>)` return the smallest and largest value of a field. Each needs its own alias, because without one both columns would be named after the field:
+
+```lcql
+-1h | * | flow | * | routing/hostname as host MIN(event/bytes_sent) as smallest MAX(event/bytes_sent) as largest GROUP BY(host) ORDER BY(host)
+```
+
+| host        | smallest | largest |
+|-------------|----------|---------|
+| db-02       |     2048 | "512"   |
+| laptop-anna |       70 | 935     |
+| printer-03  |     null | null    |
+| web-01      |       64 | 1200    |
+
+- db-02 mixes numbers (4096, 2048) and a string (`"512"`). Numbers sort before strings, so `MIN` returns the smallest number, 2048, and `MAX` returns the string `"512"`, not 4096.
+- printer-03 has no usable value, so both are `null`.
+- Event 4's missing value is skipped, so web-01's values are 1200, 800 and 64.
+
+Without `GROUP BY`, the same rule applies across all events: the smallest number is 64, and the only string, `"512"`, is the largest value:
+
+```lcql
+-1h | * | flow | * | MIN(event/bytes_sent) as smallest MAX(event/bytes_sent) as largest
+```
+
+| smallest | largest |
+|----------|---------|
+|       64 | "512"   |
+
+If a field can hold both numbers and text, filter the text out before taking `MAX`, or make sure the field is always written as a number.
+
+`MIN` and `MAX` of a text field compare the values byte by byte. The alphabetically first and last process each host connected from:
+
+```lcql
+-1h | * | flow | * | routing/hostname as host MIN(event/process) as first_process MAX(event/process) as last_process GROUP BY(host) ORDER BY(host)
+```
+
+| host        | first_process | last_process     |
+|-------------|---------------|------------------|
+| db-02       | pg_dump       | postgres         |
+| laptop-anna | Teams.exe     | chrome.exe       |
+| printer-03  | lpd           | lpd              |
+| web-01      | curl          | systemd-resolved |
+
+The comparison is case-sensitive: every uppercase letter sorts before every lowercase one, so on laptop-anna `Teams.exe` comes before `chrome.exe`. On db-02, `pg_dump` comes before `postgres` because `g` sorts before `o`.
+
+### All Aggregations Together
+
+All six functions can share one projection. The connections, distinct destinations and bytes-sent statistics of each host, by total bytes sent:
+
+```lcql
+-1h | * | flow | * | routing/hostname as host COUNT(event) as connections COUNT_UNIQUE(event/dst_ip) as destinations SUM(event/bytes_sent) as sent AVG(event/bytes_sent) as avg_sent MIN(event/bytes_sent) as smallest MAX(event/bytes_sent) as largest GROUP BY(host) ORDER BY(sent desc)
+```
+
+| host        | connections | destinations | sent | avg_sent | smallest | largest |
+|-------------|-------------|--------------|------|----------|----------|---------|
+| db-02       |           3 |            2 | 6144 |     3072 |     2048 | "512"   |
+| web-01      |           4 |            3 | 2064 |      688 |       64 | 1200    |
+| laptop-anna |           2 |            2 | 1005 |    502.5 |       70 | 935     |
+| printer-03  |           2 |            1 |    0 |     null |     null | null    |
 
 ---
 
@@ -340,10 +573,10 @@ The number of files requested from each host with the `file_get` command over th
 
 which could result in:
 
-| host        | files |   avg_size | min_size | max_size |
-|-------------|-------|------------|----------|----------|
-| web-01      |    12 | 4017578.67 |     1024 | 31457280 |
-| dc-02       |     3 |      78880 |    12288 |   180224 |
+| host        | files |           avg_size | min_size | max_size |
+|-------------|-------|--------------------|----------|----------|
+| web-01      |    12 | 4017578.6666666665 |     1024 | 31457280 |
+| dc-02       |     3 |              78880 |    12288 |   180224 |
 
 The same caveat as for [`SUM`](#size-of-files-requested-from-endpoints-by-host) applies: `FILE_SIZE` is the size of the file on the endpoint, not the number of bytes returned.
 
