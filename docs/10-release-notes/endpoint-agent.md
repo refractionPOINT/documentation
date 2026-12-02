@@ -5,6 +5,21 @@ Release notes for the EDR sensor installed on Windows, macOS, Linux and Chrome e
 !!! tip "Subscribe"
     Get each release as it ships with the [Endpoint Agent RSS feed](https://docs.limacharlie.io/10-release-notes/endpoint-agent.xml).
 
+## 2026-12-01
+
+### Endpoint Agent 5.3.22
+
+#### Bug Fixes
+
+- Windows: fixed email attachments and other new documents failing to open with a sharing violation while the sensor read them; the sensor now steps aside as soon as another program needs the file.
+- Windows: a new document that is busy when first seen is read again shortly after, and is reported exactly once.
+- Linux: on kernels older than 5.7 (such as Ubuntu 18.04), each sensor restart left one more network filter program loaded until the host rebooted; the sensor now removes its programs when it stops and cleans up any left by an earlier run when it starts.
+- Linux: fixed a possible sensor crash on network isolation requests on kernels older than 5.5.
+
+#### Improvements
+
+- Linux: faster sensor startup on hosts running processes with many threads.
+
 ## 2026-11-25
 
 ### Endpoint Agent 5.3.21
