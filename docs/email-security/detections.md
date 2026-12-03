@@ -34,6 +34,7 @@ The verdict object on a message carries:
 | `rule_severity` | Maximum unsuppressed authored rule impact, retained for later verdict upgrades |
 | `inspection_incomplete` | `true` when an inspection gap was observed, independent of the threat verdict. Omitted otherwise, which does not prove inspection was complete. Unlike message rows and events, this object never carries `false` or `null` |
 | `coverage_signals` | Every matched coverage-tagged rule ID, including score-excluded rules |
+| `link_inspection_required` | `true` when the engine kept the verdict below `suspicious` on the condition that the message's links are still inspected: the decision rests on the sender's identity and the age of the domains involved, not on what the links lead to. [Link detonation](#link-detonation) still visits such a message and can raise the verdict from what it finds. It clears once a completed detonation covers the link the decision relied on; a message with several such links keeps it. Omitted otherwise |
 | `top_signals` | Up to five contributing rules, heaviest first, each with `rule_id`, `name` and `weight`. This is the "why this verdict" block |
 | `matched_signals` | Every rule id that matched, including suppressed ones — the hunting surface |
 | `tags` | The deduplicated, sorted tags of the rules that actually contributed |
@@ -659,10 +660,16 @@ the same whichever detonation finished last.
 The others are not discarded. `enrichments/detonation_results[]` keeps one result
 per detonated URL, each with its `url`. When the same URL is visited more than
 once, the result kept for it is, in order: a credential harvest, which is never
-replaced; a lasting answer about the URL, such as a blocked address; a page that
-loaded; a refusal that a later visit may overturn, such as a timeout or a DNS
-failure, where the newest one counts; and last an error. A message keeps at most
-32 of these results, the most damning ones.
+replaced; a lasting answer about the URL, such as a link that points at a private,
+cloud-metadata or other non-public address; a page that loaded; a visit the
+sandbox's own network policy stopped before it reached the page; a refusal that a
+later visit may overturn, such as a timeout or a DNS failure, where the newest one
+counts; and last an error. A visit stopped by the sandbox's own policy says
+nothing about the link, so the link reads as not fully inspected only until a
+later visit of the same URL loads the page; that landing then stands for the URL
+and the inspection gap clears. A message keeps at most 32 of these results, the
+most damning ones, and a URL that is still not fully inspected is kept ahead of
+pages that loaded.
 
 ## Watching the download itself
 
