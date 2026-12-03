@@ -5,6 +5,8 @@ The LimaCharlie endpoint agent consists of two components that are versioned ind
 - **On-disk agent** — the service binary installed on the host. It handles core identity, cryptography, and transport. This component rarely changes and is what gets replaced during a service upgrade.
 - **Over-the-air core** — the main functional component that delivers detection and response capabilities. It is downloaded from the LimaCharlie cloud and updated frequently. See [Versioning & Upgrades](versioning-upgrades.md) for managing over-the-air updates.
 
+The on-disk agent is also called HCP (the `rphcp` service) and the over-the-air core is also called HBS. See [Endpoint Agent Components: HCP and HBS](components.md) for how the two relate.
+
 The procedures on this page upgrade the **on-disk agent** only. This is useful when a new service binary is needed for bug fixes, platform compatibility, or to gain support for new on-disk features. Over-the-air core updates happen separately through the LimaCharlie cloud and do not require a service upgrade.
 
 The upgrade process stops the running service, replaces the binary with the new version, and restarts the service. If the new version fails to start, an automatic rollback to the previous version occurs.
