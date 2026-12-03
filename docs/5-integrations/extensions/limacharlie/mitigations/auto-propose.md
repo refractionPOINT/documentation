@@ -30,7 +30,7 @@ An `ai.capability` of `draft_and_activate` needs auto-propose on: the configurat
 | Trigger | `trigger` value | When |
 | --- | --- | --- |
 | A host becomes exposed | `exposure` | The Vulnerability Reporting extension reports a new known-exploited finding for a host. The host waits for the batch window, then joins a proposal. If its finding closes first, it leaves the wait. |
-| A record becomes active | `activation` | A record is activated or enabled, is created active, or changes while active. Every host already exposed to the record's CVEs is read from Vulnerability Reporting, 5,000 hosts per pass, and proposed. A host that was exposed before the activation, and whose finding event still waits for its batch window, belongs to the activation too: it is `activation`, not `exposure`. A host exposed after the activation is `exposure`. |
+| A record becomes active | `activation` | A record is activated or enabled, is created active, or changes while active. Every host already exposed to the record's CVEs is read from Vulnerability Reporting, 5,000 hosts per pass, and proposed. A host that was exposed before the activation, and whose finding event still waits for its batch window, belongs to the activation too: it is `activation`, not `exposure`. A host exposed after the activation is `exposure`. The trigger is decided per proposal from the hosts it holds: one host the activation accounts for makes it `activation`, and a pass's hosts stay one batch so its canaries are chosen across all of them. "The activation" is the moment the extension recorded it, seconds after the hive write, so an exposure observed in between counts as the activation's. |
 | The daily sweep | `reconcile` | Once a day per organization, at a time fixed per organization, every active record is swept the same way. It catches an exposure event that was lost on its way. |
 
 Each proposal says which trigger made it. For `activation` it also names who activated the record (`activated_by`, `activated_by_kind`, and `activated_by_ai` when an AI agent did).
@@ -100,7 +100,7 @@ The other records are left out for that host with the reason `covered_by_other_r
 
 - A record that cannot serve the host leaves it to the next record: it is for another platform, the host is out of scope, this version answered `unsupported_on_host`, `not_applicable` or `skipped_in_use` there, or the record cannot be proposed as written.
 - A record that is already on the host, in a proposal or applied or monitoring, covers the CVEs its row lists. So does a record that was decided about there: rejected, expired unanswered, removed by hand, expired, halted or failed. Auto-propose does not go around a person's rejection by proposing a worse record. A host already on its way to, or holding, any record that lists the CVE counts as covered, whoever proposed it.
-- A row covers only the CVEs it lists. A record proposed for one CVE does not keep another record from a CVE the host is exposed to later.
+- A row for this record's current version that is on its way to the host, or on it, covers every CVE the record lists, because the change mitigates them all. A CVE of that record that the host is exposed to later is therefore covered by it: the record's own next batch widens the host's row to list the new CVE, and Vulnerability Reporting marks the finding `mitigated` once it does. An ended row (a rejection or a removal), or a row of another version, covers only the CVEs it lists and is not widened.
 - A record that lists two CVEs is proposed when one of them is not covered by a better record. Its host row then lists every CVE of it that the host is exposed to, since the change mitigates them all.
 - A `propose` request is not limited by this. A person can propose any record for any host.
 
@@ -161,7 +161,16 @@ The `status` request, without an `audit_id`, has an `auto_propose` block:
 | `sweeps` | Sweeps in progress, one per record: why (`source`), whether it finished, and how many hosts it has read. |
 | `excluded_counts` | How many hosts the passes since the inbox was last empty left out, by reason. `excluded_since` says since when. |
 | `last_exclusions` | The latest 50 left-out hosts with the record, the reason, a `detail` when the reason has one, and `covered_by` for `covered_by_other_record`. |
-| `last_pass_at`, `next_reconcile_at` | When the last pass ran and when the next daily sweep is due. A time that has not been set is absent. |
+| `excluded_hosts`, `excluded_hosts_total` | Distinct hosts, not host-and-record pairs. See below. |
+| `last_pass_at`, `next_reconcile_at` | When the last pass ran and when the next daily sweep is due. |
+
+A time that was never set is absent from `status`, never `0001-01-01T00:00:00Z`: a host not tasked yet has no tasked time, and a proposal not decided has no decision time.
+
+Three counts describe left-out hosts. Show a person the second or third, not the first.
+
+- `excluded_counts` is one count per host and record, added up over every pass of the round. A 3-host organization with four records listing one CVE counts 9 `covered_by_other_record` in one pass, and more when the round has several passes. It measures work, not hosts, and stays for compatibility.
+- `excluded_hosts` is, by reason, the distinct hosts that the last pass (at `last_pass_at`) left out. A host that several records left out for the same reason counts once. A host can be under several reasons, so the values do not add up to a host count.
+- `excluded_hosts_total` is the distinct hosts that the last pass left out and proposed with no record: "N hosts not proposed". A host that one record proposed and another left out as `covered_by_other_record` appears in `excluded_hosts` but not in this total. A host already planned or covered from an earlier pass counts here, under its reason. Both are empty (`{}` and `0`) until the first pass.
 
 The web app shows the counts under the mode strip, for example "4 hosts not proposed again: their proposal was rejected earlier", with a link to the list, and "N newly exposed hosts wait for the next proposal".
 
