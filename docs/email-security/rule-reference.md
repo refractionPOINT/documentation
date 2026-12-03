@@ -930,6 +930,7 @@ text examined.
 |---|---|---|
 | `reason` | string | Always |
 | `kind` | string | Non-empty |
+| `refusal_category` | string | When the refusal is about an address and the producer sets it. Values: `private_address`, `cloud_metadata`, `non_public_address`, `service_endpoint`, `scanner_policy`, `unavailable`. See [A refusal is a result](detections.md#a-refusal-is-a-result-not-an-error) |
 
 ### DetonationLanding
 
