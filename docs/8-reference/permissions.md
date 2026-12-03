@@ -309,7 +309,7 @@ Saving a rule, and enabling, disabling or setting the expiry of one, also requir
 | mitigation.draft | Create, modify and delete mitigation records whose status is `draft`, and nothing else |
 | mitigation.activate | Change a mitigation record's status from `draft` to `active`, with nothing else changed |
 
-Saving an active record, or enabling or disabling one, also requires `sensor.task`, because an active record leads to commands on your sensors. `mitigation.draft` and `mitigation.activate` do not require it. Requests to the extension also require `ext.request` and `ext.conf.get`. See [Mitigations permissions](../5-integrations/extensions/limacharlie/mitigations.md#permissions).
+Any write to a record (saving it, enabling or disabling it, changing its tags, deleting it) requires `mitigation.set` together with `sensor.task`, because an active record leads to commands on your sensors. `mitigation.draft` and `mitigation.activate` are the narrower alternatives and do not require `sensor.task`. Requests to the extension also require `ext.request`, and `ext.conf.get` for all but `activate_own_draft`. See [Mitigations permissions](../5-integrations/extensions/limacharlie/mitigations.md#permissions).
 
 ### External Adapters
 

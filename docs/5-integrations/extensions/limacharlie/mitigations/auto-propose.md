@@ -2,7 +2,7 @@
 
 Auto-propose makes a [Mitigations](../mitigations.md) proposal for you when a host in scope becomes exposed to a known-exploited CVE that an active record covers. Nobody has to call `propose`. It is on by default.
 
-The organization's [mode](../mitigations.md#modes) decides what happens next, exactly as it does for a proposal someone made by hand. In `audit` mode the proposal is planned and nothing is applied. In `approve` mode it waits for an approval. In `auto` mode the engine approves it when its breakage is at or below `max_auto_breakage`, and withholds it, as for any proposal, when it needs a reboot, keeps a change until reboot, or applies over something in use.
+The organization's [mode](../mitigations.md#modes) decides what happens next, exactly as it does for a proposal someone made by hand. In `audit` mode the proposal is planned and nothing is applied. In `approve` mode it waits for an approval. In `auto` mode the engine approves it when its breakage is at or below `max_auto_breakage`, and withholds it, as for any proposal, when the record needs a reboot, or when an earlier audit found that it would keep the change until reboot or apply over something in use. See [Modes](../mitigations.md#modes).
 
 Auto-propose never writes a record. Making a record active is a decision that belongs to whoever owns the record, and auto-propose follows that decision. A CVE that only draft records list gets no proposal.
 
@@ -64,7 +64,7 @@ One proposal holds at most 250 hosts when auto-propose makes it. A bigger batch 
 - A later batch of the same record version follows the leader that is still open, so one burst that is read over several passes keeps a single set of canaries.
 - A monitor rollout has no followers. Each of its proposals has its own canaries, because its promotion to enforce goes through its own canary gate.
 
-Each proposal has its own digest and its own approval. An approval always applies to exactly what the approver saw. The web app groups the proposals of a batch ("Batch of 12 proposals, 11,400 hosts"), shows followers as waiting for the leader's canaries, and offers **Approve batch**, which approves each proposal in turn and stops at the first refusal.
+Each proposal has its own digest and its own approval. An approval always applies to exactly what the approver saw. The web app groups the proposals of a batch ("Batch of 12 proposals, 2,950 hosts"), shows followers as waiting for the leader's canaries, and offers **Approve batch**, which approves each proposal in turn and stops at the first refusal.
 
 To list one batch from the API, use `proposals` with `auto_batch_id`.
 

@@ -19,7 +19,7 @@ This page covers the day-to-day flow. See also:
 3. **A proposal is made.** A proposal says "apply this record version to these hosts". Auto-propose makes proposals for newly exposed hosts. Someone can also make one by hand. See [Who proposes](#who-proposes).
 4. **Hosts can be audited first.** An audit asks each sensor what an apply would do without changing anything: whether the change would stay until a reboot even after removal, whether the thing it blocks is in use right now, and whether the host can run it at all. The proposal shows what the audit found.
 5. **The proposal is decided.** Your organization's mode decides who decides. See [Modes](#modes).
-6. **Canaries go first.** The hosts tagged as canaries, or a 5% sample, get the change. The rest follow after every canary has applied and verified, and the rollout wait has passed.
+6. **Canaries go first.** The hosts tagged as canaries, or a 5% sample, get the change. In an enforce rollout the rest follow after every canary has applied and verified, and the rollout wait has passed. A monitor rollout does not wait: the rest follow as soon as every canary is confirmed monitoring.
 7. **Each host is verified.** The sensor reads the change back. A host counts as protected only once that read confirms it.
 8. **The mitigation is removed.** When the host is patched, when `expires_after` passes, or when a person removes it. The sensor also removes it on its own at expiry, including while offline.
 
@@ -33,7 +33,7 @@ The organization's `mode`, set in the extension configuration, decides what happ
 | --- | --- |
 | `audit` | Proposals are created in the `planned` state and nothing is ever applied. Use it to see what would happen. |
 | `approve` (default) | Every proposal waits for an explicit approval. |
-| `auto` | A proposal whose breakage is at or below `max_auto_breakage` (`low` by default) is approved by the engine. A change that needs a reboot, keeps a change until reboot after removal, or applies over something in use still waits for an explicit approval, whatever its breakage. |
+| `auto` | A proposal whose breakage is at or below `max_auto_breakage` (`low` by default) is approved by the engine. It still waits for an explicit approval when the record needs a reboot to take effect or to undo, or when an [audit](#how-a-mitigation-reaches-a-host) of the hosts found that it would keep the change until reboot, or would apply over something in use. An audit finds those two only if you ran one before the proposal was made. Without it, a rollout that meets such a host on a canary halts. |
 
 A mitigation in monitor mode blocks nothing, so `auto` approves a monitor proposal whatever its breakage. See [Monitor mode](#monitor-mode).
 
@@ -56,7 +56,7 @@ The `trigger` and the `created_by_kind` fields tell an automatic proposal from a
 Open **Mitigations** in the web app. The page has these tabs: Overview, Mitigations (the records), Exposure, Proposals, Hosts and Catalog. The Overview leads with what needs you: proposals waiting for a decision, hosts that need attention, and monitoring windows that finished.
 
 1. **Choose what is allowed to run.** Install records from the Catalog or write your own. Read what each one breaks. Activate the ones you accept. Nothing proposes or applies from a draft.
-2. **Decide proposals.** Open a proposal. It shows the record, the hosts, the canaries, the breakage, and what the audit found: how many hosts would keep the change until a reboot, how many have it in use, and which hosts were left out and why. Approve or reject, with a note if you want one. The decision applies to exactly what you saw: if the record changes first, the proposal is superseded and you decide again on the new version.
+2. **Decide proposals.** Open a proposal. It shows the record, the hosts, the canaries, the breakage, and what the audit found: how many hosts would keep the change until a reboot, how many have it in use, and which hosts were left out and why. Approve or reject, with a note if you want one. The decision applies to exactly what you saw. If the record changes first, an approved proposal is superseded, and approving an undecided one is refused with `record_changed`: propose again for the new version.
 3. **Approve a batch.** Auto-propose can split a large exposure into several proposals that share an automatic batch. The web app shows them as one batch and approves them with one action. Each proposal is still approved on its own, with its own digest, and the batch stops at the first refusal.
 4. **Watch the rollout.** The Proposals and Hosts tabs show each host's state: applied and confirmed, monitoring, failed, drifted, pending a reboot, and so on. A rollout halts when the canaries do not verify, and says why.
 5. **Remove a mitigation.** Remove it from chosen hosts, or from every host, from the record or host view. A host that was removed by hand is not proposed that record version again.
@@ -64,13 +64,13 @@ Open **Mitigations** in the web app. The page has these tabs: Overview, Mitigati
 
 ### Decision notes
 
-`approve`, `reject` and `promote` take an optional `note`. The note of a decision is stored as the proposal's `decision_note`, separate from `note`, which is the proposer's and which the engine also uses for its own halt explanations. `decision_note` is always present: an empty string before a decision, after a decision with no note, and on proposals decided before the field existed (whose decision note stays appended to `note`).
+`approve` and `reject` take an optional `note`. The note of a decision is stored as the proposal's `decision_note`, separate from `note`, which is the proposer's and which the engine also uses for its own halt explanations. (The note of a `promote` call goes into the `mitigation.promoted` event, not into `decision_note`.) `decision_note` is always present: an empty string before a decision, after a decision with no note, and on proposals decided before the field existed (whose decision note stays appended to `note`).
 
 The web app shows the decision note next to who decided and when. Use it for the reason: "accepted for the fleet except the build servers", "rejected, the vendor patch ships Thursday".
 
 ### Monitor mode
 
-A proposal runs in `monitor` or `enforce`. In monitor, the mitigation is live on the host and reports each time it would have blocked or changed something, and blocks nothing. The host is not protected while it monitors, and its finding is not marked mitigated. After the window (the record's `monitor_for`, 24 hours by default), each host is classed `clean`, `would_block` or `incomplete`. You promote clean hosts to enforce with the `promote` request or in the web app, or let the extension do it for you with `monitor.auto_promote: true`. Promotion goes through the same canary gate as a rollout.
+A proposal runs in `monitor` or `enforce`. In monitor, the mitigation is live on the host and reports each time it would have blocked or changed something, and blocks nothing. The host is not protected while it monitors, and its finding is not marked mitigated. The window is the record's `monitor_for`, or 24 hours when it sets none, and never longer than the mitigation's lifetime less a safety margin: a record with `expires_after: 24h` monitors for 23 hours. The window is complete only once a read of the host taken after it ended confirms it. Then each host is classed `clean`, `would_block` or `incomplete`. You promote clean hosts to enforce with the `promote` request or in the web app, or let the extension do it with `monitor.auto_promote: true`. A promotion with `include: clean` or `include: all` goes through a canary gate like a rollout. A promotion that names hosts with `sids` (at most 500) promotes exactly those hosts at once, with no gate.
 
 A record that does not set `enforcement` monitors when its action type can be monitored. Catalog records are written to enforce.
 
@@ -81,7 +81,9 @@ The **Exposure** tab answers "what is exposed, and what covers it" for the whole
 - the CVE's name from the CISA Known Exploited Vulnerabilities catalog, its severity, and how many distinct hosts are exposed;
 - the mitigations that name it: your own records, and catalog records you have not installed yet;
 - how the exposed hosts stand: `protected`, `monitoring`, `in_progress`, `needs_attention` or `ended`, each host counted once in its best state;
-- how many hosts are not covered, which is the exposed hosts minus the protected, monitoring and in-progress ones.
+- how many hosts are not covered, which is the exposed hosts minus the protected, monitoring and in-progress ones. This is an estimate: the two counts come from two systems, so a host the engine still covers but Vulnerability Reporting no longer lists as exposed (for example while its removal is under way) makes the number low by one.
+
+With a platform filter, the per-state host counts and the not-covered count are not given, and CVEs are ranked by exposed hosts alone.
 
 CVEs that have a mitigation available are listed first, ordered by how many exposed hosts are not covered. CVEs with no mitigation available are listed last. For those rows the tab shows whether an AI drafting request is queued, sent, or finished, and offers **Ask the agent to draft** when [AI drafting](mitigations/ai-drafting.md) is on.
 
@@ -136,7 +138,7 @@ The configuration is checked when you save it, and an invalid value is refused w
 
 Mitigations uses the platform's standard [permissions](../../../8-reference/permissions.md#mitigations). A person, a user API key and an organization API key are treated the same: what a caller may do depends only on its permissions, and whether a proposal needs an approval at all depends on the organization's `mode`. A managed service provider can run every step, from writing an active record to approving a rollout, from infrastructure as code with keys that hold the permissions below.
 
-Every request also needs `ext.request` and `ext.conf.get`.
+Every request needs `ext.request`. Every request except `activate_own_draft` also needs `ext.conf.get`, because the platform reads the extension's configuration with the caller's credential.
 
 | Request | Also needs |
 | --- | --- |
@@ -148,18 +150,19 @@ Every request also needs `ext.request` and `ext.conf.get`.
 | `remove` | `mitigation.set` |
 | `request_draft` | `mitigation.set` |
 | `draft_outcome` | `mitigation.draft` or `mitigation.set` |
-| Writing a record in the `mitigation` hive, as a draft or active, or enabling or disabling it | `mitigation.set` and `sensor.task` |
-| Writing a draft record only | `mitigation.draft` |
-| Setting a draft record active, with nothing else changed | `mitigation.activate` |
+| `activate_own_draft` | `ext.request` only. The request must come from an AI session of the agent named in `ai.agent`, which the platform names, and `ai.capability` must be `draft_and_activate`. The engine activates the draft with its own credential. |
+| Any write to a record in the `mitigation` hive (create, change, enable, disable, delete, change its tags) | `mitigation.set` and `sensor.task` |
+| The same writes, but only on a record that is a draft before and after | `mitigation.draft` instead of the two above |
+| Setting a draft record active, with nothing else changed | `mitigation.activate` instead of the two above |
 | Saving the extension configuration | `ext.conf.set` |
 
 `mitigation.draft` and `mitigation.activate` exist so a key can write drafts, or activate a draft, without being able to task any sensor. See [what each permission allows](#the-draft-and-activate-permissions).
 
-When a call is refused, the answer starts with `permission_denied:` and names the missing permission.
+When the platform refuses a call, the answer starts with `permission_denied:` and names the missing permission. A check the engine makes itself, such as who may call `activate_own_draft`, answers `forbidden`.
 
 ### The draft and activate permissions
 
-Writing a record normally needs `mitigation.set` and `sensor.task`, because an active record leads to commands on your sensors. Two narrower permissions let a key do less.
+Any write to a record normally needs both `mitigation.set` and `sensor.task`, because an active record leads to commands on your sensors. Two narrower permissions let a key do less, without `sensor.task`.
 
 | Permission | Allows | Does not allow |
 | --- | --- | --- |
@@ -170,7 +173,7 @@ Writing a record normally needs `mitigation.set` and `sensor.task`, because an a
 
 An approved record version is identified by its hash. Status, enforcement and `monitor_for` are not part of the hash, so activating a draft does not create a new version.
 
-`mitigation.set` with `sensor.task` keeps allowing everything. A key holding any of the three paths can write a draft.
+`mitigation.set` with `sensor.task` keeps allowing everything. A key can write a draft with `mitigation.draft`, or with `mitigation.set` and `sensor.task` together. `mitigation.activate` alone cannot write a draft: it only changes the status of one that exists.
 
 ### The extension's own permissions
 

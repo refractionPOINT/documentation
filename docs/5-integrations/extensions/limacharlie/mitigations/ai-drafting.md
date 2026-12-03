@@ -6,7 +6,7 @@ AI drafting is off by default. It runs only when you name an agent, and the agen
 
 ## What it does
 
-1. The engine finds a known-exploited CVE with exposed hosts that no record lists, active or draft. It opens a coverage **episode** for the CVE and emits `mitigation.uncovered_exposure`. This happens whether or not an agent is configured, so you can automate on it yourself.
+1. The engine finds a known-exploited CVE with exposed hosts that no record lists, active or draft. It opens a coverage **episode** for the CVE and emits `mitigation.uncovered_exposure`. This happens whether or not an agent is configured, so you can automate on it yourself. It needs auto-propose on or an agent set: with both off, newly exposed hosts are not tracked and no episode opens.
 2. If an agent is configured, the CVE joins a queue. The engine sends queued CVEs to the agent, highest priority first, up to your daily allowance, by emitting `mitigation.draft_requested`.
 3. A rule that the engine installs in your organization answers that event by starting an AI session for your agent. The session gets the CVE's public facts.
 4. The agent reads the vendor advisory and the CISA Known Exploited Vulnerabilities entry, writes one draft record, checks it with the record validator, and reports an outcome.
@@ -14,7 +14,7 @@ AI drafting is off by default. It runs only when you name an agent, and the agen
 
 A draft does nothing by itself. It is not proposed and it is not applied. A person (or a key you have allowed) activates it. With auto-propose on, activating a record then proposes it for every host already exposed, and your [mode](../mitigations.md#modes) decides the rest.
 
-The agent never proposes, approves, removes or tasks a sensor.
+The agent the web app installs cannot propose, approve, remove or task a sensor, because its key holds none of those permissions. An agent of your own can do whatever its key allows.
 
 ## Configuration
 
@@ -22,14 +22,14 @@ The agent never proposes, approves, removes or tasks a sensor.
 ai:
   agent: mitigation-drafter   # the name of one of your ai_agent records; empty means no AI
   capability: draft           # draft | draft_and_activate
-  daily_drafts: 10            # drafting sessions per UTC day, 1 to 200
+  daily_drafts: 10            # drafting requests per UTC day, 1 to 200
 ```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `agent` | empty | The `ai_agent` record that drafts. Empty means no AI. Up to 256 characters, with plain spaces allowed. |
+| `agent` | empty | The `ai_agent` record that drafts. Empty means no AI. Up to 256 bytes of printable characters, with plain spaces allowed. |
 | `capability` | `draft` | `draft`: the agent writes drafts only. `draft_and_activate`: it may also ask the engine to activate the draft it reported. This needs `auto_propose.enabled`. |
-| `daily_drafts` | `10` | How many drafting sessions the organization may start per UTC day. Each one is a session billed by the provider you chose. |
+| `daily_drafts` | `10` | How many drafting requests the engine sends per UTC day. Each request starts one AI session, billed by the provider you chose. |
 
 The engine does not check, when you save, that the agent exists, because Git Sync may write the configuration before the agent. If the agent is missing, disabled or has no credentials, no session starts and the platform reports an error for the `ext-mitigation-ai-draft` rule. The web app shows "Agent not found" for a missing record and the rule error for the rest.
 
@@ -95,7 +95,7 @@ If you do not want an AI agent to put anything into production, leave the capabi
 
 ## The queue and the daily allowance
 
-Each uncovered CVE waits in a queue. The engine takes queued CVEs in priority order, which is known ransomware use first and then the number of exposed hosts seen. It sends requests while the day's allowance (`daily_drafts`, per UTC day) lasts. The allowance is claimed in the same transaction that emits `mitigation.draft_requested`, so concurrent passes never start more than you allowed. The rest wait for the next UTC day.
+Each uncovered CVE waits in a queue. The engine takes queued CVEs in priority order, which is known ransomware use first and then the number of exposed hosts seen. It sends requests while the day's allowance (`daily_drafts`, per UTC day) lasts. The allowance is claimed in the same transaction that emits `mitigation.draft_requested`, so concurrent passes never send more requests than you allowed. The rest wait for the next UTC day.
 
 A request that ended `no_mitigation` or `failed`, or never got an outcome, is sent again 30 days after it was sent, with the next `round`, if the CVE is still uncovered. This interval is fixed.
 
@@ -113,7 +113,7 @@ The data the agent receives holds only public facts: the CVE, its KEV entry, EPS
 
 ## What the agent can use
 
-The agent works with the `limacharlie` CLI. Two extension requests help it write a valid record:
+The agent works with the `limacharlie` CLI. Three extension requests help it write a valid record and report the result:
 
 | Request | Needs | Returns |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ The agent works with the `limacharlie` CLI. Two extension requests help it write
 | `validate` | `mitigation.get` | `{ok, hash, problems, request}` for a record you pass in. It writes nothing. |
 | `draft_outcome` | `mitigation.draft` or `mitigation.set` | Records the outcome of a round: `drafted` with `record_id`, `no_mitigation` or `failed`, with a summary of up to 2,000 characters. |
 
-The template agent first reads the catalog and stops with `no_mitigation` if a catalog record already lists the CVE, because you can install catalog records from the web app. It writes one draft with `status: draft`, `references` to what it read, an honest `breakage`, `breaks`, `expires_after` of at most 90 days, and `remove_when_patched: true`. It never invents a mitigation: when the vendor publishes none and none is clearly safe, it reports `no_mitigation` and says why.
+The template agent first reads the catalog and stops with `no_mitigation` if a catalog record already lists the CVE, because you can install catalog records from the web app. It writes one draft with `status: draft`, `references` to what it read, an honest `breakage`, `breaks`, `expires_after` of at most 90 days, and `remove_when_patched: true`. Its instructions tell it never to invent a mitigation: when the vendor publishes none and none is clearly safe, it reports `no_mitigation` and says why.
 
 A `drafted` outcome is accepted only for a draft that lists the CVE and that the reporting credential wrote itself. A draft a person wrote for the same CVE is refused with `not_own_draft`.
 
@@ -134,4 +134,4 @@ Events carry `actor_kind: ai_agent` and an `ai` object with the `agent` and `ses
 ## Limits
 
 - A redelivered `mitigation.draft_requested` event can start a second session for the same CVE round. Events are delivered at least once. The daily allowance counts requests, not sessions.
-- The agent can only propose a mitigation its record language can express. It reports `no_mitigation` otherwise.
+- The agent can only draft a mitigation the record language can express. It reports `no_mitigation` otherwise.

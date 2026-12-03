@@ -4,11 +4,11 @@ Every lifecycle step of [Mitigations](../mitigations.md) is an event: a record i
 
 ## How events are delivered
 
-The extension sends its events through a webhook adapter it creates in your organization, the same way the [Vulnerability Reporting](../vulnerability-reporting.md) extension does. They arrive as events of that adapter, with `target: edr` and the event name in the routing `event_type`. They go to your organization's own hooks endpoint, so they stay in its datacenter.
+The extension sends its events through a webhook adapter it creates in your organization, the same way the [Vulnerability Reporting](../vulnerability-reporting.md) extension does. They arrive as events of that adapter, with `target: edr` and the event name in the routing `event_type`. They go to your organization's own hooks endpoint.
 
 - Delivery is **at least once**. Every event has a unique `event_id`, and a redelivery carries the same one. Deduplicate on it.
-- Events are sent in batches: one request carries a JSON array of at most 500 events or 1 MiB, in the order they were committed. The order across separate deliveries is not guaranteed, so use `ts` when order matters.
-- Nothing is sampled or dropped. The extension writes each event in the same transaction as the change it reports, so a change that happened always has its event, and a change that did not happen never does. The only rate limits are on sources that are unbounded by nature: `mitigation.blocked` (at most one per sensor and mitigation per 60 seconds) and `mitigation.would_block` (at most one per host and mitigation per 10 minutes).
+- Events are sent in batches: one request carries a JSON array of at most 500 events or 1 MiB, in the order they were committed. The order across separate deliveries is not guaranteed, so do not rely on arrival order. `ts` is the time of the change in whole seconds, so several events can share one.
+- Nothing is sampled. For changes the extension makes itself (proposals, rollouts, host states, coverage), it writes the event in the same transaction as the change, so the event exists if and only if the change happened. Record and configuration events are different: the extension compares the record with its last snapshot, so several writes between two comparisons can produce one event, and the first comparison for an organization produces none. The only rate limit is on a source that is unbounded by nature: `mitigation.would_block` is at most one per host and mitigation per 10 minutes.
 
 ## The envelope
 
@@ -19,7 +19,7 @@ Every event carries these fields. `schema` is `1`, and fields are only ever adde
 | `event_type` | `mitigation.<name>`. |
 | `event_id` | Unique per event, the same on a redelivery. |
 | `schema` | `1`. |
-| `ts` | Unix seconds when the change was committed. |
+| `ts` | Unix time, in whole seconds, of the change. |
 | `id`, `hash`, `cves` | The mitigation record and its version, and the CVEs it lists. Empty when the event is about none. |
 | `sid`, `hostname` | The host, on per-host events. Empty otherwise. |
 | `proposal_id` | The proposal, when one is involved. Empty otherwise. |
@@ -63,7 +63,7 @@ These events arrive after the change, in batches, so do not build a rule that ne
 
 ## Case filing
 
-If the Cases extension is subscribed, the extension installs a rule that files per-host events as a case under the host and the mitigation. It files every per-host event except `mitigation.removing`: a removal that is starting does not open a case, the `mitigation.removed` that ends it does. Monitor events have their own rule: a `mitigation.would_block`, or a `mitigation.monitor_complete` that is not clean, is filed into the host's and the mitigation's case as the detection `mitigation-would-block`, priority 0. A clean monitor window files nothing. Events without a `sid` are never filed as cases.
+If the Cases extension is subscribed, the extension installs a rule that files per-host events as a case under the host and the mitigation. It files every per-host event except `mitigation.removing` and the monitor events (`mitigation.monitoring`, `mitigation.would_block` and `mitigation.monitor_complete`). A removal that is starting does not open a case, the `mitigation.removed` that ends it does. A skip because the thing is in use is filed into a separate case, grouped by host, mitigation and record version. The monitor events have their own rule: a `mitigation.would_block`, or a `mitigation.monitor_complete` that is not clean, is filed into the host's and the mitigation's case as the detection `mitigation-would-block`, priority 0. A clean monitor window files nothing. Events without a `sid` are never filed as cases.
 
 ## Records and configuration
 
@@ -98,8 +98,8 @@ Proposal events carry the proposal's `hosts` (a count), `canaries`, `breakage`, 
 | `mitigation.halted` | A rollout or a promotion stops. | `reason`, `detail`, `promotion`. Reasons include `canary_not_verified`, `canaries_removed`, `one_way_canary`, `canary_skipped_in_use`, `canary_monitor_unavailable`, `promotion_canary_failed`, `no_clean_canary`, `leader_halted`, `leader_rejected`, `leader_superseded` and `leader_expired`. |
 | `mitigation.superseded` | A record change replaced an approved proposal. | `new_hash` (empty when the record was deactivated or deleted), `reason`, `detail` |
 | `mitigation.proposal_expired` | Nobody decided within 7 days. | `detail` |
-| `mitigation.rollout_done` | Every host of the proposal was tasked. | `applied`, `failed`, `skipped`, `not_reached`, `monitoring`, `removed`, `in_flight` (answers still to come) |
-| `mitigation.promoted` | Hosts were promoted from monitor to enforce. | `promoted_hosts`, `automated`, `promoted_by_ai` |
+| `mitigation.rollout_done` | Every host of the proposal was tasked. | `applied`, `failed`, `skipped`, `not_reached`, `monitoring`, `removed`, `in_flight` (hosts still moving: tasked, being removed, waiting for a reboot, or drifted) |
+| `mitigation.promoted` | Hosts were promoted from monitor to enforce. | `promoted_hosts`, `automated`, `promoted_by_ai`, and the `note` of the call |
 | `mitigation.promotion_withheld` | `monitor.auto_promote` did not promote a host. | `reason`: `reboot_change`, `one_way_change` or `in_use`. `hosts`. |
 
 A follower proposal of an automatic batch has no canary wave. Its one `mitigation.wave_started` is of kind `rest`.
@@ -115,13 +115,13 @@ Every per-host event carries `sid`, `hostname`, `id`, `hash`, `cves`, `proposal_
 | `mitigation.skipped` | The host was not changed. | `state`: `unsupported`, `not_applicable`, `skipped_in_use` (with `in_use`) or `not_reached` (with `op`). |
 | `mitigation.failed` | The apply or the removal failed. | `reason`. `stage: promotion` for a refused promotion. |
 | `mitigation.drift` | The sensor saw the host change away from the mitigation. | |
-| `mitigation.blocked` | An enforced mitigation blocked a connection or an execution. | `denials` (coalesced by the sensor, at most one event per minute per mitigation). |
+| `mitigation.blocked` | An enforced mitigation blocked a connection or an execution. | `denials` (how many denials this one report stands for, since the sensor folds repeated ones together), `first_seen_ms` and `last_seen_ms`. One event per block report from the sensor, so sum `denials` to count. |
 | `mitigation.monitoring` | A host started monitoring. | `monitor_class` |
 | `mitigation.would_block` | A monitored mitigation would have blocked something. | At most once per host and mitigation per 10 minutes. |
 | `mitigation.monitor_complete` | A host's monitor window ended. | `class` (`clean`, `would_block` or `incomplete`) and `clean`. |
 | `mitigation.removing` | The extension starts a removal. | `cause`: `manual`, `patched`, `expired`, `replaced`, `record_deactivated`, `record_deleted`, `sensor_deleted` or `uninstall`. A removal that is already wanted emits nothing again. |
 | `mitigation.removed` | The removal was confirmed, or it was unconfirmed at the mitigation's `not_after`. | `cause`, `confirmed`, `after_reboot` |
-| `mitigation.expired` | The sensor removed the mitigation at its expiry. | |
+| `mitigation.expired` | The mitigation reached its expiry. | Read `state` and `reason`: the sensor may have removed it, found the host drifted (`expired_drift`), failed to remove it (`expiry_failed`), or removed it with the change still waiting for a reboot. |
 | `mitigation.restored` | A deleted sensor came back. | |
 
 ## Coverage and AI drafting
@@ -135,7 +135,7 @@ None of these has a `sid`.
 | `mitigation.draft_requested` | The engine asked your [AI agent](ai-drafting.md) to draft a record. | The fields of `mitigation.uncovered_exposure`, plus `round`, `agent`, `capability` and `reason` (`new_exposure`, `retry_after_30d` or `requested_by`). |
 | `mitigation.draft_outcome` | The agent reported, or the engine activated the draft the agent reported. | `cve`, `round`, `outcome` (`drafted`, `activated`, `no_mitigation` or `failed`), `record_id`, `summary`, `ai` |
 
-An episode is one stretch of time during which a CVE had exposed hosts and no record. If you delete the covering record while hosts are still exposed, the next pass opens episode 2 and emits `mitigation.uncovered_exposure` again. More hosts of the same episode only raise `hosts_seen`.
+An episode is one stretch of time during which a CVE had exposed hosts and no record. If you delete the covering record while hosts are still exposed, the next exposure input for the CVE (a new finding, or a `request_draft` call) opens episode 2 and emits `mitigation.uncovered_exposure` again. More hosts of the same episode only raise `hosts_seen`.
 
 ## The rules the extension installs
 
@@ -156,7 +156,7 @@ For one organization with 100,000 exposed hosts, one CVE and one record in `appr
 | Exposure | 100,000 Vulnerability Reporting `opened` events feed the inbox. One `mitigation.uncovered_exposure` only if no record exists. |
 | Auto-propose | 400 `mitigation.proposed` for hosts split into proposals of 250, and as many `mitigation.approved` once approved. |
 | Rollout | Two `mitigation.wave_started` for the leader, one for each follower, and one `mitigation.applied` and one `mitigation.verified` per host. |
-| Steady state | At most one `mitigation.blocked` per sensor, mitigation and minute. |
+| Steady state | One `mitigation.blocked` per block report from a sensor, each folding repeated denials together. |
 | Patch day | One `mitigation.removing` and one `mitigation.removed` per host. |
 
 A request carries up to 500 events, so the 200,000 `mitigation.applied` and `mitigation.verified` events of this rollout are about 400 requests to your hooks endpoint, not 200,000.
