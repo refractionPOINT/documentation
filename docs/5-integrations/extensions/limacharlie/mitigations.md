@@ -78,7 +78,7 @@ A record that does not set `enforcement` monitors when its action type can be mo
 
 The **Exposure** tab answers "what is exposed, and what covers it" for the whole organization. It lists every known-exploited CVE that at least one host has, with:
 
-- the CVE's name from the CISA Known Exploited Vulnerabilities catalog, its severity, and how many distinct hosts are exposed;
+- the CVE's name from the CISA Known Exploited Vulnerabilities catalog, its severity, and how many distinct hosts are exposed. The catalog's vendor and product are there too (`vendor` and `product` in the request), each left out when the catalog gives none. They name what the catalog lists, not what the hosts run: a CVE listed under `OpenBSD` / `OpenSSH` is OpenSSH on Linux hosts as well;
 - the mitigations that name it: your own records, and catalog records you have not installed yet;
 - how the exposed hosts stand: `protected`, `monitoring`, `in_progress`, `needs_attention` or `ended`, each host counted once in its best state;
 - how many hosts are not covered, which is the exposed hosts minus the protected, monitoring and in-progress ones. This is an estimate: the two counts come from two systems, so a host the engine still covers but Vulnerability Reporting no longer lists as exposed (for example while its removal is under way) makes the number low by one.
