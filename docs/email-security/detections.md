@@ -659,10 +659,16 @@ the same whichever detonation finished last.
 The others are not discarded. `enrichments/detonation_results[]` keeps one result
 per detonated URL, each with its `url`. When the same URL is visited more than
 once, the result kept for it is, in order: a credential harvest, which is never
-replaced; a lasting answer about the URL, such as a blocked address; a page that
-loaded; a refusal that a later visit may overturn, such as a timeout or a DNS
-failure, where the newest one counts; and last an error. A message keeps at most
-32 of these results, the most damning ones.
+replaced; a lasting answer about the URL, such as a link that points at a private,
+cloud-metadata or other non-public address; a page that loaded; a visit the
+sandbox's own network policy stopped before it reached the page; a refusal that a
+later visit may overturn, such as a timeout or a DNS failure, where the newest one
+counts; and last an error. A visit stopped by the sandbox's own policy says
+nothing about the link, so the link reads as not fully inspected only until a
+later visit of the same URL loads the page; that landing then stands for the URL
+and the inspection gap clears. A message keeps at most 32 of these results, the
+most damning ones, and a URL that is still not fully inspected is kept ahead of
+pages that loaded.
 
 ## Watching the download itself
 
