@@ -130,12 +130,12 @@ None of these has a `sid`.
 
 | Event | When | Fields besides the envelope |
 | --- | --- | --- |
-| `mitigation.uncovered_exposure` | A known-exploited CVE has exposed hosts and no record, active or draft, lists it. Once per episode. | `cve`, `episode`, `hosts_seen` (a count), `platforms`, `packages` (names, at most 20), `kev` (`date_added`, `due_date`, `vendor`, `product`, `name`, `known_ransomware`), `severity`, `epss` |
+| `mitigation.uncovered_exposure` | A known-exploited CVE has exposed hosts and no record, active or draft, lists it. Once per episode. `kev` and `packages` carry the facts the extension has at that moment: an exposure found only by the daily coverage check has no package names, and `kev` fields such as dates and `known_ransomware` appear when Vulnerability Reporting sends them. | `cve`, `episode`, `hosts_seen` (a count), `platforms`, `packages` (names, at most 20), `kev` (`date_added`, `due_date`, `vendor`, `product`, `name`, `known_ransomware`), `severity`, `epss` |
 | `mitigation.covered` | A record listing the CVE appeared, which ends the episode. | `cve`, `episode`, `id`, `status`, `observed` |
 | `mitigation.draft_requested` | The engine asked your [AI agent](ai-drafting.md) to draft a record. | The fields of `mitigation.uncovered_exposure`, plus `round`, `agent`, `capability` and `reason` (`new_exposure`, `retry_after_30d` or `requested_by`). |
 | `mitigation.draft_outcome` | The agent reported, or the engine activated the draft the agent reported. | `cve`, `round`, `outcome` (`drafted`, `activated`, `no_mitigation` or `failed`), `record_id`, `summary`, `ai` |
 
-An episode is one stretch of time during which a CVE had exposed hosts and no record. If you delete the covering record while hosts are still exposed, the next exposure input for the CVE (a new finding, or a `request_draft` call) opens episode 2 and emits `mitigation.uncovered_exposure` again. More hosts of the same episode only raise `hosts_seen`.
+An episode is one stretch of time during which a CVE had exposed hosts and no record. If you delete the covering record, or edit it so it no longer lists the CVE, while hosts are still exposed, the extension checks coverage at once, opens episode 2 and emits `mitigation.uncovered_exposure` again. More hosts of the same episode only raise `hosts_seen`.
 
 ## The rules the extension installs
 

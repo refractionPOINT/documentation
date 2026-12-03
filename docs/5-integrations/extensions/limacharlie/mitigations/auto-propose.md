@@ -30,7 +30,7 @@ An `ai.capability` of `draft_and_activate` needs auto-propose on: the configurat
 | Trigger | `trigger` value | When |
 | --- | --- | --- |
 | A host becomes exposed | `exposure` | The Vulnerability Reporting extension reports a new known-exploited finding for a host. The host waits for the batch window, then joins a proposal. If its finding closes first, it leaves the wait. |
-| A record becomes active | `activation` | A record is activated or enabled, is created active, or changes while active. Every host already exposed to the record's CVEs is read from Vulnerability Reporting, 5,000 hosts per pass, and proposed. |
+| A record becomes active | `activation` | A record is activated or enabled, is created active, or changes while active. Every host already exposed to the record's CVEs is read from Vulnerability Reporting, 5,000 hosts per pass, and proposed. A host that was exposed before the activation, and whose finding event still waits for its batch window, belongs to the activation too: it is `activation`, not `exposure`. A host exposed after the activation is `exposure`. |
 | The daily sweep | `reconcile` | Once a day per organization, at a time fixed per organization, every active record is swept the same way. It catches an exposure event that was lost on its way. |
 
 Each proposal says which trigger made it. For `activation` it also names who activated the record (`activated_by`, `activated_by_kind`, and `activated_by_ai` when an AI agent did).
@@ -88,9 +88,54 @@ The unit is a host's row for a record. A host already in an open proposal of tha
 
 A `propose` request can propose any of these hosts again.
 
-Two active records that list the same CVE are both proposed. To prefer one, set the other back to draft. There is no hidden priority.
+### One record per CVE per host
 
-Hosts on an older version of a record that changed are not moved by auto-propose. A record change never moves every host at once. `status` counts those hosts as `other_version`.
+When several active records list a CVE that a host is exposed to, auto-propose proposes one of them for that host, chosen the same way every time:
+
+1. The lowest `breakage`: `low`, then `medium`, then `high`.
+2. Then the narrowest change: the action with the fewest values written in its `args`. Each string, number or boolean counts as one, every element of a list counts, and keys do not. A `module_block` of one module is 1, the same with two `also` modules is 3, and a `sysctl_set` is 2.
+3. Then the record id, so the choice never flips.
+
+The other records are left out for that host with the reason `covered_by_other_record`, and `status` names the covering records in `covered_by`.
+
+- A record that cannot serve the host leaves it to the next record: it is for another platform, the host is out of scope, this version answered `unsupported_on_host`, `not_applicable` or `skipped_in_use` there, or the record cannot be proposed as written.
+- A record that is already on the host, in a proposal or applied or monitoring, covers the CVEs its row lists. So does a record that was decided about there: rejected, expired unanswered, removed by hand, expired, halted or failed. Auto-propose does not go around a person's rejection by proposing a worse record. A host already on its way to, or holding, any record that lists the CVE counts as covered, whoever proposed it.
+- A row covers only the CVEs it lists. A record proposed for one CVE does not keep another record from a CVE the host is exposed to later.
+- A record that lists two CVEs is proposed when one of them is not covered by a better record. Its host row then lists every CVE of it that the host is exposed to, since the change mitigates them all.
+- A `propose` request is not limited by this. A person can propose any record for any host.
+
+To stop a record being chosen for a CVE, set it back to draft. A CVE that only draft records list is counted as `awaiting_activation`, with no host entry.
+
+### Why a host is left out
+
+`status` counts every host that auto-propose left out by reason (`excluded_counts`), and `last_exclusions` lists the latest 50. The reasons are stable names:
+
+| Reason | Meaning |
+| --- | --- |
+| `covered_by_other_record` | Other active records cover each of the host's CVEs that this record lists. |
+| `already_planned` | This record is already in a proposal, or applied, on the host. |
+| `already_monitoring` | This record is monitoring on the host. It is promoted, not proposed again. |
+| `already_enforced` | This record is enforced on the host. A monitor proposal never moves it back. |
+| `other_version_present` | Another version of this record is on the host and cannot be replaced yet. |
+| `removal_pending_reboot` | This record's removal on the host waits for a reboot. |
+| `module_loaded_at_boot`, `driver_loaded_at_boot` | This version's block did not hold at boot on the host. |
+| `auto_rejected` | A person rejected this version for the host. |
+| `auto_expired` | Its proposal of this version expired unanswered. |
+| `auto_removed_manually` | A person, or something outside the engine, removed it from the host. |
+| `auto_expired_mitigation` | The record's `expires_after` ended it on the host. |
+| `auto_halted` | Its rollout halted: a canary did not verify, or its leader halted. |
+| `auto_failed` | Its apply failed on the host. A person looks and proposes it again. |
+| `unsupported_on_host`, `not_applicable` | The host's sensor answered this version unsupported, or not applicable. |
+| `skipped_in_use` | The host's sensor skipped it because its target was in use. |
+| `monitor_unavailable` | The host cannot monitor this version. |
+| `platform_unsupported` | The record is for another platform. |
+| `sleeper_mode` | The host's sensor is in sleeper mode. |
+| `not_in_scope`, `excluded_tag` | The organization's `scope` leaves the host out. |
+| `unknown_sensor`, `sensor_deleted` | The sensor could not be read, or was deleted. |
+| `not_exposed` | The finding closed before the proposal was made. |
+| `record_not_proposable` | The record cannot be proposed as written. `detail` says why. |
+
+Hosts on an older version of a record that changed are not moved by auto-propose. A record change never moves every host at once. `status` counts those hosts as `other_version_present`.
 
 ## Seeing what happened
 
@@ -115,7 +160,7 @@ The `status` request, without an `audit_id`, has an `auto_propose` block:
 | `inbox` | Newly exposed hosts waiting for their batch window, how many CVEs they span, and the oldest. |
 | `sweeps` | Sweeps in progress, one per record: why (`source`), whether it finished, and how many hosts it has read. |
 | `excluded_counts` | How many hosts the passes since the inbox was last empty left out, by reason. `excluded_since` says since when. |
-| `last_exclusions` | The latest 50 left-out hosts with the record and the reason. |
+| `last_exclusions` | The latest 50 left-out hosts with the record, the reason, a `detail` when the reason has one, and `covered_by` for `covered_by_other_record`. |
 | `last_pass_at`, `next_reconcile_at` | When the last pass ran and when the next daily sweep is due. A time that has not been set is absent. |
 
 The web app shows the counts under the mode strip, for example "4 hosts not proposed again: their proposal was rejected earlier", with a link to the list, and "N newly exposed hosts wait for the next proposal".

@@ -47,7 +47,7 @@ A proposal comes from one of three places, and it carries which one in its `trig
 | --- | --- | --- |
 | [Auto-propose](mitigations/auto-propose.md) | `exposure`, `activation` or `reconcile` | On by default. A newly exposed host in scope gets a proposal about 15 minutes after the vulnerability scan sees it. Activating a record, and a daily sweep, propose every host that is already exposed. |
 | A person or an API key | `request` | Someone chooses a record and hosts in the web app, or calls the `propose` request. This also proposes a host that auto-propose left out on purpose, such as one whose earlier proposal was rejected. |
-| An AI agent | `request` | An agent you gave `mitigation.set` can call `propose` like any other caller. The proposal says it came from an AI session. The [drafting agent](mitigations/ai-drafting.md) never proposes: it only writes drafts, and activating a draft is what makes auto-propose propose it. |
+| An AI agent | `request` | An agent you gave `mitigation.set` can call `propose` like any other caller. The proposal says it came from an AI session. The drafting agent the web app installs cannot propose: its key does not allow it. It only writes drafts, and activating a draft is what makes auto-propose propose it. See [AI drafting](mitigations/ai-drafting.md). |
 
 The `trigger` and the `created_by_kind` fields tell an automatic proposal from a manual one. An automatic one has `created_by_kind: engine`. Every approval, rejection and promotion carries who did it and what kind of caller they were: `user`, `api_key`, `ai_agent`, `dr_rule` or `engine`. The kind comes from how the request was authenticated, never from a name.
 

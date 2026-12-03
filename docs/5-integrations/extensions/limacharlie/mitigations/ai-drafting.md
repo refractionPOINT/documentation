@@ -55,7 +55,7 @@ The agent is an ordinary `ai_agent` record. You can open it in the agent editor,
 
 ### Use your own agent
 
-Set `ai.agent` to any `ai_agent` record in the organization. The agent runs with the API key you gave it and keeps every permission that key holds. The `capability` setting limits it only if the key holds neither `mitigation.set` nor `mitigation.activate`. For the agent to draft, its key needs the permissions in the next section.
+Set `ai.agent` to any `ai_agent` record in the organization. The agent runs with the API key you gave it and keeps every permission that key holds. The `capability` setting limits it only if the key holds neither `mitigation.activate` nor `mitigation.set` together with `sensor.task`. For the agent to draft, its key needs the permissions in the next section.
 
 ## Permissions of the drafting agent
 
@@ -84,22 +84,28 @@ After reporting `drafted`, the agent may call the engine's `activate_own_draft` 
 
 - the capability is `draft_and_activate` and `ai.agent` is set;
 - the request comes from an AI session of exactly that agent, which the platform signs and the agent cannot forge;
-- the record is the draft that agent reported as `drafted` for a round the engine requested, and its content is still the one reported (same hash);
-- the record is still an enabled draft.
+- the record is the draft that agent reported as `drafted` for a round the engine requested, and it is still the revision reported: every field except `status` is unchanged, including `enforcement` and `monitor_for`;
+- the record is still an enabled draft, and was created and last written by the identity of the agent's session.
 
-If all hold, the engine sets `status: active` and changes nothing else. It emits `mitigation.draft_outcome` with `outcome: activated` and `mitigation.record_activated` with `actor_kind: ai_agent` and the session. The proposals that auto-propose then makes carry `activated_by_kind: ai_agent` and `activated_by_ai`. They still pass through your mode: in `approve` mode someone approves them.
+If all hold, the engine sets `status: active` and changes nothing else, in one write that checks all of this again. It claims the activation first, so one session activates at a time: a second caller gets `in_progress`, and a retry from the same session resumes. Whichever pass records the change emits, together, `mitigation.draft_outcome` with `outcome: activated` and `mitigation.record_activated` with `actor_kind: ai_agent` and the session. The proposals that auto-propose then makes carry `activated_by_kind: ai_agent` and `activated_by_ai`. They still pass through your mode: in `approve` mode someone approves them.
 
-The engine refuses with `forbidden`, `not_own_draft`, `not_a_draft` or `changed`. A draft a person wrote is never accepted as the agent's.
+The engine refuses with `forbidden`, `not_own_draft`, `not_a_draft`, `changed` or `in_progress`. A draft a person wrote is never accepted as the agent's.
 
 If you do not want an AI agent to put anything into production, leave the capability at `draft`. If you want it to activate drafts but still want a person in the loop, use `draft_and_activate` with mode `approve`.
+
+## The coverage check
+
+With an agent set, the engine also checks coverage against the Vulnerability Reporting extension's per-CVE totals. It runs at the organization's daily slot, and at once when you name an agent or when a covering record is deleted or stops listing a CVE. It compares every known-exploited CVE that the organization's hosts have against a fresh listing of your records. It finds exposures no finding event brought, such as hosts exposed before you set the agent, and it ends the episode, silently, of a CVE that no host has any more. That second step happens only from totals that counted every host, and the coverage keeps its episode and round numbers. A due 30-day retry checks the totals first, so you never pay for a retry on a CVE that is gone from your organization.
+
+An episode that this check opens takes the facts of the CVE's findings that still wait for their batch window (the KEV entry and the package names), and the KEV entry the totals carry: name, vendor, product, and the dates and ransomware use when Vulnerability Reporting sends them. An exposure only the totals know has no package names.
 
 ## The queue and the daily allowance
 
 Each uncovered CVE waits in a queue. The engine takes queued CVEs in priority order, which is known ransomware use first and then the number of exposed hosts seen. It sends requests while the day's allowance (`daily_drafts`, per UTC day) lasts. The allowance is claimed in the same transaction that emits `mitigation.draft_requested`, so concurrent passes never send more requests than you allowed. The rest wait for the next UTC day.
 
-A request that ended `no_mitigation` or `failed`, or never got an outcome, is sent again 30 days after it was sent, with the next `round`, if the CVE is still uncovered. This interval is fixed.
+A request that ended `no_mitigation` or `failed`, or never got an outcome, is sent again 30 days after it was sent, with the next `round`, if the CVE is still uncovered. This interval is fixed, and new hosts of the same episode never send it sooner. A new episode does.
 
-Naming an agent queues the CVEs that are already uncovered. To draft for a specific CVE right now, use **Ask the agent to draft** on the CVE's row in the Exposure tab, or the `request_draft` request. A manual request goes first in the queue and counts against the same allowance. When the allowance is used up the answer has `rate_limited: true` and `retry_after_seconds`, and the CVE stays queued first. It is refused when no agent is set (`no_agent`), when a record already lists the CVE (`covered`), and when it was sent in the last day with no outcome yet (`already_requested`).
+Naming an agent makes a coverage check run at once, so CVEs that are already uncovered are queued without waiting for a new finding. To draft for a specific CVE right now, use **Ask the agent to draft** on the CVE's row in the Exposure tab, or the `request_draft` request. A manual request goes first in the queue and counts against the same allowance. When the allowance is used up the answer has `rate_limited: true` and `retry_after_seconds`, and the CVE stays queued first. It is refused when no agent is set (`no_agent`), when a record already lists the CVE (`covered`), and when it was sent in the last day with no outcome yet (`already_requested`).
 
 The AI drafting card shows `N of M drafting sessions used` for today, how many CVEs wait for tomorrow, the last 10 outcomes with links to the sessions and records, and any error the platform reported for the trigger rule. The same data is in `status` under `ai`: `agent`, `capability`, `queue` (`waiting`, `used_today`, `limit`) and `recent_outcomes`. `exposure_summary` gives each CVE its draft state: `queued`, `requested` or `done`, with the time and outcome.
 
