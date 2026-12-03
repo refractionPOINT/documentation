@@ -61,7 +61,7 @@ multi-tenant policy management a script, not a UI workflow.
 
 | Hive | Record | Purpose |
 |---|---|---|
-| `cloudsec_provider` | one per connection | what to collect — one of thirteen connectors spanning cloud infra, identity/IdP, SaaS, AI, and LimaCharlie self-inventory (see [Providers](../cloud-security/providers.md) for the full list) |
+| `cloudsec_provider` | one per connection | what to collect — one of sixteen connectors spanning cloud infra, identity/IdP, SaaS, AI, and LimaCharlie self-inventory (see [Providers](../cloud-security/providers.md) for the full list) |
 | `cloudsec_policy` | many, typed by `policy_type` | `classification` (crown jewels), `coverage` (EDR expectation — accepted but not yet evaluated; see the [Configuration reference](../cloud-security/configuration.md)), `emission` (event feed), `exclusions` (resource escape hatch), `suppression` (finding disposition rules), `compliance` (scoped framework assignment), [`rules`](../cloud-security/custom-rules.md) (your own posture detections, plus overrides of the built-in ones), [`sla`](../cloud-security/remediation-sla.md) (remediation due dates) |
 | `cloudsec_query` | one per saved query | org-shared saved graph queries (the Query Console library) |
 | `cloudsec_code_rule` | one per rule file | the Semgrep/Opengrep static-analysis rules [Code Security](../cloud-security/code-security/code-rules.md) runs. LimaCharlie's defaults are seeded here at subscription and are yours to edit, disable or delete |
@@ -117,6 +117,40 @@ EOF
 limacharlie hive set --hive-name cloudsec_policy --key classification \
   --oid $OID --input-file classification.json --enabled
 ```
+
+### Connecting an Oracle Cloud tenancy (recipe)
+
+An OCI connection is a provider record plus a secret that holds the PEM private
+key of the scanner user's API signing key. Create the secret from the key file,
+then the record. The record's secret reference is the only link to the key.
+
+```bash
+# 1. The secret: {"private_key": "<PEM>"} (add "passphrase" for an encrypted key).
+jq -n --rawfile k lc-oci.pem '{private_key: $k}' \
+  | jq -Rs '{secret: .}' \
+  | limacharlie secret set --key oci-scanner --oid $OID --enabled \
+  && rm -f lc-oci.pem
+
+# 2. The provider record.
+cat > oci-provider.json <<EOF
+{
+  "provider_type": "oci",
+  "oci_tenancy_id": "ocid1.tenancy.oc1..<unique-id>",
+  "oci_user_id": "ocid1.user.oc1..<unique-id>",
+  "oci_fingerprint": "12:34:56:78:9a:bc:de:f0:12:34:56:78:9a:bc:de:f0",
+  "oci_region": "us-ashburn-1",
+  "credentials": "hive://secret/oci-scanner"
+}
+EOF
+limacharlie hive set --hive-name cloudsec_provider --key ${ORG_CODE}-oci \
+  --oid $OID --input-file oci-provider.json --enabled
+```
+
+`oci_region` is the tenancy's **home** region. Add `oci_regions` to limit the
+regions scanned and `oci_compartment_id` to collect one compartment only (the
+free tier requires it). The `oci_*` fields are rejected on any other
+`provider_type`. The IAM policy and the key format are in
+[Oracle Cloud provider setup](../cloud-security/provider-setup/oci.md).
 
 ### Multi-tenant policy push (recipe)
 

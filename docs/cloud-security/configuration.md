@@ -31,7 +31,7 @@ Common fields (all provider types):
 
 | Field | Meaning |
 |---|---|
-| `provider_type` | `gcp` \| `aws` \| `azure` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
+| `provider_type` | `gcp` \| `aws` \| `azure` \| `oci` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
 | `credentials` | A `hive://secret/<name>` reference. The credential itself lives in the secret Hive — it is **not** stored inline. |
 | `compliance_credentials` | Optional second `hive://secret/<name>` reference for providers with a second credential plane (today: Anthropic's compliance/analytics key). |
 | `internal_domains` | Your own email domains (bare domains, no `@`) beyond the discoverable primary — human identities outside this set are classified external. |
@@ -46,6 +46,7 @@ Per-provider scope fields:
 | `gcp` | `gcp_scope`: `projects/{id}`, `folders/{id}`, or `organizations/{id}` (optional `gcp_project`) |
 | `aws` | `aws_role_arn` (the read-only role to assume), `aws_external_id`, optional `aws_regions` (limits scanning on purpose; with SCP region locks, the core inventory collectors work without it), optional `aws_member_role_name` — the role *name* assumed in each member account of an AWS Organization (defaults to the name in `aws_role_arn`) |
 | `azure` | `azure_tenant_id`, `azure_client_id`, `azure_subscription_id` (service-principal auth); optional `microsoft_cloud` — `commercial` (the default, same as empty), `gcc`, `gcc_high` or `dod`, see [Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md) |
+| `oci` | `oci_tenancy_id` (`ocid1.tenancy.…`), `oci_user_id` (`ocid1.user.…`), `oci_fingerprint` (the API key's 16 colon-separated hex bytes) and `oci_region` (the tenancy's **home** region identifier, like `us-ashburn-1`) are required; optional `oci_regions` (region identifiers to scan, each subscribed; empty = every subscribed region) and `oci_compartment_id` (collect only this compartment's subtree; empty or the tenancy OCID = whole tenancy). The free tier requires a compartment OCID, not the tenancy. The credential is the API signing key's PEM private key, `{"private_key": "...", "passphrase": "..."}`. See [Oracle Cloud](provider-setup/oci.md). Every `oci_*` field is rejected on another `provider_type` |
 | `okta` | `okta_org_url` — the org base URL; the credential is an SSWS API token or an API Services app (client credentials) |
 | `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth; optional `microsoft_cloud`, same values as `azure` |
 | `google_workspace` | `workspace_customer_id` — `my_customer` or an explicit customer id; the credential is a service-account key with domain-wide delegation plus the admin subject to impersonate |

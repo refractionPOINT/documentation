@@ -17,8 +17,8 @@ limacharlie cloudsec compliance report --framework cis-gcp
 limacharlie cloudsec compliance frameworks
 ```
 
-Eighteen frameworks ship today: `cis-aws`, `cis-azure`, `cis-gcp` (the
-default), `cis-gcp-v5`, `cis-m365`, `cis-m365-v7`, `cis-eks-v1-8`,
+Nineteen frameworks ship today: `cis-aws`, `cis-azure`, `cis-oci-v3-1`,
+`cis-gcp` (the default), `cis-gcp-v5`, `cis-m365`, `cis-m365-v7`, `cis-eks-v1-8`,
 `cis-gke-v1-9`, `cis-aks-v1-8`, `soc2`, `pci-dss`, `hipaa`, `iso-27001`,
 `nist-csf`, `nist-ai-rmf`, `owasp-llm`, `owasp-top10`, and
 `cis-supply-chain`. `nist-ai-rmf`
@@ -83,6 +83,20 @@ text itself is published by CIS at
   meetings. The non-Graph reads need certificate mode as described above. This
   reuse does not assess every control in those admin centers or change an
   assignment to the v7 benchmark.
+
+### CIS Oracle Cloud Infrastructure benchmark
+
+| Framework | Benchmark | Connection | Controls |
+|---|---|---|---|
+| `cis-oci-v3-1` | CIS Oracle Cloud Infrastructure Foundations Benchmark v3.1.0 | `oci` | 54: 43 automated, 7 partly automated, 4 manual |
+
+It lists every recommendation of the benchmark, across identity, networking,
+compute, logging and monitoring, storage and asset management. Audit log
+retention, API Gateway route authentication and API key last use cannot be read
+with a read-only policy, so those controls do not PASS without your attestation.
+OCI findings carry the tenancy as their account, so a scoped assignment's
+`account_glob` matches the tenancy, not a compartment. See
+[Oracle Cloud](provider-setup/oci.md#cis-oci-foundations-benchmark).
 
 ### CIS Kubernetes benchmarks
 

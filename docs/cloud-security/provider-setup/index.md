@@ -11,11 +11,11 @@ extension (step 1 of
 
 !!! note "Free tier"
     On the free tier a connection covers a single AWS account, Google Cloud
-    project or Azure subscription, and limits apply across all connections.
-    Where a guide below describes an AWS Organization, a Google Cloud
-    organization or folder, or several Azure subscriptions, that scope needs a
-    paid plan: name one account, project or subscription, and only that one
-    syncs. A connection scoped to a Google Cloud organization or folder is
+    project, Azure subscription or Oracle Cloud compartment, and limits apply
+    across all connections. Where a guide below describes an AWS Organization, a
+    Google Cloud organization or folder, several Azure subscriptions or a whole
+    Oracle Cloud tenancy, that scope needs a paid plan: name one account,
+    project, subscription or compartment, and only that one syncs. A connection scoped to a Google Cloud organization or folder is
     refused. See [free tier and limits](../free-tier.md).
 
 ## Pick your platform
@@ -25,6 +25,7 @@ extension (step 1 of
 | [Google Cloud](gcp.md) | Cloud infra | Service account + Viewer & Security Reviewer at the org/folder/project |
 | [Amazon Web Services](aws.md) | Cloud infra | IAM user that assumes a read-only role, external-ID gated |
 | [Microsoft Azure](azure.md) | Cloud infra | App registration + Reader on the subscription + Graph consent |
+| [Oracle Cloud (OCI)](oci.md) | Cloud infra | Read-only IAM user with an API signing key + one read-only policy in the root compartment |
 | [Microsoft Entra ID](entra.md) | Identity | App registration + Graph consent (directory only, no Azure needed) |
 | [Microsoft US Government clouds](microsoft-government-clouds.md) | Identity / cloud infra | The Microsoft cloud setting for Azure and Entra tenants in GCC, GCC High or DoD |
 | [Okta](okta.md) | Identity | API Services app (private-key JWT) + 5 read scopes + a read-only admin role |
@@ -40,7 +41,7 @@ extension (step 1 of
 | [LimaCharlie](limacharlie.md) | LimaCharlie | An org or user API key with read permissions |
 
 [Connecting Providers](../providers.md) is the conceptual overview of the same
-fifteen connectors — what each collects and why.
+sixteen connectors — what each collects and why.
 
 ## Use these guides with the wizard
 
@@ -76,7 +77,7 @@ account. Replace placeholders and define variables before running commands;
 `$SA_PROJECT`, for example, means the project that owns a service account.
 
 For Google Cloud you can use Cloud Shell in the Google Cloud console. For Azure,
-you can use Azure Cloud Shell. If you cannot create identities or grant roles,
+you can use Azure Cloud Shell. For Oracle Cloud, you can use OCI Cloud Shell. If you cannot create identities or grant roles,
 ask the provider administrator to perform those steps, then return to the wizard.
 
 ## Advanced: the stored configuration
@@ -212,6 +213,7 @@ Only once both pass does `auth` actually reach the platform.
 | [Google Cloud](gcp.md) | The service-account key JSON |
 | [AWS](aws.md) | `{"access_key_id": "...", "secret_access_key": "..."}` |
 | [Azure](azure.md) | `{"client_id": "...", "client_secret": "..."}` |
+| [Oracle Cloud (OCI)](oci.md) | `{"private_key": "-----BEGIN PRIVATE KEY-----…", "passphrase": "..."}` *(passphrase only for an encrypted key)* |
 | [Entra ID](entra.md) | `{"client_id": "...", "client_secret": "..."}` |
 | [Okta](okta.md) | `{"org_url": "...", "client_id": "...", "private_key": {…JWK…}}`, or `{"org_url": "...", "api_token": "..."}` |
 | [Google Workspace](google-workspace.md) | `{"service_account_json": {…SA key…}, "admin_email": "...", "domain": "..."}` |

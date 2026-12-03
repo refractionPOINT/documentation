@@ -28,7 +28,7 @@ collected data; an empty findings list does not by itself prove collection worke
     Cloud Security for free, forever, within limits that apply across all
     connections: **10 user accounts**, **250 other resources** and **5
     connections**, each connection covering a single AWS account, Google Cloud
-    project or Azure subscription. It is enough for a home lab or learning
+    project, Azure subscription or Oracle Cloud compartment. It is enough for a home lab or learning
     environment. A connection that would go over a limit is paused rather than
     partly synced, and the reason is shown on the connection. Review the status
     in **Settings → Providers** and the usage shown in Overview before expanding
@@ -66,6 +66,7 @@ and how to fix provider-specific errors. Common starting points:
 | AWS resources in an account | [AWS](provider-setup/aws.md) |
 | Resources in a Google Cloud project | [Google Cloud](provider-setup/gcp.md) |
 | Resources in an Azure subscription | [Azure](provider-setup/azure.md) |
+| Resources in an Oracle Cloud (OCI) tenancy or compartment | [Oracle Cloud](provider-setup/oci.md) |
 | Microsoft directory users and access, without an Azure subscription | [Microsoft Entra ID](provider-setup/entra.md) |
 | Google Workspace users and configuration | [Google Workspace](provider-setup/google-workspace.md) |
 | GitHub repositories and organization | [GitHub](provider-setup/github.md) |
