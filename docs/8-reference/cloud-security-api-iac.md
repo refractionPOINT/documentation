@@ -126,9 +126,10 @@ then the record. The record's secret reference is the only link to the key.
 
 ```bash
 # 1. The secret: {"private_key": "<PEM>"} (add "passphrase" for an encrypted key).
-jq -n --rawfile k lc-oci.pem '{private_key: $k}' \
-  | jq -Rs '{secret: .}' \
-  | limacharlie secret set --key oci-scanner --oid $OID --enabled \
+( set -o pipefail
+  jq -n --rawfile k lc-oci.pem '{private_key: $k}' \
+    | jq -Rs '{secret: .}' \
+    | limacharlie secret set --key oci-scanner --oid $OID --enabled ) \
   && rm -f lc-oci.pem
 
 # 2. The provider record.

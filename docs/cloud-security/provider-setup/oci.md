@@ -75,7 +75,7 @@ The policy lives in the root compartment, because only a root policy can say
 | Variant | Use it when | Scope |
 |---|---|---|
 | [Whole tenancy](#whole-tenancy-policy) | You pay for Cloud Security, or the free tier is not a limit for you | Every compartment and every subscribed region |
-| [One compartment](#one-compartment-policy-free-tier) | Free tier, or you only want one compartment scanned | Just that compartment (no sub-compartments) |
+| [One compartment](#one-compartment-policy-free-tier) | Free tier, or you only want one compartment scanned | That compartment and the compartments inside it (free tier: that compartment only) |
 
 The group is assumed to be in the **Default** identity domain. If it is in
 another domain, write the subject as
@@ -185,8 +185,9 @@ Allow group LimaCharlieCloudSec to read vss-family in compartment id <compartmen
 Allow group LimaCharlieCloudSec to read bastion in compartment id <compartment OCID>
 ```
 
-OCI applies a grant on a compartment to the compartments inside it too. LimaCharlie
-still reads only the one compartment you name.
+OCI applies a grant on a compartment to the compartments inside it too. On the
+free tier, LimaCharlie reads only the one compartment you name. On a paid plan it
+reads that compartment and the compartments inside it.
 
 `inspect compartments` and `inspect policies` in the tenancy show every
 compartment name and all policy text. LimaCharlie needs them to work out who
@@ -341,7 +342,7 @@ between compartments keeps its history and its findings.
     oci setup keys --key-name lc-oci --output-dir .
     FINGERPRINT=$(oci iam user api-key upload --user-id "$USER_OCID" --key-file lc-oci_public.pem \
       --query 'data.fingerprint' --raw-output)
-    HOME_REGION=$(oci iam region-subscription list \
+    HOME_REGION=$(oci iam region-subscription list --tenancy-id "$TENANCY" \
       --query 'data[?"is-home-region"]|[0]."region-name"' --raw-output)
     echo "User OCID:   $USER_OCID"
     echo "Fingerprint: $FINGERPRINT"
@@ -375,16 +376,18 @@ are escaped correctly. Put the passphrase, if any, in an environment variable
 rather than on the command line.
 
 ```bash
-# No passphrase:
-jq -n --rawfile k lc-oci.pem '{private_key: $k}' \
-  | jq -Rs '{secret: .}' \
-  | limacharlie secret set --key oci-scanner --enabled \
+# No passphrase. The key file is deleted only if every step of the pipeline succeeds.
+( set -o pipefail
+  jq -n --rawfile k lc-oci.pem '{private_key: $k}' \
+    | jq -Rs '{secret: .}' \
+    | limacharlie secret set --key oci-scanner --enabled ) \
   && rm -f lc-oci.pem
 
 # With a passphrase in $OCI_KEY_PASSPHRASE:
-jq -n --rawfile k lc-oci.pem '{private_key: $k, passphrase: env.OCI_KEY_PASSPHRASE}' \
-  | jq -Rs '{secret: .}' \
-  | limacharlie secret set --key oci-scanner --enabled \
+( set -o pipefail
+  jq -n --rawfile k lc-oci.pem '{private_key: $k, passphrase: env.OCI_KEY_PASSPHRASE}' \
+    | jq -Rs '{secret: .}' \
+    | limacharlie secret set --key oci-scanner --enabled ) \
   && rm -f lc-oci.pem
 ```
 
