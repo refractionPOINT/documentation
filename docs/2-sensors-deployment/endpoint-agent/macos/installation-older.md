@@ -1,6 +1,9 @@
 # macOS Agent Installation - Older Versions (macOS 10.14 and prior)
 
-This document provides details of how to install, verify, and uninstall the LimaCharlie sensor on macOS (versions 10.14 and prior). We also offer [documentation for macOS 10.15 and newer](installation.md).
+!!! warning "Not supported by the current sensor"
+    The current Endpoint Agent requires macOS 12 Monterey or newer. This page is kept for reference only and does not apply to current sensor releases. For supported versions, see [macOS 12 to 14](installation.md) and [macOS 15 and newer](sequoia.md).
+
+This document provides details of how to install, verify, and uninstall the LimaCharlie sensor on macOS (versions 10.14 and prior).
 
 ## Installer Options
 

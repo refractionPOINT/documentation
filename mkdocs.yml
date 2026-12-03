@@ -272,7 +272,7 @@ nav:
               - Custom MSI: 2-sensors-deployment/endpoint-agent/windows/custom-msi.md
           - macOS:
               - Installation (Sequoia+): 2-sensors-deployment/endpoint-agent/macos/sequoia.md
-              - Installation (Catalina-Sonoma): 2-sensors-deployment/endpoint-agent/macos/installation.md
+              - Installation (Monterey-Sonoma): 2-sensors-deployment/endpoint-agent/macos/installation.md
               - Installation (Older): 2-sensors-deployment/endpoint-agent/macos/installation-older.md
               - MDM Profiles: 2-sensors-deployment/endpoint-agent/macos/mdm-profiles.md
               - Jamf: 2-sensors-deployment/endpoint-agent/macos/jamf.md
