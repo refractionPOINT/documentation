@@ -292,7 +292,7 @@ chain).
 | `enrichments/sender_domain` | The sender domain's registration age, from RDAP with a bounded global cache |
 | `enrichments/link_features[]` | Per link, aligned with `links[]`: `domain`, `domain_age_days`, `popularity_bucket` (`top1k` / `top100k` / `top1m` / `unranked`), `in_urlhaus`, `mixed_script` (a homograph label mixing writing systems), `credentials_in_url` (the `https://apple.com@evil.example/` trick) |
 | `enrichments/lookalike` | `vip_hit` (`display_name:<name>` when the display name matches a VIP whose address does not, `email:<addr>` when the sender *is* the VIP), `org_domain_distance` and `brand_domain_distance` — edit distances against your own domains and known brands |
-| `enrichments/detonation` | What [link detonation](#link-detonation) found at the other end of a link, when it ran: `hops[]` with each hop's `resolved_ips`, `connected_addr` and `tls`, a `landing` (`effective_url`, `title`, `has_password_input`, `form_action_hosts`, …), or a `refusal` (`kind`, `reason`). **Added after the first verdict**, so it is absent on a message that was never detonated — which is most of them. When several links were detonated, this is the most damning result among them |
+| `enrichments/detonation` | What [link detonation](#link-detonation) found at the other end of a link, when it ran: `hops[]` with each hop's `resolved_ips`, `connected_addr` and `tls`, a `landing` (`effective_url`, `title`, `has_password_input`, `form_action_hosts`, …), or a `refusal` (`kind`, `refusal_category`, `reason`). **Added after the first verdict**, so it is absent on a message that was never detonated — which is most of them. When several links were detonated, this is the most damning result among them |
 | `enrichments/detonation_results[]` | One detonation result per detonated URL, each shaped like `enrichments/detonation` and naming its `url`. Present only when detonation ran; see [Reading it](#reading-it) for which result is kept per URL |
 | `links[].source`, `links[].qr_sources` | Where a link was found: `html`, `plain` or `qr`. `qr_sources[]` (`attachment`, `attachment_sha256`, and `file` / `file_sha256` when the code was in a file extracted from it) is set on every link a QR code carries, including a body link whose URL a code repeats, so ask `qr_sources` rather than `source` whether a link came from a QR code |
 | `attachments[].explode` | Attachment explosion: recursive `children` with their own names, hashes, magic types and depth; `archive` (`encrypted`, `file_count`, `max_depth_hit`); `vba` (`auto_exec`, `suspicious`, `hex_strings`); `qr[].url`; `ocr_excerpt`; `yara_matches`; the `scanners` that ran |
@@ -645,16 +645,24 @@ value: true
 ```
 
 ```yaml
-# A link's chain ended in private address space
-op: is
-path: enrichments/detonation/refusal/refusal_category
-value: private_address
+# A link's chain ended in private or cloud-metadata address space
+op: or
+rules:
+  - op: is
+    path: enrichments/detonation/refusal/refusal_category
+    value: private_address
+  - op: is
+    path: enrichments/detonation/refusal/refusal_category
+    value: cloud_metadata
 ```
 
 Match on `refusal_category`, not on `refusal/kind: blocked_address` alone: a
 `blocked_address` or `no_usable_address` refusal with the category
 `service_endpoint` is a visit the sandbox's own policy stopped, and says nothing
-about where the link leads.
+about where the link leads. To also catch results from producers that predate the
+category, add a branch that matches `refusal/kind` `blocked_address` or
+`no_usable_address` where `refusal/refusal_category` does not exist (`exists`
+with `not: true`).
 
 The block carries `url` — **which link this describes**, and the only field that
 says so — plus `hops[]` (each with `host`, `resolved_ips`, `connected_addr`,
@@ -677,10 +685,16 @@ blocked address with no category or an unrecognised one, then a structural
 refusal (credentials in the URL, a disallowed scheme or port, a redirect loop, too
 many hops), then any other refusal (an address refusal categorised
 `service_endpoint`, `non_public_address`, `scanner_policy` or `unavailable`
-included, so a sandbox-policy stop never outranks a real landing on another
-link), then a landing without a verified certificate for its host, then any
+ranks here, as do a DNS failure and a timeout), then a landing without a verified certificate for its host, then any
 other landing. The choice is made from every result the message holds, so it is
-the same whichever detonation finished last.
+the same whichever detonation finished last. Only a `private_address` or
+`cloud_metadata` category, a credential harvest or an uncategorised address
+refusal ranks above a structural refusal, so a rule on
+`enrichments/detonation/refusal/refusal_category` that wants a private pivot
+should name those two categories. A `service_endpoint` stop is not a statement
+about the link, but at this message level it is ranked like any other refusal,
+above an ordinary landing on another link; read `enrichments/detonation_results[]`
+for the per-URL picture.
 
 The others are not discarded. `enrichments/detonation_results[]` keeps one result
 per detonated URL, each with its `url`. When the same URL is visited more than
@@ -694,7 +708,9 @@ nothing about the link, so the link reads as not fully inspected only until a
 later visit of the same URL loads the page; that landing then stands for the URL
 and the inspection gap clears. A `non_public_address` refusal does not yield this
 way: the link points at reserved address space, which is the sender's doing, so
-a later landing for the same URL does not replace it.
+a later landing for the same URL does not replace it. A message keeps at most 32
+of these results, the most damning ones, and a URL that is still not fully
+inspected is kept ahead of pages that loaded.
 
 When the gap clears, the message is re-judged with the new evidence and
 `inspection_incomplete` and `coverage_signals` are recomputed. The new values
@@ -706,14 +722,18 @@ than a decision. How it reaches the event stream depends on the verdict class:
 - **The class changes.** The change is filed as a [`mode: detonation`](#mode-detonation)
   revision, and its `EMAIL_VERDICT` carries the recomputed `inspection_incomplete`
   and `coverage_signals`.
+- **The class would change but the decision is protected.** When the message's
+  current mode refuses a detonation revision (`api`, `analyst` or the legacy
+  `ai`, see the table above), no revision is filed and no `EMAIL_VERDICT` is
+  emitted. The message row still gets the recomputed fields, so such a message
+  leaves the `inspection_incomplete=true` queue without ever showing up on the
+  event stream.
 - **The class is unchanged.** Only the evidence is refreshed: no revision is
   filed and no new event is emitted, and the class and score stay as they were.
 
 The original `EMAIL_MESSAGE` is never rewritten. A rule that must see a cleared
 gap on an event watches `EMAIL_VERDICT`; a rule that needs the current state
-reads the message row. A message keeps at most 32 of these results, the
-most damning ones, and a URL that is still not fully inspected is kept ahead of
-pages that loaded.
+reads the message row.
 
 ## Watching the download itself
 
