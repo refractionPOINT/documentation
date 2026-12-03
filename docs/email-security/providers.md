@@ -244,6 +244,51 @@ over.
 | An `imap` record is refused for `credentials`, `scope` or `ingest.mode` | IMAP takes credentials per mailbox, uses the mailbox list as its scope, and supports `auto` only | Move `credentials` into each mailbox entry, remove `include_*`/`domains`/`include_groups`, and use `mode: auto` |
 | One IMAP mailbox reports a credential fault | Its app password was revoked or its account password changed | Update that mailbox's secret; other mailboxes are unaffected |
 | `connections.state` is `unconfigured` | No connection record exists, or none has completed a pass | Create/enable the record; an empty list is never reported as healthy |
+| A connection's state is `disabled` | Its `mailsec_provider` record is disabled; its mailboxes are not protected or billed | `limacharlie hive enable --hive-name mailsec_provider --key <name>` |
+
+## Removing a connection
+
+Delete the connection's `mailsec_provider` record to remove a connection while
+keeping Email Security on for the organization (for example, removing the
+Microsoft 365 connection and keeping Google Workspace):
+
+```bash
+limacharlie hive delete --hive-name mailsec_provider --key <name> --confirm --oid <oid>
+```
+
+- **Right away**, the Overview coverage numbers drop the connection and its
+  mailboxes. Billing uses each UTC day's highest count of protected mailboxes,
+  so the day of removal is still billed at that day's peak; the lower count
+  applies from the next UTC day.
+- **About 24 hours later**, the connection's own state is cleaned up: its
+  connection status and its mailbox list. If you recreate a connection for the
+  same provider within those 24 hours, nothing is cleaned up and the new
+  connection picks up the existing mailboxes.
+- **Mail history stays.** Messages, verdicts, flagged evidence, campaigns and
+  sender history from the removed connection follow the organization's
+  [retention policy](policy.md#retention), like any other mail.
+- **Credentials are not touched.** The connection's secret (or, for IMAP, one
+  secret per mailbox) stays in the secret Hive, and the app registration or
+  service account keeps its consent at the provider. Delete the secret with
+  `limacharlie hive delete --hive-name secret --key <name> --confirm --oid <oid>`
+  and revoke the consent at the provider if you no longer need them. Mailbox
+  subscriptions the connection created at the provider expire on their own
+  within a few days; any notification they still send is discarded.
+
+Disabling a record (instead of deleting it) pauses the connection:
+`limacharlie hive disable --hive-name mailsec_provider --key <name> --oid <oid>`.
+A disabled connection protects no mail, so its mailboxes stop counting as
+protected in coverage and stop being billed (from the next UTC day, as with a
+removal). Coverage still lists the connection, with the state `disabled`.
+Nothing is deleted: the connection's status, its mailbox list and its mail
+history all stay. Re-enabling the record
+(`limacharlie hive enable --hive-name mailsec_provider --key <name> --oid <oid>`)
+resumes the connection with the same mailboxes, and they count as protected
+and billed again. Delete the record to remove the connection for good.
+Unsubscribing the organization from Email Security is different: it keeps the
+connection records so a resubscribe is reversible, and deletes the
+organization's Email Security data 30 days later (see
+[Data retention and deletion](policy.md#data-retention-and-deletion)).
 
 ## Cleaning up an unwanted backfill
 
