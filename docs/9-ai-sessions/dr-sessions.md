@@ -289,7 +289,7 @@ For LimaCharlie agents this starting context is about 60,000 tokens.
 The budget comes from one of two places:
 
 - **`task_budget_tokens`**, if you set it. This value is used as is. `0` tells the model no budget at all. Any other value must be at least `20000`.
-- **`max_budget_usd`**, if you do not. The budget is `max_budget_usd` divided by the model's output price per token. For example, at $20 per million output tokens, $1 gives 50,000 tokens. The price depends on the model, so a pricier model gets fewer tokens for the same dollars.
+- **`max_budget_usd`**, if you do not. The budget is `max_budget_usd` divided by the model's output price per token. For example, at $20 per million output tokens, $1 gives 50,000 tokens. The price depends on the model, so a pricier model gets fewer tokens for the same dollars. If this works out to fewer than 20,000 tokens (under about $0.40 at $20 per million), the model is told no budget at all, since 20,000 is the smallest budget the model accepts.
 
 A tight `max_budget_usd` can therefore leave the agent almost nothing after its starting context, or less than the starting context itself. The agent then skips tool calls and says it is out of tokens, even though it has spent very little money. `max_budget_usd` stays the hard spending cap in every case, whatever the token budget is.
 
