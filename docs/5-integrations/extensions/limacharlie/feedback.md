@@ -411,17 +411,25 @@ To require approval from two different people, set a `slack_signing_secret` on t
 
 Without a signing secret, anyone in the Slack channel can post a click with any user ID, so the IDs of an unverified response prove nothing.
 
-The fields reach the playbook in its `data["data"]`, as in the other playbook examples. A check along these lines is enough:
+The fields reach the playbook in its `data["data"]`, as in the other playbook examples. This playbook accepts an approval only from a verified click by a listed approver. The IDs are placeholders: use your own Slack user and team IDs.
 
 ```python
+# (team ID, user ID) pairs allowed to approve.
+APPROVERS = {("T0000001", "U0000001"), ("T0000001", "U0000002")}
+
 def playbook(sdk, data):
     response = data.get("data") or {}
 
-    # Only act on identities that were cryptographically verified.
+    # Ignore identities that were not cryptographically verified.
     if not response.get("responder_verified"):
         return {"data": {"accepted": False, "reason": "unverified responder"}}
 
     approver = (response.get("responder_team_id"), response.get("responder_id"))
+    if response.get("choice") != "approved" or approver not in APPROVERS:
+        return {"data": {"accepted": False, "reason": "not an approval from a listed approver"}}
+
+    # Keep the approver IDs (for example in a case or a Hive record) and wait
+    # for a second, different approver before acting.
     return {"data": {"accepted": True, "approver": list(approver)}}
 ```
 
