@@ -253,6 +253,7 @@ nav:
           - What the Products Do Together: 1-getting-started/mssp-deployment/synergy.md
           - AI as a Main User: 1-getting-started/mssp-deployment/ai.md
           - Operations: 1-getting-started/mssp-deployment/operations.md
+      - Post-Quantum Cryptography Readiness: 1-getting-started/post-quantum-readiness.md
       - Tutorials:
           - Overview: 1-getting-started/tutorials/index.md
 

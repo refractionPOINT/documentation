@@ -83,6 +83,51 @@ Every installed rule carries a tag `lc:pack-sha256:<digest>`. The CLI also adds 
 
 Because the pack lives in your hive, you can disable a rule that does not suit your environment, change its [scope](../../../7-administration/config-hive/host-posture-rule.md#scope), or delete it. Disabling or deleting a rule you installed does not come back on its own: the pack is only written when you ask for it.
 
+## Post-quantum readiness rules
+
+Nine rules of the default pack are the host side of LimaCharlie's [post-quantum cryptography readiness](../../../1-getting-started/post-quantum-readiness.md) inventory. They read the configuration of the SSH server, nginx and Apache and report settings that are weak today, or that switch off the hybrid post-quantum key exchange current software offers by default. They carry the rule tag `threat-pack:pqc-readiness`.
+
+Each failing instance carries three evidence fields from the [shared vocabulary](../../../1-getting-started/post-quantum-readiness.md#shared-vocabulary): `crypto_use`, `pq_status` and `crypto_algorithm`. The algorithm shown is representative of the finding (for example `X25519`) or a joined label (`RC4/3DES/CBC-SHA1`), not read from the file. Each rule also carries the settings it judged as evidence (`kex_algorithms`, `setting`, `settings`, or `installed` and `openssl`), and every rule's remediation text names the configuration change.
+
+The `legacy` rules are the priority: they are weak today. The `classical` ones are quantum-vulnerable but acceptable until you upgrade.
+
+| Rule | Severity | Platforms | `pq_status` | What it reports |
+| --- | --- | --- | --- | --- |
+| `lc.app.sshd.legacy-kex` | medium | Linux, macOS | `legacy` | `KexAlgorithms` enables `diffie-hellman-group1-sha1`, `diffie-hellman-group14-sha1` or `diffie-hellman-group-exchange-sha1`. |
+| `lc.app.sshd.legacy-ciphers-macs` | medium | Linux, macOS | `legacy` | `Ciphers` or `MACs` enables CBC ciphers, `3des-cbc`, blowfish, cast128, arcfour (RC4), or the MD5, RIPEMD-160, 96-bit SHA-1 or 64-bit UMAC MACs. Plain `hmac-sha1` is not reported. |
+| `lc.app.sshd.legacy-host-keys` | medium | Linux, macOS | `legacy` | A DSA `HostKey`, or `ssh-dss` or `ssh-rsa` (RSA with SHA-1) in `HostKeyAlgorithms` or `PubkeyAcceptedAlgorithms` (also read under its old name `PubkeyAcceptedKeyTypes`). |
+| `lc.app.sshd.no-pq-kex` | low | Linux, macOS | `classical` | `KexAlgorithms` is a fixed list with no `mlkem768x25519-sha256` or `sntrup761x25519-sha512`, or it removes them from the defaults. |
+| `lc.app.sshd.pq-kex-unavailable` | info | Linux | `classical` | No `KexAlgorithms` replacement line, and the installed OpenSSH has no hybrid in its defaults: older than 8.9, or older than 9.9 with a `-` line that removes its only hybrid. |
+| `lc.app.nginx.no-pq-tls` | low | Linux | `classical` | `ssl_protocols` leaves out TLSv1.3, or `ssl_ecdh_curve` or `ssl_conf_command Groups` pins a list with no ML-KEM hybrid. |
+| `lc.app.apache.no-pq-tls` | low | Linux | `classical` | `SSLProtocol` leaves out TLSv1.3, or `SSLOpenSSLConfCmd Groups` or `Curves` pins a list with no ML-KEM hybrid. |
+| `lc.app.apache.legacy-tls` | medium | Linux | `legacy` | `SSLProtocol` enables SSLv3, TLSv1 or TLSv1.1, by name or through `all` without removing each of them (the stock `all -SSLv3` still leaves TLS 1.0 and 1.1 on), where the installed OpenSSL would serve them. |
+| `lc.app.apache.legacy-ciphers` | medium | Linux | `legacy` | `SSLCipherSuite` enables RC4, 3DES or DES, export, NULL, MD5, SEED, IDEA, or CBC-with-SHA-1 suites (names ending in `-SHA`). A name removed with `!` or `-` is not reported. |
+
+OpenSSH offers `sntrup761x25519-sha512` by default from 8.9, prefers it from 9.0, adds `mlkem768x25519-sha256` in 9.9 and makes it the default in 10.0 ([OpenSSH release notes](https://www.openssh.com/releasenotes.html)). OpenSSL 3.5 and later add the hybrid TLS groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` to their default group list ([OpenSSL 3.5 notes](https://www.openssl.org/news/openssl-3.5-notes.html)). So for the `no-pq` rules, the usual fix is to delete the pinned line and upgrade the software. If you must keep a list, name the hybrid first, as each rule's remediation shows.
+
+### An existing nginx rule that changed
+
+`lc.app.nginx.legacy-tls` already existed in the pack. It carries no `crypto_*` evidence fields, but its behaviour changed with the same release as `lc.app.apache.legacy-tls`, which behaves the same way:
+
+- OpenSSL 3.1 and later refuse TLS 1.0 and 1.1 at their default security level, and so do Debian's and Ubuntu's `libssl3` (OpenSSL 3.0.x) and Ubuntu 20.04's OpenSSL 1.1.1f. On such a host the configured protocols are not served, so the rule no longer reports them.
+- It still reports when the security level is lowered to 0 (`@SECLEVEL=0` in `ssl_ciphers`, `ssl_conf_command CipherString` or the system `openssl.cnf`; for Apache, in `SSLCipherSuite`, `SSLOpenSSLConfCmd` or `openssl.cnf`).
+- It still reports on Debian 11 (OpenSSL 1.1.1w, which serves TLS 1.0 and 1.1), when no OpenSSL package is found, and on every Red Hat family host.
+
+### Getting the rules
+
+The rules are part of the default pack. `limacharlie host-posture install-defaults` creates the ones your organization does not have yet, whether or not it installed the pack before. To also replace an unedited `lc.app.nginx.legacy-tls` with the current version, add `--update`. See [The default rule pack](#the-default-rule-pack) for what is left alone. There is nothing else to configure.
+
+### Limits to know about
+
+- **`Include` is not followed.** The sshd probe reads `/etc/ssh/sshd_config`, `/usr/etc/ssh/sshd_config` and the `.conf` files of `/etc/ssh/sshd_config.d` and `/usr/etc/ssh/sshd_config.d`, and it never follows an `Include` outside those directories. The effective value across files is not computed: only the first global line of each keyword in each file is judged, and `Match` blocks are ignored. For `no-pq-kex`, a hybrid method named in any file makes the rule pass.
+- **Wildcards are not expanded** in sshd lists.
+- **Red Hat and Fedora crypto-policies are not read.** `/etc/crypto-policies` is a set of symlinks out of the tree the sensor reads, so a `LEGACY` policy is not seen by the sshd rules, and the legacy-TLS rules keep reporting every Red Hat family host because they cannot see whether a policy lowers the security level.
+- **Package versions decide `pq-kex-unavailable`.** It uses the upstream OpenSSH version in the package, since the sensor does not run `sshd`. A distribution that backports a hybrid method into an older OpenSSH is still reported: check with `sshd -T | grep kexalgorithms` before acting. A source-built OpenSSH is not seen.
+- **The OpenSSL version behind nginx and Apache is not read** by the `no-pq-tls` rules. Removing the pinned directive is not enough on an OpenSSL older than 3.5: the library must be upgraded too.
+- **Alpine is not supported by the legacy-TLS rules.** They read the installed OpenSSL packages, and the sensor has no package manager reader for Alpine.
+- **macOS.** The sshd rules run on macOS, except `pq-kex-unavailable`, which is Linux only: there is no package probe for OpenSSH on macOS and no verified source for which hybrid methods Apple's build offers. The nginx and Apache rules are Linux only.
+- **Servers without TLS** are not told apart from servers with TLS, and a virtual host that overrides a good global value is reported on its own file.
+
 ## Scheduled and on-demand scans
 
 ### Scheduled sweeps
@@ -560,6 +605,7 @@ By default the Owner, Administrator and Operator roles have all of them, and the
 - [Writing rules](host-posture-writing-rules.md)
 - [Rule language reference](host-posture-rule-reference.md)
 - [Rule examples](host-posture-rule-examples.md)
+- [Post-Quantum Cryptography Readiness](../../../1-getting-started/post-quantum-readiness.md)
 - [Vulnerability Reporting](vulnerability-reporting.md)
 - [Reliable Tasking](reliable-tasking.md)
 - [Permissions](../../../8-reference/permissions.md#host-posture)
