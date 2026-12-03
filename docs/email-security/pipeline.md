@@ -124,7 +124,11 @@ the threat classes these checks feed, see
 ##### Links
 
 - Links are collected from HTML anchors, form actions, plain text and decoded QR
-  codes.
+  codes. A QR code's destination becomes an ordinary link of the message with
+  `source: qr` and `qr_sources` naming the attachment it was found in, so every check
+  below, every link rule and link detonation apply to it exactly as to a link the
+  reader could click. A URL that is both in the body and in a QR code is one link:
+  it keeps its body label and also records the QR code.
 - A gateway's rewrite is removed before anything else looks at the link, so the
   checks apply to the real destination. Recognized wrappers are Microsoft Safe Links,
   Proofpoint URL Defense, Mimecast, Barracuda, Cisco, Symantec ClickTime, Sophos and
@@ -146,14 +150,21 @@ the threat classes these checks feed, see
 - Office documents have their macros extracted, with auto-run entry points and
   suspicious calls listed.
 - PDFs are read for page count, embedded files, links, encryption and phone numbers.
-  A PDF's text is not available to rules.
+  A PDF's text is not available to rules. The first three pages are also rendered
+  as the reader sees them and searched for QR codes, which catches a code drawn as
+  vector graphics or cut into image tiles.
 - HTML and SVG files are scanned in full for encoded payloads, decoders, download
   calls, redirects and password forms.
 - Shortcut files, calendar invitations and RTF documents are read for remote
   targets, embedded files, scripts and structure.
 - Attached emails are parsed like the message itself.
 - Images go through OCR, QR decoding and brand-logo detection. A logo match is
-  supporting evidence only.
+  supporting evidence only. Only QR codes that decode to an `http` or `https` URL
+  become links; Wi-Fi credentials, contact cards, authenticator (`otpauth://`) setup
+  codes and plain text are not links. A QR code found by a
+  [deferred scan](#knowing-when-initial-analysis-has-finished) becomes a link at that
+  point, the message is judged again, and its destination is detonated when the new
+  verdict selects the message for detonation.
 - Your own [YARA rules](custom-rules.md#scanning-attachments-with-your-own-yara-rules)
   run on every file at every depth.
 
