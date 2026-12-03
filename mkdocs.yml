@@ -491,6 +491,11 @@ nav:
               - Infrastructure: 5-integrations/extensions/limacharlie/infrastructure.md
               - Integrity: 5-integrations/extensions/limacharlie/integrity.md
               - Lookup Manager: 5-integrations/extensions/limacharlie/lookup-manager.md
+              - Mitigations:
+                  - Overview: 5-integrations/extensions/limacharlie/mitigations.md
+                  - Auto-propose: 5-integrations/extensions/limacharlie/mitigations/auto-propose.md
+                  - AI Drafting: 5-integrations/extensions/limacharlie/mitigations/ai-drafting.md
+                  - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
               - Playbook (LABS): 5-integrations/extensions/limacharlie/playbook.md
               - Reliable Tasking: 5-integrations/extensions/limacharlie/reliable-tasking.md

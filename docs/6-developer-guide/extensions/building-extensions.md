@@ -191,6 +191,15 @@ Organizations can restrict sensors with [Resource ACLs](../../7-administration/a
 - The scopes your key holds are passed to your action in the request's `acl` block. Use them when you act on other sensors, so that a wide request still skips what the organization has not opened to you.
 - Rules without a gated action, such as `task` or `report`, do not need `acl_scopes`.
 
+## Knowing when an AI agent is calling
+
+When the credential a request acts as was minted for an AI session, the platform adds an `ai_caller` block to the signed request envelope. It holds the `agent` (the name of the `ai_agent` record the session was started for, empty if none) and the `session` (the AI session id). Like `acl`, it sits beside `data` and never inside it: a value an end user puts in `data` is never read as the caller. The block is absent for every other request, and always absent for a request issued by a D&R rule.
+
+Use it to apply a rule that depends on who is asking, for example to accept an action only from one named agent, or to record on your own objects that an AI session made the change.
+
+- In Go, it is `RequestCallbackParams.AICaller`, a pointer to `AICaller{Agent, Session}` that is `nil` when there is no AI caller.
+- In Python, the request handler receives it as the sixth positional argument, after the `acl` block, and it is `None` when there is no AI caller. A handler that declares five or fewer positional parameters keeps working unchanged. The same value is `MessageRequest.ai_caller` on the request object.
+
 ## Testing
 
 Both halves of an extension can be simulated locally — the platform calling in, and the LimaCharlie API being called out to — so a full lifecycle runs as a unit test with no cloud resources. See [Testing Extensions](testing.md).

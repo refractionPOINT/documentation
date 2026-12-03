@@ -1,0 +1,131 @@
+# Auto-propose
+
+Auto-propose makes a [Mitigations](../mitigations.md) proposal for you when a host in scope becomes exposed to a known-exploited CVE that an active record covers. Nobody has to call `propose`. It is on by default.
+
+The organization's [mode](../mitigations.md#modes) decides what happens next, exactly as it does for a proposal someone made by hand. In `audit` mode the proposal is planned and nothing is applied. In `approve` mode it waits for an approval. In `auto` mode the engine approves it when its breakage is at or below `max_auto_breakage`, and withholds it, as for any proposal, when it needs a reboot, keeps a change until reboot, or applies over something in use.
+
+Auto-propose never writes a record. Making a record active is a decision that belongs to whoever owns the record, and auto-propose follows that decision. A CVE that only draft records list gets no proposal.
+
+## Configuration
+
+```yaml
+auto_propose:
+  enabled: true        # default
+  batch_window: 15m    # default
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | When `false`, every proposal is a `propose` request, as before. Turning it back on starts a sweep of every active record at once. |
+| `batch_window` | `15m` | How long newly exposed hosts gather before one proposal per record version is made. `<n>m` or `<n>h`, from `1m` to `24h`. |
+
+A shorter window starts protection sooner but makes more proposals to approve. A longer one makes fewer, larger proposals. Which hosts are eligible is still decided by `scope` in the [configuration](../mitigations.md#configuration), and the canaries by `rollout`.
+
+In the web app these are on the **Automatic proposals** card of the Mitigations page. The card says, for example, "New exposures are proposed automatically every 15 minutes; your mode (Approve) decides what happens next." Saving needs `ext.conf.set`.
+
+An `ai.capability` of `draft_and_activate` needs auto-propose on: the configuration is refused otherwise, because activating a draft is what proposes it.
+
+## What triggers a proposal
+
+| Trigger | `trigger` value | When |
+| --- | --- | --- |
+| A host becomes exposed | `exposure` | The Vulnerability Reporting extension reports a new known-exploited finding for a host. The host waits for the batch window, then joins a proposal. If its finding closes first, it leaves the wait. |
+| A record becomes active | `activation` | A record is activated or enabled, is created active, or changes while active. Every host already exposed to the record's CVEs is read from Vulnerability Reporting, 5,000 hosts per pass, and proposed. |
+| The daily sweep | `reconcile` | Once a day per organization, at a time fixed per organization, every active record is swept the same way. It catches an exposure event that was lost on its way. |
+
+Each proposal says which trigger made it. For `activation` it also names who activated the record (`activated_by`, `activated_by_kind`, and `activated_by_ai` when an AI agent did).
+
+The sweep reads the Vulnerability Reporting extension's own per-CVE index. It never scans your fleet.
+
+A newly exposed host is proposed about one batch window after the vulnerability scan sees it. A single late exposure with nothing else going on is picked up at the next event or at the engine's next 30-minute pass at the latest.
+
+## What a proposal looks like
+
+An automatic proposal is created through the same code as a manual one. It applies the same scope from the sensor's own tags, leaves out deleted sensors and hosts that cannot run the record, and chooses canaries the same way. It differs in what it records:
+
+| Field | Value |
+| --- | --- |
+| `created_by` | `ext-mitigation:auto-propose` |
+| `created_by_kind` | `engine` |
+| `trigger` | `exposure`, `activation` or `reconcile`. A `propose` request is `request`. |
+| `auto_batch_id` | One id for all proposals made from one record version in one pass. Empty for `request`. |
+| `follows` | The leader proposal's id, on a follower. Empty otherwise. |
+
+If a pass finds no eligible host, nothing is created and no event is emitted. The hosts it left out are kept for status. If you configured [`notify`](../mitigations.md#configuration), each automatic proposal is announced like a manual one.
+
+### Large exposures: one leader, many followers
+
+One proposal holds at most 250 hosts when auto-propose makes it. A bigger batch is split into several proposals that share an `auto_batch_id`.
+
+- The first one is the **leader**. It holds the canaries, chosen from the whole batch. Hosts with your `rollout.canary_tag` are placed first.
+- The others are **followers**. Each has `follows: <leader's proposal id>` and no canaries of its own.
+- A follower is approved like any proposal, but its hosts are tasked only once the leader's rest wave has started, which is after its canaries verified and `rollout.wait` passed.
+- A follower halts when its leader does: `leader_halted`, `leader_rejected`, `leader_superseded` or `leader_expired`.
+- A later batch of the same record version follows the leader that is still open, so one burst that is read over several passes keeps a single set of canaries.
+- A monitor rollout has no followers. Each of its proposals has its own canaries, because its promotion to enforce goes through its own canary gate.
+
+Each proposal has its own digest and its own approval. An approval always applies to exactly what the approver saw. The web app groups the proposals of a batch ("Batch of 12 proposals, 11,400 hosts"), shows followers as waiting for the leader's canaries, and offers **Approve batch**, which approves each proposal in turn and stops at the first refusal.
+
+To list one batch from the API, use `proposals` with `auto_batch_id`.
+
+## One exposure, one proposal
+
+The unit is a host's row for a record. A host already in an open proposal of that record version is never proposed again. Whether a host whose earlier row ended is proposed again depends on how it ended:
+
+| What happened to the host's row | Proposed again? |
+| --- | --- |
+| No row | Yes. It is a new exposure. |
+| In a proposal that is still open or running | No. It is already in one. |
+| A person rejected the proposal | No (`auto_rejected`). A person decided about this host and this version. |
+| The proposal expired unanswered | No (`auto_expired`). Otherwise every window would ask again forever. A person can propose it again. |
+| A person removed the mitigation | No (`auto_removed_manually`). |
+| Removed because the host was patched, and then exposed again | Yes. A downgrade or a new package is a new exposure. |
+| The record was deactivated or deleted, and is active again | Yes. |
+| The sensor was deleted and restored | Yes. |
+| The mitigation reached its `expires_after` | No (`auto_expired_mitigation`). The author's chosen lifetime is the intent. |
+| The rollout halted for the host, it failed, it cannot run the record, or the record was not applicable or the thing was in use | No (`auto_halted`, `auto_failed`, `unsupported_on_host`, `not_applicable`, `skipped_in_use`). The engine does not loop on a refusal from a host. |
+| The record changed | Yes, for the new version. A new version is a new decision. |
+
+A `propose` request can propose any of these hosts again.
+
+Two active records that list the same CVE are both proposed. To prefer one, set the other back to draft. There is no hidden priority.
+
+Hosts on an older version of a record that changed are not moved by auto-propose. A record change never moves every host at once. `status` counts those hosts as `other_version`.
+
+## Seeing what happened
+
+The `status` request, without an `audit_id`, has an `auto_propose` block:
+
+```json
+{
+  "auto_propose": {
+    "enabled": true,
+    "batch_window": "15m",
+    "inbox": {"hosts": 1234, "cves": 3, "oldest_at": "2026-12-02T20:01:00Z"},
+    "sweeps": [{"id": "copy-fail", "source": "activation", "done": false, "hosts_read": 5000}],
+    "excluded_counts": {"auto_rejected": 4, "auto_removed_manually": 1},
+    "last_pass_at": "2026-12-02T20:16:00Z",
+    "last_exclusions": [{"sid": "...", "hostname": "...", "id": "copy-fail", "reason": "auto_rejected"}]
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `inbox` | Newly exposed hosts waiting for their batch window, how many CVEs they span, and the oldest. |
+| `sweeps` | Sweeps in progress, one per record: why (`source`), whether it finished, and how many hosts it has read. |
+| `excluded_counts` | How many hosts the passes since the inbox was last empty left out, by reason. `excluded_since` says since when. |
+| `last_exclusions` | The latest 50 left-out hosts with the record and the reason. |
+| `last_pass_at`, `next_reconcile_at` | When the last pass ran and when the next daily sweep is due. A time that has not been set is absent. |
+
+The web app shows the counts under the mode strip, for example "4 hosts not proposed again: their proposal was rejected earlier", with a link to the list, and "N newly exposed hosts wait for the next proposal".
+
+## Events
+
+Auto-propose emits `mitigation.proposed` for each proposal, with the fields above, and `mitigation.auto_approval_withheld` when `auto` mode did not approve one. See [Events](events.md#proposals-and-rollouts). To act on automatic proposals only, match `created_by_kind` equal to `engine` in a D&R rule.
+
+## Limits
+
+- Latency is about one batch window after the vulnerability scan sees the host.
+- A host whose proposal was rejected, expired unanswered, or was removed by a person is not proposed again for that record version.
+- A proposal made by hand holds at most 400 hosts. If more are eligible, the first 400 are proposed and the rest are listed as `over_capacity`.

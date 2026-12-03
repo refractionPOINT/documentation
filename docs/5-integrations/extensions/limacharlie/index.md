@@ -18,6 +18,7 @@ Extensions built and maintained by LimaCharlie that extend the platform with add
 - [Infrastructure](infrastructure.md) - Infrastructure management
 - [Integrity](integrity.md) - File integrity monitoring
 - [Lookup Manager](lookup-manager.md) - Lookup data management
+- [Mitigations](mitigations.md) - Reversible mitigations for known-exploited vulnerabilities on hosts that cannot be patched yet, proposed automatically and drafted by an AI agent you choose
 - [Payload Manager](payload-manager.md) - Payload deployment management
 - [Playbook](playbook.md) - Python playbooks for automation _(LABS)_
 - [Reliable Tasking](reliable-tasking.md) - Guaranteed task delivery to sensors

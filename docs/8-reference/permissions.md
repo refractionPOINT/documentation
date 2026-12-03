@@ -299,6 +299,18 @@ approval; they do not grant organization API permissions. See
 
 Saving a rule, and enabling, disabling or setting the expiry of one, also requires `sensor.task`, because a rule runs on your sensors. Deleting a rule requires only `host_posture.set`. These are checked when the rule is changed. Scanning hosts, sweeping, installing the default pack and reading results go through the extension and require `ext.request`.
 
+### Mitigations
+
+| Permission | Description |
+| --- | --- |
+| mitigation.get | Read mitigation records, and the exposure, proposals and status of the [Mitigations](../5-integrations/extensions/limacharlie/mitigations.md) extension |
+| mitigation.set | Create, modify, enable, disable and delete mitigation records, propose mitigations, and remove them from hosts |
+| mitigation.approve | Approve and reject proposals, and promote hosts from monitor to enforce |
+| mitigation.draft | Create, modify and delete mitigation records whose status is `draft`, and nothing else |
+| mitigation.activate | Change a mitigation record's status from `draft` to `active`, with nothing else changed |
+
+Saving an active record, or enabling or disabling one, also requires `sensor.task`, because an active record leads to commands on your sensors. `mitigation.draft` and `mitigation.activate` do not require it. Requests to the extension also require `ext.request` and `ext.conf.get`. See [Mitigations permissions](../5-integrations/extensions/limacharlie/mitigations.md#permissions).
+
 ### External Adapters
 
 | Permission | Description |
