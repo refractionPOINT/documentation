@@ -119,6 +119,8 @@ To ensure the sensor version is up-to-date, open the "Install Sensors" page in t
 
 Upgrading sensors is done transparently for you once you click the button in the web app interface. You do not need to re download installers (in fact the installer stays the same). The new version should be in effect across the organization within about 20 minutes.
 
+This upgrades the over-the-air core of the sensor, not the `rphcp` service installed on the host. The two are upgraded separately; see [Endpoint Agent Components: HCP and HBS](../../2-sensors-deployment/endpoint-agent/components.md).
+
 ## How can I tell which version of the sensor is running locally?
 
 The LimaCharlie sensor outputs a status file on the endpoint which allows you to see the:

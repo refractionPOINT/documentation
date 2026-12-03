@@ -3,7 +3,9 @@
 This page is the single reference for the command-line options, environment
 variables, and local files supported by the LimaCharlie endpoint agent (the
 on-disk sensor binary, named `rphcp` once installed). The platform-specific
-installation pages link here for the full list.
+installation pages link here for the full list. For how this binary relates to
+the over-the-air core it loads, see
+[Endpoint Agent Components: HCP and HBS](components.md).
 
 All options below are available in the released sensor. Internal/debug-only
 flags are intentionally not documented.
