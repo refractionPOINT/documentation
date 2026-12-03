@@ -124,7 +124,7 @@ The rules are part of the default pack. `limacharlie host-posture install-defaul
 - **Red Hat and Fedora crypto-policies are not read.** `/etc/crypto-policies` is a set of symlinks out of the tree the sensor reads, so a `LEGACY` policy is not seen by the sshd rules, and the legacy-TLS rules keep reporting every Red Hat family host because they cannot see whether a policy lowers the security level.
 - **Package versions decide `pq-kex-unavailable`.** It uses the upstream OpenSSH version in the package, since the sensor does not run `sshd`. A distribution that backports a hybrid method into an older OpenSSH is still reported: check with `sshd -T | grep kexalgorithms` before acting. A source-built OpenSSH is not seen.
 - **The OpenSSL version behind nginx and Apache is not read** by the `no-pq-tls` rules. Removing the pinned directive is not enough on an OpenSSL older than 3.5: the library must be upgraded too.
-- **Alpine is not supported by the legacy-TLS rules.** They read the installed OpenSSL packages, and the sensor has no package manager reader for Alpine.
+- **Alpine is unsupported by the legacy-TLS rules.** They decide from the installed OpenSSL packages, and the sensor cannot read Alpine's package manager. This differs from a host whose package manager is readable but has no OpenSSL package: that host is still reported.
 - **macOS.** The sshd rules run on macOS, except `pq-kex-unavailable`, which is Linux only: there is no package probe for OpenSSH on macOS and no verified source for which hybrid methods Apple's build offers. The nginx and Apache rules are Linux only.
 - **Servers without TLS** are not told apart from servers with TLS, and a virtual host that overrides a good global value is reported on its own file.
 

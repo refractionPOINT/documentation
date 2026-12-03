@@ -26,7 +26,7 @@ Findings are an inventory:
 
 - Nothing is raised per connection.
 - A finding says what is wrong on which host, why it matters, and what to do.
-- Findings are declared in configuration and apply to every organization the same way. There is no per-organization tuning step, so a managed service provider with thousands of tenants installs once and reads the results everywhere.
+- Findings are declared in configuration and apply to every organization the same way. There is no per-organization tuning step. A managed service provider with thousands of tenants runs one command per organization for Host Posture (see [Rolling it out](#rolling-it-out-across-many-organizations)) and nothing at all for Vulnerability Reporting.
 
 ## Shared vocabulary
 
