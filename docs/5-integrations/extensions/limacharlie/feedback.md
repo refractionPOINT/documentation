@@ -24,7 +24,7 @@ A **channel** defines how feedback requests are delivered to respondents. Each c
 | Channel Type | Description | In-Chat Buttons | Requirements |
 |-------------|-------------|:---------------:|--------------|
 | `web` | Built-in web UI. Returns a shareable URL that displays the question with response buttons or text input. | N/A | None |
-| `slack` | Sends an interactive Block Kit message to a Slack channel with action buttons. | Yes | A [Slack Tailored Output](../../outputs/destinations/slack.md) with `slack_api_token` and `slack_channel`. See [Slack Setup](#slack-setup). |
+| `slack` | Sends an interactive Block Kit message to a Slack channel with action buttons. | Yes | A [Slack Tailored Output](../../outputs/destinations/slack.md) with `slack_api_token` and `slack_channel`. A `slack_signing_secret` is optional and recommended for approvals. See [Slack Setup](#slack-setup). |
 | `telegram` | Sends a message with inline keyboard buttons to a Telegram chat via Bot API. | Yes | A [Telegram Tailored Output](../../outputs/destinations/telegram.md) with `bot_token` and `chat_id`. See [Telegram Setup](#telegram-setup). |
 | `ms_teams` | Sends an Adaptive Card to a Microsoft Teams channel via webhook. A button links to the web UI for response. | No (link to web UI) | A [Microsoft Teams Tailored Output](../../outputs/destinations/ms-teams.md) with `webhook_url`. See [Microsoft Teams Setup](#microsoft-teams-setup). |
 | `email` | Sends an HTML email with the question and a link to the web approval page. | No (link to web UI) | An [SMTP Tailored Output](../../outputs/destinations/smtp.md) with `dest_host`, `dest_email`, `from_email`, and SMTP credentials. See [Email Setup](#email-setup). |
@@ -57,9 +57,27 @@ Each feedback request can include optional JSON data per choice. When the respon
 - For `request_acknowledgement`, use `acknowledged_content`.
 - For `request_question`, no content fields are available -- the respondent's free-form text IS the response.
 
+### Response Data
+
+The response is delivered to a playbook as its `data`, to an `ai_agent` session as a JSON block appended to the agent's prompt, and to a `case` as a note. These fields describe it:
+
+| Field | Present | Meaning |
+|-------|---------|---------|
+| `request_id`, `question`, `channel`, `content` | Always | The request, and the content configured for the choice. |
+| `choice` | Always | `approved`, `denied`, `acknowledged` or `answered`. |
+| `text` | `request_question` | The free-form answer. |
+| `responder` | Always | Slack username, Telegram username, `web-user`, or `timeout`. Display name only: users can rename themselves. |
+| `responder_verified` | Always | `true` only when the identity was cryptographically verified: a Slack click whose signature matched the channel's `slack_signing_secret`, or a Telegram callback carrying the bot's secret token. `false` for Slack channels without a signing secret, for the web form (`web-user`), and for timeouts. It is set by the extension from what it checked, never read from the event, so an event posted to the webhook adapter cannot claim it. |
+| `responder_id` | Slack, Telegram | Slack or Telegram user ID of who clicked. It is stable and cannot be renamed, so check approvals against it rather than `responder`. Only trustworthy when `responder_verified` is `true`. |
+| `responder_team_id` | Slack | Slack team (workspace) ID the click came from. Only trustworthy when `responder_verified` is `true`. |
+| `response_url` | Slack, playbook only | Slack `response_url` to update the original message (valid for 30 minutes). Not included in `ai_agent` prompts. |
+| `slack_channel_id`, `slack_message_ts` | Slack | Channel and `ts` of the original message, to reply in its thread (`thread_ts`). |
+
+Fields marked Slack or Telegram are absent for other channels. A `case` note carries the responder's identity on its responder line: for Slack and Telegram answers it includes the user ID (and, for Slack, the team ID) and is marked `[verified]` or `[unverified]`.
+
 ### Timeouts
 
-All feedback actions accept an optional timeout. When `timeout_seconds` is set (minimum 60), the system automatically responds with a default choice if no human responds before the deadline. The timeout response flows through the same webhook/D&R/dispatch path as a normal response, with `responder` set to `"timeout"`.
+All feedback actions accept an optional timeout. When `timeout_seconds` is set (minimum 60), the system automatically responds with a default choice if no human responds before the deadline. The timeout response flows through the same webhook/D&R/dispatch path as a normal response, with `responder` set to `"timeout"` and `responder_verified` set to `false`.
 
 | Parameter | Applies To | Description |
 |-----------|-----------|-------------|
@@ -119,6 +137,10 @@ Channels are managed through the extension config, not via extension actions. Yo
     ```
 
 For all channel types except `web`, the `output_name` field references a LimaCharlie [Tailored Output](../../outputs/index.md) that holds the credentials for the channel.
+
+The credential fields of those outputs (`slack_api_token`, the email `password`, the Telegram `bot_token` and the Teams `webhook_url`) can be a `hive://secret/<name>` reference to a secret in the organization's `secret` hive instead of the literal value, the same way other LimaCharlie outputs accept secret references.
+
+A Slack channel also accepts an optional `slack_signing_secret` field to verify button clicks. See [Verifying Slack clicks](#verifying-slack-clicks).
 
 ## Sending Feedback Requests
 
@@ -282,6 +304,8 @@ value: /usr/bin/suspicious-tool
     timeout_choice: '{{ "denied" }}'
 ```
 
+In an `extension request`, a plain string such as `routing.sid` is read as an event path, so fixed values need the `'{{ "value" }}'` form. See [extension request](../../../8-reference/response-actions.md#writing-the-request-values).
+
 The `timeout_seconds: 300` and `timeout_choice: "denied"` ensure the rule auto-denies if no one responds within 5 minutes, preventing the workflow from hanging indefinitely.
 
 ### Playbook Example
@@ -322,7 +346,7 @@ def playbook(sdk, data):
 5. A D&R rule matches the response event and triggers the extension's `process_response` action
 6. The extension atomically claims the request (preventing duplicate processing) and dispatches the response to the configured destination
 
-If a timeout is configured and no human responds before the deadline, the system automatically sends a response with the configured default choice. The timeout response includes `responder: "timeout"` so downstream automation can distinguish it from human responses.
+If a timeout is configured and no human responds before the deadline, the system automatically sends a response with the configured default choice. The timeout response includes `responder: "timeout"` and `responder_verified: false` so downstream automation can distinguish it from human responses.
 
 Feedback requests expire after **7 days**. Expired requests show an error in the web UI and are rejected by the extension.
 
@@ -336,12 +360,70 @@ To use Slack channels:
 2. Set the Request URL to the Slack callback endpoint: `https://feedback-system.limacharlie.io/callback/slack`
 3. Install the app to your Slack workspace and note the Bot User OAuth Token
 4. In LimaCharlie, create a [Slack Tailored Output](../../outputs/destinations/slack.md) with:
-    - `slack_api_token`: the Bot User OAuth Token
+    - `slack_api_token`: the Bot User OAuth Token (can be a `hive://secret/<name>` reference)
     - `slack_channel`: the target channel (e.g. `#security-ops`)
 5. Add a Slack channel to your extension config referencing the output name (see [Channel Configuration](#channel-configuration)). For example, a channel with `name: "ops"`, `channel_type: "slack"`, and `output_name: "my-slack-output"`.
+6. Recommended for approvals: add a `slack_signing_secret` to the channel so clicks are verified (see [Verifying Slack clicks](#verifying-slack-clicks)).
 
 !!! note
     For `request_question` feedback type, Slack shows a "Respond" button that links to the web UI, since Slack interactive messages do not support inline text input fields.
+
+The `slack_api_token` of the output can be a `hive://secret/<name>` reference.
+
+### Verifying Slack clicks
+
+Each Slack message carries the request ID in its buttons, which every member of the Slack channel can see. Without verification, anyone who learns a request ID could send a forged click with any choice and any user name. To prevent this, give the Slack channel the **Signing Secret** of your Slack app. The field is optional but recommended for approval flows.
+
+1. In your Slack app, open **Basic Information** → **App Credentials** and copy the **Signing Secret**.
+2. Store it in the organization's `secret` hive, for example under the name `slack-signing-secret`.
+3. On the Slack channel in the extension config, set `slack_signing_secret` to a reference to that secret:
+
+```yaml
+channels:
+  - name: slack-ops
+    channel_type: slack
+    output_name: my-slack-output
+    slack_signing_secret: hive://secret/slack-signing-secret
+```
+
+Make sure the Request URL of the app's "Interactivity & Shortcuts" page is `https://feedback-system.limacharlie.io/callback/slack`.
+
+When a signing secret is set:
+
+- Every Slack button click is verified: its signature must match and its timestamp must be within a 5-minute window. A click that fails the check is refused and the request stays pending.
+- Approvals and acknowledgements on this channel can only be answered from Slack. The web link refuses them, since it would skip the check. Questions are still answered on the web form.
+- Responses carry `responder_verified: true`, so playbooks can rely on `responder_id` and `responder_team_id`.
+
+When it is not set, Slack channels behave as before: clicks are accepted without verification and the web link can answer the request.
+
+Details:
+
+- The secret is read when a request is sent. Requests sent before you added or changed it are not affected.
+- If the reference cannot be resolved (the secret is missing, disabled or empty), sending the request fails with an error and nothing is posted to Slack.
+
+### Two-Person Approval
+
+To require approval from two different people, set a `slack_signing_secret` on the channel and make the playbook that receives the responses:
+
+- require `responder_verified` to be `true` on both responses,
+- identify approvers by `responder_id` (and `responder_team_id` for Slack), never by `responder`, since a username can be changed,
+- refuse a second approval coming from the same `responder_id`.
+
+Without a signing secret, anyone in the Slack channel can post a click with any user ID, so the IDs of an unverified response prove nothing.
+
+The fields reach the playbook in its `data["data"]`, as in the other playbook examples. A check along these lines is enough:
+
+```python
+def playbook(sdk, data):
+    response = data.get("data") or {}
+
+    # Only act on identities that were cryptographically verified.
+    if not response.get("responder_verified"):
+        return {"data": {"accepted": False, "reason": "unverified responder"}}
+
+    approver = (response.get("responder_team_id"), response.get("responder_id"))
+    return {"data": {"accepted": True, "approver": list(approver)}}
+```
 
 ## Telegram Setup
 
@@ -363,7 +445,7 @@ For more information, see the [Telegram Bot API documentation](https://core.tele
 
 In LimaCharlie, create a Telegram [Tailored Output](../../outputs/index.md) with:
 
-- `bot_token`: the bot token from BotFather
+- `bot_token`: the bot token from BotFather (can be a `hive://secret/<name>` reference)
 - `chat_id`: the target chat, group, or channel ID
 
 ### Step 3: Add a Telegram Channel
@@ -383,7 +465,7 @@ For `simple_approval` and `acknowledgement` feedback types, Telegram messages in
 
 For `request_question`, a "Respond" button links to the web UI since Telegram inline keyboards do not support text input.
 
-When a response is received, the original Telegram message is updated to show the choice and who responded.
+When a response is received, the original Telegram message is updated to show the choice and who responded. Telegram callbacks are always verified with a secret token the extension registers with Telegram, so Telegram responses carry `responder_verified: true` and the Telegram user ID as `responder_id`. Approvals and acknowledgements sent to Telegram can only be answered with the chat's buttons, not through the web link.
 
 !!! note
     The extension automatically registers a webhook with the Telegram bot (using [`setWebhook`](https://core.telegram.org/bots/api#setwebhook)) to receive button-click callbacks. If the bot is also used for other webhook-based integrations, the ext-feedback webhook registration will override the existing one. Use a dedicated bot for ext-feedback if this is a concern.
@@ -411,7 +493,7 @@ For details, see [Create incoming webhooks with Workflows](https://support.micro
 
 In LimaCharlie, create a Microsoft Teams [Tailored Output](../../outputs/index.md) with:
 
-- `webhook_url`: the Teams webhook URL (from either option above)
+- `webhook_url`: the Teams webhook URL (can be a `hive://secret/<name>` reference)
 
 ### Add a Teams Channel
 
@@ -440,7 +522,7 @@ In LimaCharlie, create an SMTP [Tailored Output](../../outputs/index.md) with:
 - `dest_email`: the recipient email address (e.g. `soc@example.com`)
 - `from_email`: the sender email address (e.g. `limacharlie@example.com`)
 - `username` (optional): SMTP authentication username
-- `password` (optional): SMTP authentication password
+- `password` (optional): SMTP authentication password (can be a `hive://secret/<name>` reference)
 
 ### Add an Email Channel
 
