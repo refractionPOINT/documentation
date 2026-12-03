@@ -34,6 +34,7 @@ The verdict object on a message carries:
 | `rule_severity` | Maximum unsuppressed authored rule impact, retained for later verdict upgrades |
 | `inspection_incomplete` | `true` when an inspection gap was observed, independent of the threat verdict. Omitted otherwise, which does not prove inspection was complete. Unlike message rows and events, this object never carries `false` or `null` |
 | `coverage_signals` | Every matched coverage-tagged rule ID, including score-excluded rules |
+| `link_inspection_required` | `true` when the engine kept the verdict below `suspicious` on the condition that the message's links are still inspected: the decision rests on the sender's identity and the age of the domains involved, not on what the links lead to. [Link detonation](#link-detonation) still visits such a message and can raise the verdict from what it finds. It clears once a completed detonation covers the link the decision relied on; a message with several such links keeps it. Omitted otherwise |
 | `top_signals` | Up to five contributing rules, heaviest first, each with `rule_id`, `name` and `weight`. This is the "why this verdict" block |
 | `matched_signals` | Every rule id that matched, including suppressed ones — the hunting surface |
 | `tags` | The deduplicated, sorted tags of the rules that actually contributed |
