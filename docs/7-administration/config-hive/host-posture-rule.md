@@ -139,7 +139,7 @@ This is based on the `lc.linux.kernel.ptrace-scope` rule of the default pack. It
         "id": "lc.linux.kernel.ptrace-scope",
         "version": 2,
         "title": "ptrace is not restricted",
-        "description": "kernel.yama.ptrace_scope is 0, or the Yama LSM is not built, so any process can attach to (ptrace) and read the memory of every other process running as the same user, such as a browser or a shell holding tokens. This is a baseline signature, as required by the CIS and STIG controls it cites: the stock value on RHEL and its rebuilds is 0, and the signature passes at 1 (only descendants can be traced, the upstream kernel default), 2 (administrators only) or 3 (no attach). Level 1 does not stop a process from tracing a setuid program it started itself, which is what CVE-2026-46333 relies on to read /etc/shadow and SSH host keys; that needs 2.",
+        "description": "kernel.yama.ptrace_scope is 0, or the Yama LSM is not active, so any process can attach to (ptrace) and read the memory of every other process running as the same user, such as a browser or a shell holding tokens. This is a baseline signature: it flags the stock value on purpose (spec rule 7) because the CIS and STIG controls it cites require at least 1. The stock value is 0 on RHEL and its rebuilds; other distributions vary. The signature passes at 1 (only descendants can be traced, the upstream kernel default), 2 (administrators only) or 3 (no attach). At level 1 Yama still lets a process trace its own children, including a setuid program it starts, so it adds no barrier against CVE-2026-46333 (/etc/shadow and SSH host key theft); level 2 does.",
         "severity": "medium",
         "platforms": ["linux"],
         "tags": ["baseline:linux"],
@@ -158,7 +158,7 @@ This is based on the `lc.linux.kernel.ptrace-scope` rule of the default pack. It
         "remediation": {
             "action": "set-sysctl",
             "args": { "key": "kernel.yama.ptrace_scope", "value": "1" },
-            "text": "Set kernel.yama.ptrace_scope=1 in /etc/sysctl.d/ (the CIS and STIG value). On servers where no one debugs processes, 2 also blocks CVE-2026-46333; debuggers then need root. When Yama is absent, boot a kernel built with CONFIG_SECURITY_YAMA (every major distribution kernel is)."
+            "text": "Set kernel.yama.ptrace_scope=1 in /etc/sysctl.d/ (the CIS and STIG value). On servers where no one debugs processes, 2 also blocks CVE-2026-46333; debuggers then need root. When Yama is absent, boot a kernel built with CONFIG_SECURITY_YAMA (every major distribution kernel is) and make sure yama is in the active LSM list (CONFIG_LSM, or the lsm= boot parameter)."
         },
         "tests": [
             { "name": "rhel default (0)", "probes": { "ps": { "status": "ok", "value": "0" } }, "expect": "fail" },
