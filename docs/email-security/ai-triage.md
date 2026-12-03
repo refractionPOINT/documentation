@@ -200,7 +200,7 @@ What the non-obvious fields buy you:
 | `lc_api_key_secret` | The key from Step 2 — the agent's permission ceiling. Passive or active is decided here, not in the prompt. |
 | `anthropic_secret` | The provider key from Step 1. To run on a different provider, reference that provider's credential instead — see [AI Sessions providers](../9-ai-sessions/providers.md). |
 | `plugins: [lc-essentials]` | Puts the `limacharlie` CLI in the session. Without it the agent has no way to reach anything. |
-| `max_budget_usd` | A per-run ceiling enforced by AI Sessions. This is the real cost control — a run that reaches it stops. There is no separate Email Security budget to keep in sync. |
+| `max_budget_usd` | A per-run ceiling enforced by AI Sessions. This is the real cost control — a run that reaches it stops. There is no separate Email Security budget to keep in sync. It also sets the token budget the model sees, so a very low value can make the agent skip tool calls; see [How the Token Budget Works](../9-ai-sessions/dr-sessions.md#how-the-token-budget-works). |
 | `max_turns`, `ttl_seconds` | Bound how long a single run can go round and how long it can live. |
 | `debounce_key` | One session per work item. A redelivered notification or a second rule firing on the same message queues behind the first instead of paying twice for the same conclusion. |
 | `one_shot` | The session ends when the task is done rather than idling. |

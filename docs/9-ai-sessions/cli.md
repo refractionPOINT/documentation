@@ -267,7 +267,7 @@ limacharlie ai session attach --id "$SID"
 | `--effort` | `effort`: reasoning effort, one of `low`, `medium`, `high`, `xhigh`, `max`. See [Reasoning effort](providers.md#reasoning-effort). |
 | `--max-turns` | `max_turns` |
 | `--max-budget-usd` | `max_budget_usd` |
-| `--task-budget-tokens` | `task_budget_tokens` |
+| `--task-budget-tokens` | `task_budget_tokens`: token budget told to the model (`0` disables it). See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `--ttl-seconds` | `ttl_seconds` |
 | `--one-shot` / `--no-one-shot` | `one_shot` |
 | `--permission-mode` | `permission_mode` (`acceptEdits`, `plan`, `bypassPermissions`) |
@@ -373,7 +373,7 @@ limacharlie ai chat
 | `--effort` | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`. Higher levels think longer. They do better on hard investigations, but they are slower and use more tokens on your AI provider's bill. Without it, the session takes the level from your default profile when you pass no other session options (`--model`, `--max-turns`, tools and so on), and otherwise lets the model choose. See [Reasoning effort](providers.md#reasoning-effort). |
 | `--max-turns` | Maximum agent turns before auto-stop. |
 | `--max-budget-usd` | Hard USD cost cap for the session. |
-| `--task-budget-tokens` | Per-task token budget. |
+| `--task-budget-tokens` | Token budget told to the model. `0` shows no budget; otherwise at least `20000`. Without it, the budget is derived from `--max-budget-usd`. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `--permission-mode` | `acceptEdits`, `plan`, or `bypassPermissions`. |
 | `--allowed-tools` | Comma-separated list of allowed tool names. |
 | `--denied-tools` | Comma-separated list of denied tool names. |

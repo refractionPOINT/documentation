@@ -203,7 +203,8 @@ curl -X POST https://ai.limacharlie.io/v1/profiles \
 | `model` | string | Model to use, in the chosen provider's naming. Defaults to the provider's default model. |
 | `effort` | string | Reasoning effort: `low`, `medium`, `high`, `xhigh` (Extra high) or `max`. Higher levels think longer and use more tokens on your AI provider's bill. Omit it to let the model choose. See [Reasoning effort](providers.md#reasoning-effort). |
 | `max_turns` | integer | Maximum conversation turns |
-| `max_budget_usd` | float | Maximum spend limit in USD |
+| `max_budget_usd` | float | Maximum spend limit in USD. Also sets the token budget the model sees unless `task_budget_tokens` is set. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
+| `task_budget_tokens` | integer | Token budget told to the model. `0` means no budget is shown; otherwise at least `20000`. Overrides the budget derived from `max_budget_usd`. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `one_shot` | boolean | When `true`, session terminates after completing its initial work. Default: `false` for user sessions. |
 | `ttl_seconds` | integer | Maximum session lifetime in seconds |
 | `environment` | map | Environment variables passed to the session |

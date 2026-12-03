@@ -225,7 +225,7 @@ A note on precision: the **resolution mix is measured** from your Cases — it i
 
 ## Relationship to per-session budgets
 
-Cost Tracking is for measurement and reporting — it does **not** cap spend. To hard-limit what a single session can spend, set `max_budget_usd` on the session (see [D&R-Driven Sessions](dr-sessions.md) and [User Sessions](user-sessions.md)). The fleet view flags enabled agents that have no per-session budget cap, since those can spend without limit.
+Cost Tracking is for measurement and reporting — it does **not** cap spend. To hard-limit what a single session can spend, set `max_budget_usd` on the session (see [D&R-Driven Sessions](dr-sessions.md) and [User Sessions](user-sessions.md)). The fleet view flags enabled agents that have no per-session budget cap, since those can spend without limit. `max_budget_usd` also sets the token budget the model sees, so keep it well above a typical run or set `task_budget_tokens` (see [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works)).
 
 ## FAQ
 
