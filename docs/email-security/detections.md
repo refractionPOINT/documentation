@@ -495,9 +495,9 @@ Four conditions, all of them required:
 
 | | |
 |---|---|
-| The verdict is **`suspicious`** | Not `malicious` — that has already crossed the threshold that fires automations, so a fetch there takes a slot from the message where the answer would change something. Not `benign`, for the other end of the same argument |
+| The verdict is **`suspicious`**, or an automatic `benign` or `graymail` verdict with `verdict/link_inspection_required` set | Not `malicious` — that has already crossed the threshold that fires automations, so a fetch there takes a slot from the message where the answer would change something. A `benign` or `graymail` verdict is included only when the engine kept it below `suspicious` on the condition that the links are still checked, so the destination is the missing evidence. A `benign` or `graymail` verdict that an analyst or API caller set is not included |
 | The message has at least one `http`/`https` link | Other schemes are skipped before anything is queued |
-| It is a **first ingest**, not a redelivery | A re-delivered message has already had its turn |
+| It is a **first ingest**, not a redelivery | A re-delivered message has already had its turn. One exception: when a [deferred attachment scan](pipeline.md#knowing-when-initial-analysis-has-finished) finds a QR code after the first verdict, the message is judged again and, if the new verdict meets the first condition, the QR destinations are detonated (see below) |
 | The environment is deployed in that region | Otherwise absent |
 
 Up to **five distinct URLs per message**, after duplicates are folded together.
@@ -507,6 +507,11 @@ domains, then the rest in message order, so a newsletter's tracking links do not
 crowd out a QR code's destination. Five, because a phishing message's payload link
 is in the first few and a newsletter has hundreds — and stated honestly: a
 message whose sixth link is the malicious one is not fully examined.
+
+For a QR code found by a deferred attachment scan, a message that was already
+detonated gets only the newly found QR destinations, with a new budget of five:
+its other links already had their visit. A message that was never detonated gets
+the ordinary list above, where QR destinations already come early.
 
 The URLs come from the message's own link list, **after** a mail gateway's
 rewrite has been unwrapped. Detonating the wrapper would describe your mail
