@@ -17,11 +17,12 @@ limacharlie cloudsec compliance report --framework cis-gcp
 limacharlie cloudsec compliance frameworks
 ```
 
-Eighteen frameworks ship today: `cis-aws`, `cis-azure`, `cis-gcp` (the
+Nineteen frameworks ship today: `cis-aws`, `cis-azure`, `cis-gcp` (the
 default), `cis-gcp-v5`, `cis-m365`, `cis-m365-v7`, `cis-eks-v1-8`,
 `cis-gke-v1-9`, `cis-aks-v1-8`, `soc2`, `pci-dss`, `hipaa`, `iso-27001`,
-`nist-csf`, `nist-ai-rmf`, `owasp-llm`, `owasp-top10`, and
-`cis-supply-chain`. `nist-ai-rmf`
+`nist-csf`, `nist-ai-rmf`, `owasp-llm`, `owasp-top10`,
+`cis-supply-chain`, and `pqc-readiness` (the NSA's post-quantum readiness
+actions and CNSA 2.0; see [Post-Quantum Readiness](pqc-readiness.md#the-pqc-readiness-compliance-framework)). `nist-ai-rmf`
 and `owasp-llm` are AI frameworks: they assess the OpenAI and Anthropic estate
 connected through the [AI providers](providers.md#ai-security-aispm).
 `owasp-top10` (OWASP Top 10:2021, mapped by CWE) and `cis-supply-chain` (the CIS

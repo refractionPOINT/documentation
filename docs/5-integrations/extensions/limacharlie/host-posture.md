@@ -105,6 +105,10 @@ The `legacy` rules are the priority: they are weak today. The `classical` ones a
 
 OpenSSH offers `sntrup761x25519-sha512` by default from 8.9, prefers it from 9.0, adds `mlkem768x25519-sha256` in 9.9 and makes it the default in 10.0 ([OpenSSH release notes](https://www.openssh.com/releasenotes.html)). OpenSSL 3.5 and later add the hybrid TLS groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` to their default group list ([OpenSSL 3.5 notes](https://www.openssl.org/news/openssl-3.5-notes.html)). So for the `no-pq` rules, the usual fix is to delete the pinned line and upgrade the software. If you must keep a list, name the hybrid first, as each rule's remediation shows.
 
+### Standards mapping
+
+Only three of the nine rules map to a [standards](#standards) control, all PCI DSS 4.0: `lc.app.sshd.legacy-kex` and `lc.app.sshd.legacy-host-keys` cite requirement 2.2.7 (non-console administrative access is encrypted with strong cryptography), and `lc.app.apache.legacy-tls` cites 4.2.1. The cipher and MAC rules (`lc.app.sshd.legacy-ciphers-macs`, `lc.app.apache.legacy-ciphers`) and the `no-pq` rules carry no standards reference. A rule with no mapping never shows up in the Standards view.
+
 ### An existing nginx rule that changed
 
 `lc.app.nginx.legacy-tls` already existed in the pack. It carries no `crypto_*` evidence fields, but its behaviour changed with the same release as `lc.app.apache.legacy-tls`, which behaves the same way:

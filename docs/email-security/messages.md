@@ -242,6 +242,19 @@ Opening a row shows what the engine decided and why:
   and recipients, authentication results, the links table with display/href
   mismatches highlighted, attachments and their explosion tree, and the thread
   segmentation.
+- **Transport & signing crypto** — the cryptography the message reports about
+  itself, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md).
+  It lists each relay hop with its transport (TLS, plaintext or unknown), the TLS
+  version, cipher and key-exchange group the hop's header reports, and each DKIM
+  and ARC signature with its algorithm and key size, beside a roll-up of the
+  weakest hop and signature. Anything `legacy` (plaintext SMTP, TLS older than
+  1.2, a SHA-1 signature, an RSA key under 2048 bits) is highlighted. The section
+  says the values are as reported by headers: a hop or signature is what a
+  header claims, not something LimaCharlie measured. Messages stored before the
+  fields existed show a "not recorded" state instead. It is informational: it
+  never changes the verdict, and it is not a queue filter. Read the same data in
+  the [`crypto` object](rule-reference.md#crypto) of the message model, in rules
+  and through the API.
 - **The sender profile card** — this organization's history with the sender.
 - **The action timeline** — every audited action on this message.
 - **Remediation controls**, driven by the message's current placement: the

@@ -223,6 +223,8 @@ curl -H "Authorization: Bearer $JWT" \
   -o findings.csv
 ```
 
+The `inventory` CSV ends with cryptography columns (`crypto_use`, `crypto_algorithm`, `pq_status` and more), empty on rows that carry none. See [Post-Quantum Readiness](pqc-readiness.md#crypto-inventory).
+
 **`findings` and `inventory`** are multi-page sets, so the server pages through
 the whole filtered set for you, capped at 100,000 rows with a trailing
 `#`-comment row as the truncation notice. **`compliance` and `query`** are

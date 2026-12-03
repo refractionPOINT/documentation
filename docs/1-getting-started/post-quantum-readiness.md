@@ -26,7 +26,7 @@ Findings are an inventory:
 
 - Nothing is raised per connection.
 - A finding says what is wrong on which host, why it matters, and what to do.
-- Findings are declared in configuration and apply to every organization the same way. There is no per-organization tuning step. A managed service provider with thousands of tenants runs one command per organization for Host Posture (see [Rolling it out](#rolling-it-out-across-many-organizations)) and nothing at all for Vulnerability Reporting.
+- Findings are declared in configuration and apply to every organization the same way. There is no per-organization tuning step. A managed service provider with thousands of tenants declares each piece once and applies it to every tenant (see [Rolling it out](#rolling-it-out-across-many-organizations)).
 
 ## Shared vocabulary
 
@@ -72,21 +72,37 @@ Many `classical` findings can wait for a normal upgrade cycle. A `legacy` findin
 |---|---|---|---|
 | **Host Posture** | Configuration files on the host: the SSH server, nginx and Apache | One result per host and rule, with `crypto_use`, `pq_status` and `crypto_algorithm` in the evidence | [Host Posture: post-quantum readiness rules](../5-integrations/extensions/limacharlie/host-posture.md#post-quantum-readiness-rules) |
 | **Vulnerability Reporting** | The installed versions of cryptographic libraries, tools, browsers, and the TLS stack of Windows and macOS | Crypto readiness findings, in the web app and through the API | [Vulnerability Reporting: post-quantum crypto readiness](../5-integrations/extensions/limacharlie/vulnerability-reporting.md#post-quantum-crypto-readiness) |
+| **Endpoint sensor** | The certificates a host trusts, the signature on each binary, and (Linux) the TLS and SSH handshakes its connections negotiate | Key and signature algorithms with a `PQ_STATUS` on `cert_store_list` and `CODE_IDENTITY`; a `NETWORK_CRYPTO` event per process and destination | [Endpoint events: certificate and signature cryptography](../8-reference/edr-events.md#certificate-and-signature-cryptography) and [`NETWORK_CRYPTO`](../8-reference/edr-events.md#network_crypto) |
+| **Cloud Security** | TLS policies, VPN key exchange, KMS and certificate keys of AWS, GCP and Azure, and the DKIM and inbound transport of your mail domains | A `crypto` inventory facet on each resource, `pqc-` findings, and the `pqc-readiness` compliance framework | [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md) |
+| **Email Security** | The TLS session of each relay hop and the algorithm of each DKIM and ARC signature on a message | A `crypto` object on the message model, and a "Transport & signing crypto" section in the message drawer | [Messages: the drawer](../email-security/messages.md#the-drawer) and [the `crypto` object](../email-security/rule-reference.md#crypto) |
 
 The two are complementary. Vulnerability Reporting knows what software is installed and whether that version can do a post-quantum key exchange at all. Host Posture reads what the configuration does with it: a server on a modern OpenSSH can still pin a key-exchange list that turns the hybrid off.
 
-<!-- TODO(pqc-docs): add Cloud Security mail signing and transport crypto (DKIM key size, MTA-STS, DANE) once the mail_crypto area is live in production. -->
-<!-- TODO(pqc-docs): add Email Security findings once they ship. -->
-<!-- TODO(pqc-docs): add endpoint network crypto telemetry (TLS and SSH handshake capture) once it ships; today it is a design only. -->
-
 ## Rolling it out across many organizations
 
-- **Host Posture.** Install the default pack in each organization with `limacharlie host-posture install-defaults`, or run it with `--update` in organizations that already installed it. See [Host Posture](../5-integrations/extensions/limacharlie/host-posture.md#the-default-rule-pack). Rules carry the tag `threat-pack:pqc-readiness`, so you can find them in each hive.
-- **Vulnerability Reporting.** Subscribe to the extension. The rules ship inside the extension and apply to every host on its next package scan. There is nothing to configure and no per-organization step.
-- **Reading the results.** Both products filter and page on the server, so one query or script covers a fleet. Vulnerability Reporting also accepts a sensor selector, to scope a query to a tag or platform.
+Everything here is declared in configuration, so one change applies the same way to every organization. There is no per-organization testing step and nothing that tunes itself. The pieces that need a decision are the opt-in event (`NETWORK_CRYPTO`) and the compliance assignment; the rest is on by default.
+
+!!! note "Availability"
+    The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) ship in the first endpoint agent release after 5.4.5. Older sensors send none of them. The Cloud Security `pqc` and `mail_crypto` areas are rolling out and are not on for every organization yet, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md).
+
+| Product | What to do in each tenant | How to do it for many |
+|---|---|---|
+| **Host Posture** | Install the default pack: `limacharlie host-posture install-defaults` (add `--update` where the pack was installed earlier). The rules carry the tag `threat-pack:pqc-readiness` | Run the command in a loop over your organizations, or keep the `host_posture_rule` records in [Git Sync](../5-integrations/extensions/limacharlie/git-sync.md) so each tenant receives them |
+| **Vulnerability Reporting** | Subscribe to the extension. The rules ship inside it and apply on the next package scan | Subscribe each tenant like any other extension. There is nothing to configure |
+| **Endpoint: certificates and signatures** | Nothing is switched on. `cert_store_list` and `CODE_IDENTITY` carry the new fields once sensors run the new release. Task `cert_store_list` with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) by tag to inventory the trust stores of a fleet, even hosts that are offline now | A D&R rule on `CODE_IDENTITY` where `event/SIGNATURE/SIGNATURE_DIGEST_ALGORITHM` is `SHA-1` finds binaries signed over SHA-1. Ship it in a rule set or your Git Sync repository |
+| **Endpoint: network crypto** | Add an [Event Collection Rule](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) that lists `NETWORK_CRYPTO` for Linux. Without it, no sensor runs the capture | The `exfil_rules` of `extension_config/ext-exfil` is an ordinary hive record, so it travels in [Git Sync](../5-integrations/extensions/limacharlie/git-sync.md). Start with a tag if you want a subset. Pair it with the [`pqc-legacy-network-crypto` rule](../8-reference/edr-events.md#network_crypto), which reports each weak handshake once a week per process and destination |
+| **Cloud Security** | Connect the providers as usual. The inventory fields arrive with the collector release. Assign or report on the `pqc-readiness` framework: `limacharlie cloudsec compliance report --framework pqc-readiness` | Keep the Cloud Security policy records in Git Sync like the rest of your configuration. `limacharlie cloudsec fleet overview` rolls risk up across tenants |
+| **Email Security** | Nothing to switch on: the `crypto` object is written on every message from the release that added it. Messages stored earlier show "not recorded" | Author any `dr-mail` rule that reads `crypto` once, in the hive, and sync it to every tenant |
+
+Reading the results at scale:
+
+- Host Posture and Vulnerability Reporting filter and page on the server, so one query or script covers a fleet. Vulnerability Reporting also accepts a sensor selector, to scope a query to a tag or platform.
+- LCQL over `NETWORK_CRYPTO` answers fleet questions in one query per tenant (see the [saved readiness queries](../8-reference/edr-events.md#network_crypto)).
+- The inventory CSV from Cloud Security carries the crypto columns, one export per tenant.
 
 ## What this does not cover
 
-- The inventory looks at software versions and configuration files. It does not observe live connections, so a connection that falls back to a classical key exchange is not reported as such.
-- Certificate chains, certificate authorities and firmware signing are not inventoried yet.
+- **Live connections are only seen on Linux endpoints that send `NETWORK_CRYPTO`.** Elsewhere the inventory looks at software versions, configuration files, certificates and cloud settings, so a connection that falls back to a classical key exchange is not reported as such. `NETWORK_CRYPTO` reads the unencrypted start of a connection, so it does not see the certificate of a TLS 1.3 handshake.
+- **Certificate authorities and firmware signing are only partly inventoried.** `cert_store_list` reports what each host trusts and its algorithms, and `CODE_IDENTITY` the signature on each binary. Whether a certificate authority can issue post-quantum certificates, and re-signing firmware, are controls you attest to in the `pqc-readiness` framework.
+- **Mail is judged from what headers claim.** The transport and signature cryptography of a message is read from its headers, and a header is whatever the relay or sender wrote. The Cloud Security mail checks read your published DNS, not a live session.
 - A finding that says a version "supports but does not use by default" cannot see the configuration. Pair it with the matching Host Posture rule where one exists.
