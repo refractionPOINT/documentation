@@ -554,14 +554,31 @@ typed reason — never an error a caller would log as infrastructure and discard
 | `scheme_not_allowed` | Not `http` or `https` |
 | `port_not_allowed` | Not a web port |
 | `credentials_in_url` | Credentials before the host — the `https://apple.com@evil.example/` trick |
-| `blocked_address` | A hop resolved to an address that must never be connected to: loopback, link-local, private ranges, the cloud metadata address |
-| `no_usable_address` | The name resolved, and **every** address it resolved to was blocked. Deliberately its own finding: "this host now points only at an internal address" is not a DNS failure |
+| `blocked_address` | A hop resolved to an address that must never be connected to: loopback, link-local, private ranges, the cloud metadata address. Read `refusal_category` to learn which kind of address |
+| `no_usable_address` | The name resolved, and **every** address it resolved to was blocked. Deliberately its own finding: "this host now points only at an internal address" is not a DNS failure. Read `refusal_category` to learn which kind of address |
 | `dns_failure` | The name did not resolve |
 | `too_many_hops` | The redirect chain ran past its limit |
 | `redirect_loop` | The chain came back to somewhere it had been |
 | `missing_location` | A redirect status with no usable destination |
 | `budget_exceeded` | The target stalled past the time budget — itself evidence |
 | `transport_error` | The connection failed |
+
+Both address refusals carry a `refusal_category` that says what was observed, so
+a rule can tell a link that points inward from a visit that the sandbox's own
+network policy stopped:
+
+| `refusal_category` | |
+|---|---|
+| `private_address` | The link points at private, loopback, link-local or similar internal address space. It says something about the link |
+| `cloud_metadata` | The link points at a cloud metadata address. It says something about the link |
+| `non_public_address` | The link points at other address space that is not publicly routable (multicast, documentation, benchmarking, reserved and similar ranges). It says something about the link and **stays**: a later visit of the same URL does not replace it |
+| `service_endpoint` | The sandbox's own network policy stopped the visit, because the name resolved to one of the sandbox's isolated access addresses. It says **nothing** about the link, so the link reads as not fully inspected until a later visit of the same URL loads the page |
+| `scanner_policy`, `unavailable` | The scanner's own policy or availability stopped the visit. Like `service_endpoint`, they do not claim that the link points inward |
+
+`refusal_category` is omitted on a result from a producer that predates it, and on
+refusals that are not about an address. An omitted or unrecognised category is
+never read as safe: the default private-pivot rule still treats a bare
+`blocked_address` or `no_usable_address` as one.
 
 (A thirteenth code, `disabled`, is reserved in the contract for "asked for
 where detonation is not deployed". Nothing stamps it on a message — in that
@@ -628,18 +645,23 @@ value: true
 ```
 
 ```yaml
-# A link's chain ended somewhere it must never be connected to
+# A link's chain ended in private address space
 op: is
-path: enrichments/detonation/refusal/kind
-value: blocked_address
+path: enrichments/detonation/refusal/refusal_category
+value: private_address
 ```
+
+Match on `refusal_category`, not on `refusal/kind: blocked_address` alone: a
+`blocked_address` or `no_usable_address` refusal with the category
+`service_endpoint` is a visit the sandbox's own policy stopped, and says nothing
+about where the link leads.
 
 The block carries `url` — **which link this describes**, and the only field that
 says so — plus `hops[]` (each with `host`, `resolved_ips`, `connected_addr`,
 `status`, `next_url` and `tls`), a `landing` (`effective_url`, `status`, `title`,
 `body_sha256`, `body_bytes`, `body_complete`, `text_excerpt`,
 `has_password_input`, `form_count`, `form_action_hosts`), a `refusal`
-(`kind`, `reason`) where there was one, `elapsed_ms` and `detonated_at`.
+(`kind`, `refusal_category`, `reason`) where there was one, `elapsed_ms` and `detonated_at`.
 
 !!! warning "Most of these fields are absent rather than false or empty"
     A boolean like `has_password_input`, and `refusal/kind` itself, are omitted
@@ -650,10 +672,13 @@ says so — plus `hops[]` (each with `host`, `resolved_ips`, `connected_addr`,
 
 When several of a message's links were detonated, `enrichments/detonation` and
 the drawer show the most damning result among them: a chain that reached a
-private or cloud-metadata address first, then a credential harvest, then any
-other blocked address, then a structural refusal (credentials in the URL, a
-disallowed scheme or port, a redirect loop, too many hops), then any other
-refusal, then a landing without a verified certificate for its host, then any
+private or cloud-metadata address first, then a credential harvest, then a
+blocked address with no category or an unrecognised one, then a structural
+refusal (credentials in the URL, a disallowed scheme or port, a redirect loop, too
+many hops), then any other refusal (an address refusal categorised
+`service_endpoint`, `non_public_address`, `scanner_policy` or `unavailable`
+included, so a sandbox-policy stop never outranks a real landing on another
+link), then a landing without a verified certificate for its host, then any
 other landing. The choice is made from every result the message holds, so it is
 the same whichever detonation finished last.
 
@@ -667,7 +692,26 @@ later visit may overturn, such as a timeout or a DNS failure, where the newest o
 counts; and last an error. A visit stopped by the sandbox's own policy says
 nothing about the link, so the link reads as not fully inspected only until a
 later visit of the same URL loads the page; that landing then stands for the URL
-and the inspection gap clears. A message keeps at most 32 of these results, the
+and the inspection gap clears. A `non_public_address` refusal does not yield this
+way: the link points at reserved address space, which is the sender's doing, so
+a later landing for the same URL does not replace it.
+
+When the gap clears, the message is re-judged with the new evidence and
+`inspection_incomplete` and `coverage_signals` are recomputed. The new values
+replace the old ones on the message row, so a message filtered on
+`inspection_incomplete=true` leaves that queue. This happens even when an
+analyst or an API caller owns the decision, because coverage is evidence rather
+than a decision. How it reaches the event stream depends on the verdict class:
+
+- **The class changes.** The change is filed as a [`mode: detonation`](#mode-detonation)
+  revision, and its `EMAIL_VERDICT` carries the recomputed `inspection_incomplete`
+  and `coverage_signals`.
+- **The class is unchanged.** Only the evidence is refreshed: no revision is
+  filed and no new event is emitted, and the class and score stay as they were.
+
+The original `EMAIL_MESSAGE` is never rewritten. A rule that must see a cleared
+gap on an event watches `EMAIL_VERDICT`; a rule that needs the current state
+reads the message row. A message keeps at most 32 of these results, the
 most damning ones, and a URL that is still not fully inspected is kept ahead of
 pages that loaded.
 
