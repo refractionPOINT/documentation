@@ -46,6 +46,10 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [FILE\_INFO\_REP](#file_info_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_MODIFIED](#file_modified) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_MOV\_REP](#file_mov_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [FILE\_PLACE\_PROCESS](#file_place_process) | ☑️ | ☑️ | ☑️ |  |  |
+| [FILE\_PLACE\_REP](#file_place_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [FILE\_REMOVE\_REP](#file_remove_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [FILE\_VERIFY\_REP](#file_verify_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_READ](#file_read) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_TYPE\_ACCESSED](#file_type_accessed) | ☑️ | ☑️ |  |  |  |
 | [GET\_DOCUMENT\_REP](#get_document_rep) | ☑️ | ☑️ |  |  |  |
@@ -624,7 +628,7 @@ The analysis, for a small memory dump only:
 
 ### DEBUG\_DATA\_REP
 
-Response from a `get_debug_data` request. It reports the sensor's own internal state at the moment of the request, including `PACKAGE_VERSION_STRING` and `PACKAGE_VERSION_GIT` (the running build), `UPTIME`, `PROCESS_ID`, `PERCENT_CPU`, `MEMORY_USAGE`, `TIMEDELTA` (the sensor's clock offset), `KERNEL_ACQ_AVAILABLE`, and, starting with sensor version 5.3.6, `LOSS_ACCOUNTING`.
+Response from a `get_debug_data` request. It reports the sensor's own internal state at the moment of the request, including `PACKAGE_VERSION_STRING` and `PACKAGE_VERSION_GIT` (the running build), `UPTIME`, `PROCESS_ID`, `PERCENT_CPU`, `MEMORY_USAGE`, `TIMEDELTA` (the sensor's clock offset), `KERNEL_ACQ_AVAILABLE`, and, starting with sensor version 5.3.6, `LOSS_ACCOUNTING`. Sensors that can run the [file placement commands](endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove) also report `FILE_PLACE_VERSION` (`1` or more), or, when they have the commands but cannot run them now, `FILE_PLACE_UNAVAILABLE` with the reason. They also report `FILE_PLACE_EVENT_PID` (the sensor's process id as its file events carry it), `FILE_PLACE_PROCESS_START` (when this sensor process started) once the process has run one of these commands, `FILE_PLACE_BUSY_SINCE` while a placement command is running and `FILE_PLACE_STUCK_STATE` when one is past its deadline.
 
 **Platforms:**
 
@@ -1121,6 +1125,108 @@ Response event for the `file_mov` sensor command.
 {
   "DESTINATION": "C:\\test\\test.txt.bak",
   "SOURCE": "C:\\test\\test.txt"
+}
+```
+
+### FILE\_PLACE\_REP
+
+Response event for the [`file_place`](endpoint-commands.md#file_place) sensor command, and the shape the [`file_verify`](#file_verify_rep) and [`file_remove`](#file_remove_rep) replies share. Requires sensor version 5.5.0 or later.
+
+**Platforms:** macOS | Windows | Linux
+
+The reply never contains the file's content. Times are the sensor's clock in milliseconds, the same clock the sensor stamps its file events with, so they compare directly with the `routing.event_time` of `FILE_CREATE`, `FILE_READ` and the other file events.
+
+| Field | Description |
+| --- | --- |
+| `FILE_PATH` | The path of the command. |
+| `FILE_PLACE_RESULT` | The [result code](endpoint-commands.md#result-codes-of-the-file-placement-commands). |
+| `ERROR` | Present only when the command did not run (`bad_args`, `bad_path`, `busy`, `unavailable`, `expired`, `clock_off`, `no_file_events`, `state_unwritable`): the sensor's busy error code for `busy`, `unavailable`, `clock_off`, `no_file_events` and `state_unwritable`, and its invalid-parameter error code for the others. |
+| `ERROR_MESSAGE` | With `ERROR`: the result code again, as text. Never a path or content. |
+| `HASH` | SHA-256 of what the file held, when something was hashed. |
+| `FILE_PLACE_START`, `FILE_PLACE_END` | The sensor time just before the first and just after the last file system call. Both are absent when the command was refused before it reached the sensor's lock (`busy`, `unavailable`, and `bad_args`, `bad_path` or `state_unwritable` refused that early); `FILE_PLACE_END` is also absent on `timed_out`. |
+| `PROCESS_ID` | The sensor process's id as its own file events carry it. |
+| `FILE_PLACE_PROCESS_START` | When this sensor process started. Absent on the replies a process sends before its first accepted command. |
+| `FILE_PLACE_NOT_AFTER` | The expiry the sensor enforced, in seconds. |
+| `FILE_PLACE_FENCE` | On a command that took the sensor's lock and passed its expiry check: a sensor time, from a clock that never goes backwards, taken at that moment. From then on no command whose expiry is earlier can start in this sensor process. |
+| `FILE_PLACE_MTIME_SET` | `1` when `file_place` set the file's times from `--mtime-days`. |
+| `FILE_PLACE_DIRS` | A list of directories: for a placement, those it created and that still exist (`FILE_PLACE_DIR_LEVEL`, `FILE_PLACE_DIR_ID`); for a verification with `--create-from`, the chain of directories that exist; for a removal, one entry per requested directory with its result (`removed`, `absent`, `notempty`, `changed`, `failed` or `skipped`). |
+| `FILE_PLACE_TMPS` | A list with one entry per temporary name asked about (`FILE_PLACE_TMP_NAME`, `FILE_PLACE_RESULT`). |
+| `FILE_PLACE_LATE` | `1` on the final reply sent after a `timed_out`. |
+| `FILE_PLACE_BUSY_SINCE` | On `busy`: when the running command started. |
+| `FILE_PLACE_UNAVAILABLE` | On `unavailable`: the [reason](endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove). |
+| `FILE_PLACE_CLOCK_LAG` | On `clock_off`: how many whole seconds the sensor's clock was behind. |
+
+A command normally gets one reply. A command that passes its 30 second deadline gets a `timed_out` reply and, when the sensor can send it, one final reply with `FILE_PLACE_LATE` set. A sensor that restarts while a command runs sends no final reply. A command that can be sent twice never changes a file twice: a placement never replaces what exists.
+
+**Sample Event:**
+
+```json
+{
+  "FILE_PATH": "/opt/app/config.bak",
+  "FILE_PLACE_RESULT": "created",
+  "HASH": "9b3a…",
+  "FILE_PLACE_START": 1796191885123,
+  "FILE_PLACE_END": 1796191885131,
+  "PROCESS_ID": 4112,
+  "FILE_PLACE_PROCESS_START": 1796191000000,
+  "FILE_PLACE_NOT_AFTER": 1796192185,
+  "FILE_PLACE_DIRS": [
+    {"FILE_PLACE_DIR_LEVEL": 0, "FILE_PLACE_DIR_ID": "801-2f3a9"}
+  ]
+}
+```
+
+### FILE\_PLACE\_PROCESS
+
+Sent by a sensor on its own, not as the reply to a command: the sensor process says which process it is (`PROCESS_ID`, `FILE_PLACE_PROCESS_START`, `FILE_PLACE_VERSION`). It is sent when a sensor process first runs a [file placement command](endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove), and after that each time the sensor's modules reload and on every connection to the cloud, so a sensor process that has run these commands is known again after it restarts. A process that has never run one sends nothing. A few small events per sensor per day, and only from sensors that have the commands.
+
+On sensors that have the commands, a file event (`FILE_CREATE`, `FILE_READ`, `FILE_MODIFIED`, `FILE_DELETE`) caused by the sensor process itself, such as its own placement or check of a file, carries `FILE_PLACE_SELF: 1`, so rules can tell the sensor's own file activity from anyone else's.
+
+**Platforms:** macOS | Windows | Linux
+
+### FILE\_REMOVE\_REP
+
+Response event for the [`file_remove`](endpoint-commands.md#file_remove) sensor command. Same fields as [`FILE_PLACE_REP`](#file_place_rep). `FILE_PLACE_DIRS` has one entry per requested directory.
+
+**Platforms:** macOS | Windows | Linux
+
+**Sample Event:**
+
+```json
+{
+  "FILE_PATH": "/opt/app/config.bak",
+  "FILE_PLACE_RESULT": "removed",
+  "HASH": "9b3a…",
+  "FILE_PLACE_START": 1796191985123,
+  "FILE_PLACE_END": 1796191985130,
+  "PROCESS_ID": 4112,
+  "FILE_PLACE_DIRS": [
+    {"DIRECTORY_PATH": "/opt/app", "FILE_PLACE_RESULT": "removed"}
+  ]
+}
+```
+
+### FILE\_VERIFY\_REP
+
+Response event for the [`file_verify`](endpoint-commands.md#file_verify) sensor command. Same fields as [`FILE_PLACE_REP`](#file_place_rep), plus, when a probe ran, the process that did it and its times, so the file events the probe caused can be told from anyone else's.
+
+**Platforms:** macOS | Windows | Linux
+
+| Field | Description |
+| --- | --- |
+| `FILE_PLACE_PROBE_PROCESS_ID` | The id of the process that did the probe. |
+| `FILE_PLACE_PROBE_START`, `FILE_PLACE_PROBE_END` | Its start (before the probe's open) and its end (after the process exited). |
+
+**Sample Event:**
+
+```json
+{
+  "FILE_PATH": "/opt/app/config.bak",
+  "FILE_PLACE_RESULT": "read",
+  "HASH": "9b3a…",
+  "FILE_PLACE_PROBE_PROCESS_ID": 4130,
+  "FILE_PLACE_PROBE_START": 1796191905120,
+  "FILE_PLACE_PROBE_END": 1796191905140
 }
 ```
 

@@ -58,21 +58,19 @@ A sensor that starts matching after the round passed its position waits for the 
 
 ### For the extension
 
-The extension acts in your organization through an API key that needs these 22 permissions. It uses them only for what this page describes.
+The extension acts in your organization through an API key that needs these 20 permissions. It uses them only for what this page describes.
 
 | Permission | Why |
 | --- | --- |
 | `sensor.list`, `sensor.get` | List sensors and their liveness, read one sensor and its tags. |
-| `sensor.task` | Task sensors (placement, verification, removal, inventory). The extension never isolates a sensor. |
+| `sensor.task` | Task sensors: place, verify and remove decoy files with the sensor's [file placement commands](../../../../8-reference/endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove), and read the sensor's inventory. The extension never isolates a sensor, and it needs no payload permission. |
 | `sensor.tag` | Add and remove the [template tags](decoys.md#per-host-watch-rules) (`deception-t-*`). |
 | `dr.list.service`, `dr.set.service`, `dr.del.service` | Its own rules in `dr-service`. |
 | `dr.list`, `dr.set`, `dr.del` | The default detection rules in `dr-general`. |
 | `ikey.list`, `ikey.set`, `ikey.del` | The installation key of its webhook adapter. |
 | `cloudsensor.get`, `cloudsensor.set`, `cloudsensor.del` | The adapter's record, and listing your connected cloud sources. |
 | `externaladapter.get` | Listing your external adapters, the other half of the connected-sources view. Without it `coverage` fails. |
-| `payload.ctrl` | Put, list and delete the placement payloads. |
-| `payload.use` | Run the placement helper on the sensor. Without it the platform refuses the placement task, the decoy shows as failed with a reason naming the missing `payload.use` permission, and nothing is placed. |
-| `ext.conf.get`, `ext.conf.set` | Add and remove its own `ext-deception-` entries in the `ext-exfil`, `ext-integrity` and `ext-artifact` configurations. This also lets it read your extension subscriptions. |
+| `ext.conf.get`, `ext.conf.set` | Add and remove its own `ext-deception-` entries in the `ext-exfil` and `ext-integrity` configurations. This also lets it read your extension subscriptions. |
 | `lookup.get` | Read the [Lookups](configuration.md#share-one-list-across-organizations-lookups) your reader allowlists reference. |
 
 The platform copies these permissions into an organization's key when it subscribes. A subscription made before the extension asked for `lookup.get` keeps its old key, so its referenced Lookups read as `unreadable` and approve nothing until you re-key it once: `limacharlie extension rekey --name ext-deception --oid "$OID"`.

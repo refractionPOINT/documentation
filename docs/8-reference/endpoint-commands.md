@@ -27,6 +27,9 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [file\_hash](#file_hash) | [FILE\_HASH\_REP](edr-events.md#file_hash_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [file\_info](#file_info) | [FILE\_INFO\_REP](edr-events.md#file_info_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [file\_mov](#file_mov) | [FILE\_MOV\_REP](edr-events.md#file_mov_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [file\_place](#file_place) | [FILE\_PLACE\_REP](edr-events.md#file_place_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [file\_remove](#file_remove) | [FILE\_REMOVE\_REP](edr-events.md#file_remove_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [file\_verify](#file_verify) | [FILE\_VERIFY\_REP](edr-events.md#file_verify_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [fim\_add](#fim_add) | [FIM\_ADD](edr-events.md#fim_add) | ☑️ | ☑️ | ☑️ |  |  |
 | [fim\_del](#fim_del) | [FIM\_REMOVE](edr-events.md#fim_remove) | ☑️ | ☑️ | ☑️ |  |  |
 | [fim\_get](#fim_get) | [FIM\_LIST\_REP](edr-events.md#fim_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
@@ -908,6 +911,162 @@ Move or rename a file on the endpoint filesystem.
 ```bash
 limacharlie sensor task <SID> file_mov --src_path "/tmp/file.txt" --dst_path "/tmp/renamed.txt"
 ```
+
+---
+
+### File placement commands: file_place, file_verify, file_remove
+
+Three commands that create a file with given content and owner, check that a path still holds exactly that content, and remove it only if it still does. They never overwrite: if anything exists at the path, nothing changes. [Deception](../5-integrations/extensions/limacharlie/deception.md) uses them to place, check and remove decoy files, and you can use them for any file that must be put in place safely and taken back only if nobody changed it.
+
+**Requirements** (all three commands):
+
+- **Sensor version:** 5.5.0 or later. An older sensor does not run them: it sends only the usual `RECEIPT`, never a reply event of these commands. The sensor reports whether it can run them in its [`DEBUG_DATA_REP`](edr-events.md#debug_data_rep) (see below).
+- **Permission:** `sensor.task`. They can change any file on the host as the sensor's account (root or SYSTEM), like `file_del`, `file_mov` and `put`.
+- **An expiry on every task.** The task must be sent with an expiry (the `expiry` parameter of the tasking API: a Unix time in seconds, in the future and at most 15 minutes ahead). A task without one, or with a later one, is refused before it is sent. The sensor does not start a task whose expiry has passed, so a task delayed in transit is not run late. Because of this, these commands cannot be sent with `limacharlie sensor task` or from the sensor console, which send no expiry: send them through the API with `expiry`, for example:
+
+    ```bash
+    EXPIRY=$(( $(date +%s) + 300 ))
+    curl -s -X POST "https://api.limacharlie.io/v1/<SID>" \
+      -H "Authorization: Bearer $JWT" \
+      --data-urlencode "tasks=file_verify --path /opt/app/config.bak --sha256 <SHA256>" \
+      --data-urlencode "expiry=$EXPIRY"
+    ```
+
+- **Platforms:** Windows, Linux and macOS. On a Linux sensor that runs in a container, the host's files must be visible and writable to the sensor: see [Decoys on container sensors](../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts).
+- **Content is never echoed.** The file's content is not in the reply, not in the command's receipt and not in the audit log of the task.
+- One command runs on a sensor at a time. A second one waits up to 5 seconds for the first to finish, then answers `busy` (at once when two already wait, or when the running one is past its deadline). A `busy` command changed nothing and can be sent again.
+- Kernel file monitoring must be active on the sensor (see [FILE_CREATE](edr-events.md#file_create)): otherwise the commands answer `no_file_events`. This keeps the sensor's own file activity from being mistaken for someone else's.
+
+A sensor that has the commands says so in its `DEBUG_DATA_REP`: `FILE_PLACE_VERSION` is `1` or more. When a sensor has the commands but cannot run them right now, the reply has no `FILE_PLACE_VERSION`, and carries `FILE_PLACE_UNAVAILABLE` with the reason:
+
+| `FILE_PLACE_UNAVAILABLE` | Meaning |
+| --- | --- |
+| `no_module_pin` | The sensor's core executable is too old for this feature, and a version change does not replace it. Reinstall the sensor. |
+| `pid_namespace` | A containerized sensor on a Linux kernel that cannot identify the sensor's own file activity from inside a container. |
+| `no_host_fs` | A Linux sensor in a container that cannot prove it sees the host's root file system: `HOST_FS` is not set or is not a mount of the host's root, the container lacks `SYS_CHROOT` or `SYS_PTRACE` (or the host PID namespace), or it runs in a remapped user namespace (not supported). See [Decoys on container sensors](../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts). |
+| `host_fs_read_only` | A Linux sensor in a container whose view of the host's files is read-only. Mount the host's files writable. |
+| `state_unwritable` | The sensor cannot write its own state directory. It recovers by itself once a write succeeds. |
+| `no_kernel_file_events` | The sensor has no kernel file events on this host. It recovers by itself when kernel acquisition returns. |
+
+While a reason is set, each of the three commands answers `unavailable` with that reason and changes nothing.
+
+---
+
+### file_place
+
+Create a file exclusively with the given content, owner and permissions. The file is written under a temporary name, read back and hashed, given its owner, mode, times and attributes, and only then put at its final name without replacing anything. Anything already at the path, of any kind, is left alone and the answer is `exists`.
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:**
+
+- `--path` (required): absolute path of the file. Absolute and clean for the host (`/…` on Linux and macOS, `X:\…` on Windows), no `.` or `..` component, at most 4096 bytes and 255 per component. On Windows, no UNC or `\\?\` path, no `"<>|*?`, no trailing dot or space, no `:` in a component.
+- `--content-b64` (required): the content, standard base64. 1 to 262,144 bytes once decoded.
+- `--sha256` (required): SHA-256 of the content, 64 hexadecimal digits. The task is refused when it does not match the content, and the sensor checks it again against what it wrote.
+- `--owner` (required): the user that owns the file. On Windows, `DOMAIN\user` is accepted.
+- `--tmp-name` (required): the one path component the file is written under before it is put in place: a `.`, then at most 200 bytes of the file's name, a `.`, and 16 lowercase hexadecimal digits. It is never the file's own name. If something is already at that name, the answer is `tmp_exists` and nothing changes.
+- `--mode`: Linux and macOS only (refused on Windows). Permission bits as 3 or 4 octal digits, without setuid, setgid or sticky. Default `0600`.
+- `--mtime-days`: 0 to 3650. Sets the file's modification and access times that many days in the past. Default 0 (leave the times as created).
+- `--create-from`: the file's directory or one of its ancestors. Directories missing below it, at most 8 levels, are created and owned by `--owner`. Without it, the directory must already exist (otherwise `not_found`). A directory that exists is never changed, and a symbolic link on the way is refused (on Windows also a junction, a volume mount point or any other reparse point).
+- `--file-attrs`, `--dir-attrs`: Windows only. `hidden`, `system` or `hidden,system`, set on the file and on the created directories (`--dir-attrs` needs `--create-from`).
+
+**Response Event:** [FILE_PLACE_REP](edr-events.md#file_place_rep)
+
+**Usage Example** (the command line, sent with an expiry as described above):
+
+```text
+file_place --path /opt/app/config.bak --sha256 <SHA256> --content-b64 <BASE64> --owner root --tmp-name .config.bak.0123456789abcdef --mode 0640 --create-from /opt/app
+```
+
+---
+
+### file_verify
+
+Check that a path still holds exactly what was placed. Without `--probe` it writes nothing.
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:**
+
+- `--path` (required): absolute path, as for `file_place`.
+- `--sha256`: expected SHA-256. With it the answer is `match`, or `changed` when the file holds other content (the reply's `HASH` says what it holds). Without it the command only observes: the answer is `present` with the `HASH` of what the file holds, or a code that says why it is not a plain file.
+- `--probe`: `read` or `modify` (needs `--sha256`). Runs a real read, or a write that gives one byte the value it already has, from a separate short-lived process, so you can check that your monitoring sees an access. The content never changes. The answer is `read` or `modified` (and carries the probe process's id and times).
+- `--create-from`: also report the identity of every directory from there down to the file's parent. Nothing is created.
+- `--tmp-name` (repeatable, at most 8): report whether each temporary name exists (`present` or `absent`).
+
+**Response Event:** [FILE_VERIFY_REP](edr-events.md#file_verify_rep)
+
+**Usage Example:**
+
+```text
+file_verify --path /opt/app/config.bak --sha256 <SHA256> --probe read
+```
+
+---
+
+### file_remove
+
+Remove a file only if it is still exactly what was placed, then remove the temporary names and directories the placement created. A file whose content changed, or that has other hard links, is left in place.
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:**
+
+- `--path` (required): absolute path, as for `file_place`.
+- `--sha256`: SHA-256 the file must still have. Without it the file's own name is left alone (answer `skipped`) and only the temporary names and directories listed are cleaned. At least one of `--sha256`, `--tmp-name` and `--rm-dir` is required.
+- `--rm-dir` (repeatable, at most 8): `<absolute directory>=<identity>`, deepest first, each an ancestor of the path and shallower than the one before. The identity is `<hex>-<hex>`, as reported by the placement. A directory is removed only if it is still the one that was created and is empty.
+- `--tmp-name` (repeatable, at most 8): remove each temporary name that is a regular file with one link and at most 262,144 bytes.
+
+**Response Event:** [FILE_REMOVE_REP](edr-events.md#file_remove_rep)
+
+**Usage Example:**
+
+```text
+file_remove --path /opt/app/config.bak --sha256 <SHA256> --rm-dir /opt/app=1a2b-3c4d
+```
+
+---
+
+#### Result codes of the file placement commands
+
+Every reply carries `FILE_PLACE_RESULT` with one of these. A reply to a command that did not run also carries an `ERROR`.
+
+| Code | Commands | Meaning |
+| --- | --- | --- |
+| `created` | place | The file was created, written, read back, set up and put in place. |
+| `exists` | place | Something exists at the path (any kind). Nothing changed. |
+| `tmp_exists` | place | Something exists at the temporary name. Nothing changed. |
+| `not_found` | place | A directory that must exist does not. |
+| `present` | verify without `--sha256` | One regular file with one link; `HASH` says what it holds. |
+| `match` | verify | One regular file with one link, and the content hash is the expected one. |
+| `read`, `modified` | verify with `--probe` | The content matches and the probe ran. |
+| `absent` | remove, verify | Nothing at the path, or a directory on the way is missing. |
+| `skipped` | remove without `--sha256` | The file's own name was not asked about. |
+| `removed` | remove | The file was ours and is gone. |
+| `changed` | verify, remove | A regular file with other content (`HASH` says which), or too large to be ours. |
+| `linked` | verify, remove | The file has more than one hard link. |
+| `same_file` | verify, remove (Linux) | The temporary name and the file's name are links to the same file; remove takes the temporary name away. |
+| `hardlinked` | place | A hard link to the new file appeared during the placement; the file was taken back. |
+| `not_regular` | all | A symbolic link, pipe, directory, device or reparse point at the path. |
+| `symlink_in_path` | all | A symbolic link on the way (on Windows also a junction or a volume mount point; any other reparse point is `unsupported_fs`). |
+| `dir_raced` | place | A directory of the `--create-from` chain appeared during the placement; it was not used. |
+| `path_changed` | place, remove | The path stopped being the file the command holds between two steps. |
+| `owner_unknown` | place | The owner does not resolve to a user. |
+| `denied` | all | The operating system refused (permission, or macOS privacy controls). |
+| `read_only_fs` | place, remove, verify with `--probe modify` | The directory is on a read-only file system, in the sensor's container or on the host. |
+| `locked` | all | Another process holds the file in a way the sensor does not wait for (an oplock or lease, a byte-range lock or a sharing violation). On Linux and macOS also a file whose own flags forbid changes (`chattr +i` or `+a`; `chflags uchg`, `schg`, `uappnd` or `sappnd`): `file_verify --probe modify` answers `locked` before any probe runs, and `file_remove` answers `locked`. A plain `file_verify` and `--probe read` of such a file run as usual. The sensor never clears a flag, and nothing changes. |
+| `unsupported_fs` | all | A directory on the way is on a file system the sensor does not enter. Only the host's own local disks are entered: never a network or FUSE file system (NFS, SMB, sshfs and the like); on Linux only ext2/3/4, XFS, Btrfs, ZFS, F2FS, tmpfs and overlay, and never a mount whose source is a loop device (a disk image), except the host's root; on macOS only APFS and HFS+ volumes on the boot disk (never an attached disk image or an external drive); on Windows only local NTFS and ReFS volumes (never FAT or exFAT), and never a reparse point that is not a link, such as a folder held by a cloud-files provider (OneDrive Known Folder Move). A `file_verify` or `file_remove` of a file that such a mount now covers answers `unsupported_fs`, never `absent`. |
+| `hash_mismatch` | place | The content does not match `--sha256`, or the read-back does not. |
+| `write_failed`, `create_failed`, `mkdir_failed`, `chown_failed`, `chmod_failed`, `attrs_failed`, `rename_failed`, `unlink_failed`, `open_failed`, `probe_failed` | as named | That step failed; anything the command made was taken back. |
+| `timed_out` | all | The command passed its 30 second deadline. A final reply (`FILE_PLACE_LATE`) may follow when it finishes (a sensor that restarts or reloads in the meantime sends none). |
+| `cancelled` | all | The sensor stopped the command between steps; what it made was taken back except what the reply lists. |
+| `busy` | all | Another file placement command is running on the sensor. Send it again. |
+| `unavailable` | all | The sensor reports a `FILE_PLACE_UNAVAILABLE` reason, named in the reply. |
+| `no_file_events` | all | Kernel file monitoring is off right now. Nothing changed. |
+| `state_unwritable` | all | The sensor cannot write its state directory. Nothing changed. |
+| `expired` | all | The task's expiry had passed. Nothing changed. |
+| `clock_off` | all | The sensor's clock is more than 30 seconds behind LimaCharlie's. Nothing changed. |
+| `bad_args`, `bad_path` | all | The sensor's own validation refused the command (a task without an expiry is `bad_args`). |
 
 ---
 
