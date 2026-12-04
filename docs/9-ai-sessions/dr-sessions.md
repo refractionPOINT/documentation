@@ -327,7 +327,7 @@ It is also a cost lever. A lower level thinks less, which is faster and cheaper,
 Not every model supports every level, and a level the model lacks never fails the session:
 
 - Claude models: the session uses the highest level the model lists at or below the one you set. `xhigh` runs as `high` on Claude Opus 4.6 and Claude Sonnet 4.6, for example. Models with no effort setting, such as Claude Haiku 4.5, and model IDs the runner does not recognize run at their default.
-- OpenAI, Azure OpenAI and Google: the session sends the level and, if the model rejects it, steps down one level at a time. If every level is refused, the model runs at its default.
+- OpenAI and Azure OpenAI: the session sends the level and, if the model rejects it, steps down one level at a time. If every level is refused, the model runs at its default. Google Gemini 3 and later caps the level at `high`, Gemini 2.5 uses a thinking budget, and other Gemini models run at their default. OpenRouter passes the level on and maps or drops it for the upstream model.
 
 Each case shows in the session as an `effort_set`, `effort_adjusted` or `effort_skipped` event. [Reasoning effort](providers.md#reasoning-effort) describes every provider in full.
 
