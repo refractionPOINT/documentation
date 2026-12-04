@@ -328,6 +328,8 @@ between compartments keeps its history and its findings.
     must be unique in the tenancy.
 
     ```bash
+    [ -n "$ZSH_VERSION" ] && setopt interactive_comments
+    # (zsh, the macOS default, runs pasted # lines as commands unless that option is on.)
     # Runs in a subshell ( ... ), so pasting it into a terminal is safe: a failed
     # step stops the subshell (never your shell) before empty values are printed.
     (
