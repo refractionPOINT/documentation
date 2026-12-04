@@ -1579,7 +1579,7 @@ Response from a  `netstat` command to list active network sockets.
 
 The cryptography a TLS or SSH connection negotiated, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md). The sensor reads only the unencrypted start of a connection (the TLS hello messages, the SSH key exchange initialization) and never the encrypted data. Nothing is reported per connection: it is an inventory, one event per process, destination and set of negotiated parameters per day.
 
-**Platforms:** Linux. Requires the first sensor release after 5.4.5.
+**Platforms:** Linux. Requires the first sensor release after 5.4.5. Capture on macOS and Windows is coming in a later sensor release.
 
 **Off by default.** A host runs none of the capture until the organization's [exfil](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) rules name `NETWORK_CRYPTO`. An organization that does not ask for the event pays nothing for it.
 
@@ -1587,7 +1587,7 @@ Fields:
 
 | Field | Meaning |
 | --- | --- |
-| `FILE_PATH`, `PROCESS_ID`, `USER_NAME` | The process that owns the connection, when the sensor could join it. A short-lived process can arrive without `FILE_PATH` |
+| `FILE_PATH`, `PROCESS_ID`, `USER_NAME` | The process that owns the connection, when the sensor could join it. A process that exited before its handshake settled is still named when the sensor knew it. Otherwise `FILE_PATH` is absent |
 | `CRYPTO_PROTOCOL` | `tls` or `ssh` |
 | `CONNECTION_DIRECTION` | `outbound` (this host is the client) or `inbound` (this host is the server) |
 | `LOCAL_IP`, `LOCAL_PORT`, `REMOTE_IP`, `REMOTE_PORT` | The connection last seen under this event |
@@ -1601,9 +1601,21 @@ Fields:
 
 TLS connections add `TLS_VERSION`, `CIPHER_SUITE`, `NEGOTIATED_GROUP` (the key-exchange group), `HRR_GROUP` (set when the server asked the client to retry with another group), `OFFERED_GROUPS` (what the client offered), `CLIENT_OFFERED_PQ` (`1` when the client offered a post-quantum group), `ALPN` and `JA4` (the client fingerprint). SSH connections add an `SSH_HANDSHAKE` object with `SSH_CLIENT_BANNER`, `SSH_SERVER_BANNER`, `SSH_KEX`, `SSH_HOST_KEY`, `SSH_CIPHER` and `SSH_MAC`.
 
+TLS 1.2 connections send their server flight in the clear, so the event also says what it shows, and the headline finding and `CRYPTO_FINDINGS` cover it:
+
+| Field | Meaning |
+| --- | --- |
+| `NEGOTIATED_GROUP` | For an ECDHE suite, the elliptic curve of the key exchange. A curve under 256 bits is `legacy` |
+| `DH_PRIME_BITS` | For a finite-field DHE suite, the size of the Diffie-Hellman prime. A prime under 2048 bits is `legacy` |
+| `SERVER_CERTIFICATE` | The server's leaf certificate, read from the handshake: `CERT_KEY_ALGORITHM`, `CERT_KEY_SIZE`, `CERT_KEY_CURVE`, `CERT_SIGNATURE_ALGORITHM`, `CRYPTO_ALGORITHM` and `PQ_STATUS`. The key and the signature are judged apart, so an RSA-2048 key signed with SHA-1 reads as a weak signature, not as a weak key |
+| `STARTTLS_PROTOCOL` | `smtp`, `imap`, `ldap` or `postgres`, when the TLS began with a STARTTLS upgrade on the protocol's usual port (SMTP 25 and 587, IMAP 143, LDAP 389, PostgreSQL 5432). The cleartext part of the exchange is followed but never copied |
+
+A key-exchange signature hashed with MD5 or SHA-1 is also a `legacy` finding.
+
 A few things to know:
 
-- **TLS 1.3 certificates are encrypted** and so are not read here. Use [`cert_store_list`](endpoint-commands.md#cert_store_list) to inventory certificates.
+- **TLS 1.3 certificates are encrypted** and so are not read here. Use [`cert_store_list`](endpoint-commands.md#cert_store_list) to inventory certificates. TLS 1.2 certificates are read from the handshake, as `SERVER_CERTIFICATE`.
+- **Short-lived processes are named.** A client that exits before its handshake settles, such as a one-shot `curl`, still gets its `FILE_PATH` when the sensor knows the process, where it used to arrive with a `PROCESS_ID` alone.
 - **Deduplicated.** The first sighting of a combination is reported at once; later ones are counted and reported again after a day (`CONNECTION_COUNT` and `DISTINCT_PEERS` say how many they cover). A server with thousands of clients on one port is one event.
 - **Bounded.** The sensor starts inspecting at most 200 new connections a second on a host. A connection over that budget is not inspected, and so not reported.
 
