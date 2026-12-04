@@ -245,7 +245,8 @@ call even if we tried:
 | `read fn-app`, `read fn-function` | Function configuration values, which are often secrets |
 | `read api-deployments` | Deployment specs can hold literal header values and response bodies |
 | Certificate and CA bundles | Bundle content, possibly a private key |
-| `read log-content`, `read audit-events` | Log search and audit log content |
+| `read log-content` | Log search over your own logs |
+| `read audit-events` (in the policy above) | The audit log can hold configuration values from changes, such as a Functions application's config. It is offered only as the separate, optional statement in [Optional: user activity](#optional-user-activity) |
 | `read cloud-guard-adhoc-query` | Query output from your hosts |
 | `read orm-stacks`, `read orm-jobs` | Terraform configuration and state |
 
@@ -254,9 +255,52 @@ instance's `user_data`, LimaCharlie drops it before anything is stored. It keeps
 at most a "was set" flag.
 
 Compared with Oracle's own CIS auditor policy, this policy leaves out
-`use cloud-shell`, `use ons-family`, `read audit-events`, `read usage-reports`,
-`read data-safe-family` and `read resource-availability`, and adds the
-`inspect` exclusions above.
+`use cloud-shell`, `use ons-family`, `read audit-events` (optional, below),
+`read usage-reports`, `read data-safe-family` and `read resource-availability`,
+and adds the `inspect` exclusions above.
+
+## Optional: user activity
+
+One more statement lets LimaCharlie see when each user last used their API keys
+and the Console, and which admin grants nobody uses. It is optional. Create it as
+a policy of its own named `LimaCharlieCloudSecActivity` in the root compartment,
+for either policy above:
+
+```text
+Allow group LimaCharlieCloudSec to read audit-events in tenancy
+```
+
+**What it adds:**
+
+- The last API-key-signed call of each user, and the CIS 1.16 check for API keys
+  unused for 45 days (rule `oci-user-api-key-unused`).
+- The last Console sign-in, and the last call of any kind (for the dormant
+  identity check).
+- Which privilege-escalation grants (policy, user, group, dynamic-group and
+  identity-provider changes) a user has not used, after 30 days of history.
+
+**What it exposes.** This statement lets the scanner user read the whole audit
+log. OCI cannot limit it to some fields. Audit records hold the request path and
+headers of every call, and some change records hold configuration values: for
+example, a Functions application's change record carries its previous
+configuration, which often holds secrets. Secret values and object contents are
+not in the audit log.
+
+**What LimaCharlie reads.** Only totals that OCI computes on its side: for each
+user, the time of their last call, last API-key call and last Console sign-in,
+and which kinds of calls they made. Every query is checked before it is sent and
+asks for nothing else, so record contents never leave OCI. Leave the statement
+out if that is not acceptable: everything else works without it, and activity
+is shown as unknown, never as "unused".
+
+**Limits:**
+
+- OCI does not record which API key signed a call, only the user. If a user has
+  two keys and uses one, neither reads as unused.
+- Calls signed with a customer secret key (the S3-compatible API) count as API
+  key use. Auth tokens and customer secret keys get no separate last-use time.
+- The first sweep reads 90 days of history. Unused-grant findings wait until 30
+  days of history are read in every region, CIS 1.16 until 45.
 
 ## What we collect
 
@@ -565,6 +609,7 @@ its failure names the statement that looks missing.
 | `iam_users` | — | `read users` is missing: no API key, MFA or credential-age data |
 | `iam_policies` | — | `inspect policies` is missing (see below): no effective permissions |
 | `identity_domains` | — | `read domains` is missing |
+| `audit_activity` | — | The optional `read audit-events` statement is not granted: user activity stays unknown (see [Optional: user activity](#optional-user-activity)) |
 
 A failed optional check leaves that part of the inventory unobserved. It never
 fails the sweep or deletes rows already collected. A control that needs the
@@ -584,7 +629,7 @@ unread data reports NOT_ASSESSED, not PASS.
 
 The `cis-oci-v3-1` framework covers the
 [CIS Oracle Cloud Infrastructure Foundations Benchmark](https://www.cisecurity.org/benchmark/oracle_cloud)
-v3.1.0. It lists all 54 recommendations: 43 automated, 7 partly automated and 4
+v3.1.0. It lists all 54 recommendations: 44 automated, 6 partly automated and 4
 manual.
 
 ```bash
@@ -598,14 +643,17 @@ limacharlie cloudsec compliance report --framework cis-oci-v3-1
 - A control whose data was not read, for example because a policy statement is
   missing, reports NOT_ASSESSED and names what was missing.
 
-Three recommendations cannot be assessed with a read-only policy, so they never
+Two recommendations cannot be assessed with a read-only policy, so they never
 report PASS from LimaCharlie alone:
 
 - **Audit log retention** (365 days). Reading the audit configuration needs a
   permission no read-only verb grants.
 - **API Gateway route authentication.** It lives in deployment specs, which the
   policy does not grant (see [What we never read](#what-we-never-read)).
-- **API key last use.** It needs the audit log.
+
+CIS 1.16 (credentials unused for 45 days) checks Console sign-ins with the main
+policy. Its API-key half needs the optional activity statement; without it that
+half reports NOT_ASSESSED.
 
 See [Compliance](../compliance.md) for how reports and scoped assignments work.
 
@@ -655,7 +703,8 @@ produces no issues.
 
 ## Known gaps
 
-- **No audit data.** Audit log retention and API key last use are not read.
+- **Audit retention is not read.** It needs a permission no read-only verb
+  grants. API key last use and sign-ins need the optional activity statement.
 - **No event feed.** Changes are picked up by the periodic sweep.
 - **Account rules name one compartment.** An `account` in an exclusion,
   suppression or compliance assignment that is a compartment OCID matches that
