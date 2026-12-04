@@ -20,8 +20,10 @@ stores the private half of the key as a secret and signs read requests with it.
 
 !!! note "What the credential can never do"
     The policy is read-only and it does not let LimaCharlie read your data.
-    It grants no secret values, object names or contents, database wallets,
-    Kubernetes config files, function configuration values or VPN keys.
+    It grants no secret values, object contents, database wallets, Kubernetes
+    config files, function configuration values, VPN keys, volume CHAP secrets
+    or Windows initial passwords. Object names stay unreadable too, except the
+    name of an object you shared through a pre-authenticated request.
     [Never granted](#what-we-never-read) lists each one and why.
 
 ## What we check
@@ -84,20 +86,19 @@ another domain, write the subject as
 ### Whole-tenancy policy
 
 Create a policy named `LimaCharlieCloudSec` in the root compartment with these
-statements, one per line:
+36 statements, one per line:
 
 ```text
-Allow group LimaCharlieCloudSec to inspect all-resources in tenancy where all {request.permission != 'OBJECT_INSPECT', request.permission != 'IPSEC_CONNECTION_READ', request.permission != 'DEVOPS_PULL_REQUEST_INSPECT', request.permission != 'DEVOPS_PULL_REQUEST_COMMENT_INSPECT', request.permission != 'SUPPRESSION_INSPECT'}
+Allow group LimaCharlieCloudSec to inspect all-resources in tenancy where all {request.permission != 'OBJECT_INSPECT', request.permission != 'IPSEC_CONNECTION_READ', request.permission != 'DEVOPS_PULL_REQUEST_INSPECT', request.permission != 'DEVOPS_PULL_REQUEST_COMMENT_INSPECT', request.permission != 'SUPPRESSION_INSPECT', request.operation != 'ListVolumeAttachments', request.operation != 'GetVolumeAttachment'}
 Allow group LimaCharlieCloudSec to inspect ipsec-connections in tenancy where all {request.operation != 'GetCpeDeviceConfigContent', request.operation != 'GetIpsecCpeDeviceConfigContent', request.operation != 'GetTunnelCpeDeviceConfigContent', request.operation != 'GetCpeDeviceTemplateContent', request.operation != 'GetIpsecCpeDeviceTemplateContent', request.operation != 'GetTunnelCpeDeviceTemplateContent'}
 Allow group LimaCharlieCloudSec to read users in tenancy
 Allow group LimaCharlieCloudSec to read domains in tenancy
 Allow group LimaCharlieCloudSec to read buckets in tenancy
-Allow group LimaCharlieCloudSec to read instances in tenancy
+Allow group LimaCharlieCloudSec to read instances in tenancy where request.operation != 'GetWindowsInstanceInitialCredentials'
 Allow group LimaCharlieCloudSec to read instance-configurations in tenancy
 Allow group LimaCharlieCloudSec to read public-ips in tenancy
 Allow group LimaCharlieCloudSec to read nat-gateways in tenancy
 Allow group LimaCharlieCloudSec to read network-security-groups in tenancy
-Allow group LimaCharlieCloudSec to use network-security-groups in tenancy where any {request.operation = 'ListNetworkSecurityGroupSecurityRules', request.operation = 'ListNetworkSecurityGroupVnics'}
 Allow group LimaCharlieCloudSec to read network-firewall-family in tenancy
 Allow group LimaCharlieCloudSec to read load-balancers in tenancy
 Allow group LimaCharlieCloudSec to read network-load-balancers in tenancy
@@ -133,7 +134,7 @@ The web app shows the same text under **Permissions**, and copies it for you.
 Identity objects, tag defaults, budgets and Cloud Guard settings live at the
 root, so those statements stay `in tenancy`. The rest names your compartment by
 OCID. Replace every `<compartment OCID>` with the compartment's OCID
-(`ocid1.compartment.…`).
+(`ocid1.compartment.…`). The policy has 46 statements.
 
 ```text
 Allow group LimaCharlieCloudSec to inspect tenancies in tenancy
@@ -152,15 +153,14 @@ Allow group LimaCharlieCloudSec to read cloud-guard-config in tenancy
 Allow group LimaCharlieCloudSec to read cloud-guard-targets in tenancy
 Allow group LimaCharlieCloudSec to read cloudevents-rules in tenancy
 Allow group LimaCharlieCloudSec to read usage-budgets in tenancy
-Allow group LimaCharlieCloudSec to inspect all-resources in compartment id <compartment OCID> where all {request.permission != 'OBJECT_INSPECT', request.permission != 'IPSEC_CONNECTION_READ', request.permission != 'DEVOPS_PULL_REQUEST_INSPECT', request.permission != 'DEVOPS_PULL_REQUEST_COMMENT_INSPECT', request.permission != 'SUPPRESSION_INSPECT'}
+Allow group LimaCharlieCloudSec to inspect all-resources in compartment id <compartment OCID> where all {request.permission != 'OBJECT_INSPECT', request.permission != 'IPSEC_CONNECTION_READ', request.permission != 'DEVOPS_PULL_REQUEST_INSPECT', request.permission != 'DEVOPS_PULL_REQUEST_COMMENT_INSPECT', request.permission != 'SUPPRESSION_INSPECT', request.operation != 'ListVolumeAttachments', request.operation != 'GetVolumeAttachment'}
 Allow group LimaCharlieCloudSec to inspect ipsec-connections in compartment id <compartment OCID> where all {request.operation != 'GetCpeDeviceConfigContent', request.operation != 'GetIpsecCpeDeviceConfigContent', request.operation != 'GetTunnelCpeDeviceConfigContent', request.operation != 'GetCpeDeviceTemplateContent', request.operation != 'GetIpsecCpeDeviceTemplateContent', request.operation != 'GetTunnelCpeDeviceTemplateContent'}
 Allow group LimaCharlieCloudSec to read buckets in compartment id <compartment OCID>
-Allow group LimaCharlieCloudSec to read instances in compartment id <compartment OCID>
+Allow group LimaCharlieCloudSec to read instances in compartment id <compartment OCID> where request.operation != 'GetWindowsInstanceInitialCredentials'
 Allow group LimaCharlieCloudSec to read instance-configurations in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read public-ips in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read nat-gateways in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read network-security-groups in compartment id <compartment OCID>
-Allow group LimaCharlieCloudSec to use network-security-groups in compartment id <compartment OCID> where any {request.operation = 'ListNetworkSecurityGroupSecurityRules', request.operation = 'ListNetworkSecurityGroupVnics'}
 Allow group LimaCharlieCloudSec to read network-firewall-family in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read load-balancers in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read network-load-balancers in compartment id <compartment OCID>
@@ -197,14 +197,14 @@ can do what.
 
 | Statement | Why |
 |---|---|
-| `inspect all-resources … where …` | Inventory across the tenancy: compartments, groups, dynamic groups, policy text, tag defaults, VCNs, subnets, security lists, route tables, gateways, volumes, backups, databases, function and registry summaries, OKE. The `where` conditions remove the permissions that return content: object names, IPSec device configs (they hold the tunnel pre-shared key), DevOps pull-request text and email suppression addresses |
+| `inspect all-resources … where …` | Inventory across the tenancy: compartments, groups, dynamic groups, policy text, tag defaults, VCNs, subnets, security lists, route tables, gateways, volumes, backups, databases, function and registry summaries, OKE. The `where` conditions remove the permissions that return content: object names, IPSec device configs (they hold the tunnel pre-shared key), DevOps pull-request text and email suppression addresses. They also remove the two calls that list and read data volume attachments, because both return the volume's iSCSI CHAP secret. So LimaCharlie does not see which instance a data volume is attached to. Boot volume attachments are still read |
 | `inspect ipsec-connections … where …` | IPSec tunnel inventory, without the device-config download |
 | `read users` | API keys (public key and fingerprint), auth tokens, customer secret keys and MFA devices. List calls return no secret |
 | `read domains` | Identity domain type, license and replication |
-| `read buckets` | Public access type, versioning, encryption key, replication and retention |
-| `read instances`, `read instance-configurations` | IMDS version, Shielded Instance settings, launch options, agent config. `user_data` is dropped before storage |
+| `read buckets` | Public access type, versioning, encryption key, replication and retention. It also lists the bucket's pre-authenticated requests, which are a real exposure: anyone with the link can read the object. Each request names the object it shares, so the name of an object shared this way is readable. Other object names are not |
+| `read instances … where …`, `read instance-configurations` | IMDS version, Shielded Instance settings, launch options, agent config. `user_data` is dropped before storage. `read instances` also allows reading a Windows instance's initial password, so the condition removes that one call |
 | `read public-ips`, `read nat-gateways` | Their `inspect` verb grants nothing |
-| `read network-security-groups` and the conditional `use` | Listing NSG rules and members. The condition allows only those two list calls |
+| `read network-security-groups` | NSGs, their rules and the VNICs in them |
 | `read network-firewall-family`, `read waf-family` | Firewall and WAF policy settings |
 | `read load-balancers`, `read network-load-balancers` | Listeners, TLS settings and public certificates |
 | `read file-family` | File systems, mount targets and export options. File data is reached over NFS, not through IAM |
@@ -233,7 +233,8 @@ call even if we tried:
 | `use keys` | Encrypt, decrypt and export |
 | `inspect objects`, `read objects` | Object names and bodies |
 | `read virtual-network-family`, `read ipsec-connections` | They return the IPSec tunnel shared secret |
-| `read instance-family`, `read volume-family`, `read volume-attachments` | A volume attachment returns the CHAP secret, and console history is serial output |
+| `read instance-family`, `read volume-family`, `read volume-attachments` | A data volume attachment returns the iSCSI CHAP secret, and console history is serial output. The `inspect` grant above excludes the two attachment calls for the same reason |
+| A Windows instance's initial password | `read instances` would allow it, so that statement excludes the call |
 | `read instance-agent-commands` | Run-command scripts and their output |
 | `read autonomous-databases` and its family | Wallet download |
 | `read databases`, `read database-family` | Database content |
@@ -294,9 +295,12 @@ between compartments keeps its history and its findings.
        **Identity & Security → Domains → Default domain → User management →
        Groups → Create group**. Name it `LimaCharlieCloudSec`.
     2. On the **Users** tab, choose **Create user**. Name it
-       `lc-cloudsec-scanner` and add it to the `LimaCharlieCloudSec` group. It
-       needs no console password. If OCI asks for an email address, use a
-       mailbox your team controls.
+       `lc-cloudsec-scanner` and add it to the `LimaCharlieCloudSec` group. OCI
+       asks for an email address: use a mailbox your team reads. Then open the
+       user, choose **Edit user capabilities**, and leave only **API keys**
+       selected. The scanner needs no console password or other credential,
+       and a user that can sign in to the console without MFA is itself a
+       finding.
     3. Open **Identity & Security → Policies**, select the **root**
        compartment, and choose **Create policy**. Name it
        `LimaCharlieCloudSec`, switch to the manual editor, and paste the
@@ -319,16 +323,29 @@ between compartments keeps its history and its findings.
     Use [OCI Cloud Shell](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/devcloudshellintro.htm),
     or install the OCI CLI and sign in with `oci session authenticate`. Confirm
     you are in the intended tenancy before you run these commands. Replace the
-    placeholder with your tenancy OCID.
+    placeholders with your tenancy OCID and an email address for the scanner
+    user. OCI requires the email on tenancies that use identity domains, and it
+    must be unique in the tenancy.
 
     ```bash
-    # 1. Read-only group, dedicated user, and the user in the group
+    # Runs in a subshell ( ... ), so pasting it into a terminal is safe: a failed
+    # step stops the subshell (never your shell) before empty values are printed.
+    (
+    set -euo pipefail
+
+    # 1. Read-only group, dedicated user, the user in the group, and the user
+    #    left with only its API key (no console password or other credentials)
     TENANCY="ocid1.tenancy.oc1..<unique-id>"
+    SCANNER_EMAIL="<a mailbox your team reads>"
     GROUP=$(oci iam group create --compartment-id "$TENANCY" --name LimaCharlieCloudSec \
       --description "LimaCharlie Cloud Security (read-only)" --query 'data.id' --raw-output)
-    USER_OCID=$(oci iam user create --compartment-id "$TENANCY" --name lc-cloudsec-scanner \
+    USER_OCID=$(oci iam user create --compartment-id "$TENANCY" --name lc-cloudsec-scanner --email "$SCANNER_EMAIL" \
       --description "LimaCharlie Cloud Security scanner" --query 'data.id' --raw-output)
-    oci iam group add-user --group-id "$GROUP" --user-id "$USER_OCID"
+    oci iam group add-user --group-id "$GROUP" --user-id "$USER_OCID" > /dev/null
+    oci iam user update-user-capabilities --user-id "$USER_OCID" \
+      --can-use-console-password false --can-use-auth-tokens false \
+      --can-use-customer-secret-keys false --can-use-smtp-credentials false \
+      --can-use-db-credentials false --can-use-o-auth2-client-credentials false > /dev/null
 
     # 2. The read-only policy, in the ROOT compartment.
     #    lc-oci-policy.json is a JSON array of the statements from "Required
@@ -336,9 +353,10 @@ between compartments keeps its history and its findings.
     #    step generates it with your compartment OCID filled in.
     oci iam policy create --compartment-id "$TENANCY" --name LimaCharlieCloudSec \
       --description "LimaCharlie Cloud Security (read-only)" \
-      --statements file://lc-oci-policy.json
+      --statements file://lc-oci-policy.json > /dev/null
 
-    # 3. API signing key. Press Enter for no passphrase, or type one.
+    # 3. API signing key. When asked for a passphrase, type N/A (twice) for
+    #    none, or type one and keep it for the secret.
     oci setup keys --key-name lc-oci --output-dir .
     FINGERPRINT=$(oci iam user api-key upload --user-id "$USER_OCID" --key-file lc-oci_public.pem \
       --query 'data.fingerprint' --raw-output)
@@ -347,7 +365,11 @@ between compartments keeps its history and its findings.
     echo "User OCID:   $USER_OCID"
     echo "Fingerprint: $FINGERPRINT"
     echo "Home region: $HOME_REGION"
+    )
     ```
+
+    The web app's **Permissions** step shows this script for Linux, macOS and
+    Windows (PowerShell), with your tenancy OCID and the policy filled in.
 
     The private key is `lc-oci.pem`. Store it as the
     [credentials secret](#create-the-credentials-secret), then delete
@@ -401,14 +423,18 @@ credential JSON as a string>"}`.
     - `-----BEGIN RSA PRIVATE KEY-----` or `-----BEGIN PRIVATE KEY-----`, with
       no passphrase. This is what the console's **Generate API key pair**
       downloads.
+    - `-----BEGIN ENCRYPTED PRIVATE KEY-----` (encrypted PKCS#8), with its
+      passphrase in `passphrase`. This is what `oci setup keys` writes when you
+      give it a passphrase. LimaCharlie reads PBES2 encryption with PBKDF2
+      (HMAC-SHA1 or HMAC-SHA256) or scrypt, and AES or 3DES. OpenSSL 3's
+      default encrypted keys qualify.
     - An encrypted `-----BEGIN RSA PRIVATE KEY-----` that has a
       `Proc-Type: 4,ENCRYPTED` header, with its passphrase in `passphrase`.
-      This is what `oci setup keys` writes when you give it a passphrase.
 
-    A key that begins with `-----BEGIN ENCRYPTED PRIVATE KEY-----` is refused,
-    because it uses an encryption format LimaCharlie cannot read. Create the key
-    with `oci setup keys`, or create one without a passphrase. Public keys,
-    OpenSSH keys and EC keys are refused too.
+    The `OCI_API_KEY` line that `oci setup keys` adds after the key can stay.
+    An encrypted key with another scheme (PBES1, PBKDF2 with HMAC-SHA512, or
+    ciphers such as Camellia) is refused: create the key with `oci setup keys`
+    instead. Public keys, OpenSSH keys and EC keys are refused too.
 
 ## Create the provider record
 
@@ -517,7 +543,7 @@ its failure names the statement that looks missing.
 | `compartment` | ✅ | Only with `oci_compartment_id`: the compartment is not an active compartment of this tenancy, or `inspect compartments` is missing |
 | `compute` | — | `read instances` is missing: no instance inventory |
 | `network` | — | The `inspect all-resources` statement is missing: no VCNs, subnets, security lists or gateways |
-| `network_security_groups` | — | `read network-security-groups` or the conditional `use` statement is missing: NSG rules are not read, and exposure through NSGs is not computed |
+| `network_security_groups` | — | `read network-security-groups` is missing: NSG rules are not read, and exposure through NSGs is not computed |
 | `load_balancers`, `network_load_balancers` | — | The matching `read` statement is missing: no load balancers of that type |
 | `object_storage` | — | `read buckets` is missing: no bucket settings |
 | `mysql` | — | `read mysql-instances` is missing |
@@ -587,6 +613,11 @@ See [Compliance](../compliance.md) for how reports and scoped assignments work.
   **tenancy** as its account, not its compartment. Account filters on findings,
   suppression rules (`account`), compliance assignment scopes and the account
   rollup therefore work per tenancy. Inventory is still per compartment.
+- **Exclusion rules name one compartment.** A collection or event exclusion
+  rule whose `account` is a compartment OCID matches the resources directly in
+  that compartment, not the compartments inside it. A rule on the tenancy OCID
+  matches only resources in the root compartment. List every compartment you
+  want to exclude.
 - **Exposure is approximate.** Security-list and NSG rules are matched to
   instances, load balancers and databases by VCN and attachment. Stateless
   rules count as allows without checking the return rule, which can over-report
@@ -609,7 +640,12 @@ See [Compliance](../compliance.md) for how reports and scoped assignments work.
   vulnerability scanning plugin is off, has no vulnerability rows.
 - **Autonomous Databases on dedicated Exadata infrastructure** are listed, but
   their container database and Exadata settings are not read.
-- **Cross-compartment reads.** A volume attachment, key, secret or mount target
+- **Data volume attachments are not read.** The policy keeps them out because
+  they return the iSCSI CHAP secret, so a data volume does not show which
+  instance it is attached to or whether that attachment encrypts in transit.
+  Boot volumes do.
+- **Pre-authenticated requests** are not collected yet.
+- **Cross-compartment reads.** A boot volume attachment, key, secret or mount target
   in a compartment outside the connection's scope is not read. On a
   one-compartment connection this includes shared networks.
 
@@ -638,7 +674,7 @@ IMDS disabled cannot report its identity.
 | `auth` fails with "refused the signature" | The fingerprint, user OCID and key do not belong together, or the public key was uploaded to a different user | Check the **API keys** tab of the scanner user: its fingerprint must match `oci_fingerprint`, and the user OCID must match `oci_user_id` |
 | `auth` fails with "the API key works, but the policy does not let this user read the tenancy" | The policy is missing, is not in the **root** compartment, or names a different group or domain | Create the policy in the root compartment and check the group name, and the domain in the subject |
 | The credential check says the key is encrypted and the secret has no passphrase | The key has a passphrase and `passphrase` is empty | Add the passphrase to the secret |
-| The credential check says the key is not readable | The key is `BEGIN ENCRYPTED PRIVATE KEY`, an EC key, an OpenSSH key, a public key, or the passphrase is wrong | See [Key format](#create-the-credentials-secret) |
+| The credential check says the key is not readable | The key is an EC key, an OpenSSH key, a public key, or an encrypted key with a scheme LimaCharlie cannot read, or the passphrase is wrong | See [Key format](#create-the-credentials-secret) |
 | `home_region` fails: "the tenancy's home region is … not …" | `oci_region` holds a subscribed region that is not the home region | Set `oci_region` to the home region. Limit regions with `oci_regions` |
 | `home_region` fails: "the tenancy does not subscribe to …" | An `oci_regions` entry is not a subscribed region | Remove it, or subscribe the tenancy to that region |
 | Optional checks fail for a compartment-scoped policy | A `<compartment OCID>` placeholder was not replaced | Replace every placeholder with the compartment's OCID |

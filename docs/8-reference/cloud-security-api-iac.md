@@ -148,8 +148,9 @@ limacharlie hive set --hive-name cloudsec_provider --key ${ORG_CODE}-oci \
 ```
 
 `oci_region` is the tenancy's **home** region. Add `oci_regions` to limit the
-regions scanned and `oci_compartment_id` to collect one compartment only (the
-free tier requires it). The `oci_*` fields are rejected on any other
+regions scanned and `oci_compartment_id` to collect one compartment and the
+compartments inside it. The free tier requires `oci_compartment_id` and collects
+that one compartment only. The `oci_*` fields are rejected on any other
 `provider_type`. The IAM policy and the key format are in
 [Oracle Cloud provider setup](../cloud-security/provider-setup/oci.md).
 
