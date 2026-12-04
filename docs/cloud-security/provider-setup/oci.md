@@ -24,7 +24,12 @@ stores the private half of the key as a secret and signs read requests with it.
     config files, function configuration values, VPN keys, volume CHAP secrets
     or Windows initial passwords. Object names stay unreadable too, except the
     name of an object you shared through a pre-authenticated request.
-    [Never granted](#what-we-never-read) lists each one and why.
+    [Never granted](#what-we-never-read) lists each one and why. The optional
+    statements on this page are the only exceptions: each is a separate
+    policy you choose to add, and each says what it lets the credential
+    read (the [user activity](#optional-user-activity) statement, for
+    example, reads the audit log, which can hold configuration values from
+    change records).
 
 ## What we check
 
@@ -86,7 +91,7 @@ another domain, write the subject as
 ### Whole-tenancy policy
 
 Create a policy named `LimaCharlieCloudSec` in the root compartment with these
-37 statements, one per line:
+38 statements, one per line:
 
 ```text
 Allow group LimaCharlieCloudSec to inspect all-resources in tenancy where all {request.permission != 'OBJECT_INSPECT', request.permission != 'IPSEC_CONNECTION_READ', request.permission != 'DEVOPS_PULL_REQUEST_INSPECT', request.permission != 'DEVOPS_PULL_REQUEST_COMMENT_INSPECT', request.permission != 'SUPPRESSION_INSPECT', request.operation != 'ListVolumeAttachments', request.operation != 'GetVolumeAttachment'}
@@ -97,6 +102,7 @@ Allow group LimaCharlieCloudSec to read tag-namespaces in tenancy
 Allow group LimaCharlieCloudSec to read buckets in tenancy
 Allow group LimaCharlieCloudSec to read instances in tenancy where request.operation != 'GetWindowsInstanceInitialCredentials'
 Allow group LimaCharlieCloudSec to read instance-configurations in tenancy
+Allow group LimaCharlieCloudSec to read instance-pools in tenancy
 Allow group LimaCharlieCloudSec to read public-ips in tenancy
 Allow group LimaCharlieCloudSec to read nat-gateways in tenancy
 Allow group LimaCharlieCloudSec to read network-security-groups in tenancy
@@ -135,7 +141,7 @@ The web app shows the same text under **Permissions**, and copies it for you.
 Identity objects, tag defaults, budgets and Cloud Guard settings live at the
 root, so those statements stay `in tenancy`. The rest names your compartment by
 OCID. Replace every `<compartment OCID>` with the compartment's OCID
-(`ocid1.compartment.…`). The policy has 46 statements.
+(`ocid1.compartment.…`). The policy has 47 statements.
 
 ```text
 Allow group LimaCharlieCloudSec to inspect tenancies in tenancy
@@ -159,6 +165,7 @@ Allow group LimaCharlieCloudSec to inspect ipsec-connections in compartment id <
 Allow group LimaCharlieCloudSec to read buckets in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read instances in compartment id <compartment OCID> where request.operation != 'GetWindowsInstanceInitialCredentials'
 Allow group LimaCharlieCloudSec to read instance-configurations in compartment id <compartment OCID>
+Allow group LimaCharlieCloudSec to read instance-pools in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read public-ips in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read nat-gateways in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read network-security-groups in compartment id <compartment OCID>
@@ -204,6 +211,7 @@ can do what.
 | `read domains` | Identity domain type, license and replication |
 | `read tag-namespaces` | Tag defaults, for the CIS check that a CreatedBy tag default exists. With `inspect` only, OCI lists no tag defaults at all. Tag namespaces and tag keys are names, descriptions and allowed values, not data |
 | `read buckets` | Public access type, versioning, encryption key, replication and retention. It also lists the bucket's pre-authenticated requests, which are a real exposure: anyone with the link can read the object. Each request names the object it shares, so the name of an object shared this way is readable. Other object names are not |
+| `read instance-pools` | Which instances belong to an instance pool. It shows each pool's settings and its member instances' names, shapes and states: instance details `read instances` already shows, never your data |
 | `read instances … where …`, `read instance-configurations` | IMDS version, Shielded Instance settings, launch options, agent config. `user_data` is dropped before storage. `read instances` also allows reading a Windows instance's initial password, so the condition removes that one call |
 | `read public-ips`, `read nat-gateways` | Their `inspect` verb grants nothing |
 | `read network-security-groups` | NSGs, their rules and the VNICs in them |
@@ -240,12 +248,13 @@ call even if we tried:
 | `read instance-agent-commands` | Run-command scripts and their output |
 | `read autonomous-databases` and its family | Wallet download |
 | `read databases`, `read database-family` | Database content |
-| `read repos` | Image pulls |
+| `read repos` | Image pulls download your image layers |
 | `use clusters` | Kubeconfig download |
 | `read fn-app`, `read fn-function` | Function configuration values, which are often secrets |
 | `read api-deployments` | Deployment specs can hold literal header values and response bodies |
 | Certificate and CA bundles | Bundle content, possibly a private key |
-| `read log-content`, `read audit-events` | Log search and audit log content |
+| `read log-content` | Log search over your own logs |
+| `read audit-events` (optional statement only) | The audit log can hold configuration values from changes, such as a Functions application's config. It is offered only as the separate, optional statement in [Optional: user activity](#optional-user-activity) |
 | `read cloud-guard-adhoc-query` | Query output from your hosts |
 | `read orm-stacks`, `read orm-jobs` | Terraform configuration and state |
 
@@ -254,9 +263,53 @@ instance's `user_data`, LimaCharlie drops it before anything is stored. It keeps
 at most a "was set" flag.
 
 Compared with Oracle's own CIS auditor policy, this policy leaves out
-`use cloud-shell`, `use ons-family`, `read audit-events`, `read usage-reports`,
-`read data-safe-family` and `read resource-availability`, and adds the
-`inspect` exclusions above.
+`use cloud-shell`, `use ons-family`, `read audit-events` (optional, below),
+`read usage-reports`, `read data-safe-family` and `read resource-availability`,
+and adds the `inspect` exclusions above.
+
+## Optional: user activity
+
+One more statement lets LimaCharlie see when each user last used their API keys
+and the Console, and which admin grants nobody uses. It is optional. Create it as
+a policy of its own named `LimaCharlieCloudSecActivity` in the root compartment,
+for either policy above:
+
+```text
+Allow group LimaCharlieCloudSec to read audit-events in tenancy
+```
+
+**What it adds:**
+
+- The last API-key-signed call of each user, and the CIS 1.16 check that FAILs on
+  API keys unused for 45 days (rule `oci-user-api-key-unused`).
+- The last call of any kind (for the dormant identity check). Console sign-ins
+  come from user records with the main policy; the audit log adds sign-in
+  events as a second source.
+- Which privilege-escalation grants (policy, user, group, dynamic-group and
+  identity-provider changes) a user has not used, after 30 days of history.
+
+**What it exposes.** This statement lets the scanner user read the whole audit
+log. OCI cannot limit it to some fields. Audit records hold the request path and
+headers of every call, and some change records hold configuration values: for
+example, a Functions application's change record carries its previous
+configuration, which often holds secrets. Secret values and object contents are
+not in the audit log.
+
+**What LimaCharlie reads.** Only totals that OCI computes on its side: for each
+user, the time of their last call, last API-key call and last Console sign-in,
+and which kinds of calls they made. Every query is checked before it is sent and
+asks for nothing else, so record contents never leave OCI. Leave the statement
+out if that is not acceptable: everything else works without it, and activity
+is shown as unknown, never as "unused".
+
+**Limits:**
+
+- OCI does not record which API key signed a call, only the user. If a user has
+  two keys and uses one, neither reads as unused.
+- Calls signed with a customer secret key (the S3-compatible API) count as API
+  key use. Auth tokens and customer secret keys get no separate last-use time.
+- The first sweep reads 90 days of history. Unused-grant findings wait until 30
+  days of history are read in every region, CIS 1.16 until 45.
 
 ## What we collect
 
@@ -565,6 +618,7 @@ its failure names the statement that looks missing.
 | `iam_users` | — | `read users` is missing: no API key, MFA or credential-age data |
 | `iam_policies` | — | `inspect policies` is missing (see below): no effective permissions |
 | `identity_domains` | — | `read domains` is missing |
+| `audit_activity` | — | The optional `read audit-events` statement is not granted: user activity stays unknown (see [Optional: user activity](#optional-user-activity)) |
 
 A failed optional check leaves that part of the inventory unobserved. It never
 fails the sweep or deletes rows already collected. A control that needs the
@@ -598,14 +652,18 @@ limacharlie cloudsec compliance report --framework cis-oci-v3-1
 - A control whose data was not read, for example because a policy statement is
   missing, reports NOT_ASSESSED and names what was missing.
 
-Three recommendations cannot be assessed with a read-only policy, so they never
+Two recommendations cannot be assessed with a read-only policy, so they never
 report PASS from LimaCharlie alone:
 
 - **Audit log retention** (365 days). Reading the audit configuration needs a
   permission no read-only verb grants.
 - **API Gateway route authentication.** It lives in deployment specs, which the
   policy does not grant (see [What we never read](#what-we-never-read)).
-- **API key last use.** It needs the audit log.
+
+CIS 1.16 (credentials unused for 45 days) is partly automated. It FAILs on a
+Console user who has not signed in for 45 days, and, with the optional activity
+statement, on a user whose API keys signed no call for 45 days. A PASS needs your
+attestation.
 
 See [Compliance](../compliance.md) for how reports and scoped assignments work.
 
@@ -655,7 +713,8 @@ produces no issues.
 
 ## Known gaps
 
-- **No audit data.** Audit log retention and API key last use are not read.
+- **Audit retention is not read.** It needs a permission no read-only verb
+  grants. API key last use needs the optional activity statement.
 - **No event feed.** Changes are picked up by the periodic sweep.
 - **Account rules name one compartment.** An `account` in an exclusion,
   suppression or compliance assignment that is a compartment OCID matches that
