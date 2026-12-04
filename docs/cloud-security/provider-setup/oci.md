@@ -24,10 +24,12 @@ stores the private half of the key as a secret and signs read requests with it.
     config files, function configuration values, VPN keys, volume CHAP secrets
     or Windows initial passwords. Object names stay unreadable too, except the
     name of an object you shared through a pre-authenticated request.
-    [Never granted](#what-we-never-read) lists each one and why. The one
-    exception is opt-in: the [user activity](#optional-user-activity)
-    statement lets the credential read the audit log, which can hold
-    configuration values from change records.
+    [Never granted](#what-we-never-read) lists each one and why. The optional
+    statements on this page are the only exceptions: each is a separate
+    policy you choose to add, and each says what it lets the credential
+    read (the [user activity](#optional-user-activity) statement, for
+    example, reads the audit log, which can hold configuration values from
+    change records).
 
 ## What we check
 
@@ -246,13 +248,13 @@ call even if we tried:
 | `read instance-agent-commands` | Run-command scripts and their output |
 | `read autonomous-databases` and its family | Wallet download |
 | `read databases`, `read database-family` | Database content |
-| `read repos` (in the policy above) | Image pulls download your image layers. It is offered only as the separate, optional statement in [Optional: container image pulls](#optional-container-image-pulls) |
+| `read repos` | Image pulls download your image layers |
 | `use clusters` | Kubeconfig download |
 | `read fn-app`, `read fn-function` | Function configuration values, which are often secrets |
 | `read api-deployments` | Deployment specs can hold literal header values and response bodies |
 | Certificate and CA bundles | Bundle content, possibly a private key |
 | `read log-content` | Log search over your own logs |
-| `read audit-events` (not in the policy above) | The audit log can hold configuration values from changes, such as a Functions application's config. It is offered only as the separate, optional statement in [Optional: user activity](#optional-user-activity) |
+| `read audit-events` (optional statement only) | The audit log can hold configuration values from changes, such as a Functions application's config. It is offered only as the separate, optional statement in [Optional: user activity](#optional-user-activity) |
 | `read cloud-guard-adhoc-query` | Query output from your hosts |
 | `read orm-stacks`, `read orm-jobs` | Terraform configuration and state |
 
@@ -308,29 +310,6 @@ is shown as unknown, never as "unused".
   key use. Auth tokens and customer secret keys get no separate last-use time.
 - The first sweep reads 90 days of history. Unused-grant findings wait until 30
   days of history are read in every region, CIS 1.16 until 45.
-
-## Optional: container image pulls
-
-A second optional statement lets LimaCharlie pull the container images that your
-OCI Functions and Dockerfiles reference, to scan them for vulnerabilities. Images
-are pulled only when image scanning is on in your
-[code scanning policy](../code-security/policy.md). Create it as a policy of its
-own named `LimaCharlieCloudSecImages` in the root compartment:
-
-```text
-Allow group LimaCharlieCloudSec to read repos in tenancy
-```
-
-For a one-compartment connection, write `in compartment id <compartment OCID>`
-instead of `in tenancy`.
-
-**What it exposes.** The scanner user can download image layers from every
-repository the statement covers. OCI offers nothing narrower. Listing
-repositories and images, and the Vulnerability Scanning results for them, need
-nothing more than the main policy.
-
-Without it, those images are not scanned, and the connection test's optional
-`image_pull` check names the statement.
 
 ## What we collect
 
