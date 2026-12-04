@@ -614,8 +614,9 @@ Oracle's dedicated realms work the same way.
   `realm oc3 (US Defense Cloud), API domain oraclegovcloud.com`.
 - **Console links** in LimaCharlie open the resource in its realm's console.
 - **A service Oracle does not run in a region** is reported as not offered
-  there: it is not an error, LimaCharlie does not ask for a policy statement,
-  and the checks that need that service show as not assessed.
+  there. It is not an error, and LimaCharlie does not ask for a policy
+  statement. The checks that need that service still run on the regions that
+  offer it. If no region you scan offers it, they show as not assessed.
 
 ## CIS OCI Foundations benchmark
 
@@ -759,7 +760,7 @@ IMDS disabled cannot report its identity.
 | The credential check says the key is not readable | The key is an EC key, an OpenSSH key, a public key, or an encrypted key with a scheme LimaCharlie cannot read, or the passphrase is wrong | See [Key format](#create-the-credentials-secret) |
 | `home_region` fails: "the tenancy's home region is … not …" | `oci_region` holds a subscribed region that is not the home region | Set `oci_region` to the home region. Limit regions with `oci_regions` |
 | Saving the record fails: "… is a region of realm …, but oci_tenancy_id is a tenancy of realm …" | A region, or the user or compartment OCID, is from another realm than the tenancy | Use the regions and OCIDs of the tenancy's own realm. See [Government and sovereign realms](#government-and-sovereign-realms) |
-| An optional check passes with "Oracle does not offer this service in …" | Oracle does not run that service in the home region | Nothing to fix. That service's checks show as not assessed |
+| An optional check passes with "Oracle does not offer this service in …" | Oracle does not run that service in the home region | Nothing to fix. That service is read in the regions that offer it |
 | `home_region` fails: "the tenancy does not subscribe to …" | An `oci_regions` entry is not a subscribed region | Remove it, or subscribe the tenancy to that region |
 | Optional checks fail for a compartment-scoped policy | A `<compartment OCID>` placeholder was not replaced | Replace every placeholder with the compartment's OCID |
 | A resource you expect is missing | It is in a compartment outside `oci_compartment_id`, in a region not in `oci_regions`, or the matching optional check failed | Run `provider test` and check which statement it names |
