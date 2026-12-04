@@ -46,7 +46,7 @@ Going above 12 months needs a paid plan. An organization whose sensors all fit i
 
 ### Web app
 
-Open the organization, then **Organization Settings**, **General**, and the **Data retention** card. Pick a period and confirm. A pending reduction appears on the same card with its date, with a button to cancel it. The card also shows how much data you keep beyond 12 months.
+Open the organization, then **Organization Settings**, **General**, and the **Data retention** card. Pick a period and confirm. A pending reduction appears on the same card with its date, with a button to cancel it. The card also shows how much data you keep beyond 12 months. For the current storage footprint and monthly upload estimates, use the [storage usage estimate API](#storage-usage-estimate).
 
 ### API
 
@@ -78,7 +78,7 @@ GET /v1/orgs/{oid}/retention
 
 #### Storage usage estimate
 
-Add `include_estimate=true` to the same GET request to include the optional `usage_estimate` object. The request requires `org.conf.get`.
+Add `include_estimate=true` to the same GET request to include the optional `usage_estimate` object. The request requires `org.conf.get`. You can request an estimate on the default 12-month tier before you decide whether to extend retention. Leaving out the parameter or setting it to `false` returns retention status alone.
 
 ```text
 GET /v1/orgs/{oid}/retention?include_estimate=true
@@ -93,9 +93,11 @@ GET /v1/orgs/{oid}/retention?include_estimate=true
 | `monthly[].upload_bytes_estimate` | Integer | Estimated bytes uploaded successfully during that month's covered period. |
 | `monthly[].partial` | Boolean | `true` for the current month or when some daily samples are missing. |
 
-The estimate covers the entire primary Insight bucket, including artifacts and other bucket objects. It uses cached Google Cloud Storage metrics from Cloud Monitoring, so recent storage changes and uploads can take time to appear. When the estimate is unavailable, the response omits `usage_estimate`.
+The estimate covers the primary Insight bucket, including artifacts and other live objects. Backup and moved buckets are outside its scope. LimaCharlie caches Cloud Monitoring samples, and recent changes can take time to appear. The `as_of` timestamp applies to the storage footprint. If the estimate is unavailable, the API still returns the retention status and omits `usage_estimate`.
 
-Monthly upload bytes measure estimated successful upload traffic. Net change in bucket size also reflects deletions and other changes to stored objects. For extended-retention billing, LimaCharlie uses the daily measurement of eligible data kept beyond 12 months. The `extended_bytes` field still reports bytes stored beyond 12 months.
+For a month with `partial: true`, the upload estimate sums the daily samples available so far. A missing sample can mean a day with no reported upload traffic or a gap in reporting. A month with no samples is omitted, and `monthly` can be empty. Use complete months when comparing upload volumes, and account for gaps when interpreting partial months.
+
+Monthly upload bytes measure estimated successful upload traffic. Bucket size also changes when data is deleted or expires. Use the monthly history to see whether your upload volume has grown and to budget for longer retention. Both estimates include artifacts and data within the first year. Extended-retention billing uses a separate daily measurement of eligible data kept past 12 months, reported in `extended_bytes`. Charges build as eligible data passes the one-year mark.
 
 ### CLI
 
@@ -103,7 +105,16 @@ Monthly upload bytes measure estimated successful upload traffic. Net change in 
 limacharlie org config-set --name retention_months --value 24 --oid <OID>
 ```
 
-The command fails with the API's reason when the change is refused. `limacharlie org config-get --name retention_months` reads the value you set. To see the pending reduction and the extended data size, call the status endpoint above, for example with `limacharlie api`.
+The command fails with the API's reason when the change is refused. `limacharlie org config-get --name retention_months` reads the value you set. To read retention status and request the estimate with the released CLI, substitute your organization UUID for `<OID>`:
+
+```bash
+OID='<OID>'
+limacharlie api "orgs/${OID}/retention?include_estimate=true" --oid "${OID}" --output json
+```
+
+### SDKs and CLI releases
+
+The dedicated `limacharlie org retention` command and Python SDK `Organization.get_retention` method are listed in the [Python and CLI changelog](https://github.com/refractionPOINT/python-limacharlie/blob/master/CHANGELOG.md). The typed Go SDK `Organization.GetRetention` method is listed in the [Go SDK changelog](https://github.com/refractionPOINT/go-limacharlie/blob/master/CHANGELOG.md). Check the changelog for availability in your installed version. The HTTP request and generic CLI command above work independently of those client releases.
 
 ### Infrastructure as code
 
