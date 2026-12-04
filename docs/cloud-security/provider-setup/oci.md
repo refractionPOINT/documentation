@@ -263,8 +263,8 @@ Compared with Oracle's own CIS auditor policy, this policy leaves out
 | Area | Collected |
 |---|---|
 | Tenancy and compartments | Compartment tree, region subscriptions, tag defaults, Cloud Guard status, budgets, policy counts |
-| Compute | Instances (shape, IMDS version, Shielded Instance settings, VNICs, boot volume key, Cloud Agent plugins), OKE clusters and node pools |
-| Network | VCNs, subnets, route tables, internet, NAT and service gateways, DRGs, security list rules and NSG rules (one row per rule), load balancers, network load balancers, API gateways |
+| Compute | Instances (shape, IMDS version, Shielded Instance settings, VNICs, boot volume key, Cloud Agent plugins), instance pools, OKE clusters and node pools |
+| Network | VCNs, subnets, route tables, internet, NAT and service gateways, DRGs, security list rules and NSG rules (one row per rule), load balancers, network load balancers, web application firewall policies, API gateways |
 | Storage | Object Storage buckets (settings only), block and boot volumes, volume backups, file systems |
 | Databases | Autonomous Databases, Base Database DB systems, MySQL HeatWave |
 | Serverless | Functions (summary only), API gateways |
@@ -490,9 +490,16 @@ field on the record is an error, as for every provider.
   to the tenancy OCID, is rejected with an explanation. See [free tier and limits](../free-tier.md).
 
 Resources your compartment depends on may live in another compartment, for
-example a shared network compartment. LimaCharlie cannot read those on a
-one-compartment connection, so their rules are missing from the exposure
-calculation.
+example a shared network compartment. On a one-compartment connection
+LimaCharlie reads only the objects your instances and load balancers actually
+use there (a subnet, a security list, an NSG, a VNIC), by their OCID, and never
+the rest of that compartment. That works when your policy allows it: add the same
+network statements for the compartment that holds them (for example `Allow group
+LimaCharlieCloudSec to inspect all-resources in compartment id <network
+compartment OCID>` and `read network-security-groups` there). When the policy does
+not allow it, the instance or load balancer lists what could not be read, the
+connection shows a "needs attention" entry naming the statement to add, and its
+internet exposure is **unknown**, never "not exposed".
 
 ### Infrastructure as code
 
@@ -673,8 +680,18 @@ produces no issues.
   gateways and other resource principals get no dynamic-group identity.
 - **Identity domain sign-on policies** are not read, so "console MFA required"
   and the domain session timeout stay unknown. Per-user MFA is read.
-- **WAF and Network Firewall policies** are not collected as rows yet, and Cloud
+- **Network Firewall policies** are not collected as rows yet, and Cloud
   Guard recipes and certificate authorities are not collected as rows.
+- **Web application firewalls.** A load balancer shows whether a WAF is attached,
+  and each WAF policy is collected as a row with its rule counts. "No WAF" is
+  reported only when the connection reads the whole tenancy, because a firewall can
+  sit in another compartment than its load balancer. A one-compartment connection
+  that finds none leaves the answer unknown. Network load balancers cannot have a WAF.
+- **Instance pools.** Instances that belong to an instance pool are grouped under
+  it, like an auto-scaling group on AWS. Listing a pool's members needs the
+  statement `Allow group LimaCharlieCloudSec to read instance-pools in tenancy` (or
+  `in compartment id <OCID>`). Without it, instances show no pool and the
+  connection asks for the statement.
 - **Function configuration** is never read, so environment variables are not
   checked.
 - **Container Registry images** are not listed, because that needs `read repos`
@@ -691,8 +708,9 @@ produces no issues.
   Boot volumes do.
 - **Pre-authenticated requests** are not collected yet.
 - **Cross-compartment reads.** A boot volume attachment, key, secret or mount target
-  in a compartment outside the connection's scope is not read. On a
-  one-compartment connection this includes shared networks.
+  in a compartment outside the connection's scope is not read. Network objects your
+  instances and load balancers use are the exception, read by OCID when the policy
+  allows it (see [whole tenancy or one compartment](#whole-tenancy-or-one-compartment)).
 
 ## Join sensors to OCI instances
 
