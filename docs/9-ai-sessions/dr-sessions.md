@@ -270,6 +270,7 @@ Profiles let you configure Claude's behavior, available tools, and resource limi
 | `max_turns` | integer | Maximum conversation turns before auto-termination |
 | `max_budget_usd` | float | Maximum spend limit in USD. This is the hard spending cap. Unless you set `task_budget_tokens`, it also sets the token budget the model sees. See [How the Token Budget Works](#how-the-token-budget-works). |
 | `task_budget_tokens` | integer | Token budget told to the model. `0` means no budget is shown. Otherwise the minimum is `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `effort` | string | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`. Omit it to keep the model's own default. See [Reasoning Effort](#reasoning-effort). |
 | `one_shot` | boolean | When `true`, session completes all work for the initial prompt (including tools, skills, and subagents) then terminates automatically. Default: `true` for D&R-triggered sessions. |
 | `ttl_seconds` | integer | Maximum session lifetime in seconds. Capped at 24 hours. |
 | `environment` | map | Environment variables. Values can use `hive://secret/` |
@@ -297,6 +298,7 @@ The token budget is a Claude feature. On other [providers](providers.md) it is n
 
 Related limits:
 
+- [`effort`](#reasoning-effort) is the other lever on what a run costs: a lower level makes the model think less, so it uses fewer tokens and finishes sooner.
 - `max_turns` is not shown to the model. It only ends the session when reached.
 - `max_tokens` applies to the [`ask ai`](../8-reference/detection-logic-operators.md#ask-ai) operator only, not to agent sessions.
 
@@ -314,6 +316,27 @@ max_budget_usd: 3.0
 max_turns: 20
 max_budget_usd: 0.50
 task_budget_tokens: 200000
+```
+
+### Reasoning Effort
+
+`effort` sets how long the model thinks before it answers: `low`, `medium`, `high`, `xhigh` or `max`. Leave it out and the model uses its own default. For example, Claude Opus 5.5, the model the `opus` alias resolves to, runs at `medium`, while other Claude models default anywhere from `medium` to `xhigh`, depending on the model.
+
+It is also a cost lever. A lower level thinks less, which is faster and cheaper, and a D&R rule can start an agent on every match. A triage or enrichment agent that follows clear steps often does well on `low` or `medium`. Keep `high` and above for agents that must reason through ambiguous evidence. Thinking tokens are billed by your AI provider and count toward `max_budget_usd`.
+
+Not every model supports every level, and a level the model lacks never fails the session:
+
+- Claude models: the session uses the highest level the model lists at or below the one you set. `xhigh` runs as `high` on Claude Opus 4.6 and Claude Sonnet 4.6, for example. Models with no effort setting, such as Claude Haiku 4.5, and model IDs the runner does not recognize run at their default.
+- OpenAI, Azure OpenAI and Google: the session sends the level and, if the model rejects it, steps down one level at a time. If every level is refused, the model runs at its default.
+
+Each case shows in the session as an `effort_set`, `effort_adjusted` or `effort_skipped` event. [Reasoning effort](providers.md#reasoning-effort) describes every provider in full.
+
+In the console's AI agent form, the **Effort** field sets it. In an inline profile or an `ai_agent` record:
+
+```yaml
+model: claude-opus-5-5
+effort: low
+max_budget_usd: 2.0
 ```
 
 ### MCP Server Configuration
@@ -606,6 +629,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `max_turns` | integer | No | Maximum conversation turns. |
 | `max_budget_usd` | float | No | Maximum spend limit in USD. Hard cap. Also sets the token budget the model sees unless `task_budget_tokens` is set. See [How the Token Budget Works](#how-the-token-budget-works). |
 | `task_budget_tokens` | integer | No | Token budget told to the model. `0` means no budget is shown; otherwise at least `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `effort` | string | No | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (lowercase). Omit it, or leave it empty, to keep the model's own default. Any other value is refused when the record is saved. Ignored by the `ask ai` operator. See [Reasoning Effort](#reasoning-effort). |
 | `plugins` | list | No | Plugins to load. An empty list (`plugins: []`) is treated as unset, so the default plugins load. |
 | `ttl_seconds` | integer | No | Maximum session lifetime in seconds. |
 | `one_shot` | boolean | No | Auto-terminate after initial task. |
@@ -626,6 +650,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 - **Set max_turns**: Prevent runaway sessions that consume excessive resources
 - **Set max_budget_usd**: Cap costs for each session. Keep it well above a typical run, or set `task_budget_tokens`, so the agent is not told it has almost no tokens left (see [How the Token Budget Works](#how-the-token-budget-works))
 - **Use ttl_seconds**: Automatically terminate long-running sessions
+- **Lower effort for routine agents**: Set `effort` to `low` or `medium` on agents that follow clear steps, to make them faster and cheaper (see [Reasoning Effort](#reasoning-effort))
 
 ### Security
 

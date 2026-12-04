@@ -163,8 +163,7 @@ Where to set it:
 - On a single user session, with `effort` on [`POST /v1/sessions`](api-reference.md#create-session) or `--effort` on [`limacharlie ai chat`](cli.md#limacharlie-ai-chat). This overrides the profile's level for that session.
 - On a [SOC bot](soc-bots.md#your-own-bots-and-groups), in its **Advanced configuration**.
 - On an API session, as `effort` inside the inline `profile` of `POST /v1/api/sessions`, or with `--effort` on [`limacharlie ai start-session`](cli.md#limacharlie-ai-start-session).
-
-Agent records in the `ai_agent` Hive and the `start ai agent` D&R action do not take a reasoning effort yet.
+- On an [`ai_agent` Hive record](dr-sessions.md#ai-agent-record-fields) (`effort`), used by every session started from the record: the [`start ai agent`](dr-sessions.md#the-start-ai-agent-action) D&R action in definition mode, `limacharlie ai start-session --definition`, and the console's agent runs. An [inline profile](dr-sessions.md#inline-profile) in a D&R rule takes `effort` as well. A record with any other value is refused when you save it. The `ask ai` operator ignores the field.
 
 The level is fixed for the session's life: a session resumed from hibernation keeps it. A [fork](api-reference.md#fork-session) takes its level from the same place as its model, which is the fork's profile for Claude sessions and the source session for other providers.
 
@@ -194,7 +193,7 @@ On OpenAI, Azure OpenAI, OpenRouter and Gemini, the note usually arrives with th
 
 ### Cost
 
-Extra thinking is billed by your own AI provider, not by LimaCharlie: as output tokens on an API key, or against your plan's usage on a Claude subscription. The thinking tokens are counted in the session's token usage and cost, so `max_budget_usd` covers them. On SOC bots running on OpenAI, Azure OpenAI, OpenRouter or Gemini, High and above also raise the per-request output limit, so the model has room to think and still answer.
+Extra thinking is billed by your own AI provider, not by LimaCharlie: as output tokens on an API key, or against your plan's usage on a Claude subscription. The thinking tokens are counted in the session's token usage and cost, so `max_budget_usd` covers them. A lower level thinks less, which makes unattended agents faster and cheaper, so it is a cost lever for [D&R-driven agents](dr-sessions.md#reasoning-effort) that run on every match. On SOC bots running on OpenAI, Azure OpenAI, OpenRouter or Gemini, High and above also raise the per-request output limit, so the model has room to think and still answer.
 
 ## Cost notes per provider
 
