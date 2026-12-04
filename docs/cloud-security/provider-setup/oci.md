@@ -322,8 +322,12 @@ administrator's session. It works in the **Default** identity domain.
    connection already created them.
 2. Run the script. It creates the service user `lc-cloudsec-keyless` in the
    group, a confidential application `lc-cloudsec-keyless`, and the trust. It
-   prints the identity domain URL, the client ID and the home region, and copies
-   the client secret to your clipboard.
+   prints the identity domain URL, the client ID and the home region. The client
+   secret is shown only once: the script copies it to your clipboard, or prints
+   it when there is no clipboard.
+3. If the script stops partway, run it again. It reuses the service user. If an
+   application from the earlier run exists, it says so: delete that application,
+   since its secret cannot be shown again, and run the script again.
 
 ??? example "Keyless setup script (bash)"
 
@@ -351,6 +355,11 @@ administrator's session. It works in the **Default** identity domain.
       echo "This domain already has a trust for https://accounts.google.com ($EXISTING). Add the audience and rule to it instead." >&2
       exit 1
     fi
+    # The application's secret is only shown when it is created, so an earlier run's app is not reused.
+    if [ -n "$(oci identity-domains apps list --endpoint "$DOMAIN" --filter 'displayName eq "lc-cloudsec-keyless"'   --query 'data.resources[0].id' --raw-output)" ]; then
+      echo "An application named lc-cloudsec-keyless exists from an earlier run. Delete it in the identity domain (Integrated applications), then run this again." >&2
+      exit 1
+    fi
 
     # 2. The read-only group and policy, made as in "Required permissions" above
     GROUP=$(oci iam group list --compartment-id "$TENANCY" --name LimaCharlieCloudSec --query 'data[0].id' --raw-output)
@@ -359,15 +368,24 @@ administrator's session. It works in the **Default** identity domain.
       echo "Create the LimaCharlieCloudSec group and policy first" >&2; exit 1
     fi
 
-    # 3. The service user LimaCharlie signs in as (no password, no API key), in the group
-    SVC=$(oci identity-domains user create --endpoint "$DOMAIN" \
-      --schemas '["urn:ietf:params:scim:schemas:core:2.0:User"]' --user-name lc-cloudsec-keyless \
-      --description "LimaCharlie Cloud Security (keyless)" --ext-user-user '{"serviceUser": true}' \
-      --query 'join(`" "`, [data.id, data.ocid])' --raw-output)
-    read -r SVC_ID SVC_OCID <<< "$SVC"
+    # 3. The service user LimaCharlie signs in as (no password, no API key), in the group. An
+    #    earlier run's user is reused.
+    SVC_ID=$(oci identity-domains users list --endpoint "$DOMAIN" --filter 'userName eq "lc-cloudsec-keyless"' \
+      --query 'data.resources[0].id' --raw-output)
+    SVC_OCID=$(oci identity-domains users list --endpoint "$DOMAIN" --filter 'userName eq "lc-cloudsec-keyless"' \
+      --query 'data.resources[0].ocid' --raw-output)
+    if [ -z "$SVC_ID" ]; then
+      SVC=$(oci identity-domains user create --endpoint "$DOMAIN" \
+        --schemas '["urn:ietf:params:scim:schemas:core:2.0:User"]' --user-name lc-cloudsec-keyless \
+        --description "LimaCharlie Cloud Security (keyless)" --ext-user-user '{"serviceUser": true}' \
+        --query 'join(`" "`, [data.id, data.ocid])' --raw-output)
+      read -r SVC_ID SVC_OCID <<< "$SVC"
+    fi
+    ADDED=$(oci iam group list-users --group-id "$GROUP" --all \
+      --query "data[?id=='$SVC_OCID'] | [0].id" --raw-output)
     # A new identity domain user takes a few seconds to reach IAM: retry, then show the error.
-    ADDED=
     for TRY in 1 2 3 4 5 6 7 8 9 10; do
+      [ -z "$ADDED" ] || break
       if oci iam group add-user --group-id "$GROUP" --user-id "$SVC_OCID" > /dev/null 2>&1; then ADDED=1; break; fi
       sleep 5
     done
@@ -398,8 +416,9 @@ administrator's session. It works in the **Default** identity domain.
     echo "Client ID:           $CLIENT_ID"
     echo "Home region:         $HOME_REGION"
 
-    # 6. Copy the client secret and paste it into the Client secret field in LimaCharlie
-    if command -v xclip > /dev/null; then printf '%s' "$CLIENT_SECRET" | xclip -selection clipboard; else echo "Client secret:       $CLIENT_SECRET"; fi
+    # 6. The client secret is shown only once: it goes to your clipboard, or is printed when
+    #    there is no clipboard. Paste it into the Client secret field in LimaCharlie.
+    if command -v xclip > /dev/null && printf '%s' "$CLIENT_SECRET" | xclip -selection clipboard 2> /dev/null; then echo "Client secret:       copied to your clipboard"; else echo "Client secret:       $CLIENT_SECRET"; fi
     )
     ```
 
@@ -631,8 +650,8 @@ refresh: 6h
 | Field | Required | Meaning |
 |---|:--:|---|
 | `oci_tenancy_id` | ✅ | The tenancy OCID, `ocid1.tenancy.…` |
-| `oci_user_id` | ✅ | The scanner user's OCID, `ocid1.user.…` |
-| `oci_fingerprint` | ✅ | The API key's fingerprint: 16 colon-separated hex bytes |
+| `oci_user_id` | API key | The scanner user's OCID, `ocid1.user.…` |
+| `oci_fingerprint` | API key | The API key's fingerprint: 16 colon-separated hex bytes |
 | `oci_region` | ✅ | The tenancy's **home** region identifier, like `us-ashburn-1` or `us-gov-ashburn-1` |
 | `oci_regions` | | Allow-list of region identifiers to scan. Empty means every region the tenancy subscribes to. Each entry must be a subscribed region |
 | `oci_compartment_id` | | Collect only this compartment's subtree. Empty, or the tenancy OCID, means the whole tenancy |
