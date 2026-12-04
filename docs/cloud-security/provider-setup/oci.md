@@ -24,7 +24,10 @@ stores the private half of the key as a secret and signs read requests with it.
     config files, function configuration values, VPN keys, volume CHAP secrets
     or Windows initial passwords. Object names stay unreadable too, except the
     name of an object you shared through a pre-authenticated request.
-    [Never granted](#what-we-never-read) lists each one and why.
+    [Never granted](#what-we-never-read) lists each one and why. The one
+    exception is opt-in: the [user activity](#optional-user-activity)
+    statement lets the credential read the audit log, which can hold
+    configuration values from change records.
 
 ## What we check
 
@@ -246,7 +249,7 @@ call even if we tried:
 | `read api-deployments` | Deployment specs can hold literal header values and response bodies |
 | Certificate and CA bundles | Bundle content, possibly a private key |
 | `read log-content` | Log search over your own logs |
-| `read audit-events` (in the policy above) | The audit log can hold configuration values from changes, such as a Functions application's config. It is offered only as the separate, optional statement in [Optional: user activity](#optional-user-activity) |
+| `read audit-events` (not in the policy above) | The audit log can hold configuration values from changes, such as a Functions application's config. It is offered only as the separate, optional statement in [Optional: user activity](#optional-user-activity) |
 | `read cloud-guard-adhoc-query` | Query output from your hosts |
 | `read orm-stacks`, `read orm-jobs` | Terraform configuration and state |
 
@@ -274,8 +277,9 @@ Allow group LimaCharlieCloudSec to read audit-events in tenancy
 
 - The last API-key-signed call of each user, and the CIS 1.16 check that FAILs on
   API keys unused for 45 days (rule `oci-user-api-key-unused`).
-- The last Console sign-in, and the last call of any kind (for the dormant
-  identity check).
+- The last call of any kind (for the dormant identity check). Console sign-ins
+  come from user records with the main policy; the audit log adds sign-in
+  events as a second source.
 - Which privilege-escalation grants (policy, user, group, dynamic-group and
   identity-provider changes) a user has not used, after 30 days of history.
 
@@ -705,7 +709,7 @@ produces no issues.
 ## Known gaps
 
 - **Audit retention is not read.** It needs a permission no read-only verb
-  grants. API key last use and sign-ins need the optional activity statement.
+  grants. API key last use needs the optional activity statement.
 - **No event feed.** Changes are picked up by the periodic sweep.
 - **Account rules name one compartment.** An `account` in an exclusion,
   suppression or compliance assignment that is a compartment OCID matches that
