@@ -211,7 +211,7 @@ can do what.
 | `read domains` | Identity domain type, license and replication |
 | `read tag-namespaces` | Tag defaults, for the CIS check that a CreatedBy tag default exists. With `inspect` only, OCI lists no tag defaults at all. Tag namespaces and tag keys are names, descriptions and allowed values, not data |
 | `read buckets` | Public access type, versioning, encryption key, replication and retention. It also lists the bucket's pre-authenticated requests, which are a real exposure: anyone with the link can read the object. Each request names the object it shares, so the name of an object shared this way is readable. Other object names are not |
-| `read instance-pools` | Which instances belong to an instance pool. It returns instance IDs, nothing else |
+| `read instance-pools` | Which instances belong to an instance pool. It shows each pool's settings and its member instances' names, shapes and states: instance details `read instances` already shows, never your data |
 | `read instances … where …`, `read instance-configurations` | IMDS version, Shielded Instance settings, launch options, agent config. `user_data` is dropped before storage. `read instances` also allows reading a Windows instance's initial password, so the condition removes that one call |
 | `read public-ips`, `read nat-gateways` | Their `inspect` verb grants nothing |
 | `read network-security-groups` | NSGs, their rules and the VNICs in them |
