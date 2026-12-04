@@ -1132,7 +1132,7 @@ Response event for the `file_mov` sensor command.
 
 Response event for the [`file_place`](endpoint-commands.md#file_place) sensor command, and the shape the [`file_verify`](#file_verify_rep) and [`file_remove`](#file_remove_rep) replies share. Requires sensor version 5.5.0 or later.
 
-**Platforms:**
+**Platforms:** macOS | Windows | Linux
 
 The reply never contains the file's content. Times are the sensor's clock in milliseconds, the same clock the sensor stamps its file events with, so they compare directly with the `routing.event_time` of `FILE_CREATE`, `FILE_READ` and the other file events.
 
@@ -1140,10 +1140,10 @@ The reply never contains the file's content. Times are the sensor's clock in mil
 | --- | --- |
 | `FILE_PATH` | The path of the command. |
 | `FILE_PLACE_RESULT` | The [result code](endpoint-commands.md#result-codes-of-the-file-placement-commands). |
-| `ERROR` | Present only when the command did not run (`bad_args`, `bad_path`, `busy`, `unavailable`, `expired`, `clock_off`, `no_file_events`, `state_unwritable`). |
-| `ERROR_MESSAGE` | With `ERROR`: a short text. Never a path or content. |
+| `ERROR` | Present only when the command did not run (`bad_args`, `bad_path`, `busy`, `unavailable`, `expired`, `clock_off`, `no_file_events`, `state_unwritable`): the sensor's busy error code for `busy`, `unavailable`, `clock_off`, `no_file_events` and `state_unwritable`, and its invalid-parameter error code for the others. |
+| `ERROR_MESSAGE` | With `ERROR`: the result code again, as text. Never a path or content. |
 | `HASH` | SHA-256 of what the file held, when something was hashed. |
-| `FILE_PLACE_START`, `FILE_PLACE_END` | The sensor time just before the first and just after the last file system call. `FILE_PLACE_START` is absent on `busy` and `unavailable`, and `FILE_PLACE_END` also on `timed_out`. |
+| `FILE_PLACE_START`, `FILE_PLACE_END` | The sensor time just before the first and just after the last file system call. Both are absent when the command was refused before it reached the sensor's lock (`busy`, `unavailable`, and `bad_args`, `bad_path` or `state_unwritable` refused that early); `FILE_PLACE_END` is also absent on `timed_out`. |
 | `PROCESS_ID` | The sensor process's id as its own file events carry it. |
 | `FILE_PLACE_PROCESS_START` | When this sensor process started. Absent on the replies a process sends before its first accepted command. |
 | `FILE_PLACE_NOT_AFTER` | The expiry the sensor enforced, in seconds. |
@@ -1180,13 +1180,15 @@ A command normally gets one reply. A command that passes its 30 second deadline 
 
 Sent by a sensor on its own, not as the reply to a command: the sensor process says which process it is (`PROCESS_ID`, `FILE_PLACE_PROCESS_START`, `FILE_PLACE_VERSION`). It is sent when a sensor process first runs a [file placement command](endpoint-commands.md#file-placement-commands-file_place-file_verify-file_remove), and after that each time the sensor's modules reload and on every connection to the cloud, so a sensor process that has run these commands is known again after it restarts. A process that has never run one sends nothing. A few small events per sensor per day, and only from sensors that have the commands.
 
-**Platforms:**
+On sensors that have the commands, a file event (`FILE_CREATE`, `FILE_READ`, `FILE_MODIFIED`, `FILE_DELETE`) caused by the sensor process itself, such as its own placement or check of a file, carries `FILE_PLACE_SELF: 1`, so rules can tell the sensor's own file activity from anyone else's.
+
+**Platforms:** macOS | Windows | Linux
 
 ### FILE\_REMOVE\_REP
 
 Response event for the [`file_remove`](endpoint-commands.md#file_remove) sensor command. Same fields as [`FILE_PLACE_REP`](#file_place_rep). `FILE_PLACE_DIRS` has one entry per requested directory.
 
-**Platforms:**
+**Platforms:** macOS | Windows | Linux
 
 **Sample Event:**
 
@@ -1208,7 +1210,7 @@ Response event for the [`file_remove`](endpoint-commands.md#file_remove) sensor 
 
 Response event for the [`file_verify`](endpoint-commands.md#file_verify) sensor command. Same fields as [`FILE_PLACE_REP`](#file_place_rep), plus, when a probe ran, the process that did it and its times, so the file events the probe caused can be told from anyone else's.
 
-**Platforms:**
+**Platforms:** macOS | Windows | Linux
 
 | Field | Description |
 | --- | --- |

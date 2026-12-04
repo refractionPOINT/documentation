@@ -100,7 +100,7 @@ The extension never changes a sensor's mode. It plans around it:
 | Sensor | Placement | Read / modify / delete alerts | Use alerts |
 | --- | --- | --- | --- |
 | Normal mode | Yes | Yes | Yes |
-| Performance mode, `lc:response` | Yes | **No.** These modes report no file events. | Yes. Decoys here are use-only, and count as covered only once verified. |
+| Performance mode, `lc:response` | Yes | **No.** These modes do not send file events (the sensor's kernel monitoring still runs, so it can place). | Yes. Decoys here are use-only, and count as covered only once verified. |
 | `lc:epp` | **No.** This mode turns off the sensor's file forensics collector, which runs the placement commands. | Not covered | Not covered |
 | `lc:sleeper` | **No.** The sensor runs nothing. | Not covered | Not covered |
 | Linux sensor in a container (including a Kubernetes DaemonSet sensor) | Only with a writable view of the host's files: see [Containers](#containers-and-kubernetes). | Same as a normal sensor, once placed | Same as a normal sensor, once placed |
@@ -117,26 +117,27 @@ The sensor places, checks and removes the decoy files itself. Nothing is copied 
 - **Kernel file monitoring**, so the sensor can tell its own file activity from anyone else's: otherwise the host shows "file events unavailable" and decoys are paused (this recovers by itself when kernel monitoring returns: see [Recovery after a restart](#recovery-after-a-restart)).
 - **A clock in step with LimaCharlie's.** Placement tasks carry a short expiry and the sensor checks its clock against the task. A host whose clock is more than 30 seconds behind, or far ahead of, LimaCharlie's shows "the sensor's clock is not in step with LimaCharlie's; decoys are paused until it is", and recovers by itself once the clock is right.
 
-When the sensor has the commands but cannot run them right now, the host shows one of these causes (one at a time, the first that applies):
+A host that cannot take decoys right now shows one cause at a time: the first of these that applies, in this order.
 
 | Host cause | What it means | What to do |
 | --- | --- | --- |
-| `sensor_too_old` | The sensor is older than 5.5.0, or a containerized sensor runs on a kernel that cannot identify the sensor's own file activity from inside a container. | Upgrade the sensor (or the host's kernel). |
 | `sensor_core_too_old` | The sensor's core executable predates this feature, and a version change does not replace it. | Reinstall the sensor (or run its binary upgrade). |
+| `sensor_too_old` | A containerized sensor runs on a kernel that cannot identify the sensor's own file activity from inside a container. | Upgrade the host's kernel. |
 | `sensor_no_host_fs` | A Linux sensor in a container cannot see the host's files. | Give it the host file system (`HOST_FS`): see [Containers and Kubernetes](#containers-and-kubernetes). |
 | `sensor_host_fs_read_only` | A Linux sensor in a container sees all of the host's files read-only. | Mount the host file system writable: see [Containers and Kubernetes](#containers-and-kubernetes). |
 | `sensor_state_unwritable` | The sensor cannot write its own state directory. Decoys are paused. | Fix the host's disk or permissions. It recovers by itself (the sensor retries every 10 minutes). |
 | `file_events_unavailable` | The sensor has no kernel file events on this host. Decoys are paused. | See [Hosts that can't report file activity](board.md#hosts-that-cant-report-file-activity). |
-| `sensor_clock_off` | The sensor's clock is not in step with LimaCharlie's. Decoys are paused. | Fix the host's clock. |
+| `sensor_version_unread` | The extension has not read the sensor's inventory yet. | Nothing: decoys are placed once it is read. |
+| `sensor_too_old` | The sensor is older than 5.5.0. | Upgrade the sensor. |
+| `sensor_clock_off` | The sensor's clock is not in step with LimaCharlie's. Decoys are paused. | Fix the host's clock. It recovers by itself once the clock is right. |
 
-When one decoy's folder or file is the problem, not the whole host, the decoy says so on its own:
+When one decoy's folder or file is the problem, not the whole host, the failed decoy's `reason` says so:
 
 | Reason | What it means | What happens |
 | --- | --- | --- |
-| "the decoy's folder is on a read-only file system" | The folder is on a read-only mount, for example on a node whose root is read-only by design. | The placement fails and is tried again later. |
-| "the decoy's folder is on a file system decoys are never placed on" | The sensor answered `unsupported_fs`: the folder is on a network or FUSE file system (NFS, SMB, sshfs and the like), on Windows on a volume that is not NTFS or ReFS (FAT, exFAT), or under a disk image or another disk mounted on a folder on the way: on macOS any volume that is not on the boot disk (a disk image attached with `hdiutil`, an external drive), on Linux a mount whose source is a loop device (other than the host's root). The sensor never places a decoy into such a mount. | The placement fails and is tried again with the day's next attempt. A decoy already in place that such a mount now covers is never reported missing and never placed again into the mount: it keeps its state, cannot be removed while the mount is there, and an uninstall lists it as left behind with this reason. |
+| "the sensor refused the placement: the decoy's folder is on a read-only file system" | The folder is on a read-only mount, for example on a node whose root is read-only by design. | The placement fails and is tried again later. |
+| "the sensor refused the placement: the decoy's folder is on a file system decoys are never placed on" | The sensor answered `unsupported_fs`. It enters only the host's own local disks: on Linux only ext2/3/4, XFS, Btrfs, ZFS, F2FS, tmpfs and overlay (never FAT, exFAT, NTFS or squashfs volumes, network or FUSE file systems such as NFS, SMB and sshfs, or a mount whose source is a loop device, a disk image, other than the host's root); on macOS only APFS and HFS+ volumes on the boot disk (never a disk image attached with `hdiutil`, an external drive or a network share); on Windows only local NTFS and ReFS volumes (never FAT, exFAT or a network share), and never a folder held by a cloud-files provider such as OneDrive Known Folder Move, or another reparse point that is not a link. The sensor never places a decoy into such a mount. | The placement fails and is tried again with the day's next attempt. A decoy already in place that such a mount now covers is never reported missing and never placed again into the mount: it keeps its state, cannot be removed while the mount is there, and an uninstall lists it as left behind with this reason. |
 | "the sensor refused the placement: another program holds the file locked" | Another program holds the file in a way the sensor never waits for (an oplock or lease, a byte-range lock or a sharing violation). | The placement fails and is tried again. |
-| "sensor busy with a file since …" | The sensor was still working on another placement. | Tried again by the next rollout round. |
 
 **A decoy another program has open.** When a check of a verified decoy answers that another program holds it, the decoy stays verified and its host stays protected: it is on disk and still alerts. `list_hosts` adds a `decoy_locked` warning to the host ("Another program has this decoy open, so it could not be re-checked since …; it is still in place and still alerts"). The warning never changes the host's status or any count, and it goes away once a later check is answered with anything other than `locked`.
 
@@ -144,11 +145,11 @@ When one decoy's folder or file is the problem, not the whole host, the decoy sa
 
 ### Recovery after a restart
 
-The causes `file_events_unavailable` and `sensor_state_unwritable` end by themselves. Right after a sensor restarts, its kernel file events can take a few minutes to come back, and in that time the sensor answers that it cannot run the commands. While the extension has work for the host's decoys (a placement, a check or a removal), it reads the sensor again on a back-off: after 5 minutes, then 10, 20, 40, 80 and 160 minutes, then every 320 minutes. A reconnect starts the back-off over. As soon as the sensor can run the commands again, everything that waited goes out, so a restart never stalls placement, checks or removal. A decoy can take up to the next 30-minute check round after that to read verified again. The other causes end with an upgrade, a reinstall or a new container setup, each of which reconnects the sensor, and the extension reads it again after the reconnect.
+The causes `file_events_unavailable` and `sensor_state_unwritable` end by themselves. Right after a sensor restarts, its kernel file events can take a few minutes to come back, and in that time the sensor answers that it cannot run the commands. While the extension has work for the host's decoys (a placement, a check or a removal), it reads the sensor again on a back-off: after 5 minutes, then 10, 20, 40, 80 and 160 minutes, then every 320 minutes. A reconnect starts the back-off over. As soon as the sensor can run the commands again, everything that waited goes out, so a restart never stalls placement, checks or removal. A decoy can take up to the next 30-minute check round after that to read verified again. `sensor_clock_off` also ends by itself once the host's clock is right. The other causes end with an upgrade, a reinstall or a new container setup, each of which reconnects the sensor, and the extension reads it again after the reconnect.
 
 ### Containers and Kubernetes
 
-A Linux sensor that runs in a container places decoys on the host only when it has a **writable** view of the host's files, so it changes host files exactly as a sensor installed on the host does. This is an opt-in with a few steps: see [Decoys and writable host mounts](../../../../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts). A Kubernetes DaemonSet sensor follows the same rule: covered when it has a writable host view, otherwise shown as not covered with the cause above. On nodes whose own root is read-only by design (Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable file systems.
+A Linux sensor that runs in a container places decoys on the host only when it has a **writable** view of the host's files, so it changes host files exactly as a sensor installed on the host does. This is an opt-in with a few steps: see [Decoys and writable host mounts](../../../../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts). A Kubernetes DaemonSet sensor follows the same rule: covered when it has a writable host view and kernel file events (a DaemonSet deployed without eBPF has none, see [Kernel file events](#kernel-file-events)), otherwise shown as not covered with the cause above. On nodes whose own root is read-only by design (Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable file systems.
 
 ## Kernel file events
 
@@ -156,7 +157,8 @@ Read, modify and delete alerts come from the sensor's file events, and the senso
 
 - A Linux or macOS sensor with **no kernel monitoring**: for example a sensor in a Linux container without the privileges it needs (an unprivileged LXD or ChromeOS container), or a Mac whose system extension is not running.
 - A **Windows sensor whose kernel acquisition is not running** (its driver is not loaded on that host).
-- A **Windows sensor older than 5.5.0**, which shows `sensor_too_old` (see [Sensor requirements for placement](#sensor-requirements-for-placement)). Windows sensors from 5.2.2 to 5.3.15 and from 5.4.0 to 5.4.2 also stop reporting file events after their first `ext-exfil` update, so upgrading is the fix for them too.
+
+A Windows sensor older than 5.5.0 shows `sensor_too_old` instead (see [Sensor requirements for placement](#sensor-requirements-for-placement)). Windows sensors from 5.2.2 to 5.3.15 and from 5.4.0 to 5.4.2 also stop reporting file events after their first `ext-exfil` update, so upgrading is the fix for them too.
 
 The extension reads this from the sensor itself during the daily inventory. It recovers on its own: kernel monitoring often starts a few minutes after a sensor enrolls, and when it starts the host is planned again at the next inventory, with no new deploy. Decoys already on the host resume as described in [Recovery after a restart](#recovery-after-a-restart). An upgrade does not fix a host that has no kernel monitoring: the host has to give the sensor what it needs. The board counts these hosts and reads **Needs attention** (see [Hosts that can't report file activity](board.md#hosts-that-cant-report-file-activity)), and `list_hosts` with `file_events_unavailable: true` lists them.
 

@@ -246,9 +246,7 @@ To opt in on a node, change the host root mount of the sensor:
               mountPropagation: HostToContainer
     ```
 
-- **Capabilities:** the container must also be privileged, or at least have the `SYS_CHROOT` and `SYS_PTRACE` capabilities with the host's process namespace. `SYS_PTRACE` is what lets the sensor prove that `HOST_FS` really is the host's root: it reads `<HOST_FS>/proc/1/root`, the host's init process, and the kernel refuses that read to a container without it. Without `SYS_PTRACE` the proof fails and the sensor reports the host's files as unavailable (the "cannot see the host's files" status below), even when the mount itself is writable and correct. The privileged examples on this page already have it, so nothing changes there. If you run the sensor without `privileged`, add the capabilities yourself:
-    - **Docker:** `--pid=host --cap-add SYS_PTRACE --cap-add SYS_CHROOT`, in addition to the capabilities the sensor already needs for monitoring.
-    - **Kubernetes:** `hostPID: true` on the pod and, in the sensor container's `securityContext`, `capabilities: { add: ["SYS_PTRACE", "SYS_CHROOT"] }`, in addition to the capabilities the sensor already needs for monitoring.
+- **Capabilities:** the container must also be privileged, or at least have the `SYS_CHROOT` and `SYS_PTRACE` capabilities with the host's process namespace. `SYS_PTRACE` is what lets the sensor prove that `HOST_FS` really is the host's root: it reads `<HOST_FS>/proc/1/root`, the host's init process, and the kernel refuses that read to a container without it. Without `SYS_PTRACE` the proof fails and the sensor reports the host's files as unavailable (the "cannot see the host's files" status below), even when the mount itself is writable and correct. The privileged examples on this page already have it, so nothing changes there. If you run the sensor without `privileged`, add the capabilities yourself, in addition to the capabilities the sensor already needs for monitoring. With Docker: `--pid=host --cap-add SYS_PTRACE --cap-add SYS_CHROOT`. With Kubernetes: `hostPID: true` on the pod and, in the sensor container's `securityContext`, `capabilities: { add: ["SYS_PTRACE", "SYS_CHROOT"] }`.
 
 What you see when it is not in place, on the sensor's host status in the Deception page:
 
@@ -258,7 +256,7 @@ What you see when it is not in place, on the sensor's host status in the Decepti
 | The sensor's container sees the host's files read-only | Every host mount the sensor sees is read-only (a disk image mounted through a loop device does not count as writable). Mount the host file system writable, as above. |
 | The decoy's folder is on a read-only file system | The sensor has a writable view of some host mounts, but the folder of this decoy is on a read-only one. Only that decoy is affected. |
 
-On nodes whose own root file system is read-only by design (Amazon Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable file systems, such as `/var` or data volumes. A decoy's path on a network or FUSE file system (NFS, SMB, sshfs), or under a disk image mounted through a loop device, is never used. A Kubernetes DaemonSet sensor follows the same rule: with a writable host view it is covered like any host.
+On nodes whose own root file system is read-only by design (Amazon Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable file systems, such as `/var` or data volumes. A decoy's path on a network or FUSE file system (NFS, SMB, sshfs), or under a disk image mounted through a loop device, is never used. A Kubernetes DaemonSet sensor follows the same rule: with a writable host view and kernel file events (eBPF) it is covered like any host. The DaemonSet without eBPF below has no kernel file events, so it gets no decoys.
 
 ## Kubernetes DaemonSet (no eBPF)
 

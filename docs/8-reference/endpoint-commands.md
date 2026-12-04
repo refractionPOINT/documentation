@@ -934,7 +934,7 @@ Three commands that create a file with given content and owner, check that a pat
 
 - **Platforms:** Windows, Linux and macOS. On a Linux sensor that runs in a container, the host's files must be visible and writable to the sensor: see [Decoys on container sensors](../2-sensors-deployment/endpoint-agent/containers/clusters.md#decoys-and-writable-host-mounts).
 - **Content is never echoed.** The file's content is not in the reply, not in the command's receipt and not in the audit log of the task.
-- One command runs on a sensor at a time. A second one answers `busy` and can be sent again.
+- One command runs on a sensor at a time. A second one waits up to 5 seconds for the first to finish, then answers `busy` (at once when two already wait, or when the running one is past its deadline). A `busy` command changed nothing and can be sent again.
 - Kernel file monitoring must be active on the sensor (see [FILE_CREATE](edr-events.md#file_create)): otherwise the commands answer `no_file_events`. This keeps the sensor's own file activity from being mistaken for someone else's.
 
 A sensor that has the commands says so in its `DEBUG_DATA_REP`: `FILE_PLACE_VERSION` is `1` or more. When a sensor has the commands but cannot run them right now, the reply has no `FILE_PLACE_VERSION`, and carries `FILE_PLACE_UNAVAILABLE` with the reason:
@@ -974,7 +974,7 @@ Create a file exclusively with the given content, owner and permissions. The fil
 
 **Usage Example** (the command line, sent with an expiry as described above):
 
-```
+```text
 file_place --path /opt/app/config.bak --sha256 <SHA256> --content-b64 <BASE64> --owner root --tmp-name .config.bak.0123456789abcdef --mode 0640 --create-from /opt/app
 ```
 
@@ -998,7 +998,7 @@ Check that a path still holds exactly what was placed. Without `--probe` it writ
 
 **Usage Example:**
 
-```
+```text
 file_verify --path /opt/app/config.bak --sha256 <SHA256> --probe read
 ```
 
@@ -1021,7 +1021,7 @@ Remove a file only if it is still exactly what was placed, then remove the tempo
 
 **Usage Example:**
 
-```
+```text
 file_remove --path /opt/app/config.bak --sha256 <SHA256> --rm-dir /opt/app=1a2b-3c4d
 ```
 
@@ -1048,14 +1048,14 @@ Every reply carries `FILE_PLACE_RESULT` with one of these. A reply to a command 
 | `same_file` | verify, remove (Linux) | The temporary name and the file's name are links to the same file; remove takes the temporary name away. |
 | `hardlinked` | place | A hard link to the new file appeared during the placement; the file was taken back. |
 | `not_regular` | all | A symbolic link, pipe, directory, device or reparse point at the path. |
-| `symlink_in_path` | all | A symbolic link on the way (on Windows also a junction, a volume mount point or another reparse point). |
+| `symlink_in_path` | all | A symbolic link on the way (on Windows also a junction or a volume mount point; any other reparse point is `unsupported_fs`). |
 | `dir_raced` | place | A directory of the `--create-from` chain appeared during the placement; it was not used. |
 | `path_changed` | place, remove | The path stopped being the file the command holds between two steps. |
 | `owner_unknown` | place | The owner does not resolve to a user. |
 | `denied` | all | The operating system refused (permission, or macOS privacy controls). |
 | `read_only_fs` | place, remove, verify with `--probe modify` | The directory is on a read-only file system, in the sensor's container or on the host. |
 | `locked` | all | Another process holds the file in a way the sensor does not wait for (an oplock or lease, a byte-range lock or a sharing violation). On Linux and macOS also a file whose own flags forbid changes (`chattr +i` or `+a`; `chflags uchg`, `schg`, `uappnd` or `sappnd`): `file_verify --probe modify` answers `locked` before any probe runs, and `file_remove` answers `locked`. A plain `file_verify` and `--probe read` of such a file run as usual. The sensor never clears a flag, and nothing changes. |
-| `unsupported_fs` | all | A directory on the way is on a file system the sensor does not enter. Only the host's own local disks are entered: never a network or FUSE file system (NFS, SMB, sshfs and the like); on Windows only NTFS and ReFS volumes (never FAT or exFAT); on macOS only volumes on the boot disk (never an attached disk image or an external drive); on Linux never a mount whose source is a loop device (a disk image), except the host's root. A `file_verify` or `file_remove` of a file that such a mount now covers answers `unsupported_fs`, never `absent`. |
+| `unsupported_fs` | all | A directory on the way is on a file system the sensor does not enter. Only the host's own local disks are entered: never a network or FUSE file system (NFS, SMB, sshfs and the like); on Linux only ext2/3/4, XFS, Btrfs, ZFS, F2FS, tmpfs and overlay, and never a mount whose source is a loop device (a disk image), except the host's root; on macOS only APFS and HFS+ volumes on the boot disk (never an attached disk image or an external drive); on Windows only local NTFS and ReFS volumes (never FAT or exFAT), and never a reparse point that is not a link, such as a folder held by a cloud-files provider (OneDrive Known Folder Move). A `file_verify` or `file_remove` of a file that such a mount now covers answers `unsupported_fs`, never `absent`. |
 | `hash_mismatch` | place | The content does not match `--sha256`, or the read-back does not. |
 | `write_failed`, `create_failed`, `mkdir_failed`, `chown_failed`, `chmod_failed`, `attrs_failed`, `rename_failed`, `unlink_failed`, `open_failed`, `probe_failed` | as named | That step failed; anything the command made was taken back. |
 | `timed_out` | all | The command passed its 30 second deadline. A final reply (`FILE_PLACE_LATE`) may follow when it finishes (a sensor that restarts or reloads in the meantime sends none). |

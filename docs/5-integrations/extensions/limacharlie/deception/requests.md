@@ -270,7 +270,7 @@ It also reports:
 - `plan.deploy`: `in_progress` while a [rollout](operations.md#rollouts) round is running, and `rollout`, its progress.
 - `pack`: the state of each shipped detection rule (`missing`, `current` or `modified`). `modified` compares the rule's content: a rule that was only disabled, or whose tags or expiry changed, is `current` here. For a modified rule it includes the current shipped version, so you can compare it with yours. A newer shipped version is never applied on its own (see [Upgrading](operations.md#upgrading)).
 - `watch_budget`: Exfil watch rules per sensor against the limit of 100 (see [Watch-rule budget](decoys.md#watch-rule-budget)).
-- `sources`: which of `ext-exfil`, `ext-integrity` are subscribed and which adapters the organization has.
+- `sources`: which of `ext-exfil`, `ext-integrity` are subscribed and which adapters the organization has. It also says whether `ext-artifact` is subscribed (`ext_artifact`), which decoys no longer need.
 - `reader_lookups`: every Lookup the reader allowlists reference, read now, with its `status`, records, entries, where it is used and its invalid records (see [Lookups](configuration.md#share-one-list-across-organizations-lookups)).
 - `drops`: what the next sync of your declared tokens would do (see [Declare tokens in the configuration](drops.md#declare-tokens-in-the-configuration)).
 - `warnings` and `warning_details` (the same warnings, each with its `code` and subject fields): configuration records skipped on read, unsafe template matchers that were skipped, policies that observe, use-only policies, shipped observe rules that are missing or not current, and Lookups that approve nothing.
@@ -297,7 +297,7 @@ limacharlie deception plan --policy linux-servers --oid "$OID"
   },
   "pack": [{"name": "deception-alert", "state": "current"}],
   "watch_budget": {"limit": 100, "sensors": 100, "sid": "…", "owned": 3, "customer": 12, "total": 15, "over": false},
-  "sources": {"ext_exfil": false, "ext_integrity": true}
+  "sources": {"ext_artifact": false, "ext_exfil": false, "ext_integrity": true}
 }
 ```
 
