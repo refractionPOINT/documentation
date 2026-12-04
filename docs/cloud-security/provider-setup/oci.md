@@ -198,7 +198,7 @@ can do what.
 
 | Statement | Why |
 |---|---|
-| `inspect all-resources … where …` | Inventory across the tenancy: compartments, groups, dynamic groups, policy text, tag defaults, VCNs, subnets, security lists, route tables, gateways, volumes, backups, databases, function and registry summaries, OKE. The `where` conditions remove the permissions that return content: object names, IPSec device configs (they hold the tunnel pre-shared key), DevOps pull-request text and email suppression addresses. They also remove the two calls that list and read data volume attachments, because both return the volume's iSCSI CHAP secret. So LimaCharlie does not see which instance a data volume is attached to. Boot volume attachments are still read |
+| `inspect all-resources … where …` | Inventory across the tenancy: compartments, groups, dynamic groups, policy text, VCNs, subnets, security lists, route tables, gateways, volumes, backups, databases, function and registry summaries, OKE. The `where` conditions remove the permissions that return content: object names, IPSec device configs (they hold the tunnel pre-shared key), DevOps pull-request text and email suppression addresses. They also remove the two calls that list and read data volume attachments, because both return the volume's iSCSI CHAP secret. So LimaCharlie does not see which instance a data volume is attached to. Boot volume attachments are still read |
 | `inspect ipsec-connections … where …` | IPSec tunnel inventory, without the device-config download |
 | `read users` | API keys (public key and fingerprint), auth tokens, customer secret keys and MFA devices. List calls return no secret |
 | `read domains` | Identity domain type, license and replication |
