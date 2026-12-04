@@ -89,7 +89,7 @@ another domain, write the subject as
 ### Whole-tenancy policy
 
 Create a policy named `LimaCharlieCloudSec` in the root compartment with these
-37 statements, one per line:
+38 statements, one per line:
 
 ```text
 Allow group LimaCharlieCloudSec to inspect all-resources in tenancy where all {request.permission != 'OBJECT_INSPECT', request.permission != 'IPSEC_CONNECTION_READ', request.permission != 'DEVOPS_PULL_REQUEST_INSPECT', request.permission != 'DEVOPS_PULL_REQUEST_COMMENT_INSPECT', request.permission != 'SUPPRESSION_INSPECT', request.operation != 'ListVolumeAttachments', request.operation != 'GetVolumeAttachment'}
@@ -100,6 +100,7 @@ Allow group LimaCharlieCloudSec to read tag-namespaces in tenancy
 Allow group LimaCharlieCloudSec to read buckets in tenancy
 Allow group LimaCharlieCloudSec to read instances in tenancy where request.operation != 'GetWindowsInstanceInitialCredentials'
 Allow group LimaCharlieCloudSec to read instance-configurations in tenancy
+Allow group LimaCharlieCloudSec to read instance-pools in tenancy
 Allow group LimaCharlieCloudSec to read public-ips in tenancy
 Allow group LimaCharlieCloudSec to read nat-gateways in tenancy
 Allow group LimaCharlieCloudSec to read network-security-groups in tenancy
@@ -138,7 +139,7 @@ The web app shows the same text under **Permissions**, and copies it for you.
 Identity objects, tag defaults, budgets and Cloud Guard settings live at the
 root, so those statements stay `in tenancy`. The rest names your compartment by
 OCID. Replace every `<compartment OCID>` with the compartment's OCID
-(`ocid1.compartment.…`). The policy has 46 statements.
+(`ocid1.compartment.…`). The policy has 47 statements.
 
 ```text
 Allow group LimaCharlieCloudSec to inspect tenancies in tenancy
@@ -162,6 +163,7 @@ Allow group LimaCharlieCloudSec to inspect ipsec-connections in compartment id <
 Allow group LimaCharlieCloudSec to read buckets in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read instances in compartment id <compartment OCID> where request.operation != 'GetWindowsInstanceInitialCredentials'
 Allow group LimaCharlieCloudSec to read instance-configurations in compartment id <compartment OCID>
+Allow group LimaCharlieCloudSec to read instance-pools in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read public-ips in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read nat-gateways in compartment id <compartment OCID>
 Allow group LimaCharlieCloudSec to read network-security-groups in compartment id <compartment OCID>
@@ -207,6 +209,7 @@ can do what.
 | `read domains` | Identity domain type, license and replication |
 | `read tag-namespaces` | Tag defaults, for the CIS check that a CreatedBy tag default exists. With `inspect` only, OCI lists no tag defaults at all. Tag namespaces and tag keys are names, descriptions and allowed values, not data |
 | `read buckets` | Public access type, versioning, encryption key, replication and retention. It also lists the bucket's pre-authenticated requests, which are a real exposure: anyone with the link can read the object. Each request names the object it shares, so the name of an object shared this way is readable. Other object names are not |
+| `read instance-pools` | Which instances belong to an instance pool. It returns instance IDs, nothing else |
 | `read instances … where …`, `read instance-configurations` | IMDS version, Shielded Instance settings, launch options, agent config. `user_data` is dropped before storage. `read instances` also allows reading a Windows instance's initial password, so the condition removes that one call |
 | `read public-ips`, `read nat-gateways` | Their `inspect` verb grants nothing |
 | `read network-security-groups` | NSGs, their rules and the VNICs in them |
@@ -243,7 +246,7 @@ call even if we tried:
 | `read instance-agent-commands` | Run-command scripts and their output |
 | `read autonomous-databases` and its family | Wallet download |
 | `read databases`, `read database-family` | Database content |
-| `read repos` | Image pulls |
+| `read repos` (in the policy above) | Image pulls download your image layers. It is offered only as the separate, optional statement in [Optional: container image pulls](#optional-container-image-pulls) |
 | `use clusters` | Kubeconfig download |
 | `read fn-app`, `read fn-function` | Function configuration values, which are often secrets |
 | `read api-deployments` | Deployment specs can hold literal header values and response bodies |
@@ -305,6 +308,29 @@ is shown as unknown, never as "unused".
   key use. Auth tokens and customer secret keys get no separate last-use time.
 - The first sweep reads 90 days of history. Unused-grant findings wait until 30
   days of history are read in every region, CIS 1.16 until 45.
+
+## Optional: container image pulls
+
+A second optional statement lets LimaCharlie pull the container images that your
+OCI Functions and Dockerfiles reference, to scan them for vulnerabilities. Images
+are pulled only when image scanning is on in your
+[code scanning policy](../code-security/policy.md). Create it as a policy of its
+own named `LimaCharlieCloudSecImages` in the root compartment:
+
+```text
+Allow group LimaCharlieCloudSec to read repos in tenancy
+```
+
+For a one-compartment connection, write `in compartment id <compartment OCID>`
+instead of `in tenancy`.
+
+**What it exposes.** The scanner user can download image layers from every
+repository the statement covers. OCI offers nothing narrower. Listing
+repositories and images, and the Vulnerability Scanning results for them, need
+nothing more than the main policy.
+
+Without it, those images are not scanned, and the connection test's optional
+`image_pull` check names the statement.
 
 ## What we collect
 
