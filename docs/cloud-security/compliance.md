@@ -89,7 +89,7 @@ text itself is published by CIS at
 
 | Framework | Benchmark | Connection | Controls |
 |---|---|---|---|
-| `cis-oci-v3-1` | CIS Oracle Cloud Infrastructure Foundations Benchmark v3.1.0 | `oci` | 54: 44 automated, 6 partly automated, 4 manual |
+| `cis-oci-v3-1` | CIS Oracle Cloud Infrastructure Foundations Benchmark v3.1.0 | `oci` | 54: 43 automated, 7 partly automated, 4 manual |
 
 It lists every recommendation of the benchmark, across identity, networking,
 compute, logging and monitoring, storage and asset management. Audit log

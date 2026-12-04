@@ -272,8 +272,8 @@ Allow group LimaCharlieCloudSec to read audit-events in tenancy
 
 **What it adds:**
 
-- The last API-key-signed call of each user, and the CIS 1.16 check for API keys
-  unused for 45 days (rule `oci-user-api-key-unused`).
+- The last API-key-signed call of each user, and the CIS 1.16 check that FAILs on
+  API keys unused for 45 days (rule `oci-user-api-key-unused`).
 - The last Console sign-in, and the last call of any kind (for the dormant
   identity check).
 - Which privilege-escalation grants (policy, user, group, dynamic-group and
@@ -629,7 +629,7 @@ unread data reports NOT_ASSESSED, not PASS.
 
 The `cis-oci-v3-1` framework covers the
 [CIS Oracle Cloud Infrastructure Foundations Benchmark](https://www.cisecurity.org/benchmark/oracle_cloud)
-v3.1.0. It lists all 54 recommendations: 44 automated, 6 partly automated and 4
+v3.1.0. It lists all 54 recommendations: 43 automated, 7 partly automated and 4
 manual.
 
 ```bash
@@ -651,9 +651,10 @@ report PASS from LimaCharlie alone:
 - **API Gateway route authentication.** It lives in deployment specs, which the
   policy does not grant (see [What we never read](#what-we-never-read)).
 
-CIS 1.16 (credentials unused for 45 days) checks Console sign-ins with the main
-policy. Its API-key half needs the optional activity statement; without it that
-half reports NOT_ASSESSED.
+CIS 1.16 (credentials unused for 45 days) is partly automated. It FAILs on a
+Console user who has not signed in for 45 days, and, with the optional activity
+statement, on a user whose API keys signed no call for 45 days. A PASS needs your
+attestation.
 
 See [Compliance](../compliance.md) for how reports and scoped assignments work.
 
