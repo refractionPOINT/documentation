@@ -5,7 +5,7 @@
 Once a day per organization, and on every configuration update, the extension repairs its rules and entries so a deleted rule or a missing adapter heals without anyone asking. The daily run also:
 
 - verifies decoys and drops sensors that no longer exist,
-- retires the decoys of a template that no enabled policy selects any more, for example because you removed the policy or the template. When any record of your configuration could not be read, nothing is retired, so a typo cannot remove decoys,
+- retires the decoys of a template that no enabled policy selects any more, for example because you removed the policy or the template. It also retires the decoys of a policy that is deleted, renamed or disabled, or that no longer selects their template, on every sensor that no other enabled policy selecting the same template targets. On the sensors another policy does target, it hands the decoys to that policy instead (see [When a policy is deleted or disabled](configuration.md#when-a-policy-is-deleted-or-disabled)). When any record of your configuration could not be read, nothing is retired or handed over, so a typo cannot remove decoys,
 - retries placements that failed, and checks again the hosts where a template was skipped because its folder was missing (see [Failed decoys](decoys.md#failed-decoys)),
 - continues the organization's [rollout](#rollouts), and starts a new round once a week to catch sensors that started matching a policy,
 - applies your [declared tokens](drops.md#declare-tokens-in-the-configuration) again,

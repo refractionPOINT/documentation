@@ -97,7 +97,7 @@ policies:
 | Field | Meaning |
 | --- | --- |
 | `name` | Unique. Required. |
-| `enabled` | A disabled policy places nothing and gives its decoys no allowlist and no mode. The daily run retires its decoys unless another enabled policy still selects their templates. Until then, only use hits reach them. |
+| `enabled` | A disabled policy places nothing and gives its decoys no allowlist and no mode. At the next daily run, its decoys are retired on every sensor that no other enabled policy selecting the same template targets, and handed to that policy on the others (see [When a policy is deleted or disabled](#when-a-policy-is-deleted-or-disabled)). Until then, only use hits reach them. |
 | `targeting` | `tags`, `platforms` and `sids` combine. At least one must be set: an empty targeting would match every sensor and is rejected. |
 | `templates` | `select_tags` and `names`; at least one required. Only templates in this same record are selectable. The default library is outside it. |
 | `setup_on_new_sensors` | Place decoys when a matching sensor first connects. |
@@ -114,14 +114,27 @@ A policy has no response setting: the extension takes no action on a hit. Respon
 
 A policy that names a template that does not exist, or a tag no template carries, is rejected when you save the record.
 
-Policies that target the same sensor and select the same template share one decoy. The policy that placed it owns it and supplies its settings (allowlist, mode and `alert_on`). When several policies could place it, the first one in the order of the record does. If the owning policy is disabled or removed while another policy keeps the decoy, hits on it are judged with the defaults (`live`, `read_and_use`) and the organization-wide allowlist only. A decoy is retired when no enabled policy selects its template any more. A sensor that stops matching a policy's targeting (for example it loses a targeting tag) keeps its decoys, and they stay fully watched: remove them with `remove` and `sid` if you no longer want them there.
+Policies that target the same sensor and select the same template share one decoy. The policy that placed it owns it and supplies its settings (allowlist, mode and `alert_on`). When several policies could place it, the first one in the order of the record does. If the owning policy is disabled or removed, the decoy is handed to another policy at the next daily run, or retired (see [When a policy is deleted or disabled](#when-a-policy-is-deleted-or-disabled)). Until that run, hits on it are judged with the defaults (`live`, `read_and_use`) and the organization-wide allowlist only. A sensor that stops matching the targeting of a policy that still owns its decoys (for example it loses a targeting tag) keeps them, and they stay fully watched: remove them with `remove` and `sid` if you no longer want them there.
+
+### When a policy is deleted or disabled
+
+The [daily run](operations.md#the-daily-run) judges each placed or verified decoy by the policy that owns it and the template it carries. When that policy is deleted, renamed, disabled, or no longer selects the template:
+
+- **No other enabled policy that selects the template targets the decoy's sensor.** The decoy is retired and removed from the host.
+- **One does.** The decoy is handed over, not replaced: its owner becomes the first such policy in the order of the record, and it keeps its file, path and secrets. A sensor holds one decoy per template, so retiring it would only have the other policy plant a new one at a new path. From then on the new owner's allowlist, mode and `alert_on` judge its hits.
+
+A hand-over is a move, not a loan. Re-enabling a disabled policy does not take back the decoys handed over while it was disabled. To give them back, [`rotate`](requests.md#verify-rotate-and-remove) the template under the policy that should own it, and put that policy first in the record so its replacement is planned for it.
+
+Until the next daily run, which can be up to a day after the change, the decoys keep the old owner's name and their hits are judged as described above. [`remove`, `verify`, `list` and `list_hosts`](requests.md#verify-rotate-and-remove) accept the name of a policy that is gone during that time.
+
+The same holds apply as for any retirement: nothing is retired or handed over while the record is disabled or a policy or template record could not be read, a decoy whose removal was already asked for is not handed over, and the daily run retires a bounded batch and finishes the rest the next day. A decoy still being placed is handed over or retired once it is placed.
 
 ### Which policy's settings apply to a hit
 
 A hit follows the policy that placed its decoy, by name, and nothing else:
 
 - That policy's `reader_allowlist` and `mode` apply, plus the organization-wide `reader_allowlist`. Another policy that also selects the template, or also targets the host, lends the hit nothing: its allowlist does not approve the read and its mode does not change it.
-- A disabled policy, or one no longer in the record, contributes no allowlist and no mode (its decoys are live).
+- A disabled policy, or one no longer in the record, contributes no allowlist and no mode (its decoys are live) until the daily run [retires or hands over](#when-a-policy-is-deleted-or-disabled) its decoys.
 - So, in infrastructure as code: to approve a reader for every decoy whatever placed it, put it in the organization-wide list. To observe a rollout, set `mode: observe` on the policy that places those decoys.
 
 ## Templates
@@ -252,9 +265,9 @@ reader_allowlist:
 ```
 
 - `image_path` is a full absolute path with no wildcards.
-- Windows and macOS entries need the code `signer`, written the way LimaCharlie renders a certificate subject (take it from `list_readers`).
+- Windows entries need the code `signer`, written the way LimaCharlie renders a certificate subject (take it from `list_readers`). A macOS entry is a `match: path` entry: a macOS read names its reader by path only, with no signer, so a `signer` entry approves no macOS reader (see [macOS program paths](#macos-program-paths)).
 - A Linux entry is either `match: path` or the image's SHA-256 in `file_hash` (Linux has no code signer). No Linux event carries the image's hash, so a `file_hash` entry approves no Linux read today: use `match: path`.
-- `match: path` (Linux only) approves a program by its exact, case-sensitive path, with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader, never a process the sensor reports in a container, and only on hosts whose sensor release reports the reading process.
+- `match: path` (Linux and macOS; the rest of this bullet and the next are the Linux rule, and [macOS program paths](#macos-program-paths) the macOS one) approves a program by its exact, case-sensitive path, with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader, never a process the sensor reports in a container, and only on hosts whose sensor release reports the reading process.
 - A path entry trusts the path the sensor reports. A local user can sometimes make their own program report an approved path (with user-space mounts, or user namespaces where ordinary users may create them), and code injected into an approved program is approved with it. Approve only programs you would trust with the file. A program that reads files named on its command line, such as a backup tool, should carry a `user`. For a path under `/opt`, make sure the program and every folder above it are root-owned and not writable by group, others or the vendor's service account.
 - A shared interpreter (Python, Node, a shell, PowerShell and similar) is only approved when you also set `user` and `ancestry`, the image paths of at least one required ancestor (the service that launches it). An ancestry entry may not itself be a shared interpreter.
 - `package` (Linux), `user` and `ancestry` narrow the match further. Every field you set must match.
@@ -266,7 +279,27 @@ The organization-wide `reader_allowlist` applies to every decoy. A policy's `rea
 
 An approved reader's read or modification is dropped, in either mode, and never becomes a hit. A decoy **use** is never dropped by the allowlist.
 
-**An entry can only match what the event names.** On Windows and macOS a reader is approved by its code signer, and many sensor file events carry the acting process's path and user but no signer. On Linux a reader is approved by its path (`match: path`), and only when the file event names it. Reads that carry neither cannot be approved by any entry: they keep alerting, and `list_readers` shows them with the reason (`not_approvable_reason`). A plain file-read event that names no process at all is never approvable.
+**An entry can only match what the event names.** On Windows a reader is approved by its code signer, and many sensor file events carry the acting process's path and user but no signer. On Linux and macOS a reader is approved by its path (`match: path`); on Linux only when the file event names it. Reads that carry nothing an entry can match cannot be approved by any entry: they keep alerting, and `list_readers` shows them with the reason (`not_approvable_reason`). A plain file-read event that names no process at all is never approvable.
+
+### macOS program paths
+
+A macOS entry sets `match: path` and approves an Apple program by its exact path, ignoring case:
+
+```yaml
+reader_allowlist:
+  - platform: macos
+    image_path: /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds
+    match: path
+    comment: Spotlight metadata server
+```
+
+- The program must be on the **sealed system volume**: under `/System/`, `/usr/` or `/sbin/`. Since macOS 11 that volume is read-only and sealed, and System Integrity Protection keeps it read-only even for root, so nobody can replace an approved program while SIP is on. On macOS 10.15 the volume is read-only but not sealed, and on 10.14 there is no separate system volume: on those, only root can place a program under an approved path.
+- These folders look like part of the system volume but belong to the writable Data volume, and are refused: `/usr/local`, `/usr/libexec/cups`, `/usr/share/snmp`, `/System/Library/Caches`, `/System/Library/Assets`, `/System/Library/AssetsV2`, `/System/Library/PreinstalledAssets`, `/System/Library/PreinstalledAssetsV2`, `/System/Library/Speech`, `/System/Library/CoreServices/CoreTypes.bundle/Contents/Library`, `/System/Volumes` and `/System/Cryptexes`. `/bin` and `/usr/bin` are refused too: they hold the shells and commands people run, and Xcode's shims, which run a tool of the caller's choosing.
+- The path is written in canonical form (no `.`, `..`, `//` or trailing `/`), at most 255 characters and 32 parts, with only letters, digits and `/ . _ + @ ~ -` (so no space). `user` may narrow the entry. `signer`, `file_hash`, `package` and `ancestry` are refused.
+- A program is refused when it runs another program of the caller's choosing (for example `xpcproxy`, `launchd`, `cron`, `sandbox-exec`, `xcrun`, the Java command stubs), when it opens or prints any file a user names (for example `mdimport`, `mdfind`, `open`, `qlmanage`, `Finder`, `TextEdit`, `Preview`), when it is a shell or interpreter, or when it is an app extension (`.appex`) or a Quick Look service. The entry approves every run of the program, by anyone, so approve only an Apple program that reads files on its own and reads no file a user names, such as an indexer or a backup agent.
+- Apple's indexer, Spotlight, is in the [starter list](#starter-list-of-benign-readers). `list_readers` offers a ready entry for a macOS reader only when the starter list holds exactly that path (the paths were observed on macOS 26.6.2: another macOS version may report another path, and that row gets no ready entry), the reader is not in a container, and the path passes the rules above. Otherwise it says why, and you write the entry by hand.
+
+A macOS path entry trusts the path the sensor reports, like a Linux one, with these limits. It does not cover a Mac with SIP turned off, root, or code an approved program loads by design. In particular a Spotlight importer plugin, whether an app's or a user's own in `~/Library/Spotlight`, runs inside `mdworker_shared` and reads as it. A user can install an importer that reads a decoy inside the approved worker and stores its text as metadata. Approve only `mds` and `mds_stores` if you want to rule that out. An approved indexer also does what it is asked to: `mdimport <file>` makes Spotlight read a file now, and `mdfind` searches its index by content.
 
 ### Every approved read is recorded
 
@@ -330,4 +363,8 @@ av-scanner-windows:
 
 ### Starter list of benign readers
 
-`list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`, with entries ready to paste), Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). These Linux paths are the only ones `list_readers` offers an entry for; any other Linux program is written by hand. Spotlight, OneDrive, Dropbox and backup agents are not in it, because their signers could not be verified in LimaCharlie's format: find them with `list_readers`.
+`list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`, with entries ready to paste), Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). It also holds macOS Spotlight as [program path entries](#macos-program-paths), under `/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/`: `mds` (the metadata server), `mds_stores` (the index store) and `mdworker_shared` (the importer worker). Spotlight reads the files of every indexed folder, the home folder included, so it reads the decoys planted there. These paths are the only ones `list_readers` offers an entry for; any other program is written by hand.
+
+Approving `mdworker_shared` carries a risk the other two do not: importer plugins run inside it, a user-installed one included, and read as it (see [macOS program paths](#macos-program-paths)). Approve `mds` and `mds_stores` only if that matters to you. On current sensors an `mdworker_shared` entry approves nothing yet, because the sensor reports the worker's reads under `/usr/libexec/xpcproxy` (see [Limitations](limitations.md)).
+
+OneDrive, Dropbox and backup agents are not in the list, because their signers or paths could not be verified: find them with `list_readers`.
