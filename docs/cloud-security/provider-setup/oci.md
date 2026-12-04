@@ -622,7 +622,7 @@ assignment scopes and the per-account rollups all use it:
 | A user, group, dynamic group, identity provider or identity domain | The root compartment (the tenancy OCID) |
 | An IAM policy | The compartment the policy is attached to |
 | An attack path | The compartment of the path's entry, the exposed resource. A path from a web server in `App` to a bucket in `Data` belongs to `App`. A path that starts outside your tenancy, such as another tenancy's group, belongs to the first of your resources it reaches |
-| Access by a public or external principal | No compartment. Assignments scoped to a compartment include it, and account suppression rules do not match it |
+| Access by a public or external principal (`public-or-external-access-to-sensitive`, such as another tenancy's group admitted into yours) | No compartment, because the finding is about the principal, which is not one of your resources. Assignments scoped to a compartment include it, and account suppression rules do not match it |
 | A rollup, such as default security lists | One finding per compartment |
 
 When you move a resource to another compartment, its findings move with it on
@@ -630,6 +630,28 @@ the next sweep and keep their IDs. Events (`cloud_resource.*`) carry the same
 account. In a compliance assignment scoped to a child compartment, a control
 about IAM policies FAILs on a policy attached there. Otherwise it is
 NOT_APPLICABLE, because policy inventory counts in the root compartment.
+
+## Policy statements that are not evaluated
+
+Effective permissions and identity attack paths come from your IAM policy text.
+When a statement cannot be evaluated in full, LimaCharlie lists it rather than
+guess what it grants. Examples are a resource type OCI does not document, or a
+group that does not exist. The same report lists every `Endorse` statement that
+lets one of your groups act in another tenancy. Those are not drawn as graph
+edges, because the other tenancy is not collected.
+
+The report is part of the tenancy's account record:
+
+```bash
+limacharlie cloudsec resource get "lcrn:1:<oid>:oci:account:<tenancy OCID>"
+```
+
+`oci_policy_report` holds the number of policies and statements read, then
+`issues` (each statement with its policy, compartment and the reason it was
+not evaluated) and `endorsements` (the group, the target tenancy, the actions
+and any condition). When the report cannot be built, the record carries
+`oci_policy_report_error` instead. The policy LimaCharlie asks you to create
+produces no issues.
 
 ## Known gaps
 
@@ -645,8 +667,10 @@ NOT_APPLICABLE, because policy inventory counts in the root compartment.
   but never hides an exposure. Route tables are collected, but reachability does
   not follow them. A public load balancer counts as exposed when it is active and
   has a listener, even if its NSGs admit only a few addresses.
-- **Dynamic groups.** The matching rule is stored as text. It is not evaluated,
-  so instances do not carry a dynamic-group identity yet.
+- **Dynamic groups.** An instance or function gets its dynamic groups from
+  matching rules on its OCID, compartment and defined tags. A rule on anything
+  else is not evaluated, and API
+  gateways and other resource principals get no dynamic-group identity.
 - **Identity domain sign-on policies** are not read, so "console MFA required"
   and the domain session timeout stay unknown. Per-user MFA is read.
 - **WAF and Network Firewall policies** are not collected as rows yet, and Cloud

@@ -217,7 +217,9 @@ limacharlie hive set --hive-name cloudsec_policy --key prod-cis \
 Scope matchers support `account_contains`, `account_glob`, `name_contains`,
 and `name_glob` (globs use the shared dialect, including leading-`!`
 negation — see [Glob syntax](configuration.md#glob-syntax)); an empty scope
-means the whole estate.
+means the whole estate. A finding with no account passes every account scope:
+for example, an OCI finding about an external principal's access has no
+compartment, so every compartment-scoped assignment includes it.
 
 List assignments (each with its own scoped score) and evaluate one:
 
