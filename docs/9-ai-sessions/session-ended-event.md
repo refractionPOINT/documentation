@@ -40,7 +40,9 @@ Every field is always present. A value that is not known is `null`.
 | `end_error` | A short error message when the session ended abnormally. |
 | `model` | The model used. |
 | `provider` | The AI provider used. |
-| `input_tokens` | Input tokens used. |
+| `input_tokens` | Input tokens not served from the prompt cache. See [Token counts](#token-counts). |
+| `cache_read_input_tokens` | Input tokens read from the provider's prompt cache. `0` when the provider reports none. |
+| `cache_creation_input_tokens` | Input tokens written to the provider's prompt cache. `0` when the provider reports none. |
 | `output_tokens` | Output tokens used. |
 | `cost_usd` | Cost of the session in USD. |
 | `message_count` | Number of messages in the conversation. |
@@ -48,6 +50,19 @@ Every field is always present. A value that is not known is `null`.
 | `final_message_truncated` | `true` when `final_message` was cut. |
 | `history_truncated` | `true` when older messages are not in the history endpoint's response. Use the [full download](session-history.md#download-the-full-transcript) to get everything. |
 | `history_api_path` | Path to read the session history: `/v1/org/sessions/<session_id>/history`. |
+
+### Token counts
+
+The three input fields do not overlap. The total input of the session is `input_tokens` + `cache_read_input_tokens` + `cache_creation_input_tokens`. This holds for every provider. `cost_usd` already prices each kind at its own rate: cache reads cost much less than plain input, and cache writes cost more.
+
+Which providers report cache tokens:
+
+| Provider | `cache_read_input_tokens` | `cache_creation_input_tokens` |
+|----------|---------------------------|-------------------------------|
+| Anthropic, including through AWS Bedrock and Google Vertex AI | Yes | Yes |
+| OpenAI | Yes | Only for models that bill cache writes, otherwise `0` |
+| Google Gemini | Yes | Always `0` |
+| OpenRouter | When the model behind it reports them | When the model behind it reports them, otherwise `0` |
 
 `trigger` is an object:
 
@@ -79,7 +94,9 @@ Every field is always present. A value that is not known is `null`.
   "end_error": null,
   "model": "claude-sonnet-4-6",
   "provider": "anthropic",
-  "input_tokens": 184200,
+  "input_tokens": 18420,
+  "cache_read_input_tokens": 152300,
+  "cache_creation_input_tokens": 13480,
   "output_tokens": 9120,
   "cost_usd": 0.69,
   "message_count": 57,

@@ -382,7 +382,9 @@ GET /v1/org/sessions
       "trigger_source": "dr_rule",
       "trigger_rule": "encoded-powershell-command",
       "model": "claude-sonnet-4-6",
-      "input_tokens": 184200,
+      "input_tokens": 18420,
+      "cache_read_input_tokens": 152300,
+      "cache_creation_input_tokens": 13480,
       "output_tokens": 9120,
       "total_cost_usd": 0.69,
       "end_reason": "completed",
@@ -392,6 +394,8 @@ GET /v1/org/sessions
   "next_cursor": "xyz789"
 }
 ```
+
+`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. Token and cost fields are left out while they are `0`. See [Token counts](session-ended-event.md#token-counts) for which providers report cache tokens. Your own sessions (`GET /v1/sessions/{sessionId}`) carry the same three fields, always present.
 
 `next_cursor` is empty when there are no more results. The list is paginated and ordered from newest to oldest, so it stays fast for organizations with many sessions. The `initial_prompt` field is cut in the list. Use [Get Organization Session](#get-organization-session) for the full session.
 
