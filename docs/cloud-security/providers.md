@@ -15,23 +15,26 @@ missing.
 
 !!! note "Free tier: one scope per connection"
     On the free tier, a connection covers a single AWS account, Google Cloud
-    project or Azure subscription, so a Google Cloud connection uses
-    `projects/{id}`, not a folder or organization, and an AWS connection does not
-    use `aws_member_role_name`. Fan-out across an AWS Organization, a Google Cloud
-    organization or folder, or several Azure subscriptions needs a paid plan.
+    project, Azure subscription or Oracle Cloud compartment, so a Google Cloud
+    connection uses `projects/{id}`, not a folder or organization, an AWS
+    connection does not use `aws_member_role_name`, and an Oracle Cloud connection
+    sets `oci_compartment_id` to one compartment. Fan-out across an AWS
+    Organization, a Google Cloud organization or folder, several Azure
+    subscriptions or a whole Oracle Cloud tenancy needs a paid plan.
     A connection that names one Azure subscription, or an AWS role in a single
     account, syncs just that scope even if the credential can see more; a
     connection scoped to a Google Cloud organization or folder is refused.
     The free tier also limits user accounts, resources and connections across the
     organization. See [free tier and limits](free-tier.md).
 
-## The fifteen connectors
+## The sixteen connectors
 
 | `provider_type` | Surface | Scope field(s) | Credential (JSON stored in the secret) |
 |---|---|---|---|
 | [`gcp`](provider-setup/gcp.md) | Cloud infra | `gcp_scope` (`projects/{id}`, `folders/{id}`, or `organizations/{id}`) | Service-account key JSON |
 | [`aws`](provider-setup/aws.md) | Cloud infra | `aws_role_arn` (+ `aws_external_id`, `aws_regions`, `aws_member_role_name`) | STS AssumeRole (secret optional) |
 | [`azure`](provider-setup/azure.md) | Cloud infra | `azure_tenant_id` + `azure_subscription_id` (+ `azure_client_id`) | `{"client_secret": "...", "client_id": "..."}` |
+| [`oci`](provider-setup/oci.md) | Cloud infra | `oci_tenancy_id` + `oci_user_id` + `oci_fingerprint` + `oci_region` (+ `oci_regions`, `oci_compartment_id`) | `{"private_key": "-----BEGIN...", "passphrase": "..."}` (API signing key) |
 | [`okta`](provider-setup/okta.md) | Identity | `okta_org_url` | `{"api_token": "..."}` (SSWS) or an API Services app |
 | [`entra`](provider-setup/entra.md) | Identity | `entra_tenant_id` (+ `entra_client_id`) | `{"client_secret": "..."}` (service principal) |
 | [`google_workspace`](provider-setup/google-workspace.md) | Identity | `workspace_customer_id` | SA key with domain-wide delegation + `admin_email` |
@@ -92,6 +95,20 @@ the client secret: `{"client_secret": "..."}`. For an Entra directory with **no*
 Azure infrastructure to enumerate, use the standalone `entra` provider instead.
 For a tenant in GCC High or DoD, also set `microsoft_cloud`; see
 [Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md).
+
+### Oracle Cloud (`oci`)
+
+**Setup guide:** [step-by-step onboarding](provider-setup/oci.md).
+
+Set `oci_tenancy_id`, the scanner user's `oci_user_id`, the API key's
+`oci_fingerprint` and the tenancy's **home** region in `oci_region`. The
+credential secret carries the private half of the API signing key:
+`{"private_key": "-----BEGIN...", "passphrase": "..."}`, with `passphrase` only
+for an encrypted key. By default the whole tenancy is collected in every
+subscribed region. `oci_regions` limits the regions and `oci_compartment_id`
+limits collection to one compartment. A free-tier connection must name one
+compartment. The policy is read-only and never grants secret values, object
+contents, database wallets or kubeconfigs.
 
 ## Identity providers
 

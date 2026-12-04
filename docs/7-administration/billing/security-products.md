@@ -55,14 +55,15 @@ The limits are counted across **all** of the organization's connections combined
 - Up to **250 other resources**, such as virtual machines, storage buckets,
   databases, networks and Kubernetes workloads.
 - Up to **5 connections** of any type, each cloud connection covering a single AWS account, Google Cloud
-  project or Azure subscription.
+  project, Azure subscription or Oracle Cloud compartment.
 - For Code Security, **10 repositories** (per connected source-control
   organization) and **5 container images** (per organization) for hosted
   scanning.
 
 A connection that would exceed the user or resource limit, or that is scoped to
-more than one account, project or subscription (a connection that names a single
-Azure subscription or AWS account syncs just that one), is paused rather than
+more than one account, project, subscription or compartment (a connection that
+names a single Azure subscription, Oracle Cloud compartment or AWS account syncs
+just that one), is paused rather than
 partly synced. The reason is shown on the connection, and it resumes
 automatically within about 15 minutes of the organization upgrading, or when
 allowance is freed. What counts, what does not, and what happens at the limit

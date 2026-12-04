@@ -18,7 +18,7 @@ The limits are counted across **all** of the organization's connections combined
 | User accounts | Up to **10** |
 | Other resources | Up to **250** |
 | Connections | Up to **5**, of any type, including source-control connections such as GitHub, GitLab or Bitbucket |
-| Scope of each connection | A single **AWS account**, **GCP project** or **Azure subscription** |
+| Scope of each connection | A single **AWS account**, **GCP project**, **Azure subscription** or **OCI compartment** |
 | Repositories scanned (Code Security) | The first **10** by name, per connected source-control organization |
 | Container images scanned (Code Security) | The **5** most referenced, per organization |
 
@@ -68,7 +68,8 @@ Things you do not own, or that come built in, do not use any of your allowance:
 ### One scope per connection
 
 On the free tier, each connection covers a single AWS account, a single Google
-Cloud project or a single Azure subscription.
+Cloud project, a single Azure subscription or a single Oracle Cloud (OCI)
+compartment.
 
 - **A connection syncs just the scope it names.** Every Azure connection names a
   subscription, and only that subscription syncs, even when the credential can
@@ -92,17 +93,24 @@ Cloud project or a single Azure subscription.
   lists no subscription for it: the Azure connection pauses and syncs nothing,
   Entra ID included. To collect Entra ID on its own, use an
   [Entra ID connection](provider-setup/entra.md) instead.
+- **An OCI connection covers one compartment.** Set `oci_compartment_id` to a
+  compartment OCID. Only that compartment syncs, without the compartments inside
+  it. A connection with no `oci_compartment_id`, or one set to the tenancy OCID,
+  covers the whole tenancy, and saving it is rejected. Use the
+  [one-compartment policy](provider-setup/oci.md#one-compartment-policy-free-tier).
 - **An AWS connection covers its role's own account.** When the role can list
   its AWS Organization's accounts but its own account is missing, the connection
   pauses without syncing anything. Its message names the account and asks you
   to check the configured role and its access. If the Organization's account
   list cannot be read, Cloud Security attempts only the role's own account.
 
-Saving a connection scoped to a Google Cloud organization or folder, or one that
-sets up AWS member-account scanning, is rejected with an explanation of the
+Saving a connection scoped to a Google Cloud organization or folder, one that
+sets up AWS member-account scanning, or an Oracle Cloud connection with no
+single compartment, is rejected with an explanation of the
 single-scope rule. Saving or enabling a sixth connection is rejected with an
-explanation of the 5-connection limit. To cover more than one account, project or
-subscription, create one connection per account, project or subscription, up to
+explanation of the 5-connection limit. To cover more than one account, project,
+subscription or compartment, create one connection per account, project,
+subscription or compartment, up to
 the 5-connection limit, or move to a paid plan.
 
 ## What happens at the limit
