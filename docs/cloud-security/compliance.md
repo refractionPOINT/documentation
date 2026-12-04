@@ -95,9 +95,10 @@ It lists every recommendation of the benchmark, across identity, networking,
 compute, logging and monitoring, storage and asset management. Audit log
 retention, API Gateway route authentication and API key last use cannot be read
 with a read-only policy, so those controls do not PASS without your attestation.
-OCI findings carry the tenancy as their account, so a scoped assignment's
-`account_glob` matches the tenancy, not a compartment. See
-[Oracle Cloud](provider-setup/oci.md#cis-oci-foundations-benchmark).
+OCI findings carry the compartment of their resource as their account, so a
+scoped assignment's `account_glob` names compartments (the tenancy OCID is the
+root compartment only). See
+[Oracle Cloud](provider-setup/oci.md#findings-are-scoped-per-compartment).
 
 ### CIS Kubernetes benchmarks
 

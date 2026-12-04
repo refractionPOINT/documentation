@@ -609,19 +609,35 @@ report PASS from LimaCharlie alone:
 
 See [Compliance](../compliance.md) for how reports and scoped assignments work.
 
+## Findings are scoped per compartment
+
+Each OCI finding has the compartment of the resource it is about as its
+account. The account filter, suppression rules (`account`), compliance
+assignment scopes and the per-account rollups all use it:
+
+| Finding about | Account |
+|---|---|
+| A resource (instance, bucket, NSG rule, database, …) | The compartment the resource is in |
+| A compartment | That compartment |
+| A user, group, dynamic group, identity provider or identity domain | The root compartment (the tenancy OCID) |
+| An IAM policy | The compartment the policy is attached to |
+| An attack path | The compartment of the path's entry, the exposed resource. A path from a web server in `App` to a bucket in `Data` belongs to `App` |
+| A rollup, such as default security lists | One finding per compartment |
+
+When you move a resource to another compartment, its findings move with it on
+the next sweep and keep their IDs. Events (`cloud_resource.*`) carry the same
+account. In a compliance assignment scoped to a child compartment, a control
+about IAM policies FAILs on a policy attached there. Otherwise it is
+NOT_APPLICABLE, because policy inventory counts in the root compartment.
+
 ## Known gaps
 
 - **No audit data.** Audit log retention and API key last use are not read.
 - **No event feed.** Changes are picked up by the periodic sweep.
-- **Findings are scoped per tenancy.** An OCI resource's finding carries the
-  **tenancy** as its account, not its compartment. Account filters on findings,
-  suppression rules (`account`), compliance assignment scopes and the account
-  rollup therefore work per tenancy. Inventory is still per compartment.
-- **Exclusion rules name one compartment.** A collection or event exclusion
-  rule whose `account` is a compartment OCID matches the resources directly in
-  that compartment, not the compartments inside it. A rule on the tenancy OCID
-  matches only resources in the root compartment. List every compartment you
-  want to exclude.
+- **Account rules name one compartment.** An `account` in an exclusion,
+  suppression or compliance assignment that is a compartment OCID matches that
+  compartment only, not the compartments inside it. The tenancy OCID matches
+  only the root compartment. List every compartment you want to cover.
 - **Exposure is approximate.** Security-list and NSG rules are matched to
   instances, load balancers and databases by VCN and attachment. Stateless
   rules count as allows without checking the return rule, which can over-report
