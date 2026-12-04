@@ -621,7 +621,8 @@ assignment scopes and the per-account rollups all use it:
 | A compartment | That compartment |
 | A user, group, dynamic group, identity provider or identity domain | The root compartment (the tenancy OCID) |
 | An IAM policy | The compartment the policy is attached to |
-| An attack path | The compartment of the path's entry, the exposed resource. A path from a web server in `App` to a bucket in `Data` belongs to `App` |
+| An attack path | The compartment of the path's entry, the exposed resource. A path from a web server in `App` to a bucket in `Data` belongs to `App`. A path that starts outside your tenancy, such as another tenancy's group, belongs to the first of your resources it reaches |
+| Access by a public or external principal | No compartment. Assignments scoped to a compartment include it, and account suppression rules do not match it |
 | A rollup, such as default security lists | One finding per compartment |
 
 When you move a resource to another compartment, its findings move with it on
