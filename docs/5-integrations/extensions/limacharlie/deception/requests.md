@@ -191,9 +191,11 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `template_plan_failed` | The template could not be planned on the sensor; the text says why. |
 | `placement_skipped` | A planned decoy was not placed on the sensor this time; the text says why. |
 | `host_cloud_sensor` | The sensor is an adapter or cloud sensor: no decoy is ever placed on it. |
-| `sensor_too_old`, `sensor_core_too_old`, `sensor_no_host_fs`, `sensor_host_fs_read_only`, `sensor_state_unwritable`, `sensor_clock_off` | The sensor cannot place files right now: nothing is planned for the host. See [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement). |
+| `sensor_too_old`, `sensor_core_too_old`, `sensor_no_host_fs`, `sensor_host_fs_read_only`, `sensor_state_unwritable`, `sensor_clock_off`, `file_events_unavailable` | The sensor cannot place files right now: nothing is planned for the host. See [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement). |
+| `sensor_version_unread` | The sensor's version was not read yet: decoys are placed once it is. |
 | `host_sleeper_mode` | The sensor is in lc:sleeper mode: no decoy can be placed. |
-| `host_response_mode` | The sensor is in lc:response mode: no decoy can be placed. |
+| `host_epp_mode` | The sensor is in lc:epp mode: its file forensics collector is off, so no decoy can be placed. |
+| `host_no_eligible_user` | The template's decoy goes in a user's home and the host has no user that can hold it (on Windows: no enabled account whose profile folder exists): none is placed there. |
 | `host_only_unavailable_templates` | Every template that targets the sensor is unavailable: nothing is placed on it. |
 | `target_count_lower_bound`, `decoy_count_lower_bound` | The policy's count is a lower bound. |
 | `detail_first_sensors` | Placed, to-place and to-retire cover the first targeted sensors only (count is how many). |
@@ -356,7 +358,7 @@ Paginated list of decoys, ordered by state then id. Test decoys are hidden unles
 | `gone` | The sensor is gone. Its secrets keep alerting for a retention period. |
 | `failed` | Placement or removal failed. |
 
-The `failed` filter, the `cause` filter and the summary show **current** failures only (see [Failed decoys](decoys.md#failed-decoys)). A failed decoy carries a `cause`: `directory_missing`, `path_in_use`, `directory_appeared`, `placement_not_started`, `task_not_sent`, `helper_refused`, `helper_failed`, `placement_check_failed`, `never_landed`, `timed_out`, `org_inactive` or `other`. `directory_missing` is a decoy **skipped on purpose**, not a fault: the template's fixed folder (such as `~/.aws`) is not on the host. It has `skipped: true` next to its `cause`.
+The `failed` filter, the `cause` filter and the summary show **current** failures only (see [Failed decoys](decoys.md#failed-decoys)). A failed decoy carries a `cause`: `directory_missing`, `path_in_use`, `directory_appeared`, `placement_not_started`, `task_not_sent`, `helper_refused`, `helper_failed`, `placement_check_failed`, `never_landed`, `timed_out`, `org_inactive` or `other`. `helper_refused` means the sensor refused the placement (its `reason` says why, for example "the sensor refused the placement: the decoy's folder is on a file system decoys are never placed on") and `helper_failed` that the sensor could not finish it; the two codes keep their names from an earlier release, and no helper program is involved. `directory_missing` is a decoy **skipped on purpose**, not a fault: the template's fixed folder (such as `~/.aws`) is not on the host. It has `skipped: true` next to its `cause`.
 
 With `summary: true` the answer adds `summary`: the number of `decoys` and distinct `sensors` the filters match, `failed` and `skipped` (each `{decoys, sensors}`), and `causes` (each with its decoy and sensor counts and one sample reason, largest first). Past 100,000 matching decoys, `capped` is true and the counts are lower bounds.
 
@@ -379,9 +381,9 @@ Paginated by sensor id: every **targeted** sensor, with a decoy or not, with its
 
 Each row has the counts per state (`counts.failed` counts faults only, and `skipped` counts the skips), and up to 50 decoys in the same shape as `list` (`more` marks a cut list).
 
-Every row carries `rollout`: `{outcome, detail, code, visited_at, policies}`, what the last rollout round did when it reached the host. `outcome` is `offline`, `blocked` (nothing can be placed on it; `code` is the reason, for example `host_cloud_sensor`, `host_sleeper_mode`, `host_response_mode` or `host_only_unavailable_templates`), `inventory` (its inventory was started; decoys follow), `planned`, `nothing_planned` (no room, or no template fits) or `failed` (retried next round). It is the state at that visit, not live.
+Every row carries `rollout`: `{outcome, detail, code, visited_at, policies}`, what the last rollout round did when it reached the host. `outcome` is `offline`, `blocked` (nothing can be placed on it; `code` is the reason, for example `host_cloud_sensor`, `host_sleeper_mode`, `host_epp_mode`, `sensor_too_old` or `host_only_unavailable_templates`), `inventory` (its inventory was started; decoys follow), `planned`, `nothing_planned` (no room, or no template fits) or `failed` (retried next round). It is the state at that visit, not live.
 
-A host can also carry `warnings`: one `{code: test_not_proven, policy, template, layer, run_id, at}` per path whose latest [self-check](board.md#the-self-check) test ran on this host and produced no detection. A warning never changes the host's `status`.
+A host can also carry `warnings`: one `{code: test_not_proven, policy, template, layer, run_id, at}` per path whose latest [self-check](board.md#the-self-check) test ran on this host and produced no detection, and one `{code: decoy_locked, policy, template, path, instance_id, since, at}` per verified decoy on this host that another program has open, so it could not be re-checked since `since` (`at` is the latest check). Such a decoy is still in place and still alerts (see [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement)). A warning never changes the host's `status` or any count. `warnings_incomplete: true` on the answer means some warnings could not be learned this time, so a host with none may still have one.
 
 A targeted sensor the rollout has not reached yet is listed as `not_reached` once it has connected since the last round. One that has not connected since has no row yet (`coverage.sensors.unlisted` counts them).
 

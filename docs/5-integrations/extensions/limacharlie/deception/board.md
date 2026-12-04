@@ -72,8 +72,8 @@ Some sensors have no kernel file events, so the sensor cannot tell its own file 
 Each host's inventory finds this out from the sensor itself. The board row counts the targeted hosts in this case. The row is never **Not alerting** for this alone, and the verdict is **Working, with gaps**. Above zero, the row reads **Needs attention**, reason `hosts_no_file_events`, "N hosts can't report file activity". Kernel monitoring often starts a few minutes after a sensor enrolls, so the extension asks such a host again several times during the following hours; when monitoring starts, the host leaves the count and is planned again, with no new deploy. Not counted:
 
 - A host whose sensor did not answer the question.
-- A host in a sensor mode that turns the file collectors off, such as `lc:epp`: its coverage says the sensor mode instead.
-- A host that takes no decoy at all, such as a sleeper or response-mode sensor, a sensor older than the minimum version for placement, or a containerized sensor with no writable view of the host's files: it says why on its own row.
+- A host in a sensor mode that turns the file collectors off, such as performance mode or `lc:response`: its coverage says the sensor mode instead.
+- A host that takes no decoy at all, such as an `lc:sleeper` or `lc:epp` sensor, a sensor older than the minimum version for placement, or a containerized sensor with no writable view of the host's files: it says why on its own row.
 - A template that does not fit the host, such as a Linux-only template on a Windows host.
 
 A policy's own count (its **Coverage** view, or `list_hosts` with that `policy`) counts only the hosts where that policy's alerts are affected. The count follows each host's last deployment pass, so a host you exclude by tag stays counted until the next rollout round reaches it. Past 5,000 hosts per organization the number is a lower bound (shown as `≥N`).
@@ -82,7 +82,7 @@ What to do, per policy:
 
 - **Exclude those hosts** from the policy's targeting, for example by tag or platform. They then stop being counted.
 - **Or accept the gap**: those hosts get no decoy. The row stays **Needs attention** while they are targeted.
-- An upgrade does not help these hosts. The host itself has to give the sensor what it needs: a privileged container, an approved system extension on the Mac, or the sensor's driver loaded on Windows. (A Windows sensor older than SENSOR_VERSION_TBD is a different case: it shows `sensor_too_old`, and upgrading fixes it.)
+- An upgrade does not help these hosts. The host itself has to give the sensor what it needs: a privileged container, an approved system extension on the Mac, or the sensor's driver loaded on Windows. (A Windows sensor older than 5.5.0 is a different case: it shows `sensor_too_old`, and upgrading fixes it.)
 
 To see which hosts they are, call [`list_hosts`](requests.md#list_hosts) with `file_events_unavailable: true`. The host's own page keeps saying "unavailable on this sensor" on its read and modify paths. `fleet_summary` returns the count in each row's `hosts`: `file_events_unavailable`, and `file_events_unavailable_exact` (false when the count is a lower bound). An organization-wide [`coverage`](requests.md#coverage) returns the same two fields in `sensors`. Both are absent when the count is not known.
 

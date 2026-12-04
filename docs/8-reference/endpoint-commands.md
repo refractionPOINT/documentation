@@ -920,7 +920,7 @@ Three commands that create a file with given content and owner, check that a pat
 
 **Requirements** (all three commands):
 
-- **Sensor version:** SENSOR_VERSION_TBD or later. An older sensor does not run them: it sends only the usual `RECEIPT`, never a reply event of these commands. The sensor reports whether it can run them in its [`DEBUG_DATA_REP`](edr-events.md#debug_data_rep) (see below).
+- **Sensor version:** 5.5.0 or later. An older sensor does not run them: it sends only the usual `RECEIPT`, never a reply event of these commands. The sensor reports whether it can run them in its [`DEBUG_DATA_REP`](edr-events.md#debug_data_rep) (see below).
 - **Permission:** `sensor.task`. They can change any file on the host as the sensor's account (root or SYSTEM), like `file_del`, `file_mov` and `put`.
 - **An expiry on every task.** The task must be sent with an expiry (the `expiry` parameter of the tasking API: a Unix time in seconds, in the future and at most 15 minutes ahead). A task without one, or with a later one, is refused before it is sent. The sensor does not start a task whose expiry has passed, so a task delayed in transit is not run late. Because of this, these commands cannot be sent with `limacharlie sensor task` or from the sensor console, which send no expiry: send them through the API with `expiry`, for example:
 
@@ -1054,8 +1054,8 @@ Every reply carries `FILE_PLACE_RESULT` with one of these. A reply to a command 
 | `owner_unknown` | place | The owner does not resolve to a user. |
 | `denied` | all | The operating system refused (permission, or macOS privacy controls). |
 | `read_only_fs` | place, remove, verify with `--probe modify` | The directory is on a read-only file system, in the sensor's container or on the host. |
-| `locked` | all | Another process holds the file in a way the sensor does not wait for (an oplock or lease, a byte-range lock or a sharing violation). |
-| `unsupported_fs` | all | A directory on the way is on a file system the sensor does not enter. |
+| `locked` | all | Another process holds the file in a way the sensor does not wait for (an oplock or lease, a byte-range lock or a sharing violation). On Linux and macOS also a file whose own flags forbid changes (`chattr +i` or `+a`; `chflags uchg`, `schg`, `uappnd` or `sappnd`): `file_verify --probe modify` answers `locked` before any probe runs, and `file_remove` answers `locked`. A plain `file_verify` and `--probe read` of such a file run as usual. The sensor never clears a flag, and nothing changes. |
+| `unsupported_fs` | all | A directory on the way is on a file system the sensor does not enter. Only the host's own local disks are entered: never a network or FUSE file system (NFS, SMB, sshfs and the like); on Windows only NTFS and ReFS volumes (never FAT or exFAT); on macOS only volumes on the boot disk (never an attached disk image or an external drive); on Linux never a mount whose source is a loop device (a disk image), except the host's root. A `file_verify` or `file_remove` of a file that such a mount now covers answers `unsupported_fs`, never `absent`. |
 | `hash_mismatch` | place | The content does not match `--sha256`, or the read-back does not. |
 | `write_failed`, `create_failed`, `mkdir_failed`, `chown_failed`, `chmod_failed`, `attrs_failed`, `rename_failed`, `unlink_failed`, `open_failed`, `probe_failed` | as named | That step failed; anything the command made was taken back. |
 | `timed_out` | all | The command passed its 30 second deadline. A final reply (`FILE_PLACE_LATE`) may follow when it finishes (a sensor that restarts or reloads in the meantime sends none). |
