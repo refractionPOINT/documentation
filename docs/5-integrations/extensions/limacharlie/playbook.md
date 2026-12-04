@@ -264,7 +264,7 @@ The execution environment is provisioned on a per-Organization basis, meaning al
 
 Although you have access to the local environment, this environment is ephemeral and can be wiped at any moment in between executions so you should take care that your playbook is self contained and doesn't assume pre-existing conditions.
 
-A single execution of a playbook is limited to 10 minutes.
+A single execution of a playbook is hard-limited to 10 minutes. However, whatever starts the playbook (a D&R rule, the API, the CLI or the web application) waits at most 2 minutes for its result, like for every [extension call](../../../6-developer-guide/extensions/runtime-contract.md#timeouts-and-retries). If the playbook is still running at that point, the caller gets a timeout error and the call is not retried. Keep playbooks whose result matters to the caller under 2 minutes.
 
 The current execution environment is based on the default libraries provided by the `python:slim` Dockerhub official container plus the following packages:
 
