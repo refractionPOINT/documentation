@@ -120,7 +120,7 @@ AI Sessions usage is billed based on:
 
 Since you provide your own Anthropic API key, Claude API costs are billed directly by Anthropic to your account.
 
-To track what your AI agents spend and the analyst work they took on — including net savings versus the cost of doing the same investigations by hand — see [Cost Tracking & Savings](cost-tracking.md). To hard-cap what a single session can spend, set `max_budget_usd` (see [D&R-Driven Sessions](dr-sessions.md)).
+To track what your AI agents spend and the analyst work they took on — including net savings versus the cost of doing the same investigations by hand — see [Cost Tracking & Savings](cost-tracking.md). To hard-cap what a single session can spend, set `max_budget_usd` (see [D&R-Driven Sessions](dr-sessions.md)). The model also sees a token budget, derived from `max_budget_usd` unless you set `task_budget_tokens`; see [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works).
 
 ## Privacy & Security
 

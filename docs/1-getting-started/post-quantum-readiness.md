@@ -1,0 +1,117 @@
+# Post-Quantum Cryptography Readiness
+
+LimaCharlie reports where your estate is not ready for post-quantum cryptography, and what to change. The reports are an inventory and a posture check. They are not per-connection alerts: nearly all cryptography in use today is RSA or elliptic-curve, and flagging every use would bury the findings that matter.
+
+This page explains why the work matters, the words every LimaCharlie product uses for it, how to decide what to fix first, and where to see the findings.
+
+## Why now
+
+A quantum computer large enough to break RSA and elliptic-curve cryptography does not exist yet. Two things make it a problem to work on today:
+
+- **Recorded traffic can be decrypted later.** An adversary who stores encrypted traffic now can decrypt it once such a computer exists ("harvest now, decrypt later"). Anything that must stay secret for years is exposed through the key exchange used today.
+- **Deadlines are set.** The standards bodies have published algorithms and dates, so migration is planned work with a schedule.
+
+The sources worth knowing:
+
+- **NSA, "Immediate Actions to Push Toward Post-Quantum"** (publication PP-26-4956, 2 December 2026, with a joint statement from NSA, CISA and the Office of the National Cyber Director). It recommends that organizations inventory their cryptography across TLS, IPsec, SSH, PKI and code signing; move servers to TLS 1.3 with post-quantum or hybrid key exchange; use post-quantum capable certificate authorities and roots of trust; reissue X.509 certificates and re-sign firmware; take vendor updates that disable legacy defaults; and isolate systems that cannot be upgraded while detecting residual weak cryptography on the network.
+  <!-- TODO(pqc-docs): add the direct nsa.gov link to PP-26-4956 once the publication URL is confirmed. -->
+- **NSA CNSA 2.0** names the approved algorithms: ML-KEM-1024 for key establishment, ML-DSA-87 for signatures, LMS and XMSS for firmware and software signing, AES-256, and SHA-384 or SHA-512. See the [CNSA 2.0 FAQ](https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF).
+- **NIST IR 8547, "Transition to Post-Quantum Cryptography Standards"** (final, October 2026) says NIST will deprecate quantum-vulnerable public-key cryptography after 2030 and disallow its use under NIST standards and guidelines after 2035. See [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final).
+
+## What LimaCharlie does about it
+
+The goal is to tell you, per host, which cryptography is weak today and which is merely quantum-vulnerable, with the exact change that fixes it: a version to upgrade to, a policy name, a configuration line.
+
+Findings are an inventory:
+
+- Nothing is raised per connection.
+- A finding says what is wrong on which host, why it matters, and what to do.
+- Findings are declared in configuration and apply to every organization the same way. There is no per-organization tuning step. A managed service provider with thousands of tenants declares each piece once; what each tenant still needs is listed in [Rolling it out](#rolling-it-out-across-many-organizations).
+
+## Shared vocabulary
+
+Every product that reports cryptography uses the same three fields, so findings can be filtered and compared across products.
+
+### `crypto_use`: what the algorithm is used for
+
+| Value | Meaning |
+|---|---|
+| `key_exchange` | Negotiating the session keys of a connection (TLS, SSH). This is where recorded traffic is exposed. |
+| `signature` | Signing and verifying, such as SSH host keys or DKIM. |
+| `certificate` | The certificate or the key it carries. |
+| `encryption` | Bulk encryption and message authentication (ciphers, MACs). |
+| `library` | A cryptographic library as a whole. |
+
+### `pq_status`: how ready the algorithm is
+
+| Value | Meaning | Examples |
+|---|---|---|
+| `pq` | Post-quantum only. | ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS |
+| `hybrid` | Classical plus post-quantum together. | X25519MLKEM768, SecP256r1MLKEM768, `sntrup761x25519-sha512`, `mlkem768x25519-sha256` |
+| `classical` | Quantum-vulnerable but acceptable today. | RSA 2048 or larger, ECDSA and ECDH on P-256 or larger, X25519, Ed25519, Diffie-Hellman 2048 or larger |
+| `legacy` | Weak even today. | RSA below 2048, DSA, TLS before 1.2, SSLv2 and SSLv3, SHA-1 signatures, 3DES, RC4, CBC with SHA-1, Diffie-Hellman below 2048 |
+| `unknown` | The available data does not tell. | A distribution build that may carry a backported fix |
+
+### `crypto_algorithm`: the algorithm itself
+
+A normalized name such as `RSA-2048`, `ECDSA-P256`, `Ed25519`, `X25519`, `X25519MLKEM768`, `ML-KEM-768`, `ML-DSA-65`, `TLS1.2` or `TLS1.3`. Some findings describe a group of algorithms and use a joined label such as `RC4/3DES/CBC-SHA1`.
+
+## What to fix first
+
+Work in this order.
+
+1. **`legacy` first.** These are weak today, with or without a quantum computer. They are also usually the cheapest to fix: remove a line from a configuration file.
+2. **Key exchange next** (`crypto_use` is `key_exchange`, `pq_status` is `classical`). This is the harvest-now-decrypt-later exposure. Moving a server or client to a software version that negotiates a hybrid key exchange by default protects recorded traffic without touching certificates.
+3. **Signatures and certificates last.** A forged signature needs a quantum computer at the time of the attack, not before, and post-quantum certificate infrastructure is still being built. Inventory these and plan; do not rush them.
+
+Many `classical` findings can wait for a normal upgrade cycle. A `legacy` finding or a `key_exchange` finding on a system that carries long-lived secrets is the one to act on.
+
+## Where findings show up
+
+| Product | What it checks | What you see | Page |
+|---|---|---|---|
+| **Host Posture** | Configuration files on the host: the SSH server, nginx and Apache | One result per host and rule, with `crypto_use`, `pq_status` and `crypto_algorithm` in the evidence | [Host Posture: post-quantum readiness rules](../5-integrations/extensions/limacharlie/host-posture.md#post-quantum-readiness-rules) |
+| **Vulnerability Reporting** | The installed versions of cryptographic libraries, tools, browsers, and the TLS stack of Windows and macOS | Crypto readiness findings, in the web app and through the API | [Vulnerability Reporting: post-quantum crypto readiness](../5-integrations/extensions/limacharlie/vulnerability-reporting.md#post-quantum-crypto-readiness) |
+| **Endpoint sensor** | The certificates a host trusts, the signature on each binary, and (Linux) the TLS and SSH handshakes its connections negotiate | Key and signature algorithms with a `PQ_STATUS` on `cert_store_list` and `CODE_IDENTITY`; a `NETWORK_CRYPTO` event per process and destination | [Endpoint events: certificate and signature cryptography](../8-reference/edr-events.md#certificate-and-signature-cryptography) and [`NETWORK_CRYPTO`](../8-reference/edr-events.md#network_crypto) |
+| **Cloud Security** | TLS policies, VPN key exchange, KMS and certificate keys of AWS, GCP and Azure, and the DKIM and inbound transport of your mail domains | A `crypto` inventory facet on each resource, `pqc-` findings, and the `pqc-readiness` compliance framework | [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md) |
+| **Email Security** | The TLS session of each relay hop and the algorithm of each DKIM and ARC signature on a message | A `crypto` object on the message model, and a "Transport & signing crypto" section in the message drawer | [Messages: the drawer](../email-security/messages.md#the-drawer) and [the `crypto` object](../email-security/rule-reference.md#crypto) |
+
+The two are complementary. Vulnerability Reporting knows what software is installed and whether that version can do a post-quantum key exchange at all. Host Posture reads what the configuration does with it: a server on a modern OpenSSH can still pin a key-exchange list that turns the hybrid off.
+
+## One page for all of it
+
+!!! note "Available in the console soon"
+    The Crypto Readiness page below is not in the console yet. Everything it reads is already available through each product's own API. The same holds for the Crypto Readiness tab of Vulnerability Reporting and the Email Security drawer section: both are available in the console soon.
+
+The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network (`NETWORK_CRYPTO`) and email summaries are LCQL searches over a window you choose. They are billed by events scanned, so they run only when you click Run, and the page asks first when a search would cost more than a cent.
+
+The page exports a CSV of every source and a CycloneDX 1.6 cryptographic bill of materials (CBOM) for the organization: algorithms, vulnerable libraries, host and cloud TLS and IKE configurations, network handshakes and certificates. Key material is never included.
+
+## Rolling it out across many organizations
+
+Everything here is declared in configuration, so one change applies the same way to every organization. There is no per-organization testing step and nothing that tunes itself. Each tenant still needs the Host Posture pack installed and the Vulnerability Reporting extension subscribed, and the opt-in event (`NETWORK_CRYPTO`) and the compliance assignment need a decision. The rest is on once those are in place.
+
+!!! note "Availability"
+    The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) require an endpoint agent version after 5.4.5. Older sensors send none of them. `NETWORK_CRYPTO` also reads the certificate and key exchange of TLS 1.2 handshakes, the STARTTLS upgrade of mail, LDAP and PostgreSQL connections, and names short-lived processes, in the sensor release that follows 5.4.5 too. Capture on macOS and Windows is coming in a later sensor release. The Cloud Security checks (`pqc` and `mail_crypto`) are live, including Cloud VPN, CloudHSM, IAM certificates, Key Vault certificates and VPN ciphers, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md). The console views (the Crypto Readiness tab in Vulnerability Reporting, the Email Security drawer section and the unified Crypto Readiness page) are available in the console soon.
+
+| Product | What to do in each tenant | How to do it for many |
+|---|---|---|
+| **Host Posture** | Install the default pack: `limacharlie host-posture install-defaults` (add `--update` where the pack was installed earlier). The rules carry the tag `threat-pack:pqc-readiness` | Run the command in a loop over your organizations, or keep the `host_posture_rule` records in [Git Sync](../5-integrations/extensions/limacharlie/git-sync.md) so each tenant receives them |
+| **Vulnerability Reporting** | Subscribe to the extension. The rules ship inside it and apply on the next package scan | Subscribe each tenant like any other extension. There is nothing to configure |
+| **Endpoint: certificates and signatures** | Nothing is switched on. `cert_store_list` and `CODE_IDENTITY` carry the new fields once sensors run the new release. Task `cert_store_list` with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) by tag to inventory the trust stores of a fleet, even hosts that are offline now | A D&R rule on `CODE_IDENTITY` where `event/SIGNATURE/SIGNATURE_DIGEST_ALGORITHM` is `SHA-1` finds binaries signed over SHA-1. Ship it in a rule set or your Git Sync repository |
+| **Endpoint: network crypto** | Add an [Event Collection Rule](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) that lists `NETWORK_CRYPTO` for Linux. Without it, no sensor runs the capture | The `exfil_rules` of `extension_config/ext-exfil` is an ordinary hive record, so it travels in [Git Sync](../5-integrations/extensions/limacharlie/git-sync.md). Start with a tag if you want a subset. Pair it with the [`pqc-legacy-network-crypto` rule](../8-reference/edr-events.md#network_crypto), which reports each weak handshake once a week per process and destination |
+| **Cloud Security** | Connect the providers as usual. The inventory fields and the extra cloud resources fill in on each connection's next sweep. Assign or report on the `pqc-readiness` framework: `limacharlie cloudsec compliance report --framework pqc-readiness` | Keep the Cloud Security policy records in Git Sync like the rest of your configuration. `limacharlie cloudsec fleet overview` rolls risk up across tenants |
+| **Email Security** | Nothing to switch on: the `crypto` object is written on every message from the release that added it. Messages stored earlier show "not recorded" | Author any `dr-mail` rule that reads `crypto` once, in the hive, and sync it to every tenant |
+
+Reading the results at scale:
+
+- Host Posture and Vulnerability Reporting filter and page on the server, so one query or script covers a fleet. Vulnerability Reporting also accepts a sensor selector, to scope a query to a tag or platform.
+- LCQL over `NETWORK_CRYPTO` answers fleet questions in one query per tenant (see the [saved readiness queries](../8-reference/edr-events.md#network_crypto)).
+- The inventory CSV from Cloud Security carries the crypto columns, one export per tenant.
+
+## What this does not cover
+
+- **Live connections are only seen on Linux endpoints that send `NETWORK_CRYPTO`.** Elsewhere the inventory looks at software versions, configuration files, certificates and cloud settings, so a connection that falls back to a classical key exchange is not reported as such. `NETWORK_CRYPTO` reads the unencrypted start of a connection, so it reads the certificate of a TLS 1.2 handshake but not that of a TLS 1.3 handshake, which is encrypted. Capture on macOS and Windows is coming in a later sensor release.
+- **Certificate authorities and firmware signing are only partly inventoried.** `cert_store_list` reports what each host trusts and its algorithms, and `CODE_IDENTITY` the signature on each binary. Whether a certificate authority can issue post-quantum certificates, and re-signing firmware, are controls you attest to in the `pqc-readiness` framework.
+- **Mail is judged from what headers claim.** The transport and signature cryptography of a message is read from its headers, and a header is whatever the relay or sender wrote. The Cloud Security mail checks read your published DNS, not a live session.
+- A finding that says a version "supports but does not use by default" cannot see the configuration. Pair it with the matching Host Posture rule where one exists.

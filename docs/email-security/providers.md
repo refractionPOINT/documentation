@@ -97,18 +97,59 @@ mailbox list is the scope.)
 
 | Field | Meaning |
 |---|---|
-| `include_addresses` | Exact mailbox addresses to cover. **Empty means every discovered mailbox** — the intended default. |
+| `include_addresses` | Exact mailbox addresses to cover. **When both include lists are empty, every discovered mailbox is covered** — the intended default. |
 | `exclude_addresses` | Mailboxes never to cover. Excludes always win over includes. |
-| `include_groups` | Directory groups to expand into addresses before discovery. |
+| `include_groups` | Directory groups whose members are covered, in addition to `include_addresses`. Members of nested groups are included. See [Protecting a subset of mailboxes with groups](#protecting-a-subset-of-mailboxes-with-groups). |
 | `domains` | Restrict to mailboxes in these domains. **Every listed domain is enumerated**, so an account hosting several domains can name as many as it needs. **Empty means every domain in the account** — the intended default, and what the setup wizard writes. |
 | `internal_domains` | Extra domains your organization sends from, used only to label mail from them as `internal`. It does not change which mailboxes are covered. Most organizations leave it empty, because your mailbox and alias domains are detected automatically. See [Internal Domains](internal-domains.md). |
 
 Addresses and domains are lowercased on save.
 
-!!! warning "Group expansion is fail-closed on the connection, not on the scope"
-    A group-scoped connection whose groups cannot be expanded is treated as a
-    **connection error** rather than proceeding — because an unexpanded group
-    scope would silently widen to every mailbox.
+### Protecting a subset of mailboxes with groups
+
+A mailbox is covered when it is listed in `include_addresses` **or** is a member
+of one of `include_groups`, directly or through a nested group. `domains` and
+`exclude_addresses` still apply on top, and an exclusion always wins. Each
+protected mailbox counts toward billing, so a group scope is also how you limit
+what you pay for.
+
+Name each group by an identifier that points at exactly one group:
+
+| Provider | Accepted identifiers |
+|---|---|
+| Microsoft 365 | The group's **object ID** (a GUID, shown in Entra ID → Groups) or its **mail address** |
+| Google Workspace | The group's **email address** (or one of its aliases) or its **group ID** from the Admin console or Directory API |
+
+Display names such as `Finance Team` are refused when the record is saved,
+because a name can match more than one group. A connection takes up to 50
+groups; to cover more, name a parent group.
+
+Reading group membership needs one more grant than the rest of the connection:
+
+- **Microsoft 365:** the `GroupMember.Read.All` application permission (or
+  `Group.Read.All`), with admin consent.
+- **Google Workspace:** the
+  `https://www.googleapis.com/auth/admin.directory.group.member.readonly` scope
+  in domain-wide delegation, and the administrator in `admin_email` must be able
+  to see the groups. A group whose member is the whole organization cannot be
+  expanded. Use `domains` for that instead.
+
+The connection test's `group_scope` check resolves every configured group and
+names any group it cannot read, along with the reason.
+
+Membership is read again on every discovery pass, every 6 hours. A new member is
+then protected. A removed member stops being protected and its subscription is
+removed, the same as an address taken out of `include_addresses`.
+
+!!! warning "A group that cannot be read never widens coverage"
+    If a group cannot be read (the permission was removed, the group was
+    deleted, or the directory is unavailable), the connection reports an
+    **error** that names the group and what to grant. Coverage is never widened
+    to every mailbox. Members already protected stay protected for up to
+    **72 hours** after the group was last read successfully, so a temporary
+    outage does not unprotect anyone. If the group still cannot be read after
+    that, its members are no longer protected, unless `include_addresses`
+    names them. New members are not added while the group cannot be read.
 
 ### `ingest`
 
@@ -152,9 +193,9 @@ Every check carries `id`, `name`, `required`, `status` and — when it fails —
 
 | Provider | Checks |
 |---|---|
-| Microsoft 365 | `credential` (authenticate to Graph), `mailbox_read` (list mailboxes), `mail_write` (`Mail.ReadWrite` — required), `mail_send` (`Mail.Send` — optional) |
+| Microsoft 365 | `credential` (authenticate to Graph), `mailbox_read` (list mailboxes), `mail_write` (`Mail.ReadWrite` — required), `mail_send` (`Mail.Send` — optional), `group_scope` (resolve `include_groups`; only when it is set) |
 | IMAP | One block of checks **per mailbox**, ids suffixed with the mailbox's position: network guard and DNS, TLS and certificate, `login`, Inbox open, `UIDPLUS` (these five required), `MOVE` and `IDLE` (optional), folders found (Junk required), `LC Quarantine` creatable (required for quarantine), and an informational note that filters which skip the Inbox are not covered |
-| Google Workspace | `credential` (key well formed), `directory` (`admin.directory.user.readonly`), `mail_modify` (`gmail.modify`), `mail_full` (`https://mail.google.com/` — optional), `mailbox_read` (list mailboxes in the domain), `pubsub_pull` (read the subscription), `pubsub_watch` (Gmail can publish to the topic) |
+| Google Workspace | `credential` (key well formed), `directory` (`admin.directory.user.readonly`), `mail_modify` (`gmail.modify`), `mail_full` (`https://mail.google.com/` — optional), `mailbox_read` (list mailboxes in the domain), `pubsub_pull` (read the subscription), `pubsub_watch` (Gmail can publish to the topic), `group_members` and `group_scope` (the group-member scope, and resolving `include_groups`; only when it is set) |
 
 Three properties are worth knowing:
 
@@ -203,6 +244,51 @@ over.
 | An `imap` record is refused for `credentials`, `scope` or `ingest.mode` | IMAP takes credentials per mailbox, uses the mailbox list as its scope, and supports `auto` only | Move `credentials` into each mailbox entry, remove `include_*`/`domains`/`include_groups`, and use `mode: auto` |
 | One IMAP mailbox reports a credential fault | Its app password was revoked or its account password changed | Update that mailbox's secret; other mailboxes are unaffected |
 | `connections.state` is `unconfigured` | No connection record exists, or none has completed a pass | Create/enable the record; an empty list is never reported as healthy |
+| A connection's state is `disabled` | Its `mailsec_provider` record is disabled; its mailboxes are not protected or billed | `limacharlie hive enable --hive-name mailsec_provider --key <name>` |
+
+## Removing a connection
+
+Delete the connection's `mailsec_provider` record to remove a connection while
+keeping Email Security on for the organization (for example, removing the
+Microsoft 365 connection and keeping Google Workspace):
+
+```bash
+limacharlie hive delete --hive-name mailsec_provider --key <name> --confirm --oid <oid>
+```
+
+- **Right away**, the Overview coverage numbers drop the connection and its
+  mailboxes. Billing uses each UTC day's highest count of protected mailboxes,
+  so the day of removal is still billed at that day's peak; the lower count
+  applies from the next UTC day.
+- **About 24 hours later**, the connection's own state is cleaned up: its
+  connection status and its mailbox list. If you recreate a connection for the
+  same provider within those 24 hours, nothing is cleaned up and the new
+  connection picks up the existing mailboxes.
+- **Mail history stays.** Messages, verdicts, flagged evidence, campaigns and
+  sender history from the removed connection follow the organization's
+  [retention policy](policy.md#retention), like any other mail.
+- **Credentials are not touched.** The connection's secret (or, for IMAP, one
+  secret per mailbox) stays in the secret Hive, and the app registration or
+  service account keeps its consent at the provider. Delete the secret with
+  `limacharlie hive delete --hive-name secret --key <name> --confirm --oid <oid>`
+  and revoke the consent at the provider if you no longer need them. Mailbox
+  subscriptions the connection created at the provider expire on their own
+  within a few days; any notification they still send is discarded.
+
+Disabling a record (instead of deleting it) pauses the connection:
+`limacharlie hive disable --hive-name mailsec_provider --key <name> --oid <oid>`.
+A disabled connection protects no mail, so its mailboxes stop counting as
+protected in coverage and stop being billed (from the next UTC day, as with a
+removal). Coverage still lists the connection, with the state `disabled`.
+Nothing is deleted: the connection's status, its mailbox list and its mail
+history all stay. Re-enabling the record
+(`limacharlie hive enable --hive-name mailsec_provider --key <name> --oid <oid>`)
+resumes the connection with the same mailboxes, and they count as protected
+and billed again. Delete the record to remove the connection for good.
+Unsubscribing the organization from Email Security is different: it keeps the
+connection records so a resubscribe is reversible, and deletes the
+organization's Email Security data 30 days later (see
+[Data retention and deletion](policy.md#data-retention-and-deletion)).
 
 ## Cleaning up an unwanted backfill
 

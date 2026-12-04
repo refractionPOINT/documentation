@@ -34,6 +34,7 @@ The verdict object on a message carries:
 | `rule_severity` | Maximum unsuppressed authored rule impact, retained for later verdict upgrades |
 | `inspection_incomplete` | `true` when an inspection gap was observed, independent of the threat verdict. Omitted otherwise, which does not prove inspection was complete. Unlike message rows and events, this object never carries `false` or `null` |
 | `coverage_signals` | Every matched coverage-tagged rule ID, including score-excluded rules |
+| `link_inspection_required` | `true` when the engine kept the verdict below `suspicious` on the condition that the message's links are still inspected: the decision rests on the sender's identity and the age of the domains involved, not on what the links lead to. [Link detonation](#link-detonation) still visits such a message and can raise the verdict from what it finds. It clears once a completed detonation covers the link the decision relied on; a message with several such links keeps it. Omitted otherwise |
 | `top_signals` | Up to five contributing rules, heaviest first, each with `rule_id`, `name` and `weight`. This is the "why this verdict" block |
 | `matched_signals` | Every rule id that matched, including suppressed ones — the hunting surface |
 | `tags` | The deduplicated, sorted tags of the rules that actually contributed |
@@ -291,7 +292,9 @@ chain).
 | `enrichments/sender_domain` | The sender domain's registration age, from RDAP with a bounded global cache |
 | `enrichments/link_features[]` | Per link, aligned with `links[]`: `domain`, `domain_age_days`, `popularity_bucket` (`top1k` / `top100k` / `top1m` / `unranked`), `in_urlhaus`, `mixed_script` (a homograph label mixing writing systems), `credentials_in_url` (the `https://apple.com@evil.example/` trick) |
 | `enrichments/lookalike` | `vip_hit` (`display_name:<name>` when the display name matches a VIP whose address does not, `email:<addr>` when the sender *is* the VIP), `org_domain_distance` and `brand_domain_distance` — edit distances against your own domains and known brands |
-| `enrichments/detonation` | What [link detonation](#link-detonation) found at the other end of a link, when it ran: `hops[]` with each hop's `resolved_ips`, `connected_addr` and `tls`, a `landing` (`effective_url`, `title`, `has_password_input`, `form_action_hosts`, …), or a `refusal` (`kind`, `reason`). **Added after the first verdict**, so it is absent on a message that was never detonated — which is most of them |
+| `enrichments/detonation` | What [link detonation](#link-detonation) found at the other end of a link, when it ran: `hops[]` with each hop's `resolved_ips`, `connected_addr` and `tls`, a `landing` (`effective_url`, `title`, `has_password_input`, `form_action_hosts`, …), or a `refusal` (`kind`, `refusal_category`, `reason`). **Added after the first verdict**, so it is absent on a message that was never detonated — which is most of them. When several links were detonated, this is the most damning result among them |
+| `enrichments/detonation_results[]` | One detonation result per detonated URL, each shaped like `enrichments/detonation` and naming its `url`. Present only when detonation ran; see [Reading it](#reading-it) for which result is kept per URL |
+| `links[].source`, `links[].qr_sources` | Where a link was found: `html`, `plain` or `qr`. `qr_sources[]` (`attachment`, `attachment_sha256`, and `file` / `file_sha256` when the code was in a file extracted from it) is set on every link a QR code carries, including a body link whose URL a code repeats, so ask `qr_sources` rather than `source` whether a link came from a QR code |
 | `attachments[].explode` | Attachment explosion: recursive `children` with their own names, hashes, magic types and depth; `archive` (`encrypted`, `file_count`, `max_depth_hit`); `vba` (`auto_exec`, `suspicious`, `hex_strings`); `qr[].url`; `ocr_excerpt`; `yara_matches`; the `scanners` that ran |
 
 Attachment explosion is bounded — a per-message time budget and size and event
@@ -355,6 +358,7 @@ checks, read [How a Message Is Processed](pipeline.md#analysis-applied-to-each-p
 | Impersonation and business email compromise | A protected person's name ([VIPs](vips.md)) sent from another address, a new domain or a consumer webmail account. Domains one or two edits from yours or from a commonly impersonated brand. A display name that is a well-known brand, or another email address. A Reply-To that moves the conversation elsewhere. A request to change payment details, send gift cards or redirect funds to a new beneficiary, and pressure to keep it secret. A reply into a conversation your organization never took part in (thread verification) |
 | Sender authentication and reputation | SPF, DMARC (including a domain that asked for rejection) and the mail platform's own composite authentication. First contact from a sender, and senders or domains your organization flagged before. Domain age. A first-time sender who mails many recipients or hides the recipient list. Registries that throwaway domains cluster on |
 | Phishing links | Link text that names a different site than the destination. Credentials in the URL. Look-alike, mixed-script and punycode domains. Bare IP addresses and `data:` URIs. URL shorteners and open redirectors. Free or anonymous hosting. Domains outside the top-1M ranking, or with generated-looking names. Login-shaped paths and login forms inside the message. Links in platform notifications that lead to anonymous hosting. Known-bad URLs from the [threat feeds you configure](policy.md#threat_feeds) |
+| QR code phishing ("quishing") | A QR code from a sender your organization has not heard from. The code's destination is judged by every phishing-link check in the row above: an unranked or feed-listed domain, a login path, a shortener, free hosting. Codes are read from images and from the first three pages of PDFs, including inside archives and attached emails |
 | Link detonation | Where a suspicious link really goes: redirect chain, certificate, password forms and brand mismatch on the landing page. See [Link detonation](#link-detonation) |
 | Malicious attachments | Executables and scripts, including files whose bytes are executable under a harmless name. Double extensions and right-to-left overrides in file names. Disk images. Macros that run on open. Encrypted archives, especially with the password in the message. Executables extracted from archives. OneNote files from strangers. Password-locked PDFs with the password in the message. Delivery-failure notices that carry a credential page or an executable |
 | Smuggling and evasion | HTML and SVG files that assemble a payload in the browser. Sign-in pages delivered as files. Messages built to defeat the parser, such as extreme nesting. Files that could not be fully inspected are scored as an inspection gap and never treated as clean |
@@ -492,15 +496,23 @@ Four conditions, all of them required:
 
 | | |
 |---|---|
-| The verdict is **`suspicious`** | Not `malicious` — that has already crossed the threshold that fires automations, so a fetch there takes a slot from the message where the answer would change something. Not `benign`, for the other end of the same argument |
+| The verdict is **`suspicious`**, or an automatic `benign` or `graymail` verdict with `verdict/link_inspection_required` set | Not `malicious` — that has already crossed the threshold that fires automations, so a fetch there takes a slot from the message where the answer would change something. A `benign` or `graymail` verdict is included only when the engine kept it below `suspicious` on the condition that the links are still checked, so the destination is the missing evidence. A `benign` or `graymail` verdict that an analyst or API caller set is not included |
 | The message has at least one `http`/`https` link | Other schemes are skipped before anything is queued |
-| It is a **first ingest**, not a redelivery | A re-delivered message has already had its turn |
+| It is a **first ingest**, not a redelivery | A re-delivered message has already had its turn. One exception: when a [deferred attachment scan](pipeline.md#knowing-when-initial-analysis-has-finished) finds a QR code after the first verdict, the message is judged again and, if the new verdict meets the first condition, the QR destinations are detonated (see below) |
 | The environment is deployed in that region | Otherwise absent |
 
-Up to **five distinct URLs per message**, taken in message order after
-duplicates are folded together. Five, because a phishing message's payload link
+Up to **five distinct URLs per message**, after duplicates are folded together.
+Links whose own facts look forged come first, then destinations decoded from QR
+codes, then links whose text names a different site, then links to unranked
+domains, then the rest in message order, so a newsletter's tracking links do not
+crowd out a QR code's destination. Five, because a phishing message's payload link
 is in the first few and a newsletter has hundreds — and stated honestly: a
 message whose sixth link is the malicious one is not fully examined.
+
+For a QR code found by a deferred attachment scan, a message that was already
+detonated gets only the newly found QR destinations, with a new budget of five:
+its other links already had their visit. A message that was never detonated gets
+the ordinary list above, where QR destinations already come early.
 
 The URLs come from the message's own link list, **after** a mail gateway's
 rewrite has been unwrapped. Detonating the wrapper would describe your mail
@@ -542,14 +554,31 @@ typed reason — never an error a caller would log as infrastructure and discard
 | `scheme_not_allowed` | Not `http` or `https` |
 | `port_not_allowed` | Not a web port |
 | `credentials_in_url` | Credentials before the host — the `https://apple.com@evil.example/` trick |
-| `blocked_address` | A hop resolved to an address that must never be connected to: loopback, link-local, private ranges, the cloud metadata address |
-| `no_usable_address` | The name resolved, and **every** address it resolved to was blocked. Deliberately its own finding: "this host now points only at an internal address" is not a DNS failure |
+| `blocked_address` | A hop resolved to an address that must never be connected to: loopback, link-local, private ranges, the cloud metadata address. Read `refusal_category` to learn which kind of address |
+| `no_usable_address` | The name resolved, and **every** address it resolved to was blocked. Deliberately its own finding: "this host now points only at an internal address" is not a DNS failure. Read `refusal_category` to learn which kind of address |
 | `dns_failure` | The name did not resolve |
 | `too_many_hops` | The redirect chain ran past its limit |
 | `redirect_loop` | The chain came back to somewhere it had been |
 | `missing_location` | A redirect status with no usable destination |
 | `budget_exceeded` | The target stalled past the time budget — itself evidence |
 | `transport_error` | The connection failed |
+
+Both address refusals carry a `refusal_category` that says what was observed, so
+a rule can tell a link that points inward from a visit that the sandbox's own
+network policy stopped:
+
+| `refusal_category` | |
+|---|---|
+| `private_address` | The link points at private, loopback, link-local or similar internal address space. It says something about the link |
+| `cloud_metadata` | The link points at a cloud metadata address. It says something about the link |
+| `non_public_address` | The link points at other address space that is not publicly routable (multicast, documentation, benchmarking, reserved and similar ranges). It says something about the link and **stays**: a later visit of the same URL does not replace it |
+| `service_endpoint` | The sandbox's own network policy stopped the visit, because the name resolved to one of the sandbox's isolated access addresses. It says **nothing** about the link, so the link reads as not fully inspected until a later visit of the same URL loads the page |
+| `scanner_policy`, `unavailable` | The scanner's own policy or availability stopped the visit. Like `service_endpoint`, they do not claim that the link points inward |
+
+`refusal_category` is omitted on a result from a producer that predates it, and on
+refusals that are not about an address. An omitted or unrecognised category is
+never read as safe: the default private-pivot rule still treats a bare
+`blocked_address` or `no_usable_address` as one.
 
 (A thirteenth code, `disabled`, is reserved in the contract for "asked for
 where detonation is not deployed". Nothing stamps it on a message — in that
@@ -616,18 +645,31 @@ value: true
 ```
 
 ```yaml
-# A link's chain ended somewhere it must never be connected to
-op: is
-path: enrichments/detonation/refusal/kind
-value: blocked_address
+# A link's chain ended in private or cloud-metadata address space
+op: or
+rules:
+  - op: is
+    path: enrichments/detonation/refusal/refusal_category
+    value: private_address
+  - op: is
+    path: enrichments/detonation/refusal/refusal_category
+    value: cloud_metadata
 ```
+
+Match on `refusal_category`, not on `refusal/kind: blocked_address` alone: a
+`blocked_address` or `no_usable_address` refusal with the category
+`service_endpoint` is a visit the sandbox's own policy stopped, and says nothing
+about where the link leads. To also catch results from producers that predate the
+category, add a branch that matches `refusal/kind` `blocked_address` or
+`no_usable_address` where `refusal/refusal_category` does not exist (`exists`
+with `not: true`).
 
 The block carries `url` — **which link this describes**, and the only field that
 says so — plus `hops[]` (each with `host`, `resolved_ips`, `connected_addr`,
 `status`, `next_url` and `tls`), a `landing` (`effective_url`, `status`, `title`,
 `body_sha256`, `body_bytes`, `body_complete`, `text_excerpt`,
 `has_password_input`, `form_count`, `form_action_hosts`), a `refusal`
-(`kind`, `reason`) where there was one, `elapsed_ms` and `detonated_at`.
+(`kind`, `refusal_category`, `reason`) where there was one, `elapsed_ms` and `detonated_at`.
 
 !!! warning "Most of these fields are absent rather than false or empty"
     A boolean like `has_password_input`, and `refusal/kind` itself, are omitted
@@ -636,10 +678,62 @@ says so — plus `hops[]` (each with `host`, `resolved_ips`, `connected_addr`,
     for **presence** first when the difference matters, exactly as you would for
     [any other enrichment](#enrichments).
 
-When several of a message's links were detonated, the drawer shows the most
-damning one — credential harvest first, then a refusal that found a private
-pivot, then any other refusal, then a landing with a bad certificate. The others
-are not discarded: each link carries its own resolved chain.
+When several of a message's links were detonated, `enrichments/detonation` and
+the drawer show the most damning result among them: a chain that reached a
+private or cloud-metadata address first, then a credential harvest, then a
+blocked address with no category or an unrecognised one, then a structural
+refusal (credentials in the URL, a disallowed scheme or port, a redirect loop, too
+many hops), then any other refusal (an address refusal categorised
+`service_endpoint`, `non_public_address`, `scanner_policy` or `unavailable`
+ranks here, as do a DNS failure and a timeout), then a landing without a verified certificate for its host, then any
+other landing. The choice is made from every result the message holds, so it is
+the same whichever detonation finished last. Only a `private_address` or
+`cloud_metadata` category, a credential harvest or an uncategorised address
+refusal ranks above a structural refusal, so a rule on
+`enrichments/detonation/refusal/refusal_category` that wants a private pivot
+should name those two categories. A `service_endpoint` stop is not a statement
+about the link, but at this message level it is ranked like any other refusal,
+above an ordinary landing on another link; read `enrichments/detonation_results[]`
+for the per-URL picture.
+
+The others are not discarded. `enrichments/detonation_results[]` keeps one result
+per detonated URL, each with its `url`. When the same URL is visited more than
+once, the result kept for it is, in order: a credential harvest, which is never
+replaced; a lasting answer about the URL, such as a link that points at a private,
+cloud-metadata or other non-public address; a page that loaded; a visit the
+sandbox's own network policy stopped before it reached the page; a refusal that a
+later visit may overturn, such as a timeout or a DNS failure, where the newest one
+counts; and last an error. A visit stopped by the sandbox's own policy says
+nothing about the link, so the link reads as not fully inspected only until a
+later visit of the same URL loads the page; that landing then stands for the URL
+and the inspection gap clears. A `non_public_address` refusal does not yield this
+way: the link points at reserved address space, which is the sender's doing, so
+a later landing for the same URL does not replace it. A message keeps at most 32
+of these results, the most damning ones, and a URL that is still not fully
+inspected is kept ahead of pages that loaded.
+
+When the gap clears, the message is re-judged with the new evidence and
+`inspection_incomplete` and `coverage_signals` are recomputed. The new values
+replace the old ones on the message row, so a message filtered on
+`inspection_incomplete=true` leaves that queue. This happens even when an
+analyst or an API caller owns the decision, because coverage is evidence rather
+than a decision. How it reaches the event stream depends on the verdict class:
+
+- **The class changes.** The change is filed as a [`mode: detonation`](#mode-detonation)
+  revision, and its `EMAIL_VERDICT` carries the recomputed `inspection_incomplete`
+  and `coverage_signals`.
+- **The class would change but the decision is protected.** When the message's
+  current mode refuses a detonation revision (`api`, `analyst` or the legacy
+  `ai`, see the table above), no revision is filed and no `EMAIL_VERDICT` is
+  emitted. The message row still gets the recomputed fields, so such a message
+  leaves the `inspection_incomplete=true` queue without ever showing up on the
+  event stream.
+- **The class is unchanged.** Only the evidence is refreshed: no revision is
+  filed and no new event is emitted, and the class and score stay as they were.
+
+The original `EMAIL_MESSAGE` is never rewritten. A rule that must see a cleared
+gap on an event watches `EMAIL_VERDICT`; a rule that needs the current state
+reads the message row.
 
 ## Watching the download itself
 

@@ -520,6 +520,7 @@ POST /v1/profiles
   "effort": "high",
   "max_turns": 100,
   "max_budget_usd": 10.0,
+  "task_budget_tokens": 200000,
   "system_prompt_suffix": "You are assisting the SOC team. Always cite sensor IDs in findings.",
   "mcp_servers": {
     "virustotal": {
@@ -533,6 +534,8 @@ POST /v1/profiles
   "is_default": false
 }
 ```
+
+`max_budget_usd` is the hard spending cap. `task_budget_tokens` is the token budget the model sees (`0` shows none; otherwise at least `20000`). If it is omitted, the budget is derived from `max_budget_usd`. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works).
 
 The `system_prompt_suffix` is free-form text appended to the agent's system prompt for sessions launched from this profile (max 65536 bytes). It is copied onto the session when the session is created, so editing the profile later does not change sessions already running. To add text for a single session, pass `system_prompt_suffix` on `POST /v1/sessions`; it is appended after the profile suffix, separated by a blank line, and has the same 65536-byte cap.
 

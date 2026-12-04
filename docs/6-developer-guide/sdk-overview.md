@@ -138,6 +138,8 @@ Search for Indicators of Compromise (domains, IPs, file hashes, etc.) across the
 limacharlie ioc --help
 ```
 
+See [Cross-Tenant IOC Search](../4-data-queries/ioc-search.md) for examples that search every organization you can access.
+
 ### Extensions
 
 Manage extension subscriptions.

@@ -103,9 +103,11 @@ Only an unrestricted tenant connection can include recipient-less audit history.
 Catch-up across historical polling windows stays pending until it reaches the current
 polling interval; a finished old window does not claim current coverage.
 
-Visibility requires a resolved mailbox scope. An unresolved `include_groups` scope
-reports `error` instead of claiming coverage from the organization-wide mailbox index.
-Use explicit `include_addresses` until group membership has been resolved. Ambiguous
+Visibility follows the connection's resolved mailbox scope. A group member's
+messages are visible exactly when that member is covered. While the groups in
+`include_groups` cannot be read, so it is not known which recipients are
+covered, visibility reports `error` instead of claiming coverage from the
+organization-wide mailbox index. Ambiguous
 provider handles preserve the recipient observation without inventing a mailbox ID.
 
 ## Optional Microsoft quarantine target (beta)

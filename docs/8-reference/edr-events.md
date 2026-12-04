@@ -72,6 +72,7 @@ These are the events emitted by the endpoint agent for each supported operating 
 | MODULE\_MEM\_DISK\_MISMATCH | ☑️ | ☑️ | ☑️ |  |  |
 | [NETSTAT\_REP](#netstat_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [NETWORK\_CONNECTIONS](#network_connections) | ☑️ | ☑️ | ☑️ |  |  |
+| [NETWORK\_CRYPTO](#network_crypto) |  |  | ☑️ |  |  |
 | NETWORK\_SUMMARY | ☑️ | ☑️ | ☑️ |  |  |
 | [NEW\_DOCUMENT](#new_document) | ☑️ | ☑️ |  |  |  |
 | [NEW\_NAMED\_PIPE](#new_named_pipe) |  | ☑️ |  |  |  |
@@ -337,6 +338,11 @@ in two stores appears twice, once under each.
 - `CERT_IS_PARSE_ERROR`: `1` when the certificate could not be parsed. Such an
   entry carries only `CERT_STORE`, `HASH`, `HASH_SHA1` and this flag
 
+Every certificate that parses also says what its key and its signature are, and
+how ready they are for a quantum adversary. See
+[Certificate and signature cryptography](#certificate-and-signature-cryptography)
+below. These fields require the first sensor release after 5.4.5.
+
 The reply also describes the listing itself:
 
 - `SCHEMA_VERSION`: the version of this reply's layout, currently `1`
@@ -381,6 +387,42 @@ carries no certificates and none of the fields above.
 }
 ```
 
+#### Certificate and signature cryptography
+
+Introduced in the first sensor release after 5.4.5. Older sensors send none of these fields.
+
+| Field | Meaning | Example |
+| --- | --- | --- |
+| `CERT_KEY_ALGORITHM` | The public key family | `RSA`, `ECDSA`, `Ed25519`, `ML-DSA`, `ML-KEM`, `SLH-DSA`, `Composite-ML-DSA` (an unknown one is its dotted OID) |
+| `CERT_KEY_SIZE` | RSA or DSA modulus, or EC curve size, in bits. Absent when the algorithm fixes it | `2048` |
+| `CERT_KEY_CURVE` | An EC key's named curve | `P-256`, `secp256k1`, `brainpoolP384r1` |
+| `CERT_SIGNATURE_ALGORITHM` | The certificate's own signature algorithm | `SHA256-RSA`, `SHA256-RSAPSS`, `ECDSA-SHA384`, `ML-DSA-65` |
+| `CRYPTO_ALGORITHM` | The key's normalized name | `RSA-2048`, `ECDSA-P256`, `Ed25519`, `ML-DSA-65` |
+| `PQ_STATUS` | `pq`, `hybrid`, `classical`, `legacy` or `unknown`, as in the [shared vocabulary](../1-getting-started/post-quantum-readiness.md#pq_status-how-ready-the-algorithm-is) | `classical` |
+
+How `PQ_STATUS` is decided:
+
+- `legacy`: weak even today. RSA under 2048 bits, DSA, an EC curve under 256 bits, or a signature over MD2, MD4, MD5 or SHA-1.
+- `classical`: acceptable today, but breakable by a quantum computer. RSA 2048 and above, ECDSA P-256 and above, Ed25519, Ed448.
+- `pq`: post-quantum (ML-DSA, SLH-DSA, ML-KEM, LMS, XMSS). `hybrid`: composite ML-DSA.
+- A certificate is as ready as the weaker of its key and its signature. A root certificate signed by its own key is judged by its key alone, since nothing verifies a root's signature over itself (many trusted RSA-2048 roots are SHA-1 self-signed).
+
+An entry with `CERT_IS_PARSE_ERROR` carries none of these fields.
+
+```json
+{
+  "CERT_STORE": "LocalMachine\\ROOT",
+  "CERT_SUBJECT": "CN=Microsoft Root Certificate Authority 2011, ...",
+  "CERT_KEY_ALGORITHM": "RSA",
+  "CERT_KEY_SIZE": 4096,
+  "CERT_SIGNATURE_ALGORITHM": "SHA256-RSA",
+  "CRYPTO_ALGORITHM": "RSA-4096",
+  "PQ_STATUS": "classical"
+}
+```
+
+The same six fields appear in the `SIGNATURE` of a signed binary in [CODE_IDENTITY](#code_identity), and in the `SIGNATURE` of Windows services, drivers and autoruns replies.
+
 ### CLOUD\_NOTIFICATION
 
 This event is a receipt from the agent that it has received the task sent to it, and includes high-level errors (if any).
@@ -407,6 +449,25 @@ This event is a receipt from the agent that it has received the task sent to it,
 ### CODE\_IDENTITY
 
 Unique combinations of file hash and file path. This event is emitted the first time the combination is seen, typically when the binary is executed or loaded. Therefore it's a great event to look for hashes without being overwhelmed by process execution or module loads.
+
+On Windows and macOS, the `SIGNATURE` of a signed binary carries the same six
+[certificate cryptography fields](#certificate-and-signature-cryptography)
+for the signer's certificate, plus:
+
+| Field | Meaning | Example |
+| --- | --- | --- |
+| `SIGNATURE_DIGEST_ALGORITHM` | The hash the code signature itself is computed over. On Windows, the Authenticode or catalog signer's digest; on macOS, the code directory hash | `SHA-256`, `SHA-1` |
+
+A SHA-1 code signature makes `PQ_STATUS` `legacy`, whatever the signer's key. An ad hoc macOS signature has no certificate, so it reports `SIGNATURE_DIGEST_ALGORITHM` alone. Linux `CODE_IDENTITY` is unchanged. These fields require the first sensor release after 5.4.5.
+
+To find binaries signed over SHA-1:
+
+```yaml
+event: CODE_IDENTITY
+op: is
+path: event/SIGNATURE/SIGNATURE_DIGEST_ALGORITHM
+value: SHA-1
+```
 
 ONGOING\_IDENTITY
 
@@ -1614,6 +1675,103 @@ Response from a  `netstat` command to list active network sockets.
     }
   ]
 }
+```
+
+### NETWORK\_CRYPTO
+
+The cryptography a TLS or SSH connection negotiated, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md). The sensor reads only the unencrypted start of a connection (the TLS hello messages and, for TLS 1.2, the server's certificate and key exchange, the SSH key exchange initialization, and the cleartext exchange before a STARTTLS upgrade) and never the encrypted data. Nothing is reported per connection: it is an inventory, one event per process, destination and set of negotiated parameters per day.
+
+**Platforms:** Linux. Requires the first sensor release after 5.4.5. Capture on macOS and Windows is coming in a later sensor release.
+
+**Off by default.** A host runs none of the capture until the organization's [exfil](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) rules name `NETWORK_CRYPTO`. An organization that does not ask for the event pays nothing for it.
+
+Fields:
+
+| Field | Meaning |
+| --- | --- |
+| `FILE_PATH`, `PROCESS_ID`, `USER_NAME` | The process that owns the connection, when the sensor could join it. A process that exited before its handshake settled is still named when the sensor knew it. Otherwise `FILE_PATH` is absent |
+| `CRYPTO_PROTOCOL` | `tls` or `ssh` |
+| `CONNECTION_DIRECTION` | `outbound` (this host is the client) or `inbound` (this host is the server) |
+| `LOCAL_IP`, `LOCAL_PORT`, `REMOTE_IP`, `REMOTE_PORT` | The connection last seen under this event |
+| `CRYPTO_DESTINATION` | What the event calls the other end, or, for an inbound connection, this host's service |
+| `CRYPTO_USE`, `CRYPTO_ALGORITHM`, `PQ_STATUS` | The headline finding of the handshake: a `legacy` finding when there is one, otherwise the key exchange. `CRYPTO_USE` is `key_exchange`, `encryption` (a protocol version or cipher), `signature` (an SSH host key, or the hash that signs a TLS 1.2 key exchange) or `certificate` (a TLS 1.2 server certificate's key or signature), and the algorithm is such as `X25519`, `X25519MLKEM768` or `TLS1.2`. See the [shared vocabulary](../1-getting-started/post-quantum-readiness.md#pq_status-how-ready-the-algorithm-is) |
+| `CRYPTO_FINDINGS` | Every finding of the handshake, each with `CRYPTO_USE`, `CRYPTO_ALGORITHM` and `PQ_STATUS` |
+| `UPGRADE_TARGET` | Which end has to change to improve it: `client`, `server`, `both` or `none` |
+| `REMEDIATION` | What to do, naming the process |
+| `FIRST_SEEN`, `LAST_SEEN` | Milliseconds since the epoch |
+| `CONNECTION_COUNT`, `DISTINCT_PEERS`, `SAMPLE_PEERS` | How many connections and different peers the event covers, and up to five of those peers |
+
+TLS connections add `TLS_VERSION`, `CIPHER_SUITE`, `NEGOTIATED_GROUP` (the key-exchange group), `HRR_GROUP` (set when the server asked the client to retry with another group), `OFFERED_GROUPS` (what the client offered), `CLIENT_OFFERED_PQ` (`1` when the client offered a post-quantum group), `ALPN` and `JA4` (the client fingerprint). SSH connections add an `SSH_HANDSHAKE` object with `SSH_CLIENT_BANNER`, `SSH_SERVER_BANNER`, `SSH_KEX`, `SSH_HOST_KEY`, `SSH_CIPHER` and `SSH_MAC`.
+
+TLS 1.2 connections send their server flight in the clear, so the event also says what it shows, and the headline finding and `CRYPTO_FINDINGS` cover it:
+
+| Field | Meaning |
+| --- | --- |
+| `NEGOTIATED_GROUP` | For an ECDHE suite, the elliptic curve of the key exchange. A curve under 256 bits is `legacy` |
+| `DH_PRIME_BITS` | For a finite-field DHE suite, the size of the Diffie-Hellman prime. A prime under 2048 bits is `legacy` |
+| `SERVER_CERTIFICATE` | The server's leaf certificate, read from the handshake: `CERT_KEY_ALGORITHM`, `CERT_KEY_SIZE`, `CERT_KEY_CURVE`, `CERT_SIGNATURE_ALGORITHM`, `CRYPTO_ALGORITHM` and `PQ_STATUS`. The key and the signature are judged apart, so an RSA-2048 key signed with SHA-1 reads as a weak signature, not as a weak key |
+| `STARTTLS_PROTOCOL` | `smtp`, `imap`, `ldap` or `postgres`, when the TLS began with a STARTTLS upgrade on the protocol's usual port (SMTP 25 and 587, IMAP 143, LDAP 389, PostgreSQL 5432). The cleartext part of the exchange is followed but never copied |
+
+A key-exchange signature hashed with MD5 or SHA-1 is also a `legacy` finding.
+
+A few things to know:
+
+- **TLS 1.3 certificates are encrypted** and so are not read here. Use [`cert_store_list`](endpoint-commands.md#cert_store_list) to inventory certificates. TLS 1.2 certificates are read from the handshake, as `SERVER_CERTIFICATE`.
+- **Short-lived processes are named.** A client that exits before its handshake settles, such as a one-shot `curl`, still gets its `FILE_PATH` when the sensor knows the process.
+- **Deduplicated.** The first sighting of a combination is reported at once; later ones are counted and reported again after a day (`CONNECTION_COUNT` and `DISTINCT_PEERS` say how many they cover). A server with thousands of clients on one port is one event.
+- **Bounded.** The sensor starts inspecting at most 200 new connections a second on a host. A connection over that budget is not inspected, and so not reported.
+
+To report only handshakes that are weak today:
+
+```yaml
+detect:
+  event: NETWORK_CRYPTO
+  op: is
+  path: event/PQ_STATUS
+  value: legacy
+respond:
+  - action: report
+    name: pqc-legacy-network-crypto
+    priority: 3
+    suppression:
+      max_count: 1
+      period: 168h
+      is_global: false
+      keys:
+        - "{{ .routing.sid }}"
+        - "{{ .event.FILE_PATH }}"
+        - "{{ .event.CRYPTO_DESTINATION }}"
+        - "{{ .event.CRYPTO_ALGORITHM }}"
+```
+
+Readiness queries (LCQL), over the last 7 days. Which destinations are `classical` and which side would have to upgrade:
+
+```text
+-168h | plat == linux | NETWORK_CRYPTO | event/PQ_STATUS is "classical" | event/UPGRADE_TARGET as target event/CRYPTO_DESTINATION as dest COUNT_UNIQUE(routing/sid) as hosts GROUP BY(target dest)
+```
+
+The services this fleet runs as a server, and how ready each is:
+
+```text
+-168h | plat == linux | NETWORK_CRYPTO | event/CONNECTION_DIRECTION is "inbound" | event/FILE_PATH as service event/LOCAL_PORT as port event/PQ_STATUS as status COUNT_UNIQUE(routing/sid) as hosts GROUP BY(service port status)
+```
+
+Which processes on which hosts negotiate something weak today:
+
+```text
+-168h | plat == linux | NETWORK_CRYPTO | event/PQ_STATUS is "legacy" | routing/hostname as host event/FILE_PATH as proc event/CRYPTO_ALGORITHM as alg COUNT(event) as n GROUP BY(host proc alg)
+```
+
+SSH servers by banner and key exchange:
+
+```text
+-168h | plat == linux | NETWORK_CRYPTO | event/CRYPTO_PROTOCOL is "ssh" | event/SSH_HANDSHAKE/SSH_SERVER_BANNER as banner event/SSH_HANDSHAKE/SSH_KEX as kex COUNT_UNIQUE(routing/sid) as hosts GROUP BY(banner kex)
+```
+
+Servers that would negotiate a post-quantum group with clients that offered one, but do not:
+
+```text
+-168h | plat == linux | NETWORK_CRYPTO | event/CLIENT_OFFERED_PQ is 1 and event/PQ_STATUS is "classical" | event/CRYPTO_DESTINATION as server event/NEGOTIATED_GROUP as group COUNT_UNIQUE(routing/sid) as hosts GROUP BY(server group)
 ```
 
 ### NETWORK\_CONNECTIONS

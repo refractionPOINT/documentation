@@ -63,7 +63,7 @@ For commands which emit a report/reply event type from the agent, the correspond
 | restart | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [restart\_core](#restart_core) | SERVICE\_RESTART\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [run](#run) | N/A | ☑️ | ☑️ | ☑️ |  |  |
-| [seal](#seal) | N/A |  | ☑️ |  |  |  |
+| [seal](#seal) | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [segregate\_network](#segregate_network) | [SEGREGATE\_NETWORK](edr-events.md#segregate_network) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | set\_performance\_mode | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | shutdown |  | ☑️ | ☑️ | ☑️ |  |  |
@@ -268,6 +268,13 @@ cannot be parsed is still reported, with its fingerprints and a parse-error
 flag, because a malformed certificate in a trust store is itself worth knowing
 about. The fields are described under
 [CERT_STORE_LIST_REP](edr-events.md#cert_store_list_rep).
+
+Each certificate that parses also reports its key algorithm, key size or curve,
+signature algorithm and a post-quantum readiness status (`PQ_STATUS`), so one
+command inventories which trusted certificates are weak today (RSA under 2048
+bits, SHA-1 or MD5 signatures) and which will need replacing. These fields
+require the first sensor release after 5.4.5. See
+[Certificate and signature cryptography](edr-events.md#certificate-and-signature-cryptography).
 
 **Bounds.** The listing is bounded so it cannot run away on a host with an
 unusually large store. When a bound stops it, the reply says so with
@@ -1922,7 +1929,7 @@ limacharlie sensor task <SID> run --command "ps aux | grep chrome"
 
 Seal or unseal the sensor. A sealed sensor cannot be stopped, replaced or uninstalled locally, even by an administrator.
 
-**Platforms:** Windows
+**Platforms:** Windows, macOS, Linux (macOS and Linux need sensor version 5.5.0 or later)
 
 **Parameters:**
 
@@ -1931,7 +1938,7 @@ Seal or unseal the sensor. A sealed sensor cannot be stopped, replaced or uninst
 
 **Response Event:** None
 
-Sent directly, the command lasts only until the sensor restarts. To keep a sensor sealed, seal it from the web app, the CLI (`limacharlie endpoint-policy seal`) or the [`seal` response action](response-actions.md#seal): the cloud then applies the seal again every time the sensor connects. See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
+The sensor keeps its seal across restarts. The cloud, however, applies your organization's recorded setting every time the sensor connects, so a seal sent directly with this command can be undone at the next connection. To keep a sensor sealed, seal it from the web app, the CLI (`limacharlie endpoint-policy seal`) or the [`seal` response action](response-actions.md#seal). See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
 
 ---
 

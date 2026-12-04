@@ -12,8 +12,8 @@ Like the Application Control hives, `host_posture_rule` is partitioned by organi
         "apiVersion": "lc-posture/v1",
         "kind": "Signature",
         "id": "lc.linux.kernel.ptrace-scope",
-        "version": 1,
-        "title": "ptrace is not restricted to administrators",
+        "version": 2,
+        "title": "ptrace is not restricted",
         "...": "the rest of the rule"
     },
     "scope": {
@@ -129,7 +129,7 @@ See [The default rule pack](../../5-integrations/extensions/limacharlie/host-pos
 
 ### A rule from the pack, kept off developer workstations
 
-This is based on the `lc.linux.kernel.ptrace-scope` rule of the default pack. It flags Linux hosts where any process can attach to another with `ptrace`, the precondition of [CVE-2026-46333](https://nvd.nist.gov/vuln/detail/CVE-2026-46333). The `scope` here keeps it off developer workstations, where debuggers need `ptrace`. Save it as `ptrace.json`:
+This is based on the `lc.linux.kernel.ptrace-scope` rule of the default pack. It flags Linux hosts where `kernel.yama.ptrace_scope` is 0 (or Yama is missing), so any process can attach with `ptrace` to any other process of the same user. It passes at 1 or higher, as the CIS and STIG controls it cites require. The `scope` here keeps it off developer workstations, where debuggers attach to running processes and need `ptrace_scope` 0. Save it as `ptrace.json`:
 
 ```json
 {
@@ -137,28 +137,32 @@ This is based on the `lc.linux.kernel.ptrace-scope` rule of the default pack. It
         "apiVersion": "lc-posture/v1",
         "kind": "Signature",
         "id": "lc.linux.kernel.ptrace-scope",
-        "version": 1,
-        "title": "ptrace is not restricted to administrators",
-        "description": "CVE-2026-46333 lets a local user steal file descriptors from exiting setuid programs (chage, ssh-keysign, pkexec) through ptrace and pidfd_getfd, which exposes /etc/shadow and SSH host keys. Setting kernel.yama.ptrace_scope to 2 or higher blocks the technique.",
+        "version": 2,
+        "title": "ptrace is not restricted",
+        "description": "kernel.yama.ptrace_scope is 0, or the Yama LSM is not active, so any process can attach to (ptrace) and read the memory of every other process running as the same user, such as a browser or a shell holding tokens. This is a baseline signature: it flags the stock value on purpose (spec rule 7) because the CIS and STIG controls it cites require at least 1. The stock value is 0 on RHEL and its rebuilds; other distributions vary. The signature passes at 1 (only descendants can be traced, the upstream kernel default), 2 (administrators only) or 3 (no attach). At level 1 Yama still lets a process trace its own children, including a setuid program it starts, so it adds no barrier against CVE-2026-46333 (/etc/shadow and SSH host key theft); level 2 does.",
         "severity": "medium",
         "platforms": ["linux"],
-        "tags": ["threat-pack:linux-kernel-attack-surface"],
-        "threat_refs": { "cves": ["CVE-2026-46333"] },
-        "requires": { "evaluator": "1.1" },
+        "tags": ["baseline:linux"],
+        "standards": {
+            "cis": ["rhel-8:1.5.7", "rhel-9:1.5.2", "ubuntu-22.04:1.5.2", "ubuntu-24.04:1.5.2"],
+            "stig": ["ol-8:OL08-00-040282", "ol-9:OL09-00-002410", "rhel-8:RHEL-08-040282", "rhel-9:RHEL-09-213080"]
+        },
+        "requires": { "evaluator": "1.0" },
         "probes": {
             "ps": { "state": "linux.sysctl.kernel.yama.ptrace_scope" }
         },
-        "violation": "absent(ps) || num(ps.value) < 2",
+        "violation": "absent(ps) || num(ps.value) < 1",
         "evidence": {
             "ptrace_scope": "absent(ps) ? \"absent (no Yama LSM)\" : ps.value"
         },
         "remediation": {
             "action": "set-sysctl",
-            "args": { "key": "kernel.yama.ptrace_scope", "value": "2" },
-            "text": "Set kernel.yama.ptrace_scope=2 in /etc/sysctl.d/. Debuggers then need root, so leave developer workstations at 1 if needed."
+            "args": { "key": "kernel.yama.ptrace_scope", "value": "1" },
+            "text": "Set kernel.yama.ptrace_scope=1 in /etc/sysctl.d/ (the CIS and STIG value). On servers where no one debugs processes, 2 also blocks CVE-2026-46333; debuggers then need root. When Yama is absent, boot a kernel built with CONFIG_SECURITY_YAMA (every major distribution kernel is) and make sure yama is in the active LSM list (CONFIG_LSM, or the lsm= boot parameter)."
         },
         "tests": [
-            { "name": "ubuntu default (1)", "probes": { "ps": { "status": "ok", "value": "1" } }, "expect": "fail" },
+            { "name": "rhel default (0)", "probes": { "ps": { "status": "ok", "value": "0" } }, "expect": "fail" },
+            { "name": "ubuntu default, descendants only (1)", "probes": { "ps": { "status": "ok", "value": "1" } }, "expect": "pass" },
             { "name": "admin-only (2)", "probes": { "ps": { "status": "ok", "value": "2" } }, "expect": "pass" },
             { "name": "no attach (3)", "probes": { "ps": { "status": "ok", "value": "3" } }, "expect": "pass" },
             { "name": "yama not built", "probes": { "ps": { "status": "absent" } }, "expect": "fail" },

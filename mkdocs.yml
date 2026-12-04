@@ -253,12 +253,14 @@ nav:
           - What the Products Do Together: 1-getting-started/mssp-deployment/synergy.md
           - AI as a Main User: 1-getting-started/mssp-deployment/ai.md
           - Operations: 1-getting-started/mssp-deployment/operations.md
+      - Post-Quantum Cryptography Readiness: 1-getting-started/post-quantum-readiness.md
       - Tutorials:
           - Overview: 1-getting-started/tutorials/index.md
 
   - Sensors:
       - Overview: 2-sensors-deployment/index.md
       - Installation Keys: 2-sensors-deployment/installation-keys.md
+      - Supported Platforms: 2-sensors-deployment/supported-platforms.md
       - Sensor Connectivity: 2-sensors-deployment/connectivity.md
       - Sensor Tags: 2-sensors-deployment/sensor-tags.md
       - Asset Tags (lc:asset:*): 2-sensors-deployment/asset-tags.md
@@ -286,6 +288,7 @@ nav:
               - Amazon EKS on Bottlerocket: 2-sensors-deployment/endpoint-agent/containers/eks-bottlerocket.md
           - VDI Templates: 2-sensors-deployment/endpoint-agent/vdi/templates.md
           - Payloads: 2-sensors-deployment/endpoint-agent/payloads.md
+          - Agent Components (HCP & HBS): 2-sensors-deployment/endpoint-agent/components.md
           - Versioning & Upgrades: 2-sensors-deployment/endpoint-agent/versioning-upgrades.md
           - Service Upgrades: 2-sensors-deployment/endpoint-agent/service-upgrades.md
           - Uninstallation: 2-sensors-deployment/endpoint-agent/uninstallation.md
@@ -412,6 +415,7 @@ nav:
       - Query Console UI: 4-data-queries/query-console-ui.md
       - Query CLI: 4-data-queries/query-cli.md
       - Query Limits & Performance: 4-data-queries/query-limits-and-performance.md
+      - Cross-Tenant IOC Search: 4-data-queries/ioc-search.md
       - Template Strings: 4-data-queries/template-strings.md
       - Template Transforms: 4-data-queries/template-transforms.md
       - Events:
@@ -488,6 +492,11 @@ nav:
               - Infrastructure: 5-integrations/extensions/limacharlie/infrastructure.md
               - Integrity: 5-integrations/extensions/limacharlie/integrity.md
               - Lookup Manager: 5-integrations/extensions/limacharlie/lookup-manager.md
+              - Mitigations:
+                  - Overview: 5-integrations/extensions/limacharlie/mitigations.md
+                  - Auto-propose: 5-integrations/extensions/limacharlie/mitigations/auto-propose.md
+                  - AI Drafting: 5-integrations/extensions/limacharlie/mitigations/ai-drafting.md
+                  - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
               - Playbook (LABS): 5-integrations/extensions/limacharlie/playbook.md
               - Reliable Tasking: 5-integrations/extensions/limacharlie/reliable-tasking.md
@@ -738,6 +747,7 @@ nav:
       - Remediation SLAs: cloud-security/remediation-sla.md
       - Security Graph & Queries: cloud-security/graph.md
       - Compliance: cloud-security/compliance.md
+      - Post-Quantum Readiness: cloud-security/pqc-readiness.md
       - CAASM: cloud-security/caasm.md
       - Entities: cloud-security/entity-pivot.md
       - Entities API Reference: cloud-security/entities-api.md

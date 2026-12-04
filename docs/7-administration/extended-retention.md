@@ -30,6 +30,8 @@ Data from a deleted sensor stays searchable until it ages out. Whether a search 
 
 Extended retention needs a paid plan. It is billed per GB-month of data kept beyond the first 12 months. LimaCharlie measures the amount of extended data every day, rounded up to the next whole GB, and bills each GB kept for a day at 1/30 of the GB-month rate. Your monthly invoice shows the total of those GB-days. Data inside the first 12 months costs nothing extra, as before. See the [pricing page](https://limacharlie.io/pricing) for the current rate.
 
+After you extend retention, charges build gradually as more eligible data passes 12 months of age and counts toward the daily billed amount.
+
 ## Changing the setting
 
 You need both the `org.conf.set` and `billing.ctrl` permissions to change the retention period, including to lower it. `org.conf.set` alone is not enough. See [Permissions](../8-reference/permissions.md).
@@ -73,6 +75,27 @@ GET /v1/orgs/{oid}/retention
 | `pending_until` | When the pending reduction applies, in Unix seconds, `0` if none. |
 | `extended_bytes` | Bytes stored beyond 12 months. |
 | `extended_as_of` | The day (`YYYY-MM-DD`) that figure was measured, empty if it has not been measured yet. |
+
+#### Storage usage estimate
+
+Add `include_estimate=true` to the same GET request to include the optional `usage_estimate` object. The request requires `org.conf.get`.
+
+```text
+GET /v1/orgs/{oid}/retention?include_estimate=true
+```
+
+| Field within `usage_estimate` | Type | Meaning |
+| --- | --- | --- |
+| `as_of` | String | RFC 3339 timestamp for the storage footprint measurement. |
+| `live_bytes` | Integer | Estimated live bytes in the organization's primary Insight bucket at `as_of`. |
+| `monthly` | Array of objects | Up to 12 UTC calendar months, oldest first. Months without Monitoring samples are omitted. |
+| `monthly[].month` | String | Calendar month in `YYYY-MM` format. |
+| `monthly[].upload_bytes_estimate` | Integer | Estimated bytes uploaded successfully during that month's covered period. |
+| `monthly[].partial` | Boolean | `true` for the current month or when some daily samples are missing. |
+
+The estimate covers the entire primary Insight bucket, including artifacts and other bucket objects. It uses cached Google Cloud Storage metrics from Cloud Monitoring, so recent storage changes and uploads can take time to appear. When the estimate is unavailable, the response omits `usage_estimate`.
+
+Monthly upload bytes measure estimated successful upload traffic. Net change in bucket size also reflects deletions and other changes to stored objects. For extended-retention billing, LimaCharlie uses the daily measurement of eligible data kept beyond 12 months. The `extended_bytes` field still reports bytes stored beyond 12 months.
 
 ### CLI
 

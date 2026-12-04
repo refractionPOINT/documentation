@@ -268,11 +268,53 @@ Profiles let you configure Claude's behavior, available tools, and resource limi
 | `permission_mode` | string | `acceptEdits` (default), `plan`, or `bypassPermissions`. See [Tool Permissions & Profiles](tool-permissions.md#permission_mode). |
 | `model` | string | Claude model to use (e.g., `claude-sonnet-4-20250514`) |
 | `max_turns` | integer | Maximum conversation turns before auto-termination |
-| `max_budget_usd` | float | Maximum spend limit in USD |
+| `max_budget_usd` | float | Maximum spend limit in USD. This is the hard spending cap. Unless you set `task_budget_tokens`, it also sets the token budget the model sees. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `task_budget_tokens` | integer | Token budget told to the model. `0` means no budget is shown. Otherwise the minimum is `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
 | `one_shot` | boolean | When `true`, session completes all work for the initial prompt (including tools, skills, and subagents) then terminates automatically. Default: `true` for D&R-triggered sessions. |
 | `ttl_seconds` | integer | Maximum session lifetime in seconds. Capped at 24 hours. |
 | `environment` | map | Environment variables. Values can use `hive://secret/` |
 | `mcp_servers` | map | External/third-party MCP server configurations (see below). Not needed for LimaCharlie access. |
+
+### How the Token Budget Works
+
+Besides the hard spending cap, the model is told a token budget: a countdown it can see as it works. Everything the model reads counts against it, starting with its starting context:
+
+- the system instructions and built-in tool definitions
+- the skill list
+- the LimaCharlie CLI reference and core rules
+- the agent's prompt
+
+For LimaCharlie agents this starting context is about 60,000 tokens.
+
+The budget comes from one of two places:
+
+- **`task_budget_tokens`**, if you set it. This value is used as is. `0` tells the model no budget at all. Any other value must be at least `20000`.
+- **`max_budget_usd`**, if you do not. The budget is `max_budget_usd` divided by the model's output price per token. For example, at $20 per million output tokens, $1 gives 50,000 tokens. The price depends on the model, so a pricier model gets fewer tokens for the same dollars. If this works out to fewer than 20,000 tokens (under about $0.40 at $20 per million), the model is told no budget at all, since 20,000 is the smallest budget the model accepts.
+
+A tight `max_budget_usd` can therefore leave the agent almost nothing after its starting context, or less than the starting context itself. The agent then skips tool calls and says it is out of tokens, even though it has spent very little money. `max_budget_usd` stays the hard spending cap in every case, whatever the token budget is.
+
+The token budget is a Claude feature. On other [providers](providers.md) it is not applied, and requesting `task_budget_tokens` there surfaces a notice.
+
+Related limits:
+
+- `max_turns` is not shown to the model. It only ends the session when reached.
+- `max_tokens` applies to the [`ask ai`](../8-reference/detection-logic-operators.md#ask-ai) operator only, not to agent sessions.
+
+For a one-shot triage agent that makes about 10 tool calls, set `max_turns` to 16-20 and choose one of these:
+
+```yaml
+# Option 1: a spending cap well above a typical run. The token budget is derived from it.
+max_turns: 20
+max_budget_usd: 3.0
+```
+
+```yaml
+# Option 2: set the token budget explicitly. max_budget_usd stays the hard cap
+# and can be as low as you like, without shrinking what the model sees.
+max_turns: 20
+max_budget_usd: 0.50
+task_budget_tokens: 200000
+```
 
 ### MCP Server Configuration
 
@@ -562,7 +604,9 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `model` | string | No | Provider model identifier. When routing through Bedrock, use the Bedrock model ID format (see [Alternative AI Providers](alternative-providers.md)). |
 | `max_tokens` | integer | No | Output token limit for `ask ai`, 1–32768. Omit to use the service default (512). A rule-level `max_tokens` overrides this value. Not sent for decision questions. Ignored by `start ai agent`. |
 | `max_turns` | integer | No | Maximum conversation turns. |
-| `max_budget_usd` | float | No | Maximum spend limit in USD. |
+| `max_budget_usd` | float | No | Maximum spend limit in USD. Hard cap. Also sets the token budget the model sees unless `task_budget_tokens` is set. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `task_budget_tokens` | integer | No | Token budget told to the model. `0` means no budget is shown; otherwise at least `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `plugins` | list | No | Plugins to load. An empty list (`plugins: []`) is treated as unset, so the default plugins load. |
 | `ttl_seconds` | integer | No | Maximum session lifetime in seconds. |
 | `one_shot` | boolean | No | Auto-terminate after initial task. |
 | `environment` | map | No | Environment variables (values can use `hive://secret/`). |
@@ -580,7 +624,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 ### Resource Limits
 
 - **Set max_turns**: Prevent runaway sessions that consume excessive resources
-- **Set max_budget_usd**: Cap costs for each session
+- **Set max_budget_usd**: Cap costs for each session. Keep it well above a typical run, or set `task_budget_tokens`, so the agent is not told it has almost no tokens left (see [How the Token Budget Works](#how-the-token-budget-works))
 - **Use ttl_seconds**: Automatically terminate long-running sessions
 
 ### Security
@@ -608,6 +652,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 ### Session Failing
 
 - Check `max_turns` isn't too low for the task
+- If the agent skips tool calls and says it is out of tokens, raise `max_budget_usd` or set `task_budget_tokens` (see [How the Token Budget Works](#how-the-token-budget-works))
 - Verify MCP server URLs and authentication
 - Review session logs for error messages
 
