@@ -86,13 +86,14 @@ another domain, write the subject as
 ### Whole-tenancy policy
 
 Create a policy named `LimaCharlieCloudSec` in the root compartment with these
-36 statements, one per line:
+37 statements, one per line:
 
 ```text
 Allow group LimaCharlieCloudSec to inspect all-resources in tenancy where all {request.permission != 'OBJECT_INSPECT', request.permission != 'IPSEC_CONNECTION_READ', request.permission != 'DEVOPS_PULL_REQUEST_INSPECT', request.permission != 'DEVOPS_PULL_REQUEST_COMMENT_INSPECT', request.permission != 'SUPPRESSION_INSPECT', request.operation != 'ListVolumeAttachments', request.operation != 'GetVolumeAttachment'}
 Allow group LimaCharlieCloudSec to inspect ipsec-connections in tenancy where all {request.operation != 'GetCpeDeviceConfigContent', request.operation != 'GetIpsecCpeDeviceConfigContent', request.operation != 'GetTunnelCpeDeviceConfigContent', request.operation != 'GetCpeDeviceTemplateContent', request.operation != 'GetIpsecCpeDeviceTemplateContent', request.operation != 'GetTunnelCpeDeviceTemplateContent'}
 Allow group LimaCharlieCloudSec to read users in tenancy
 Allow group LimaCharlieCloudSec to read domains in tenancy
+Allow group LimaCharlieCloudSec to read tag-namespaces in tenancy
 Allow group LimaCharlieCloudSec to read buckets in tenancy
 Allow group LimaCharlieCloudSec to read instances in tenancy where request.operation != 'GetWindowsInstanceInitialCredentials'
 Allow group LimaCharlieCloudSec to read instance-configurations in tenancy
@@ -147,7 +148,7 @@ Allow group LimaCharlieCloudSec to read domains in tenancy
 Allow group LimaCharlieCloudSec to inspect authentication-policies in tenancy
 Allow group LimaCharlieCloudSec to inspect credentials in tenancy
 Allow group LimaCharlieCloudSec to inspect identity-providers in tenancy
-Allow group LimaCharlieCloudSec to inspect tag-namespaces in tenancy
+Allow group LimaCharlieCloudSec to read tag-namespaces in tenancy
 Allow group LimaCharlieCloudSec to inspect tag-defaults in tenancy
 Allow group LimaCharlieCloudSec to read cloud-guard-config in tenancy
 Allow group LimaCharlieCloudSec to read cloud-guard-targets in tenancy
@@ -201,6 +202,7 @@ can do what.
 | `inspect ipsec-connections … where …` | IPSec tunnel inventory, without the device-config download |
 | `read users` | API keys (public key and fingerprint), auth tokens, customer secret keys and MFA devices. List calls return no secret |
 | `read domains` | Identity domain type, license and replication |
+| `read tag-namespaces` | Tag defaults, for the CIS check that a CreatedBy tag default exists. With `inspect` only, OCI lists no tag defaults at all. Tag namespaces and tag keys are names, descriptions and allowed values, not data |
 | `read buckets` | Public access type, versioning, encryption key, replication and retention. It also lists the bucket's pre-authenticated requests, which are a real exposure: anyone with the link can read the object. Each request names the object it shares, so the name of an object shared this way is readable. Other object names are not |
 | `read instances … where …`, `read instance-configurations` | IMDS version, Shielded Instance settings, launch options, agent config. `user_data` is dropped before storage. `read instances` also allows reading a Windows instance's initial password, so the condition removes that one call |
 | `read public-ips`, `read nat-gateways` | Their `inspect` verb grants nothing |
