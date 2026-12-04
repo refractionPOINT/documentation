@@ -78,12 +78,21 @@ Many `classical` findings can wait for a normal upgrade cycle. A `legacy` findin
 
 The two are complementary. Vulnerability Reporting knows what software is installed and whether that version can do a post-quantum key exchange at all. Host Posture reads what the configuration does with it: a server on a modern OpenSSH can still pin a key-exchange list that turns the hybrid off.
 
+## One page for all of it
+
+!!! note "Available in the console soon"
+    The Crypto Readiness page below is not in the console yet. Everything it reads is already available through each product's own API and pages.
+
+The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network (`NETWORK_CRYPTO`) and email summaries are LCQL searches over a window you choose. They are billed by events scanned, so they run only when you click Run, and the page asks first when a search would cost more than a cent.
+
+The page exports a CSV of every source and a CycloneDX 1.6 cryptographic bill of materials (CBOM) for the organization: algorithms, vulnerable libraries, host and cloud TLS and IKE configurations, network handshakes and certificates. Key material is never included.
+
 ## Rolling it out across many organizations
 
 Everything here is declared in configuration, so one change applies the same way to every organization. There is no per-organization testing step and nothing that tunes itself. The pieces that need a decision are the opt-in event (`NETWORK_CRYPTO`) and the compliance assignment; the rest is on by default.
 
 !!! note "Availability"
-    The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) ship in the first endpoint agent release after 5.4.5. Older sensors send none of them. The Cloud Security `pqc` and `mail_crypto` areas are rolling out and are not on for every organization yet, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md).
+    The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) require an endpoint agent version after 5.4.5. Older sensors send none of them. The Cloud Security checks (`pqc` and `mail_crypto`) are live. More cloud resources (Cloud VPN, CloudHSM, IAM certificates, Key Vault certificates, VPN ciphers) arrive with the next collector update, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md). The console views (the Crypto Readiness tab in Vulnerability Reporting, the Email Security drawer section and the unified Crypto Readiness page) are available in the console soon.
 
 | Product | What to do in each tenant | How to do it for many |
 |---|---|---|
