@@ -51,7 +51,15 @@ Every field is always present. A value that is not known is `null`.
 | `history_truncated` | `true` when older messages are not in the history endpoint's response. Use the [full download](session-history.md#download-the-full-transcript) to get everything. |
 | `history_api_path` | Path to read the session history: `/v1/org/sessions/<session_id>/history`. |
 
-### Token counts
+`trigger` is an object:
+
+| Field | Description |
+|-------|-------------|
+| `kind` | `dr_rule` for a D&R rule, `cli` for the LimaCharlie CLI or Python SDK, and `api` for any other API call. Sessions started by another LimaCharlie feature carry that feature's name. |
+| `rule_name` | The D&R rule that started the session, when `kind` is `dr_rule`. |
+| `detect_id` | The detection ID, when the caller recorded one. It is `null` for sessions started by a D&R rule today. |
+
+## Token counts
 
 The three input fields do not overlap. The total input of the session is `input_tokens` + `cache_read_input_tokens` + `cache_creation_input_tokens`. This holds for every provider. `cost_usd` already prices each kind at its own rate: cache reads cost much less than plain input, and cache writes cost more.
 
@@ -63,14 +71,6 @@ Which providers report cache tokens:
 | OpenAI | Yes | Only for models that bill cache writes, otherwise `0` |
 | Google Gemini | Yes | Always `0` |
 | OpenRouter | When the model behind it reports them | When the model behind it reports them, otherwise `0` |
-
-`trigger` is an object:
-
-| Field | Description |
-|-------|-------------|
-| `kind` | `dr_rule` for a D&R rule, `cli` for the LimaCharlie CLI or Python SDK, and `api` for any other API call. Sessions started by another LimaCharlie feature carry that feature's name. |
-| `rule_name` | The D&R rule that started the session, when `kind` is `dr_rule`. |
-| `detect_id` | The detection ID, when the caller recorded one. It is `null` for sessions started by a D&R rule today. |
 
 ## Sample
 
@@ -98,7 +98,7 @@ Which providers report cache tokens:
   "cache_read_input_tokens": 152300,
   "cache_creation_input_tokens": 13480,
   "output_tokens": 9120,
-  "cost_usd": 0.69,
+  "cost_usd": 0.29,
   "message_count": 57,
   "final_message": "The encoded command downloads and runs a second stage from ...",
   "final_message_truncated": false,
