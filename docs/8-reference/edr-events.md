@@ -1577,7 +1577,7 @@ Response from a  `netstat` command to list active network sockets.
 
 ### NETWORK\_CRYPTO
 
-The cryptography a TLS or SSH connection negotiated, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md). The sensor reads only the unencrypted start of a connection (the TLS hello messages, the SSH key exchange initialization) and never the encrypted data. Nothing is reported per connection: it is an inventory, one event per process, destination and set of negotiated parameters per day.
+The cryptography a TLS or SSH connection negotiated, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md). The sensor reads only the unencrypted start of a connection (the TLS hello messages and, for TLS 1.2, the server's certificate and key exchange, the SSH key exchange initialization, and the cleartext exchange before a STARTTLS upgrade) and never the encrypted data. Nothing is reported per connection: it is an inventory, one event per process, destination and set of negotiated parameters per day.
 
 **Platforms:** Linux. Requires the first sensor release after 5.4.5. Capture on macOS and Windows is coming in a later sensor release.
 
@@ -1592,7 +1592,7 @@ Fields:
 | `CONNECTION_DIRECTION` | `outbound` (this host is the client) or `inbound` (this host is the server) |
 | `LOCAL_IP`, `LOCAL_PORT`, `REMOTE_IP`, `REMOTE_PORT` | The connection last seen under this event |
 | `CRYPTO_DESTINATION` | What the event calls the other end, or, for an inbound connection, this host's service |
-| `CRYPTO_USE`, `CRYPTO_ALGORITHM`, `PQ_STATUS` | The headline finding of the handshake: a `legacy` finding when there is one, otherwise the key exchange. `CRYPTO_USE` is `key_exchange`, `encryption` (a protocol version or cipher) or `signature` (an SSH host key), and the algorithm is such as `X25519`, `X25519MLKEM768` or `TLS1.2`. See the [shared vocabulary](../1-getting-started/post-quantum-readiness.md#pq_status-how-ready-the-algorithm-is) |
+| `CRYPTO_USE`, `CRYPTO_ALGORITHM`, `PQ_STATUS` | The headline finding of the handshake: a `legacy` finding when there is one, otherwise the key exchange. `CRYPTO_USE` is `key_exchange`, `encryption` (a protocol version or cipher), `signature` (an SSH host key, or the hash that signs a TLS 1.2 key exchange) or `certificate` (a TLS 1.2 server certificate's key or signature), and the algorithm is such as `X25519`, `X25519MLKEM768` or `TLS1.2`. See the [shared vocabulary](../1-getting-started/post-quantum-readiness.md#pq_status-how-ready-the-algorithm-is) |
 | `CRYPTO_FINDINGS` | Every finding of the handshake, each with `CRYPTO_USE`, `CRYPTO_ALGORITHM` and `PQ_STATUS` |
 | `UPGRADE_TARGET` | Which end has to change to improve it: `client`, `server`, `both` or `none` |
 | `REMEDIATION` | What to do, naming the process |
@@ -1615,7 +1615,7 @@ A key-exchange signature hashed with MD5 or SHA-1 is also a `legacy` finding.
 A few things to know:
 
 - **TLS 1.3 certificates are encrypted** and so are not read here. Use [`cert_store_list`](endpoint-commands.md#cert_store_list) to inventory certificates. TLS 1.2 certificates are read from the handshake, as `SERVER_CERTIFICATE`.
-- **Short-lived processes are named.** A client that exits before its handshake settles, such as a one-shot `curl`, still gets its `FILE_PATH` when the sensor knows the process, where it used to arrive with a `PROCESS_ID` alone.
+- **Short-lived processes are named.** A client that exits before its handshake settles, such as a one-shot `curl`, still gets its `FILE_PATH` when the sensor knows the process.
 - **Deduplicated.** The first sighting of a combination is reported at once; later ones are counted and reported again after a day (`CONNECTION_COUNT` and `DISTINCT_PEERS` say how many they cover). A server with thousands of clients on one port is one event.
 - **Bounded.** The sensor starts inspecting at most 200 new connections a second on a host. A connection over that budget is not inspected, and so not reported.
 

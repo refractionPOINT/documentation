@@ -25,9 +25,9 @@ A resource with several members, such as a load balancer's listeners or an API G
 
 Covered resources:
 
-- **AWS**: ALB and NLB listeners, CloudFront viewer TLS, API Gateway custom domains, ACM certificates, KMS keys, EC2 key pairs and Site-to-Site VPN connections (IKE groups).
-- **GCP**: Cloud KMS keys, SSL policies (load balancers whose post-quantum key exchange is deferred) and Cloud DNS zones that sign with DNSSEC.
-- **Azure**: Key Vault keys and VPN gateway connections (the IKE groups of custom IPsec policies).
+- **AWS**: ALB and NLB listeners, CloudFront viewer TLS, API Gateway custom domains, ACM certificates, KMS keys, EC2 key pairs, Site-to-Site VPN connections (IKE groups and ciphers), CloudHSM clusters, and IAM server and signing certificates.
+- **GCP**: Cloud KMS keys, SSL policies (load balancers whose post-quantum key exchange is deferred), Cloud DNS zones that sign with DNSSEC, and Cloud VPN tunnels.
+- **Azure**: Key Vault keys and certificates, and VPN gateway connections (the IKE groups and ciphers of custom IPsec policies).
 - **Mail domains** (Microsoft 365 and Google Workspace connections): DKIM keys and inbound mail transport. See [Mail domains](#mail-domains).
 
 The inventory CSV export (`limacharlie cloudsec export inventory`, or `?format=csv` on `inventory`) carries the same facts as extra columns after the existing ones: `crypto_use`, `crypto_algorithm`, `pq_status`, `tls_policy`, `min_tls`, `pq_available`, `crypto_recommended`, `tls_policies` (`;`-separated), `key_size`, `crypto_truncated` and `signature_algorithm` (the signature algorithm of an IAM certificate, for example `SHA256-RSA`). They are empty on a row without cryptography. See [CSV export](automation.md#csv-export).
@@ -141,7 +141,7 @@ The `pqc-readiness` framework ("Post-Quantum Cryptography Readiness", NSA immedi
 
 The framework has 13 controls: 9 are graded automatically and 4 are manual.
 
-Controls 2.2, 4.1 and 5.1 each have a sibling control with an `a` suffix (2.2a, 4.1a, 5.1a) that holds the AWS and Azure edge and API-management parity rules. An `a` control reads `NOT_ASSESSED` until the posture areas it grades are enabled for the deployment, so the post-quantum rules in the base control grade in the meantime. The ids 2.2, 4.1 and 5.1 are unchanged. An estate that failed one of them only on a parity rule now fails the `a` control instead.
+Controls 2.2, 4.1 and 5.1 each have a sibling control with an `a` suffix (2.2a, 4.1a, 5.1a) that holds the AWS and Azure edge and API-management parity rules. An `a` control reads `NOT_ASSESSED` until the posture areas it grades are enabled for the deployment, so the base control grades its own rules in the meantime. The ids 2.2, 4.1 and 5.1 are unchanged. A parity rule is now graded in the `a` control: `NOT_ASSESSED` until its areas are enabled, a failure after. An estate that failed a base control only on a parity rule therefore no longer fails it.
 
 The manual controls take [scoped evidence](compliance.md#scoped-assignments) like any other manual control. For `pqc-6.1`, the endpoint `NETWORK_CRYPTO` event and the Host Posture rules described in the [overview](../1-getting-started/post-quantum-readiness.md) are evidence you can attach.
 
