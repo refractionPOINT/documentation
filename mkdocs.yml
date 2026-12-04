@@ -253,6 +253,7 @@ nav:
           - What the Products Do Together: 1-getting-started/mssp-deployment/synergy.md
           - AI as a Main User: 1-getting-started/mssp-deployment/ai.md
           - Operations: 1-getting-started/mssp-deployment/operations.md
+      - Post-Quantum Cryptography Readiness: 1-getting-started/post-quantum-readiness.md
       - Tutorials:
           - Overview: 1-getting-started/tutorials/index.md
 
@@ -491,6 +492,11 @@ nav:
               - Infrastructure: 5-integrations/extensions/limacharlie/infrastructure.md
               - Integrity: 5-integrations/extensions/limacharlie/integrity.md
               - Lookup Manager: 5-integrations/extensions/limacharlie/lookup-manager.md
+              - Mitigations:
+                  - Overview: 5-integrations/extensions/limacharlie/mitigations.md
+                  - Auto-propose: 5-integrations/extensions/limacharlie/mitigations/auto-propose.md
+                  - AI Drafting: 5-integrations/extensions/limacharlie/mitigations/ai-drafting.md
+                  - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
               - Playbook (LABS): 5-integrations/extensions/limacharlie/playbook.md
               - Reliable Tasking: 5-integrations/extensions/limacharlie/reliable-tasking.md
@@ -742,6 +748,7 @@ nav:
       - Remediation SLAs: cloud-security/remediation-sla.md
       - Security Graph & Queries: cloud-security/graph.md
       - Compliance: cloud-security/compliance.md
+      - Post-Quantum Readiness: cloud-security/pqc-readiness.md
       - CAASM: cloud-security/caasm.md
       - Entities: cloud-security/entity-pivot.md
       - Entities API Reference: cloud-security/entities-api.md

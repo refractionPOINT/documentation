@@ -178,6 +178,7 @@ subject to parser and analysis depth limits.
 | `attachments` | array of [Attachment](#attachment) | Non-empty |
 | `auth` | [Auth](#auth) | Always |
 | `hops` | array of [Hop](#hop) | Non-empty |
+| `crypto` | [Crypto](#crypto) | When set |
 | `enrichments` | [Enrichments](#enrichments) | When set |
 | `verdict` | [VerdictInfo](#verdictinfo) | When set |
 | `mail_type` | [MailTypeInfo](#mailtypeinfo) | When set |
@@ -667,6 +668,98 @@ most 16. They are raw evidence: read
 | `protocol` | string | Non-empty |
 | `ts` | timestamp | When set |
 | `delay_s` | integer | Non-empty |
+| `transport` | string | Non-empty |
+| `tls` | [HopTLS](#hoptls) | When set |
+| `crypto_use` | string | Non-empty |
+| `crypto_algorithm` | string | Non-empty |
+| `pq_status` | string | Non-empty |
+| `legacy_reason` | string | Non-empty |
+
+`transport` is `tls` (the hop's own header says TLS was used), `plaintext` (a network SMTP session with a non-loopback peer and no sign of TLS) or `unknown` (the header does not say; internal hand-offs land here, never in `plaintext`). `tls` is set only when `transport` is `tls`. `crypto_use` is `key_exchange`. `crypto_algorithm` is the key-exchange group when the header reports one, otherwise the TLS version (`X25519MLKEM768`, `TLS1.3`). `pq_status` is `pq`, `hybrid`, `classical`, `legacy` or `unknown`, and `legacy_reason` says why a hop is `legacy`: `plaintext_smtp`, `tls_version`, `weak_cipher` or `key_exchange`. A hop that says nothing about its session is `unknown`, never `classical`. Messages stored before these fields existed have none of them. See [Crypto](#crypto) for how they are read.
+
+### HopTLS
+
+What one Received header reports about its TLS session. Most MTAs report only part of it, so every field is optional; a bare `with ESMTPS` yields an empty object.
+
+| Field | Type | Presence |
+|---|---|---|
+| `version` | string | Non-empty |
+| `cipher` | string | Non-empty |
+| `cipher_bits` | integer | Non-empty |
+| `key_exchange` | string | Non-empty |
+
+`version` is normalized (`TLS1.3`, `TLS1.2`, `TLS1.1`, `TLS1.0`, `SSL3`, `SSL2`). `cipher` is the suite as the MTA wrote it. `key_exchange` is the group when the header reports one (`X25519`, `P-256`, `P-384`, `X25519MLKEM768`, `DHE-2048`); only a few MTAs do.
+
+### Crypto
+
+The cryptography the message reports about itself: the TLS session of each relay and the algorithm of every DKIM and ARC signature. It feeds the [post-quantum readiness](../1-getting-started/post-quantum-readiness.md) inventory and is informational: it never changes a score or a verdict. Absent when the message carried neither a Received header nor a signature, and on messages stored before this field existed.
+
+Every value is what a header claims. The topmost Received headers were written by your own provider, the lower ones by relays further upstream and the lowest by the sender, and a signature is whatever the sender typed. The model records the chain as found and makes no trust judgement; a rule that wants only your own hops picks them from `hops` with your topology in hand.
+
+| Field | Type | Presence |
+|---|---|---|
+| `pq_status` | string | Always |
+| `transport` | [TransportCrypto](#transportcrypto) | Always |
+| `weakest_signature_pq_status` | string | Non-empty |
+| `legacy_signatures` | integer | Non-empty |
+| `signatures_total` | integer | Non-empty |
+| `signatures` | array of [SignatureCrypto](#signaturecrypto) | Non-empty |
+
+`pq_status` is the weakest status across every hop and signature (`legacy`, then `classical`, `hybrid`, `pq`); `unknown` when none could be classified. `signatures` lists at most 32 entries; when the message carried more, `signatures_total` says how many.
+
+### TransportCrypto
+
+| Field | Type | Presence |
+|---|---|---|
+| `hops` | integer | Always |
+| `tls_hops` | integer | Always |
+| `plaintext_hops` | integer | Always |
+| `unknown_hops` | integer | Always |
+| `legacy_hops` | integer | Always |
+| `weakest_pq_status` | string | Non-empty |
+| `min_tls_version` | string | Non-empty |
+
+`legacy_hops` counts hops that are plaintext and hops that used TLS with a weak version, cipher or key exchange. A hop that says `ESMTPS` and nothing else counts as a TLS hop with `pq_status` `unknown`. `min_tls_version` is the lowest version any hop reported.
+
+### SignatureCrypto
+
+| Field | Type | Presence |
+|---|---|---|
+| `kind` | string | Always |
+| `instance` | integer | Non-empty |
+| `domain` | string | Non-empty |
+| `selector` | string | Non-empty |
+| `algorithm` | string | Non-empty |
+| `hash` | string | Non-empty |
+| `crypto_use` | string | Always |
+| `crypto_algorithm` | string | Non-empty |
+| `key_bits` | integer | Non-empty |
+| `pq_status` | string | Always |
+| `legacy_reason` | string | Non-empty |
+| `result` | string | Non-empty |
+
+`kind` is `dkim`, `arc-seal` or `arc-message-signature`; `instance` is the ARC instance and absent for DKIM. `algorithm` is the `a=` tag in lower case (`rsa-sha256`, `ed25519-sha256`) and `hash` its digest. `crypto_use` is `signature`. `crypto_algorithm` is normalized (`RSA-2048`, `RSA-1024`, `Ed25519`); `RSA` when the key size could not be read. `key_bits` is the RSA modulus size, read from the length of the signature value, so no DNS lookup is involved. `legacy_reason` is `sha1` or `rsa_key_size`. `result` is the pass or fail the provider reported for the DKIM signature with the same domain and selector, when exactly one matches; empty means no verdict was reported, not a failure.
+
+Example conditions. Mail that crossed any plaintext SMTP hop:
+
+```yaml
+op: is greater than
+path: crypto/transport/plaintext_hops
+value: 0
+```
+
+A signature that is weak today, for example a SHA-1 DKIM signature or an RSA key under 2048 bits, read in one scope, so the test is applied to each signature on its own:
+
+```yaml
+op: scope
+path: crypto/signatures
+rule:
+  op: is
+  path: pq_status
+  value: legacy
+```
+
+Because `crypto` is informational and often absent, treat a missing field as unknown, not as a pass (see [Presence and missing evidence](#presence-and-missing-evidence)).
 
 ### Enrichments
 

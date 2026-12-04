@@ -266,6 +266,13 @@ flag, because a malformed certificate in a trust store is itself worth knowing
 about. The fields are described under
 [CERT_STORE_LIST_REP](edr-events.md#cert_store_list_rep).
 
+Each certificate that parses also reports its key algorithm, key size or curve,
+signature algorithm and a post-quantum readiness status (`PQ_STATUS`), so one
+command inventories which trusted certificates are weak today (RSA under 2048
+bits, SHA-1 or MD5 signatures) and which will need replacing. These fields
+require the first sensor release after 5.4.5. See
+[Certificate and signature cryptography](edr-events.md#certificate-and-signature-cryptography).
+
 **Bounds.** The listing is bounded so it cannot run away on a host with an
 unusually large store. When a bound stops it, the reply says so with
 `IS_TRUNCATED` set to `1` and `SCAN_STOPPED_REASON` naming the bound, so a
