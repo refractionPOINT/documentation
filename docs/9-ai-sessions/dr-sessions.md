@@ -83,12 +83,14 @@ respond:
       detection_name: "{{ .detect.cat }}"
 ```
 
-`debounce_key` can also be set at the action level even in definition mode (it overrides the value on the `ai_agent` record):
+`name`, `idempotent_key` and `debounce_key` can also be set at the action level in definition mode. They work as in inline mode: `name` replaces the agent record name as the session name, `idempotent_key` prevents duplicate sessions, and `debounce_key` overrides the value on the `ai_agent` record:
 
 ```yaml
 respond:
   - action: start ai agent
     definition: hive://ai_agent/my-triage-bot
+    name: "Triage {{ .routing.hostname }}"
+    idempotent_key: "{{ .detect.detect_id }}"
     debounce_key: "investigate-{{ .routing.sid }}"
 ```
 
@@ -191,7 +193,7 @@ Prevent duplicate sessions for the same event using `idempotent_key`:
   idempotent_key: "{{ .detect.detect_id }}"
 ```
 
-If a session with the same idempotent key was recently created (within 24 hours), the action is skipped.
+If a session with the same idempotent key was recently created (within 24 hours), the action is skipped. This works the same way in definition mode. Set it whenever the triggering event can be delivered more than once, so a repeated event does not start a second session.
 
 ### Debounced Sessions
 
@@ -597,7 +599,7 @@ respond:
     debounce_key: "investigate-{{ .routing.sid }}"
 ```
 
-This approach keeps D&R rules clean and lets you update the agent's behavior (prompt, model, tools, etc.) in one place without modifying every rule that uses it. The `debounce_key` can be overridden at the action level even in definition mode.
+This approach keeps D&R rules clean and lets you update the agent's behavior (prompt, model, tools, etc.) in one place without modifying every rule that uses it. The rule can also set `name`, `idempotent_key` and `debounce_key` at the action level in definition mode.
 
 !!! tip "Per-rule prompt and data augmentation"
     Rules using `definition:` can additionally supply `prompt:` and/or `data:` to augment the referenced agent. The rule's prompt is appended to the agent's prompt (blank-line separated), and the rule's extracted data is merged into the agent's data extraction (rule keys override agent keys). See [Per-rule Augmentation](#per-rule-augmentation).
