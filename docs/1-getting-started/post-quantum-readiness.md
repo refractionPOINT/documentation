@@ -26,7 +26,7 @@ Findings are an inventory:
 
 - Nothing is raised per connection.
 - A finding says what is wrong on which host, why it matters, and what to do.
-- Findings are declared in configuration and apply to every organization the same way. There is no per-organization tuning step. A managed service provider with thousands of tenants declares each piece once and applies it to every tenant (see [Rolling it out](#rolling-it-out-across-many-organizations)).
+- Findings are declared in configuration and apply to every organization the same way. There is no per-organization tuning step. A managed service provider with thousands of tenants declares each piece once; what each tenant still needs is listed in [Rolling it out](#rolling-it-out-across-many-organizations).
 
 ## Shared vocabulary
 
@@ -81,7 +81,7 @@ The two are complementary. Vulnerability Reporting knows what software is instal
 ## One page for all of it
 
 !!! note "Available in the console soon"
-    The Crypto Readiness page below is not in the console yet. Everything it reads is already available through each product's own API and pages.
+    The Crypto Readiness page below is not in the console yet. Everything it reads is already available through each product's own API. The same holds for the Crypto Readiness tab of Vulnerability Reporting and the Email Security drawer section: both are available in the console soon.
 
 The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network (`NETWORK_CRYPTO`) and email summaries are LCQL searches over a window you choose. They are billed by events scanned, so they run only when you click Run, and the page asks first when a search would cost more than a cent.
 
@@ -89,7 +89,7 @@ The page exports a CSV of every source and a CycloneDX 1.6 cryptographic bill of
 
 ## Rolling it out across many organizations
 
-Everything here is declared in configuration, so one change applies the same way to every organization. There is no per-organization testing step and nothing that tunes itself. The pieces that need a decision are the opt-in event (`NETWORK_CRYPTO`) and the compliance assignment; the rest is on by default.
+Everything here is declared in configuration, so one change applies the same way to every organization. There is no per-organization testing step and nothing that tunes itself. Each tenant still needs the Host Posture pack installed and the Vulnerability Reporting extension subscribed, and the opt-in event (`NETWORK_CRYPTO`) and the compliance assignment need a decision. The rest is on once those are in place.
 
 !!! note "Availability"
     The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) require an endpoint agent version after 5.4.5. Older sensors send none of them. The Cloud Security checks (`pqc` and `mail_crypto`) are live. More cloud resources (Cloud VPN, CloudHSM, IAM certificates, Key Vault certificates, VPN ciphers) arrive with the next collector update, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md). The console views (the Crypto Readiness tab in Vulnerability Reporting, the Email Security drawer section and the unified Crypto Readiness page) are available in the console soon.
@@ -100,7 +100,7 @@ Everything here is declared in configuration, so one change applies the same way
 | **Vulnerability Reporting** | Subscribe to the extension. The rules ship inside it and apply on the next package scan | Subscribe each tenant like any other extension. There is nothing to configure |
 | **Endpoint: certificates and signatures** | Nothing is switched on. `cert_store_list` and `CODE_IDENTITY` carry the new fields once sensors run the new release. Task `cert_store_list` with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) by tag to inventory the trust stores of a fleet, even hosts that are offline now | A D&R rule on `CODE_IDENTITY` where `event/SIGNATURE/SIGNATURE_DIGEST_ALGORITHM` is `SHA-1` finds binaries signed over SHA-1. Ship it in a rule set or your Git Sync repository |
 | **Endpoint: network crypto** | Add an [Event Collection Rule](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) that lists `NETWORK_CRYPTO` for Linux. Without it, no sensor runs the capture | The `exfil_rules` of `extension_config/ext-exfil` is an ordinary hive record, so it travels in [Git Sync](../5-integrations/extensions/limacharlie/git-sync.md). Start with a tag if you want a subset. Pair it with the [`pqc-legacy-network-crypto` rule](../8-reference/edr-events.md#network_crypto), which reports each weak handshake once a week per process and destination |
-| **Cloud Security** | Connect the providers as usual. The inventory fields arrive with the collector release. Assign or report on the `pqc-readiness` framework: `limacharlie cloudsec compliance report --framework pqc-readiness` | Keep the Cloud Security policy records in Git Sync like the rest of your configuration. `limacharlie cloudsec fleet overview` rolls risk up across tenants |
+| **Cloud Security** | Connect the providers as usual. The inventory fields fill in on each connection's next sweep, and the extra cloud resources arrive with the next collector update. Assign or report on the `pqc-readiness` framework: `limacharlie cloudsec compliance report --framework pqc-readiness` | Keep the Cloud Security policy records in Git Sync like the rest of your configuration. `limacharlie cloudsec fleet overview` rolls risk up across tenants |
 | **Email Security** | Nothing to switch on: the `crypto` object is written on every message from the release that added it. Messages stored earlier show "not recorded" | Author any `dr-mail` rule that reads `crypto` once, in the hive, and sync it to every tenant |
 
 Reading the results at scale:

@@ -86,7 +86,7 @@ For every mail domain a Microsoft 365 or Google Workspace connection already kno
 
 `*.onmicrosoft.com` domains are skipped because Microsoft manages their DNS.
 
-Each mail row has a readable name: a DKIM row is named after its selector record (`selector1._domainkey.contoso.com`) and a transport row after its domain. The name shows in findings and in the `name` column of the inventory CSV. Rows written before the next collector update have no name until their next sweep.
+With the next collector update, each mail row has a readable name: a DKIM row is named after its selector record (`selector1._domainkey.contoso.com`) and a transport row after its domain. The name shows in findings and in the `name` column of the inventory CSV. Rows written earlier get one on their next sweep.
 
 | Field | Values |
 |---|---|
@@ -135,7 +135,7 @@ The `pqc-readiness` framework ("Post-Quantum Cryptography Readiness", NSA immedi
 | `pqc-1.1` | Cryptography across TLS, IPsec, SSH, PKI and key management is inventoried | Manual attestation |
 | `pqc-2.1` | TLS endpoints negotiate hybrid post-quantum key exchange where the platform offers it | `pqc-aws-lb-listener-no-pq-key-exchange`, `pqc-aws-apigw-domain-no-pq-key-exchange`, `pqc-gcp-ssl-policy-pq-deferred` |
 | `pqc-2.2` | TLS endpoints refuse protocol versions older than TLS 1.2 | The existing weak-TLS rules for AWS, GCP and Azure |
-| `pqc-2.3` | IPsec VPN key exchange includes a post-quantum KEM where the platform offers it. Azure VPN Gateway and Google Cloud VPN offer no ML-KEM yet: their tunnels are inventoried with `pq_available: false` and graded only for weak algorithms | `pqc-aws-vpn-no-pq-key-exchange` |
+| `pqc-2.3` | IPsec VPN key exchange includes a post-quantum KEM where the platform offers it. Azure VPN Gateway and Google Cloud VPN offer no ML-KEM yet: their tunnels are inventoried with `pq_available: false` (Google Cloud VPN with the next collector update) and graded only for weak algorithms | `pqc-aws-vpn-no-pq-key-exchange` |
 | `pqc-3.1` | Cloud key-management keys have post-quantum replacements where the key service offers them | `pqc-kms-classical-key-pq-available` |
 | `pqc-3.2` | Certificate authorities and hardware roots of trust can issue and verify post-quantum signatures | Manual attestation |
 | `pqc-4.1` | Certificates, keys and signatures meet today's minimum strength | `aws-acm-certificate-weak-key`, `pqc-aws-ec2-key-pair-weak-rsa`, the Cloud DNS RSASHA1 DNSSEC rules, `mail-dkim-key-below-2048-bit`, and with the next collector update `pqc-aws-iam-server-certificate-weak` and `pqc-aws-iam-signing-certificate-weak` |

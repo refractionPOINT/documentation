@@ -748,7 +748,7 @@ path: crypto/transport/plaintext_hops
 value: 0
 ```
 
-A signature that is weak today, for example a SHA-1 DKIM signature or an RSA key under 2048 bits, read in one scope so both tests describe the same signature:
+A signature that is weak today, for example a SHA-1 DKIM signature or an RSA key under 2048 bits, read in one scope, so the test is applied to each signature on its own:
 
 ```yaml
 op: scope
