@@ -1,6 +1,9 @@
-# macOS Agent Installation - Older Versions (macOS 10.15 Catalina to macOS 14 Sonoma)
+# macOS Agent Installation - Older Versions (macOS 12 Monterey to macOS 14 Sonoma)
 
-This document provides details of how to install, verify, and uninstall the LimaCharlie Endpoint Agent on macOS (versions 10.15 Catalina though to macOS 14 Sonoma). We also offer documentation for [macOS 10.14 and prior](installation-older.md), and [macOS 10.15 and newer](sequoia.md).
+This document provides details of how to install, verify, and uninstall the LimaCharlie Endpoint Agent on macOS (versions 12 Monterey through to macOS 14 Sonoma). For macOS 15 Sequoia and newer, see [macOS 15 and newer](sequoia.md).
+
+!!! note "Minimum macOS version"
+    The current Endpoint Agent requires macOS 12 Monterey or newer. Earlier macOS releases are not supported.
 
 ## Installer Options
 

@@ -153,7 +153,7 @@ Read the installation page for this computer's operating system before you write
 | Operating system | Page | Download (`limacharlie download sensor`) |
 | --- | --- | --- |
 | macOS 15 Sequoia and newer | [macOS installation](../endpoint-agent/macos/sequoia.md) | `--platform mac --arch arm64` (Apple silicon) or `--arch 64` (Intel) |
-| macOS 10.15 to 14 | [macOS installation (older)](../endpoint-agent/macos/installation.md) | as above |
+| macOS 12 to 14 | [macOS installation (older)](../endpoint-agent/macos/installation.md) | as above |
 | Windows 10 and 11 | [Windows installation](../endpoint-agent/windows/installation.md) | `--platform windows --arch msi64` (x64), or `--arch arm64` (ARM, an `.exe` installed with `-i`) |
 | Linux | [Linux installation](../endpoint-agent/linux/installation.md) | `--platform linux --arch deb64` or `debarm64` on Debian and Ubuntu; for other distributions, the page's RPM or custom installation |
 
