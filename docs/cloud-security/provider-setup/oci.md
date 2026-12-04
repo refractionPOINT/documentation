@@ -309,7 +309,9 @@ organization, and fails the `trust_binding` check if your trust accepts it.
 
 The client secret is the only stored value. On its own it grants nothing:
 using it needs a Google-signed token with LimaCharlie's email, which only
-LimaCharlie can get. The service user cannot have a password or an API key.
+LimaCharlie can get. This holds only while the confidential application has no
+app roles and no granted scopes, so give it none (the script gives it none).
+The service user cannot have a password or an API key.
 
 ### Set it up
 
@@ -323,8 +325,8 @@ administrator's session. It works in the **Default** identity domain.
 2. Run the script. It creates the service user `lc-cloudsec-keyless` in the
    group, a confidential application `lc-cloudsec-keyless`, and the trust. It
    prints the identity domain URL, the client ID and the home region. The client
-   secret is shown only once: the script copies it to your clipboard, or prints
-   it when there is no clipboard.
+   secret is shown only once: right after it creates the application, the script
+   copies it to your clipboard, or prints it when there is no clipboard.
 3. If the script stops partway, run it again. It reuses the service user. If an
    application from the earlier run exists, it says so: delete that application,
    since its secret cannot be shown again, and run the script again.
@@ -356,7 +358,8 @@ administrator's session. It works in the **Default** identity domain.
       exit 1
     fi
     # The application's secret is only shown when it is created, so an earlier run's app is not reused.
-    if [ -n "$(oci identity-domains apps list --endpoint "$DOMAIN" --filter 'displayName eq "lc-cloudsec-keyless"'   --query 'data.resources[0].id' --raw-output)" ]; then
+    if [ -n "$(oci identity-domains apps list --endpoint "$DOMAIN" --filter 'displayName eq "lc-cloudsec-keyless"' \
+      --query 'data.resources[0].id' --raw-output)" ]; then
       echo "An application named lc-cloudsec-keyless exists from an earlier run. Delete it in the identity domain (Integrated applications), then run this again." >&2
       exit 1
     fi
@@ -367,6 +370,10 @@ administrator's session. It works in the **Default** identity domain.
     if [ -z "$GROUP" ] || [ -z "$POLICY" ]; then
       echo "Create the LimaCharlieCloudSec group and policy first" >&2; exit 1
     fi
+
+    # Every read happens before anything is created, so a failed read never strands a secret.
+    HOME_REGION=$(oci iam region-subscription list --tenancy-id "$TENANCY" \
+      --query 'data[?"is-home-region"]|[0]."region-name"' --raw-output)
 
     # 3. The service user LimaCharlie signs in as (no password, no API key), in the group. An
     #    earlier run's user is reused.
@@ -391,7 +398,8 @@ administrator's session. It works in the **Default** identity domain.
     done
     [ -n "$ADDED" ] || oci iam group add-user --group-id "$GROUP" --user-id "$SVC_OCID" > /dev/null
 
-    # 4. The confidential application LimaCharlie exchanges its token through
+    # 4. The confidential application LimaCharlie exchanges its token through. Give it no app roles
+    #    and no scopes: its secret then grants nothing without LimaCharlie's signed identity.
     APP=$(oci identity-domains app create --endpoint "$DOMAIN" \
       --schemas '["urn:ietf:params:scim:schemas:oracle:idcs:App"]' --display-name lc-cloudsec-keyless \
       --description "LimaCharlie Cloud Security (keyless token exchange)" \
@@ -399,6 +407,10 @@ administrator's session. It works in the **Default** identity domain.
       --client-type confidential --allowed-grants '["client_credentials"]' --active true \
       --query 'join(`" "`, [data.name, data."client-secret"])' --raw-output)
     read -r CLIENT_ID CLIENT_SECRET <<< "$APP"
+    # The client secret is shown only once, so it is handed over now, before any later step can
+    # fail: it goes to your clipboard, or is printed when there is no clipboard. Paste it into the
+    # Client secret field in LimaCharlie.
+    if command -v xclip > /dev/null && printf '%s' "$CLIENT_SECRET" | xclip -selection clipboard 2> /dev/null; then echo "Client secret:       copied to your clipboard"; else echo "Client secret:       $CLIENT_SECRET"; fi
 
     # 5. The trust: LimaCharlie's identity for this org only, mapped to the service user
     oci identity-domains identity-propagation-trust create --endpoint "$DOMAIN" \
@@ -410,15 +422,10 @@ administrator's session. It works in the **Default** identity domain.
       --impersonation-service-users "[{\"rule\": \"email eq lc-cloudsec-oci-fed@legion-212720.iam.gserviceaccount.com\", \"value\": \"$SVC_ID\"}]" \
       --subject-type User --active true > /dev/null
 
-    HOME_REGION=$(oci iam region-subscription list --tenancy-id "$TENANCY" \
-      --query 'data[?"is-home-region"]|[0]."region-name"' --raw-output)
     echo "Identity domain URL: $DOMAIN"
     echo "Client ID:           $CLIENT_ID"
     echo "Home region:         $HOME_REGION"
 
-    # 6. The client secret is shown only once: it goes to your clipboard, or is printed when
-    #    there is no clipboard. Paste it into the Client secret field in LimaCharlie.
-    if command -v xclip > /dev/null && printf '%s' "$CLIENT_SECRET" | xclip -selection clipboard 2> /dev/null; then echo "Client secret:       copied to your clipboard"; else echo "Client secret:       $CLIENT_SECRET"; fi
     )
     ```
 
