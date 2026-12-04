@@ -88,10 +88,10 @@ GET /v1/orgs/{oid}/retention?include_estimate=true
 | --- | --- | --- |
 | `as_of` | String | RFC 3339 timestamp for the storage footprint measurement. |
 | `live_bytes` | Integer | Estimated live bytes in the organization's primary Insight bucket at `as_of`. |
-| `monthly` | Array of objects | Up to 12 calendar months, oldest first, including the current partial month. |
+| `monthly` | Array of objects | Up to 12 UTC calendar months, oldest first. Months without Monitoring samples are omitted. |
 | `monthly[].month` | String | Calendar month in `YYYY-MM` format. |
 | `monthly[].upload_bytes_estimate` | Integer | Estimated bytes uploaded successfully during that month's covered period. |
-| `monthly[].partial` | Boolean | `true` when the estimate covers only part of the month, including the current month. |
+| `monthly[].partial` | Boolean | `true` for the current month or when some daily samples are missing. |
 
 The estimate covers the entire primary Insight bucket, including artifacts and other bucket objects. It uses cached Google Cloud Storage metrics from Cloud Monitoring, so recent storage changes and uploads can take time to appear. When the estimate is unavailable, the response omits `usage_estimate`.
 
