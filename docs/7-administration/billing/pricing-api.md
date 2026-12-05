@@ -111,7 +111,7 @@ The response looks like this. The amounts are illustrative; call the API for cur
 | `discounts` | Active discounts on the organization. Empty outside the organization context. |
 | `billing_model` | Short notes on how billing works (billing cycle, how metered usage is counted). Read these before you explain a bill to someone. |
 
-Money is always a decimal string in dollars, such as `"2.85"`. Keep it as a string and use a decimal type to do arithmetic. Amounts have at least two decimals and at most six.
+Money is always a decimal string in dollars, such as `"2.85"`. Keep it as a string and use a decimal type to do arithmetic. Amounts have at most six decimals, and normally at least two.
 
 ### Products
 
