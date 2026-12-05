@@ -74,6 +74,9 @@ Each finding carries:
   `epss`, `in_kev`.
 - Runtime context: `runtime_sids` — the LimaCharlie sensors running on the
   affected asset, when the fusion mapping resolves any.
+- Post-quantum labels: findings of `pqc-readiness` rules carry a `crypto` object
+  (`crypto_use`, `pq_status`, `crypto_algorithm`). See
+  [Post-Quantum Readiness](pqc-readiness.md#crypto-labels-on-findings).
 - Remediation clock: `due_at`, `sla_source`, and the derived `sla_state` —
   present once the organization has written an
   [`sla` policy](remediation-sla.md); absent (and `sla_state: none`) until then.

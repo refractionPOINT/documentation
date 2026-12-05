@@ -68,6 +68,29 @@ Rules named `pqc-` follow the order the [overview](../1-getting-started/post-qua
 
 The existing weak-TLS finding for AWS load balancers (`aws-lb-listener-weak-tls-policy`) now recommends the post-quantum policy that matches the listener. A FIPS listener gets the FIPS post-quantum policy.
 
+### Crypto labels on findings
+
+A finding of a `pqc-` rule, a mail crypto rule or a rule the `pqc-readiness` framework grades carries a `crypto` object, so you can filter and report on it without parsing the evidence text. It uses the same words as the inventory:
+
+| Field | Meaning |
+|---|---|
+| `crypto_use` | `key_exchange`, `signature`, `certificate` or `encryption` |
+| `pq_status` | `legacy` (the rule reports something weak today) or `classical` (the rule reports quantum-vulnerable cryptography that has a post-quantum option) |
+| `crypto_algorithm` | The algorithm the rule judged, for example `TLS1.0`, `RSA-1024` or `RSASHA1`. Absent when the rule's evidence names none, such as a rule that counts load balancers with different policies |
+| `crypto_algorithms` | Rollup findings only: the distinct algorithms of the affected resources, sorted, at most 10 |
+| `crypto_algorithms_truncated` | Rollup findings only: `true` when more than 10 distinct algorithms were seen and the list is cut |
+
+```json
+{
+  "rule_id": "pqc-aws-ec2-key-pair-weak-rsa",
+  "crypto": {"crypto_use": "signature", "crypto_algorithm": "RSA-1024", "pq_status": "legacy"}
+}
+```
+
+An account-level rollup finding, such as `pqc-aws-lb-listener-no-pq-key-exchange`, takes the worst `pq_status` of its members and sets `crypto_use` only when they all agree. It sets `crypto_algorithm` only when every member names the same algorithm, and lists the distinct ones in `crypto_algorithms`. Findings raised before the labels existed gain them at their organization's next collection. See the [finding shape](api-reference.md#finding-shape).
+
+In the console, the Crypto Readiness page's CSV export has a `crypto_algorithm` column. A rollup writes its algorithms there as a `;`-separated list, for example `RSA-1024;TLS1.0`.
+
 ## Mail domains
 
 For every mail domain a Microsoft 365 or Google Workspace connection already knows (verified domains, mailbox domains, and any [internal domains](../email-security/internal-domains.md) declared on the connection), Cloud Security reads public DNS and reports:
