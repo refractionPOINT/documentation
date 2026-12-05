@@ -40,7 +40,7 @@ We acknowledge that some might not need the entirety of available components all
 
 Some LimaCharlie Adapters are billed based on usage. Updated pricing details can be found on our [pricing page](https://limacharlie.io/pricing).
 
-For example, assume $0.15 per block of data of 1 GB (on the organizational level). This means that 10 adapters with less than 1 GB (total) in the same organization will be $0.15 total for that month.
+For example, assume a price of $0.15 per block of data of 1 GB (on the organizational level; an illustrative figure, the [Pricing API](../../7-administration/billing/pricing-api.md) returns the current price as the `telemetry` product). This means that 10 adapters with less than 1 GB (total) in the same organization will be $0.15 total for that month.
 
 ## How Do I Determine How Much I Need to Pay for an Org If It Was in Usage-Based Billing Mode?
 

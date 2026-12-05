@@ -2,7 +2,7 @@
 
 ## Zeek Extension Pricing
 
-While it is Free to enable the Zeek extension, pricing is applied to processed PCAPs at a rate of $0.02/GB.
+While it is free to enable the Zeek extension, it is billed per GB of PCAP processed. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the current rate, as the `zeek` product.
 
 [Zeek](https://zeek.org/) is a comprehensive platform for network traffic analysis and intrusion detection.
 

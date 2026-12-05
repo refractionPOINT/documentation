@@ -2,7 +2,7 @@
 
 Hayabusa Extension Pricing
 
-While it is free to enable the Hayabusa extension, pricing is applied to downloaded and processed artifacts -- $0.02/GB for the original artifact, and $0.5/GB for the generation of the Hayabusa artifact.
+While it is free to enable the Hayabusa extension, it is billed per GB of data processed: the size of the artifact you ask it to analyze. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the current rate, as the `hayabusa` product, and the rates of the artifact products.
 
 The [Hayabusa](https://github.com/Yamato-Security/hayabusa) extension allows you to run Hayabusa against a specified event log (.evtx) or a collection of event logs (.zip).
 
