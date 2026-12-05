@@ -240,9 +240,9 @@ curl -s -H "Authorization: Bearer $JWT" \
 |---|---|
 | `rules` | One entry per requested rule, in request order, deduplicated. `status` maps each finding status to its count. A rule with no findings is still listed, with an empty `status`. |
 | `framework` | Echoed back when the request used `framework`. |
-| `controls` | Only with `framework`: each control that names rules, with its `rule_ids`, so you can group the counts by control. A control with `"partial": true` also matches findings by rule-id prefix or finding class, which this route does not count, so its counts are a lower bound. |
+| `controls` | Only with `framework`: each control that names rules, with its `rule_ids`, so you can group the counts by control. A control with `"partial": true` also matches findings by rule-id prefix or finding class, which this route does not count, so the control's total from these counts is a lower bound (each rule's own counts are exact). |
 
-Counts equal what `GET /findings?rule_id=<rule>&status=<status>` would return.
+Each count equals the number of findings `GET /findings?rule_id=<rule>&status=<status>` would list, and the `status` facet of `GET /findings/facets?rule_id=<rule>`.
 
 ## Fleet (multi-org)
 
