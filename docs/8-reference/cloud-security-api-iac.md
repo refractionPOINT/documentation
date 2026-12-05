@@ -15,7 +15,7 @@ the organization to be subscribed to the `ext-cloud-security` extension (a `403`
 tells you to subscribe).
 
 The read surface includes: `findings` (risk-ranked worklist with keyset pagination
-and server-side filters), `findings/facets`, `findings/classes` (the canonical
+and server-side filters, including the repeatable `rule_id`), `findings/facets`, `findings/rule-counts` (findings per status for each rule, by `rule_id` or a compliance `framework`), `findings/classes` (the canonical
 finding-class enum), `findings/causes` (findings grouped by the object whose single
 edit fixes them), `attack-paths` (with the same filter selectors), `chokepoints`
 (incl. the principal-exposure metrics), `ciem/public-access`, `ciem/facets`,

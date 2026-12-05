@@ -42,10 +42,11 @@ Shared behaviors:
 
 | Route | Returns |
 |---|---|
-| `GET /findings` | `{findings, next_cursor}` — the risk-ranked worklist. Filters: `severity[]`, `finding_class[]`, `status[]`, `account[]`, `owner[]`, `sla[]`, `repo[]` (Code Security repositories, `<owner>/<name>`), `source` (`hosted` \| `ingest` \| `other` \| `none` \| `both`, the producer of a code finding), `reachable`, `kev`, `q`, `sort`, `order`, `cursor`, `limit`. `sort` is `lc_risk` (default), `severity`, `first_seen`, or `due_at`; `due_at` is the one key that defaults to **ascending** and sorts findings with no due date last. |
-| `GET /findings/facets` | `{facets}` — cross-filtered facet counts under the same selectors, including an `sla` dimension counting each state. |
+| `GET /findings` | `{findings, next_cursor}` — the risk-ranked worklist. Filters: `severity[]`, `finding_class[]`, `status[]`, `account[]`, `owner[]`, `sla[]`, `repo[]` (Code Security repositories, `<owner>/<name>`), `rule_id[]` (exact detector rule ids, [below](#filtering-by-rule)), `source` (`hosted` \| `ingest` \| `other` \| `none` \| `both`, the producer of a code finding), `reachable`, `kev`, `q`, `sort`, `order`, `cursor`, `limit`. `sort` is `lc_risk` (default), `severity`, `first_seen`, or `due_at`; `due_at` is the one key that defaults to **ascending** and sorts findings with no due date last. |
+| `GET /findings/facets` | `{facets}` — cross-filtered facet counts under the same selectors (including `rule_id`), including an `sla` dimension counting each state. |
+| `GET /findings/rule-counts` | `{rules, framework, controls}` — how many findings each rule holds, per status, in one call. See [Counting findings per rule](#counting-findings-per-rule). |
 | `GET /findings/classes` | `{classes}` — the canonical `finding_class` enum, for building selectors. |
-| `GET /findings/causes` | `{causes, distinct}` — findings grouped by their **cause**, the mutable object (a firewall rule, a role binding) whose single edit resolves all of them. Takes the full findings selectors, plus `cause` for the exact count of one cause and `limit` (default 20, max 200) for the top causes; `distinct` is the total number of causes matching the filter. |
+| `GET /findings/causes` | `{causes, distinct}` — findings grouped by their **cause**, the mutable object (a firewall rule, a role binding) whose single edit resolves all of them. Takes the full findings selectors (including `rule_id`), plus `cause` for the exact count of one cause and `limit` (default 20, max 200) for the top causes; `distinct` is the total number of causes matching the filter. |
 | `GET /findings/{finding_id}` | `{finding}` — one finding in full. |
 | `GET /attack-paths` | `{paths}` — marquee toxic-combination paths. Filters: `severity[]`, `account[]`, `status[]`, `q`. |
 | `GET /chokepoints` | `{chokepoints, total_paths}` — shared attack-path hops ranked by paths broken, including the principal-exposure metrics. |
@@ -170,6 +171,78 @@ A row can also carry `authorization_decision` when an organization-level policy
 layer was evaluated (AWS SCPs and RCPs, GCP deny and organization policies, Azure
 deny assignments). A `blocked` or `not_allowed` row is listed here but is not
 counted in `grant_count`.
+
+### Filtering by rule
+
+`GET /findings`, `/findings/facets` and `/findings/causes` accept a repeatable
+`rule_id` that restricts the read to findings raised by exactly those detector
+rules (the `rule_id` on each [finding](#finding-shape), and the key compliance
+controls join on). It combines with every other selector as an AND, and an
+unknown rule id simply matches nothing.
+
+Unlike other read filters, `rule_id` is never truncated: more than 100 values,
+an empty value, or a value over 64 characters is a `400` with an
+`invalid_selector:` error. Split larger lists into batches.
+
+Every successful rule-filtered read echoes the rules it applied back as
+`applied_rule_ids`, next to the usual payload:
+
+```bash
+curl -s -H "Authorization: Bearer $JWT" \
+  "https://api.limacharlie.io/v1/cloudsec/$OID/findings?rule_id=gcp-lb-weak-ssl-policy&rule_id=min-tls-below-1.2&status=open"
+```
+
+```json
+{
+  "findings": ["…"],
+  "next_cursor": "…",
+  "applied_rule_ids": ["gcp-lb-weak-ssl-policy", "min-tls-below-1.2"]
+}
+```
+
+If the server cannot apply the filter it answers `503` instead of returning an
+unfiltered result, so a rule-scoped answer is never silently the whole estate.
+
+### Counting findings per rule
+
+`GET /findings/rule-counts` returns how many findings each rule holds, per
+status, in one call. Use it instead of one `/findings/facets` call per rule.
+Name the rules with **exactly one** of:
+
+| Parameter | Meaning |
+|---|---|
+| `rule_id` | Repeatable, 1 to 500 rule ids (each 1 to 64 characters). |
+| `framework` | A compliance framework id from [`/compliance/frameworks`](#reads), for example `pqc-readiness`. Every rule the framework's controls name is counted. |
+
+A malformed or over-limit `rule_id` list, or a `framework` id over 128
+characters, is a `400`. Passing both parameters, neither, or an unknown
+`framework` is rejected with an error and no counts.
+
+```bash
+curl -s -H "Authorization: Bearer $JWT" \
+  "https://api.limacharlie.io/v1/cloudsec/$OID/findings/rule-counts?framework=pqc-readiness"
+```
+
+```json
+{
+  "rules": [
+    {"rule_id": "gcp-lb-weak-ssl-policy", "status": {"open": 5}},
+    {"rule_id": "min-tls-below-1.2", "status": {}}
+  ],
+  "framework": "pqc-readiness",
+  "controls": [
+    {"id": "pqc-2.2", "rule_ids": ["gcp-lb-weak-ssl-policy", "min-tls-below-1.2"]}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `rules` | One entry per requested rule, in request order, deduplicated. `status` maps each finding status to its count. A rule with no findings is still listed, with an empty `status`. |
+| `framework` | Echoed back when the request used `framework`. |
+| `controls` | Only with `framework`: each control that names rules, with its `rule_ids`, so you can group the counts by control. A control with `"partial": true` also matches findings by rule-id prefix or finding class, which this route does not count, so its counts are a lower bound. |
+
+Counts equal what `GET /findings?rule_id=<rule>&status=<status>` would return.
 
 ## Fleet (multi-org)
 
