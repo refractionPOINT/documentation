@@ -149,7 +149,7 @@ exfil_rules:
           - mac
 ```
 
-On macOS the capture runs in the sensor's system extension and needs its network content filter enabled and approved on the host, for example by an MDM profile. Add `tags` under `filters` to start with a subset of hosts. The event is deduplicated, one per process, destination and negotiated parameters per day, so its volume is small. See [NETWORK_CRYPTO](../../../8-reference/edr-events.md#network_crypto) for the fields and for a rule and queries to use with it.
+On macOS the capture runs in the sensor's system extension and needs its network content filter enabled and approved on the host, for example by an MDM profile (see [macOS MDM profiles](../../../2-sensors-deployment/endpoint-agent/macos/mdm-profiles.md)). Add `tags` under `filters` to start with a subset of hosts. The event is deduplicated, one per process, destination and negotiated parameters per day, so its volume is small. See [NETWORK_CRYPTO](../../../8-reference/edr-events.md#network_crypto) for the fields and for a rule and queries to use with it.
 
 ### Validate Before Pushing
 
