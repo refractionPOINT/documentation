@@ -22,7 +22,7 @@ All routes live under `https://api.limacharlie.io/v1`.
 | `POST /pricing/estimate` | Same as `GET /pricing`. | A monthly estimate using the prices `GET /pricing` returns. |
 | `POST /orgs/{oid}/pricing/estimate` | Same as `GET /orgs/{oid}/pricing`. | A monthly estimate using the organization's prices. |
 
-`GET /pricing` and `POST /pricing/estimate` accept a `region` (`usa`, `europe`, `canada`, `india`, `uk` or `australia`). The default is `usa`. An unknown value returns `400` with the list of valid values. For the organization routes the region comes from the organization.
+`GET /pricing` and `POST /pricing/estimate` accept a `region` (`usa`, `europe`, `canada`, `india`, `uk` or `australia`). The default is `usa`. An unknown value returns `400` with the list of valid values.
 
 ### Anonymous: list prices
 
@@ -130,7 +130,7 @@ Money is always a decimal string in dollars, such as `"2.85"`. Keep it as a stri
 
 A product that the API cannot price with certainty is left out of the response rather than guessed.
 
-A component price of `"0"` with the note `included` means that product is not billed separately in this context.
+A price of `"0"` means the product is included in this context and not billed separately.
 
 ### Free allowances
 
@@ -164,7 +164,7 @@ For an organization, `discounts` lists the coupons on its subscription or custom
 {"name": "...", "percent_off": "10", "amount_off": null, "duration": "repeating", "duration_in_months": 3}
 ```
 
-`percent_off` or `amount_off` is set, not both. Product prices in the response are before discounts. The estimate route applies them.
+`percent_off` or `amount_off` gives the size of the discount. Product prices in the response are before discounts. The estimate route applies them.
 
 ## Estimating a deployment
 
@@ -203,7 +203,7 @@ The response:
 
 - Each line has the `unit_price` used, the `amount`, and whether a free allowance changed it (`free_applied`, with an explanation in `note`).
 - Free allowances follow their `mode`. For `free_tier_only` allowances, the estimate treats the deployment as on the free tier only when the `edr` quantity is 2 or less. For an organization estimate it uses the organization's actual sensor quota.
-- `discounts` is only filled in for organization estimates. `monthly_minimum` is set when a Builder Program tier has one.
+- `discounts` is only filled in for organization estimates. `monthly_minimum` shows the Builder Program tier's monthly minimum when one applies.
 - An unknown product key returns `400` with the list of valid keys.
 - The estimate covers one month, excludes taxes, and metered usage is an estimate by nature: it is billed per day on what you actually use.
 
@@ -212,7 +212,7 @@ The response:
 - Anonymous `GET /pricing` responses are cacheable: `Cache-Control: public, max-age=300` (5 minutes), and they vary on `Authorization` and `X-LC-API-KEY`. Cache them for up to 5 minutes rather than calling on every page view.
 - Responses to signed-in and organization calls are marked `private, no-store`. They hold your pricing and are not meant to be shared or cached by a proxy.
 - Prices behind the API are refreshed from the billing system about every 5 minutes. A new price can take a few minutes to appear.
-- Anonymous calls are rate limited per IP address. If you are limited, wait and retry later instead of retrying immediately. Signed-in calls use your normal API limits.
+- Anonymous calls are rate limited per IP address. If you are limited, wait and retry later instead of retrying immediately.
 - If the product catalog is temporarily unavailable, the API answers `503` with a message. Retry later.
 
 ## For AI agents
