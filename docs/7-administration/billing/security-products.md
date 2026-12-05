@@ -7,6 +7,10 @@ connections or repository scanning policies you want to use.
 
 ## Pricing
 
+The rates below are the ones in effect when this page was written. The
+[Pricing API](pricing-api.md) is the authoritative source for current prices, and
+it also shows the prices that apply to your own organization.
+
 | Product | Monthly rate | Daily billing |
 |---|---|---|
 | Email Security | **$1 per protected mailbox** | That day's protected-mailbox count × **$1/30** |

@@ -2,7 +2,7 @@
 
 Plaso Extension Pricing
 
-While it is free to enable the Plaso extension, pricing is applied to both the original downloaded artifact and the processed (Plaso) artifacts -- $0.02/GB for the original downloaded artifact, and $1.0/GB for the generation of the processed artifacts.
+While it is free to enable the Plaso extension, it is billed per GB of data processed: the size of the artifact you ask it to analyze. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the current rate, as the `plaso` product, and the rates of the artifact products.
 
 ## About
 

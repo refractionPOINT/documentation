@@ -37,4 +37,6 @@ The following are the options you can customize as a part of the Unified Billing
 | **Invoicing** | Users will receive one invoice per organization. | All invoices for a billing domain will be aggregated together under a single invoice sent manually monthly. |
 | **Email invoices go to** | Email address of the user who initially created the organization. | Instead of the email of the creator, a central email address (like `billing@mycorp.com`) is used. Billing domains with unified billing enabled will receive a monthly report summarizing all organizations under the domain and their respective billing. |
 
+To see what LimaCharlie costs, for you or for one of your organizations, use the [Pricing API](pricing-api.md).
+
 To learn more or to get setup with Unified Billing, [contact us](https://limacharlie.io/contact).

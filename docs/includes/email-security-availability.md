@@ -5,7 +5,9 @@
     mailbox-day**. Free-tier organizations (sensor quota of 2 or less) protect up to
     **10 mailboxes** at no charge, with no time limit.
     See [security product billing](/7-administration/billing/security-products/)
-    for pricing, the free allowance and upgrading.
+    for pricing, the free allowance and upgrading. The
+    [Pricing API](/7-administration/billing/pricing-api/) returns the current
+    price for your organization.
 
     CLI examples require LimaCharlie CLI **5.7.0 or later**, which includes the
     `mailsec` commands. Install or upgrade, then check:
