@@ -1722,7 +1722,7 @@ The fields are the same on Linux and macOS, including hybrid post-quantum key ex
 
 A few things to know:
 
-- **On macOS, the capture runs in the sensor's system extension**, through its network content filter. The content filter must be enabled and approved on the host, for example by an MDM profile, or the sensor sees no connections to read.
+- **On macOS, the capture runs in the sensor's system extension**, through its network content filter. The content filter must be enabled and approved on the host, for example by an MDM profile.
 - **On macOS, inbound SSH connections are attributed to `/sbin/launchd`.** macOS starts `sshd` on demand through socket activation, so `FILE_PATH` of an inbound SSH connection is `/sbin/launchd`, not `sshd`.
 - **TLS 1.3 certificates are encrypted** and so are not read here. Use [`cert_store_list`](endpoint-commands.md#cert_store_list) to inventory certificates. TLS 1.2 certificates are read from the handshake, as `SERVER_CERTIFICATE`.
 - **Short-lived processes are named.** A client that exits before its handshake settles, such as a one-shot `curl`, still gets its `FILE_PATH` when the sensor knows the process.
