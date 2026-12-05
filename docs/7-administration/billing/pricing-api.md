@@ -59,6 +59,23 @@ curl -s "https://api.limacharlie.io/v1/orgs/$OID/pricing" \
 
 The response has `context.kind` set to `org`, and `context.oid` is the organization ID. It reflects the organization's real plan, its Builder Program tier or custom pricing if it has one. Active discounts are listed separately in `discounts`; they are not taken off the prices.
 
+### What the organization view reflects
+
+The organization view shows what the organization is billed, not the public price list. `list_price` always stays the public price, so you can compare the two.
+
+- **Your own prices.** Components billed on a fixed plan, such as 1-year retention, App Control, Cloud Security or custom branding, use the price on the organization's subscription when it differs from the public one (a negotiated or older price). `plan_id` shows the price in use.
+- **Usage-only plans.** An organization on a plan where every sensor is billed on usage (connected time, events processed and events retained) is not billed per endpoint. The `edr` product shows a `price` of `0.00`, each of its components has the note `not_applicable`, and the product `notes` explain how the organization is billed instead.
+- **Usage sensor-time arrangements.** An organization with a paid sensor quota plus usage-billed sensors keeps its `edr` price, which applies to the sensors within the quota. A product note explains that sensors beyond the quota are billed on connected time as `usage_sensor_time`, at the organization's own rate.
+
+In an organization estimate, endpoints beyond the quota move from the `edr` line to the `usage_sensor_time` line (each counted as 30 days connected), and the `note` on both lines says so. For a usage-only plan, the `edr` line is `0.00`.
+
+A component's `note` field is absent unless one of these applies:
+
+| `note` | Meaning |
+|---|---|
+| `included` | Not billed separately in this context. The `price` is `0.00` and there is no `plan_id`. |
+| `not_applicable` | Organization view only. The organization is not billed on this component because its sensors are billed another way. Read the product `notes` to see how. |
+
 ## Reading the response
 
 The response looks like this. The amounts are illustrative; call the API for current ones.
