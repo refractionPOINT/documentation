@@ -93,8 +93,9 @@ text itself is published by CIS at
 
 It lists every recommendation of the benchmark, across identity, networking,
 compute, logging and monitoring, storage and asset management. Audit log
-retention, API Gateway route authentication and API key last use cannot be read
-with a read-only policy, so those controls do not PASS without your attestation.
+retention and API Gateway route authentication cannot be read with a read-only
+policy, and API key last use needs the connection's optional audit statement, so
+those controls do not PASS without your attestation.
 OCI findings carry the compartment of their resource as their account, so a
 scoped assignment's `account_glob` names compartments (the tenancy OCID is the
 root compartment only). See
