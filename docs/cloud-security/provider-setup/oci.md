@@ -673,6 +673,10 @@ produces no issues.
     answer out to the internet.
 
   When a subnet or route table cannot be read, the resource keeps its exposure.
+  A load balancer's rules are checked only when the connection covers the whole
+  tenancy, no collection exclusion can remove network rules, and all its subnets
+  were read. Otherwise an active public load balancer with a listener counts as
+  exposed.
   Limits that can over-report, never hide: a more specific route that overrides
   part of an internet route is not considered, nor is an internet gateway that is
   turned off; one VNIC's route counts for every public IP of a multi-VNIC
