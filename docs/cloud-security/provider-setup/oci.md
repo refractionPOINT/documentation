@@ -661,12 +661,28 @@ produces no issues.
   suppression or compliance assignment that is a compartment OCID matches that
   compartment only, not the compartments inside it. The tenancy OCID matches
   only the root compartment. List every compartment you want to cover.
-- **Exposure is approximate.** Security-list and NSG rules are matched to
-  instances, load balancers and databases by VCN and attachment. Stateless
-  rules count as allows without checking the return rule, which can over-report
-  but never hides an exposure. Route tables are collected, but reachability does
-  not follow them. A public load balancer counts as exposed when it is active and
-  has a listener, even if its NSGs admit only a few addresses.
+- **How internet exposure is decided.** Security-list and NSG rules are matched
+  to instances, load balancers and databases by VCN and attachment. An instance
+  or load balancer is internet-exposed only when all of these hold:
+  - a rule admits the whole internet (`0.0.0.0/0` or `::/0`). For a load
+    balancer, the rule must cover one of its listener ports;
+  - its subnet's route table sends the internet to an internet gateway (or to a
+    private IP, such as a firewall appliance). Routes to a NAT gateway, a service
+    gateway, a DRG or a local peering gateway do not count;
+  - a stateless rule also has an egress rule on the same resource that lets the
+    answer out to the internet.
+
+  When a subnet or route table cannot be read, the resource keeps its exposure.
+  A load balancer's rules are checked only when the connection covers the whole
+  tenancy, no collection exclusion can remove network rules, and all its subnets
+  were read. Otherwise an active public load balancer with a listener counts as
+  exposed.
+  Limits that can over-report, never hide: a more specific route that overrides
+  part of an internet route is not considered, nor is an internet gateway that is
+  turned off; one VNIC's route counts for every public IP of a multi-VNIC
+  instance; lateral paths between resources do not check stateless return rules.
+  The plaintext-listener finding on a public load balancer checks its routes but
+  not its NSGs.
 - **Dynamic groups.** An instance or function gets its dynamic groups from
   matching rules on its OCID, compartment and defined tags. A rule on anything
   else is not evaluated, and API
