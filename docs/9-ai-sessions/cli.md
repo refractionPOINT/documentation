@@ -274,6 +274,7 @@ limacharlie ai session attach --id "$SID"
 | `--allowed-tools` | `allowed_tools` (comma-separated) |
 | `--denied-tools` | `denied_tools` (comma-separated) |
 | `--plugin` (repeatable) | `plugins` |
+| `--system-prompt-suffix` | `system_prompt_suffix`: fixed text added to the end of the system prompt. `""` clears the template's value. See [Fixed Instructions and Prompt Caching](dr-sessions.md#fixed-instructions-and-prompt-caching). |
 
 **Environment** — merged with the template's environment (override wins on key collisions):
 
