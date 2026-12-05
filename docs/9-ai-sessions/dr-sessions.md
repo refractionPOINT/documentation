@@ -69,6 +69,8 @@ A rule using `definition:` can also supply its own `prompt:` and/or `data:` fiel
 - **`prompt`** — appended to the `ai_agent` record's prompt with a blank line separating them. The agent's prompt acts as the stable core; the rule's prompt adds rule-specific flavor.
 - **`data`** — extracted from the event rule-side (templates, `secret://` and gjson callbacks resolve as usual) and merged with the `ai_agent` record's own data extraction. The merged dictionary is appended to the prompt as a single JSON code block. **Rule keys override agent keys on collision**, so a rule can substitute or add specific fields for its trigger.
 
+Both go into the session's first message. A rule cannot set or change the record's `system_prompt_suffix`: every session of the record gets the same suffix, so the sessions can share the provider's prompt cache (see [Fixed Instructions and Prompt Caching](#fixed-instructions-and-prompt-caching)).
+
 ```yaml
 respond:
   - action: start ai agent
@@ -339,6 +341,35 @@ effort: low
 max_budget_usd: 2.0
 ```
 
+### Fixed Instructions and Prompt Caching
+
+A session sends the model two things: a system prompt and a first message. In definition mode, the first message holds the record's `prompt`, the rule's `prompt` and the event data. It is different for every event, so the provider bills all of it as new input in every session, even the part that never changes.
+
+`system_prompt_suffix` on an `ai_agent` record is added, unchanged, at the end of the system prompt. It is the same in every session of the record, so the provider's prompt cache can serve it to the next session. Cached input is billed at the cache-read rate, which costs much less than new input. For an agent that a rule starts many times a day with long fixed instructions (a triage checklist, an output format, house rules), moving them out of `prompt` lowers the input cost of every session.
+
+- Put instructions that are the same for every event in `system_prompt_suffix`.
+- Keep `prompt` for the task of this run, and put event fields in `data`, where they are [marked as untrusted](#untrusted-event-data).
+- Don't put anything that changes per event in the suffix. It is not templated: `{{ ... }}` stays as literal text. Any change to the suffix starts a new cache entry, so sessions with different suffixes don't share one.
+- The provider keeps cached text only for a short time after its last use. The saving applies to sessions that start close together, such as the sessions a busy rule starts. After you edit the suffix, the next session writes it to the cache again.
+- Sessions share the cache only when the rest of the system prompt matches too, so use the same record, model and settings.
+
+Check the effect in a session's `cache_read_input_tokens` and `cache_creation_input_tokens` (see [Token counts](session-ended-event.md#token-counts)). When the session starts, its history shows a `system_prompt_suffix_appended` event with the suffix length.
+
+```yaml
+prompt: Triage the detection in the event data and post your verdict.
+system_prompt_suffix: |
+  ## Triage procedure
+  1. Read the detection and the process tree of the sensor.
+  2. ...
+  ## Verdict format
+  Reply with JSON: {"verdict": "...", "confidence": 0-100, "reasons": [...]}
+data:
+  hostname: routing.hostname
+  detection_name: detect.cat
+```
+
+The `ask ai` operator ignores `system_prompt_suffix`. It already sends `prompt` as a system message.
+
 ### MCP Server Configuration
 
 MCP (Model Context Protocol) servers extend Claude's capabilities with *external/third-party* data sources and tools.
@@ -607,11 +638,12 @@ This approach keeps D&R rules clean and lets you update the agent's behavior (pr
 
 #### AI Agent Record Fields
 
-The same record can also supply a one-shot model call from the [`ask ai` detection operator](../8-reference/detection-logic-operators.md#ask-ai). That operator uses the provider credentials, `prompt`, `data` and `model`. Every credential form a session accepts works, including [Anthropic Workload Identity Federation](workload-identity-federation.md#use-wif-with-the-ask-ai-operator) (`auth: federation`), whose short-lived tokens LimaCharlie renews in the background so evaluations do not wait for them. For ordinary calls, `prompt` is a system message and `max_tokens` limits output. With [decision questions](../8-reference/detection-logic-operators.md#decision-questions), the prompt and event data form shared input; only OpenAI API-key agents are supported, the default model is `gpt-6-luna`, and the record model takes precedence, so use a separate record without `model` (or with a decision-capable model) for question rules. The decision API does not receive `max_tokens`. It ignores session names, LimaCharlie credentials, tool permissions, plugins, turns, budget, lifetime, debounce, environment and MCP servers. Configure those fields for `start ai agent` when the record serves both purposes.
+The same record can also supply a one-shot model call from the [`ask ai` detection operator](../8-reference/detection-logic-operators.md#ask-ai). That operator uses the provider credentials, `prompt`, `data` and `model`. Every credential form a session accepts works, including [Anthropic Workload Identity Federation](workload-identity-federation.md#use-wif-with-the-ask-ai-operator) (`auth: federation`), whose short-lived tokens LimaCharlie renews in the background so evaluations do not wait for them. For ordinary calls, `prompt` is a system message and `max_tokens` limits output. With [decision questions](../8-reference/detection-logic-operators.md#decision-questions), the prompt and event data form shared input; only OpenAI API-key agents are supported, the default model is `gpt-6-luna`, and the record model takes precedence, so use a separate record without `model` (or with a decision-capable model) for question rules. The decision API does not receive `max_tokens`. It ignores session names, LimaCharlie credentials, tool permissions, plugins, turns, budget, lifetime, debounce, environment, MCP servers and `system_prompt_suffix`. Configure those fields for `start ai agent` when the record serves both purposes.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `prompt` | string | Yes | Instructions for the configured model. |
+| `prompt` | string | Yes | Instructions for the configured model. Sent in the session's first message, together with the rule's `prompt` and the event data. |
+| `system_prompt_suffix` | string | No | Fixed instructions added, unchanged, to the end of the system prompt of every session started from the record. Sessions can share it through the provider's prompt cache, unlike `prompt`. Not templated. At most 65536 bytes; a longer value is refused when the record is saved. Ignored by the `ask ai` operator. See [Fixed Instructions and Prompt Caching](#fixed-instructions-and-prompt-caching). |
 | `anthropic_secret` | string | No | Anthropic API key or `hive://secret/` reference. Set exactly one credential source: `anthropic_secret`, `bedrock`, `vertex`, or `provider` + `credentials`. |
 | `provider` | string | No | `anthropic`, `openai`, `google` or `openrouter`; use with `credentials`, without legacy credential blocks. |
 | `credentials` | map | No | Provider credential envelope. Values may be literals or `hive://secret/` references; `auth` selects the authentication mode (default `api_key`). |
@@ -650,6 +682,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 - **Set max_turns**: Prevent runaway sessions that consume excessive resources
 - **Set max_budget_usd**: Cap costs for each session. Keep it well above a typical run, or set `task_budget_tokens`, so the agent is not told it has almost no tokens left (see [How the Token Budget Works](#how-the-token-budget-works))
 - **Use ttl_seconds**: Automatically terminate long-running sessions
+- **Put fixed instructions in `system_prompt_suffix`**: Keep instructions that are the same for every event in the record's `system_prompt_suffix` and event data in `data`/`prompt`, so the provider's prompt cache serves the fixed part to later sessions (see [Fixed Instructions and Prompt Caching](#fixed-instructions-and-prompt-caching))
 - **Lower effort for routine agents**: Set `effort` to `low` or `medium` on agents that follow clear steps, to make them faster and cheaper (see [Reasoning Effort](#reasoning-effort))
 
 ### Security
