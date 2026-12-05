@@ -649,7 +649,12 @@ as they happen. No other setup is needed in your tenancy.
   record content is read (see [Optional: user activity](#optional-user-activity)).
 - Each compartment with a change is collected again, and its findings update.
   OCI usually lists an audit event about a minute after the call, so a finding
-  follows a change within a few minutes.
+  follows a change within a few minutes (about three and a half minutes on our
+  test tenancy).
+- A removal (a closed port, a deleted resource) is confirmed by a second check
+  about five minutes after the first, so its finding closes a few minutes later
+  than a new one opens. A resource that only seems gone for a moment is never
+  removed.
 - A change to users, groups or memberships also collects policies and
   memberships again.
 - Without the statement, or if it is removed, LimaCharlie keeps the periodic
