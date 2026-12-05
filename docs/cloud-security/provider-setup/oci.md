@@ -270,7 +270,8 @@ and adds the `inspect` exclusions above.
 ## Optional: user activity
 
 One more statement lets LimaCharlie see when each user last used their API keys
-and the Console, and which admin grants nobody uses. It is optional. Create it as
+and the Console, and which admin grants nobody uses. It also turns on
+[near-real-time updates](#near-real-time-updates). It is optional. Create it as
 a policy of its own named `LimaCharlieCloudSecActivity` in the root compartment,
 for either policy above:
 
@@ -287,6 +288,8 @@ Allow group LimaCharlieCloudSec to read audit-events in tenancy
   events as a second source.
 - Which privilege-escalation grants (policy, user, group, dynamic-group and
   identity-provider changes) a user has not used, after 30 days of history.
+- Near-real-time updates: findings follow a change within minutes instead of
+  waiting for the next sweep (see [Near-real-time updates](#near-real-time-updates)).
 
 **What it exposes.** This statement lets the scanner user read the whole audit
 log. OCI cannot limit it to some fields. Audit records hold the request path and
@@ -618,7 +621,7 @@ its failure names the statement that looks missing.
 | `iam_users` | — | `read users` is missing: no API key, MFA or credential-age data |
 | `iam_policies` | — | `inspect policies` is missing (see below): no effective permissions |
 | `identity_domains` | — | `read domains` is missing |
-| `audit_activity` | — | The optional `read audit-events` statement is not granted: user activity stays unknown (see [Optional: user activity](#optional-user-activity)) |
+| `audit_activity` | — | The optional `read audit-events` statement is not granted: user activity stays unknown and changes wait for the periodic sweep (see [Optional: user activity](#optional-user-activity)) |
 
 A failed optional check leaves that part of the inventory unobserved. It never
 fails the sweep or deletes rows already collected. A control that needs the
@@ -631,8 +634,35 @@ unread data reports NOT_ASSESSED, not PASS.
   is ready.
 - Identity data (users, groups, dynamic groups, identity domains) is read once,
   from the home region.
-- OCI is collected by a periodic sweep, every `refresh` (default 6 hours). There
-  is no change feed for OCI yet, so use `sync_now` for an on-demand sweep.
+- OCI is collected by a periodic sweep, every `refresh` (default 6 hours). Use
+  `sync_now` for an on-demand sweep.
+
+### Near-real-time updates
+
+With the optional `read audit-events` statement, LimaCharlie also follows changes
+as they happen. No other setup is needed in your tenancy.
+
+- Once a minute, LimaCharlie asks the audit log of each region for a summary of
+  write calls: which compartments had a change, the kind of change and when.
+  Reads, sign-ins and Kubernetes API calls of OKE clusters are left out. No audit
+  record content is read (see [Optional: user activity](#optional-user-activity)).
+- Each compartment with a change is collected again, and its findings update.
+  OCI usually lists an audit event about a minute after the call, so a finding
+  follows a change within a few minutes.
+- A change to users, groups or memberships also collects policies and
+  memberships again.
+- Without the statement, or if it is removed, LimaCharlie keeps the periodic
+  sweep only. Adding the statement turns updates on within 15 minutes, with no
+  change to the connection.
+
+These changes still wait for the next sweep:
+
+- Users, groups and dynamic groups themselves, container images and
+  vulnerabilities.
+- A compartment created since the last sweep.
+- A change in one compartment that alters a fact on a resource of another
+  compartment, such as a WAF, node pool, instance pool or notification
+  subscription that serves a resource in another compartment.
 
 ## CIS OCI Foundations benchmark
 
@@ -715,7 +745,9 @@ produces no issues.
 
 - **Audit retention is not read.** It needs a permission no read-only verb
   grants. API key last use needs the optional activity statement.
-- **No event feed.** Changes are picked up by the periodic sweep.
+- **Near-real-time updates need the optional statement.** Without
+  `read audit-events`, changes are picked up by the periodic sweep. Some changes
+  always wait for it (see [Near-real-time updates](#near-real-time-updates)).
 - **Account rules name one compartment.** An `account` in an exclusion,
   suppression or compliance assignment that is a compartment OCID matches that
   compartment only, not the compartments inside it. The tenancy OCID matches
