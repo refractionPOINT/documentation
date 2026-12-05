@@ -1,6 +1,6 @@
 # macOS Agent Installation - MDM Configuration Profiles
 
-This document provides details of the Mobile Device Management (MDM) Configuration Profile that can be used to deploy the LimaCharlie agent to your enterprise fleet on macOS (versions 10.15 and newer).
+This document provides details of the Mobile Device Management (MDM) Configuration Profile that can be used to deploy the LimaCharlie agent to your enterprise fleet on macOS (versions 12 Monterey and newer).
 
 ## Affected Dialogs
 

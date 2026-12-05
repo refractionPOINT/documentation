@@ -10,7 +10,7 @@ This page is the single reference for which operating systems, versions and CPU 
 |---|---|---|---|---|---|
 | Windows (desktop) | Windows 7 SP1, 8, 8.1, 10, 11 | Yes | Yes, on Windows 10 and 11 (native build, sensor 4.33.26 and later) | Yes | [Windows](endpoint-agent/windows/installation.md) |
 | Windows Server | 2008 R2 SP1, 2012, 2012 R2, 2016, 2019, 2022, 2025 | Yes | Not listed | Yes | [Windows](endpoint-agent/windows/installation.md) |
-| macOS | One guide per release range: macOS 15 Sequoia and newer, macOS 10.15 Catalina to 14 Sonoma, and macOS 10.14 and earlier | Yes (Intel) | Yes (Apple Silicon) | No | [macOS 15 and newer](endpoint-agent/macos/sequoia.md), [macOS 10.15 to 14](endpoint-agent/macos/installation.md), [macOS 10.14 and earlier](endpoint-agent/macos/installation-older.md) |
+| macOS | macOS 12 Monterey and newer. One guide per release range: macOS 15 Sequoia and newer, and macOS 12 Monterey to 14 Sonoma | Yes (Intel) | Yes (Apple Silicon) | No | [macOS 15 and newer](endpoint-agent/macos/sequoia.md), [macOS 12 to 14](endpoint-agent/macos/installation.md) |
 | Linux (glibc) | Any distribution with glibc 2.12 or later: RHEL, CentOS and Oracle Linux 6 and newer, Debian 7 and newer, Ubuntu 12.04 LTS and newer | Yes | Yes | Yes | [Linux](endpoint-agent/linux/installation.md) |
 | Linux (Alpine, musl) | Alpine, and hosts below the glibc baseline. The build is statically linked. | Yes (`alpine64` build) | Not listed | No | [Linux](endpoint-agent/linux/installation.md) |
 | ChromeOS and Chrome | Chrome browser and ChromeOS devices, through the LimaCharlie Sensor extension | Yes | Yes | Not applicable | [Chrome](endpoint-agent/chrome/installation.md) |
