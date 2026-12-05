@@ -580,6 +580,44 @@ unread data reports NOT_ASSESSED, not PASS.
 - OCI is collected by a periodic sweep, every `refresh` (default 6 hours). There
   is no change feed for OCI yet, so use `sync_now` for an on-demand sweep.
 
+## Government and sovereign realms
+
+Oracle runs separate clouds, called realms, for governments and sovereign
+customers. Each realm has its own regions, API domain and console. LimaCharlie
+connects to a tenancy in any of them with the same steps, policy and record as a
+commercial tenancy.
+
+| Realm | Oracle's name | Regions | Console |
+|---|---|---|---|
+| `oc1` | Commercial | the public regions | `cloud.oracle.com` |
+| `oc2` | US Government Cloud | `us-langley-1`, `us-luke-1` | `console.<region>.oraclegovcloud.com` |
+| `oc3` | US Defense Cloud | `us-gov-ashburn-1`, `us-gov-chicago-1`, `us-gov-phoenix-1` | `console.<region>.oraclegovcloud.com` |
+| `oc4` | UK Sovereign Cloud | `uk-gov-london-1`, `uk-gov-cardiff-1` | `console.<region>.oraclegovcloud.uk` |
+| `oc10` | Australia Government and Defence | `ap-dcc-canberra-1` | `oc10.cloud.oracle.com` |
+| `oc19` | EU Sovereign Cloud | `eu-frankfurt-2`, `eu-madrid-2` | `cloud.oracle.eu` |
+
+Oracle's dedicated realms work the same way.
+
+- **There is no realm setting.** The realm comes from the record. It is the
+  third part of every OCID (`ocid1.tenancy.oc3..<unique-id>` is a US Defense
+  Cloud tenancy), and every region belongs to exactly one realm.
+- **Everything must be in one realm.** The tenancy, user and compartment OCIDs,
+  `oci_region` and every `oci_regions` entry must be in the same realm. Saving a
+  record that mixes realms fails, and the error names the realm and its
+  regions. `oc2` and `oc3` share the `oraclegovcloud.com` domain, but they are
+  different realms: a US Government Cloud tenancy cannot use a `us-gov-*`
+  region.
+- **Use the realm's own console.** Run the setup steps and the setup script in
+  that realm. The OCI CLI picks the realm from the region.
+- **The connection test names the realm.** The `auth` check reports the realm
+  and the API domain it signed in to, for example
+  `realm oc3 (US Defense Cloud), API domain oraclegovcloud.com`.
+- **Console links** in LimaCharlie open the resource in its realm's console.
+- **A service Oracle does not run in a region** is reported as not offered
+  there. It is not an error, and LimaCharlie does not ask for a policy
+  statement. The checks that need that service still run on the regions that
+  offer it. If no region you scan offers it, they show as not assessed.
+
 ## CIS OCI Foundations benchmark
 
 The `cis-oci-v3-1` framework covers the
@@ -743,6 +781,8 @@ IMDS disabled cannot report its identity.
 | The credential check says the key is not readable | The key is an EC key, an OpenSSH key, a public key, or an encrypted key with a scheme LimaCharlie cannot read, or the passphrase is wrong | See [Key format](#create-the-credentials-secret) |
 | `home_region` fails: "the tenancy's home region is … not …" | `oci_region` holds a subscribed region that is not the home region | Set `oci_region` to the home region. Limit regions with `oci_regions` |
 | `home_region` fails: "the tenancy does not subscribe to …" | An `oci_regions` entry is not a subscribed region | Remove it, or subscribe the tenancy to that region |
+| Saving the record fails: "… is a region of realm …, but oci_tenancy_id is a tenancy of realm …" | A region, or the user or compartment OCID, is from another realm than the tenancy | Use the regions and OCIDs of the tenancy's own realm. See [Government and sovereign realms](#government-and-sovereign-realms) |
+| An optional check passes with "Oracle does not offer this service in `<home region>` …" | The connection test probes the home region, and Oracle does not run that service there | Nothing to fix. That service is read in the regions that offer it |
 | Optional checks fail for a compartment-scoped policy | A `<compartment OCID>` placeholder was not replaced | Replace every placeholder with the compartment's OCID |
 | A resource you expect is missing | It is in a compartment outside `oci_compartment_id`, in a region not in `oci_regions`, or the matching optional check failed | Run `provider test` and check which statement it names |
 | Identity data is missing or stale | An API key and policy can take a few minutes to take effect after you create them | Retry the test after a few minutes |
