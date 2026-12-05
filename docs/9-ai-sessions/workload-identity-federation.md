@@ -7,6 +7,8 @@ WIF works for both kinds of session:
 - **User sessions**: the AI Terminal and other user-owned chats in Grid.
 - **Organization agents**: sessions launched by the `start ai agent` D&R action, by `ai_agent` Hive records, or through the org-scoped API.
 
+The same `ai_agent` records also work with the [`ask ai` detection operator](#use-wif-with-the-ask-ai-operator), which calls Claude directly without a session.
+
 !!! note "Eligibility"
     WIF is available to unified-billing customers. The issuer is tied to your company's email domain. A user belongs to the domain of their verified LimaCharlie email; an organization belongs to the domain of the verified email of the user who created it. If the setup screen reports that federation is unavailable for your account, contact LimaCharlie support.
 
@@ -22,11 +24,11 @@ WIF works for both kinds of session:
 | Signing algorithm | ES256 |
 | Token lifetime | 10 minutes, replaced every 3 minutes while the session runs |
 
-Besides `iss`, `aud`, `sub`, `iat`, `nbf` and `exp`, each token carries `session_id`, `domain`, `uid` (user sessions) or `oid` (organization agents), and `agent_name` when the session comes from a named agent. You can use any of these in a federation rule's CEL condition.
+Besides `iss`, `aud`, `sub`, `iat`, `nbf` and `exp`, each token carries `session_id`, `domain`, `uid` (user sessions) or `oid` (organization agents), and `agent_name` when the session comes from a named agent. Tokens minted for the `ask ai` operator carry `session_id: ask_ai`. You can use any of these in a federation rule's CEL condition.
 
 The tokens deliberately carry no `jti` claim. Several processes inside one session read the same token during its rotation window, and a `jti` would make Anthropic reject the second exchange. Leave the issuer's `check_jti` setting at its default.
 
-The token is only ever handed to the session that it was minted for. When a session ends, LimaCharlie stops issuing tokens for it, and access lapses within the 10-minute token lifetime. For user sessions, removing or replacing the user's federation credential has the same effect on sessions already running. For organization agents, see [Revoking access](#revoking-access).
+For sessions, the token is only ever handed to the session that it was minted for. (The [`ask ai` operator](#use-wif-with-the-ask-ai-operator) works differently: there is no session, and LimaCharlie exchanges the token itself.) When a session ends, LimaCharlie stops issuing tokens for it, and access lapses within the 10-minute token lifetime. For user sessions, removing or replacing the user's federation credential has the same effect on sessions already running. For organization agents, see [Revoking access](#revoking-access).
 
 ## Step 1: Get your issuer values from LimaCharlie
 
@@ -155,9 +157,33 @@ The credential envelope replaces `anthropic_secret`, `bedrock:` and `vertex:` on
 
 Because the record holds no secret, the same record can be deployed to every tenant through Git Sync or other infrastructure as code. Each organization presents its own `oid:<oid>` subject, so the federation rule from Step 2 decides which tenants may use the service account.
 
+### Use WIF with the ask ai operator
+
+The [`ask ai`](../8-reference/detection-logic-operators.md#ask-ai) operator accepts the same `ai_agent` record. It needs nothing more than the `provider: anthropic` and `credentials:` block above (`lc_api_key_secret` is only needed for sessions):
+
+```yaml
+hives:
+  ai_agent:
+    cmdline-triage:
+      data:
+        prompt: "You classify command lines."
+        provider: anthropic
+        credentials:
+          auth: federation
+          organization_id: 00000000-0000-0000-0000-000000000001
+          federation_rule_id: fdrl_xxxxx
+          service_account_id: svac_xxxxx
+      usr_mtd:
+        enabled: true
+```
+
+The token LimaCharlie presents is the organization's identity, with the same issuer and `sub: oid:<oid>` as the organization's sessions, so the rule from Step 2 already covers it. `agent_name` is the record name and `session_id` is the constant `ask_ai`. To allow sessions but not `ask ai`, add `claims.session_id != "ask_ai"` to the rule's condition; to allow only `ask ai`, use `claims.session_id == "ask_ai"`.
+
+`ask ai` runs on every matching event, so LimaCharlie does not exchange a token per call. It keeps the Anthropic access token for each organization and record, renews it in the background once half of its lifetime has passed, and uses it until shortly before it expires. With the wizard's 600-second token lifetime, that is about one exchange every four to five minutes per record, whatever the event rate (a few more when several LimaCharlie servers serve the organization), and each appears in the Console's authentication history. The rule's token lifetime applies, capped at 20 minutes (twice the 10-minute identity token). A refused exchange is retried after 60 seconds and a failed one after 10 seconds. Anthropic counts usage against the service account's workspace, as for sessions.
+
 ### Revoking access
 
-Changing or deleting the `ai_agent` record only affects new sessions. A session that is already running keeps getting fresh tokens until it ends. To stop it, terminate the running sessions from LimaCharlie; that ends their access at once. To stop new token exchanges for every session, disable the federation rule or the service account in the Claude Console. Sessions that already exchanged a token keep it until it expires, which is at most the rule's token lifetime (600 seconds with the wizard default).
+Changing or deleting the `ai_agent` record only affects new sessions. For `ask ai`, a changed record (any of the four IDs) takes effect on the next evaluation; a deleted or disabled record stops being used at once, though an access token already issued for it remains valid at Anthropic until it expires. A session that is already running keeps getting fresh tokens until it ends. To stop it, terminate the running sessions from LimaCharlie; that ends their access at once. To stop new token exchanges for every session, disable the federation rule or the service account in the Claude Console. Sessions that already exchanged a token keep it until it expires, which is at most the rule's token lifetime (600 seconds with the wizard default).
 
 ## Verifying and troubleshooting
 
