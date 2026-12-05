@@ -89,7 +89,7 @@ A finding of a `pqc-` rule, a mail crypto rule or a rule the `pqc-readiness` fra
 
 An account-level rollup finding, such as `pqc-aws-lb-listener-no-pq-key-exchange`, takes the worst `pq_status` of its members and sets `crypto_use` only when they all agree. It sets `crypto_algorithm` only when every member names the same algorithm, and lists the distinct ones in `crypto_algorithms`. Findings raised before the labels existed gain them at their organization's next collection. See the [finding shape](api-reference.md#finding-shape).
 
-In the console, the Crypto Readiness page's CSV export has a `crypto_algorithm` column. A rollup writes its algorithms there as a `;`-separated list, for example `RSA-1024;TLS1.0`.
+The Crypto Readiness page's CSV export in the console, which ships with that page, has a `crypto_algorithm` column. A rollup writes its algorithms there as a `;`-separated list, for example `RSA-1024;TLS1.0`.
 
 ## Mail domains
 
