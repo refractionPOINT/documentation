@@ -669,14 +669,19 @@ produces no issues.
   - its subnet's route table sends the internet to an internet gateway (or to a
     private IP, such as a firewall appliance). Routes to a NAT gateway, a service
     gateway, a DRG or a local peering gateway do not count;
-  - a stateless rule also has an egress rule on the same resource that lets the
-    answer out to the internet.
+  - if the admitting rule is stateless, an egress rule on the same resource
+    also lets the answer out to the internet.
 
   When a subnet or route table cannot be read, the resource keeps its exposure.
   A load balancer's rules are checked only when the connection covers the whole
   tenancy, no collection exclusion can remove network rules, and all its subnets
   were read. Otherwise an active public load balancer with a listener counts as
   exposed.
+
+  Databases are not judged by these checks. A database's internet exposure comes
+  from its own settings: a public endpoint, and the access list that guards it.
+  Inside the VCN, the same rules decide which instances can reach a database.
+
   Limits that can over-report, never hide: a more specific route that overrides
   part of an internet route is not considered, nor is an internet gateway that is
   turned off; one VNIC's route counts for every public IP of a multi-VNIC
