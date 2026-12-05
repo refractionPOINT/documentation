@@ -6,7 +6,7 @@ LimaCharlie's usage-based billing enables incident responders to offer pre-deplo
 >
 > For more details on sleeper mode deployments, feel free to contact us at [answers@limacharlie.io](mailto:answers@limacharlie.io) or book a quick call with the engineering team to discuss your use case.
 
-Sleeper billing uses the following metrics:
+Sleeper billing uses the following metrics. The figures are examples; the [Pricing API](../../7-administration/billing/pricing-api.md) returns the current prices that apply to you.
 
 | Connected Time | Events Processed | Events Retained |
 | --- | --- | --- |

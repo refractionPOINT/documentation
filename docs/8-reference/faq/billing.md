@@ -19,7 +19,7 @@ To upgrade to paid tier, simply navigate to the Setup section of the Organizatio
 
 ## What is the Cost of Deploying Payloads via LimaCharlie?
 
-Payload pricing is provided via our [pricing page](https://limacharlie.io/pricing). For example, assume deploying Payloads via LimaCharlie costs $0.19 per 1 GB of data sent. A 1GB payload sent to 10 endpoints will cost $1.9 (10GBs x  $0.19).
+Payload pricing is provided via our [pricing page](https://limacharlie.io/pricing) and the [Pricing API](../../7-administration/billing/pricing-api.md). For example, assume deploying Payloads via LimaCharlie costs $0.19 per 1 GB of data sent. A 1GB payload sent to 10 endpoints will cost $1.9 (10GBs x  $0.19).
 
 This only impacts organizations that leverage Payloads functionality, as well as Atomic Red Team and Dumper services (they are running as Payloads in LC).
 
