@@ -300,10 +300,11 @@ not in the audit log.
 
 **What LimaCharlie reads.** Only totals that OCI computes on its side: for each
 user, the time of their last call, last API-key call and last Console sign-in,
-and which kinds of calls they made. Every query is checked before it is sent and
-asks for nothing else, so record contents never leave OCI. Leave the statement
-out if that is not acceptable: everything else works without it, and activity
-is shown as unknown, never as "unused".
+and which kinds of calls they made; and once a minute, which compartments had a
+write call, its kind and when. Every query is checked before it is sent and asks
+for nothing else, so record contents never leave OCI. Leave the statement out if
+that is not acceptable: activity is then shown as unknown, never as "unused",
+and changes wait for the periodic sweep.
 
 **Limits:**
 
