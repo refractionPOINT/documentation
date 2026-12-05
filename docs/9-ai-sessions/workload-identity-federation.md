@@ -28,7 +28,7 @@ Besides `iss`, `aud`, `sub`, `iat`, `nbf` and `exp`, each token carries `session
 
 The tokens deliberately carry no `jti` claim. Several processes inside one session read the same token during its rotation window, and a `jti` would make Anthropic reject the second exchange. Leave the issuer's `check_jti` setting at its default.
 
-The token is only ever handed to the session that it was minted for. When a session ends, LimaCharlie stops issuing tokens for it, and access lapses within the 10-minute token lifetime. For user sessions, removing or replacing the user's federation credential has the same effect on sessions already running. For organization agents, see [Revoking access](#revoking-access).
+For sessions, the token is only ever handed to the session that it was minted for. (The [`ask ai` operator](#use-wif-with-the-ask-ai-operator) works differently: there is no session, and LimaCharlie exchanges the token itself.) When a session ends, LimaCharlie stops issuing tokens for it, and access lapses within the 10-minute token lifetime. For user sessions, removing or replacing the user's federation credential has the same effect on sessions already running. For organization agents, see [Revoking access](#revoking-access).
 
 ## Step 1: Get your issuer values from LimaCharlie
 
@@ -179,7 +179,7 @@ hives:
 
 The token LimaCharlie presents is the organization's identity, with the same issuer and `sub: oid:<oid>` as the organization's sessions, so the rule from Step 2 already covers it. `agent_name` is the record name and `session_id` is the constant `ask_ai`. To allow sessions but not `ask ai`, add `claims.session_id != "ask_ai"` to the rule's condition; to allow only `ask ai`, use `claims.session_id == "ask_ai"`.
 
-`ask ai` runs on every matching event, so LimaCharlie does not exchange a token per call. It keeps the Anthropic access token for each organization and record, renews it in the background once half of its lifetime has passed, and uses it until shortly before it expires. With the wizard's 600-second token lifetime, that is a few exchanges per hour per record, whatever the event rate. The rule's token lifetime applies, capped at 20 minutes (twice the 10-minute identity token). A refused exchange is retried after 60 seconds and a failed one after 10 seconds. Anthropic counts usage against the service account's workspace, as for sessions.
+`ask ai` runs on every matching event, so LimaCharlie does not exchange a token per call. It keeps the Anthropic access token for each organization and record, renews it in the background once half of its lifetime has passed, and uses it until shortly before it expires. With the wizard's 600-second token lifetime, that is about one exchange every four to five minutes per record, whatever the event rate (a few more when several LimaCharlie servers serve the organization), and each appears in the Console's authentication history. The rule's token lifetime applies, capped at 20 minutes (twice the 10-minute identity token). A refused exchange is retried after 60 seconds and a failed one after 10 seconds. Anthropic counts usage against the service account's workspace, as for sessions.
 
 ### Revoking access
 
