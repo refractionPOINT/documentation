@@ -364,7 +364,8 @@ system_prompt_suffix: |
   ## Verdict format
   Reply with JSON: {"verdict": "...", "confidence": 0-100, "reasons": [...]}
 data:
-  detection: "{{ .detect }}"
+  hostname: routing.hostname
+  detection_name: detect.cat
 ```
 
 The `ask ai` operator ignores `system_prompt_suffix`. It already sends `prompt` as a system message.
