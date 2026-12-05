@@ -6,7 +6,7 @@ Use it to:
 
 - Look up list prices without an account.
 - See the prices that apply to you when you are signed in (for example a Builder Program tier, or a plan tied to your email domain).
-- See the prices that apply to one of your organizations, including its discounts.
+- See the prices that apply to one of your organizations, and the discounts active on it.
 - Estimate the monthly cost of a deployment before you build it.
 
 The API returns prices only. It never changes a plan or a subscription.
@@ -18,7 +18,7 @@ All routes live under `https://api.limacharlie.io/v1`.
 | Route | Who can call it | Prices returned |
 |---|---|---|
 | `GET /pricing` | Anyone. Authentication is optional. | List prices when anonymous. Your own prices when you send a user token. |
-| `GET /orgs/{oid}/pricing` | A user or API key with `org.get` and `billing.ctrl` on the organization. | The prices the organization pays today, with its discounts. |
+| `GET /orgs/{oid}/pricing` | A user or API key with `org.get` and `billing.ctrl` on the organization. | The prices the organization pays today, plus its active discounts listed separately. |
 | `POST /pricing/estimate` | Same as `GET /pricing`. | A monthly estimate using the prices `GET /pricing` returns. |
 | `POST /orgs/{oid}/pricing/estimate` | Same as `GET /orgs/{oid}/pricing`. | A monthly estimate using the organization's prices. |
 
@@ -57,7 +57,7 @@ curl -s "https://api.limacharlie.io/v1/orgs/$OID/pricing" \
   -H "Authorization: Bearer $LC_JWT"
 ```
 
-The response has `context.kind` set to `org`, and `context.oid` is the organization ID. It reflects the organization's real plan, its Builder Program tier or custom pricing if it has one, and any active discounts.
+The response has `context.kind` set to `org`, and `context.oid` is the organization ID. It reflects the organization's real plan, its Builder Program tier or custom pricing if it has one. Active discounts are listed separately in `discounts`; they are not taken off the prices.
 
 ## Reading the response
 
@@ -130,7 +130,7 @@ Money is always a decimal string in dollars, such as `"2.85"`. Keep it as a stri
 
 A product that the API cannot price with certainty is left out of the response rather than guessed.
 
-A price of `"0"` means the product is included in this context and not billed separately.
+A price of zero means the product is included in this context and not billed separately. Compare money as decimal values, not as strings: zero can come back as `"0"` or `"0.00"`.
 
 ### Free allowances
 
@@ -194,7 +194,7 @@ The response:
     }
   ],
   "subtotal": "...",
-  "discounts": [{"name": "...", "amount": "-150.00"}],
+  "discounts": [],
   "total": "...",
   "monthly_minimum": null,
   "disclaimer": "Estimate for one month. Metered usage is billed per day and rounded up per Stripe rules; taxes excluded."
@@ -203,7 +203,7 @@ The response:
 
 - Each line has the `unit_price` used, the `amount`, and whether a free allowance changed it (`free_applied`, with an explanation in `note`).
 - Free allowances follow their `mode`. For `free_tier_only` allowances, the estimate treats the deployment as on the free tier only when the `edr` quantity is 2 or less. For an organization estimate it uses the organization's actual sensor quota.
-- `discounts` is only filled in for organization estimates. `monthly_minimum` shows the Builder Program tier's monthly minimum when one applies.
+- `discounts` is only filled in for organization estimates (`POST /orgs/{oid}/pricing/estimate`), where each entry has a `name` and a negative `amount`. `monthly_minimum` shows the Builder Program tier's monthly minimum when one applies.
 - An unknown product key returns `400` with the list of valid keys.
 - The estimate covers one month, excludes taxes, and metered usage is an estimate by nature: it is billed per day on what you actually use.
 
