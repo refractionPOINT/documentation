@@ -34,7 +34,7 @@ missing.
 | [`gcp`](provider-setup/gcp.md) | Cloud infra | `gcp_scope` (`projects/{id}`, `folders/{id}`, or `organizations/{id}`) | Service-account key JSON |
 | [`aws`](provider-setup/aws.md) | Cloud infra | `aws_role_arn` (+ `aws_external_id`, `aws_regions`, `aws_member_role_name`) | STS AssumeRole (secret optional) |
 | [`azure`](provider-setup/azure.md) | Cloud infra | `azure_tenant_id` + `azure_subscription_id` (+ `azure_client_id`) | `{"client_secret": "...", "client_id": "..."}` |
-| [`oci`](provider-setup/oci.md) | Cloud infra | `oci_tenancy_id` + `oci_user_id` + `oci_fingerprint` + `oci_region` (+ `oci_regions`, `oci_compartment_id`) | `{"private_key": "-----BEGIN...", "passphrase": "..."}` (API signing key) |
+| [`oci`](provider-setup/oci.md) | Cloud infra | `oci_tenancy_id` + `oci_region` + (API key) `oci_user_id` + `oci_fingerprint` or (keyless) `oci_auth_mode` + `oci_domain_url` + `oci_client_id` (+ `oci_regions`, `oci_compartment_id`) | `{"private_key": "-----BEGIN...", "passphrase": "..."}` (API signing key), or keyless: `oci_auth_mode: keyless` + `oci_domain_url` + `oci_client_id` with `{"client_secret": "..."}` |
 | [`okta`](provider-setup/okta.md) | Identity | `okta_org_url` | `{"api_token": "..."}` (SSWS) or an API Services app |
 | [`entra`](provider-setup/entra.md) | Identity | `entra_tenant_id` (+ `entra_client_id`) | `{"client_secret": "..."}` (service principal) |
 | [`google_workspace`](provider-setup/google-workspace.md) | Identity | `workspace_customer_id` | SA key with domain-wide delegation + `admin_email` |
@@ -108,7 +108,10 @@ for an encrypted key. By default the whole tenancy is collected in every
 subscribed region. `oci_regions` limits the regions and `oci_compartment_id`
 limits collection to one compartment. A free-tier connection must name one
 compartment. The policy is read-only and never grants secret values, object
-contents, database wallets or kubeconfigs.
+contents, database wallets or kubeconfigs. A keyless connection
+(`oci_auth_mode: keyless`) needs no API key: it sets `oci_domain_url` and
+`oci_client_id`, and its secret is `{"client_secret": "..."}`. See
+[Keyless connection](provider-setup/oci.md#keyless-connection).
 
 ## Identity providers
 

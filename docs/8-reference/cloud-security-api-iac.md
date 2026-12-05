@@ -154,6 +154,13 @@ that one compartment only. The `oci_*` fields are rejected on any other
 `provider_type`. The IAM policy and the key format are in
 [Oracle Cloud provider setup](../cloud-security/provider-setup/oci.md).
 
+A keyless connection has no API key: set `oci_auth_mode: keyless`,
+`oci_domain_url` and `oci_client_id` instead of `oci_user_id` and
+`oci_fingerprint`, and store `{"client_secret": "<secret>"}` as the secret. The
+identity domain's trust lists the organization ID of each LimaCharlie
+organization it admits. See
+[Keyless connection](../cloud-security/provider-setup/oci.md#keyless-connection).
+
 ### Multi-tenant policy push (recipe)
 
 The same records applied to N organizations is the MSSP fleet-policy story:

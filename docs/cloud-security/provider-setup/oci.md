@@ -14,9 +14,15 @@ Vault, and the tenancy's identity setup (users, groups, dynamic groups,
 identity domains and IAM policies). Host vulnerabilities come from the Oracle
 Vulnerability Scanning Service.
 
-**Auth model:** an OCI **API signing key** on a dedicated IAM user. The user is
-in a group, and one read-only IAM policy gives the group access. LimaCharlie
-stores the private half of the key as a secret and signs read requests with it.
+**Auth model:** two choices, with the same read-only group and policy.
+
+- **API key.** An OCI **API signing key** on a dedicated IAM user in the group.
+  LimaCharlie stores the private half of the key as a secret and signs read
+  requests with it.
+- **Keyless.** No API key exists. Your identity domain trusts LimaCharlie's
+  identity for your LimaCharlie organization only, and gives it a session of about
+  one hour as a read-only service user in the group. See
+  [Keyless connection](#keyless-connection).
 
 !!! note "What the credential can never do"
     The policy is read-only and it does not let LimaCharlie read your data.
@@ -277,6 +283,191 @@ Compared with Oracle's own CIS auditor policy, this policy leaves out
 Every row is keyed by OCID, never by name, so renaming or moving a resource
 between compartments keeps its history and its findings.
 
+## Keyless connection
+
+A keyless connection needs no API key. LimaCharlie signs in through an
+**identity propagation trust** in your identity domain, the token exchange
+Oracle documents for workloads of other clouds.
+
+### How it works
+
+1. LimaCharlie asks Google for a signed ID token of its federation identity,
+   `lc-cloudsec-oci-fed@legion-212720.iam.gserviceaccount.com`. The token's
+   audience names your LimaCharlie organization:
+   `urn:limacharlie:cloudsec:oci:<your organization ID>`.
+2. LimaCharlie sends the token to your identity domain, with the client ID and
+   client secret of a confidential application you create for this.
+3. Your trust checks Google's signature, that the audience is in its list, and
+   that the token's email is LimaCharlie's. It returns a session token of a
+   service user in the `LimaCharlieCloudSec` group, valid for about one hour.
+   LimaCharlie renews it before it expires.
+
+Only the organization whose audience your trust lists can connect. Every other
+LimaCharlie organization presents its own audience, and the trust refuses it.
+**Test Provider** checks this: it presents an audience that names no
+organization, and fails the `trust_binding` check if your trust accepts it.
+
+The client secret is the only stored value. On its own it grants nothing:
+using it needs a Google-signed token with LimaCharlie's email, which only
+LimaCharlie can get. This holds only while the confidential application has no
+app roles and no granted scopes, so give it none (the script gives it none).
+The service user cannot have a password or an API key.
+
+### Set it up
+
+The web app's **Trust** tab and CLI tabs show these steps with your
+organization ID filled in. The script below uses the OCI CLI with an
+administrator's session. It works in the **Default** identity domain.
+
+1. Create the `LimaCharlieCloudSec` group and the read-only policy, as in
+   [Required permissions](#required-permissions). Skip this if an API key
+   connection already created them.
+2. Run the script. It creates the service user `lc-cloudsec-keyless` in the
+   group, a confidential application `lc-cloudsec-keyless`, and the trust. It
+   prints the identity domain URL, the client ID and the home region. The client
+   secret is shown only once: right after it creates the application, the script
+   copies it to your clipboard, or prints it when there is no clipboard.
+3. If the script stops partway, run it again. It reuses the service user. If an
+   application from the earlier run exists, it says so: delete that application,
+   since its secret cannot be shown again, and run the script again.
+
+??? example "Keyless setup script (bash)"
+
+    ```bash
+    [ -n "$ZSH_VERSION" ] && setopt interactive_comments
+    # (zsh, the macOS default, runs pasted # lines as commands unless that option is on.)
+    # Runs in a subshell ( ... ), so pasting it into a terminal is safe: a failed step stops
+    # the subshell (never your shell), and nothing it sets stays.
+    (
+    set -euo pipefail
+
+    # 0. LimaCharlie's values for this org (the trust admits this org only)
+    TENANCY="<TENANCY_OCID>"
+    AUDIENCE="urn:limacharlie:cloudsec:oci:<LIMACHARLIE_OID>"
+    case "$TENANCY$AUDIENCE" in *"<"*) echo "Replace the <...> values first" >&2; exit 1;; esac
+
+    # 1. The Default identity domain, and a check that it has no trust for Google tokens yet
+    #    (a domain holds one trust per issuer)
+    DOMAIN=$(oci iam domain list --compartment-id "$TENANCY" --display-name Default \
+      --query 'data[0].url' --raw-output)
+    [ -n "$DOMAIN" ] || { echo "No Default identity domain in this tenancy" >&2; exit 1; }
+    EXISTING=$(oci identity-domains identity-propagation-trust list --endpoint "$DOMAIN" \
+      --filter 'issuer eq "https://accounts.google.com"' --query 'data.resources[0].name' --raw-output)
+    if [ -n "$EXISTING" ]; then
+      echo "This domain already has a trust for https://accounts.google.com ($EXISTING). Add the audience and rule to it instead." >&2
+      exit 1
+    fi
+    # The application's secret is only shown when it is created, so an earlier run's app is not reused.
+    if [ -n "$(oci identity-domains apps list --endpoint "$DOMAIN" --filter 'displayName eq "lc-cloudsec-keyless"' \
+      --query 'data.resources[0].id' --raw-output)" ]; then
+      echo "An application named lc-cloudsec-keyless exists from an earlier run. Delete it in the identity domain (Integrated applications), then run this again." >&2
+      exit 1
+    fi
+
+    # 2. The read-only group and policy, made as in "Required permissions" above
+    GROUP=$(oci iam group list --compartment-id "$TENANCY" --name LimaCharlieCloudSec --query 'data[0].id' --raw-output)
+    POLICY=$(oci iam policy list --compartment-id "$TENANCY" --name LimaCharlieCloudSec --query 'data[0].id' --raw-output)
+    if [ -z "$GROUP" ] || [ -z "$POLICY" ]; then
+      echo "Create the LimaCharlieCloudSec group and policy first" >&2; exit 1
+    fi
+
+    # Every read happens before anything is created, so a failed read never strands a secret.
+    HOME_REGION=$(oci iam region-subscription list --tenancy-id "$TENANCY" \
+      --query 'data[?"is-home-region"]|[0]."region-name"' --raw-output)
+
+    # 3. The service user LimaCharlie signs in as (no password, no API key), in the group. An
+    #    earlier run's user is reused.
+    SVC_ID=$(oci identity-domains users list --endpoint "$DOMAIN" --filter 'userName eq "lc-cloudsec-keyless"' \
+      --query 'data.resources[0].id' --raw-output)
+    SVC_OCID=$(oci identity-domains users list --endpoint "$DOMAIN" --filter 'userName eq "lc-cloudsec-keyless"' \
+      --query 'data.resources[0].ocid' --raw-output)
+    if [ -z "$SVC_ID" ]; then
+      SVC=$(oci identity-domains user create --endpoint "$DOMAIN" \
+        --schemas '["urn:ietf:params:scim:schemas:core:2.0:User"]' --user-name lc-cloudsec-keyless \
+        --description "LimaCharlie Cloud Security (keyless)" --ext-user-user '{"serviceUser": true}' \
+        --query 'join(`" "`, [data.id, data.ocid])' --raw-output)
+      read -r SVC_ID SVC_OCID <<< "$SVC"
+    fi
+    ADDED=$(oci iam group list-users --group-id "$GROUP" --all \
+      --query "data[?id=='$SVC_OCID'] | [0].id" --raw-output)
+    # A new identity domain user takes a few seconds to reach IAM: retry, then show the error.
+    for TRY in 1 2 3 4 5 6 7 8 9 10; do
+      [ -z "$ADDED" ] || break
+      if oci iam group add-user --group-id "$GROUP" --user-id "$SVC_OCID" > /dev/null 2>&1; then ADDED=1; break; fi
+      sleep 5
+    done
+    [ -n "$ADDED" ] || oci iam group add-user --group-id "$GROUP" --user-id "$SVC_OCID" > /dev/null
+
+    # 4. The confidential application LimaCharlie exchanges its token through. Give it no app roles
+    #    and no scopes: its secret then grants nothing without LimaCharlie's signed identity.
+    APP=$(oci identity-domains app create --endpoint "$DOMAIN" \
+      --schemas '["urn:ietf:params:scim:schemas:oracle:idcs:App"]' --display-name lc-cloudsec-keyless \
+      --description "LimaCharlie Cloud Security (keyless token exchange)" \
+      --based-on-template '{"value": "CustomWebAppTemplateId"}' --is-o-auth-client true \
+      --client-type confidential --allowed-grants '["client_credentials"]' --active true \
+      --query 'join(`" "`, [data.name, data."client-secret"])' --raw-output)
+    read -r CLIENT_ID CLIENT_SECRET <<< "$APP"
+    # The client secret is shown only once, so it is handed over now, before any later step can
+    # fail: it goes to your clipboard, or is printed when there is no clipboard. Paste it into the
+    # Client secret field in LimaCharlie.
+    if command -v xclip > /dev/null && printf '%s' "$CLIENT_SECRET" | xclip -selection clipboard 2> /dev/null; then echo "Client secret:       copied to your clipboard"; else echo "Client secret:       $CLIENT_SECRET"; fi
+
+    # 5. The trust: LimaCharlie's identity for this org only, mapped to the service user
+    oci identity-domains identity-propagation-trust create --endpoint "$DOMAIN" \
+      --schemas '["urn:ietf:params:scim:schemas:oracle:idcs:IdentityPropagationTrust"]' \
+      --name "LimaCharlie Cloud Security" --type JWT --issuer https://accounts.google.com \
+      --public-key-endpoint https://www.googleapis.com/oauth2/v3/certs --client-claim-name aud \
+      --client-claim-values "[\"$AUDIENCE\"]" --oauth-clients "[\"$CLIENT_ID\"]" \
+      --allow-impersonation true \
+      --impersonation-service-users "[{\"rule\": \"email eq lc-cloudsec-oci-fed@legion-212720.iam.gserviceaccount.com\", \"value\": \"$SVC_ID\"}]" \
+      --subject-type User --active true > /dev/null
+
+    echo "Identity domain URL: $DOMAIN"
+    echo "Client ID:           $CLIENT_ID"
+    echo "Home region:         $HOME_REGION"
+
+    )
+    ```
+
+To create the trust by hand, use these values:
+
+| Trust setting | Value |
+|---|---|
+| Type | `JWT` |
+| Issuer | `https://accounts.google.com` |
+| Public key endpoint | `https://www.googleapis.com/oauth2/v3/certs` |
+| Client claim name | `aud` |
+| Client claim values | `urn:limacharlie:cloudsec:oci:<your organization ID>` |
+| OAuth clients | The confidential application's client ID |
+| Impersonation | On. Rule `email eq lc-cloudsec-oci-fed@legion-212720.iam.gserviceaccount.com`, mapped to the service user |
+| Active | Yes |
+
+!!! note "One trust per issuer"
+    An identity domain holds one trust per issuer. If yours already has a trust
+    for `https://accounts.google.com`, the script stops without changing
+    anything. Add LimaCharlie's audience to that trust's client claim values and
+    its rule to the impersonation rules instead.
+
+An MSSP that connects one tenancy to several LimaCharlie organizations lists each
+organization's audience in the same trust.
+
+### Keyless provider record
+
+```yaml
+provider_type: oci
+oci_auth_mode: keyless
+oci_tenancy_id: "ocid1.tenancy.oc1..<unique-id>"
+oci_domain_url: "https://idcs-<id>.identity.oraclecloud.com"
+oci_client_id: "<client ID>"
+oci_region: us-ashburn-1                 # the tenancy HOME region
+credentials: hive://secret/oci-keyless
+```
+
+The secret is the confidential application's client secret:
+`{"client_secret": "<secret>"}`. A keyless record has no `oci_user_id` or
+`oci_fingerprint`. `oci_regions`, `oci_compartment_id` and the free tier rules
+are the same as for an API key connection.
+
 ## Find the IDs
 
 | Value | Where it is |
@@ -466,12 +657,19 @@ refresh: 6h
 | Field | Required | Meaning |
 |---|:--:|---|
 | `oci_tenancy_id` | ✅ | The tenancy OCID, `ocid1.tenancy.…` |
-| `oci_user_id` | ✅ | The scanner user's OCID, `ocid1.user.…` |
-| `oci_fingerprint` | ✅ | The API key's fingerprint: 16 colon-separated hex bytes |
+| `oci_user_id` | API key | The scanner user's OCID, `ocid1.user.…` |
+| `oci_fingerprint` | API key | The API key's fingerprint: 16 colon-separated hex bytes |
 | `oci_region` | ✅ | The tenancy's **home** region identifier, like `us-ashburn-1` or `us-gov-ashburn-1` |
 | `oci_regions` | | Allow-list of region identifiers to scan. Empty means every region the tenancy subscribes to. Each entry must be a subscribed region |
 | `oci_compartment_id` | | Collect only this compartment's subtree. Empty, or the tenancy OCID, means the whole tenancy |
 | `credentials` | ✅ | `hive://secret/<name>`, the secret above |
+| `oci_auth_mode` | | `api_key` (the default when empty) or `keyless`. See [Keyless connection](#keyless-connection) |
+| `oci_domain_url` | keyless | The identity domain URL, `https://idcs-<id>.identity.oraclecloud.com` |
+| `oci_client_id` | keyless | The client ID of the confidential application the trust lists |
+
+A keyless record takes `oci_domain_url` and `oci_client_id` instead of
+`oci_user_id` and `oci_fingerprint`, and the hive refuses a record that mixes
+them.
 
 All `oci_*` fields are rejected on any other `provider_type`, and an unknown
 field on the record is an error, as for every provider.
@@ -745,4 +943,11 @@ IMDS disabled cannot report its identity.
 | `home_region` fails: "the tenancy does not subscribe to …" | An `oci_regions` entry is not a subscribed region | Remove it, or subscribe the tenancy to that region |
 | Optional checks fail for a compartment-scoped policy | A `<compartment OCID>` placeholder was not replaced | Replace every placeholder with the compartment's OCID |
 | A resource you expect is missing | It is in a compartment outside `oci_compartment_id`, in a region not in `oci_regions`, or the matching optional check failed | Run `provider test` and check which statement it names |
+| Keyless: `auth` says the client secret or client ID is wrong | The secret does not belong to the client ID, or the application is not active | Check the application's client ID and secret, and that it is activated |
+| Keyless: `auth` says there is no trust for issuer `https://accounts.google.com` | The trust is missing, or it is in another identity domain than `oci_domain_url` | Create the trust in the domain of `oci_domain_url` |
+| Keyless: `auth` says the trust does not admit this organization | The trust's OAuth clients do not list the client ID, or its client claim values do not list this organization's audience | Add the client ID and the audience `urn:limacharlie:cloudsec:oci:<organization ID>` |
+| Keyless: `auth` says there is no impersonation rule for LimaCharlie | The rule names another identity | Set the rule to `email eq lc-cloudsec-oci-fed@legion-212720.iam.gserviceaccount.com` |
+| Keyless: `trust_binding` fails | The trust has no client claim check, so it would admit any LimaCharlie organization | Set client claim name `aud` and list only your organization's audience |
+| Keyless: `auth` says the identity domain belongs to another tenancy | `oci_domain_url` is a domain of another tenancy than `oci_tenancy_id` | Use a domain of this tenancy |
+| Keyless: `auth` says the policy does not let the service user read the tenancy | The service user is not in `LimaCharlieCloudSec`, or the policy is missing | Add the service user to the group |
 | Identity data is missing or stale | An API key and policy can take a few minutes to take effect after you create them | Retry the test after a few minutes |
