@@ -23,7 +23,8 @@ Shared behaviors:
   the identity / Data Security / CAASM selectors listed per route below) are
   passed as repeated query keys: `?severity=CRITICAL&severity=HIGH`. OR within a
   key, AND across keys. A read filter takes at most 100 values per key and
-  quietly drops the rest; a *write* body over its own cap is rejected outright
+  quietly drops the rest (except `rule_id`, which is rejected over its cap; see
+  [Filtering by rule](#filtering-by-rule)); a *write* body over its own cap is rejected outright
   rather than truncated, so a partial write is never silently reported as a
   whole one. The `sid` and `urn` keys on the `/resolve/*` routes are not filters
   but bulk lookup keys, with their own 500-per-request cap.
