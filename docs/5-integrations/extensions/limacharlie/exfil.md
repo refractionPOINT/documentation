@@ -135,7 +135,7 @@ Note the YAML list form (`-`) used for `path`, `filters.platforms`, and `filters
 
 ### Network crypto telemetry
 
-`NETWORK_CRYPTO` reports the cryptography that TLS and SSH connections negotiate on Linux hosts, for [post-quantum readiness](../../../1-getting-started/post-quantum-readiness.md). It is off by default and is switched on by an Event Collection Rule that names it. Sensors that match the rule start reading the unencrypted start of TLS and SSH connections; sensors that do not match run none of that capture. It needs the first sensor release after 5.4.5.
+`NETWORK_CRYPTO` reports the cryptography that TLS and SSH connections negotiate on Linux and macOS hosts, for [post-quantum readiness](../../../1-getting-started/post-quantum-readiness.md). It is off by default and is switched on by an Event Collection Rule that names it. Sensors that match the rule start reading the unencrypted start of TLS and SSH connections; sensors that do not match run none of that capture. It needs the first sensor release after 5.4.5.
 
 ```yaml
 exfil_rules:
@@ -146,9 +146,10 @@ exfil_rules:
       filters:
         platforms:
           - linux
+          - mac
 ```
 
-Add `tags` under `filters` to start with a subset of hosts. The event is deduplicated, one per process, destination and negotiated parameters per day, so its volume is small. See [NETWORK_CRYPTO](../../../8-reference/edr-events.md#network_crypto) for the fields and for a rule and queries to use with it.
+On macOS the capture runs in the sensor's system extension and needs its network content filter enabled and approved on the host, for example by an MDM profile. Add `tags` under `filters` to start with a subset of hosts. The event is deduplicated, one per process, destination and negotiated parameters per day, so its volume is small. See [NETWORK_CRYPTO](../../../8-reference/edr-events.md#network_crypto) for the fields and for a rule and queries to use with it.
 
 ### Validate Before Pushing
 

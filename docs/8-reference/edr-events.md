@@ -1685,7 +1685,7 @@ Response from a  `netstat` command to list active network sockets.
 
 The cryptography a TLS or SSH connection negotiated, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md). The sensor reads only the unencrypted start of a connection (the TLS hello messages and, for TLS 1.2, the server's certificate and key exchange, the SSH key exchange initialization, and the cleartext exchange before a STARTTLS upgrade) and never the encrypted data. Nothing is reported per connection: it is an inventory, one event per process, destination and set of negotiated parameters per day.
 
-**Platforms:** Linux. Requires the first sensor release after 5.4.5. Capture on macOS and Windows is coming in a later sensor release.
+**Platforms:** Linux and macOS. Requires the first sensor release after 5.4.5. Capture on Windows is coming in a later sensor release.
 
 **Off by default.** A host runs none of the capture until the organization's [exfil](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) rules name `NETWORK_CRYPTO`. An organization that does not ask for the event pays nothing for it.
 
@@ -1718,8 +1718,12 @@ TLS 1.2 connections send their server flight in the clear, so the event also say
 
 A key-exchange signature hashed with MD5 or SHA-1 is also a `legacy` finding.
 
+The fields are the same on Linux and macOS, including hybrid post-quantum key exchange, such as `X25519MLKEM768` for TLS and `sntrup761x25519-sha512` or `mlkem768x25519-sha256` for SSH.
+
 A few things to know:
 
+- **On macOS, the capture runs in the sensor's system extension**, through its network content filter. The content filter must be enabled and approved on the host, for example by an MDM profile, or the sensor sees no connections to read.
+- **On macOS, inbound SSH connections are attributed to `/sbin/launchd`.** macOS starts `sshd` on demand through socket activation, so `FILE_PATH` of an inbound SSH connection is `/sbin/launchd`, not `sshd`.
 - **TLS 1.3 certificates are encrypted** and so are not read here. Use [`cert_store_list`](endpoint-commands.md#cert_store_list) to inventory certificates. TLS 1.2 certificates are read from the handshake, as `SERVER_CERTIFICATE`.
 - **Short-lived processes are named.** A client that exits before its handshake settles, such as a one-shot `curl`, still gets its `FILE_PATH` when the sensor knows the process.
 - **Deduplicated.** The first sighting of a combination is reported at once; later ones are counted and reported again after a day (`CONNECTION_COUNT` and `DISTINCT_PEERS` say how many they cover). A server with thousands of clients on one port is one event.
@@ -1751,31 +1755,31 @@ respond:
 Readiness queries (LCQL), over the last 7 days. Which destinations are `classical` and which side would have to upgrade:
 
 ```text
--168h | plat == linux | NETWORK_CRYPTO | event/PQ_STATUS is "classical" | event/UPGRADE_TARGET as target event/CRYPTO_DESTINATION as dest COUNT_UNIQUE(routing/sid) as hosts GROUP BY(target dest)
+-168h | plat == linux or plat == macos | NETWORK_CRYPTO | event/PQ_STATUS is "classical" | event/UPGRADE_TARGET as target event/CRYPTO_DESTINATION as dest COUNT_UNIQUE(routing/sid) as hosts GROUP BY(target dest)
 ```
 
 The services this fleet runs as a server, and how ready each is:
 
 ```text
--168h | plat == linux | NETWORK_CRYPTO | event/CONNECTION_DIRECTION is "inbound" | event/FILE_PATH as service event/LOCAL_PORT as port event/PQ_STATUS as status COUNT_UNIQUE(routing/sid) as hosts GROUP BY(service port status)
+-168h | plat == linux or plat == macos | NETWORK_CRYPTO | event/CONNECTION_DIRECTION is "inbound" | event/FILE_PATH as service event/LOCAL_PORT as port event/PQ_STATUS as status COUNT_UNIQUE(routing/sid) as hosts GROUP BY(service port status)
 ```
 
 Which processes on which hosts negotiate something weak today:
 
 ```text
--168h | plat == linux | NETWORK_CRYPTO | event/PQ_STATUS is "legacy" | routing/hostname as host event/FILE_PATH as proc event/CRYPTO_ALGORITHM as alg COUNT(event) as n GROUP BY(host proc alg)
+-168h | plat == linux or plat == macos | NETWORK_CRYPTO | event/PQ_STATUS is "legacy" | routing/hostname as host event/FILE_PATH as proc event/CRYPTO_ALGORITHM as alg COUNT(event) as n GROUP BY(host proc alg)
 ```
 
 SSH servers by banner and key exchange:
 
 ```text
--168h | plat == linux | NETWORK_CRYPTO | event/CRYPTO_PROTOCOL is "ssh" | event/SSH_HANDSHAKE/SSH_SERVER_BANNER as banner event/SSH_HANDSHAKE/SSH_KEX as kex COUNT_UNIQUE(routing/sid) as hosts GROUP BY(banner kex)
+-168h | plat == linux or plat == macos | NETWORK_CRYPTO | event/CRYPTO_PROTOCOL is "ssh" | event/SSH_HANDSHAKE/SSH_SERVER_BANNER as banner event/SSH_HANDSHAKE/SSH_KEX as kex COUNT_UNIQUE(routing/sid) as hosts GROUP BY(banner kex)
 ```
 
 Servers that would negotiate a post-quantum group with clients that offered one, but do not:
 
 ```text
--168h | plat == linux | NETWORK_CRYPTO | event/CLIENT_OFFERED_PQ is 1 and event/PQ_STATUS is "classical" | event/CRYPTO_DESTINATION as server event/NEGOTIATED_GROUP as group COUNT_UNIQUE(routing/sid) as hosts GROUP BY(server group)
+-168h | plat == linux or plat == macos | NETWORK_CRYPTO | event/CLIENT_OFFERED_PQ is 1 and event/PQ_STATUS is "classical" | event/CRYPTO_DESTINATION as server event/NEGOTIATED_GROUP as group COUNT_UNIQUE(routing/sid) as hosts GROUP BY(server group)
 ```
 
 ### NETWORK\_CONNECTIONS
