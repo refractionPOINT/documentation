@@ -1540,7 +1540,7 @@ Workflow once the groups exist:
 
 ### Customer access goes directly on their org
 
-`limacharlie --oid <customer_oid> user invite --email <address>`, then `user permissions set-role --role Viewer` (or Operator). Don't add customer users to any group, ever.
+`limacharlie --oid <customer_oid> user invite --email <address> --role Viewer` (or Operator). The customer contact does not need a LimaCharlie account first: the command creates one and emails them a link to set a password. Don't add customer users to any group, ever.
 
 If a customer needs access to multiple of their own orgs (multi-business-unit shops), create a **customer-specific Organization Group** that contains *only* that customer's orgs and *only* that customer's users. Don't mix tenants inside a single group — groups are additive, and a leak there leaks across customers.
 
@@ -1610,9 +1610,7 @@ limacharlie --oid "$NEW_OID" extension config-set --name ext-git-sync \
 #      | limacharlie --oid "$NEW_OID" secret set --key acme-m365 --enabled
 
 # 5. Invite the customer's primary contact directly on their own org
-limacharlie --oid "$NEW_OID" user invite --email "$PRIMARY_CONTACT"
-limacharlie --oid "$NEW_OID" user permissions set-role \
-  --email "$PRIMARY_CONTACT" --role Viewer
+limacharlie --oid "$NEW_OID" user invite --email "$PRIMARY_CONTACT" --role Viewer
 
 echo "Customer $CUSTOMER_NAME connected. OID: $NEW_OID"
 echo "Next: merge the pull request that adds orgs/$NEW_OID/index.yaml, then run"

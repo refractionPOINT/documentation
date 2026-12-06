@@ -280,8 +280,27 @@ identity = org.who_am_i()
 users = org.get_users()
 # Returns: ['user1@example.com', 'user2@example.com', ...]
 
-# Add a user
-org.add_user('new_user@example.com')
+# Add a user who already has a LimaCharlie account, with a role
+# (Owner, Administrator, Operator, Viewer, Basic; the default is Basic).
+# The role applies only when the user is newly added.
+org.add_user('new_user@example.com', role='Viewer')
+
+# Add a user and send a sign-up email if they have no account. This never
+# creates the account itself.
+org.add_user('new_user@example.com', role='Viewer', invite_missing=True)
+
+# Add a person who may not have an account yet. Users.invite creates the
+# account if needed (the person gets an email with a link to set a password),
+# then adds them to the organization. Creating accounts needs user credentials
+# (a user API key or `limacharlie auth login`), not an organization API key.
+from limacharlie.sdk.users import Users
+
+result = Users(org).invite('new_user@example.com', role='Viewer')
+# {'email': ..., 'outcome': 'added' | 'already_member' | 'invite_sent',
+#  'account_created': bool, 'sso_required': bool, 'role': ..., 'note': ...}
+
+# Add a person to a group, creating their account if needed
+Users(org).invite_to_group('GROUP_ID', 'new_user@example.com')
 
 # Remove a user
 org.remove_user('user@example.com')
