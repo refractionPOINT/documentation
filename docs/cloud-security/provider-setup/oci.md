@@ -288,7 +288,8 @@ Allow group LimaCharlieCloudSec to read audit-events in tenancy
 **What it adds:**
 
 - The last API-key-signed call of each user, and the CIS 1.16 check that FAILs on
-  API keys unused for 45 days (rule `oci-user-api-key-unused`).
+  API keys unused for 45 days (rule `oci-user-api-key-unused`). With it, CIS 1.16
+  can also PASS (see [CIS OCI Foundations benchmark](#cis-oci-foundations-benchmark)).
 - The last call of any kind (for the dormant identity check). Console sign-ins
   come from user records with the main policy; the audit log adds sign-in
   events as a second source.
@@ -319,7 +320,8 @@ and changes wait for the periodic sweep.
 - Calls signed with a customer secret key (the S3-compatible API) count as API
   key use. Auth tokens and customer secret keys get no separate last-use time.
 - The first sweep reads 90 days of history. Unused-grant findings wait until 30
-  days of history are read in every region, CIS 1.16 until 45.
+  days of history are read in every region. The API key check and a CIS 1.16
+  PASS wait until 45 days are read.
 
 ## What we collect
 
@@ -917,7 +919,7 @@ Oracle's dedicated realms work the same way.
 
 The `cis-oci-v3-1` framework covers the
 [CIS Oracle Cloud Infrastructure Foundations Benchmark](https://www.cisecurity.org/benchmark/oracle_cloud)
-v3.1.0. It lists all 54 recommendations: 43 automated, 7 partly automated and 4
+v3.1.0. It lists all 54 recommendations: 44 automated, 6 partly automated and 4
 manual.
 
 ```bash
@@ -939,10 +941,15 @@ report PASS from LimaCharlie alone:
 - **API Gateway route authentication.** It lives in deployment specs, which the
   policy does not grant (see [What we never read](#what-we-never-read)).
 
-CIS 1.16 (credentials unused for 45 days) is partly automated. It FAILs on a
-Console user who has not signed in for 45 days, and, with the optional activity
-statement, on a user whose API keys signed no call for 45 days. A PASS needs your
-attestation.
+CIS 1.16 (credentials unused for 45 days) is automated. It FAILs on a Console
+user who has not signed in for 45 days, and on a user whose API keys signed no
+call for 45 days. API key use comes from the audit log, so a PASS needs the
+[optional activity statement](#optional-user-activity): every tenancy in the
+report's scope must have read at least 45 days of audit log, in every region, in
+its latest sweep. Without it, CIS 1.16 is NOT_ASSESSED (it names the missing
+`oci_audit_activity` input), unless one of the two checks FAILs it. A report
+scoped to compartments only, or a one-compartment connection, has no tenancy and
+reads NOT_ASSESSED.
 
 See [Compliance](../compliance.md) for how reports and scoped assignments work.
 
