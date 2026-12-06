@@ -19,14 +19,14 @@ On a record page, the result adds up every open monitor proposal of that record.
 
 ## The verdict
 
-The verdict is one of five fixed outcomes. There are no thresholds to tune: the rule is the same in every organization.
+The verdict is one of five fixed outcomes. There are no thresholds to tune: the rule is the same in every organization. A sixth value, `not_observed`, appears in the API when no host is observing (see below).
 
 | Verdict | What it says | What to do |
 | --- | --- | --- |
 | **Still watching** | Nothing would have been blocked so far, and some hosts are still in their window. | Wait. A hit on any host ends the wait: hits decide before the windows do. |
 | **No hits** | Every window finished and nothing would have been blocked. Enforcing is unlikely to break anything these hosts did during the window. | Promote the hosts to enforce. The result only covers what the hosts did during the window: a job that runs monthly is not seen by a 24-hour window. Choose a [window](#the-monitor-window) that covers your business rhythm. |
 | **No hits, not fully observed** | Every window finished with no hit, but some hosts may have missed events (the sensor could not observe everything during the window). A quiet window proves less on those hosts. | Open the hosts listed as not fully observed. Promote the others, and run the monitor again on the rest, or enforce them knowingly. |
-| **Hits on one host** | Exactly one host would have blocked something. | Look at that host: it is either an attack, or one machine that needs what the mitigation blocks. Open **What tried it** and the host's Timeline. If it is an attack, investigate. If it is a legitimate dependency, keep that host out of the promotion and promote the others by name. |
+| **Hits on one host** | Exactly one host would have blocked something. | Look at that host: it is either an attack, or one machine that needs what the mitigation blocks. Open **What tried it** and the host's Timeline. If it is an attack, investigate. If it is a legitimate dependency, promote the clean hosts: `include: clean` leaves this host out, because a host with a hit is not clean. |
 | **Hits on several hosts** | Two or more hosts would have blocked something. Enforcing would likely break something they use. | Do not promote everything. Read what tried it: the same process on many hosts is usually a real dependency. The record may need changing, or this mitigation may not suit these hosts. If the process looks like an attack instead, investigate it. |
 
 Two details about how the verdict is decided:
@@ -83,7 +83,7 @@ By default a would-block creates events and shows up in the console, and nothing
 
 When it is on, the extension installs a managed rule named `ext-mitigation-cases-monitor` in your organization's D&R rules, where you can see it like the other rules the extension installs. The rule creates a detection named `mitigation-would-block`, which the Cases extension groups into one case per host and mitigation, when:
 
-- a monitoring host reports a would-block (at most once per host and mitigation per 10 minutes, and never for a test), or
+- a monitoring host reports a would-block (at most once per host and mitigation per 10 minutes, except a new cause, which is reported at once, up to five per host; never for a test), or
 - a host's window ends and the host is not clean.
 
 The detection carries the mitigation id, its CVEs, the kind of attempt, the target and the process. A clean window creates nothing.
