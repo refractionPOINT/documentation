@@ -79,7 +79,7 @@ Which providers report cache tokens:
 
 Anthropic keeps a prompt cache entry for 5 minutes by default, or for 1 hour when the session asks for it, for example with `ENABLE_PROMPT_CACHING_1H: "1"` in the `ai_agent` record's `environment`. A 1-hour write costs more than a 5-minute one: 2 times the input price instead of 1.25 times. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` say how many of the session's cache writes went to each, and they always add up to `cache_creation_input_tokens`. `cost_usd` already prices each at its own rate.
 
-Both are `null` when the split is not known: for providers other than Anthropic (including through AWS Bedrock and Google Vertex AI, which report it), and for sessions that ended before LimaCharlie recorded it.
+Both are `null` when the split is not known: for providers other than Anthropic, and for sessions that ended before LimaCharlie recorded it. Anthropic models through AWS Bedrock and Google Vertex AI report the split.
 
 With `ENABLE_PROMPT_CACHING_1H: "1"`, every cache write of the session goes to the 1-hour cache, subagents included.
 
