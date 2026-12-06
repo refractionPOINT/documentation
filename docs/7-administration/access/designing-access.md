@@ -107,8 +107,8 @@ Membership in `engineers-prod` becomes the formal gate to production access, and
 
 End customers must stay confined to their own organization. The safe pattern is always the same:
 
-1. **Add the customer's email directly to their own org only.** `limacharlie --oid <customer_oid> user invite --email <address>`, or the **Users** page of that org.
-2. **Assign a predefined role** that matches what you agreed to in your service agreement. `limacharlie --oid <customer_oid> user permissions set-role --email <address> --role Viewer` (or `Operator`, `Administrator`, etc.).
+1. **Add the customer's email directly to their own org only.** The person does not need a LimaCharlie account first: if they have none, LimaCharlie creates one and emails them a link to set a password. If their company enforces SSO sign-in, they get an invitation email instead, and you add them again after they have signed in once.
+2. **Assign a predefined role** that matches what you agreed to in your service agreement, in the same step: `limacharlie --oid <customer_oid> user invite --email <address> --role Viewer` (or `Operator`, `Administrator`, etc.), or pick the role on the **Users** page of that org. Without a role the customer gets `Basic`. To change the role of a user who already has access, use `limacharlie --oid <customer_oid> user permissions set-role --email <address> --role <role>`.
 3. **Do not add customer users to any staff Organization Group.** A group that contains other customers' orgs would silently grant the user access to data belonging to those other customers.
 
 !!! warning "Groups are additive only"
