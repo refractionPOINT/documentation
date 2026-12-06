@@ -56,7 +56,7 @@ The command prints one result per email with these fields:
 | `email` | The address. |
 | `outcome` | `added` (the user now has access), `already_member` (they already had access; nothing changed) or `invite_sent` (no account could be created, so the person was emailed a request to sign up and has no access yet). |
 | `account_created` | `true` if the command created the person's account and emailed them a set-password link. |
-| `sso_required` | `true` if the person's company enforces SSO sign-in. No account is created and they get an invitation email. After they sign in once with their SSO, run the command again. |
+| `sso_required` | `true` if the person's company enforces SSO sign-in. No account is created, the outcome is `invite_sent`, and they get an invitation email to sign in with their SSO. After they have signed in once, run the command again. |
 | `role` | The role the user was given, when they were newly added. |
 | `note` | Why the outcome is `invite_sent`, when it is. |
 
@@ -64,7 +64,7 @@ Creating accounts needs user credentials: sign in with `limacharlie auth login`,
 
 If adding one email fails, the command reports it on standard error, still processes the other emails, and exits with code 1.
 
-To add someone to an Organization Group, use `limacharlie group member-add --gid <group_id> --email <address>`. It creates the account if needed, in the same way, and reports an `outcome` of `added` or `invite_sent`.
+To add someone to an Organization Group, use `limacharlie group member-add --gid <group_id> --email <address>`. It creates the account if needed, in the same way, and reports an `outcome` of `added` or `invite_sent` (the latter also for an SSO domain, with `sso_required` set). A person who is already a member is reported as `added`; nothing changes.
 
 ### Adding users with the API
 
