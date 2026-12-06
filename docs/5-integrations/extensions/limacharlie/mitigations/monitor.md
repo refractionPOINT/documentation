@@ -44,7 +44,7 @@ When a host would-block, the sensor says what triggered it. The host panel lists
 | --- | --- |
 | Process | The program that made the attempt. |
 | Command line | Its command line, when the sensor reports one. |
-| User | The user name, a Windows account SID, or `uid:<n>` when only the numeric id is known. |
+| User | A Windows account SID, else the account name the Linux sensor reads for the user id, or `uid:<n>` when only the numeric id is known. |
 | Parent process | The program that started it. |
 | Target | What was hit: a kernel module, a port, a service, a scheduled task, a file, a web path. |
 | First source address | For a blocked inbound connection or web request, where it came from. |
@@ -54,7 +54,7 @@ A field the sensor did not report stays empty. The extension never fills one in 
 
 Two attempts are the same cause when they share the kind of attempt, the process, the user and the target. A new cause is recorded at once. A repeated one updates its count about every 10 minutes. The count of would-blocks for the host stays exact, even when the list is capped at five.
 
-**Grouped across hosts.** The Monitor results block groups causes across the fleet, so a dependency reads as one line: "`systemd-modules-load`, as root, on 38 hosts, 4,100 times". The five biggest groups are shown, ordered by the number of hosts, then by count, then by how recent they are.
+**Grouped across hosts.** The Monitor results block groups causes across the fleet, so a dependency reads as one line: "`systemd-modules-load`, as root, on 38 hosts, 4,100 times". The five biggest groups are shown, ordered by the number of hosts, then by count, then by how recent they are. For blocked web requests and inbound connections the line names where the latest one came from: "Web requests, latest from 203.0.113.7 on 2 hosts, 6 times". That is one address, the most recent; other requests in the group, on the same host or others, may have come from elsewhere, and each host's own list shows its first source.
 
 **Open in the host's Timeline.** From a host's culprit list, **Open in the host's Timeline** jumps to that host's Timeline at the time of the hit, filtered to the `MITIGATION_WOULD_BLOCK` event. There you see the same attempt in context: what else ran on the host just before and after.
 
@@ -118,7 +118,7 @@ Once available, a test on a host ends as **seen** (the monitor reported it: it i
 | `monitor.default_window` | `<n>m`, `<n>h` or `<n>d`, `10m` to `30d`. Empty means `24h`. |
 | `propose` with `monitor_for` | Same form. Only for a monitor proposal: any other proposal refuses it. |
 | `monitor_window_source` | On a proposal: `proposal`, `record`, `org` or `default`. |
-| `status` with `proposal_id` | A monitor proposal returns `monitor_verdict`: `{verdict, hosts_total, hosts_pending, hosts_in_window, hosts_clean, hosts_would_block, hosts_incomplete, hosts_promoting, hosts_promoted, hosts_unobserved, would_block_total, window_ends_at, top_culprits}`. |
+| `status` with `proposal_id` | A monitor proposal returns `monitor_verdict`: `{verdict, hosts_total, hosts_pending, hosts_in_window, hosts_clean, hosts_would_block, hosts_incomplete, hosts_promoting, hosts_promoted, hosts_unobserved, would_block_total, window_ends_at, top_culprits}`. Each of `top_culprits` is `{kind, process_path, user, target, hosts, count, last_at, source}`: `source` is where the group's latest would-block came from (an inbound address, a web client), `""` when the kind has none. |
 | `status` with `id` | The record's `monitor_verdict`, added up over its open monitor proposals. Absent when it has none. |
 | `verdict` | `in_progress`, `no_hits`, `incomplete`, `one_host`, `several_hosts` or `not_observed` (no host is observing: all are being promoted, already enforcing, or cannot monitor). First match wins, in this order: `several_hosts`, `one_host`, `in_progress`, `incomplete`, `no_hits`, `not_observed`. |
 | `would_block_culprits` | On each host row: up to five of `{kind, process_path, command_line, user, parent_path, target, source, count, first_at, last_at, test}`. |
