@@ -564,6 +564,17 @@ The **Email Security → Hunt** screen runs ordinary LCQL search over
 filters can also be opened in the Query Console. Other emitted `EMAIL_*` events
 are searchable in the Query Console and through `limacharlie search`.
 
+A new hunt searches the **last 7 days**; pick a longer time range when you need
+one. When you run a hunt, its filters and time range are written to the page
+address, so you can bookmark it or share it with **Copy link**. The time range
+in a link is relative: opening it searches the last N days from the moment it
+is opened. Opening a hunt link fills in the filters and runs the hunt through
+the same cost check described below, so a large search still asks before it
+runs. Without search permission, the link only fills in the filters.
+
+While a hunt runs, **Run hunt** shows that it is still working and **Cancel**
+stops the search. Matches already found stay on screen after you cancel.
+
 **Body contains** matches a case-insensitive phrase in any of the message's
 current authored thread, visible HTML text or plain-text part. The phrase is
 limited to 256 characters and cannot contain control characters or line breaks.
