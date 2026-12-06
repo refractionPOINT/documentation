@@ -79,14 +79,16 @@ You promote clean hosts to enforce from the web app or with the `promote` reques
 
 ## Detection on a would-block (optional)
 
-By default a would-block creates events and shows up in the console, and nothing else. If you want a detection and a case for it, turn on `monitor.would_block_detection`.
+By default a would-block creates events and shows up in the console, and nothing else. If you want a detection, and a case when Cases is installed, turn on `monitor.would_block_detection`.
 
-When it is on, the extension installs a managed rule named `ext-mitigation-cases-monitor` in your organization's D&R rules, where you can see it like the other rules the extension installs. The rule creates a detection named `mitigation-would-block`, which the Cases extension groups into one case per host and mitigation, when:
+When it is on, the extension installs a managed rule named `ext-mitigation-cases-monitor` in your organization's D&R rules, where you can see it like the other rules the extension installs. The rule creates a detection named `mitigation-would-block`. It creates a case only when the Cases extension is installed: Cases then groups the detections into one case per host and mitigation. Without Cases the rule creates the detection and nothing else. It does this when:
 
 - a monitoring host reports a would-block (at most once per host and mitigation per 10 minutes, except a new cause, which is reported at once, up to five per host; never for a test), or
 - a host's window ends and the host is not clean.
 
 The detection carries the mitigation id, its CVEs, the kind of attempt, the target and the process. A clean window creates nothing.
+
+The case that the first detection of a host and mitigation creates opens with a summary: the host, the mitigation, what tried it and how many times (or that the host's window ended not clean), and a link that opens the mitigation's card in the console. A detection that joins an existing case leaves its summary as it is. To have an AI agent read the hits and add its findings to that case, see [AI review of monitor hits](ai-review.md).
 
 When it is off, the extension removes the rule. An organization that had this rule from an earlier version loses it the first time the extension's scheduled pass runs, unless it turns the option on.
 
@@ -100,7 +102,7 @@ monitor:
 
 Saving the configuration needs `ext.conf.set`. The change emits a `mitigation.config_changed` event like any other configuration change.
 
-Until you turn this on there is no alert on a would-block. If you want your own routing instead, write a D&R rule on the `mitigation.would_block` event: see [Events](events.md).
+Until you turn this on there is no alert on a would-block, and no case. If you want your own routing instead, write a D&R rule on the `mitigation.would_block` event: see [Events](events.md).
 
 ## Run a test
 
