@@ -83,9 +83,38 @@ The two are complementary. Vulnerability Reporting knows what software is instal
 !!! note "Available in the console soon"
     The Crypto Readiness page below is not in the console yet. Everything it reads is already available through each product's own API. The same holds for the Crypto Readiness tab of Vulnerability Reporting and the Email Security drawer section: both are available in the console soon.
 
-The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network (`NETWORK_CRYPTO`) and email summaries are LCQL searches over a window you choose. They are billed by events scanned, so they run only when you click Run, and the page asks first when a search would cost more than a cent.
+The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network upgrade worklist (`NETWORK_CRYPTO`) and the email summary are LCQL searches over a window you choose (1, 7 or 30 days). They are billed by events scanned, so they run only when you click Run, and the page asks first when the run would cost a cent or more, or when its cost cannot be estimated. The worklist runs three searches together and prices them together.
+
+### The network upgrade worklist
+
+The **Observed in traffic** section turns the `NETWORK_CRYPTO` handshakes of the window into a list of places to upgrade, sorted by who has to act. The search backend computes it over the whole window. Each row covers one process (or one external server) with one protocol, version, algorithm and status, and gives:
+
+- **Where**: the process and its port, the program and how many destinations it reached, or the external server and how many of your processes reached it. A process the sensor did not report shows as **Unknown process** and is still counted.
+- **Negotiated**: the status (`legacy`, `classical` or `unknown`), the protocol version and the key exchange algorithm.
+- **Hosts**: the number of hosts in exactly that row. A host can appear in several rows.
+- **What to do**: the change to make, written for that row's protocol and version.
+- **View hosts**: opens the Query Console on a search that lists the hosts of that row.
+
+Rows that use `legacy` crypto (broken or deprecated, such as TLS 1.0 or a SHA-1 Diffie-Hellman) are marked urgent and listed first in every section. The top of the list gives their number, or says there was none in the window. Handshakes that already used a hybrid or post-quantum key exchange are only counted ("N handshakes already used post-quantum key exchange").
+
+The sections, most actionable first:
+
+| Section | What it lists | Who acts |
+|---|---|---|
+| **Your services to upgrade** | Services on your hosts that accepted connections with a classical key exchange because the service does not support a post-quantum one (`UPGRADE_TARGET` `server` or `both` on inbound connections). One row per process and port. | You. For TLS, enable the `X25519MLKEM768` hybrid group (OpenSSL 3.5 and later and Go 1.24 and later offer it by default) or upgrade the TLS library; a service still on TLS 1.2 needs TLS 1.3 first. For SSH, enable `mlkem768x25519-sha256` or `sntrup761x25519-sha512` in `KexAlgorithms`, or upgrade to OpenSSH 9.9 or later. |
+| **Your software to upgrade** | Programs on your hosts whose TLS or SSH stack did not offer a post-quantum key exchange when connecting out (`UPGRADE_TARGET` `client` or `both` on outbound connections). One row per program. | You. Upgrade the program or its TLS or SSH library, or turn the hybrid group on in its configuration. A program that connected with TLS 1.2 or older needs TLS 1.3. |
+| **External services without post-quantum** | Servers your software reached that refused the post-quantum key exchange it offered (`UPGRADE_TARGET` `server` on outbound connections). One row per server. | The server's owner. Upgrade it if it is yours; otherwise ask the provider. Nothing changes on your hosts. |
+| **Clients connecting without post-quantum** | Clients that connected to your services without offering a post-quantum key exchange (`UPGRADE_TARGET` `client` on inbound connections). One row per process and port. | Usually nobody: these are remote clients you do not control. Upgrade them if they are yours. |
+
+Each section shows its number of rows and the first ten; **Show more** adds ten at a time, over the complete result.
+
+The fix text comes from the structured fields of the event (direction, `UPGRADE_TARGET`, protocol and version), not from the sensor's `REMEDIATION` text.
+
+### Exports
 
 The page exports a CSV of every source and a CycloneDX 1.6 cryptographic bill of materials (CBOM) for the organization: algorithms, vulnerable libraries, host and cloud TLS and IKE configurations, network handshakes and certificates. Key material is never included.
+
+Once the worklist was run, both files carry its rows. In the CSV each worklist row has `source` `network`, its `section` (`services`, `software`, `external` or `clients`), the process, port or destination, `tls_version`, the host and observation counts, the status and algorithm, and the fix in the `Remediation` column; `source_ref` holds the LCQL that lists its hosts. The CBOM has one protocol component per row of your own services, software and clients. External servers are not assets of your organization, so they are in the CSV only. A worklist that was not run is listed as left out of both files.
 
 ## Rolling it out across many organizations
 
