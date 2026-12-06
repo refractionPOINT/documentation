@@ -86,7 +86,7 @@ You can add multiple group owners.
 
 ![NewSS4](../../assets/images/NewSS4.png)
 
-In the **Users** section (left panel), you can add all users who should receive access to the organizations included in this group, by email address. Like adding a user to a single organization, this does not require the person to have an account: if they have none, LimaCharlie creates one and emails them a link to set a password. If their company enforces SSO sign-in, they get an invitation email instead and you add them again after they have signed in once. Note that if you are a Group Owner and you want the permissions of this group to apply to yourself, you will need to add your email here as well.
+In the **Users** section (left panel), you can add all users who should receive access to the organizations included in this group, by email address. To add someone who has no LimaCharlie account yet, use `limacharlie group member-add` (see above), which creates the account first. Note that if you are a Group Owner and you want the permissions of this group to apply to yourself, you will need to add your email here as well.
 
 Adding Accounts
 
