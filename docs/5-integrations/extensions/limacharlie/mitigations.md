@@ -65,7 +65,7 @@ Open **Mitigations** in the web app. The page has these tabs: Pipeline, Mitigati
 
 ### Decision notes
 
-`approve` and `reject` take an optional `note`. The note of a decision is stored as the proposal's `decision_note`, separate from `note`, which is the proposer's and which the engine also uses for its own halt explanations. (The note of a `promote` call goes into the `mitigation.promoted` event, not into `decision_note`.) `decision_note` is always present: an empty string before a decision, after a decision with no note, and on proposals decided before the field existed (whose decision note stays appended to `note`).
+`approve` and `reject` take an optional `note`. The note of a decision is stored as the proposal's `decision_note`, separate from `note`, which is only the proposer's. When the extension halts a rollout, or a proposal is superseded or expires, its own explanation is in `engine_note` (`"<reason>: <detail>"`, beside the stable code `halt_reason`); proposals that ended before this field existed keep that explanation in `note`. (The note of a `promote` call goes into the `mitigation.promoted` event, not into `decision_note`.) `decision_note` is always present: an empty string before a decision, after a decision with no note, and on proposals decided before the field existed (whose decision note stays appended to `note`).
 
 The web app shows the decision note next to who decided and when. Use it for the reason: "accepted for the fleet except the build servers", "rejected, the vendor patch ships Thursday".
 
