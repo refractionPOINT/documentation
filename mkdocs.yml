@@ -495,6 +495,7 @@ nav:
               - Mitigations:
                   - Overview: 5-integrations/extensions/limacharlie/mitigations.md
                   - Auto-propose: 5-integrations/extensions/limacharlie/mitigations/auto-propose.md
+                  - Monitor Mode: 5-integrations/extensions/limacharlie/mitigations/monitor.md
                   - AI Drafting: 5-integrations/extensions/limacharlie/mitigations/ai-drafting.md
                   - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
