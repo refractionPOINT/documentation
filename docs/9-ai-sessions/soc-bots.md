@@ -68,13 +68,35 @@ A team is yours once it is created. You can rename its bots, change their instru
 
 ## Your own bots and groups
 
-To make a bot of your own, choose **Or create a single bot** on the welcome screen, or **New bot** later. Give it a name and a one-sentence responsibility. **Advanced configuration** sets its model, [reasoning effort](providers.md#reasoning-effort), instructions, allowed tools and usage limits, or copies them from a saved [profile](tool-permissions.md).
+To make a bot of your own, choose **Or create a single bot** on the welcome screen, or **New bot** later. Give it a name and a one-sentence responsibility. **Advanced configuration** sets its model, [reasoning effort](providers.md#reasoning-effort), instructions, allowed tools, usage limits and [conversation history](#idle-compaction), or copies them from a saved [profile](tool-permissions.md).
 
 To make a group, choose **Create group**, pick two or more bots and choose a coordinator. In a group:
 
 - A message without a mention goes to the coordinator, which may delegate the work.
 - Mention a bot by its handle, such as `@threat-hunter`, to send a message straight to it.
 - Bots added to a group can read its existing history.
+
+## Idle compaction
+
+A bot keeps its whole conversation between messages. Claude reads that history from a prompt cache that lasts one hour after the bot's last model call. Reading from the cache costs about a tenth of the normal input price. When the cache has expired, the next message writes the whole history to it again, at twice the input price. For a bot with a long history that sits idle for more than an hour, that rewrite is often the largest part of what its next reply costs on your AI provider's bill.
+
+The idle compaction setting chooses what happens to such a bot:
+
+| Value | What it does |
+|-------|--------------|
+| `before_cache_expiry` (default) | When a bot has been idle for most of an hour and its last request carried more than 100,000 tokens of context, the conversation is summarized a few minutes before the cache expires. The summary is written while reading the history is still cheap, so the next message starts from the short summary instead of rewriting the full history. |
+| `off` | The bot keeps its full history. Claude still summarizes it on its own when it nears the model's context limit. |
+
+What to expect with the default:
+
+- **Lower cost.** The summary costs a cached read of the history plus the summary itself. The next message then costs far less than a full rewrite. Bots with shorter histories are left alone, because for them letting the cache expire costs less.
+- **Older details become a summary.** The bot keeps its instructions, its [memory](memory.md), the shared files, and a summary of the earlier conversation. Exact wording and fine detail from long ago may no longer be available to it. Choose `off` for a bot whose work depends on recalling long conversations word for word.
+- **It never gets in your way.** It only runs while the bot is idle, with nothing queued or waiting for your answer. If you send a message while it runs, your message wins: the summary is abandoned and your message is answered from the full history.
+- **It shows in the conversation.** A line says the bot's earlier conversation was summarized. Its cost appears in the bot's usage like any reply.
+
+It applies to bots that use Claude on the Anthropic API, whichever way you connect to it: a Claude subscription, an API key or [Workload Identity Federation](workload-identity-federation.md). Bots on Amazon Bedrock, Google Vertex AI or other providers keep their full history.
+
+In the console, set **Conversation history** in the bot's **Advanced configuration**: **Summarize when idle** is `before_cache_expiry`, **Keep full history** is `off`. Through the AI Sessions API, set `"idle_compaction": "before_cache_expiry"` or `"off"` in the `config` of the SOC bot (`POST /v1/agents`, `PATCH /v1/agents/{id}`). It is a SOC bot setting only: `ai_agent` records used by D&R rules do not take it. Leaving it out, or sending an empty value, means the default; any other value is refused. The API always returns the value in effect. Changing only this setting does not restart the bot.
 
 ## Routines
 
