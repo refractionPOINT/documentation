@@ -10,6 +10,7 @@ This page covers the day-to-day flow. See also:
 
 - [Auto-propose](mitigations/auto-propose.md): how newly exposed hosts get a proposal without anyone asking.
 - [AI drafting](mitigations/ai-drafting.md): how an agent you choose drafts records for uncovered CVEs.
+- [Monitor mode](mitigations/monitor.md): how to judge a monitor window, what tried the blocked thing, and the optional detection on a would-block.
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
 ## How a mitigation reaches a host
@@ -19,7 +20,7 @@ This page covers the day-to-day flow. See also:
 3. **A proposal is made.** A proposal says "apply this record version to these hosts". Auto-propose makes proposals for newly exposed hosts. Someone can also make one by hand. See [Who proposes](#who-proposes).
 4. **Hosts can be audited first.** An audit asks each sensor what an apply would do without changing anything: whether the change would stay until a reboot even after removal, whether the thing it blocks is in use right now, and whether the host can run it at all. The proposal shows what the audit found.
 5. **The proposal is decided.** Your organization's mode decides who decides. See [Modes](#modes).
-6. **Canaries go first.** The hosts tagged as canaries, or a 5% sample, get the change. In an enforce rollout the rest follow after every canary has applied and verified, and the rollout wait has passed. A monitor rollout does not wait: the rest follow as soon as every canary is confirmed monitoring.
+6. **Canaries go first.** The hosts tagged as canaries, or a 5% sample, get the change. In an enforce rollout the rest follow after every canary has applied and verified, and the rollout wait has passed. A monitor rollout does not wait: the rest follow as soon as every canary is confirmed monitoring. A proposal whose hosts are all canaries has no rest wave: it applies right away. See [Canaries](#canaries).
 7. **Each host is verified.** The sensor reads the change back. A host counts as protected only once that read confirms it.
 8. **The mitigation is removed.** When the host is patched, when `expires_after` passes, or when a person removes it. The sensor also removes it on its own at expiry, including while offline.
 
@@ -53,7 +54,7 @@ The `trigger` and the `created_by_kind` fields tell an automatic proposal from a
 
 ## What an analyst does
 
-Open **Mitigations** in the web app. The page has these tabs: Overview, Mitigations (the records), Exposure, Proposals, Hosts and Catalog. The Overview leads with what needs you: proposals waiting for a decision, hosts that need attention, and monitoring windows that finished.
+Open **Mitigations** in the web app. The page has these tabs: Pipeline, Mitigations (the records), Exposure, Proposals, Hosts and Catalog. The Pipeline leads with what needs you: proposals waiting for a decision, hits to look at, hosts that failed or are held, and clean hosts waiting to be turned on. See [The Pipeline board](#the-pipeline-board).
 
 1. **Choose what is allowed to run.** Install records from the Catalog or write your own. Read what each one breaks. Activate the ones you accept. Nothing proposes or applies from a draft.
 2. **Decide proposals.** Open a proposal. It shows the record, the hosts, the canaries, the breakage, and what the audit found: how many hosts would keep the change until a reboot, how many have it in use, and which hosts were left out and why. Approve or reject, with a note if you want one. The decision applies to exactly what you saw. If the record changes first, an approved proposal is superseded, and approving an undecided one is refused with `record_changed`: propose again for the new version.
@@ -70,9 +71,69 @@ The web app shows the decision note next to who decided and when. Use it for the
 
 ### Monitor mode
 
-A proposal runs in `monitor` or `enforce`. In monitor, the mitigation is live on the host and reports each time it would have blocked or changed something, and blocks nothing. The host is not protected while it monitors, and its finding is not marked mitigated. The window is the record's `monitor_for`, or 24 hours when it sets none, and never longer than the mitigation's lifetime less a safety margin: a record with `expires_after: 24h` monitors for 23 hours. The window is complete only once a read of the host taken after it ended confirms it. Then each host is classed `clean`, `would_block` or `incomplete`. You promote clean hosts to enforce with the `promote` request or in the web app, or let the extension do it with `monitor.auto_promote: true`. A promotion with `include: clean` or `include: all` goes through a canary gate like a rollout. A promotion that names hosts with `sids` (at most 500) promotes exactly those hosts at once, with no gate.
+A proposal runs in `monitor` or `enforce`. In monitor, the mitigation is live on the host and reports each time it would have blocked or changed something, and blocks nothing. The host is not protected while it monitors, and its finding is not marked mitigated. The window is the proposal's own, else the record's `monitor_for`, else the organization's `monitor.default_window`, else 24 hours, and never longer than the mitigation's lifetime less a safety margin: a record with `expires_after: 24h` monitors for 23 hours. The window is complete only once a read of the host taken after it ended confirms it. Then each host is classed `clean`, `would_block` or `incomplete`. You promote clean hosts to enforce with the `promote` request or in the web app, or let the extension do it with `monitor.auto_promote: true`.
+
+[Monitor mode](mitigations/monitor.md) explains how to judge the result: the fleet verdict and what to do for each one, what tried the blocked thing, the window's precedence, the optional detection on a would-block, and Run a test. A promotion with `include: clean` or `include: all` goes through a canary gate like a rollout. A promotion that names hosts with `sids` (at most 500) promotes exactly those hosts at once, with no gate.
 
 A record that does not set `enforcement` monitors when its action type can be monitored. Catalog records are written to enforce.
+
+## Canaries
+
+A canary is a host that gets a change before the others, so a problem shows up on a few hosts instead of all of them.
+
+**Who is a canary.** In this order:
+
+1. The hosts the proposer named, when someone chose them by hand.
+2. The hosts that carry your `rollout.canary_tag`. If none of the proposal's hosts has the tag, the sample below is used.
+3. A sample: 5% of the proposal's hosts, at least one host and at most 50. The sample is picked by a hash of the proposal and the host, so it is spread across the fleet rather than the first hosts listed.
+
+Tag a few hosts that are representative and low-risk (a test server for each kind of workload, for example) and set `rollout.canary_tag`, so you choose the canaries instead of the sample.
+
+**What a canary proves.** That the change was applied and read back from the host: the sensor confirmed it is in place. That is all. It does not prove the applications on the host still work. The sensor cannot know that. In monitor mode the equivalent is that the canary confirmed it is monitoring.
+
+**The wait.** In an enforce rollout the rest of the hosts are tasked only after every canary applied and verified, and then `rollout.wait` (24 hours by default) has passed. The wait is your time to notice that an application broke on a canary. A canary that fails to verify, or is skipped because the target is in use halts the rollout, and so does a canary of an automatically approved rollout that applies a change that stays until reboot. The rest never start. The rest then go out in batches, not all at once. A monitor rollout does not wait: the rest follow as soon as every canary is confirmed monitoring, because nothing is blocked.
+
+**When every host is a canary.** A proposal with one host, or with hosts that are all tagged canary, has no rest wave. Nothing waits on a later step, so the change applies to those hosts right away once approved. The approval dialog says so in these words, and for a proposal with a rest wave it says how many canaries go first, how many hosts follow, and after how long.
+
+## The Pipeline board
+
+The **Pipeline** tab is the first tab of the Mitigations page. It answers "where is each mitigation, and what do I need to do" for the whole organization on one board. It reads fast at any size: the number of hosts does not change how long it takes to open.
+
+**Columns.** Every mitigation is a card, and each card sits in one column, from left to right:
+
+| Column | The card's hosts are |
+| --- | --- |
+| Proposed | Waiting for an approval, or a draft record to review. |
+| Monitoring | Watching what the mitigation would block. Nothing is blocked there. |
+| Canary | The canaries are being applied, or verified and the rest are waiting for the rollout wait. |
+| Rolling out | The rest of the hosts are being tasked and not all confirmed yet. |
+| Enforced | Applied and confirmed. |
+| Held | Only appears when some mitigation has nothing but held or failed hosts left. |
+
+**How the stage is decided.** A mitigation's card is placed by its least advanced hosts: the order is Proposed, Monitoring, Canary, Rolling out, Enforced. A mitigation with 200 hosts enforced and 3 still monitoring sits in Monitoring. A host that is held (skipped because the target is in use, would have blocked, a promotion that was refused, or waiting for a reboot) or failed never sets the stage. Those hosts raise a call to action instead.
+
+**A card** shows the mitigation's title, its CVEs, a badge when one is actively exploited and one for its breakage, a bar of where all its hosts are with the counts beside it, one status line, and at most one button. The status line is the fleet [verdict](mitigations/monitor.md#the-verdict) in short form while the mitigation monitors, and where the rollout is otherwise ("3 of 4 canaries verified", "Enforced on 120 hosts"). An enforced card is never shown as "all clear": a host can be enforced while the application is still reachable around the mitigation.
+
+**Needs you.** The strip across the top lists the cards where a person has a step to take. A card has at most one button, for the most urgent step:
+
+| Button | When |
+| --- | --- |
+| Look at the hits | Hosts would have blocked something during their monitor window. Opens the hosts that would have blocked. |
+| See failed hosts | Hosts failed, drifted or cannot run it. |
+| Review and approve | A proposal waits for approval. Opens the proposal, where you approve or reject. |
+| Promote clean hosts | Hosts finished the window clean and wait to be turned on. Only shown when `monitor.auto_promote` is off. |
+| See held hosts | Hosts are held without hits: the target was in use, or the host waits for a reboot. |
+| Review the draft | An AI-drafted record for an exposed CVE waits for a person. Opens the record. |
+
+The buttons reuse the flows described above: a button opens the proposal or the hosts, and the decision is made there. Nothing is applied by clicking a card. When nothing needs you the strip says so: the extension moves every mitigation along by itself.
+
+Beside the strip are two numbers for the organization: how many hosts are exposed to an actively exploited CVE, and how many are protected by an enforced mitigation. They appear only when the extension has computed them.
+
+**Filters.** **All**, **Actively exploited** and **Needs me**. The filter is kept in the page address, so you can share the view. Every column pages with **Load more** until the last card.
+
+**Opening a card** shows a side panel: where its hosts are, the monitor window's numbers and what tried it, the next step in words, and links to the proposal, its hosts and the record.
+
+**Refresh.** The board refreshes itself while rollouts move, and does not poll when the browser tab is hidden. A **Refresh** button re-reads everything. If a refresh fails, the board keeps the last answer and says so.
 
 ## The CVE exposure overview
 
@@ -93,7 +154,7 @@ The numbers can be low until the Vulnerability Reporting extension has finished 
 
 ## Configuration
 
-Mitigations is configured in the extension configuration record, `extension_config/ext-mitigation`, which Git Sync can carry like any other configuration. You can edit it in the web app: the **How this org runs** strip on the Mitigations page covers mode, scope and rollout, and **Automatic proposals** and **AI drafting** cards cover the settings of the two features described in the pages above. Saving the configuration needs `ext.conf.set`.
+Mitigations is configured in the extension configuration record, `extension_config/ext-mitigation`, which Git Sync can carry like any other configuration. You can edit it in the web app: the **How this org runs** strip on the Mitigations page covers mode, scope, rollout and the monitor settings (default window, detection on a would-block), and **Automatic proposals** and **AI drafting** cards cover the settings of the two features described in the pages above. Saving the configuration needs `ext.conf.set`.
 
 ```yaml
 mode: approve                  # audit | approve | auto
@@ -109,6 +170,8 @@ notify:
   destination: ""              # playbook:<name> or ai_agent:<name>
 monitor:
   auto_promote: false
+  default_window: 24h          # <n>m, <n>h or <n>d, 10m to 30d
+  would_block_detection: false # true: a detection and a case on a would-block
 auto_propose:
   enabled: true
   batch_window: 15m
@@ -127,6 +190,8 @@ ai:
 | `rollout.wait` | `24h` | How long after the last canary verified the rest are tasked. |
 | `notify` | none | Announces each new proposal through the [Feedback](feedback.md) extension. The notification approves nothing. |
 | `monitor.auto_promote` | `false` | Promote hosts that finished a monitor window clean. |
+| `monitor.default_window` | `24h` | How long a monitor proposal watches each host when neither the proposal nor the record sets a window. `10m` to `30d`. See [the window](mitigations/monitor.md#the-monitor-window). |
+| `monitor.would_block_detection` | `false` | Install a managed rule that creates a `mitigation-would-block` detection, grouped into a case, on each would-block. See [Detection on a would-block](mitigations/monitor.md#detection-on-a-would-block-optional). |
 | `auto_propose` | on | See [Auto-propose](mitigations/auto-propose.md#configuration). |
 | `ai` | no agent | See [AI drafting](mitigations/ai-drafting.md#configuration). |
 
@@ -142,8 +207,9 @@ Every request needs `ext.request`. Every request except `activate_own_draft` als
 
 | Request | Also needs |
 | --- | --- |
-| `exposure`, `exposure_summary`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get` |
-| `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get` |
+| `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get` |
+| `test_monitor` | `mitigation.get`. It runs with the caller's own access, so the caller also needs `sensor.task`. Not available until a sensor update: see [Run a test](mitigations/monitor.md#run-a-test). |
+| `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
 | `approve` | `mitigation.approve` and `mitigation.get` |
 | `reject` | `mitigation.approve` |
 | `promote` | `mitigation.approve` and `mitigation.get` |

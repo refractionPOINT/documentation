@@ -63,7 +63,7 @@ These events arrive after the change, in batches, so do not build a rule that ne
 
 ## Case filing
 
-If the Cases extension is subscribed, the extension installs a rule that files per-host events as a case under the host and the mitigation. It files every per-host event except `mitigation.removing` and the monitor events (`mitigation.monitoring`, `mitigation.would_block` and `mitigation.monitor_complete`). A removal that is starting does not open a case, the `mitigation.removed` that ends it does. A skip because the thing is in use is filed into a separate case, grouped by host, mitigation and record version. The monitor events have their own rule: a `mitigation.would_block`, or a `mitigation.monitor_complete` that is not clean, is filed into the host's and the mitigation's case as the detection `mitigation-would-block`, priority 0. A clean monitor window files nothing. Events without a `sid` are never filed as cases.
+If the Cases extension is subscribed, the extension installs a rule that files per-host events as a case under the host and the mitigation. It files every per-host event except `mitigation.removing` and the monitor events (`mitigation.monitoring`, `mitigation.would_block` and `mitigation.monitor_complete`). A removal that is starting does not open a case, the `mitigation.removed` that ends it does. A skip because the thing is in use is filed into a separate case, grouped by host, mitigation and record version. The monitor events have their own rule, which is off by default. When `monitor.would_block_detection` is `true`, a `mitigation.would_block` (not one caused by a test), or a `mitigation.monitor_complete` that is not clean, is filed into the host's and the mitigation's case as the detection `mitigation-would-block`, priority 0. A clean monitor window files nothing. See [Detection on a would-block](monitor.md#detection-on-a-would-block-optional). Events without a `sid` are never filed as cases.
 
 ## Records and configuration
 
@@ -117,7 +117,7 @@ Every per-host event carries `sid`, `hostname`, `id`, `hash`, `cves`, `proposal_
 | `mitigation.drift` | The sensor saw the host change away from the mitigation. | |
 | `mitigation.blocked` | An enforced mitigation blocked a connection or an execution. | `denials` (how many denials this one report stands for, since the sensor folds repeated ones together), `first_seen_ms` and `last_seen_ms`. One event per block report from the sensor, so sum `denials` to count. |
 | `mitigation.monitoring` | A host started monitoring. | `monitor_class` |
-| `mitigation.would_block` | A monitored mitigation would have blocked something. | At most once per host and mitigation per 10 minutes. |
+| `mitigation.would_block` | A monitored mitigation would have blocked something. | `culprit`: what tried it (`kind`, `process_path`, `command_line`, `user`, `parent_path`, `target`, `source`, `count`, `first_at`, `last_at`, `test`). At most once per host and mitigation per 10 minutes, except that a cause the host's row does not know yet (up to five per host) is reported at once. |
 | `mitigation.monitor_complete` | A host's monitor window ended. | `class` (`clean`, `would_block` or `incomplete`) and `clean`. |
 | `mitigation.removing` | The extension starts a removal. | `cause`: `manual`, `patched`, `expired`, `replaced`, `record_deactivated`, `record_deleted`, `sensor_deleted` or `uninstall`. A removal that is already wanted emits nothing again. |
 | `mitigation.removed` | The removal was confirmed, or it was unconfirmed at the mitigation's `not_after`. | `cause`, `confirmed`, `after_reboot` |
@@ -143,7 +143,7 @@ The extension installs the rules it needs in your organization, and they are lis
 
 - `ext-mitigation-records` watches the hive's audit entries for the `mitigation` hive and for the extension's configuration record, and sends them to the extension.
 - `ext-mitigation-ai-draft` exists only while `ai.agent` is set, and starts the drafting agent. See [AI drafting](ai-drafting.md#the-trigger-rule).
-- The case rules described above.
+- The case rules described above. `ext-mitigation-cases-monitor` exists only while `monitor.would_block_detection` is `true`.
 
 You can write your own rules on `mitigation.*` events next to these. Do not edit the rules the extension installs: it rewrites them on its regular pass.
 
