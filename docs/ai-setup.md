@@ -168,7 +168,7 @@ If you run on the person's computer, you may offer to detect some of this, with 
 
 Write a short, prioritized plan. For each item say what you will do, what the person must do, roughly how long it takes, and what it costs.
 
-Use [What LimaCharlie can do](capabilities.md) as the map. It lists every capability with what it suits, what it requires, what the person must provide, its setup page and its key in the Pricing API. Propose the `recommended` entries that fit what the person told you in Step 3, plus anything else they asked for. When an entry requires another one, plan the required one first. Drop what does not fit.
+Use [What LimaCharlie can do](capabilities.md) as the map. It lists every capability with what it suits, what it requires, what the person must provide, its setup page and its key in the Pricing API. Propose the `recommended` entries that fit what the person told you in Step 3, plus anything else they asked for. When an entry requires another one (its **Requires** field), plan the required one first. Its **Works with** field lists alternatives: use only what the person has, and never add an entry only because it is listed there. Drop what does not fit.
 
 A good default order for a small team is identity first, then email, then the computers that matter most, then cloud accounts, then alerts. Say that it is a suggestion. Change it to fit the person: put alerts early if that is their main goal, and put an item first that they can do themselves if the usual first item needs an administrator who is not in the chat. If the person has more than two computers, point out that the free tier covers two sensors, and suggest starting with the one or two most important. Make the cost call theirs.
 

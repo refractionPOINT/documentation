@@ -9,6 +9,7 @@ that does not exist.
 
 import os
 import re
+import unicodedata
 
 import pytest
 import yaml
@@ -26,11 +27,12 @@ REQUIRED_FIELDS = [
     "Set up",
     "Pricing",
 ]
-OPTIONAL_FIELDS = ["Console", "CLI"]
+OPTIONAL_FIELDS = ["Works with", "Console", "CLI"]
 FIELD_ORDER = [
     "What it does",
     "Good fit for",
     "Requires",
+    "Works with",
     "You provide",
     "Onboarding",
     "Set up",
@@ -60,6 +62,10 @@ FIELD_RE = re.compile(r"^- (?P<name>[A-Za-z ]+?): (?P<value>.+)$")
 LINK_RE = re.compile(r"\]\((?P<target>[^)\s]+)\)")
 PRICING_KEYS_RE = re.compile(r"^`[a-z][a-z0-9_]*`(, `[a-z][a-z0-9_]*`)*(?:$|[ ;(])")
 PRICING_FORMS = ("free", "included with ", "marketplace listing ", "pricing page")
+
+# Wording that makes a dependency an alternative or a per-part need. It belongs
+# in "Works with", never in "Requires", which assistants treat as all-needed.
+ALTERNATIVE_WORDING_RE = re.compile(r"\bor\b|\bsuch as\b|\bat least one\b|\bvaries\b|\bfor the\b|\bfor (?:cloud|host|read|Plaso)", re.I)
 
 
 def _read(path):
@@ -139,11 +145,39 @@ def test_requires_names_entries_on_the_page(entry):
         assert anchor != eid, f"{eid}: requires itself"
 
 
-def test_requires_has_no_cycles():
-    graph = {
+@pytest.mark.parametrize("entry", ENTRIES, ids=_ids(ENTRIES))
+def test_requires_is_all_needed_not_alternatives(entry):
+    eid, _title, fields, _order = entry
+    # "5.4.0 or later" is a version bound, not an alternative.
+    text = re.sub(r"\bor later\b", "", fields["Requires"])
+    assert not ALTERNATIVE_WORDING_RE.search(text), (
+        f"{eid}: Requires must list only true prerequisites; move alternatives and "
+        f"per-part dependencies to 'Works with': {fields['Requires']!r}"
+    )
+
+
+@pytest.mark.parametrize("entry", [e for e in ENTRIES if "Works with" in e[2]], ids=lambda e: e[0])
+def test_works_with_names_entries_on_the_page(entry):
+    eid, _title, fields, _order = entry
+    anchors = [m.group("target")[1:] for m in LINK_RE.finditer(fields["Works with"]) if m.group("target").startswith("#")]
+    assert anchors, f"{eid}: Works with must link at least one entry (#id): {fields['Works with']!r}"
+    for anchor in anchors:
+        assert anchor in ENTRY_IDS, f"{eid}: works with unknown entry #{anchor}"
+        assert anchor != eid, f"{eid}: works with itself"
+    required = {m.group("target")[1:] for m in LINK_RE.finditer(fields["Requires"])}
+    assert not required & set(anchors), f"{eid}: an entry is in both Requires and Works with"
+
+
+def _requires_graph():
+    """Entry id -> ids it requires. Only Requires counts: Works with is not a hard edge."""
+    return {
         eid: {m.group("target")[1:] for m in LINK_RE.finditer(fields["Requires"]) if m.group("target").startswith("#")}
         for eid, _t, fields, _o in ENTRIES
     }
+
+
+def test_requires_has_no_cycles():
+    graph = _requires_graph()
     visiting, done = set(), set()
 
     def visit(node, path):
@@ -161,16 +195,21 @@ def test_requires_has_no_cycles():
 
 
 def test_recommended_entries_do_not_require_advanced_ones():
+    """Walks the whole Requires chain, so recommended -> optional -> advanced also fails."""
+    graph = _requires_graph()
     for eid, _t, fields, _o in ENTRIES:
         if fields["Onboarding"] != "`recommended`":
             continue
-        for m in LINK_RE.finditer(fields["Requires"]):
-            target = m.group("target")
-            if target.startswith("#"):
-                dep = BY_ID[target[1:]]
-                assert dep[2]["Onboarding"] != "`advanced`", (
-                    f"{eid} is recommended but requires advanced entry {dep[0]}"
-                )
+        seen, stack = set(), [(dep, [eid]) for dep in graph[eid]]
+        while stack:
+            node, path = stack.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            assert BY_ID[node][2]["Onboarding"] != "`advanced`", (
+                f"{eid} is recommended but requires advanced entry {node}: {' -> '.join(path + [node])}"
+            )
+            stack.extend((dep, path + [node]) for dep in graph[node])
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=_ids(ENTRIES))
@@ -194,6 +233,33 @@ def test_setup_links_a_docs_page(entry):
     assert any(t.split("#")[0].endswith(".md") for t in targets), f"{eid}: Set up must link a docs page"
 
 
+def _slugify(title):
+    """Python-Markdown's default toc slug, which mkdocs uses for heading ids."""
+    value = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("ascii")
+    value = re.sub(r"[^\w\s-]", "", value).strip().lower()
+    return re.sub(r"[-\s]+", "-", value)
+
+
+def _heading_ids(path):
+    """Ids a page's headings get: an explicit {#id}, else the slug of the title."""
+    ids = set()
+    in_fence = False
+    for line in _read(path).splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        m = re.match(r"^#{1,6}\s+(?P<title>.+?)\s*$", line)
+        if in_fence or not m:
+            continue
+        title = m.group("title")
+        explicit = re.search(r"\s*\{[^}]*#(?P<id>[A-Za-z0-9_-]+)[^}]*\}\s*$", title)
+        if explicit:
+            ids.add(explicit.group("id"))
+            title = title[: explicit.start()]
+        ids.add(_slugify(re.sub(r"[`*_]|\[([^\]]*)\]\([^)]*\)", r"\1", title)))
+    return ids
+
+
 def test_every_link_resolves():
     for m in LINK_RE.finditer(_read(PAGE)):
         target = m.group("target")
@@ -202,8 +268,11 @@ def test_every_link_resolves():
         if target.startswith("#"):
             assert target[1:] in ENTRY_IDS, f"in-page link to unknown entry {target}"
             continue
-        path = os.path.normpath(os.path.join(DOCS, target.split("#")[0]))
+        page, _, fragment = target.partition("#")
+        path = os.path.normpath(os.path.join(DOCS, page))
         assert os.path.isfile(path), f"broken link: {target}"
+        if fragment:
+            assert fragment in _heading_ids(path), f"{target}: no heading with id {fragment!r} in {page}"
 
 
 def test_page_is_in_nav_and_featured_in_llms_txt():

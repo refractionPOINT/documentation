@@ -15,20 +15,22 @@ If you are an AI assistant helping someone set up or extend LimaCharlie, treat t
 
 1. Read the whole page. Match entries to what the person told you they have and want.
 2. Propose `recommended` entries whose **Good fit for** matches the person. Add an `optional` or `advanced` entry only when the person asked for it or described the problem it solves.
-3. Check **Requires** before you propose an entry. Put every entry it requires earlier in the plan, and say so. For example, Vulnerability Reporting needs EDR sensors on the computers first.
-4. Say what the person must do (**You provide**), such as an administrator granting access.
-5. For prices, call `GET https://api.limacharlie.io/v1/pricing` and look up the keys in **Pricing**, or use `POST /v1/pricing/estimate` for a total. Never quote a price from memory or from another page. See [For AI agents](7-administration/billing/pricing-api.md#for-ai-agents) on the Pricing API page.
-6. Before you set something up, read its **Set up** page and follow it. The [AI setup playbook](ai-setup.md) has the ground rules for consent, secrets and money.
+3. Check **Requires** before you propose an entry. **Requires** lists only true prerequisites: every entry named there is needed. Put each of them earlier in the plan, and say so. For example, Vulnerability Reporting needs EDR sensors on the computers first.
+4. Read **Works with** as "at least one of these, whichever the person has". It lists alternatives and parts that each have their own dependency. It is not a prerequisite list. Never propose an entry only because it appears in another entry's **Works with**: a Microsoft 365-only customer does not need an EDR sensor for Managed detection rules. If the person has none of the listed items, say the entry has nothing to work on yet and plan a data source first.
+5. Say what the person must do (**You provide**), such as an administrator granting access.
+6. For prices, call `GET https://api.limacharlie.io/v1/pricing` and look up the keys in **Pricing**, or use `POST /v1/pricing/estimate` for a total. Never quote a price from memory or from another page. See [For AI agents](7-administration/billing/pricing-api.md#for-ai-agents) on the Pricing API page.
+7. Before you set something up, read its **Set up** page and follow it. The [AI setup playbook](ai-setup.md) has the ground rules for consent, secrets and money.
 
 ## How to read an entry
 
-Every entry has the same fields, in this order. Console and CLI appear only when they apply.
+Every entry has the same fields, in this order. Works with, Console and CLI appear only when they apply.
 
 | Field | Meaning |
 | --- | --- |
 | What it does | The capability in a sentence or two, and what it protects against. |
 | Good fit for | What the customer needs to have for it to be useful. |
-| Requires | The other entries on this page it depends on, or `none`. |
+| Requires | The other entries on this page that are all needed first, or `none`. Only true prerequisites. |
+| Works with | Entries or data sources it can use, where at least one is enough, or where each part has its own dependency. Not a prerequisite list. |
 | You provide | What a person has to do or supply that an assistant cannot. |
 | Onboarding | `recommended`, `optional` or `advanced`. See below. |
 | Set up | The documentation page to follow. |
@@ -104,7 +106,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Lists the software installed on each computer and matches it to known vulnerabilities (CVEs), ranked with CISA KEV, EPSS and your asset tags, so you patch what is being exploited first.
 - Good fit for: Organizations that want to know which computers need patching.
-- Requires: [EDR sensor](#edr) on Windows, macOS or Linux
+- Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux)
 - You provide: Nothing beyond the sensors.
 - Onboarding: `optional`
 - Set up: [Vulnerability Reporting](5-integrations/extensions/limacharlie/vulnerability-reporting.md)
@@ -168,7 +170,8 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Plants decoy files on endpoints (credentials, configuration files, documents) and gives you tokens (links, QR codes, hostnames) to place anywhere. Any use of a decoy is a high-signal alert.
 - Good fit for: Organizations with a tuned alert queue that want early warning of an intruder.
-- Requires: [EDR sensor](#edr) 5.5.0 or later for decoys on hosts, [Event collection (Exfil)](#exfil) and [Integrity](#integrity) for read, modify and delete alerts. Tokens need nothing else.
+- Requires: none
+- Works with: [EDR sensor](#edr) 5.5.0 or later for decoys on hosts, plus [Event collection (Exfil)](#exfil) and [Integrity](#integrity) for read, modify and delete alerts. Tokens need none of these.
 - You provide: Decide where decoys and tokens go.
 - Onboarding: `optional`
 - Set up: [Deception](5-integrations/extensions/limacharlie/deception.md)
@@ -293,7 +296,8 @@ Sign-in and audit logs from the services your people use, brought in by adapters
 
 - What it does: Inventories the cryptography used in your cloud estate and on your hosts, and reports what is not ready for post-quantum cryptography.
 - Good fit for: Organizations planning a post-quantum migration.
-- Requires: [Cloud Security](#cloud-security) for cloud findings. For host findings, the [EDR sensor](#edr) with [Vulnerability Reporting](#vulnerability-reporting), [Host Posture](#host-posture) or a `NETWORK_CRYPTO` rule in [Event collection (Exfil)](#exfil).
+- Requires: none
+- Works with: [Cloud Security](#cloud-security) for cloud findings. For host findings, the [EDR sensor](#edr) with at least one of [Vulnerability Reporting](#vulnerability-reporting), [Host Posture](#host-posture) or a `NETWORK_CRYPTO` rule in [Event collection (Exfil)](#exfil).
 - You provide: Nothing beyond the connections and sensors.
 - Onboarding: `advanced`
 - Set up: [Post-quantum readiness](1-getting-started/post-quantum-readiness.md), [Cloud Security post-quantum readiness](cloud-security/pqc-readiness.md)
@@ -365,7 +369,8 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 - What it does: Rule sets maintained by Soteria and kept up to date for you: one for endpoint telemetry (Windows, macOS, Linux), one for AWS and one for Microsoft 365.
 - Good fit for: Every organization with endpoints, AWS or Microsoft 365.
-- Requires: [EDR sensor](#edr) for the EDR set, [Cloud audit logs](#cloud-audit-logs) (CloudTrail and GuardDuty) for the AWS set, [Identity and sign-in logs](#identity-logs) (the Microsoft 365 adapter) for the Microsoft 365 set. The AWS and Microsoft 365 sets also use the free `tor-ips` lookup.
+- Requires: none
+- Works with: Each rule set needs only its own source: [EDR sensor](#edr) for the EDR set, [Cloud audit logs](#cloud-audit-logs) (CloudTrail and GuardDuty) for the AWS set, [Identity and sign-in logs](#identity-logs) (the Microsoft 365 adapter) for the Microsoft 365 set. Subscribe only to the sets that match what the customer has. The AWS and Microsoft 365 sets also use the free `tor-ips` lookup.
 - You provide: A yes to the subscription.
 - Onboarding: `recommended`
 - Set up: [Soteria EDR](3-detection-response/managed-rulesets/soteria/edr.md), [Soteria AWS](3-detection-response/managed-rulesets/soteria/aws.md), [Soteria M365](3-detection-response/managed-rulesets/soteria/m365.md)
@@ -376,7 +381,8 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 - What it does: Describe a behavior or an ATT&CK technique in plain words, and AI drafts the rule. You validate it, test it on sample events and replay it over past data before you turn it on.
 - Good fit for: Every organization. Each customer has risks the managed rules do not cover.
-- Requires: At least one data source, such as the [EDR sensor](#edr) or an adapter
+- Requires: none
+- Works with: Any data source, such as the [EDR sensor](#edr) or an adapter. At least one is needed for rules to match anything.
 - You provide: The risks and techniques that matter to you.
 - Onboarding: `recommended`
 - Set up: [Writing and testing rules](3-detection-response/tutorials/writing-testing-rules.md#using-ai-to-build-a-detection), [Detection & Response](3-detection-response/index.md)
@@ -489,7 +495,8 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 - What it does: Searches a year of retained events (longer with extended retention) in the Query Console or the CLI. AI can turn a question in plain words into a query.
 - Good fit for: Investigating alerts and hunting for threats.
-- Requires: At least one data source, such as the [EDR sensor](#edr) or an adapter
+- Requires: none
+- Works with: Any data source, such as the [EDR sensor](#edr) or an adapter. At least one is needed for there to be events to search.
 - You provide: Nothing.
 - Onboarding: `optional`
 - Set up: [Data & Queries](4-data-queries/index.md), [Query Console](4-data-queries/query-console-ui.md), [Query CLI](4-data-queries/query-cli.md)
@@ -521,7 +528,8 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 - What it does: Runs open-source tools on collected artifacts or endpoints: Plaso timelines, Hayabusa on Windows event logs, Strelka file scanning, Zeek on packet captures, and Velociraptor collections.
 - Good fit for: Incident responders.
-- Requires: [Artifact collection](#artifacts) for Plaso, Hayabusa, Strelka and Zeek, [EDR sensor](#edr) for Velociraptor
+- Requires: none
+- Works with: [Artifact collection](#artifacts) for Plaso, Hayabusa, Strelka and Zeek, [EDR sensor](#edr) for Velociraptor. Each tool needs only its own.
 - You provide: Nothing.
 - Onboarding: `advanced`
 - Set up: [Plaso](5-integrations/extensions/third-party/plaso.md), [Hayabusa](5-integrations/extensions/third-party/hayabusa.md), [Strelka](5-integrations/extensions/third-party/strelka.md), [Zeek](5-integrations/extensions/third-party/zeek.md), [Velociraptor](5-integrations/extensions/third-party/velociraptor.md)
@@ -699,7 +707,8 @@ Tools for running a large fleet of sensors. None of them is needed to get starte
 
 - What it does: Finds which sensors in which organizations have seen a hash, domain, IP address or other indicator.
 - Good fit for: Service providers checking a new threat across their customers.
-- Requires: At least one data source, such as the [EDR sensor](#edr)
+- Requires: none
+- Works with: Any data source, such as the [EDR sensor](#edr) or an adapter. At least one is needed for there to be events to search.
 - You provide: Nothing.
 - Onboarding: `optional`
 - Set up: [Cross-tenant IOC search](4-data-queries/ioc-search.md)
@@ -733,7 +742,8 @@ Tools for running a large fleet of sensors. None of them is needed to get starte
 
 - What it does: Integrations built by other developers, such as ticketing (ServiceNow, HaloPSA), paging (PagerDuty, Twilio) and response in other security products. The marketplace changes often, so this page does not list each one.
 - Good fit for: Organizations that use one of the integrated tools.
-- Requires: Varies. Some need the [EDR sensor](#edr) or [Artifact collection](#artifacts). Read the extension's page.
+- Requires: none
+- Works with: Varies by extension. Some use the [EDR sensor](#edr) or [Artifact collection](#artifacts). Read the extension's page.
 - You provide: Credentials for the third-party tool.
 - Onboarding: `advanced`
 - Set up: [Third-party extensions](5-integrations/extensions/third-party/index.md), [Using extensions](5-integrations/extensions/using-extensions.md)
