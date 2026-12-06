@@ -119,7 +119,7 @@ Every per-host event carries `sid`, `hostname`, `id`, `hash`, `cves`, `proposal_
 | `mitigation.monitoring` | A host started monitoring. | `monitor_class` |
 | `mitigation.would_block` | A monitored mitigation would have blocked something. | `culprit`: what tried it (`kind`, `process_path`, `command_line`, `user`, `parent_path`, `target`, `source`, `count`, `first_at`, `last_at`, `test`). At most once per host and mitigation per 10 minutes, except that a cause the host's row does not know yet (up to five per host) is reported at once. |
 | `mitigation.monitor_complete` | A host's monitor window ended. | `class` (`clean`, `would_block` or `incomplete`) and `clean`. |
-| `mitigation.test_started` | A test was sent to a monitoring host (see [Run a test](monitor.md#run-a-test)). | `test_id`, `probe` (`modprobe_user` or `bind`), `target`, and who asked |
+| `mitigation.test_started` | A test was sent to a monitoring host (see [Run a test](monitor.md#run-a-test)). | `test_id`, `probe` (`modprobe_user` or `bind`), `target`, and who asked in `actor` and `actor_kind` (with `ai` for an AI session) |
 | `mitigation.test_result` | A test has its result. | `test_id`, `result` (`seen`, `not_seen` or `unavailable`) and `detail` |
 | `mitigation.removing` | The extension starts a removal. | `cause`: `manual`, `patched`, `expired`, `replaced`, `record_deactivated`, `record_deleted`, `sensor_deleted` or `uninstall`. A removal that is already wanted emits nothing again. |
 | `mitigation.removed` | The removal was confirmed, or it was unconfirmed at the mitigation's `not_after`. | `cause`, `confirmed`, `after_reboot` |

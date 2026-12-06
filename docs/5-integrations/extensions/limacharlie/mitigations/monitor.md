@@ -2,7 +2,7 @@
 
 A mitigation in monitor mode is live on the host and blocks nothing. Each time it would have blocked something, it reports that instead. After a window of time you look at what it reported and decide whether to turn it on. This page covers how to read that result and what to do about it. For how a monitor proposal reaches hosts, see [Mitigations](../mitigations.md).
 
-A good mitigation almost never would-blocks. A hit means one of three things: someone ran a test, an attacker tried the thing you are blocking, or something in production depends on it and enforcing would break it. The extension helps you tell which.
+A good mitigation almost never would-blocks. A hit means one of three things: someone tried it by hand, an attacker tried the thing you are blocking, or something in production depends on it and enforcing would break it. A [test](#run-a-test) the sensor makes itself is marked **Test** and is never a hit. The extension helps you tell which.
 
 While a host monitors it is **not protected**, and its finding is not marked mitigated. Monitor mode is a way to learn what enforcing would do. It is not a lighter form of protection.
 
@@ -117,14 +117,14 @@ Every other kind of mitigation, and Windows and macOS hosts, answer that no harm
 
 One test runs per host at a time. A host where another monitor watches the same module or port is not tested, because that monitor would count the attempt as a real hit.
 
-A test on a host ends as:
+A test on a host shows as (the API value of `last_test.result` in brackets):
 
 | Result | Meaning |
 | --- | --- |
-| **waiting** | Sent; the result usually takes seconds, at most five minutes. |
-| **seen** | The monitor reported the attempt: it is watching. |
-| **not seen** | The sensor made the attempt and the monitor did not report it in time. The detail says what went wrong: the monitor did not see it, or it saw it but the report never reached the cloud (check that the organization collects `MITIGATION_WOULD_BLOCK`). |
-| **unavailable** | The host could not run the test: the sensor's reason, no answer within five minutes (the host was offline or busy), or the host stopped monitoring. |
+| **waiting** (`pending`) | Sent; the result usually takes seconds, at most five minutes. |
+| **seen** (`seen`) | The monitor reported the attempt: it is watching. |
+| **not seen** (`not_seen`) | The sensor made the attempt and the monitor did not report it in time. The detail says what went wrong: the monitor did not see it, or it saw it but the report never reached the cloud (check that the organization collects `MITIGATION_WOULD_BLOCK`). |
+| **unavailable** (`unavailable`) | The host could not run the test: the sensor's reason, no answer within five minutes (the host was offline or busy), or the host stopped monitoring. |
 
 Each test emits `mitigation.test_started` and `mitigation.test_result`. They are not filed as cases.
 
