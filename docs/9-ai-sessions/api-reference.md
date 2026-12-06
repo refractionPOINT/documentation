@@ -186,6 +186,8 @@ GET /v1/sessions/{sessionId}
     "input_tokens": 18420,
     "cache_read_input_tokens": 152300,
     "cache_creation_input_tokens": 13480,
+    "cache_creation_5m_input_tokens": 0,
+    "cache_creation_1h_input_tokens": 13480,
     "output_tokens": 9120,
     "total_cost_usd": 0.29,
     "allowed_tools": ["Bash", "Read"],
@@ -196,7 +198,9 @@ GET /v1/sessions/{sessionId}
 
 `effort` is the reasoning effort the session was created with. It is absent when the session uses the model's default.
 
-`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. See [Token counts](session-ended-event.md#token-counts). Token and cost totals are saved when the session hibernates or ends.
+`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` split the cache writes between the 5-minute and the 1-hour cache, and are absent when the split is not known. See [Token counts](session-ended-event.md#token-counts) and [Cache writes by cache lifetime](session-ended-event.md#cache-writes-by-cache-lifetime). Token and cost totals are saved when the session hibernates or ends.
+
+`limit_reached` is present on an ended session that its `max_turns` or `max_budget_usd` limit stopped, with the value `max_turns` or `max_budget_usd`. `end_reason` does not change for such a session. See [Sessions stopped by a limit](session-ended-event.md#sessions-stopped-by-a-limit).
 
 #### Rename Session
 
@@ -392,9 +396,12 @@ GET /v1/org/sessions
       "input_tokens": 18420,
       "cache_read_input_tokens": 152300,
       "cache_creation_input_tokens": 13480,
+      "cache_creation_5m_input_tokens": 0,
+      "cache_creation_1h_input_tokens": 13480,
       "output_tokens": 9120,
       "total_cost_usd": 0.29,
       "end_reason": "completed",
+      "limit_reached": "max_turns",
       "is_forkable": true
     }
   ],
@@ -402,7 +409,7 @@ GET /v1/org/sessions
 }
 ```
 
-`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. Token and cost fields are left out while they are `0`. See [Token counts](session-ended-event.md#token-counts) for which providers report cache tokens. [Get Session](#get-session) returns the same fields for your own sessions, always present.
+`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` split the cache writes by cache lifetime, and are left out when the split is not known. `limit_reached` names the limit that stopped the session, and is left out when no limit did. Token and cost fields are left out while they are `0`. See [Token counts](session-ended-event.md#token-counts) for which providers report cache tokens. [Get Session](#get-session) returns the same fields for your own sessions, always present.
 
 `next_cursor` is empty when there are no more results. The list is paginated and ordered from newest to oldest, so it stays fast for organizations with many sessions. The `initial_prompt` field is cut in the list. Use [Get Organization Session](#get-organization-session) for the full session.
 
