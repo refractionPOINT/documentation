@@ -122,7 +122,7 @@ Once available, a test on a host ends as **seen** (the monitor reported it: it i
 | `status` with `id` | The record's `monitor_verdict`, added up over its open monitor proposals. Absent when it has none. |
 | `verdict` | `in_progress`, `no_hits`, `incomplete`, `one_host`, `several_hosts` or `not_observed` (no host is observing: all are being promoted, already enforcing, or cannot monitor). First match wins, in this order: `several_hosts`, `one_host`, `in_progress`, `incomplete`, `no_hits`, `not_observed`. |
 | `would_block_culprits` | On each host row: up to five of `{kind, process_path, command_line, user, parent_path, target, source, count, first_at, last_at, test}`. `source` is the first address seen; `last_source` appears once a later attempt came from another address (`""` when the sensor could not read it). |
-| `would_block_count` | The would-blocks that count. Tests are left out. |
+| `would_block_count` | The would-blocks that count. Tests are left out. While the window is open it is at least what the host's culprit lines add up to, so `would_block_total` agrees with them; the sensor's exact total replaces it when the window's last read reports more. |
 | `test_supported` | On each host row: whether a test can run there. |
 | `test_monitor` | Needs `mitigation.get`, and runs with the caller's own access. Today every host answers `unavailable`, and nothing is sent. |
 | `mitigation.would_block` event | Carries the `culprit`. |
