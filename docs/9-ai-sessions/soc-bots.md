@@ -68,7 +68,7 @@ A team is yours once it is created. You can rename its bots, change their instru
 
 ## Your own bots and groups
 
-To make a bot of your own, choose **Or create a single bot** on the welcome screen, or **New bot** later. Give it a name and a one-sentence responsibility. **Advanced configuration** sets its model, [reasoning effort](providers.md#reasoning-effort), instructions, allowed tools, usage limits and [idle compaction](#idle-compaction), or copies them from a saved [profile](tool-permissions.md).
+To make a bot of your own, choose **Or create a single bot** on the welcome screen, or **New bot** later. Give it a name and a one-sentence responsibility. **Advanced configuration** sets its model, [reasoning effort](providers.md#reasoning-effort), instructions, allowed tools, usage limits and [conversation history](#idle-compaction), or copies them from a saved [profile](tool-permissions.md).
 
 To make a group, choose **Create group**, pick two or more bots and choose a coordinator. In a group:
 
@@ -96,7 +96,7 @@ What to expect with the default:
 
 It applies to bots that use Claude on the Anthropic API (an API key or a Claude subscription). Bots on Amazon Bedrock, Google Vertex AI or other providers keep their full history.
 
-Set it in the bot's **Advanced configuration**, or in the agent's configuration through the API as `"idle_compaction": "before_cache_expiry"` or `"off"`. Leaving it out, or sending an empty value, means the default; any other value is refused. The API always returns the value in effect. Changing only this setting does not restart the bot.
+In the console, set **Conversation history** in the bot's **Advanced configuration**: **Summarize when idle** is `before_cache_expiry`, **Keep full history** is `off`. Through the API, set `"idle_compaction": "before_cache_expiry"` or `"off"` in the agent's configuration. Leaving it out, or sending an empty value, means the default; any other value is refused. The API always returns the value in effect. Changing only this setting does not restart the bot.
 
 ## Routines
 
