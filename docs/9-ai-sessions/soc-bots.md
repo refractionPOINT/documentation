@@ -94,9 +94,9 @@ What to expect with the default:
 - **It never gets in your way.** It only runs while the bot is idle, with nothing queued or waiting for your answer. If you send a message while it runs, your message wins: the summary is abandoned and your message is answered from the full history.
 - **It shows in the conversation.** A line says the bot's earlier conversation was summarized. Its cost appears in the bot's usage like any reply.
 
-It applies to bots that use Claude on the Anthropic API (an API key or a Claude subscription). Bots on Amazon Bedrock, Google Vertex AI or other providers keep their full history.
+It applies to bots that use Claude on the Anthropic API, whichever way you connect to it: a Claude subscription, an API key or [Workload Identity Federation](workload-identity-federation.md). Bots on Amazon Bedrock, Google Vertex AI or other providers keep their full history.
 
-In the console, set **Conversation history** in the bot's **Advanced configuration**: **Summarize when idle** is `before_cache_expiry`, **Keep full history** is `off`. Through the API, set `"idle_compaction": "before_cache_expiry"` or `"off"` in the agent's configuration. Leaving it out, or sending an empty value, means the default; any other value is refused. The API always returns the value in effect. Changing only this setting does not restart the bot.
+In the console, set **Conversation history** in the bot's **Advanced configuration**: **Summarize when idle** is `before_cache_expiry`, **Keep full history** is `off`. Through the AI Sessions API, set `"idle_compaction": "before_cache_expiry"` or `"off"` in the `config` of the SOC bot (`POST /v1/agents`, `PATCH /v1/agents/{id}`). It is a SOC bot setting only: `ai_agent` records used by D&R rules do not take it. Leaving it out, or sending an empty value, means the default; any other value is refused. The API always returns the value in effect. Changing only this setting does not restart the bot.
 
 ## Routines
 
