@@ -20,12 +20,17 @@ You no longer need to ask someone to register before you can give them access. E
 
 See [User Access](../7-administration/access/user-access.md#access-on-a-per-organization-basis).
 
-### CLI and Python SDK 5.17.0
+### CLI 5.17.0
 
 Install with `pip install --upgrade limacharlie`.
 
 - **`user invite` creates the account first**: `limacharlie user invite --email <a>[,<b>...] [--file <path>] [--role <role>]` adds one or many people and prints, for each email, the outcome (`added`, `already_member` or `invite_sent`), whether an account was created, whether SSO is required, the role and a note. `limacharlie group member-add` creates the account the same way. Creating accounts needs user credentials (`limacharlie auth login` or a user API key). With an organization API key, a person without an account is emailed a request to sign up, and you run the command again afterwards.
-- **Python SDK**: `Organization.add_user` takes `role` and `invite_missing`, and the new `Users.invite` and `Users.invite_to_group` create the account if needed.
+
+### SDKs 5.17.0
+
+The Python SDK ships in the `limacharlie` package: `pip install --upgrade limacharlie`.
+
+- **Python SDK**: `Organization.add_user` takes `role` and `invite_missing`, and the new `Users.invite` and `Users.invite_to_group` create the account if needed, then add the person to the organization or group.
 
 ---
 
