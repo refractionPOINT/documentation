@@ -237,6 +237,7 @@ nav:
   - Getting Started:
       - Overview: 1-getting-started/index.md
       - What is LimaCharlie?: 1-getting-started/what-is-limacharlie.md
+      - What LimaCharlie Can Do: capabilities.md
       - Quickstart: 1-getting-started/quickstart.md
       - Set Up with an AI Assistant:
           - Set Up with Claude or Codex: ai-setup.md

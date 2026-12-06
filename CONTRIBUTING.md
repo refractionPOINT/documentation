@@ -4,6 +4,10 @@ This documentation is maintained by the LimaCharlie team. We do not accept exter
 
 If you find an error or have a suggestion, please [open an issue](https://github.com/refractionPOINT/documentation/issues).
 
+## Updating the capability index
+
+[`docs/capabilities.md`](docs/capabilities.md) lists every LimaCharlie capability. A pull request that adds a product, extension or capability, or changes what one requires or costs, also adds or updates its entry there. Keep the fixed fields the page describes, link dependencies under **Requires** to other entries, and name the Pricing API `key` instead of a price. `pytest tests/test_capabilities.py` checks the structure.
+
 ## Writing release notes
 
 Release notes live in one page per component under `docs/10-release-notes/`, newest first:

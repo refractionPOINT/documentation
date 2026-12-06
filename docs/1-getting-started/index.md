@@ -5,6 +5,7 @@ Get started with LimaCharlie.
 ## Documentation
 
 - [What is LimaCharlie?](what-is-limacharlie.md) - Platform overview
+- [What LimaCharlie can do](../capabilities.md) - Every capability, who it suits, what it requires and where to set it up
 - [Quickstart](quickstart.md) - Get up and running quickly
 - [Set up LimaCharlie with an AI assistant](../ai-setup.md) - Paste one line into Claude or Codex and let it onboard you ([Claude](../claude.md), [Codex](../codex.md))
 - [Core Concepts](core-concepts.md) - Fundamental platform concepts

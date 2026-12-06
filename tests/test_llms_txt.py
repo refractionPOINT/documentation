@@ -37,3 +37,33 @@ def test_description_is_listed_and_plain_pages_are_unchanged(tmp_path):
     assert f"- [Described]({SITE_URL}described/): Set up with an assistant. Two lines folded." in out
     # A front matter block that is not valid YAML falls back to the H1.
     assert f"- [Broken front matter]({SITE_URL}broken/): Broken page" in out
+
+
+def test_featured_pages_are_listed_first(tmp_path):
+    (tmp_path / "plain.md").write_text("# Plain page\n", encoding="utf-8")
+    (tmp_path / "featured.md").write_text(
+        "---\ndescription: Everything the product does.\nllms_featured: true\n---\n\n# Featured\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "not-featured.md").write_text(
+        "---\nllms_featured: \"yes\"\n---\n\n# Not featured\n", encoding="utf-8",
+    )
+    nav = [
+        {"Guides": [{"Plain": "plain.md"}, {"Not featured": "not-featured.md"}]},
+        {"Later": [{"Featured": "featured.md"}]},
+    ]
+    out = render("Docs", SITE_URL, "A site", nav, tmp_path)
+    line = f"- [Featured]({SITE_URL}featured/): Everything the product does."
+    start = out.index("## Start here")
+    # Listed under "Start here", before every nav section, and still in its own section.
+    assert out.index(line) > start
+    assert start < out.index("## Guides")
+    assert out.count(line) == 2
+    # Only a real boolean true features a page.
+    assert out.count(f"- [Not featured]({SITE_URL}not-featured/)") == 1
+
+
+def test_no_start_here_without_featured_pages(tmp_path):
+    (tmp_path / "plain.md").write_text("# Plain page\n", encoding="utf-8")
+    out = render("Docs", SITE_URL, "A site", [{"Guides": [{"Plain": "plain.md"}]}], tmp_path)
+    assert "## Start here" not in out
