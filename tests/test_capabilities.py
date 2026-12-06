@@ -256,7 +256,7 @@ def _heading_ids(path):
         if explicit:
             ids.add(explicit.group("id"))
             title = title[: explicit.start()]
-        ids.add(_slugify(re.sub(r"[`*_]|\[([^\]]*)\]\([^)]*\)", r"\1", title)))
+        ids.add(_slugify(re.sub(r"[`*]|(?<!\w)_+|_+(?!\w)|\[([^\]]*)\]\([^)]*\)", r"\1", title)))
     return ids
 
 

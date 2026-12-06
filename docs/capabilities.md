@@ -194,7 +194,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - Good fit for: Threat hunters and incident responders with their own YARA rules.
 - Requires: [EDR sensor](#edr)
 - You provide: The YARA rule sources.
-- Onboarding: `advanced`
+- Onboarding: `optional`
 - Set up: [YARA](5-integrations/extensions/third-party/yara.md), [YARA Manager](5-integrations/extensions/limacharlie/yara-manager.md)
 - Pricing: marketplace listing for `ext-yara` (YARA Manager has no extension charge)
 
@@ -299,7 +299,7 @@ Sign-in and audit logs from the services your people use, brought in by adapters
 - Requires: none
 - Works with: [Cloud Security](#cloud-security) for cloud findings. For host findings, the [EDR sensor](#edr) with at least one of [Vulnerability Reporting](#vulnerability-reporting), [Host Posture](#host-posture) or a `NETWORK_CRYPTO` rule in [Event collection (Exfil)](#exfil).
 - You provide: Nothing beyond the connections and sensors.
-- Onboarding: `advanced`
+- Onboarding: `optional`
 - Set up: [Post-quantum readiness](1-getting-started/post-quantum-readiness.md), [Cloud Security post-quantum readiness](cloud-security/pqc-readiness.md)
 - Pricing: included with `cloud_security`; host findings are part of the products above
 
@@ -584,7 +584,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - Good fit for: Teams that automate response steps they repeat.
 - Requires: none
 - You provide: The playbook code, or an AI agent to write it.
-- Onboarding: `advanced`
+- Onboarding: `optional`
 - Set up: [Playbook](5-integrations/extensions/limacharlie/playbook.md)
 - CLI: `limacharlie playbook`
 - Pricing: `playbook`
@@ -595,7 +595,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - Good fit for: Automation that should wait for a yes before isolating a host or similar.
 - Requires: none
 - You provide: The channel to ask in, and its credentials.
-- Onboarding: `advanced`
+- Onboarding: `optional`
 - Set up: [Feedback](5-integrations/extensions/limacharlie/feedback.md)
 - CLI: `limacharlie feedback`
 - Pricing: marketplace listing for `ext-feedback`
