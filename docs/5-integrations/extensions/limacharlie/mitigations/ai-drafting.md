@@ -44,7 +44,7 @@ The engine does not check, when you save, that the agent exists, because Git Syn
 
 On the Mitigations page, the **AI drafting** card offers **Install the LimaCharlie drafting agent**, or **Use one of my agents**.
 
-The install dialog asks for:
+**Use one of my agents** names an agent you already have and asks whether to start drafting with it (on by default); it does not turn drafting on by itself otherwise. The install dialog asks for:
 
 - the **AI provider**, which has no default;
 - the **model**, which has no default;
