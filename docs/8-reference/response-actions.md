@@ -488,9 +488,9 @@ Pass event fields to the session in `data:`, not by interpolating them into `pro
 
 | Parameter | Description |
 |-----------|-------------|
-| `name` | Session name. Supports template strings. (Inline mode only.) |
+| `name` | Session name. Supports template strings. (Both modes; in definition mode it replaces the agent record name as the session name.) |
 | `lc_uid_secret` | LimaCharlie User ID. Required when `lc_api_key_secret` is a user API key. Use `hive://secret/<name>`. (Inline mode only.) |
-| `idempotent_key` | Unique key to prevent duplicate sessions. Supports template strings. (Inline mode only.) |
+| `idempotent_key` | Unique key to prevent duplicate sessions: a second start with the same key in the organization within 24 hours starts nothing. Supports template strings. (Both modes.) |
 | `debounce_key` | Serializes sessions: only one active session per key. New requests queue behind the active session and re-fire when it ends. Supports template strings. (Both modes.) |
 | `data` | Extract event fields to include in the prompt as JSON. Values follow the same [transform rules](#writing-the-request-values) as `extension request`: use `{{ }}` templates. The platform marks this block as untrusted; event fields interpolated into `prompt` are not marked. See [Untrusted event data](../9-ai-sessions/dr-sessions.md#untrusted-event-data). (Both modes; in definition mode it is merged with the record's own `data`.) |
 | `profile` | Inline session configuration (tools, model, limits, external MCP servers). (Inline mode only.) |
