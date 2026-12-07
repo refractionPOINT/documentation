@@ -10,6 +10,7 @@ This page covers the day-to-day flow. See also:
 
 - [Auto-propose](mitigations/auto-propose.md): how newly exposed hosts get a proposal without anyone asking.
 - [AI drafting](mitigations/ai-drafting.md): how an agent you choose drafts records for uncovered CVEs.
+- [AI review](mitigations/ai-review.md): how the same agent can read monitor hits, write down what it found and, if you allow it, move a mitigation along.
 - [Monitor mode](mitigations/monitor.md): how to judge a monitor window, what tried the blocked thing, and the optional detection on a would-block.
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
@@ -124,6 +125,8 @@ The **Pipeline** tab is the first tab of the Mitigations page. It answers "where
 | Promote clean hosts | Hosts finished the window clean and wait to be turned on. Only shown when `monitor.auto_promote` is off. |
 | See held hosts | Hosts are held without hits: the target was in use, or the host waits for a reboot. Opens exactly the hosts the card counts as held, with a line saying so and **Show the whole group** to widen the list. |
 | Review the draft | An AI-drafted record for an exposed CVE waits for a person. Opens the record. |
+| Look at the hosts | An [AI review](mitigations/ai-review.md) held the mitigation for a person. Read its findings, then look at the hits. |
+| Continue the promotion | The AI moved the mitigation to canary, as the organization allows. Continue when you are ready. |
 
 The buttons reuse the flows described above: a button opens the proposal or the hosts, and the decision is made there. Nothing is applied by clicking a card. When nothing needs you the strip says so: the extension moves every mitigation along by itself.
 
@@ -156,7 +159,7 @@ The numbers can be low until the Vulnerability Reporting extension has finished 
 
 ## Configuration
 
-Mitigations is configured in the extension configuration record, `extension_config/ext-mitigation`, which Git Sync can carry like any other configuration. You can edit it in the web app: the **How this org runs** strip on the Mitigations page covers mode, scope, rollout and the monitor settings (default window, detection on a would-block), and **Automatic proposals** and **AI drafting** cards cover the settings of the two features described in the pages above. Saving the configuration needs `ext.conf.set`.
+Mitigations is configured in the extension configuration record, `extension_config/ext-mitigation`, which Git Sync can carry like any other configuration. You can edit it in the web app: the **How this org runs** strip on the Mitigations page covers mode, scope, rollout and the monitor settings (default window, detection on a would-block), and **Automatic proposals** and **AI drafting** cards cover the settings of the two features described in the pages above, and the **AI review of hits** section of the organization settings covers [AI review](mitigations/ai-review.md). Saving the configuration needs `ext.conf.set`.
 
 ```yaml
 mode: approve                  # audit | approve | auto
@@ -173,7 +176,7 @@ notify:
 monitor:
   auto_promote: false
   default_window: 24h          # <n>m, <n>h or <n>d, 10m to 30d
-  would_block_detection: false # true: a detection and a case on a would-block
+  would_block_detection: false # true: a detection on a would-block, and a case when Cases is installed
 auto_propose:
   enabled: true
   batch_window: 15m
@@ -181,6 +184,11 @@ ai:
   agent: ""
   capability: draft
   daily_drafts: 10
+  review:
+    enabled: false
+    may_advance: none          # none | canary | enforce
+    min_interval: 1h           # 10m to 7d
+    daily_reviews: 20          # 1 to 500
 ```
 
 | Key | Default | Meaning |
@@ -193,9 +201,10 @@ ai:
 | `notify` | none | Announces each new proposal through the [Feedback](feedback.md) extension. The notification approves nothing. |
 | `monitor.auto_promote` | `false` | Promote hosts that finished a monitor window clean. |
 | `monitor.default_window` | `24h` | How long a monitor proposal watches each host when neither the proposal nor the record sets a window. `10m` to `30d`. See [the window](mitigations/monitor.md#the-monitor-window). |
-| `monitor.would_block_detection` | `false` | Install a managed rule that creates a `mitigation-would-block` detection, grouped into a case, on each would-block. See [Detection on a would-block](mitigations/monitor.md#detection-on-a-would-block-optional). |
+| `monitor.would_block_detection` | `false` | Install a managed rule that creates a `mitigation-would-block` detection on each would-block. When Cases is installed the detection is grouped into a case; otherwise it is a detection only. See [Detection on a would-block](mitigations/monitor.md#detection-on-a-would-block-optional). |
 | `auto_propose` | on | See [Auto-propose](mitigations/auto-propose.md#configuration). |
 | `ai` | no agent | See [AI drafting](mitigations/ai-drafting.md#configuration). |
+| `ai.review` | off | An AI agent reads monitor hits, writes down what it found and, if you allow it, moves a mitigation along. See [AI review](mitigations/ai-review.md#configuration). |
 
 An organization that never saved a configuration runs with these defaults, which means `scope.include_tags` is empty and no host is in scope. Nothing is proposed until you choose which hosts the engine may act on.
 
