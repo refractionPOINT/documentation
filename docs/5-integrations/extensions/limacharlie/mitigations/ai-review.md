@@ -138,7 +138,6 @@ A review can put a hold on a monitor run. There are three kinds:
 
 A person releases the holds by promoting the mitigation (the **Promote** button in the web app, or the `promote` request). That call releases every hold of the run, and a `canary_only` release lets the rest of the promotion go. The reviews that put the holds record who cleared them. The answer says which holds it released: `released_holds` lists `ai_block`, `ai_review` and/or `canary_only`, sorted, and is empty when there was nothing to release.
 
-
 ## Events
 
 Both events are about the monitor run, not a host (no `sid`) and are never filed as a case.
