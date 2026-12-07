@@ -94,7 +94,7 @@ Adapter data is billed on what LimaCharlie receives. Mapping options such as `dr
 
 | Source | Where to filter |
 | --- | --- |
-| Firewalls and appliances | On the device: which facilities and severities it sends over syslog. Threat and deny logs instead of every allowed connection is the usual cut. There is no generic "drop events" filter inside the syslog adapter. |
+| Firewalls and appliances | On the device: which facilities and severities it sends over syslog. Threat and deny logs instead of every allowed connection is the usual cut. When the device can't be changed, the syslog adapter can drop senders (`allowed_sources`, `denied_sources`) or lines (`drop_patterns`) before sending. See [Filtering before data is sent](../../2-sensors-deployment/adapters/types/syslog.md#filtering-before-data-is-sent). |
 | Windows Event Log adapter | XPath queries per channel in `evt_sources`. See [Windows Event Log adapter](../../2-sensors-deployment/adapters/types/windows-event-log.md). |
 | macOS Unified Logging adapter | The `predicate`. See [macOS Unified Logging](../../2-sensors-deployment/adapters/types/mac-unified-logging.md). |
 | Microsoft 365 | The `content_types` list. See [Microsoft 365](../../2-sensors-deployment/adapters/types/microsoft-365.md). |
