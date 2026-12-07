@@ -70,7 +70,7 @@ For each review the agent reports:
 
   | Recommendation | Meaning |
   | --- | --- |
-  | `hold` | A person should look before this moves on. The mitigation goes to **Held**. |
+  | `hold` | A person should look before this moves on. It puts the [`ai_review` hold](#holds-when-a-review-stops-everything) and the mitigation goes to **Held**. |
   | `advance` | Nothing worrying found. It is fine to move on. |
   | `narrow` | Legitimate software would break. The record should be narrower. The agent may draft a narrower record with [AI drafting](ai-drafting.md), and only under your `ai.capability`: it never activates one unless you chose `draft_and_activate`. |
 
@@ -87,7 +87,7 @@ The engine keeps the newest 10 reviews of each monitor run, and each review also
 
 ### Cases
 
-Cases is optional. When it is installed, the review adds a note to the case of each host it covers, with the summary and each culprit's class. When it is not installed nothing fails and no note is written. The review is still in the console. The review records whether its notes were written (`case_notes`: `pending`, `done`, `not_subscribed` or `failed`).
+Cases is optional. When it is installed, the review adds a note to the case of each host it covers, with the summary and each culprit's class. Notes go out from the extension's regular pass, so they can follow the review by a few minutes, and a note may in rare cases be written twice. When Cases is not installed nothing fails and no note is written. The review is still in the console. The review records whether its notes were written (`case_notes`: `pending`, `done`, `not_subscribed` or `failed`).
 
 ### Stuck removals
 
@@ -110,21 +110,34 @@ The console shows them under **Still mitigated although patched**. This is infor
 | --- | --- | --- |
 | `none` (default) | Only document. Any promote call it makes is refused. | Decides every step. |
 | `canary` | Start the promotion of a monitoring mitigation. The promotion stops after its canaries. | Continues it with **Continue the promotion**, once they are happy with how the canaries did. |
-| `enforce` | Run the whole promotion, through the canary stage and on to rolling out and enforced. | Can step in at any time. |
+| `enforce` | Run the whole promotion, through the canary stage and on to rolling out and enforced. It can also continue a canary-only promotion it started earlier. | Can step in at any time. |
 
 Whatever the value, these hold:
 
 - **It never skips the canary.** A promote call that names hosts and so skips the gate is refused. Everything goes through the same canary rule as a person's promotion.
 - **It acts with its own permissions.** The AI moves a mitigation by calling `promote` as its own identity, the `ai_agent` record's API key, and needs `mitigation.approve` like any caller. An agent without it cannot promote, whatever `may_advance` says. The agent that the web app installs for drafting holds no approve permission, so by default it can document but not promote. If you want an agent that can advance, give its key `mitigation.approve` yourself. See [Permissions of the drafting agent](ai-drafting.md#permissions-of-the-drafting-agent).
+- **It never joins a promotion someone else started.** If a person or `monitor.auto_promote` already has a promotion running, the agent's call is refused (`ai_may_not_advance`): it never sends hosts through a gate it did not open. The hosts it moves are marked `promoted_by: ai_agent:<name>`.
 - **`may_advance` limits the agent even when `enabled` is off.** It governs every promote call from your agent. If you turn the review off but leave `may_advance` at `canary`, the agent is still allowed to start a promotion, and the console says so.
-- **The agent's own review can stop it.** If its review held the mitigation (`hold`), or any culprit is `exploit_attempt` or `unclear`, the engine refuses the agent's promote calls until a person acts or a later review without those findings replaces it. The review then reads "The AI wanted to move it on, but ...".
-- **A refusal is recorded.** The reason is `ai_may_not_advance`, `ai_skips_canary`, `ai_review_held` or `ai_review_blocked`, and shows on the review as `refused:<reason>`.
+- **A refusal is recorded.** The reason is `ai_may_not_advance`, `ai_skips_canary`, `ai_review_held` or `ai_review_blocked`, and shows on the review as `refused:<reason>`. The console words it as "The AI wanted to move it on, but ...".
 
 None of this limits a person. A person's promote call is checked only against their own permissions.
 
+### Holds: when a review stops everything
+
+A review can put a hold on a monitor run. There are three kinds:
+
+| Hold | Put by | Effect |
+| --- | --- | --- |
+| `ai_review` | A review whose recommendation is `hold`. | The card goes to **Held**, with the next step **Look at the hosts**. |
+| `ai_block` | A review where any culprit is classed `exploit_attempt` or `unclear`. | The same effect as `ai_review`. |
+| `canary_only` | The agent's promotion under `may_advance: canary`. | The promotion stops after its canaries. Only what is past the canary stage waits. |
+
+**While a monitor run has an `ai_review` or `ai_block` hold, nothing advances on it by any path**: not the agent, not `monitor.auto_promote`, not a promotion that is already running (it sends nothing more), not a retry. Only a person's promote call releases the holds. A newer review that finds nothing worrying releases `ai_review` and `ai_block` too, but only if it is newer than the review that put them: a late report from an older review changes nothing. Holds end with the run.
+
 ### When a person overrides it
 
-A hold from an AI review stays until a person or a later review releases it. A person releases it by promoting the mitigation (the **Promote** button in the web app, or the `promote` request). That call releases every hold on the run: the AI review's hold and a pending **Continue the promotion** hold, and clears the review's block on later AI promotions. The answer says which holds it released: `released_holds` lists `ai_review` and/or `canary_only`, and is empty when there was nothing to release. A later review that no longer finds anything worrying also releases an AI review hold.
+A person releases the holds by promoting the mitigation (the **Promote** button in the web app, or the `promote` request). That call releases every hold of the run, and a `canary_only` release lets the rest of the promotion go. The reviews that put the holds record who cleared them. The answer says which holds it released: `released_holds` lists `ai_block`, `ai_review` and/or `canary_only`, sorted, and is empty when there was nothing to release.
+
 
 ## Events
 
@@ -135,18 +148,18 @@ Both events are about the monitor run, not a host (no `sid`) and are never filed
 | `mitigation.review_requested` | A review starts. | `review_id`, `agent`, `may_advance`, `reasons`, `review_hosts` (the hosts with hits it covers, most hits first, at most 50) and `stuck_candidates`. |
 | `mitigation.reviewed` | The agent reported. | `review_id`, `recommendation`, `summary`, `culprits`, `stuck_hosts`, `action_taken`, `blocks_ai_advance`, and `by: ai_agent:<name>`. |
 
-When the AI moves a mitigation, `mitigation.promoted` and the promotion's `mitigation.wave_started` events carry `by: ai_agent:<name>`. The engine installs the rule `ext-mitigation-ai-review` while `ai.review.enabled` is `true` and removes it otherwise. See [Events](events.md).
+When the AI moves a mitigation, `mitigation.promoted` carries `by: ai_agent:<name>`, and so do the `mitigation.wave_started` events of the promotion the agent opened. After a person releases a `canary_only` hold, the rest wave is the person's and names no agent. The engine installs the rule `ext-mitigation-ai-review` while `ai.review.enabled` is `true` and removes it otherwise. See [Events](events.md).
 
 ## From the API
 
 | Item | Details |
 | --- | --- |
 | `ai.review` | In the configuration and, with `used_today`, in `status` under `ai.review`. |
-| `pipeline` card | `ai_review` (the latest review of the mitigation, `null` when none) and `held_reason: "ai_review"` while a review's hold is active. The card's stage is then `held`. Next steps `review_ai_hold` and `continue_promotion`. |
+| `pipeline` card | `ai_review` (the latest review of the mitigation, `null` when none) and `held_reason: "ai_review"` while an `ai_review` hold is active. The card's stage is then `held`. Next steps `review_ai_hold` and `continue_promotion`. |
 | `status` with `proposal_id` | `ai_review` (latest) and `ai_reviews` (up to 10, newest first). |
 | `status` host rows | `ai_review`, narrowed to that host, when the latest review covers it. |
 | `review_outcome` | Used by the agent. Needs `mitigation.get`, and only an AI session of the configured `ai.agent` may call it. |
-| `promote` | The answer carries `released_holds`. |
+| `promote` | The answer carries `released_holds`: `ai_block`, `ai_review` and/or `canary_only`. |
 
 An `ai_review` holds: `review_id`, `state` (`requested` or `reported`), `requested_at`, `at`, `agent`, `summary`, `recommendation`, `culprits`, `stuck_hosts`, `reasons`, `action_taken` and `blocks_ai_advance`.
 
