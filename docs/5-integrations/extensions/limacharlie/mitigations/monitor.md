@@ -2,7 +2,7 @@
 
 A mitigation in monitor mode is live on the host and blocks nothing. Each time it would have blocked something, it reports that instead. After a window of time you look at what it reported and decide whether to turn it on. This page covers how to read that result and what to do about it. For how a monitor proposal reaches hosts, see [Mitigations](../mitigations.md).
 
-A good mitigation almost never would-blocks. A hit means one of three things: someone ran a test, an attacker tried the thing you are blocking, or something in production depends on it and enforcing would break it. The extension helps you tell which.
+A good mitigation almost never would-blocks. A hit means one of three things: someone tried it by hand, an attacker tried the thing you are blocking, or something in production depends on it and enforcing would break it. A [test](#run-a-test) the sensor makes itself is marked **Test** and is never a hit. The extension helps you tell which.
 
 While a host monitors it is **not protected**, and its finding is not marked mitigated. Monitor mode is a way to learn what enforcing would do. It is not a lighter form of protection.
 
@@ -106,11 +106,40 @@ Until you turn this on there is no alert on a would-block, and no case. If you w
 
 ## Run a test
 
-A quiet monitor window has a weak spot: it may be quiet because the monitor is not watching, not because nothing happened. **Run a test** is meant to close that gap. It sends a harmless attempt to a monitoring host, using your own access, and the monitor should report it. A test hit is marked **Test** and never counts toward the verdict.
+A quiet monitor window has a weak spot: it may be quiet because the monitor is not watching, not because nothing happened. **Run a test** closes that gap. The sensor makes a harmless attempt of the very thing the monitor watches for, through the same path a real attempt takes, and the monitor reports it. The sensor marks the report as its own test, so a test hit is shown as **Test** and never counts as a would-block: not in the host's count, not in the verdict, not in a promotion decision, and never as a detection.
 
-Run a test is coming with a sensor update, because the sensor itself has to make the attempt. Until a host runs that sensor version, the button is not shown, and it is offered per host only where the sensor and the kind of mitigation support it. A mitigation whose attempt could not be made harmless on a host has no test there.
+### What you need
 
-Once available, a test on a host ends as **seen** (the monitor reported it: it is watching), **not seen** (the monitor did not report it, and may not be watching that host: check its sensor), or **waiting** (a result usually takes a minute or two).
+- **A sensor that runs tests.** Sensor version 5.5.0 or later. Older sensors cannot run a test: the host reports `test_supported: false` and the console shows no button on it. A host whose sensor was upgraded shows the button again once the sensor next reports the mitigation (its next list or reply).
+- **Your own permissions.** The test is a task sent to each sensor with your own access, not with one the extension holds. You need `mitigation.get` and `sensor.task`. Without `sensor.task`, every host answers that you cannot task sensors, and nothing is sent. An API key needs the same two permissions.
+- **A host that is monitoring the record's current version.** A host that is not monitoring, or that monitors an older version of the record, answers that it cannot be tested: propose the current version first.
+- **An organization that collects `MITIGATION_WOULD_BLOCK`.** The test's result arrives as that event.
+
+In the console, **Run a test** is on a monitoring host's panel, and for the canaries of a monitor proposal. From the API, use the `test_monitor` request with the mitigation `id` and 1 to 20 host ids (`sids`).
+
+### What it tests
+
+Tests run on Linux hosts, for two kinds of mitigation:
+
+- **Block a kernel module**: the sensor runs `modprobe` for the module with no configuration and no module directory, so nothing loads.
+- **Deny a TCP port** (without allowed sources): the sensor binds the port on `127.0.0.1` for an instant and never listens.
+
+Every other kind of mitigation, and Windows and macOS hosts, answer that no harmless test exists, with the reason: a test would start the service, load the module through a socket, run the blocked program, or reach the application. A port rule with allowed sources has no test either, because the host cannot connect to itself from outside the list, and a UDP port has none because a bound UDP socket receives datagrams.
+
+One test runs per host at a time. A host where another monitor watches the same module or port is not tested, because that monitor would count the attempt as a real hit. A host where another mitigation already enforces the port is not tested either, because the bind would be refused for real.
+
+### The result
+
+A test on a host shows as (the API value of `last_test.result` in brackets):
+
+| Result | Meaning |
+| --- | --- |
+| **waiting** (`pending`) | Sent; the result usually takes seconds, at most five minutes. |
+| **seen** (`seen`) | The monitor reported the attempt: it is watching. |
+| **not seen** (`not_seen`) | The sensor made the attempt and the monitor did not report it in time. The detail says what went wrong: the monitor did not see it, or it saw it but the report never reached the cloud (check that the organization collects `MITIGATION_WOULD_BLOCK`). |
+| **unavailable** (`unavailable`) | The host could not run the test: the sensor's reason, no answer within five minutes (the host was offline or busy), or the host stopped monitoring. |
+
+Each test emits `mitigation.test_started` and `mitigation.test_result`. They are not filed as cases.
 
 ## Reference
 
@@ -125,8 +154,10 @@ Once available, a test on a host ends as **seen** (the monitor reported it: it i
 | `verdict` | `in_progress`, `no_hits`, `incomplete`, `one_host`, `several_hosts` or `not_observed` (no host is observing: all are being promoted, already enforcing, or cannot monitor). First match wins, in this order: `several_hosts`, `one_host`, `in_progress`, `incomplete`, `no_hits`, `not_observed`. |
 | `would_block_culprits` | On each host row: up to five of `{kind, process_path, command_line, user, parent_path, target, source, count, first_at, last_at, test}`. `source` is the first address seen; `last_source` appears once a later attempt came from another address (`""` when the sensor could not read it). |
 | `would_block_count` | The would-blocks that count. Tests are left out. While the window is open it is at least what the host's culprit lines add up to, so `would_block_total` agrees with them; the sensor's exact total replaces it when the window's last read reports more. |
-| `test_supported` | On each host row: whether a test can run there. |
-| `test_monitor` | Needs `mitigation.get`, and runs with the caller's own access. Today every host answers `unavailable`, and nothing is sent. |
+| `would_block_test_count` | On each host row: how many of the sensor's own tests its monitor saw. Informational. |
+| `test_supported` | On each host row: whether a test can run there (monitoring the record's current version, a kind with a test, a sensor that runs tests). |
+| `test_monitor` | `{id, sids}` (1 to 20 hosts). Needs `mitigation.get` and `sensor.task`: the test is sent with the caller's own access. Answers `{test_id, hosts: [{sid, state, detail}]}` with `sent`, `refused` or `unavailable` per host. |
+| `last_test` | On each host row: `{test_id, at, result, detail}`, result `pending`, `seen`, `not_seen` or `unavailable`. |
 | `mitigation.would_block` event | Carries the `culprit`. |
 
 `status` with `state: monitoring` and `monitor: would_block`, with a `proposal_id` or an `id`, lists exactly the hosts that would have blocked.

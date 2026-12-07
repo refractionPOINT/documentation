@@ -222,7 +222,7 @@ Every request needs `ext.request`. Every request except `activate_own_draft` als
 | Request | Also needs |
 | --- | --- |
 | `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get` |
-| `test_monitor` | `mitigation.get`. It runs with the caller's own access, so the caller also needs `sensor.task`. Not available until a sensor update: see [Run a test](mitigations/monitor.md#run-a-test). |
+| `test_monitor` | `mitigation.get`. It runs with the caller's own access, so the caller also needs `sensor.task`. See [Run a test](mitigations/monitor.md#run-a-test). |
 | `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
 | `approve` | `mitigation.approve` and `mitigation.get` |
 | `reject` | `mitigation.approve` |
