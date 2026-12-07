@@ -33,11 +33,13 @@ Adapter data is billed on what LimaCharlie receives, so the way to stop paying f
 
 Filtering at the source device (which facilities and severities it forwards) is still the cheapest option. Use the Adapter's filters when you can't change the device, or when one collector receives from many devices.
 
-**By sender.** `allowed_sources` and `denied_sources` take IP addresses (`10.1.2.3`, `2001:db8::5`) and CIDR ranges (`10.20.0.0/16`). Host names are not accepted. A sender is dropped when `allowed_sources` is set and it is not in it, or when it is in `denied_sources`; `denied_sources` always wins. Over TCP and TLS, the Adapter closes a dropped sender's connection as soon as it connects, before the TLS handshake. Over UDP, its packets are discarded on receipt.
+**By sender.** `allowed_sources` and `denied_sources` take IP addresses (`10.1.2.3`, `2001:db8::5`) and CIDR ranges (`10.20.0.0/16`). Host names and IPv6 zones (`fe80::1%eth0`) are not accepted. An empty list is the same as leaving the option out. A sender is dropped when `allowed_sources` is set and it is not in it, or when it is in `denied_sources`; `denied_sources` always wins. Over TCP and TLS, the Adapter closes a dropped sender's connection as soon as it connects, before the TLS handshake. Over UDP, its packets are discarded on receipt.
+
+These options decide what is worth ingesting; they are not access control. A UDP sender's address can be forged, so use a firewall, or TLS with `mutual_tls_cert`, when only trusted senders may reach the Adapter.
 
 The sender is the address the Adapter sees. If devices reach the Adapter through a relay (another syslog server or a load balancer), the Adapter only sees the relay's address. Use `drop_patterns` on the host name in the syslog header instead.
 
-**By content.** `drop_patterns` are regular expressions in [Go RE2 syntax](https://github.com/google/re2/wiki/Syntax), matched against each raw line as received, header included, before any parsing. A line matching any pattern is dropped. Anchor patterns to the part of the line you mean: a bare host name also matches lines that only mention it in the message.
+**By content.** `drop_patterns` are regular expressions in [Go RE2 syntax](https://github.com/google/re2/wiki/Syntax), matched against each raw line as received, header included, before any parsing. The line's trailing line break (LF or CRLF) is removed before matching, so `$` anchors to the end of the message over both TCP and UDP. A line matching any pattern is dropped. Anchor patterns to the part of the line you mean: a bare host name also matches lines that only mention it in the message.
 
 ```yaml
 syslog:
@@ -61,7 +63,7 @@ From the command line, give each entry an index: `denied_sources[0]=10.10.0.99 "
 The Adapter refuses to start if an entry is not a valid IP address, CIDR range or regular expression, and names the entry in the error. While filters are set, it logs what it dropped every 5 minutes and when it stops, with the top senders:
 
 ```text
-WRN <date>: syslog filter dropped 2 connections, 4810 datagrams and 120 lines in the last 5m0s (by sender: 10.10.0.99=4810, 10.10.0.7=122)
+WRN <date>: syslog filter dropped 2 connections, 4810 datagrams and 120 lines in the last 5m0s (top senders: 10.10.0.99=4810, 10.10.0.7=122)
 ```
 
 These options require Adapter version 1.32.70 or later.
