@@ -2,7 +2,7 @@
 
 When a mitigation in [monitor mode](monitor.md) would have blocked something, a person has to read the hits before the mitigation moves on: was it a test, legitimate software that enforcing would break, or an attacker? AI review asks an AI agent to read the hits first. It writes down what it found, and, only if you allow it, moves the mitigation one step along.
 
-AI review is off by default. It runs only when you turn it on, it uses the AI agent you already named for [AI drafting](ai-drafting.md) (the same `ai.agent`), and that agent runs on the AI provider and credential you picked. Nothing falls back to anyone's connected provider.
+AI review is off by default. It runs only with `ai.agent` set and `ai.review.enabled: true`. `ai.agent` names the organization's AI agent once, and [AI drafting](ai-drafting.md) uses the same agent, but the two features are independent: the review needs no drafting switch, and drafting needs no review switch. Either can be on without the other. The agent runs on the AI provider and credential you picked. Nothing falls back to anyone's connected provider.
 
 ## What it does
 
@@ -16,13 +16,11 @@ A review changes nothing on a host by itself. Every review and every move the AI
 
 ## Configuration
 
-Set it in the **AI review of hits** section of the organization settings on the Mitigations page (**How this org runs**), or in the extension configuration, which Git Sync can carry. It needs `ai.agent` to be set: turning the review on without an agent is refused when you save.
+Set it in the **AI review of hits** section of the organization settings on the Mitigations page (**How this org runs**), or in the extension configuration, which Git Sync can carry. It needs `ai.agent` to be set: turning the review on without an agent is refused when you save. It does not need `ai.drafting.enabled`.
 
 ```yaml
 ai:
-  agent: mitigation-drafter   # the ai_agent record that drafts; the review uses it too
-  capability: draft
-  daily_drafts: 10
+  agent: mitigation-drafter   # the ai_agent record; naming it turns nothing on
   review:
     enabled: true             # default false
     may_advance: canary       # none | canary | enforce, default none
@@ -30,9 +28,11 @@ ai:
     daily_reviews: 20         # 1 to 500, default 20
 ```
 
+This example turns on the review alone. To also draft, add `drafting: {enabled: true}` under `ai` (see [AI drafting](ai-drafting.md#configuration)). `ai.capability` and `ai.daily_drafts` belong to drafting and do nothing for the review.
+
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `enabled` | `false` | Review hits with the AI. While it is `false` no review starts and the review rule is removed. |
+| `enabled` | `false` | Review hits with the AI. While it is `false` no review starts and the review rule is removed. It is independent of `ai.drafting.enabled`. |
 | `may_advance` | `none` | How far the agent may move a mitigation. `none`: it only writes down what it finds. `canary`: it may start a monitoring mitigation's promotion, which stops after the canaries. `enforce`: it may also take a canary on to rolling out and enforced. See [below](#how-far-the-ai-may-move-a-mitigation). |
 | `min_interval` | `1h` | The least time between two reviews of the same monitor run of a mitigation. `<n>m`, `<n>h` or `<n>d`, `10m` to `7d`. It stops the same run being reviewed again and again when hits keep arriving. |
 | `daily_reviews` | `20` | The most reviews started per organization per UTC day, `1` to `500`. Each review is one AI session, billed by the provider you chose. A review that cannot start today waits for tomorrow. |
@@ -72,7 +72,7 @@ For each review the agent reports:
   | --- | --- |
   | `hold` | A person should look before this moves on. It puts the [`ai_review` hold](#holds-when-a-review-stops-everything) and the mitigation goes to **Held**. |
   | `advance` | Nothing worrying found. It is fine to move on. |
-  | `narrow` | Legitimate software would break. The record should be narrower. The agent may draft a narrower record with [AI drafting](ai-drafting.md), and only under your `ai.capability`: it never activates one unless you chose `draft_and_activate`. |
+  | `narrow` | Legitimate software would break. The record should be narrower. With [AI drafting](ai-drafting.md) on, the agent may draft a narrower record, and only under your `ai.capability`: it never activates one unless you chose `draft_and_activate`. With drafting off it drafts nothing and says in its summary how to narrow the record. |
 
 - **A summary** of up to 2,000 characters.
 - **Stuck hosts** (optional): hosts that look patched but still carry the mitigation. See [Stuck removals](#stuck-removals).
@@ -138,6 +138,12 @@ A review can put a hold on a monitor run. There are three kinds:
 
 A person releases the holds by promoting the mitigation (the **Promote** button in the web app, or the `promote` request). That call releases every hold of the run, and a `canary_only` release lets the rest of the promotion go. The reviews that put the holds record who cleared them. The answer says which holds it released: `released_holds` lists `ai_block`, `ai_review` and/or `canary_only`, sorted, and is empty when there was nothing to release.
 
+**A promote confirms the holds the person saw.** A person's promote can send `expect_holds`, a list of up to 10 entries `{kind, review_id, proposal_id?}`: the holds they confirmed, as `status` shows them. Each entry holds `kind` (required), and `review_id` and `proposal_id` as strings when present; a `proposal_id` must be the proposal's. The web app sends it with every promote. The engine compares them, as sets of (`kind`, `review_id`), in the same transaction that releases the holds. If the holds changed in between (a review landed, or a newer one released a hold), the call is refused **`holds_changed`**, its message names the holds as they are now, and nothing is released, taken over or promoted. The web app then re-reads the holds and asks the person again, telling them what changed. Leave `expect_holds` out, or send `null`, for no comparison, and `[]` confirms there is no hold. It guards the caller's own view; it is not an authorization: a caller with `mitigation.approve` may promote without it. The agent's own call is never compared, because it releases nothing. An unknown or misspelt field in the `promote` request is refused, not ignored.
+
+**A person takes over from the AI.** A person's promote call takes over a promotion the agent has running when it releases the holds. The proposal then keeps `promotion_taken_over_at`, the time the agent's gate stopped being the agent's, and the web app shows "Taken over from the AI". It does not move on a later call. The next gate's opening clears it. `promoted_by` names whoever promoted last, not necessarily who took over. If a gate of the agent opens after the person's call released the holds and before the call set its hosts up, the call is not joined to it and is refused **`promotion_waits`**; the next call takes it over, and the web app asks again.
+
+Each promote call that chooses a host is one attempt with an id: the answer carries `attempt_id`, each host row it chose carries it as `promotion_attempt`, and `mitigation.promoted` carries it as `attempt_id`, so a console can tell the hosts of this attempt from an earlier one's. The answer also has `incomplete` when the attempt was recorded but the call's own pass of the gate failed on a read. That is not an error: the promotion's state says where the gate stands, and the engine's regular pass carries on from there.
+
 ## Events
 
 Both events are about the monitor run, not a host (no `sid`) and are never filed as a case.
@@ -147,18 +153,19 @@ Both events are about the monitor run, not a host (no `sid`) and are never filed
 | `mitigation.review_requested` | A review starts. | `review_id`, `agent`, `may_advance`, `reasons`, `review_hosts` (the hosts with hits it covers, most hits first, at most 50) and `stuck_candidates`. |
 | `mitigation.reviewed` | The agent reported. | `review_id`, `recommendation`, `summary`, `culprits`, `stuck_hosts`, `action_taken`, `blocks_ai_advance`, and `by: ai_agent:<name>`. |
 
-When the AI moves a mitigation, `mitigation.promoted` carries `by: ai_agent:<name>`, and so do the `mitigation.wave_started` events of the promotion the agent opened. After a person releases a `canary_only` hold, the rest wave is the person's and names no agent. The engine installs the rule `ext-mitigation-ai-review` while `ai.review.enabled` is `true` and removes it otherwise. See [Events](events.md).
+When the AI moves a mitigation, `mitigation.promoted` carries `by: ai_agent:<name>`, and so do the `mitigation.wave_started` events of the promotion the agent opened. After a person releases a `canary_only` hold, the rest wave is the person's and names no agent. The engine installs the rule `ext-mitigation-ai-review` while `ai.agent` is set and `ai.review.enabled` is `true`, and removes it otherwise. It is its own rule: [AI drafting](ai-drafting.md#the-trigger-rule) keeps a separate one, and each is installed and removed by its own switch. See [Events](events.md).
 
 ## From the API
 
 | Item | Details |
 | --- | --- |
 | `ai.review` | In the configuration and, with `used_today`, in `status` under `ai.review`. |
-| `pipeline` card | `ai_review` (the latest review of the mitigation, `null` when none) and `held_reason: "ai_review"` while an `ai_review` hold is active. The card's stage is then `held`. Next steps `review_ai_hold` and `continue_promotion`. |
-| `status` with `proposal_id` | `ai_review` (latest) and `ai_reviews` (up to 10, newest first). |
-| `status` host rows | `ai_review`, narrowed to that host, when the latest review covers it. |
+| `pipeline` card | `ai_review` (the latest review of the mitigation, `null` when none) and `held_reason: "ai_review"` while an `ai_review` hold is active. The card's stage is then `held`. Next steps `review_ai_hold` and `continue_promotion`. `canary.proposal_id` names the proposal whose canaries the card shows. |
+| `status` with `proposal_id` | `ai_review` (latest) and `ai_reviews` (every kept review, up to 13, newest first). A new review keeps the newest 10 of its proposal and also every review a standing hold names (at most one per hold kind), so a hold's review stays readable. |
+| `status` host rows | `ai_review`, narrowed to that host, when the latest review covers it, and `promotion_attempt`, the id of the promote attempt that chose the row. |
+| `status` proposal | `promotion_taken_over_at`, when a person took over the agent's running promotion. |
 | `review_outcome` | Used by the agent. Needs `mitigation.get`, and only an AI session of the configured `ai.agent` may call it. |
-| `promote` | The answer carries `released_holds`: `ai_block`, `ai_review` and/or `canary_only`. |
+| `promote` | Takes `expect_holds` (see [above](#when-a-person-overrides-it)); refused `holds_changed` or `promotion_waits`. The answer carries `released_holds`: `ai_block`, `ai_review` and/or `canary_only`, `attempt_id` (absent when the call chose nothing) and `incomplete`. |
 
 An `ai_review` holds: `review_id`, `state` (`requested` or `reported`), `requested_at`, `at`, `agent`, `summary`, `recommendation`, `culprits`, `stuck_hosts`, `reasons`, `action_taken` and `blocks_ai_advance`.
 
