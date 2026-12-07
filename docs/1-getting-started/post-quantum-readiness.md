@@ -83,9 +83,82 @@ The two are complementary. Vulnerability Reporting knows what software is instal
 !!! note "Available in the console soon"
     The Crypto Readiness page below is not in the console yet. Everything it reads is already available through each product's own API. The same holds for the Crypto Readiness tab of Vulnerability Reporting and the Email Security drawer section: both are available in the console soon.
 
-The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network (`NETWORK_CRYPTO`) and email summaries are LCQL searches over a window you choose. They are billed by events scanned, so they run only when you click Run, and the page asks first when a search would cost more than a cent.
+The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network upgrade worklist (`NETWORK_CRYPTO`) and the email worklist (`EMAIL_MESSAGE`) are LCQL searches over a window you choose (1, 7 or 30 days). They are billed by events scanned, so they run only when you click Run, and the page asks first when the run would cost a cent or more, or when its cost cannot be estimated. The network worklist runs three searches, the email worklist two; each run's searches are priced together.
+
+### Which add-ons fill which section
+
+The page works with any mix of the add-ons, including none: an organization that only runs the endpoint sensor ("EDR only") gets the page and the network upgrade worklist, as long as the person can read events (the `insight.evt.get` permission). Each add-on fills one part of the page:
+
+| Section of the page | Add-on that fills it |
+|---|---|
+| Findings by priority, Vulnerabilities rows | [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md#post-quantum-crypto-readiness) |
+| Findings by priority, Host Posture rows | [Host Posture](../5-integrations/extensions/limacharlie/host-posture.md#post-quantum-readiness-rules) |
+| Findings by priority, Cloud Security rows | [Cloud Security](../cloud-security/pqc-readiness.md) |
+| Observed in traffic, network upgrade worklist | None: the endpoint sensor's `NETWORK_CRYPTO` events (Linux, and macOS from sensor 5.5; Windows not yet), once `NETWORK_CRYPTO` is in the organization's exfil rules |
+| Observed in traffic, email worklist | [Email Security](../email-security/messages.md#the-drawer) |
+
+A section whose add-on the organization does not have is never shown as zero or as clean. The by-source table says **Not subscribed**, the totals count only the sources that answered, and the page lists each missing add-on with what it would add and a link to its page in the Marketplace, where an administrator can subscribe. The exports leave those sources out and say so: the CBOM records each one as excluded with its reason in its metadata properties, and the CSV export names them in the notice shown after the export. Only when no section at all can be read (no add-on, and no permission to read events) does the page show an empty state, with the same links.
+
+### The network upgrade worklist
+
+The **Observed in traffic** section turns the `NETWORK_CRYPTO` handshakes of the window into a list of places to upgrade, sorted by who has to act. The search backend computes it over the whole window. Each row covers one process (or one external server) with one protocol, version, algorithm and status, and gives:
+
+- **Where**: the process and its port, the program and how many destinations it reached, or the external server and how many of your processes reached it. A process the sensor did not report shows as **Unknown process** and is still counted.
+- **Negotiated**: the status (`legacy`, `classical` or `unknown`), the protocol version and the key exchange algorithm.
+- **Hosts**: the number of hosts in exactly that row. A host can appear in several rows.
+- **What to do**: the change to make, written for that row's protocol and version.
+- **View hosts**: opens the Query Console on a search that lists the hosts of that row.
+
+Rows that use `legacy` crypto (broken or deprecated, such as TLS 1.0 or a SHA-1 Diffie-Hellman) are marked urgent and listed first in every section. The top of the list gives their number, or says there was none in the window. Handshakes that already used a hybrid or post-quantum key exchange are only counted ("N handshakes already used post-quantum key exchange").
+
+The sections, most actionable first:
+
+| Section | What it lists | Who acts |
+|---|---|---|
+| **Your services to upgrade** | Services on your hosts that accepted connections with a classical key exchange because the service does not support a post-quantum one (`UPGRADE_TARGET` `server` or `both` on inbound connections). One row per process and port. | You. For TLS, enable the `X25519MLKEM768` hybrid group (OpenSSL 3.5 and later and Go 1.24 and later offer it by default) or upgrade the TLS library; a service still on TLS 1.2 needs TLS 1.3 first. For SSH, enable `mlkem768x25519-sha256` or `sntrup761x25519-sha512` in `KexAlgorithms`, or upgrade to OpenSSH 9.9 or later. |
+| **Your software to upgrade** | Programs on your hosts whose TLS or SSH stack did not offer a post-quantum key exchange when connecting out (`UPGRADE_TARGET` `client` or `both` on outbound connections). One row per program. | You. Upgrade the program or its TLS or SSH library, or turn the hybrid group on in its configuration. A program that connected with TLS 1.2 or older needs TLS 1.3. |
+| **External services without post-quantum** | Servers your software reached that refused the post-quantum key exchange it offered (`UPGRADE_TARGET` `server` on outbound connections). One row per server. | The server's owner. Upgrade it if it is yours; otherwise ask the provider. Nothing changes on your hosts. |
+| **Clients connecting without post-quantum** | Clients that connected to your services without offering a post-quantum key exchange (`UPGRADE_TARGET` `client` on inbound connections). One row per process and port. | Usually nobody: these are remote clients you do not control. Upgrade them if they are yours. |
+
+Each section shows its number of rows and the first ten; **Show more** adds ten at a time, over the complete result.
+
+The fix text comes from the structured fields of the event (direction, `UPGRADE_TARGET`, protocol and version), not from the sensor's `REMEDIATION` text.
+
+### The email worklist
+
+The **Mail transport and signatures** panel of **Observed in traffic** lists the `legacy` mail crypto (weak even today) that Email Security recorded on the messages of the window, sorted by who has to act. It reads two fields of the message's [`crypto` object](../email-security/rule-reference.md#crypto), each a `;`-separated list of the message's legacy items with who owns each one:
+
+- `crypto.legacy_signature_keys`: one entry per legacy signature, `owner|kind|domain|selector|crypto_algorithm|key_bits|legacy_reason`. The owner is `org` (mail you sent, outbound or internal, signed by a domain aligned with the From address), `sending_service` (mail you sent, signed by another domain, such as an email-sending service's shared key) or `external` (mail you received from outside). Your own domain's key therefore shows as `org` on your internal mail and lands in **DKIM keys to rotate**.
+- `crypto.transport.legacy_hop_keys`: one entry per legacy hop, `owner|by|transport|tls_version|legacy_reason`. The owner is `org` (your mail server), `provider` (your mail provider's server) or `external` (a third party's relay).
+
+The search backend groups the messages of the window by these lists and the sender domain, so every count is exact: a message counts once per key, once per server and once per partner.
+
+The top line gives the share of messages with no legacy mail crypto, or says "No legacy email crypto found in the last N days".
+
+| Section | What it lists | What to do |
+|---|---|---|
+| **DKIM keys to rotate** | One row per signing key with legacy crypto (an RSA key under 2048 bits, or SHA-1), with its domain and selector, algorithm and key size, why it is weak, and how many messages it signed. Keys of your own domain come first, then keys of sending services, named by the domain they sign as. | Your domain's key: publish a new 2048-bit (or stronger) key under a new selector, switch signing to it, then retire the old selector. A 2048-bit key that only signs with `rsa-sha1` needs signing switched to `rsa-sha256`. A sending service's key: set up custom DKIM for your domain at that service. |
+| **Your mail servers with weak connections** | One row per server of yours that sent or accepted mail without TLS, with TLS older than 1.2, or with a weak cipher suite or key exchange, with each kind of weak connection seen there and the number of messages. | Without TLS or with old TLS: require TLS 1.2 or later on that server, and enable TLS 1.3 where it supports it. Weak cipher suite: turn off RC4, 3DES and CBC with SHA-1. Weak key exchange: use ECDHE, or Diffie-Hellman groups of 2048 bits or more. |
+| **Provider hops** | Weak hops recorded by your mail provider's own servers, shown only when there are some. | Nothing on your side: listed for awareness. |
+| **Partners sending you mail insecurely** | One row per sender domain whose mail reached you with a legacy DKIM signature or over a weak connection on their side (no TLS, old TLS, a weak cipher suite or key exchange), with the keys and relays involved. | Ask them to fix it. For a relay that sent without TLS, you can also require TLS for mail from that domain in your mail settings. |
+
+Each row's **View messages** opens the Query Console on a search of exactly the messages behind it. Each section shows ten rows at a time; **Show more** adds ten more, over the complete result.
+
+ARC seals and ARC message signatures are added in transit by forwarders and mailing lists. They do not decide whether mail from your domain authenticates, so they are not rows: the panel only says how many messages carried a legacy one.
+
+Messages collected before Email Security recorded these two lists have no per-key detail. They still count in the top line, which reads `crypto.pq_status`. When the window has messages without per-key detail, the panel says how many and an empty section reads "None found among the messages with per-key detail", never "none found". Messages with no `crypto` object at all (stored before it existed, or with neither a Received header nor a signature) are not counted anywhere on the panel.
+
+The panel also notes three limits:
+
+- **Post-quantum status of mail transport is mostly unknown.** Few mail servers write the key exchange into the `Received` header, so most hops read `unknown`, not `classical`.
+- **DKIM has no post-quantum standard yet.** A classical DKIM key (RSA 2048 bits or more, Ed25519) is not a finding.
+- **Delivery to your recipients is not visible.** Your copy of a sent message does not show how the recipient's server received it. Publish [MTA-STS](https://datatracker.ietf.org/doc/html/rfc8461) and [TLS-RPT](https://datatracker.ietf.org/doc/html/rfc8460) for your domains to require TLS on delivery and get reports when it fails.
+
+### Exports
 
 The page exports a CSV of every source and a CycloneDX 1.6 cryptographic bill of materials (CBOM) for the organization: algorithms, vulnerable libraries, host and cloud TLS and IKE configurations, network handshakes and certificates. Key material is never included.
+
+Once a worklist was run, both files carry its rows. In the CSV each network worklist row has `source` `network`, its `section` (`services`, `software`, `external` or `clients`), the process, port or destination, `tls_version`, the host and observation counts, the status and algorithm, and the fix in the `Remediation` column; `source_ref` holds the LCQL that lists its hosts. The CBOM has one protocol component per row of your own services, software and clients. External servers are not assets of your organization, so they are in the CSV only. Email worklist rows have `source` `email`, their `section` (`dkim`, `servers`, `providerHops` or `partners`), the key, server or sender domain, `owner`, `legacy_reason`, the message count and the fix; `source_ref` holds the LCQL that lists their messages. The CBOM carries your own domain's DKIM keys (as public keys, with algorithm and size) and your own mail servers' weak connections. Sending services' keys, provider hops and partners are not assets of your organization, so they are in the CSV only. A worklist that was not run is listed as left out of both files.
 
 ## Rolling it out across many organizations
 

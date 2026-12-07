@@ -38,11 +38,14 @@ Every field is always present. A value that is not known is `null`.
 | `status` | The final status. |
 | `end_reason` | Why the session ended. See [End Reasons](user-sessions.md#end-reasons). |
 | `end_error` | A short error message when the session ended abnormally. |
+| `limit_reached` | The configured limit that stopped the session: `max_turns` or `max_budget_usd`. `null` when no limit stopped it. See [Sessions stopped by a limit](#sessions-stopped-by-a-limit). |
 | `model` | The model used. |
 | `provider` | The AI provider used. |
 | `input_tokens` | Input tokens not served from the prompt cache. See [Token counts](#token-counts). |
 | `cache_read_input_tokens` | Input tokens read from the provider's prompt cache. `0` when the provider reports none. |
 | `cache_creation_input_tokens` | Input tokens written to the provider's prompt cache. `0` when the provider reports none. |
+| `cache_creation_5m_input_tokens` | The part of `cache_creation_input_tokens` written to the 5-minute cache. `null` when the split is not known. See [Cache writes by cache lifetime](#cache-writes-by-cache-lifetime). |
+| `cache_creation_1h_input_tokens` | The part of `cache_creation_input_tokens` written to the 1-hour cache. `null` when the split is not known. |
 | `output_tokens` | Output tokens used. |
 | `cost_usd` | Cost of the session in USD. |
 | `message_count` | Number of messages in the conversation. |
@@ -72,6 +75,18 @@ Which providers report cache tokens:
 | Google Gemini | Yes | Always `0` |
 | OpenRouter | When the model behind it reports them | When the model behind it reports them, otherwise `0` |
 
+### Cache writes by cache lifetime
+
+Anthropic keeps a prompt cache entry for 5 minutes by default, or for 1 hour when the session asks for it, for example with `ENABLE_PROMPT_CACHING_1H: "1"` in the `ai_agent` record's `environment`. A 1-hour write costs more than a 5-minute one: 2 times the input price instead of 1.25 times. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` say how many of the session's cache writes went to each, and they always add up to `cache_creation_input_tokens`. `cost_usd` already prices each at its own rate.
+
+Both are `null` when the split is not known: for providers other than Anthropic, and for sessions that ended before LimaCharlie recorded it. Anthropic models through AWS Bedrock and Google Vertex AI report the split.
+
+With `ENABLE_PROMPT_CACHING_1H: "1"`, every cache write of the session goes to the 1-hour cache, subagents included.
+
+## Sessions stopped by a limit
+
+A session that reaches its `max_turns` or `max_budget_usd` limit is stopped. Its `end_reason` stays what it is for any other end of that session: `completed` for Claude sessions, `failed` for sessions on other providers. `limit_reached` names the limit that stopped it, so you can tell a capped session from one that finished its work. It is `null` for every session no limit stopped.
+
 ## Sample
 
 ```json
@@ -92,11 +107,14 @@ Which providers report cache tokens:
   "status": "ended",
   "end_reason": "completed",
   "end_error": null,
+  "limit_reached": null,
   "model": "claude-sonnet-4-6",
   "provider": "anthropic",
   "input_tokens": 18420,
   "cache_read_input_tokens": 152300,
   "cache_creation_input_tokens": 13480,
+  "cache_creation_5m_input_tokens": 0,
+  "cache_creation_1h_input_tokens": 13480,
   "output_tokens": 9120,
   "cost_usd": 0.29,
   "message_count": 57,
@@ -141,6 +159,23 @@ respond:
       end_error: "{{ .detect.event.end_error }}"
 ```
 
+This rule raises a detection when a limit stopped a session before it finished its work:
+
+```yaml
+detect:
+  event: ai_session_ended
+  op: exists
+  path: event/limit_reached
+  truthy: true
+
+respond:
+  - action: report
+    name: ai-session-capped
+    metadata:
+      session_id: "{{ .detect.event.session_id }}"
+      limit_reached: "{{ .detect.event.limit_reached }}"
+```
+
 This rule flags sessions that cost more than 5 USD:
 
 ```yaml
@@ -161,4 +196,6 @@ respond:
 - Send the `final_message` of each session to a chat channel or a ticket.
 - Alert on sessions that fail or time out. Match `end_reason` values such as `failed`, `max_duration_exceeded` or `startup_timeout`.
 - Alert on sessions that cost more than you expect, with `cost_usd`.
+- Find agents whose `max_turns` or `max_budget_usd` is too low, with `limit_reached`.
+- Check that an agent set up for the 1-hour prompt cache writes to it, with `cache_creation_1h_input_tokens`.
 - Track cost per agent or per rule across your organization.

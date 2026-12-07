@@ -200,20 +200,20 @@ limacharlie cloudsec entity --help
 
 ### Add Users
 
-Add single or multiple users to a LimaCharlie organization. Added users will be sent an email to confirm their address, enable the account and create a new password.
+Add one or more users to a LimaCharlie organization by email, with a role. If a person has no LimaCharlie account, `user invite` creates one and emails them a link to set a password, then gives them access with the role you choose. If their company enforces SSO sign-in, no account is created: they get an invitation email, sign in once with their company SSO, and you run the command again.
 
-Keep in mind that this action operates in the user context which means you need to use a user scoped API key. For more information on how to obtain one, see <https://api.limacharlie.io/static/swagger/#getting-a-jwt>
+Creating accounts needs user credentials: sign in with `limacharlie auth login` or use a user scoped API key. For more information on how to obtain one, see <https://api.limacharlie.io/static/swagger/#getting-a-jwt>. With an organization API key, a person who has no account gets an email asking them to sign up, and you run the command again after they have.
 
-Add a single user:
+Add a single user (the role defaults to Basic):
 
 ```bash
-limacharlie user add --email user1@example.com
+limacharlie user invite --email user1@example.com
 ```
 
-Add multiple users:
+Add multiple users with a role (Owner, Administrator, Operator, Viewer or Basic):
 
 ```bash
-limacharlie user add --email user1@example.com,user2@example.com,user3@example.com
+limacharlie user invite --email user1@example.com,user2@example.com,user3@example.com --role Viewer
 ```
 
 Add multiple users from new line delimited entries in a text file:
@@ -226,8 +226,10 @@ user3@example.com
 ```
 
 ```bash
-limacharlie user add --file users_to_add.txt
+limacharlie user invite --file users_to_add.txt --role Operator
 ```
+
+The command prints one result per email: `email`, `outcome` (`added`, `already_member` or `invite_sent`), `account_created`, `sso_required`, `role` and `note`. A user who already had access is reported as `already_member` and keeps the role they have. See [User Access](../7-administration/access/user-access.md#adding-users-with-the-cli) for what each field means.
 
 ### AI Sessions
 

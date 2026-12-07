@@ -297,7 +297,7 @@ for pilot setup and first tools.
 2. Click the Edit icon next to the user
 3. Assign permissions individually or select a pre-set permission scheme
 
-Newly added users start with **Unset** privileges (basic org information only). Always configure appropriate permissions after adding a user. See [User Access](../7-administration/access/user-access.md) for details.
+Pick a role when you add a user (Owner, Administrator, Operator, Viewer or Basic). Without one, the user gets **Basic** (basic org information and the sensor list only). Edit the user here to change their role or permissions later. See [User Access](../7-administration/access/user-access.md) for details.
 
 **For Organization API keys:**
 

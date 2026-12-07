@@ -63,7 +63,7 @@ These events arrive after the change, in batches, so do not build a rule that ne
 
 ## Case filing
 
-If the Cases extension is subscribed, the extension installs a rule that files per-host events as a case under the host and the mitigation. It files every per-host event except `mitigation.removing`, the monitor events (`mitigation.monitoring`, `mitigation.would_block` and `mitigation.monitor_complete`) and the test events (`mitigation.test_started`, `mitigation.test_result`). A removal that is starting does not open a case, the `mitigation.removed` that ends it does. A skip because the thing is in use is filed into a separate case, grouped by host, mitigation and record version. The monitor events have their own rule, which is off by default. When `monitor.would_block_detection` is `true`, a `mitigation.would_block` (not one caused by a test), or a `mitigation.monitor_complete` that is not clean, is filed into the host's and the mitigation's case as the detection `mitigation-would-block`, priority 0. A clean monitor window files nothing. See [Detection on a would-block](monitor.md#detection-on-a-would-block-optional). Events without a `sid` are never filed as cases.
+If the Cases extension is subscribed, the extension installs a rule that files per-host events as a case under the host and the mitigation. It files every per-host event except `mitigation.removing`, the monitor events (`mitigation.monitoring`, `mitigation.would_block` and `mitigation.monitor_complete`) and the test events (`mitigation.test_started`, `mitigation.test_result`). A removal that is starting does not open a case, the `mitigation.removed` that ends it does. A skip because the thing is in use is filed into a separate case, grouped by host, mitigation and record version. The monitor events have their own rule, which is off by default. When `monitor.would_block_detection` is `true`, a `mitigation.would_block` (not one caused by a test), or a `mitigation.monitor_complete` that is not clean, is raised as the detection `mitigation-would-block`, priority 0, and filed into the host's and the mitigation's case. Without the Cases extension the detection is raised and no case is filed. A clean monitor window files nothing. See [Detection on a would-block](monitor.md#detection-on-a-would-block-optional). Events without a `sid` are never filed as cases.
 
 ## Records and configuration
 
@@ -80,7 +80,7 @@ The first comparison for an organization fills the snapshot with no event, so su
 | `mitigation.record_enabled`, `mitigation.record_disabled` | The record's enabled flag changed. | `status`, `observed`. `removing_hosts` on disabled. |
 | `mitigation.record_deleted` | The record is gone. | `previous_status`, `removing_hosts`, `observed` |
 | `mitigation.record_unparseable` | A stored record this version cannot read. | `problems` (codes, at most 20), `observed` |
-| `mitigation.config_changed` | The extension configuration changed. | `changed` (the dotted keys), and `before` and `after` for `mode`, `max_auto_breakage`, `auto_propose.enabled`, `ai.agent` and `ai.capability` when they changed. |
+| `mitigation.config_changed` | The extension configuration changed. | `changed` (the dotted keys), and `before` and `after` for `mode`, `max_auto_breakage`, `auto_propose.enabled`, `ai.agent`, `ai.drafting.enabled` and `ai.capability` when they changed. |
 
 Deactivating, disabling or deleting a record starts the removal from its hosts at once (`mitigation.removing`). Changing a record supersedes the approved proposals of its old version at once.
 
@@ -99,7 +99,8 @@ Proposal events carry the proposal's `hosts` (a count), `canaries`, `breakage`, 
 | `mitigation.superseded` | A record change replaced an approved proposal. | `new_hash` (empty when the record was deactivated or deleted), `reason`, `detail` |
 | `mitigation.proposal_expired` | Nobody decided within 7 days. | `detail` |
 | `mitigation.rollout_done` | Every host of the proposal was tasked. | `applied`, `failed`, `skipped`, `not_reached`, `monitoring`, `removed`, `in_flight` (hosts still moving: tasked, being removed, waiting for a reboot, or drifted) |
-| `mitigation.promoted` | Hosts were promoted from monitor to enforce. | `promoted_hosts`, `automated`, `promoted_by_ai`, and the `note` of the call |
+| `mitigation.promoted` | Hosts were promoted from monitor to enforce. | `promoted_hosts`, `automated`, `promoted_by_ai`, `by` (the caller: `ai_agent:<name>` when an AI agent promoted, see [AI review](ai-review.md#how-far-the-ai-may-move-a-mitigation)), `attempt_id` (the id of the promote attempt, also on each host row it chose as `promotion_attempt`), and the `note` of the call |
+| `mitigation.review_requested`, `mitigation.reviewed` | An [AI review](ai-review.md#events) of monitor hits started, and the agent reported it. These are about the monitor run, with no `sid`, and are never filed as cases. | `review_id`, `agent`, `may_advance`, `reasons`, `review_hosts`, `stuck_candidates` on the request. `recommendation`, `summary`, `culprits`, `stuck_hosts`, `action_taken`, `blocks_ai_advance` and `by: ai_agent:<name>` on the report. |
 | `mitigation.promotion_withheld` | `monitor.auto_promote` did not promote a host. | `reason`: `reboot_change`, `one_way_change` or `in_use`. `hosts`. |
 
 A follower proposal of an automatic batch has no canary wave. Its one `mitigation.wave_started` is of kind `rest`.
@@ -144,7 +145,8 @@ An episode is one stretch of time during which a CVE had exposed hosts and no re
 The extension installs the rules it needs in your organization, and they are listed with its other rules in the D&R view. Besides the rules that carry sensor replies and exposure events to it, these are the ones that matter for events:
 
 - `ext-mitigation-records` watches the hive's audit entries for the `mitigation` hive and for the extension's configuration record, and sends them to the extension.
-- `ext-mitigation-ai-draft` exists only while `ai.agent` is set, and starts the drafting agent. See [AI drafting](ai-drafting.md#the-trigger-rule).
+- `ext-mitigation-ai-draft` exists only while `ai.agent` is set and `ai.drafting.enabled` is `true`, and starts the drafting agent. See [AI drafting](ai-drafting.md#the-trigger-rule).
+- `ext-mitigation-ai-review` exists only while `ai.agent` is set and `ai.review.enabled` is `true`, and starts the review agent. Each rule is installed and removed by its own switch. See [AI review](ai-review.md#events).
 - The case rules described above. `ext-mitigation-cases-monitor` exists only while `monitor.would_block_detection` is `true`.
 
 You can write your own rules on `mitigation.*` events next to these. Do not edit the rules the extension installs: it rewrites them on its regular pass.

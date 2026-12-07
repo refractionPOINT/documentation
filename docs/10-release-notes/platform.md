@@ -5,6 +5,35 @@ Release notes for platform announcements, the command line interface and the SDK
 !!! tip "Subscribe"
     Get each release as it ships with the [Platform announcements RSS feed](https://docs.limacharlie.io/10-release-notes/platform.xml) or [CLI RSS feed](https://docs.limacharlie.io/10-release-notes/cli.xml).
 
+## 2026-12-06
+
+### Platform: Add people without an account
+
+You no longer need to ask someone to register before you can give them access. Enter an email address and a role in the web console (Users & Roles, Invite Teammate, the AI Terminal share card), or run the CLI, and LimaCharlie does the rest.
+
+#### New Features
+
+- **Accounts are created for you**: if the person has no LimaCharlie account, one is created and they get an email with a link to set a password. They have access to the organization in the same step. If they already had access, nothing changes and their role is left as it was; change it in Users & Roles.
+- **SSO domains**: if the person's company domain enforces SSO sign-in, no password account is created. They get an invitation email and sign in once with their company SSO, then you add them again.
+- **Role chosen when adding**: pick Owner, Administrator, Operator, Viewer or Basic when you add someone. Without a choice (API and CLI), the role is Basic.
+- **API**: `POST /invite/user` creates the account for a user, and `POST /orgs/{oid}/users` takes `role` and `invite_missing`.
+
+See [User Access](../7-administration/access/user-access.md#access-on-a-per-organization-basis).
+
+### CLI 5.17.0
+
+Install with `pip install --upgrade limacharlie`.
+
+- **`user invite` creates the account first**: `limacharlie user invite --email <a>[,<b>...] [--file <path>] [--role <role>]` adds one or many people and prints, for each email, the outcome (`added`, `already_member` or `invite_sent`), whether an account was created, whether SSO is required, the role and a note. `limacharlie group member-add` creates the account the same way. Creating accounts needs user credentials (`limacharlie auth login` or a user API key). With an organization API key, a person without an account is emailed a request to sign up, and you run the command again afterwards.
+
+### SDKs 5.17.0
+
+The Python SDK ships in the `limacharlie` package: `pip install --upgrade limacharlie`.
+
+- **Python SDK**: `Organization.add_user` takes `role` and `invite_missing`, and the new `Users.invite` and `Users.invite_to_group` create the account if needed, then add the person to the organization or group.
+
+---
+
 ## 2026-08-20
 
 ### Platform: Multi-Provider AI Sessions

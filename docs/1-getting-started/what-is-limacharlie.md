@@ -6,6 +6,8 @@ The LimaCharlie [sensor](../2-sensors-deployment/index.md) provides EDR on Windo
 
 Each environment is its own organization, so service providers run every client from one account, and security teams run every business unit the same way. You run LimaCharlie from the web app, the `limacharlie` CLI, or the API, and [AI assistants](../6-developer-guide/mcp-server.md) operate it through the same CLI or the MCP server.
 
+For the full list of capabilities, with what each one requires and where to set it up, see [What LimaCharlie can do](../capabilities.md).
+
 Our documentation can walk you through setting up your own Organization, deploying Sensors, writing detection and response rules, or outputting your data to any destination of your choosing. To dive in immediately, see our [Quickstart](quickstart.md) guide.
 
 Dig in, and build the security program you need and have always wanted.
@@ -14,6 +16,7 @@ Dig in, and build the security program you need and have always wanted.
 
 ## See Also
 
+- [What LimaCharlie can do](../capabilities.md)
 - [Quickstart Guide](quickstart.md)
 - [Core Concepts](core-concepts.md)
 - [Use Cases](use-cases/edr.md)

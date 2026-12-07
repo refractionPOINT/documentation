@@ -2,7 +2,8 @@
 
 Wired in via `hooks:` in mkdocs.yml. The generated file is purely derived from
 mkdocs.yml's nav, each page's first H1 and its optional front-matter
-`description`, so it is never committed to git.
+`description`, so it is never committed to git. Pages whose front matter sets
+`llms_featured: true` are also listed first, under "Start here".
 """
 from __future__ import annotations
 
@@ -23,24 +24,32 @@ def _first_h1(md_path: Path) -> str | None:
     return None
 
 
-def _front_matter_description(md_path: Path) -> str | None:
-    """Return the `description:` from a page's YAML front matter, if any."""
+def _front_matter(md_path: Path) -> dict:
+    """Return a page's YAML front matter as a dict, or {} if it has none."""
     if not md_path.exists():
-        return None
+        return {}
     text = md_path.read_text(encoding="utf-8")
     m = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
     if not m:
-        return None
+        return {}
     try:
         meta = yaml.safe_load(m.group(1))
     except yaml.YAMLError:
-        return None
-    if not isinstance(meta, dict):
-        return None
-    desc = meta.get("description")
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def _front_matter_description(md_path: Path) -> str | None:
+    """Return the `description:` from a page's YAML front matter, if any."""
+    desc = _front_matter(md_path).get("description")
     if not isinstance(desc, str):
         return None
     return " ".join(desc.split()) or None
+
+
+def _is_featured(md_path: Path) -> bool:
+    """True when the page sets `llms_featured: true` in its front matter."""
+    return _front_matter(md_path).get("llms_featured") is True
 
 
 def _page_url(site_url: str, md_rel: str) -> str:
@@ -79,6 +88,20 @@ def render(site_name: str, site_url: str, site_description: str, nav: list, docs
         "Each link points to a single documentation page.",
         "",
     ]
+
+    # Pages marked `llms_featured: true` are listed first, under "Start here",
+    # so a reader that only skims the top of the file still finds them. They
+    # stay in their own nav section below as well.
+    all_leaves: list[tuple[str, str]] = []
+    _walk(nav or [], all_leaves)
+    featured = [(label, rel) for label, rel in all_leaves if _is_featured(docs_dir / rel)]
+    if featured:
+        lines += ["## Start here", ""]
+        for label, md_rel in featured:
+            url = _page_url(site_url, md_rel)
+            description = _front_matter_description(docs_dir / md_rel)
+            lines.append(f"- [{label}]({url}): {description}" if description else f"- [{label}]({url})")
+        lines.append("")
 
     for entry in nav or []:
         if not isinstance(entry, dict):

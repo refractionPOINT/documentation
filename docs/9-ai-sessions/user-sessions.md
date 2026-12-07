@@ -290,7 +290,10 @@ Several [Profile Options](#profile-options) act as automatic termination trigger
 cumulative AI cost exceeds the cap, `one_shot` after the initial task, and
 `ttl_seconds` sets the session lifetime (capped at 24 hours). A platform maximum
 session duration, set by your organization's tier, also applies. When one of these is
-reached the session moves to `ended` with the matching `end_reason` below.
+reached the session moves to `ended` with the matching `end_reason` below. A session
+stopped by `max_turns` or `max_budget_usd` keeps the `end_reason` it would otherwise
+have (`completed` for Claude sessions) and also carries `limit_reached` (`max_turns`
+or `max_budget_usd`), so you can tell it from a session that finished its work.
 
 ### End Reasons
 

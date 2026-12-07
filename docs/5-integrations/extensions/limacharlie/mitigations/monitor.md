@@ -44,7 +44,7 @@ When a host would-block, the sensor says what triggered it. The host panel lists
 | --- | --- |
 | Process | The program that made the attempt. |
 | Command line | Its command line, when the sensor reports one. |
-| User | The user name, a Windows account SID, or `uid:<n>` when only the numeric id is known. |
+| User | A Windows account SID, else the account name the Linux sensor reads for the user id, or `uid:<n>` when only the numeric id is known. |
 | Parent process | The program that started it. |
 | Target | What was hit: a kernel module, a port, a service, a scheduled task, a file, a web path. |
 | First source address | For a blocked inbound connection or web request, where it came from. |
@@ -54,7 +54,7 @@ A field the sensor did not report stays empty. The extension never fills one in 
 
 Two attempts are the same cause when they share the kind of attempt, the process, the user and the target. A new cause is recorded at once. A repeated one updates its count about every 10 minutes. The count of would-blocks for the host stays exact, even when the list is capped at five.
 
-**Grouped across hosts.** The Monitor results block groups causes across the fleet, so a dependency reads as one line: "`systemd-modules-load`, as root, on 38 hosts, 4,100 times". The five biggest groups are shown, ordered by the number of hosts, then by count, then by how recent they are.
+**Grouped across hosts.** The Monitor results block groups causes across the fleet, so a dependency reads as one line: "`systemd-modules-load`, as root, on 38 hosts, 4,100 times". The five biggest groups are shown, ordered by the number of hosts, then by count, then by how recent they are. For blocked web requests and inbound connections the line names where the latest one came from: "Web requests (latest from 203.0.113.7) on 2 hosts, 6 times". That is one address, the most recent; other requests in the group, on the same host or others, may have come from elsewhere, and each host's own list shows its first source.
 
 **Open in the host's Timeline.** From a host's culprit list, **Open in the host's Timeline** jumps to that host's Timeline at the time of the hit, filtered to the `MITIGATION_WOULD_BLOCK` event. There you see the same attempt in context: what else ran on the host just before and after.
 
@@ -75,18 +75,20 @@ Whatever its source, a window is `10m` to `30d`, and it always ends before the m
 
 A window is complete only once a read of the host taken after the end confirms it. Hosts then classify as `clean` (nothing would have blocked and nothing was missed), `would_block` or `incomplete`. A host that would-blocks is classified at once, without waiting for the window to end.
 
-You promote clean hosts to enforce from the web app or with the `promote` request. See [Monitor mode](../mitigations.md#monitor-mode) for the promotion rules, or turn on `monitor.auto_promote` to promote clean hosts without a person.
+You promote clean hosts to enforce from the web app or with the `promote` request. See [Monitor mode](../mitigations.md#monitor-mode) for the promotion rules, or turn on `monitor.auto_promote` to promote clean hosts without a person. When an [AI review](ai-review.md) has put a hold on the run, a person's promote confirms the holds it lifts and is refused `holds_changed` if they changed in the meantime: see [When a person overrides it](ai-review.md#when-a-person-overrides-it).
 
 ## Detection on a would-block (optional)
 
-By default a would-block creates events and shows up in the console, and nothing else. If you want a detection and a case for it, turn on `monitor.would_block_detection`.
+By default a would-block creates events and shows up in the console, and nothing else. If you want a detection, and a case when Cases is installed, turn on `monitor.would_block_detection`.
 
-When it is on, the extension installs a managed rule named `ext-mitigation-cases-monitor` in your organization's D&R rules, where you can see it like the other rules the extension installs. The rule creates a detection named `mitigation-would-block`, which the Cases extension groups into one case per host and mitigation, when:
+When it is on, the extension installs a managed rule named `ext-mitigation-cases-monitor` in your organization's D&R rules, where you can see it like the other rules the extension installs. The rule creates a detection named `mitigation-would-block`. It creates a case only when the Cases extension is installed: Cases then groups the detections into one case per host and mitigation. Without Cases the rule creates the detection and nothing else. It does this when:
 
 - a monitoring host reports a would-block (at most once per host and mitigation per 10 minutes, except a new cause, which is reported at once, up to five per host; never for a test), or
 - a host's window ends and the host is not clean.
 
 The detection carries the mitigation id, its CVEs, the kind of attempt, the target and the process. A clean window creates nothing.
+
+The case that the first detection of a host and mitigation creates opens with a summary: the host, the mitigation, what tried it and how many times (or that the host's window ended not clean), and a link that opens the mitigation's card in the console. A detection that joins an existing case leaves its summary as it is. To have an AI agent read the hits and add its findings to that case, see [AI review of monitor hits](ai-review.md).
 
 When it is off, the extension removes the rule. An organization that had this rule from an earlier version loses it the first time the extension's scheduled pass runs, unless it turns the option on.
 
@@ -100,22 +102,33 @@ monitor:
 
 Saving the configuration needs `ext.conf.set`. The change emits a `mitigation.config_changed` event like any other configuration change.
 
-Until you turn this on there is no alert on a would-block. If you want your own routing instead, write a D&R rule on the `mitigation.would_block` event: see [Events](events.md).
+Until you turn this on there is no alert on a would-block, and no case. If you want your own routing instead, write a D&R rule on the `mitigation.would_block` event: see [Events](events.md).
 
 ## Run a test
 
 A quiet monitor window has a weak spot: it may be quiet because the monitor is not watching, not because nothing happened. **Run a test** closes that gap. The sensor makes a harmless attempt of the very thing the monitor watches for, through the same path a real attempt takes, and the monitor reports it. The sensor marks the report as its own test, so a test hit is shown as **Test** and never counts as a would-block: not in the host's count, not in the verdict, not in a promotion decision, and never as a detection.
 
-The test is sent to each sensor with your own access, so you need `sensor.task` as well as `mitigation.get`. Without it, every host answers that your key cannot task sensors, and nothing is sent.
+### What you need
+
+- **A sensor that runs tests.** Sensor version 5.5.0 or later. Older sensors cannot run a test: the host reports `test_supported: false` and the console shows no button on it. A host whose sensor was upgraded shows the button again once the sensor next reports the mitigation (its next list or reply).
+- **Your own permissions.** The test is a task sent to each sensor with your own access, not with one the extension holds. You need `mitigation.get` and `sensor.task`. Without `sensor.task`, every host answers that you cannot task sensors, and nothing is sent. An API key needs the same two permissions.
+- **A host that is monitoring the record's current version.** A host that is not monitoring, or that monitors an older version of the record, answers that it cannot be tested: propose the current version first.
+- **An organization that collects `MITIGATION_WOULD_BLOCK`.** The test's result arrives as that event.
+
+In the console, **Run a test** is on a monitoring host's panel, and for the canaries of a monitor proposal. From the API, use the `test_monitor` request with the mitigation `id` and 1 to 20 host ids (`sids`).
+
+### What it tests
 
 Tests run on Linux hosts, for two kinds of mitigation:
 
 - **Block a kernel module**: the sensor runs `modprobe` for the module with no configuration and no module directory, so nothing loads.
 - **Deny a TCP port** (without allowed sources): the sensor binds the port on `127.0.0.1` for an instant and never listens.
 
-Every other kind of mitigation, and Windows and macOS hosts, answer that no harmless test exists, with the reason: a test would start the service, load the module through a socket, run the blocked program, or reach the application. A port rule with allowed sources has no test either, because the host cannot connect to itself from outside the list. A host also needs a sensor version that runs tests: until its sensor reports that it does, `test_supported` is false there and the console hides the button.
+Every other kind of mitigation, and Windows and macOS hosts, answer that no harmless test exists, with the reason: a test would start the service, load the module through a socket, run the blocked program, or reach the application. A port rule with allowed sources has no test either, because the host cannot connect to itself from outside the list, and a UDP port has none because a bound UDP socket receives datagrams.
 
-One test runs per host at a time. A host where another monitor watches the same module or port is not tested, because that monitor would count the attempt as a real hit.
+One test runs per host at a time. A host where another monitor watches the same module or port is not tested, because that monitor would count the attempt as a real hit. A host where another mitigation already enforces the port is not tested either, because the bind would be refused for real.
+
+### The result
 
 A test on a host shows as (the API value of `last_test.result` in brackets):
 
@@ -136,11 +149,11 @@ Each test emits `mitigation.test_started` and `mitigation.test_result`. They are
 | `monitor.default_window` | `<n>m`, `<n>h` or `<n>d`, `10m` to `30d`. Empty means `24h`. |
 | `propose` with `monitor_for` | Same form. Only for a monitor proposal: any other proposal refuses it. |
 | `monitor_window_source` | On a proposal: `proposal`, `record`, `org` or `default`. |
-| `status` with `proposal_id` | A monitor proposal returns `monitor_verdict`: `{verdict, hosts_total, hosts_pending, hosts_in_window, hosts_clean, hosts_would_block, hosts_incomplete, hosts_promoting, hosts_promoted, hosts_unobserved, would_block_total, window_ends_at, top_culprits}`. |
+| `status` with `proposal_id` | A monitor proposal returns `monitor_verdict`: `{verdict, hosts_total, hosts_pending, hosts_in_window, hosts_clean, hosts_would_block, hosts_incomplete, hosts_promoting, hosts_promoted, hosts_unobserved, would_block_total, window_ends_at, top_culprits}`. Each of `top_culprits` is `{kind, process_path, user, target, hosts, count, last_at, source}`: `source` is where the group's latest would-block came from (an inbound address, a web client), `""` when the kind has none. |
 | `status` with `id` | The record's `monitor_verdict`, added up over its open monitor proposals. Absent when it has none. |
 | `verdict` | `in_progress`, `no_hits`, `incomplete`, `one_host`, `several_hosts` or `not_observed` (no host is observing: all are being promoted, already enforcing, or cannot monitor). First match wins, in this order: `several_hosts`, `one_host`, `in_progress`, `incomplete`, `no_hits`, `not_observed`. |
-| `would_block_culprits` | On each host row: up to five of `{kind, process_path, command_line, user, parent_path, target, source, count, first_at, last_at, test}`. |
-| `would_block_count` | The would-blocks that count. The sensor never counts its own tests here. |
+| `would_block_culprits` | On each host row: up to five of `{kind, process_path, command_line, user, parent_path, target, source, count, first_at, last_at, test}`. `source` is the first address seen; `last_source` appears once a later attempt came from another address (`""` when the sensor could not read it). |
+| `would_block_count` | The would-blocks that count. Tests are left out. While the window is open it is at least what the host's culprit lines add up to, so `would_block_total` agrees with them; the sensor's exact total replaces it when the window's last read reports more. |
 | `would_block_test_count` | On each host row: how many of the sensor's own tests its monitor saw. Informational. |
 | `test_supported` | On each host row: whether a test can run there (monitoring the record's current version, a kind with a test, a sensor that runs tests). |
 | `test_monitor` | `{id, sids}` (1 to 20 hosts). Needs `mitigation.get` and `sensor.task`: the test is sent with the caller's own access. Answers `{test_id, hosts: [{sid, state, detail}]}` with `sent`, `refused` or `unavailable` per host. |

@@ -687,7 +687,13 @@ The parentheses are mandatory - they delimit the operator's arguments inside the
 LIMIT <N>
 ```
 
-`LIMIT` caps the number of rows returned. It appears at the end of the projection clause, after any `ORDER BY`.
+`LIMIT` caps the number of rows returned. It comes last in the query: at the end of the projection clause, after any `ORDER BY`, or, in a query with no projection, straight after the filter with no `|` before it.
+
+```lcql
+-1h | * | NEW_PROCESS | event/FILE_PATH ends with ".exe" LIMIT 100
+```
+
+`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection.
 
 ### Top N Noisiest Destination Ports
 

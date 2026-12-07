@@ -73,7 +73,7 @@ flowchart LR
 
 ## The products
 
-The table lists every product an MSSP is likely to deploy. Units only: the numbers are on the [pricing page](https://limacharlie.io/pricing). Products marked **Coming soon** are not generally available yet.
+The table lists every product an MSSP is likely to deploy. Units only: the numbers are on the [pricing page](https://limacharlie.io/pricing). Products marked **Coming soon** are not generally available yet. [What LimaCharlie can do](../../capabilities.md) lists every capability, including the ones outside a standard MSSP rollout, with what each requires and its key in the Pricing API.
 
 | Product | What it gives you | Configured as code | Billed |
 | --- | --- | --- | --- |
