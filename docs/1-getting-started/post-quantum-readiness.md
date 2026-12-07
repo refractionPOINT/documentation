@@ -132,7 +132,7 @@ Each row's **View messages** opens the Query Console on a search of exactly the 
 
 ARC seals and ARC message signatures are added in transit by forwarders and mailing lists. They do not decide whether mail from your domain authenticates, so they are not rows: the panel only says how many messages carried a legacy one.
 
-Messages collected before Email Security recorded these two lists have no per-key detail. They still count in the top line, which reads every message's `crypto.pq_status`. When the window has such messages, the panel says how many and an empty section reads "None found among the messages with per-key detail", never "none found".
+Messages collected before Email Security recorded these two lists have no per-key detail. They still count in the top line, which reads `crypto.pq_status`. Messages with no `crypto` object at all (stored before it existed, or with neither a Received header nor a signature) are not counted anywhere on the panel. When the window has such messages, the panel says how many and an empty section reads "None found among the messages with per-key detail", never "none found".
 
 The panel also notes three limits:
 

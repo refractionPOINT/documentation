@@ -702,10 +702,13 @@ Every value is what a header claims. The topmost Received headers were written b
 | `transport` | [TransportCrypto](#transportcrypto) | Always |
 | `weakest_signature_pq_status` | string | Non-empty |
 | `legacy_signatures` | integer | Non-empty |
+| `legacy_signature_keys` | string | Non-empty |
 | `signatures_total` | integer | Non-empty |
 | `signatures` | array of [SignatureCrypto](#signaturecrypto) | Non-empty |
 
 `pq_status` is the weakest status across every hop and signature (`legacy`, then `classical`, `hybrid`, `pq`); `unknown` when none could be classified. `signatures` lists at most 32 entries; when the message carried more, `signatures_total` says how many.
+
+`legacy_signature_keys` lists the message's `legacy` signatures only, one entry per signature as `owner|kind|domain|selector|crypto_algorithm|key_bits|legacy_reason`, sorted, de-duplicated and joined with `;` (at most 32 entries). `owner` is `org` (mail you sent, signed by a domain aligned with the From address), `sending_service` (mail you sent, signed by another domain, such as an email-sending service's shared key) or `external` (mail you received). `key_bits` is empty when unknown. A value never contains `|` or `;`. It is one string so an LCQL search can group messages by it: the [Crypto Readiness email worklist](../1-getting-started/post-quantum-readiness.md#the-email-worklist) is built that way.
 
 ### TransportCrypto
 
@@ -718,8 +721,11 @@ Every value is what a header claims. The topmost Received headers were written b
 | `legacy_hops` | integer | Always |
 | `weakest_pq_status` | string | Non-empty |
 | `min_tls_version` | string | Non-empty |
+| `legacy_hop_keys` | string | Non-empty |
 
 `legacy_hops` counts hops that are plaintext and hops that used TLS with a weak version, cipher or key exchange. A hop that says `ESMTPS` and nothing else counts as a TLS hop with `pq_status` `unknown`. `min_tls_version` is the lowest version any hop reported.
+
+`legacy_hop_keys` lists the message's `legacy` hops only, one entry per hop as `owner|by|transport|tls_version|legacy_reason`, in the same format as `legacy_signature_keys`. `owner` is `org` (your own mail server: on mail you sent, a host under your domain; on mail you received, only the hop where your provider accepted the message from a host under your mailbox's domain or from your inbound gateway), `provider` (your mail provider's own servers) or `external` (everything else).
 
 ### SignatureCrypto
 
