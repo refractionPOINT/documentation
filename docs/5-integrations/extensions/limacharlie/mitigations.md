@@ -159,7 +159,7 @@ The numbers can be low until the Vulnerability Reporting extension has finished 
 
 ## Configuration
 
-Mitigations is configured in the extension configuration record, `extension_config/ext-mitigation`, which Git Sync can carry like any other configuration. You can edit it in the web app: the **How this org runs** strip on the Mitigations page covers mode, scope, rollout and the monitor settings (default window, detection on a would-block), and **Automatic proposals** and **AI drafting** cards cover the settings of the two features described in the pages above, and the **AI review of hits** section of the organization settings covers [AI review](mitigations/ai-review.md). Saving the configuration needs `ext.conf.set`.
+Mitigations is configured in the extension configuration record, `extension_config/ext-mitigation`, which Git Sync can carry like any other configuration. You can edit it in the web app: the **How this org runs** strip on the Mitigations page covers mode, scope, rollout and the monitor settings (default window, detection on a would-block), and **Automatic proposals** and **AI drafting** cards cover the settings of the two features described in the pages above, and the organization settings name the AI agent once, then give [AI drafting](mitigations/ai-drafting.md) and the **AI review of hits** ([AI review](mitigations/ai-review.md)) each their own switch. Saving the configuration needs `ext.conf.set`.
 
 ```yaml
 mode: approve                  # audit | approve | auto
@@ -181,9 +181,11 @@ auto_propose:
   enabled: true
   batch_window: 15m
 ai:
-  agent: ""
-  capability: draft
-  daily_drafts: 10
+  agent: ""                    # the org's AI agent; naming it turns nothing on
+  drafting:
+    enabled: false             # AI drafting; needs agent
+  capability: draft            # drafting only
+  daily_drafts: 10             # drafting only
   review:
     enabled: false
     may_advance: none          # none | canary | enforce
@@ -203,8 +205,9 @@ ai:
 | `monitor.default_window` | `24h` | How long a monitor proposal watches each host when neither the proposal nor the record sets a window. `10m` to `30d`. See [the window](mitigations/monitor.md#the-monitor-window). |
 | `monitor.would_block_detection` | `false` | Install a managed rule that creates a `mitigation-would-block` detection on each would-block. When Cases is installed the detection is grouped into a case; otherwise it is a detection only. See [Detection on a would-block](mitigations/monitor.md#detection-on-a-would-block-optional). |
 | `auto_propose` | on | See [Auto-propose](mitigations/auto-propose.md#configuration). |
-| `ai` | no agent | See [AI drafting](mitigations/ai-drafting.md#configuration). |
-| `ai.review` | off | An AI agent reads monitor hits, writes down what it found and, if you allow it, moves a mitigation along. See [AI review](mitigations/ai-review.md#configuration). |
+| `ai.agent` | none | The `ai_agent` record the organization's AI features share. Naming it turns nothing on. |
+| `ai.drafting` | off | `ai.drafting.enabled: true` lets the agent draft records for uncovered CVEs. `ai.capability` and `ai.daily_drafts` apply to drafting only. See [AI drafting](mitigations/ai-drafting.md#configuration). |
+| `ai.review` | off | `ai.review.enabled: true` lets the agent read monitor hits, write down what it found and, if you allow it, move a mitigation along. Independent of drafting. See [AI review](mitigations/ai-review.md#configuration). |
 
 An organization that never saved a configuration runs with these defaults, which means `scope.include_tags` is empty and no host is in scope. Nothing is proposed until you choose which hosts the engine may act on.
 
@@ -223,11 +226,11 @@ Every request needs `ext.request`. Every request except `activate_own_draft` als
 | `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
 | `approve` | `mitigation.approve` and `mitigation.get` |
 | `reject` | `mitigation.approve` |
-| `promote` | `mitigation.approve` and `mitigation.get` |
+| `promote` | `mitigation.approve` and `mitigation.get`. Optional `expect_holds`: see [AI review](mitigations/ai-review.md#when-a-person-overrides-it). |
 | `remove` | `mitigation.set` |
 | `request_draft` | `mitigation.set` |
 | `draft_outcome` | `mitigation.draft` or `mitigation.set` |
-| `activate_own_draft` | `ext.request` only. The request must come from an AI session of the agent named in `ai.agent`, which the platform names, and `ai.capability` must be `draft_and_activate`. The engine activates the draft with its own credential. |
+| `activate_own_draft` | `ext.request` only. The request must come from an AI session of the agent named in `ai.agent`, which the platform names, and `ai.drafting.enabled` must be `true` and `ai.capability` must be `draft_and_activate`. The engine activates the draft with its own credential. |
 | Any write to a record in the `mitigation` hive (create, change, enable, disable, delete, change its tags) | `mitigation.set` and `sensor.task` |
 | The same writes, but only on a record that is a draft before and after | `mitigation.draft` instead of the two above |
 | Setting a draft record active, with nothing else changed | `mitigation.activate` instead of the two above |

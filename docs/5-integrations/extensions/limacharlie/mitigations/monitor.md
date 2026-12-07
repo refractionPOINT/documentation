@@ -75,7 +75,7 @@ Whatever its source, a window is `10m` to `30d`, and it always ends before the m
 
 A window is complete only once a read of the host taken after the end confirms it. Hosts then classify as `clean` (nothing would have blocked and nothing was missed), `would_block` or `incomplete`. A host that would-blocks is classified at once, without waiting for the window to end.
 
-You promote clean hosts to enforce from the web app or with the `promote` request. See [Monitor mode](../mitigations.md#monitor-mode) for the promotion rules, or turn on `monitor.auto_promote` to promote clean hosts without a person.
+You promote clean hosts to enforce from the web app or with the `promote` request. See [Monitor mode](../mitigations.md#monitor-mode) for the promotion rules, or turn on `monitor.auto_promote` to promote clean hosts without a person. When an [AI review](ai-review.md) has put a hold on the run, a person's promote confirms the holds it lifts and is refused `holds_changed` if they changed in the meantime: see [When a person overrides it](ai-review.md#when-a-person-overrides-it).
 
 ## Detection on a would-block (optional)
 

@@ -2,12 +2,14 @@
 
 Some known-exploited CVEs have exposed hosts in your organization and no [Mitigations](../mitigations.md) record that covers them. AI drafting asks an AI agent that you choose to write a draft record for such a CVE. A person reviews the draft and decides whether to activate it.
 
-AI drafting is off by default. It runs only when you name an agent, and the agent runs on the AI provider and credential that you pick. Nothing falls back to anyone's connected provider.
+AI drafting is off by default. It runs only when you name an agent (`ai.agent`) **and** turn drafting on (`ai.drafting.enabled: true`). The agent runs on the AI provider and credential that you pick. Nothing falls back to anyone's connected provider.
+
+`ai.agent` only names the organization's AI agent. Naming it turns nothing on. Drafting and [AI review](ai-review.md) of monitor hits are two independent features that share that one agent: drafting runs only with `ai.drafting.enabled: true`, the review only with `ai.review.enabled: true`, and either can be on without the other.
 
 ## What it does
 
-1. The engine finds a known-exploited CVE with exposed hosts that no record lists, active or draft. It opens a coverage **episode** for the CVE and emits `mitigation.uncovered_exposure`. This happens whether or not an agent is configured, so you can automate on it yourself. It needs auto-propose on or an agent set: with both off, newly exposed hosts are not tracked and no episode opens.
-2. If an agent is configured, the CVE joins a queue. The engine sends queued CVEs to the agent, highest priority first, up to your daily allowance, by emitting `mitigation.draft_requested`.
+1. The engine finds a known-exploited CVE with exposed hosts that no record lists, active or draft. It opens a coverage **episode** for the CVE and emits `mitigation.uncovered_exposure`. This happens whether or not drafting is on, so you can automate on it yourself. It needs auto-propose on or drafting on: with both off, newly exposed hosts are not tracked and no episode opens.
+2. If drafting is on (and an agent is named), the CVE joins a queue. With drafting off no CVE is queued. The engine sends queued CVEs to the agent, highest priority first, up to your daily allowance, by emitting `mitigation.draft_requested`.
 3. A rule that the engine installs in your organization answers that event by starting an AI session for your agent. The session gets the CVE's public facts.
 4. The agent reads the vendor advisory and the CISA Known Exploited Vulnerabilities entry, writes one draft record, checks it with the record validator, and reports an outcome.
 5. The engine emits `mitigation.draft_outcome`. When a record listing the CVE appears, in any status, the episode ends and the engine emits `mitigation.covered`.
@@ -20,16 +22,21 @@ The agent the web app installs cannot propose, approve, remove or task a sensor,
 
 ```yaml
 ai:
-  agent: mitigation-drafter   # the name of one of your ai_agent records; empty means no AI
-  capability: draft           # draft | draft_and_activate
-  daily_drafts: 10            # drafting requests per UTC day, 1 to 200
+  agent: mitigation-drafter   # the name of one of your ai_agent records; empty means no AI. Naming it turns nothing on.
+  drafting:
+    enabled: true             # default false; drafting runs only with this on and an agent named
+  capability: draft           # draft | draft_and_activate (drafting only)
+  daily_drafts: 10            # drafting requests per UTC day, 1 to 200 (drafting only)
 ```
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `agent` | empty | The `ai_agent` record that drafts. Empty means no AI. Up to 256 bytes of printable characters, with plain spaces allowed. |
-| `capability` | `draft` | `draft`: the agent writes drafts only. `draft_and_activate`: it may also ask the engine to activate the draft it reported. This needs `auto_propose.enabled`. |
-| `daily_drafts` | `10` | How many drafting requests the engine sends per UTC day. Each request starts one AI session, billed by the provider you chose. |
+| `agent` | empty | The `ai_agent` record the organization's AI features use, for drafting and for [AI review](ai-review.md). Empty means no AI. Up to 256 bytes of printable characters, with plain spaces allowed. Naming an agent does not turn drafting or the review on. |
+| `drafting.enabled` | `false` | Draft records for uncovered CVEs with the agent. Turning it on without `agent` is refused when you save. While it is `false`, nothing is queued or requested, `request_draft` is refused `drafting_off`, `activate_own_draft` is refused `forbidden`, and the trigger rule is removed. |
+| `capability` | `draft` | `draft`: the agent writes drafts only. `draft_and_activate`: it may also ask the engine to activate the draft it reported. This needs `auto_propose.enabled`. Applies to drafting only: with drafting off it is kept and does nothing. |
+| `daily_drafts` | `10` | How many drafting requests the engine sends per UTC day. Each request starts one AI session, billed by the provider you chose. Applies to drafting only: with drafting off it is kept and does nothing. |
+
+The engine fills `drafting.enabled` when you save, so the configuration you read back, `status` under `config.ai.drafting.enabled`, and `status` under `ai.drafting.enabled` say what runs: the last is `true` only while an agent is named and drafting is on. A configuration saved before drafting had its own switch still parses; its `capability` and `daily_drafts` are kept, and drafting stays off until you set `drafting.enabled: true`.
 
 The engine does not check, when you save, that the agent exists, because Git Sync may write the configuration before the agent. If the agent is missing, disabled or has no credentials, no session starts and the platform reports an error for the `ext-mitigation-ai-draft` rule. The web app shows "Agent not found" for a missing record and the rule error for the rest.
 
@@ -45,13 +52,13 @@ The install dialog asks for:
 - what the agent may do, **Write drafts only** or **Write drafts and activate them**;
 - the agent's record name, `mitigation-drafter` by default.
 
-It then creates, in order: an organization API key holding only the permissions listed below, stored as the secret `<name>-lc-key`; the `ai_agent` record from a template you can read before you confirm; and the `ai` settings in the extension configuration. If a step fails, what was already created stays listed with a **Remove** action.
+It then creates, in order: an organization API key holding only the permissions listed below, stored as the secret `<name>-lc-key`; the `ai_agent` record from a template you can read before you confirm; and the `ai` settings in the extension configuration, with `ai.drafting.enabled` set to `true`, since drafting is what the agent is installed for. If a step fails, what was already created stays listed with a **Remove** action.
 
 You need `ai_agent.set`, `secret.set`, `apikey.ctrl` and `ext.conf.set`. The dialog names any you are missing before it creates anything.
 
 The agent is an ordinary `ai_agent` record. You can open it in the agent editor, change its model or prompt, and replace the provider. The engine appends the task for the current capability to the agent's prompt on each run, so changing `capability` never requires editing the agent.
 
-**Stop AI drafting** clears `ai.agent` and removes the trigger rule. It keeps the agent record, its API key and its secret. Remove them yourself if you no longer need them.
+Turning drafting off (`ai.drafting.enabled: false`) stops drafting and removes the trigger rule. It leaves `ai.agent` and the [AI review](ai-review.md) as they are. **Stop using this agent** clears `ai.agent`, which ends drafting and the review together because both need the agent. The web app says so before it runs. Either way the agent record, its API key and its secret are kept. Remove them yourself if you no longer need them.
 
 ### Use your own agent
 
@@ -82,20 +89,20 @@ The agent writes a draft and reports it. Every draft waits for a person to activ
 
 After reporting `drafted`, the agent may call the engine's `activate_own_draft` request. The task text the engine gives the agent says to do so only when the breakage is `low` and the mitigation is the vendor's own published workaround. That is an instruction to the model, not a check the engine makes. What the engine does check, every time:
 
-- the capability is `draft_and_activate` and `ai.agent` is set;
+- drafting is on (`ai.drafting.enabled: true`), the capability is `draft_and_activate` and `ai.agent` is set;
 - the request comes from an AI session of exactly that agent, which the platform signs and the agent cannot forge;
 - the record is the draft that agent reported as `drafted` for a round the engine requested, and it is still the revision reported: every field except `status` is unchanged, including `enforcement` and `monitor_for`;
 - the record is still an enabled draft, and was created and last written by the identity of the agent's session.
 
 If all hold, the engine sets `status: active` and changes nothing else, in one write that checks all of this again. It claims the activation first, so one session activates at a time: a second caller gets `in_progress`, and a retry from the same session resumes. Whichever pass records the change emits, together, `mitigation.draft_outcome` with `outcome: activated` and `mitigation.record_activated` with `actor_kind: ai_agent` and the session. The proposals that auto-propose then makes carry `activated_by_kind: ai_agent` and `activated_by_ai`. They still pass through your mode: in `approve` mode someone approves them. The credit follows who wrote `active`: only a version the extension's own credential wrote is the agent's. If a person or another key activates the same draft at that moment, they are the actor of the change, the engine's claim goes back, and the call answers `changed`.
 
-The engine refuses with `forbidden`, `not_own_draft`, `not_a_draft`, `changed` or `in_progress`. A draft a person wrote is never accepted as the agent's.
+The engine refuses with `forbidden` (also while drafting is off), `not_own_draft`, `not_a_draft`, `changed` or `in_progress`. A draft a person wrote is never accepted as the agent's.
 
 If you do not want an AI agent to put anything into production, leave the capability at `draft`. If you want it to activate drafts but still want a person in the loop, use `draft_and_activate` with mode `approve`.
 
 ## The coverage check
 
-With an agent set, the engine also checks coverage against the Vulnerability Reporting extension's per-CVE totals. It runs at the organization's daily slot, and at once when you name an agent or when a covering record is deleted or stops listing a CVE. It compares every known-exploited CVE that the organization's hosts have against a fresh listing of your records. It finds exposures no finding event brought, such as hosts exposed before you set the agent, and it ends the episode, silently, of a CVE that no host has any more. That second step happens only from totals that counted every host, and the coverage keeps its episode and round numbers. A due 30-day retry checks the totals first, so you never pay for a retry on a CVE that is gone from your organization. If that check fails because Vulnerability Reporting does not answer, the retries wait an hour. A CVE waiting for the daily allowance is still sent at the next pass.
+With drafting on, the engine also checks coverage against the Vulnerability Reporting extension's per-CVE totals. It runs at the organization's daily slot, and at once when you turn drafting on, name another agent while it is on, or when a covering record is deleted or stops listing a CVE. It compares every known-exploited CVE that the organization's hosts have against a fresh listing of your records. It finds exposures no finding event brought, such as hosts exposed before you turned drafting on, and it ends the episode, silently, of a CVE that no host has any more. That second step happens only from totals that counted every host, and the coverage keeps its episode and round numbers. A due 30-day retry checks the totals first, so you never pay for a retry on a CVE that is gone from your organization. If that check fails because Vulnerability Reporting does not answer, the retries wait an hour. A CVE waiting for the daily allowance is still sent at the next pass.
 
 An episode that this check opens takes the facts of the CVE's findings that still wait for their batch window (the KEV entry and the package names), and the KEV entry the totals carry: name, vendor, product, and the dates and ransomware use when Vulnerability Reporting sends them. An exposure only the totals know has no package names.
 
@@ -107,15 +114,15 @@ A request that ended `no_mitigation` or `failed`, or never got an outcome, is se
 
 A request reaches the agent through the [trigger rule](#the-trigger-rule), and the platform loads a rule a few seconds after it is written. So the engine sends nothing until the rule matches the current config and was written at least 20 seconds ago. Right after you name an agent or change it, queued CVEs wait until then and go out with the next pass. A manual request made in that moment waits for the rule itself, up to 30 seconds, before it is sent. A request that still gets no outcome within 15 minutes is sent once more, with the same `round` and `reason: resent`, while the CVE is uncovered and the request is less than 23 hours old. It does not count against the allowance again. The resent event carries `deliver_before`, and an event that cannot be delivered by then is dropped, not delivered late. If the first request did start a session, the trigger rule's idempotent key (the CVE and the round) makes the platform start no second one.
 
-Naming an agent makes a coverage check run at once, so CVEs that are already uncovered are queued without waiting for a new finding. To draft for a specific CVE right now, use **Ask the agent to draft** on the CVE's row in the Exposure tab, or the `request_draft` request. A manual request goes first in the queue and counts against the same allowance. When the allowance is used up the answer has `rate_limited: true` and `retry_after_seconds`, and the CVE stays queued first. When the trigger rule is not ready and will not be within 30 seconds, the answer has `waiting_for_rule: true`, and the CVE stays queued first until the next pass sends it. It is refused when no agent is set (`no_agent`), when a record already lists the CVE (`covered`), and when it was sent in the last day with no outcome yet (`already_requested`).
+Turning drafting on (or naming another agent while it is on) makes a coverage check run at once, so CVEs that are already uncovered are queued without waiting for a new finding. To draft for a specific CVE right now, use **Ask the agent to draft** on the CVE's row in the Exposure tab, or the `request_draft` request. A manual request goes first in the queue and counts against the same allowance. When the allowance is used up the answer has `rate_limited: true` and `retry_after_seconds`, and the CVE stays queued first. When the trigger rule is not ready and will not be within 30 seconds, the answer has `waiting_for_rule: true`, and the CVE stays queued first until the next pass sends it. It is refused when no agent is set (`no_agent`), when an agent is named but drafting is off (`drafting_off`), when a record already lists the CVE (`covered`), and when it was sent in the last day with no outcome yet (`already_requested`).
 
-The AI drafting card shows `N of M drafting sessions used` for today, how many CVEs wait for tomorrow, the last 10 outcomes with links to the sessions and records, and any error the platform reported for the trigger rule. The same data is in `status` under `ai`: `agent`, `capability`, `queue` (`waiting`, `used_today`, `limit`) and `recent_outcomes`. `exposure_summary` gives each CVE its draft state: `queued`, `requested` or `done`, with the time and outcome. The draft state also says whether a new request is allowed: `request_allowed` is `false` while a request has gone out and has no outcome yet, for less than a day, and `request_allowed_at` is then when it becomes `true` (the request time plus a day). A CVE that is queued or has an outcome allows a request, and so does one with no draft state. This reflects the queue only: `no_agent` and `covered` still refuse a request whatever `request_allowed` says.
+The AI drafting card shows `N of M drafting sessions used` for today, how many CVEs wait for tomorrow, the last 10 outcomes with links to the sessions and records, and any error the platform reported for the trigger rule. The same data is in `status` under `ai`: `agent`, `drafting.enabled`, `capability`, `queue` (`waiting`, `used_today`, `limit`) and `recent_outcomes`. `exposure_summary` gives each CVE its draft state: `queued`, `requested` or `done`, with the time and outcome. The draft state also says whether a new request is allowed: `request_allowed` is `false` while a request has gone out and has no outcome yet, for less than a day, and `request_allowed_at` is then when it becomes `true` (the request time plus a day). A CVE that is queued or has an outcome allows a request, and so does one with no draft state. This reflects the queue only: `no_agent`, `drafting_off` and `covered` still refuse a request whatever `request_allowed` says.
 
 ## The trigger rule
 
-While `ai.agent` is set, the engine keeps a rule named `ext-mitigation-ai-draft` in your organization's service rules. It is listed with the extension's other rules. It matches `mitigation.draft_requested` events that name your agent, so a stale event for a previous agent starts nothing, and responds with `start ai agent` using your agent record, a session name that includes the CVE, and the CVE's facts as the session's data.
+While `ai.agent` is set and `ai.drafting.enabled` is `true`, the engine keeps a rule named `ext-mitigation-ai-draft` in your organization's service rules. It is listed with the extension's other rules. It matches `mitigation.draft_requested` events that name your agent, so a stale event for a previous agent starts nothing, and responds with `start ai agent` using your agent record, a session name that includes the CVE, and the CVE's facts as the session's data.
 
-A configuration save rewrites the rule at once, and the engine's regular pass rewrites a stale one. Clearing `ai.agent`, or unsubscribing, removes it.
+A configuration save rewrites the rule at once, and the engine's regular pass rewrites a stale one. Turning drafting off, clearing `ai.agent`, or unsubscribing, removes it. The rule that starts the [AI review](ai-review.md#events) is a separate rule, kept by its own switch.
 
 The data the agent receives holds only public facts: the CVE, its KEV entry, EPSS and severity, the package names (at most 20), the platforms, and the number of hosts seen. It holds no hostnames, sensor IDs or addresses.
 
