@@ -85,6 +85,20 @@ The two are complementary. Vulnerability Reporting knows what software is instal
 
 The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network upgrade worklist (`NETWORK_CRYPTO`) and the email worklist (`EMAIL_MESSAGE`) are LCQL searches over a window you choose (1, 7 or 30 days). They are billed by events scanned, so they run only when you click Run, and the page asks first when the run would cost a cent or more, or when its cost cannot be estimated. The network worklist runs three searches, the email worklist two; each run's searches are priced together.
 
+### Which add-ons fill which section
+
+The page works with any mix of the add-ons, including none: an organization that only runs the endpoint sensor ("EDR only") gets the page and the network upgrade worklist, as long as the person can read events (the `insight.evt.get` permission). Each add-on fills one part of the page:
+
+| Section of the page | Add-on that fills it |
+|---|---|
+| Findings by priority, Vulnerabilities rows | [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md#post-quantum-crypto-readiness) |
+| Findings by priority, Host Posture rows | [Host Posture](../5-integrations/extensions/limacharlie/host-posture.md#post-quantum-readiness-rules) |
+| Findings by priority, Cloud Security rows | [Cloud Security](../cloud-security/pqc-readiness.md) |
+| Observed in traffic, network upgrade worklist | None: the endpoint sensor's `NETWORK_CRYPTO` events (Linux, and macOS from sensor 5.5; Windows not yet), once `NETWORK_CRYPTO` is in the organization's exfil rules |
+| Observed in traffic, email worklist | [Email Security](../email-security/messages.md#the-drawer) |
+
+A section whose add-on the organization does not have is never shown as zero or as clean. The by-source table says **Not subscribed**, the totals count only the sources that answered, and the page lists each missing add-on with what it would add and a link to its page in the Marketplace, where an administrator can subscribe. The exports leave those sources out and say so: the CBOM records each one as excluded with its reason in its metadata properties, and the CSV export names them in the notice shown after the export. Only when no section at all can be read (no add-on, and no permission to read events) does the page show an empty state, with the same links.
+
 ### The network upgrade worklist
 
 The **Observed in traffic** section turns the `NETWORK_CRYPTO` handshakes of the window into a list of places to upgrade, sorted by who has to act. The search backend computes it over the whole window. Each row covers one process (or one external server) with one protocol, version, algorithm and status, and gives:
