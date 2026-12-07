@@ -5,6 +5,46 @@ Release notes for the LimaCharlie web application. For the latest releases of ev
 !!! tip "Subscribe"
     Get each release as it ships with the [Web App RSS feed](https://docs.limacharlie.io/10-release-notes/web-app.xml).
 
+## 2026-12-07
+
+### Web App 6.7.0
+
+A new Crypto Readiness page for post-quantum readiness, Oracle Cloud (OCI) in Cloud Security, an Onboard with AI option for new organizations, a Standards tab in Host Posture, and data retention usage estimates.
+
+#### New Features
+
+- **Crypto Readiness**: a new page lists post-quantum readiness findings from Vulnerabilities, Host Posture, Cloud Security, network traffic, and email in one list, most urgent first. Each host shows its algorithms. You can export the list as a CycloneDX 1.6 CBOM or as a CSV. Network and email worklists show which connections to upgrade and why.
+- **Post-quantum readiness in other pages**:
+  - Vulnerabilities has a new Crypto Readiness tab. It lists crypto libraries, tools, and OS TLS stacks that cannot use a post-quantum key exchange, or do not use one by default. Each finding explains the fix and gives a command to check it on the host. The sensor's Vulnerabilities page and the endpoint panel show the same findings per host.
+  - Email Security message details have a "Transport & signing crypto" section. It shows TLS details for each hop and the algorithms of DKIM and ARC signatures, with a fix for each weak one.
+  - The Cloud Security finding drawer shows post-quantum status and algorithm.
+- **Cloud Security: Oracle Cloud (OCI)**: connect OCI as the fourth cloud, with an API key or with keyless sign-in (identity propagation trust). The wizard shows the required policy and gives setup scripts for Linux, macOS, and Windows. Government and sovereign realms are supported, and "Open in OCI Console" opens the console of the right realm.
+- **Onboard with AI**: the product picker has a new "Onboard with AI" option. It creates the organization and a SOC Bot called "Onboarding Guide". The guide asks about your environment, proposes a plan, and sets up the free parts with you. It asks before anything that costs money. You need your own AI subscription or API key.
+- **Host Posture Standards**: the Standards tab shows each benchmark control as failing, with errors, passing, or not assessed. You can filter by framework, benchmark, and status, and export the list to CSV. Coverage is partial and is not a compliance attestation. Host Posture tabs also fit 1024 px screens, keep open detail panels in the URL, show plain errors with Retry, and say when hosts are waiting for their first scan.
+- **Email Security Hunt**: the page shows progress while a search runs, has a Cancel button, and keeps the search in a shareable URL. The time range defaults to the last 7 days. Links decoded from QR codes are labeled.
+- **SOC Bots**:
+  - A new Conversation history setting. "Summarize when idle" is the default and lowers AI cost. "Keep full history" keeps everything.
+  - In ready-made teams, the coordinator hands work to its specialists by default.
+  - Once you have a team, the ready-made team cards fold behind a "Create more teams" button.
+- **AI agents**: the agent form has new Effort, Task budget (tokens), and Fixed instructions fields. Max Budget explains how the token countdown works.
+- **AI Sessions**: ended sessions have a "Download full session" action. A notice shows when the transcript shows only the recent part. Read-only sessions are kept for 90 days.
+- **Prices**: prices and free allowances in the console come from the pricing API, so they always match current pricing.
+- **Sign-in**: GitHub and Microsoft users with an unverified email see the "Verify your email" screen instead of a generic error.
+- **Group invites**: adding someone without an account to a group creates the account and emails them a link to set a password.
+- **Just exploring**: the product picker offers the live demo and a free Academy course. Creating a sample organization is no longer offered.
+- **1Password adapter**: Events API v3 (OAuth) is the default. Legacy tokens still work until 1Password retires them on June 30, 2027.
+- **Query Console**: LCQL supports the SUM, AVG, MIN, MAX, SUM_UNIQUE, and AVG_UNIQUE aggregations.
+- **Cases**: the queue opens on New and In Progress cases.
+
+#### Bug Fixes
+
+- The Add organization picker on a group lists orgs you reach through other groups again.
+- LCQL queries with operators that take no value, such as `exists` or `is public address`, now parse when more terms follow.
+- The Security Graph draws grants blocked by a policy as blocked, and vertical labels no longer overlap.
+- The retired Exfil and Artifact Collection service pages are removed. Their old URLs open the Event Collection and Artifact Collection extension pages.
+
+---
+
 ## 2026-11-30
 
 ### Web App 6.6.11
