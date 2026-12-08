@@ -100,6 +100,16 @@ Tag a few hosts that are representative and low-risk (a test server for each kin
 
 The **Pipeline** tab is the first tab of the Mitigations page. It answers "where is each mitigation, and what do I need to do" for the whole organization on one board. It reads fast at any size: the number of hosts does not change how long it takes to open.
 
+**Layout.** From top to bottom the tab has:
+
+1. **Summary tiles**, one row of equal tiles: **Exposed hosts** (hosts exposed to an actively exploited CVE), **Protected hosts** (hosts protected by an enforced mitigation, for any CVE), **Needs you** (how many cards wait for a person) and **AI drafting** (what the AI found for each exploited CVE, see [What the AI found for each CVE](mitigations/ai-drafting.md#what-the-ai-found-for-each-cve)). Each tile links to its list. The first two appear only when the extension has computed them.
+2. **Needs you**, a compact list with one row per item: the title, the CVE, one line on why, and the one button. The cards themselves are only on the board below, so nothing is shown twice.
+3. **The board**, one padded surface with its own toolbar: the filters on the left and **Refresh** on the right, plus a **?** that explains the colors in the cards' bars. The columns have the same width and height, and a header with the column's name, its count and a one-line hint.
+4. **Get to a first rollout**, a short checklist for an organization that has not proposed its first mitigation yet. It shows which step is done, which is current and which is next, and a draft the AI wrote counts as the first step ("Review a draft"). It collapses to one line at the last step and you can hide it. Hiding is remembered in your browser only.
+5. **Automation**, the [Automatic proposals](mitigations/auto-propose.md) card and the AI agent card, with **Recent drafting sessions** as a table: the CVE, what happened, and when, with links to the session and the record.
+
+When the AI agent is not set up properly, a warning above the summary tiles says what to fix. See [Check the agent's setup](mitigations/ai-drafting.md#check-the-agents-setup).
+
 **Columns.** Every mitigation is a card, and each card sits in one column, from left to right:
 
 | Column | The card's hosts are |
@@ -113,9 +123,9 @@ The **Pipeline** tab is the first tab of the Mitigations page. It answers "where
 
 **How the stage is decided.** A mitigation's card is placed by its least advanced hosts: the order is Proposed, Monitoring, Canary, Rolling out, Enforced. A mitigation with 200 hosts enforced and 3 still monitoring sits in Monitoring. A host that is held (skipped because the target is in use, would have blocked, a promotion that was refused, or waiting for a reboot) or failed never sets the stage. Those hosts raise a call to action instead.
 
-**A card** shows the mitigation's title, its CVEs, a badge when one is actively exploited and one for its breakage, a bar of where all its hosts are with the counts beside it, one status line, and at most one button. The counts name each part: for example "Clean, waiting: 60 · Not fully observed: 4", where **Not fully observed** counts the hosts whose monitor window ended without a hit but may have missed events (they are no longer counted under **Monitoring**, which holds only the hosts still watching). The status line is the fleet [verdict](mitigations/monitor.md#the-verdict) in short form while the mitigation monitors, and where the rollout is otherwise ("3 of 4 canaries verified", "Enforced on 120 hosts"). An enforced card shows a green check only when every enforced host is fully covered. When the application is still reachable directly around the mitigation on some hosts (a web path the server denies while the application also listens on another address), the card says on how many hosts, also when other hosts failed or are held. Until the extension has counted this for your organization, the line stays neutral.
+**A card** shows the mitigation's title (two lines at most, the full title is in its tooltip), its CVEs, a chip when one is actively exploited and one for its breakage, a bar of where all its hosts are with the counts beside it, one status line, and at most one button. The counts name each part: for example "Clean, waiting: 60 · Not fully observed: 4", where **Not fully observed** counts the hosts whose monitor window ended without a hit but may have missed events (they are no longer counted under **Monitoring**, which holds only the hosts still watching). The status line is the fleet [verdict](mitigations/monitor.md#the-verdict) in short form while the mitigation monitors, and where the rollout is otherwise ("3 of 4 canaries verified", "Enforced on 120 hosts"). An enforced card shows a green check only when every enforced host is fully covered. When the application is still reachable directly around the mitigation on some hosts (a web path the server denies while the application also listens on another address), the card says on how many hosts, also when other hosts failed or are held. Until the extension has counted this for your organization, the line stays neutral.
 
-**Needs you.** The strip across the top lists the cards where a person has a step to take. A card has at most one button, for the most urgent step:
+**Needs you.** This list lists the cards where a person has a step to take. A card has at most one button, for the most urgent step:
 
 | Button | When |
 | --- | --- |
@@ -128,17 +138,15 @@ The **Pipeline** tab is the first tab of the Mitigations page. It answers "where
 | Look at the hosts | An [AI review](mitigations/ai-review.md) held the mitigation for a person. Read its findings, then look at the hits. |
 | Continue the promotion | The AI moved the mitigation to canary, as the organization allows. Continue when you are ready. |
 
-The buttons reuse the flows described above: a button opens the proposal or the hosts, and the decision is made there. Nothing is applied by clicking a card. When nothing needs you the strip says so: the extension moves every mitigation along by itself.
+The buttons reuse the flows described above: a button opens the proposal or the hosts, and the decision is made there. Nothing is applied by clicking a card. When nothing needs you the list says so: the extension moves every mitigation along by itself.
 
-Beside the strip are two numbers for the organization: how many hosts are exposed to an actively exploited CVE, and how many are protected by an enforced mitigation. They appear only when the extension has computed them.
-
-**Filters.** **All**, **Actively exploited** and **Needs me**. The filter is kept in the page address, so you can share the view. Every column pages with **Load more** until the last card.
+**Filters.** **All**, **Actively exploited** and **Needs me**, in the board's toolbar. The filter is kept in the page address, so you can share the view. Every column pages with **Load more** until the last card.
 
 **Opening a card** shows a side panel: where its hosts are, the monitor window's numbers and what tried it, the next step in words, and links to the proposal, its hosts and the record. The panel reads its own card and follows it as the board changes. Its button waits until the panel has the card's latest answer, so a step someone else already took is not offered again. If the card leaves the board (its last host removed), the panel says so.
 
 **Refresh.** The board checks for changes while rollouts move, and does not poll when the browser tab is hidden. A column re-reads its cards exactly when one of them changed (a card joined or left it, or anything a card shows changed). A **Refresh** button re-reads everything. If a refresh fails, the board keeps the last answer and says so.
 
-**From the API.** The board is the extension's `pipeline` action (`mitigation.get`). Without `stage` it returns the counts per column, the cards that need a person and a `stage_rev` per column: an opaque revision that changes whenever that column's cards change. With `stage` it pages one column. With `id` it returns that one mitigation's card (`card` is null when the board shows none). A card's `hosts` gives its hosts by part: `proposed`, `monitoring` (still watching), `monitoring_clean`, `monitoring_incomplete` (the window ended without a hit but may have missed events), `canary`, `rolling_out`, `enforced`, `held` and `failed`; each host is in exactly one. Every card carries `coverage_gap_hosts`, the enforced hosts the mitigation does not fully cover (null until the extension has counted them). The `status` action with `id` and `bucket` (`held` or `failed`) lists exactly the hosts a card counts in that bucket, page by page: follow `cursor` until none is returned, even when a page is empty.
+**From the API.** The board is the extension's `pipeline` action (`mitigation.get`). Without `stage` it returns the counts per column, the cards that need a person and a `stage_rev` per column: an opaque revision that changes whenever that column's cards change. With `stage` it pages one column. With `id` it returns that one mitigation's card (`card` is null when the board shows none). The org line of the answer (`org`) also carries `ai_states`, the same per-state counts as [`status`](mitigations/ai-drafting.md#in-the-api). A card's `hosts` gives its hosts by part: `proposed`, `monitoring` (still watching), `monitoring_clean`, `monitoring_incomplete` (the window ended without a hit but may have missed events), `canary`, `rolling_out`, `enforced`, `held` and `failed`; each host is in exactly one. Every card carries `coverage_gap_hosts`, the enforced hosts the mitigation does not fully cover (null until the extension has counted them). The `status` action with `id` and `bucket` (`held` or `failed`) lists exactly the hosts a card counts in that bucket, page by page: follow `cursor` until none is returned, even when a page is empty.
 
 ## The CVE exposure overview
 
@@ -148,12 +156,13 @@ The **Exposure** tab answers "what is exposed, and what covers it" for the whole
 - the mitigations that name it: your own records, and catalog records you have not installed yet;
 - how the exposed hosts stand: `protected`, `monitoring`, `in_progress`, `needs_attention` or `ended`, each host counted once in its best state;
 - how many hosts are not covered, which is the exposed hosts minus the protected, monitoring and in-progress ones. This is an estimate: the two counts come from two systems, so a host the engine still covers but Vulnerability Reporting no longer lists as exposed (for example while its removal is under way) makes the number low by one.
+- an **AI** column: one chip with what the AI found for the CVE, in the same words as everywhere else (**Draft to review**, **No workaround: patch**, **Retrying**, **Stuck**, **In progress**, **Queued**, **Not analyzed** or **Covered**). See [What the AI found for each CVE](mitigations/ai-drafting.md#what-the-ai-found-for-each-cve).
 
 With a platform filter, the per-state host counts and the not-covered count are not given, and CVEs are ranked by exposed hosts alone.
 
 CVEs that have a mitigation available are listed first, ordered by how many exposed hosts are not covered. CVEs with no mitigation available are listed last. For those rows the tab shows whether an AI drafting request is queued, sent, or finished, and offers **Ask the agent to draft** when [AI drafting](mitigations/ai-drafting.md) is on.
 
-You can filter by covered or uncovered, by CVE prefix and by platform. The same data is available from the `exposure_summary` request, paged, 50 CVEs by default and 200 at most.
+You can filter by covered or uncovered, by CVE prefix, by platform and by **AI analysis** (one or more AI states; each choice shows its count). The engine applies the AI filter, so it covers every page of the list, not only the rows already loaded. The same data is available from the `exposure_summary` request, paged, 50 CVEs by default and 200 at most. Its `ai_state` filter is described in [AI drafting](mitigations/ai-drafting.md#in-the-api).
 
 The numbers can be low until the Vulnerability Reporting extension has finished its first count of the organization's hosts, and until the engine has checked its own counters. The tab and the request report this as `complete: false`, and the web app shows "counting hosts" instead of the numbers.
 

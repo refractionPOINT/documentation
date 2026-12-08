@@ -81,7 +81,7 @@ The engine keeps the newest 10 reviews of each monitor run, and each review also
 
 ### Where you see it
 
-- **The review itself** is always in the Mitigations console, whether or not Cases is installed. Open a card on the **Pipeline** tab and read the **AI review** block: when it ran, which agent, the summary, each culprit with its class and reason, and what it did ("Held for you", "The AI moved it to canary", "The AI wanted to move it on, but this organization only lets it write its findings down"). A host's side panel shows the part of the review that covers that host. A card carries a small marker when its latest review held it or moved it.
+- **The review itself** is always in the Mitigations console, whether or not Cases is installed. Open a card on the **Pipeline** tab and read the **AI review** block: when it ran, which agent, the summary, each culprit with its class and reason, and what it did ("Held for you", "The AI moved it to canary", "The AI wanted to move it on, but this organization only lets it write its findings down"). A host's side panel shows the part of the review that covers that host. A card carries a small marker when its latest review held it or moved it. A review that did not finish reads "The AI review did not finish. Next try: ...", and one that failed three times in a row says so and tells you to check the agent's setup.
 - **Needs you.** A card held by an AI review appears in the **Needs you** strip with the button **Look at the hosts**. A mitigation the AI moved to canary shows **Continue the promotion**.
 - **Cases**: when the Cases extension is installed, see below.
 
@@ -101,6 +101,15 @@ A mitigation leaves a host by itself when the host is patched and the vulnerabil
 | `record_keeps` | The record says to keep the mitigation after the patch (`remove_when_patched: false`). |
 
 The console shows them under **Still mitigated although patched**. This is information for a person. **The AI never removes a mitigation**: removal stays the `remove_when_patched` rule, which needs positive evidence that the host is patched.
+
+## When the review does not finish
+
+A review session can end without reporting, for the same reasons a [drafting session](ai-drafting.md#when-the-ai-does-not-finish) can. A review is never left `requested` for good:
+
+- **A deadline.** A review request records when its answer is due: the agent's session time limit (`ttl_seconds` on its `ai_agent` record, one hour when not set) plus 30 minutes, never later than 24 hours after the request.
+- **No answer is a result.** A review still waiting at its deadline becomes `no_result`. It decides nothing: no hold is put and none is released. The engine emits `mitigation.reviewed` with `outcome: no_result`, `reason: no_report` and `by: engine`, and the console shows "The AI review did not finish" with the next try. The engine records this even with the review switched off, so what was asked is always accounted for. A late report for that review is still accepted and decides as any other report (unless a newer report already decided), and its event carries `replaces: no_result`.
+- **A retry within a day.** The proposal is queued for another review 24 hours later, or at once when something new shows up on the monitor run in between. `min_interval` and `daily_reviews` apply as to any review, and nothing is queued while the review is off.
+- **Three in a row is stuck.** After three `no_result` reviews of the same proposal in a row, the engine stops asking it automatically. A new trigger still asks. The review shows `stuck: true`, the Pipeline tab warns that the AI review of hits did not finish, and the agent's setup check names the likely cause: see [Check the agent's setup](ai-drafting.md#check-the-agents-setup). A report that arrives resets the count.
 
 ## How far the AI may move a mitigation
 
@@ -151,7 +160,7 @@ Both events are about the monitor run, not a host (no `sid`) and are never filed
 | Event | When | Fields besides the envelope |
 | --- | --- | --- |
 | `mitigation.review_requested` | A review starts. | `review_id`, `agent`, `may_advance`, `reasons`, `review_hosts` (the hosts with hits it covers, most hits first, at most 50) and `stuck_candidates`. |
-| `mitigation.reviewed` | The agent reported. | `review_id`, `recommendation`, `summary`, `culprits`, `stuck_hosts`, `action_taken`, `blocks_ai_advance`, and `by: ai_agent:<name>`. |
+| `mitigation.reviewed` | The agent reported, or the review did not finish. | `review_id`, `outcome` (`reported`, or `no_result` when the engine recorded that no report came), `recommendation`, `summary`, `culprits`, `stuck_hosts`, `action_taken`, `blocks_ai_advance`, and `by: ai_agent:<name>` (`by: engine` for `no_result`). `no_result` also carries `reason: no_report`, `attempts` and, below three in a row, `next_attempt_at`, and has an empty `recommendation` and `action_taken: none`. A late report that replaces it carries `replaces: no_result`. |
 
 When the AI moves a mitigation, `mitigation.promoted` carries `by: ai_agent:<name>`, and so do the `mitigation.wave_started` events of the promotion the agent opened. After a person releases a `canary_only` hold, the rest wave is the person's and names no agent. The engine installs the rule `ext-mitigation-ai-review` while `ai.agent` is set and `ai.review.enabled` is `true`, and removes it otherwise. It is its own rule: [AI drafting](ai-drafting.md#the-trigger-rule) keeps a separate one, and each is installed and removed by its own switch. See [Events](events.md).
 
@@ -164,10 +173,12 @@ When the AI moves a mitigation, `mitigation.promoted` carries `by: ai_agent:<nam
 | `status` with `proposal_id` | `ai_review` (latest) and `ai_reviews` (every kept review, up to 13, newest first). A new review keeps the newest 10 of its proposal and also every review a standing hold names (at most one per hold kind), so a hold's review stays readable. |
 | `status` host rows | `ai_review`, narrowed to that host, when the latest review covers it, and `promotion_attempt`, the id of the promote attempt that chose the row. |
 | `status` proposal | `promotion_taken_over_at`, when a person took over the agent's running promotion. |
+| `status` under `ai.review` | Also `unfinished_in_a_row` (reviews that ended `no_result` since the last report) and `stuck` (true at three or more). |
+| `ai_review` fields | `state` also takes `no_result`. While requested it has `result_deadline`; after that `attempts`, `stuck` and `next_attempt_at` (absent when stuck). |
 | `review_outcome` | Used by the agent. Needs `mitigation.get`, and only an AI session of the configured `ai.agent` may call it. |
 | `promote` | Takes `expect_holds` (see [above](#when-a-person-overrides-it)); refused `holds_changed` or `promotion_waits`. The answer carries `released_holds`: `ai_block`, `ai_review` and/or `canary_only`, `attempt_id` (absent when the call chose nothing) and `incomplete`. |
 
-An `ai_review` holds: `review_id`, `state` (`requested` or `reported`), `requested_at`, `at`, `agent`, `summary`, `recommendation`, `culprits`, `stuck_hosts`, `reasons`, `action_taken` and `blocks_ai_advance`.
+An `ai_review` holds: `review_id`, `state` (`requested`, `reported` or `no_result`), `requested_at`, `at`, `agent`, `summary`, `recommendation`, `culprits`, `stuck_hosts`, `reasons`, `action_taken` and `blocks_ai_advance`.
 
 ## Limits
 
