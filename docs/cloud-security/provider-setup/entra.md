@@ -331,21 +331,23 @@ limacharlie cloudsec provider m365-certificate entra-prod \
   --out entra-prod.cer --oid "$OID" --output yaml
 ```
 
-To name the certificate yourself, add `audit_name` to the call (see
-[Name shown in your audit logs](#name-shown-in-your-audit-logs)):
-
-```bash
-limacharlie api "/v1/cloudsec/$OID/providers/m365/certificate" \
-  --method POST --json --raw-field connection=entra-prod \
-  --raw-field audit_name="Acme Security Audit" --output json
-```
-
 Both forms require
 `cloudsec.set` and `secret.set`. A repeat returns the existing certificate.
 `--replace` (API `replace: true`) immediately replaces the stored private key;
 an existing connection may stop authenticating until you upload the new public
 certificate to its Entra app registration. Use the rotation process above for
 ordinary renewal.
+
+To name the certificate yourself, add `audit_name` to the API call (the
+dedicated command has no option for it; see
+[Name shown in your audit logs](#name-shown-in-your-audit-logs)):
+
+```bash
+limacharlie api "/v1/cloudsec/$OID/providers/m365/certificate" \
+  --method POST --json --raw-field connection=entra-prod \
+  --raw-field audit_name="Acme Security Audit" --output json \
+  > certificate-response.json
+```
 
 `connection` is the name of the provider record you are about to create. The
 optional `client_id` records the app registration's ID, and `"replace": true`
@@ -416,7 +418,7 @@ pass.
 To choose the name at first generation, set it before you generate the
 certificate, or send it as the `audit_name` field of the
 [generate-certificate API call](../api-reference.md#writes)
-(the CLI example above). It follows the same rules as `entra_audit_name`.
+(the API example above). It follows the same rules as `entra_audit_name`.
 
 ## Client secret mode
 
