@@ -18,6 +18,7 @@ Every confirmed hit is one normalized event of type `deception_hit`, sent throug
   "reporting_sid": "",
   "on_host": false,
   "classification": "automated",
+  "classification_basis": {"rule": "user_agent"},
   "mode": "live",
   "platform": "linux",
   "reader_key": "",
@@ -41,6 +42,7 @@ Every confirmed hit is one normalized event of type `deception_hit`, sent throug
 | `reporting_sid` | The sensor that reported it, when different from `sid`. |
 | `on_host` | True only when the evidence is an event the decoy's own sensor reported (a file read, a modification, a command-line match or, for a `hostname` decoy, a DNS lookup of a decoy name, on the host the decoy was planted on); `details.on_host_basis` is then `sensor_event`. **It is always `false` for a collector hit and for a sign-in**, whatever the source address, by design: see [Respond to a hit](#respond-to-a-hit). |
 | `classification` | A label, see below. |
+| `classification_basis` | Why the hit has its label: `rule`, and `program` when a process's name or command line decided it. See [Why a hit has its label](#why-a-hit-has-its-label). Absent on `unknown` hits and on hits recorded before it existed. |
 | `mode` | `observe` for an on-host read or modification of a decoy whose policy is in [observe mode](configuration.md#observe-mode), `live` for everything else, uses included. |
 | `platform` | The decoy sensor's platform, when known. |
 | `reader_key` | A stable key of the reader's identity (platform, image path, and signer or SHA-256), the same one `list_readers` groups by. Empty when the event names no process. |
@@ -97,10 +99,62 @@ A label only ever sits on top of a confirmed hit and never decides whether a hit
 | `scanner-likely` | A collector hit with no on-host evidence, from a known scanner User-Agent (TruffleHog, gitleaks, nuclei, Shodan and similar) or a known scanner network. |
 | `ai-agent-likely` | An MCP tool call, a User-Agent naming a known AI client or agent framework, a reader (or its parent or ancestor) that is an AI coding agent such as `claude`, `codex`, `aider` or `gemini`, or a process that touched 5 or more decoys within a minute. |
 | `automated` | A scripting or CLI User-Agent (curl, wget, Python, Go, kubectl, aws-cli, git and similar), a reader that is a scripting runtime or command-line tool (`curl`, `python`, `node`, `aws`, `kubectl` and similar), or a process that touched 3 or more decoys within a minute. |
+| `system-likely` | An operating-system file indexer that the operating system itself started read the decoy on its own: Spotlight on macOS, Windows Search, or a Linux desktop indexer (Tracker, LocalSearch, Baloo). See [System file indexers](#system-file-indexers). |
+| `automated` | A read started by a non-interactive command: the reader, or its parent, is a shell running a command string (`sh -c`, `bash -c`, `zsh -c`, `cmd.exe /c` and similar) or `sudo -n`. See [Non-interactive commands](#non-interactive-commands). |
 | `human-likely` | A browser User-Agent on the collector, or a read from a graphical file manager. |
 | `link-preview-likely` | Tokens only: a link unfurler, a link checker or an entry of your preview list. See [Link previews](drops.md#link-previews-and-mail-scanners). |
 
-Shells and pagers (`cat`, `less`, `bash`) stay `unknown`: people and agents use them alike. The `process` of an on-host hit names the reader as far as the sensor's event does, including `recent_decoys`, the number of distinct decoys that process touched within a minute.
+Shells and pagers (`cat`, `less`, `bash`) used interactively stay `unknown`: people and agents use them alike. The `process` of an on-host hit names the reader as far as the sensor's event does, including `recent_decoys`, the number of distinct decoys that process touched within a minute.
+
+The label is recorded with the hit when it happens. A change to these rules does not relabel hits recorded before it. The label never changes whether a hit alerts: every shipped rule except the sanctioned-agent and token rules ignores it, so a `system-likely` hit raises the same detection as any other read. To quiet a reader you trust, approve it in the [reader allowlist](configuration.md#reader-allowlist).
+
+#### System file indexers
+
+A hit is `system-likely` only when the reader's program name, its folder and the process that started it all match:
+
+| Platform | Programs | Folder | Started by |
+| --- | --- | --- | --- |
+| macOS | `mds`, `mds_stores`, `mdworker`, `mdworker_shared`, `mdimport`, `mdsync`, and `xpcproxy` while it starts a Spotlight job (`com.apple.mdworker…` or `com.apple.metadata.…`) | The sealed system volume | `launchd` (process 1), or another program of this list |
+| Windows | `SearchIndexer.exe`, `SearchProtocolHost.exe`, `SearchFilterHost.exe` | `%SystemRoot%\System32` | `services.exe`, `svchost.exe` or `SearchIndexer.exe` |
+| Linux | `tracker-miner-fs`, `tracker-miner-fs-3`, `tracker-extract`, `tracker-extract-3`, `localsearch-…`, `baloo_file`, `baloo_file_extractor` | A root-owned system folder | `systemd` (system or user instance), or process 1 |
+
+The same program started by anything else (a shell, `sudo`, a user's tool) is not `system-likely`: `sudo -n mdimport <decoy>` is a person or a script asking for the file to be indexed, and is labelled by the rules below it. A program in a container, or a copy of one of these programs in another folder, is never `system-likely`. When the sensor does not name the reader's parent, only macOS with process 1 as the parent qualifies, and Linux with process 1. On Windows the parent must be named.
+
+#### Non-interactive commands
+
+A read is `automated` when the reader's own command line, or its parent's, is:
+
+- a shell running a command string: `sh`, `bash`, `zsh`, `dash`, `ksh`, `mksh`, `ash`, `fish` or `busybox sh` with `-c` (also combined, such as `-lc`), or `cmd.exe` with `/c`;
+- `sudo` with `-n` or `--non-interactive`: it never asks for a password, so no person typed one.
+
+A login or interactive shell (`-zsh`, `zsh -l`, `bash -i`, a terminal's shell) and `cmd.exe /k` are not this signal: a read from them stays `unknown`. PowerShell already counts as a command-line tool.
+
+When the sensor's event names only the parent's process id, the extension reads the parent from the hits it already recorded on the same host in the minute before: a script that reads a decoy usually names it in each command of its chain, so the parent often has a hit of its own. This read never calls the platform, never holds a hit back, and when it finds nothing the label is what it would have been without it. A parent found this way is shown in `process.parent`.
+
+#### Why a hit has its label
+
+`classification_basis.rule` names the rule that decided the label. `classification_basis.program` is the file name (lower-case, no folder, no `.exe`) of the process whose name or command line decided it, when one did: the reader, its parent or an ancestor.
+
+| `rule` | Label | `program` |
+| --- | --- | --- |
+| `copied_decoy` | `copied-decoy` | none |
+| `sanctioned_agent` | `sanctioned-agent-touched-decoy` | the reader |
+| `scanner_user_agent` | `scanner-likely` | none |
+| `scanner_network` | `scanner-likely` | none |
+| `mcp_tool` | `ai-agent-likely` | none |
+| `user_agent` | `ai-agent-likely` (an AI client), `automated` (a script or scanner), `human-likely` (a browser) | none |
+| `recent_decoys` | `ai-agent-likely` (5 or more decoys), `automated` (3 or more) | none |
+| `agent_program` | `ai-agent-likely` | the AI agent |
+| `agent_command` | `ai-agent-likely` | the reader or parent whose command line runs the agent |
+| `tool_program` | `automated` | the reader |
+| `os_indexer` | `system-likely` | the reader |
+| `command_string` | `automated` | the shell |
+| `noninteractive_sudo` | `automated` | `sudo` |
+| `file_manager` | `human-likely` | the file manager |
+| `preview_list` | `link-preview-likely` | none |
+| `link_previewer` | `link-preview-likely` | none |
+| `image_proxy` | `link-preview-likely` (a link), `human-likely` (a document's image) | none |
+| `no_navigation` | `link-preview-likely` | none |
 
 ## Default detection rules
 
