@@ -433,7 +433,7 @@ Read-only, paginated, newest first: the hits the extension recorded (kept for 90
 | --- | --- |
 | `since`, `until` | Unix seconds. `until` is exclusive. |
 | `layer`, `template`, `policy`, `sid` | Filters. |
-| `classification` | `unknown`, `human-likely`, `automated`, `ai-agent-likely`, `scanner-likely`, `sanctioned-agent-touched-decoy`, `copied-decoy` or `link-preview-likely` (tokens). |
+| `classification` | `unknown`, `human-likely`, `automated`, `ai-agent-likely`, `system-likely`, `scanner-likely`, `sanctioned-agent-touched-decoy`, `copied-decoy` or `link-preview-likely` (tokens). |
 | `mode` | `live`, `observe` or `context` (the on-host touches a [use-only policy](configuration.md#alert-on-use-only) records without alerting). |
 | `event_type` | `deception_hit`, `deception_drop_hit` or `deception_coverage_warning`. Default: every type. `event_types` takes a list instead. |
 | `drop_id` | Only the hits of this token. |
@@ -443,7 +443,7 @@ Read-only, paginated, newest first: the hits the extension recorded (kept for 90
 
 `total` is exact up to 10,000 hits.
 
-A row is the [`deception_hit` event](detections.md#the-deception_hit-event) (or the [token hit](drops.md#what-a-hit-looks-like)): `hit_id`, `event_type`, `time`, `decoy_id`, `kind`, `template`, `policy`, `layer`, `sid`, `hostname`, `on_host`, `classification`, `mode`, `platform`, `reader_key`, `synthetic`, `case_group_key`, `source_ip`, `user_agent`, `process` and `details`, plus `drop_id` and `label` on token hits. Approved reads are not hits and are not listed: they are [`deception_read_allowed`](configuration.md#every-approved-read-is-recorded) events in your telemetry.
+A row is the [`deception_hit` event](detections.md#the-deception_hit-event) (or the [token hit](drops.md#what-a-hit-looks-like)): `hit_id`, `event_type`, `time`, `decoy_id`, `kind`, `template`, `policy`, `layer`, `sid`, `hostname`, `on_host`, `classification`, `classification_basis`, `mode`, `platform`, `reader_key`, `synthetic`, `case_group_key`, `source_ip`, `user_agent`, `process` and `details`, plus `drop_id` and `label` on token hits. Approved reads are not hits and are not listed: they are [`deception_read_allowed`](configuration.md#every-approved-read-is-recorded) events in your telemetry.
 
 ```bash
 limacharlie deception list-hits --layer read --mode observe --page-size 50 --oid "$OID"
