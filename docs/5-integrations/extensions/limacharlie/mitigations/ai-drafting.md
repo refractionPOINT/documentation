@@ -120,26 +120,28 @@ The AI drafting card shows `N of M drafting sessions used` for today, how many C
 
 ## What the AI found for each CVE
 
-Every known-exploited CVE on your hosts is in exactly one AI state, and every screen uses the same word for it: the **AI** column and the **AI analysis** filter on the Exposure tab, the **AI analysis** block on the CVE's page, the **AI drafting** tile on the Pipeline tab and the table of recent drafting sessions. The first line that fits decides, so a CVE a mitigation already covers is **Covered** whatever the AI did earlier.
+Every known-exploited CVE on your hosts is in exactly one AI state, and every screen uses the same word for it: the **AI analysis** column and filter on the Exposure tab, the **AI analysis** block on the CVE's page, the **AI drafting** tile on the Pipeline tab and the table of recent drafting sessions. The first line that fits decides, so a CVE a mitigation already lists is **Has a mitigation** whatever the AI did earlier. That state is about the records, not the hosts: the Exposure tab's **Coverage** column says how many hosts the mitigation protects so far, so a row can read **Has a mitigation** and "1 not covered" at once while the mitigation reaches its hosts.
+
+The **?** beside the column's name lists each state with one sentence that says the same as the table below, and hovering a chip shows what the AI said for that CVE (its summary, or the sentence for the state), since when, and when it looks again.
 
 | State (console word) | What it means | What to do |
 | --- | --- | --- |
-| **Covered** (`covered`) | An active record of yours, or a catalog record you have not installed yet, lists the CVE. | Nothing new. The mitigation is in the Pipeline. |
+| **Has a mitigation** (`covered`) | An active record of yours, or a catalog record you have not installed yet, lists the CVE. | Nothing new. The mitigation is in the Pipeline; **Coverage** shows how many hosts it protects so far. |
 | **Draft to review** (`needs_review`) | The AI drafted a record, or a record that lists the CVE is a draft or disabled. | Review the draft. It is in the **Needs you** list. |
 | **No workaround: patch** (`patch_only`) | The AI looked and found no safe workaround. | Patch the exposed hosts. The AI looks again in 30 days. |
-| **Retrying** (`retrying`) | The AI did not finish: its session ended without a result, or it reported a failure. | Nothing: it tries again by itself on the date shown. **Try now** asks at once. |
-| **Stuck** (`stuck`) | The AI did not finish three times in a row. | Check [the agent's setup](#check-the-agents-setup), then **Try now**. |
+| **Retrying** (`retrying`) | The AI did not finish: its session ended without a result, or it reported a failure. | Nothing: it tries again by itself on the date shown. **Try now** on the CVE's page asks at once. |
+| **Stuck** (`stuck`) | The AI did not finish three times in a row. | Check [the agent's setup](#check-the-agents-setup), then **Try now** on the CVE's page. |
 | **In progress** (`in_progress`) | A request is out and the session is running. | Wait. |
-| **Queued** (`queued`) | The CVE waits for a turn, or for the next UTC day because today's `daily_drafts` is used. | Nothing. The console shows when. |
+| **Queued** (`queued`) | The CVE waits for a turn, or for the next UTC day because today's `daily_drafts` is used. | Nothing. The console shows when; **Ask now** on the CVE's page puts it first. |
 | **Not analyzed** (`not_analyzed`) | AI drafting is off, or no agent is named, and no result is known. | Turn on AI drafting if you want the AI to look. |
 
 Each CVE's page has an **AI analysis** block with the state, when it began, the agent, a link to the AI session and the AI's own summary. **Draft to review** is the only state that waits for you; the others are information or a self-healing retry.
 
 ### No workaround: patch
 
-**No workaround: patch** is a result, not a failure. The AI read the vendor advisory and the CISA entry and found no mitigation that is safe to apply: the vendor publishes none, or the only ones would break the software they protect. The CVE's page says "No workaround exists: patch" with the AI's reason (and the fixed version when the AI names it) and lists the exposed hosts, so the next step is to patch them. The AI checks again 30 days after it last looked, in case a vendor workaround appeared in the meantime.
+**No workaround: patch** is a result, not a failure. The AI read the vendor advisory and the CISA entry and found no mitigation that is safe to apply: the vendor publishes none, or the only ones would break the software they protect. The CVE's page says "No workaround exists: patch" with the AI's reason (and the fixed version when the AI names it) and lists the exposed hosts, so the next step is to patch them: on the Exposure tab the row's main action is **See hosts to patch**, and **Write a mitigation** stays beside it as a quieter one. The AI checks again 30 days after it last looked, in case a vendor workaround appeared in the meantime.
 
-If you disagree with the AI, or the vendor published something since, write the record yourself: a record of yours that lists the CVE makes it **Covered**.
+If you disagree with the AI, or the vendor published something since, write the record yourself: a record of yours that lists the CVE makes it **Has a mitigation**.
 
 ### When the AI does not finish
 
