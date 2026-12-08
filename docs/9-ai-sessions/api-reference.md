@@ -1306,6 +1306,7 @@ Session has ended.
 - `max_duration_exceeded`: Session exceeded its maximum duration
 - `startup_timeout`: Session failed to start within the allowed time
 - `heartbeat_stale`: Lost connection to the session runner
+- `idle_not_resumable`: A session started through the API or by a D&R rule went idle and ended, because its credentials are not kept and it cannot resume
 
 #### session_error
 

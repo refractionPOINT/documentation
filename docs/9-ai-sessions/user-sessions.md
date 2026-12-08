@@ -275,6 +275,16 @@ send a new message, at which point it resumes transparently. To you it simply st
 "Waiting" the whole time and picks up where it left off — the conversation and
 working files are restored on resume.
 
+Sessions started through the API or by a D&R rule are different. The credentials
+they were started with, including a LimaCharlie API key, come with the request and
+are not kept, so such a session cannot resume. When it goes idle, its workspace is
+still archived, then it ends with `end_reason` `idle_not_resumable` instead of
+becoming dormant. Its `end_error` says why, for example "Ended when idle: this
+session's LimaCharlie API key is not kept, so it cannot be resumed; start a new
+session." This is a normal end, not a failure. Its history stays readable and it can
+still be forked. A D&R request waiting behind it on the same debounce key starts
+right away. Start a new session to continue the work.
+
 ### Forking
 
 A dormant or ended session can be **forked** into a new session within its retention
@@ -309,6 +319,7 @@ When a session enters the `ended` state, the `end_reason` field indicates why:
 | `max_duration_exceeded` | Session exceeded its maximum duration |
 | `startup_timeout` | Session failed to start within the allowed time |
 | `heartbeat_stale` | Lost connection to the session runner |
+| `idle_not_resumable` | A session started through the API or by a D&R rule went idle. It cannot resume, because its credentials are not kept, so it ended. `end_error` says why. See [Hibernation](#hibernation) |
 
 ### Terminating a Session
 
