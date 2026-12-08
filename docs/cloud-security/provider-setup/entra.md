@@ -394,7 +394,7 @@ entra_audit_name: "Acme Security Audit"
 | User agent of Microsoft 365 admin API requests | `LimaCharlie-CloudSec-M365/1` | your name |
 | SharePoint application name | `LimaCharlie CloudSec` | your name |
 
-- **Where to set it.** In the web app, use the optional **Audit name** field in
+- **Where to set it.** In the web app, use the optional **Name shown in your tenant** field in
   the provider's **Configuration** step. With the CLI or infrastructure as code,
   add the field to the `cloudsec_provider` record and apply it with
   `limacharlie hive set`. It is valid in both certificate and client-secret mode;

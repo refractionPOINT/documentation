@@ -265,7 +265,7 @@ record:
 aws_role_session_name: acme-security-audit
 ```
 
-- **Where to set it.** In the web app, use the optional **Role session name**
+- **Where to set it.** In the web app, use the optional **Session name in CloudTrail**
   field in the provider's **Configuration** step. With the CLI or infrastructure
   as code, add the field to the `cloudsec_provider` record, as in the example
   above, and apply it with `limacharlie hive set`. The Hive API accepts the same
