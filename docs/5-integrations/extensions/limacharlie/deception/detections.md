@@ -116,9 +116,13 @@ A hit is `system-likely` only when the reader's program name, its folder and the
 | --- | --- | --- | --- |
 | macOS | `mds`, `mds_stores`, `mdworker`, `mdworker_shared`, `mdimport`, `mdsync`, and `xpcproxy` while it starts a Spotlight job (`com.apple.mdworker…` or `com.apple.metadata.…`) | The sealed system volume | `launchd` (process 1), or another program of this list |
 | Windows | `SearchIndexer.exe`, `SearchProtocolHost.exe`, `SearchFilterHost.exe` | `%SystemRoot%\System32` | `services.exe`, `svchost.exe` or `SearchIndexer.exe` |
-| Linux | `tracker-miner-fs`, `tracker-miner-fs-3`, `tracker-extract`, `tracker-extract-3`, `localsearch-…`, `baloo_file`, `baloo_file_extractor` | A root-owned system folder | `systemd` (system or user instance), or process 1 |
+| Linux | `tracker-miner-fs`, `tracker-miner-fs-3`, `tracker-extract`, `tracker-extract-3`, `localsearch-…`, `baloo_file`, `baloo_file_extractor` | A root-owned system folder | `systemd` (system or user instance) |
 
-The same program started by anything else (a shell, `sudo`, a user's tool) is not `system-likely`: `sudo -n mdimport <decoy>` is a person or a script asking for the file to be indexed, and is labelled by the rules below it. A program in a container, or a copy of one of these programs in another folder, is never `system-likely`. When the sensor does not name the reader's parent, only macOS with process 1 as the parent qualifies, and Linux with process 1. On Windows the parent must be named.
+On macOS, `xpcproxy` and `mdimport` also have to run as root: any launchd job, including a user's own LaunchAgent, is started through `xpcproxy` and may carry a Spotlight-like label, and `mdimport` is a command-line tool.
+
+The same program started by anything else (a shell, `sudo`, a user's tool) is not `system-likely`: `sudo -n mdimport <decoy>` is a person or a script asking for the file to be indexed, and is labelled by the rules below it. Nor is an indexer whose own command line names the decoy, a program in a container, or a copy of one of these programs in another folder. When the sensor does not name the reader's parent, only macOS with process 1 (`launchd`) as the parent qualifies; on Linux and Windows the parent must be named.
+
+`system-likely` describes the reader; it is not proof that the read was harmless. A user who starts an indexer program themselves can still produce it, so never suppress hits on it. To quiet a reader you trust, approve it in the [reader allowlist](configuration.md#reader-allowlist).
 
 #### Non-interactive commands
 
