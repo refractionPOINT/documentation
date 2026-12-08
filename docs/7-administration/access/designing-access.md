@@ -72,10 +72,12 @@ Many MSSPs also create a dedicated organization used only internally (templates,
 Dedicate one normal user account, such as `limacharlie-root@yourcompany.com`, as the ultimate authority over every organization you manage. Nobody uses it day to day. It exists for the few management tasks that need it:
 
 - **It creates every customer organization,** which makes it that organization's `Owner`. Administrative access never depends on one employee's personal account.
-- **It creates and owns the staff Organization Groups.** A group's owners manage its members, organizations and permissions without receiving its permissions. Organization Groups can only be managed with a user's credentials, never with an Organization API key, so group management needs a user account in any case.
+- **It creates and owns the staff Organization Groups.** A group's owners manage its members, organizations and permissions. Organization Groups can only be managed with a user's credentials, never with an Organization API key, so group management needs a user account in any case.
 - **It is the last-resort recovery path** when a staff account is lost or locked out.
 
-Because it can reach everything, protect it accordingly: [Strict SSO](sso.md#strict-sso-enforcement) on your domain, a hardware key at your identity provider, and a documented runbook for every use. Do not use its credentials for automation; integrations and CI use [Organization API keys](api-keys.md) scoped to one organization each.
+One account creating many organizations needs Unified Billing or a raised [organization limit](../org-lifecycle.md#organization-limit). Arrange that before you onboard at scale.
+
+Because it can reach everything, protect it accordingly: [Strict SSO](sso.md#strict-sso-enforcement) on your domain, a hardware key at your identity provider, and a documented runbook for every use. Use it interactively, for example to run your onboarding script, and never for unattended automation; integrations and CI use [Organization API keys](api-keys.md) scoped to one organization each.
 
 ## Granting access to your internal staff
 
@@ -83,18 +85,18 @@ Design the groups around job functions, not around customers. A starting set of 
 
 | Group | Members | Permissions | Organizations |
 | --- | --- | --- | --- |
-| `administrators` | Senior detection engineers, platform admins | All permissions | Every customer org and your internal orgs |
-| `analysts` | Operators and analysts | All permissions **except** `apikey.ctrl`, `billing.ctrl` and `user.ctrl` | Every customer org |
+| `administrators` | Senior detection engineers, platform admins | Every permission a group can hold | Every customer org and your internal orgs |
+| `analysts` | Operators and analysts | All permissions **except** `apikey.ctrl`, `billing.ctrl`, `user.ctrl` and, if you use [break-glass access](#break-glass-access), `sensor.task` | Every customer org |
 | `viewers` | Sales, leadership, customer success | Read-only, for example `org.get`, `sensor.list`, `sensor.get`, `dr.list`, `insight.det.get`, `insight.evt.get`, `investigation.get` | Every customer org |
-| `auditors` | Compliance and reporting | `audit.get`, `sensor.list` | Every customer org |
+| `auditors` | Compliance and reporting | `audit.get` (audit and error logs), `sensor.list` | Every customer org |
 | `active-responders` | Nobody by default (see [Break-glass access](#break-glass-access)) | `sensor.task` | Every customer org |
 
 Why this split:
 
-- **`analysts` can't create or delete API keys (`apikey.ctrl`), make changes that affect billing (`billing.ctrl`) or manage users (`user.ctrl`).** The hard-to-undo operations stay with `administrators`.
+- **`analysts` can't create or delete Organization API keys (`apikey.ctrl`), make changes that affect billing (`billing.ctrl`) or manage users (`user.ctrl`).** The hard-to-undo operations stay with `administrators`.
 - **`viewers` is for anyone who needs visibility and should never change anything:** sales demos, customer success calls, leadership reviews.
-- **`auditors` sees the audit log and the sensor inventory, nothing else.**
-- **Membership in `administrators` is your production change-control gate.** Only a group's owners can change its members, so keep ownership with the [root account](#the-root-account) and require approval for additions.
+- **`auditors` sees the audit and error logs and the sensor inventory, nothing else.**
+- **Membership in `administrators` is the gate for the hard-to-undo operations.** Only a group's owners can change its members, so keep ownership with the [root account](#the-root-account) and require approval for additions.
 
 If you prefer to split analysts by tier, replace `analysts` with `analysts-l1` and `analysts-l2` and give each the permission list its tier needs. The rest of this page works the same way.
 
@@ -102,7 +104,7 @@ Workflow once the groups exist:
 
 1. **Create each group once.** `limacharlie group create --name <name>` (or via the **Groups** page).
 2. **Add every customer org** to each relevant group. `limacharlie group org-add --gid <id> --oid <customer_oid>`.
-3. **Set the group's permissions.** In the **Groups** page of the web app, select the permissions that match the intended permission level. Via the CLI, pass the explicit permission list: `limacharlie group permissions-set --gid <id> --permissions 'sensor.list,sensor.get,dr.list,...'`. Note that the group CLI takes a raw permission list — unlike `limacharlie user permissions set-role` for direct users, there is no single role-preset flag. Keep the list aligned with the direct-user role of the same name so effective permissions stay easy to reason about.
+3. **Set the group's permissions.** In the **Groups** page of the web app, select the permissions listed for that group in the table above. Via the CLI, pass the explicit permission list: `limacharlie group permissions-set --gid <id> --permissions 'org.get,sensor.list,sensor.get,dr.list'`. Note that the group CLI takes a raw permission list — unlike `limacharlie user permissions set-role` for direct users, there is no single role-preset flag.
 4. **Add a user to exactly the group(s) matching their job.** `limacharlie group member-add --gid <id> --email <address>`.
 5. **When you onboard a new customer**, simply add the new org to each staff group (step 2). Every staff member instantly gets the right level of access on the new tenant, with no per-user work.
 
@@ -114,9 +116,14 @@ Some permissions are sensitive enough that nobody should hold them all the time.
 2. Leave its member list empty. Leave `sensor.task` out of the `analysts` group too, or the group grants nothing new.
 3. When an incident starts, a group owner adds the responder to the group. When the engagement ends, the owner removes them.
 
-Each addition and removal is recorded in the group's activity log (`limacharlie group logs --gid <group_id>`, or **Activity Logs** on the group's page), which gives you an audit trail of who could task sensors and when.
+Each addition and removal is recorded in the group's activity log (`limacharlie group logs --gid <group_id>`, or **Activity Logs** on the group's page), which gives you an audit trail of who could task sensors and when. What the responder did is in each organization's audit log.
 
-Plan for what else depends on `sensor.task`: saving [Host Posture](../../8-reference/permissions.md#host-posture) rules and changing [mitigation](../../8-reference/permissions.md#mitigations) records require it too, so analysts who do that work need to be in the group while they do it.
+Two details to plan for:
+
+- **Removal applies to new sessions.** A token issued while the responder was in the group keeps working until it expires, one hour by default.
+- **The group covers every organization in it.** If a responder should only reach the customer they are working on, use a responder group per customer instead of one for all of them.
+
+Plan for what else depends on `sensor.task`: saving [Host Posture](../../8-reference/permissions.md#host-posture) rules and full changes to [mitigation](../../8-reference/permissions.md#mitigations) records (`mitigation.set`) require it too, so analysts who do that work need to be in the group while they do it.
 
 ### Separating production from non-production
 
@@ -125,7 +132,7 @@ A very common refinement is to split a sensitive group (e.g. `administrators`) i
 - `administrators-nonprod` — includes sandbox / demo / pre-prod customer orgs.
 - `administrators-prod` — includes live customer orgs, restricted to senior staff who have signed off on your production change-control process.
 
-Membership in `administrators-prod` becomes the formal gate to production access, and is easy to audit (`limacharlie group get --id <administrators-prod>` lists members, orgs, and permissions in one response).
+Membership in `administrators-prod` becomes the formal gate to production access, and is easy to audit (`limacharlie group get --id <group_id>` lists members, orgs, and permissions in one response).
 
 ## Granting access to your end customers
 
@@ -159,7 +166,7 @@ A few controls sharply reduce the risk of an access-control mistake:
 Once you have the architecture above in place, adding a new customer is a short, repeatable list:
 
 1. **Create the customer's organization with the [root account](#the-root-account).** The creator automatically holds the `Owner` role on it.
-2. **If someone else created it, grant `Owner` to the root account,** so administrative access does not depend on the creator's personal account being available. `limacharlie --oid <customer_oid> user permissions set-role --email <root-account> --role Owner`. A full billing/legal ownership transfer is a separate support request; see [Can I Transfer Ownership of an Organization?](../../8-reference/faq/account-management.md#can-i-transfer-ownership-of-an-organization).
+2. **If someone else created it, add the root account as `Owner`,** so administrative access does not depend on the creator's personal account being available. `limacharlie --oid <customer_oid> user invite --email <root-account> --role Owner`. If the root account is already a member, change its role instead: `limacharlie --oid <customer_oid> user permissions set-role --email <root-account> --role Owner`. A full billing/legal ownership transfer is a separate support request; see [Can I Transfer Ownership of an Organization?](../../8-reference/faq/account-management.md#can-i-transfer-ownership-of-an-organization).
 3. **Add the new org to each staff Organization Group** that should cover it (e.g. `administrators`, `analysts`, `viewers`, `auditors`, `active-responders`). Staff access is now complete — no per-user work.
 4. **Invite the customer's designated contacts directly on the new org,** using a predefined role. Do not add them to any group.
 5. **Configure the rest of the tenant** (installation keys, adapters, D&R rules, outputs) — often from your Infrastructure-as-Code repository. With [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md), connect the new org to the repository, add its `orgs/<OID>/index.yaml`, and run a pull; the [MSSP Git Sync tutorial](../../1-getting-started/mssp-iac-tutorial.md) walks through it. See also the [Infrastructure Extension](../../5-integrations/extensions/limacharlie/infrastructure.md).

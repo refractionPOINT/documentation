@@ -124,7 +124,7 @@ If you can read those three objects fluently you can read every example in this 
 
 Every MSSP customer = **exactly one organization**. Don't share orgs across customers, don't try to sub-divide a customer into multiple orgs unless they have hard data-residency or legal-entity reasons. Customer-as-tenant is the architectural unit you will base every other decision on.
 
-Your *staff* don't get permissions per-customer; they get permissions through **Organization Groups** that contain N customer orgs. You'll have a handful of groups by job function (engineers, L1 analysts, L2 analysts, read-only) and you'll add every new customer org to each relevant group at onboarding time. After that, staff onboarding/offboarding is a one-line operation.
+Your *staff* don't get permissions per-customer; they get permissions through **Organization Groups** that contain N customer orgs. You'll have a handful of groups by job function (administrators, analysts, viewers, auditors, and a break-glass group for incident responders; see Part 10) and you'll add every new customer org to each relevant group at onboarding time. After that, staff onboarding/offboarding is a one-line operation.
 
 Every config that matters is **a YAML file in a Hive**. The Infrastructure extension reads/writes those files; the Git Sync extension applies the config types you enable from a Git repository to every org that includes them (Part 15 lists the few records that stay out of Git because they hold credentials). If you treat that Git repo as the source of truth from day one, you'll never have to "figure out" what's deployed where — you read the repo.
 
@@ -1506,7 +1506,7 @@ Now we wire up the access model that you'll live with for the rest of the compan
 
 ### The "root account" pattern
 
-Have one normal user account dedicated as the ultimate authority across every org you manage — the "root account". Nobody logs in with it day-to-day; it exists for high-level management tasks. It creates each customer org, which makes it that org's `Owner`. It creates and owns the staff Organization Groups. It is the last-resort recovery path. Organization Groups can only be managed with a user's credentials, never with an Organization API key, so the root account is also the account the onboarding script below runs as. Your automation still uses Organization API keys (see below).
+Have one normal user account dedicated as the ultimate authority across every org you manage — the "root account". Nobody logs in with it day-to-day; it exists for high-level management tasks. It creates each customer org, which makes it that org's `Owner`. It creates and owns the staff Organization Groups. It is the last-resort recovery path. Organization Groups can only be managed with a user's credentials, never with an Organization API key, so run the onboarding script below while signed in as the root account. Recurring automation, such as CI, uses Organization API keys (see below). One account creating many orgs needs Unified Billing or a raised [organization limit](../7-administration/org-lifecycle.md#organization-limit).
 
 Protect the root account with strict SSO + a hardware key on the IdP side, and use it via documented runbook only. See [The root account](../7-administration/access/designing-access.md#the-root-account) for the full pattern.
 
@@ -1516,17 +1516,17 @@ A pragmatic starter set. [Designing Access](../7-administration/access/designing
 
 | Organization Group | Members | Permissions | Orgs |
 | --- | --- | --- | --- |
-| **Administrators** | Senior detection engineers, platform admins | All permissions | Every customer org + control org |
-| **Analysts** | All analysts (L1, L2) | All permissions **except** `apikey.ctrl`, `billing.ctrl`, `user.ctrl` | Every customer org |
+| **Administrators** | Senior detection engineers, platform admins | Every permission a group can hold | Every customer org + control org |
+| **Analysts** | All analysts (L1, L2) | All permissions **except** `apikey.ctrl`, `billing.ctrl`, `user.ctrl`, and `sensor.task` if you use the break-glass group | Every customer org |
 | **Viewers** | Sales, leadership, customer success | Read-only: `org.get`, `sensor.list`, `sensor.get`, `dr.list`, `insight.det.get`, `insight.evt.get`, `investigation.get` | Every customer org |
-| **Auditors** | Compliance | `audit.get`, `sensor.list` | Every customer org |
+| **Auditors** | Compliance | `audit.get` (audit and error logs), `sensor.list` | Every customer org |
 | **Break-Glass: active-responders** | Empty by default; populated during an active incident | `sensor.task` only | Every customer org |
 
 Strengths of this layout:
 
-- **Membership in `Administrators` is the gate for production change control.** Only a group's owners can change its members, so keep ownership with the root account and require approval for additions.
-- **`active-responders` membership is the audit point** for every IR engagement. Add the responder when the engagement starts, remove when it ends. The group's activity log (`limacharlie group logs --gid <gid>`) is your engagement log. The group only gates something if `Analysts` doesn't already hold `sensor.task`, so take `sensor.task` out of `Analysts` when you adopt it. Analysts then also need the group to save Host Posture rules or change mitigation records, which require `sensor.task` too (see [Permissions](../8-reference/permissions.md)).
-- **`Analysts` cannot create API keys, change billing, or manage users.** That's the point — the hard-to-undo operations stay with `Administrators`.
+- **Membership in `Administrators` is the gate for the hard-to-undo operations.** Only a group's owners can change its members, so keep ownership with the root account and require approval for additions.
+- **`active-responders` membership is the audit point** for every IR engagement. Add the responder when the engagement starts, remove when it ends. The group's activity log (`limacharlie group logs --gid <gid>`) records when each responder was added and removed; the org's audit log records what they did. Removal applies to new sessions: a token issued before it keeps working until it expires, one hour by default. The group only gates something if `Analysts` doesn't already hold `sensor.task`, so take `sensor.task` out of `Analysts` when you adopt it. Analysts then also need the group to save Host Posture rules or make full changes to mitigation records (`mitigation.set`), which require `sensor.task` too (see [Permissions](../8-reference/permissions.md)).
+- **`Analysts` cannot create Organization API keys, change billing, or manage users.** That's the point — the hard-to-undo operations stay with `Administrators`.
 - **`Viewers` is the one to give to anyone who needs visibility but should never touch anything.** Sales demos, customer success calls, leadership reviews.
 
 Workflow once the groups exist:
@@ -1546,7 +1546,7 @@ If a customer needs access to multiple of their own orgs (multi-business-unit sh
 
 ### Use Organization API keys for automation, never user keys
 
-Every CI pipeline, every webhook, every adapter, every IaC script you write should authenticate with an [Organization API key](../7-administration/access/api-keys.md#privileges) scoped to the *minimum* permissions it needs and *only* on the org it operates against. A user API key has the user's full reach across every org they can see — if the user leaves, the key dies; if the key leaks, you've exposed every customer.
+Every CI pipeline, every webhook, every adapter, every recurring IaC job should authenticate with an [Organization API key](../7-administration/access/api-keys.md#privileges) scoped to the *minimum* permissions it needs and *only* on the org it operates against. A user API key has the user's full reach across every org they can see — if the user leaves, the key dies; if the key leaks, you've exposed every customer.
 
 Permission groupings to use as starting points:
 
@@ -1561,7 +1561,7 @@ above + sensor.task, ext.request, investigation.set
 # Detection-engineer — for IaC sync push
 above + dr.set, dr.del, plus the .set permission of every hive and
 resource type the sync touches, for example fp.ctrl, lookup.set,
-query.set, secret.set, ai_agent.set, ext.conf.set, ext.sub,
+query.set, secret.set, ai_agent.set, ext.conf.set,
 output.set, ikey.set
 
 # AI-agent operator — what an unattended AI agent's API key needs
@@ -2550,7 +2550,7 @@ A pragmatic path, not a marketing taxonomy.
 
 **Months 4–6 — Differentiation.** Custom detections specific to your customer verticals (industry-specific, e.g. healthcare-MFA-bypass patterns, fintech transaction-anomaly). Per-customer AI agent specialization. Threat-feed-driven rules from your own intel. Tiered-SOC if your analyst headcount supports it. Atomic Red Team running monthly. SOPs documented per customer for the AI agents to follow.
 
-**Months 7–12 — Scale and hardening.** Customer-facing dashboards (BigQuery + Looker Studio, or a custom portal driven by Cases WebSockets). Multi-region presence if your customer geography requires it. Dedicated `engineers-prod` group with CI-only writes; humans only break-glass. Quarterly access reviews automated. Sleeper-mode IR offering productized. SOC-as-a-Service offering bundled (lean-soc + your own ops on top).
+**Months 7–12 — Scale and hardening.** Customer-facing dashboards (BigQuery + Looker Studio, or a custom portal driven by Cases WebSockets). Multi-region presence if your customer geography requires it. Dedicated `administrators-prod` group with CI-only writes; humans only break-glass. Quarterly access reviews automated. Sleeper-mode IR offering productized. SOC-as-a-Service offering bundled (lean-soc + your own ops on top).
 
 You'll deviate. That's fine. The point is to have a direction.
 
