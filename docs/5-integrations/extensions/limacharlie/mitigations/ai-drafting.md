@@ -110,7 +110,7 @@ An episode that this check opens takes the facts of the CVE's findings that stil
 
 Each uncovered CVE waits in a queue. The engine takes queued CVEs in priority order, which is known ransomware use first and then the number of exposed hosts seen. It sends requests while the day's allowance (`daily_drafts`, per UTC day) lasts. The allowance is claimed in the same transaction that emits `mitigation.draft_requested`, so concurrent passes never send more requests than you allowed. The rest wait for the next UTC day.
 
-A request that ended `no_mitigation` is sent again 30 days after it was sent, with the next `round`, if the CVE is still uncovered. This interval is fixed, and new hosts of the same episode never send it sooner. A new episode does. A request that did not finish (`failed` or `no_result`) is retried sooner: see [When the AI does not finish](#when-the-ai-does-not-finish). A draft that is waiting for a person is never retried: no further request is sent for that CVE while its draft is still a draft, and if you delete it, or edit it so it no longer lists the CVE, the CVE is eligible again.
+A request that ended `no_mitigation` is sent again 30 days after it was sent, with the next `round`, if the CVE is still uncovered. This interval is fixed, and new hosts of the same episode never send it sooner. A new episode does. A request that did not finish (`failed` or `no_result`) is retried sooner: see [When the AI does not finish](#when-the-ai-does-not-finish). A draft that is waiting for a person is never retried: no further request is sent for that CVE while its draft is still a draft. A person who deletes or disables the AI's draft, or edits it so it no longer lists the CVE, **declines** it: the AI does not draft that CVE again on its own until the 30-day re-check (see [Declined](#declined)).
 
 A request reaches the agent through the [trigger rule](#the-trigger-rule), and the platform loads a rule a few seconds after it is written. So the engine sends nothing until the rule matches the current config and was written at least 20 seconds ago. Right after you turn drafting on or change the agent, queued CVEs wait until then and go out with the next pass. A manual request made in that moment waits for the rule itself, up to 30 seconds, before it is sent. A request that still gets no outcome within 15 minutes is sent once more, with the same `round` and `reason: resent`, while the CVE is uncovered and the request is less than 23 hours old. It does not count against the allowance again. The resent event carries `deliver_before`, and an event that cannot be delivered by then is dropped, not delivered late. If the first request did start a session, the trigger rule's idempotent key (the CVE and the round) makes the platform start no second one.
 
@@ -122,7 +122,7 @@ The AI drafting card shows `N of M drafting sessions used` for today, how many C
 
 Every known-exploited CVE on your hosts is in exactly one AI state, and every screen uses the same word for it: the **AI analysis** column and filter on the Exposure tab, the **AI analysis** block on the CVE's page, the **AI drafting** tile on the Pipeline tab and the table of recent drafting sessions. The first line that fits decides, so a CVE a mitigation already lists is **Has a mitigation** whatever the AI did earlier. That state is about the records, not the hosts: the Exposure tab's **Coverage** column says how many hosts the mitigation protects so far, so a row can read **Has a mitigation** and "1 not covered" at once while the mitigation reaches its hosts.
 
-The **?** beside the column's name lists each state with one sentence that says the same as the table below, and hovering a chip shows what the AI said for that CVE (its summary, or the sentence for the state), since when, and when it looks again.
+The **?** beside the column's name lists each of the nine states with one sentence that says the same as the table below, and hovering a chip shows what the AI said for that CVE (its summary, or the sentence for the state), since when, and when it looks again.
 
 | State (console word) | What it means | What to do |
 | --- | --- | --- |
@@ -132,8 +132,9 @@ The **?** beside the column's name lists each state with one sentence that says 
 | **Retrying** (`retrying`) | The AI did not finish: its session ended without a result, or it reported a failure. | Nothing: it tries again by itself; the chip's tooltip says when. **Try now** on the CVE's page asks at once. |
 | **Stuck** (`stuck`) | The AI did not finish three times in a row. | Check [the agent's setup](#check-the-agents-setup), then **Try now** on the CVE's page. |
 | **In progress** (`in_progress`) | A request is out and the session is running. | Wait. |
-| **Queued** (`queued`) | The CVE waits for a turn, or for the next UTC day because today's `daily_drafts` is used. | Nothing. The console shows when; **Ask now** on the CVE's page puts it first. |
-| **Not analyzed** (`not_analyzed`) | AI drafting is off, or no agent is named, and no result is known. | Turn on AI drafting if you want the AI to look. |
+| **Queued** (`queued`) | A queue row waits for a turn, or for the next UTC day because today's `daily_drafts` is used. | Nothing. The console shows when; **Ask now** on the CVE's page puts it first. |
+| **Declined** (`declined`) | A person deleted or disabled the draft the AI wrote, or edited it so it no longer lists the CVE. | Nothing, if you meant it. The AI looks again at the 30-day re-check; **Ask now** on the CVE's page asks at once. |
+| **Not analyzed** (`not_analyzed`) | AI drafting is off, or no agent is named, and no result is known; or drafting is on and the CVE has no queue row yet. | Turn on AI drafting if you want the AI to look. |
 
 Each CVE's page has an **AI analysis** block with the state, when it began, the agent, a link to the AI session and the AI's own summary. **Draft to review** is the only state that waits for you; the others are information or a self-healing retry.
 
@@ -142,6 +143,17 @@ Each CVE's page has an **AI analysis** block with the state, when it began, the 
 **No workaround: patch** is a result, not a failure. The AI read the vendor advisory and the CISA entry and found no mitigation that is safe to apply: the vendor publishes none, or the only ones would break the software they protect. The CVE's page says "No workaround exists: patch" with the AI's reason (and the fixed version when the AI names it) and lists the exposed hosts, so the next step is to patch them: on the Exposure tab the row's main action is **See hosts to patch**, and **Write a mitigation** stays beside it as a quieter one. The AI checks again 30 days after it last looked, in case a vendor workaround appeared in the meantime.
 
 If you disagree with the AI, or the vendor published something since, write the record yourself: a record of yours that lists the CVE makes it **Has a mitigation**.
+
+### Declined
+
+**Declined** says that a person did not want the AI's draft. The console shows "Declined by *who* on *date*" (and "a person" when the engine does not know who). It starts when the engine sees the record the AI reported being deleted, disabled (`enabled` turned off) or edited so that it no longer lists the CVE. A change the extension's own credential makes is never a decline.
+
+- **The AI does not draft it again on its own.** A new episode of the CVE (for example after you deleted the draft and hosts are still exposed) does not queue a request, and neither does changing the agent. The AI looks again at the 30-day re-check, under the usual rules: the CVE is still exposed and uncovered, and the allowance holds. The console shows that date.
+- **Ask now overrides it.** **Ask now** on the CVE's page (`request_draft`) is accepted at once, and the new round still remembers the earlier decline.
+- **A disabled draft that was declined does not cover the CVE.** Other records still do, whatever their status.
+- **It ends** when the declined record is enabled again and lists the CVE (re-enabled, edited back, or created again under the same name): it is a draft waiting for a person again.
+
+The engine emits `mitigation.draft_declined` once per CVE declined: see [Events](events.md#coverage-and-ai-drafting).
 
 ### When the AI does not finish
 
@@ -173,7 +185,7 @@ Saving the configuration is never refused because of this check. A save of `ai.a
 
 ## In the API
 
-- `exposure_summary` gives each row an `ai` object: `state` (the states above), `attempts` (the unfinished rounds in a row), `last_outcome`, `summary` (the agent's words), `at` (when the state began), `agent`, `session` and `next_attempt_at`. Empty fields are left out. Request `ai_state` with one to eight distinct states to keep only those rows; an empty list, a repeat or an unknown state is `bad_request`. The filter ranks and pages like the rest of the list.
+- `exposure_summary` gives each row an `ai` object: `state` (the states above), `attempts` (the unfinished rounds in a row), `last_outcome`, `summary` (the agent's words), `at` (when the state began), `agent`, `session` and `next_attempt_at`. A declined CVE also has `declined_by` (left out when the engine does not know who) and `declined_at`. Empty fields are left out. Request `ai_state` with one to nine distinct states to keep only those rows; an empty list, a repeat or an unknown state is `bad_request`. The filter ranks and pages like the rest of the list.
 - `totals.ai_states` counts every known-exploited CVE of `totals.cves` by state, whatever filter you gave. Every state is present, 0 when none.
 - `status` under `ai.queue` has the same counts as `ai_states`, plus `cves` and `exposed_hosts` (the exploited CVEs on hosts and the distinct hosts holding them) and `complete`. They are absent when the engine could not read the vulnerability data: never zero. `status` under `ai.agent_health` has `record`, `lc_key` and `provider_key` (`ok`, `missing` or `unknown`) and, while something is stuck, `last_unfinished_reason`. The Pipeline's org line (`pipeline`, `org.ai_states`) carries the same counts.
 - `validate` of the extension's configuration answers with `warnings` and the `agent_health` when a check is `missing`. It is not an error.
