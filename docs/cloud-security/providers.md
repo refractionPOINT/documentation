@@ -32,11 +32,11 @@ missing.
 | `provider_type` | Surface | Scope field(s) | Credential (JSON stored in the secret) |
 |---|---|---|---|
 | [`gcp`](provider-setup/gcp.md) | Cloud infra | `gcp_scope` (`projects/{id}`, `folders/{id}`, or `organizations/{id}`) | Service-account key JSON |
-| [`aws`](provider-setup/aws.md) | Cloud infra | `aws_role_arn` (+ `aws_external_id`, `aws_regions`, `aws_member_role_name`) | STS AssumeRole (secret optional) |
+| [`aws`](provider-setup/aws.md) | Cloud infra | `aws_role_arn` (+ `aws_external_id`, `aws_regions`, `aws_member_role_name`, `aws_role_session_name`) | STS AssumeRole (secret optional) |
 | [`azure`](provider-setup/azure.md) | Cloud infra | `azure_tenant_id` + `azure_subscription_id` (+ `azure_client_id`) | `{"client_secret": "...", "client_id": "..."}` |
 | [`oci`](provider-setup/oci.md) | Cloud infra | `oci_tenancy_id` + `oci_region` + (API key) `oci_user_id` + `oci_fingerprint` or (keyless) `oci_auth_mode` + `oci_domain_url` + `oci_client_id` (+ `oci_regions`, `oci_compartment_id`) | `{"private_key": "-----BEGIN...", "passphrase": "..."}` (API signing key), or keyless: `oci_auth_mode: keyless` + `oci_domain_url` + `oci_client_id` with `{"client_secret": "..."}` |
 | [`okta`](provider-setup/okta.md) | Identity | `okta_org_url` | `{"api_token": "..."}` (SSWS) or an API Services app |
-| [`entra`](provider-setup/entra.md) | Identity | `entra_tenant_id` (+ `entra_client_id`) | `{"client_secret": "..."}` (service principal) |
+| [`entra`](provider-setup/entra.md) | Identity | `entra_tenant_id` (+ `entra_client_id`, `entra_audit_name`) | `{"client_secret": "..."}` (service principal) |
 | [`google_workspace`](provider-setup/google-workspace.md) | Identity | `workspace_customer_id` | SA key with domain-wide delegation + `admin_email` |
 | [`1password`](provider-setup/onepassword.md) | Identity | `onepassword_scim_url` | `{"scim_url": "...", "scim_token": "..."}` |
 | [`auth0`](provider-setup/auth0.md) | Identity | `auth0_domain` | `{"client_id": "...", "client_secret": "..."}` (M2M) |
@@ -83,7 +83,10 @@ try every region; set `aws_regions` to the allowed regions to avoid their
 refusals (see
 [Organization policies that block reads](provider-setup/aws.md#organization-policies-that-block-reads)).
 The secret may carry base credentials for the initial assume, or
-be omitted to use the collector's default chain.
+be omitted to use the collector's default chain. CloudTrail shows `lc-<your
+organization ID>` as the role session name on each assume; set the optional
+`aws_role_session_name` to use your own (see
+[Name shown in your CloudTrail logs](provider-setup/aws.md#name-shown-in-your-cloudtrail-logs)).
 
 ### Azure (`azure`)
 
@@ -144,6 +147,9 @@ tenant, the Azure connection defers its directory collection to the standalone
 `entra` record so the directory is never collected twice. A GCC, GCC High or DoD
 tenant sets `microsoft_cloud`; see
 [Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md).
+The optional `entra_audit_name` sets the name the connection shows in your
+Microsoft 365 audit logs and on its certificate; see
+[Name shown in your audit logs](provider-setup/entra.md#name-shown-in-your-audit-logs).
 
 ### Google Workspace (`google_workspace`)
 

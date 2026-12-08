@@ -331,6 +331,15 @@ limacharlie cloudsec provider m365-certificate entra-prod \
   --out entra-prod.cer --oid "$OID" --output yaml
 ```
 
+To name the certificate yourself, add `audit_name` to the call (see
+[Name shown in your audit logs](#name-shown-in-your-audit-logs)):
+
+```bash
+limacharlie api "/v1/cloudsec/$OID/providers/m365/certificate" \
+  --method POST --json --raw-field connection=entra-prod \
+  --raw-field audit_name="Acme Security Audit" --output json
+```
+
 Both forms require
 `cloudsec.set` and `secret.set`. A repeat returns the existing certificate.
 `--replace` (API `replace: true`) immediately replaces the stored private key;
@@ -355,6 +364,7 @@ entra_auth_mode: certificate
 entra_cert_thumbprint: "<thumbprint from the response>"
 entra_cert_not_after: "<not_after from the response>"
 credentials: hive://secret/cloudsec-m365-entra-prod
+# entra_audit_name: "Acme Security Audit"   # optional; the name shown in your audit logs. See below.
 internal_domains: [example.com, example.onmicrosoft.com]
 refresh: 6h
 ```
@@ -362,6 +372,51 @@ refresh: 6h
 In certificate mode, `entra_client_id` is required on the record. LimaCharlie
 keeps `entra_cert_thumbprint` and `entra_cert_not_after` up to date after each
 rotation.
+
+## Name shown in your audit logs
+
+Microsoft records which client touched your tenant: the certificate's name on the
+app registration, the **user agent** on Microsoft 365 admin API requests, and the
+**application name** on SharePoint requests. By default these carry
+LimaCharlie's own names. If your security team, or an MSSP managing many tenants,
+wants a name it recognizes in those logs, set the optional `entra_audit_name` on
+the provider record:
+
+```yaml
+entra_audit_name: "Acme Security Audit"
+```
+
+| Where it appears | Default | With `entra_audit_name` |
+|---|---|---|
+| Generated certificate subject and issuer name (certificate mode) | `LimaCharlie <organization ID> <connection>` | your name |
+| User agent of Microsoft 365 admin API requests | `LimaCharlie-CloudSec-M365/1` | your name |
+| SharePoint application name | `LimaCharlie CloudSec` | your name |
+
+- **Where to set it.** In the web app, use the optional **Audit name** field in
+  the provider's **Configuration** step. With the CLI or infrastructure as code,
+  add the field to the `cloudsec_provider` record and apply it with
+  `limacharlie hive set`. It is valid in both certificate and client-secret mode;
+  in client-secret mode there is no certificate to name, so the name only
+  appears on the requests the connection makes in that mode.
+- **Rules.** 2 to 64 characters: letters, digits, spaces and `_ + = , . @ -`,
+  with no leading or trailing space. An invalid value is never silently replaced by
+  the default: the connection reports a configuration error until you fix it.
+- **Leaving it unset** keeps the default names exactly, so existing connections
+  are unchanged.
+
+**Changing it later.** The user agent and the SharePoint application name follow
+the record from the next collection. The certificate is different: an existing
+certificate keeps its name, because renaming it would mean replacing it.
+The new name is applied to the certificate when you
+**Replace certificate**, or at the next [automatic rotation](#certificate-rotation),
+which mints the replacement with the new name. Generating a certificate that
+already exists (without replacing it) returns it unchanged, whatever name you
+pass.
+
+To choose the name at first generation, set it before you generate the
+certificate, or send it as the `audit_name` field of the
+[generate-certificate API call](../api-reference.md#writes)
+(the CLI example above). It follows the same rules as `entra_audit_name`.
 
 ## Client secret mode
 
