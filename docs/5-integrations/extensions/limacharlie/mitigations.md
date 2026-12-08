@@ -11,6 +11,7 @@ This page covers the day-to-day flow. See also:
 - [Auto-propose](mitigations/auto-propose.md): how newly exposed hosts get a proposal without anyone asking.
 - [AI drafting](mitigations/ai-drafting.md): how an agent you choose drafts records for uncovered CVEs.
 - [AI review](mitigations/ai-review.md): how the same agent can read monitor hits, write down what it found and, if you allow it, move a mitigation along.
+- [AI check before approval](mitigations/ai-precheck.md): how the same agent can check a proposal against its hosts before you approve it and, if you allow it, approve it into monitor mode.
 - [Monitor mode](mitigations/monitor.md): how to judge a monitor window, what tried the blocked thing, and the optional detection on a would-block.
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
@@ -131,7 +132,7 @@ When the AI agent is not set up properly, a warning above the summary tiles says
 | --- | --- |
 | Look at the hits | Hosts would have blocked something during their monitor window. Opens the hosts that would have blocked. |
 | See failed hosts | Hosts failed, drifted or cannot run it. Opens exactly those hosts. |
-| Review and approve | A proposal waits for approval. Opens the proposal, where you approve or reject. |
+| Review and approve | A proposal waits for approval. Opens the proposal, where you approve or reject. With the [AI check](mitigations/ai-precheck.md) on, the row and the card say what the AI suggests ("AI suggests: Monitor first"). |
 | Promote clean hosts | Hosts finished the window clean and wait to be turned on. Only shown when `monitor.auto_promote` is off. |
 | See held hosts | Hosts are held without hits: the target was in use, or the host waits for a reboot. Opens exactly the hosts the card counts as held, with a line saying so and **Show the whole group** to widen the list. |
 | Review the draft | An AI-drafted record for an exposed CVE waits for a person. Opens the record. |
