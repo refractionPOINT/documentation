@@ -97,9 +97,9 @@ A label only ever sits on top of a confirmed hit and never decides whether a hit
 | `copied-decoy` | The decoy's file or secret showed up on a sensor it was not planted on. The hit names the source host. |
 | `sanctioned-agent-touched-decoy` | Reserved. Never set. |
 | `scanner-likely` | A collector hit with no on-host evidence, from a known scanner User-Agent (TruffleHog, gitleaks, nuclei, Shodan and similar) or a known scanner network. |
+| `system-likely` | An operating-system file indexer that the operating system itself started read the decoy on its own: Spotlight on macOS, Windows Search, or a Linux desktop indexer (Tracker, LocalSearch, Baloo). It comes before the decoy counts below, since an indexer reads every decoy planted at once. See [System file indexers](#system-file-indexers). |
 | `ai-agent-likely` | An MCP tool call, a User-Agent naming a known AI client or agent framework, a reader (or its parent or ancestor) that is an AI coding agent such as `claude`, `codex`, `aider` or `gemini`, or a process that touched 5 or more decoys within a minute. |
 | `automated` | A scripting or CLI User-Agent (curl, wget, Python, Go, kubectl, aws-cli, git and similar), a reader that is a scripting runtime or command-line tool (`curl`, `python`, `node`, `aws`, `kubectl` and similar), or a process that touched 3 or more decoys within a minute. |
-| `system-likely` | An operating-system file indexer that the operating system itself started read the decoy on its own: Spotlight on macOS, Windows Search, or a Linux desktop indexer (Tracker, LocalSearch, Baloo). See [System file indexers](#system-file-indexers). |
 | `automated` | A read started by a non-interactive command: the reader, or its parent, is a shell running a command string (`sh -c`, `bash -c`, `zsh -c`, `cmd.exe /c` and similar) or `sudo -n`. See [Non-interactive commands](#non-interactive-commands). |
 | `human-likely` | A browser User-Agent on the collector, or a read from a graphical file manager. |
 | `link-preview-likely` | Tokens only: a link unfurler, a link checker or an entry of your preview list. See [Link previews](drops.md#link-previews-and-mail-scanners). |
