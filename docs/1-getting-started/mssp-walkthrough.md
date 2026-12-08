@@ -1496,7 +1496,7 @@ How output egress is billed, in shape: outputs are billed at cost, as set out on
 
 ## Part 10 — Multi-tenant access (your team, your customers)
 
-Now we wire up the access model that you'll live with for the rest of the company's life. The reference page is [Designing Access for Multi-Org Deployments](../7-administration/access/designing-access.md) — it's the concrete how-to. Below is the opinionated short version, with the working `mssp-demo` model from `refractionPOINT/mssp-demo` baked in.
+Now we wire up the access model that you'll live with for the rest of the company's life. The reference page is [Designing Access for Multi-Org Deployments](../7-administration/access/designing-access.md) — it's the concrete how-to. Below is the opinionated short version.
 
 ### Three rules, repeated until you're tired of them
 
@@ -1506,13 +1506,13 @@ Now we wire up the access model that you'll live with for the rest of the compan
 
 ### The "root account" pattern
 
-Have one normal user account dedicated as the ultimate authority across every org you manage — the "root account". Nobody actually logs in with it day-to-day; it exists to perform high-level management tasks (creating Organization Groups, transferring ownership, last-resort recovery). This pattern avoids per-Organization API keys for tenant management and dramatically simplifies access design.
+Have one normal user account dedicated as the ultimate authority across every org you manage — the "root account". Nobody logs in with it day-to-day; it exists for high-level management tasks. It creates each customer org, which makes it that org's `Owner`. It creates and owns the staff Organization Groups. It is the last-resort recovery path. Organization Groups can only be managed with a user's credentials, never with an Organization API key, so the root account is also the account the onboarding script below runs as. Your automation still uses Organization API keys (see below).
 
-Protect the root account with strict SSO + a hardware key on the IdP side, and use it via documented runbook only.
+Protect the root account with strict SSO + a hardware key on the IdP side, and use it via documented runbook only. See [The root account](../7-administration/access/designing-access.md#the-root-account) for the full pattern.
 
 ### The five-Organization-Group baseline
 
-A pragmatic starter set, drawn from the `mssp-demo` reference layout:
+A pragmatic starter set. [Designing Access](../7-administration/access/designing-access.md#granting-access-to-your-internal-staff) describes the same five groups in more detail.
 
 | Organization Group | Members | Permissions | Orgs |
 | --- | --- | --- | --- |
@@ -1524,8 +1524,8 @@ A pragmatic starter set, drawn from the `mssp-demo` reference layout:
 
 Strengths of this layout:
 
-- **Membership in `Administrators` is the gate for production change control.** Use the IdP for membership management; require approval for additions.
-- **`active-responders` membership is the audit point** for every IR engagement. Add the responder when the engagement starts, remove when it ends. The group's audit log is your engagement log.
+- **Membership in `Administrators` is the gate for production change control.** Only a group's owners can change its members, so keep ownership with the root account and require approval for additions.
+- **`active-responders` membership is the audit point** for every IR engagement. Add the responder when the engagement starts, remove when it ends. The group's activity log (`limacharlie group logs --gid <gid>`) is your engagement log. The group only gates something if `Analysts` doesn't already hold `sensor.task`, so take `sensor.task` out of `Analysts` when you adopt it. Analysts then also need the group to save Host Posture rules or change mitigation records, which require `sensor.task` too (see [Permissions](../8-reference/permissions.md)).
 - **`Analysts` cannot create API keys, change billing, or manage users.** That's the point — the hard-to-undo operations stay with `Administrators`.
 - **`Viewers` is the one to give to anyone who needs visibility but should never touch anything.** Sales demos, customer success calls, leadership reviews.
 
@@ -2571,7 +2571,6 @@ Start with [Recommended Deployment for MSSPs](mssp-deployment/index.md): which p
 7. **[Response Actions reference](../8-reference/response-actions.md)** + **[Endpoint Commands](../8-reference/endpoint-commands.md)** — the full `respond:` action grammar and the full sensor command catalog.
 8. **[Permissions reference](../8-reference/permissions.md)** — when you outgrow the predefined roles.
 9. **[lc-ai repo](https://github.com/refractionPOINT/lc-ai)** — pre-built AI agents and teams, and the Claude Code plugins that deploy them.
-10. **[mssp-demo repo](https://github.com/refractionPOINT/mssp-demo)** — a reference repo for the `limacharlie sync` CLI flow. It uses the CLI's older top-level sections, so for Git Sync follow the layout in the [tutorial](mssp-iac-tutorial.md) instead.
 
 What to do next, in priority order, in your control org:
 
