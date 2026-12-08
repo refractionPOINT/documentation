@@ -144,7 +144,7 @@ The summary of a run is kept when you leave the page and come back, for the same
 
 An organization whose sensors do not send `NETWORK_CRYPTO` has nothing for this worklist to read. The page then offers to add `NETWORK_CRYPTO` to the organization's [exfil rules](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) for you. Before you accept, know that:
 
-- It needs the permission to edit exfil rules. Without it, the page tells you which permission is missing.
+- It needs the permission to edit exfil rules.
 - It adds event volume, billed like any other event.
 - The sensor captures handshakes on Linux and macOS from sensor 5.5. Windows sensors do not send `NETWORK_CRYPTO`.
 
