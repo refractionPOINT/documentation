@@ -242,7 +242,7 @@ Opening a row shows what the engine decided and why:
   and recipients, authentication results, the links table with display/href
   mismatches highlighted, attachments and their explosion tree, and the thread
   segmentation.
-- **Transport & signing crypto** (available in the console soon) — the cryptography the message reports about
+- **Transport & signing crypto** — the cryptography the message reports about
   itself, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md).
   It lists each relay hop with its transport (TLS, plaintext or unknown), the TLS
   version, cipher and key-exchange group the hop's header reports, and each DKIM

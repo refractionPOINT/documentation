@@ -3,7 +3,7 @@
 Cloud Security inventories the cryptography of your cloud estate and reports where it is not ready for post-quantum cryptography. It is part of LimaCharlie's [post-quantum readiness](../1-getting-started/post-quantum-readiness.md) work and uses the same words for every finding: `crypto_use`, `pq_status` and `crypto_algorithm`.
 
 !!! note "Availability"
-    The crypto inventory, the `pqc-*` findings, the mail domain checks and the `pqc-readiness` framework are live, including Cloud VPN, CloudHSM, IAM certificates and Key Vault certificates. Rows and findings fill in as each connection's next sweep runs. The console views for them (the Crypto Readiness page and the cloud views) are available in the console soon.
+    The crypto inventory, the `pqc-*` findings, the mail domain checks and the `pqc-readiness` framework are live, including Cloud VPN, CloudHSM, IAM certificates and Key Vault certificates. Rows and findings fill in as each connection's next sweep runs. The [Crypto Readiness page](../1-getting-started/post-quantum-readiness.md#one-page-for-all-of-it) in the console reads them.
 
 ## Crypto inventory
 
@@ -158,7 +158,7 @@ The `pqc-readiness` framework ("Post-Quantum Cryptography Readiness", NSA immedi
 | `pqc-4.1` | Certificates, keys and signatures meet today's minimum strength | `pqc-aws-ec2-key-pair-weak-rsa`, `pqc-aws-iam-server-certificate-weak`, `pqc-aws-iam-signing-certificate-weak`, the Cloud DNS RSASHA1 DNSSEC rules (`gcp-dns-dnssec-ksk-rsasha1`, `gcp-dns-dnssec-zsk-rsasha1`), `mail-dkim-key-below-2048-bit` |
 | `pqc-4.1a` | ACM certificates meet today's minimum strength | `aws-acm-certificate-weak-key` |
 | `pqc-4.2` | X.509 certificates are reissued and firmware re-signed with post-quantum algorithms as they become available | Manual attestation |
-| `pqc-5.1` | Legacy key-exchange and cipher defaults are disabled | `pqc-aws-vpn-legacy-ike-group`, `pqc-azure-vpn-legacy-ike-group`, `pqc-azure-vpn-legacy-ipsec-cipher`, `pqc-gcp-vpn-tunnel-legacy-ike`, `pqc-gcp-vpn-tunnel-ikev1-legacy-dh`, `mail-inbound-tls-downgradable` |
+| `pqc-5.1` | Legacy key-exchange and cipher defaults are disabled | `pqc-aws-vpn-legacy-ike-group`, `pqc-azure-vpn-legacy-ike-group`, `pqc-azure-vpn-legacy-ipsec-cipher`, `pqc-gcp-vpn-tunnel-legacy-ike`, `pqc-gcp-vpn-tunnel-ikev1-legacy-dh`, `mail-inbound-tls-downgradable` (see the note below) |
 | `pqc-5.1a` | Azure API Management legacy ciphers are disabled | `azure-apim-weak-protocols` |
 | `pqc-6.1` | Systems that cannot be upgraded are isolated and residual weak cryptography is detected on the network | Manual attestation |
 
@@ -167,6 +167,10 @@ The framework has 13 controls: 9 are graded automatically and 4 are manual.
 Controls 2.2, 4.1 and 5.1 each have a sibling control with an `a` suffix (2.2a, 4.1a, 5.1a) that holds the AWS and Azure edge and API-management parity rules. An `a` control reads `NOT_ASSESSED` until the posture areas it grades are enabled for the deployment, so the base control grades its own rules in the meantime. The ids 2.2, 4.1 and 5.1 are unchanged. A parity rule is now graded in the `a` control: `NOT_ASSESSED` until its areas are enabled, a failure after. An estate that failed a base control only on a parity rule therefore no longer fails it.
 
 The manual controls take [scoped evidence](compliance.md#scoped-assignments) like any other manual control. For `pqc-6.1`, the endpoint `NETWORK_CRYPTO` event and the Host Posture rules described in the [overview](../1-getting-started/post-quantum-readiness.md) are evidence you can attach.
+
+On the console's Crypto Readiness page, the whole `pqc-5.1` control is counted under **Other**, not **Legacy**, which includes its VPN rules as well as `mail-inbound-tls-downgradable`. **Legacy** means weak cryptography in use or accepted today. A mail domain without an enforced MTA-STS policy or DANE is a hardening gap that nearly every domain has, and counting it as legacy would bury the weak cryptography that needs fixing first. Observed plaintext SMTP in the [email worklist](../1-getting-started/post-quantum-readiness.md#the-email-worklist) remains **Legacy**. The control, its grading and the findings' severity in Cloud Security are unchanged.
+
+The fix shown for `mail-inbound-tls-downgradable` on the page is staged: publish the MTA-STS policy in `testing` mode, collect TLS-RPT reports to see what would have failed, then switch the policy to `enforce`.
 
 Findings that only inventory what exists, such as `mail-dkim-key-quantum-vulnerable`, are not mapped to a control: they would fail every estate for using the only algorithms that exist. The other mail rules (`mail-mta-sts-policy-mx-mismatch`, `mail-mta-sts-policy-unusable`, `mail-tls-rpt-missing`, `mail-dane-tlsa-not-dnssec-validated`) are configuration hygiene or reporting and are not mapped either.
 

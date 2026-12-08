@@ -80,10 +80,41 @@ The two are complementary. Vulnerability Reporting knows what software is instal
 
 ## One page for all of it
 
-!!! note "Available in the console soon"
-    The Crypto Readiness page below is not in the console yet. Everything it reads is already available through each product's own API. The same holds for the Crypto Readiness tab of Vulnerability Reporting and the Email Security drawer section: both are available in the console soon.
-
 The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network upgrade worklist (`NETWORK_CRYPTO`) and the email worklist (`EMAIL_MESSAGE`) are LCQL searches over a window you choose (1, 7 or 30 days). They are billed by events scanned, so they run only when you click Run, and the page asks first when the run would cost a cent or more, or when its cost cannot be estimated. The network worklist runs three searches, the email worklist two; each run's searches are priced together.
+
+### The readiness headline
+
+The top of the page states how much of your estate needs work: **"N of M hosts need a crypto upgrade"**.
+
+- **N** is the number of hosts with a `legacy` finding or a key-exchange finding (software that cannot negotiate a post-quantum key exchange, or does not by default) from [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md#post-quantum-crypto-readiness), which reads installed software.
+- **M** is the number of hosts whose installed software has been assessed, with or without findings. A host counts in M from its next package scan after the feature is released. Until then, M can be smaller than the real fleet, and it also counts the hosts that already hold findings, so N never exceeds M.
+
+When Vulnerability Reporting does not report M (an older version of the extension), the headline drops the denominator and reads **"N hosts need a crypto upgrade"**. Under the headline, a line says which hosts N counts: hosts whose installed software has a Legacy or Key exchange finding.
+
+Below it, a second line gives the number of Legacy items across every source the page counts: **"N legacy items to fix first."**, or **"No legacy items to fix."**. When a source could not be read, the line also says how many sources were not counted. There is no trend yet.
+
+The page bands Cloud Security findings by the control of the `pqc-readiness` framework that maps their rule, and it bands the whole `pqc-5.1` control (legacy key-exchange and cipher defaults, which includes the VPN IKE and IPsec rules and `mail-inbound-tls-downgradable`) under **Other**, not Legacy. The reason is the inbound mail rule: `legacy` means weak cryptography in use or accepted today, and a missing MTA-STS policy in `enforce` mode or DANE is a hardening gap that nearly every domain has, so counting it as `legacy` would hide the weak cryptography that matters. The same banding applies to the VPN findings of that control. Their rules, severities and the control's grading in Cloud Security are unchanged, and observed plaintext SMTP in the [email worklist](#the-email-worklist) stays `legacy`.
+
+### Findings grouped by fix
+
+Within each band (Legacy, Key exchange, Signatures, Other), the page lists each fix once, instead of once per host. Each source groups its findings its own way, and every count comes from the source's own totals, so it is exact:
+
+| Source | One fix is |
+|---|---|
+| Vulnerability Reporting | One product at one readiness level (for example, one OpenSSL line that cannot negotiate a post-quantum key exchange). |
+| Host Posture | One rule. |
+| Cloud Security | One rule. |
+
+Each fix shows its number of affected assets, its fix text and its severity. Fixes are sorted by affected assets, then by severity. A source shows its first ten fixes; **Show more fixes** reveals more. **Show the N affected assets** expands a fix into the assets it covers, each with an **Open** link to the finding in its own product, and the list loads more as you ask. A source with no finding in the selected band is not given an empty section: one line, **No findings in this band from:** followed by the sources, says so. The post-quantum status of a fix is shown only when the findings of the band differ in status.
+
+The fix text is shown in full instead of cut to a line:
+
+- A fix with several steps is numbered.
+- Files and commands (multi-line text after a colon, or text in backticks) are shown as code blocks with a **Copy** button.
+- The command that checks a Vulnerability Reporting fix on the host appears as **Check the fix**.
+- The **Upgrade to:** line appears only when the finding has no other fix text.
+- A Cloud Security fix shows the steps written for its first affected resource, and says so ("Written for …; each affected asset has its own steps in Cloud Security"), because those steps name that resource's domains and selectors.
+- The fix for a mail domain without MTA-STS has four steps, testing first and enforcing last: serve the policy file in `testing` mode, publish the `_mta-sts` DNS record, publish the `_smtp._tls` (TLS-RPT) record so reports show what would have failed, then change the policy to `enforce`.
 
 ### Which add-ons fill which section
 
@@ -97,7 +128,7 @@ The page works with any mix of the add-ons, including none: an organization that
 | Observed in traffic, network upgrade worklist | None: the endpoint sensor's `NETWORK_CRYPTO` events (Linux, and macOS from sensor 5.5; Windows not yet), once `NETWORK_CRYPTO` is in the organization's exfil rules |
 | Observed in traffic, email worklist | [Email Security](../email-security/messages.md#the-drawer) |
 
-A section whose add-on the organization does not have is never shown as zero or as clean. The by-source table says **Not subscribed**, the totals count only the sources that answered, and the page lists each missing add-on with what it would add and a link to its page in the Marketplace, where an administrator can subscribe. The exports leave those sources out and say so: the CBOM records each one as excluded with its reason in its metadata properties, and the CSV export names them in the notice shown after the export. Only when no section at all can be read (no add-on, and no permission to read events) does the page show an empty state, with the same links.
+A section whose add-on the organization does not have is never shown as zero or as clean. The by-source table says **Not subscribed**, the totals count only the sources that answered, and the page lists the add-ons that are not enabled in one line below the findings (**Add-ons not enabled, so not counted here:**), each name linking to its page in the Marketplace, where an administrator can subscribe. Only when no section can be read does the page expand that list to say what each add-on would add. The exports leave those sources out and say so: the CBOM records each one as excluded with its reason in its metadata properties, and the CSV export names them in the notice shown after the export. Only when no section at all can be read (no add-on, and no permission to read events) does the page show an empty state, with the same links.
 
 ### The network upgrade worklist
 
@@ -111,18 +142,33 @@ The **Observed in traffic** section turns the `NETWORK_CRYPTO` handshakes of the
 
 Rows that use `legacy` crypto (broken or deprecated, such as TLS 1.0 or a SHA-1 Diffie-Hellman) are marked urgent and listed first in every section. The top of the list gives their number, or says there was none in the window. Handshakes that already used a hybrid or post-quantum key exchange are only counted ("N handshakes already used post-quantum key exchange").
 
-The sections, most actionable first:
+The sections, most actionable first. Sections that are for awareness only, where nothing changes on your side, are collapsed by default:
 
 | Section | What it lists | Who acts |
 |---|---|---|
 | **Your services to upgrade** | Services on your hosts that accepted connections with a classical key exchange because the service does not support a post-quantum one (`UPGRADE_TARGET` `server` or `both` on inbound connections). One row per process and port. | You. For TLS, enable the `X25519MLKEM768` hybrid group (OpenSSL 3.5 and later and Go 1.24 and later offer it by default) or upgrade the TLS library; a service still on TLS 1.2 needs TLS 1.3 first. For SSH, enable `mlkem768x25519-sha256` or `sntrup761x25519-sha512` in `KexAlgorithms`, or upgrade to OpenSSH 9.9 or later. |
 | **Your software to upgrade** | Programs on your hosts whose TLS or SSH stack did not offer a post-quantum key exchange when connecting out (`UPGRADE_TARGET` `client` or `both` on outbound connections). One row per program. | You. Upgrade the program or its TLS or SSH library, or turn the hybrid group on in its configuration. A program that connected with TLS 1.2 or older needs TLS 1.3. |
 | **External services without post-quantum** | Servers your software reached that refused the post-quantum key exchange it offered (`UPGRADE_TARGET` `server` on outbound connections). One row per server. | The server's owner. Upgrade it if it is yours; otherwise ask the provider. Nothing changes on your hosts. |
-| **Clients connecting without post-quantum** | Clients that connected to your services without offering a post-quantum key exchange (`UPGRADE_TARGET` `client` on inbound connections). One row per process and port. | Usually nobody: these are remote clients you do not control. Upgrade them if they are yours. |
+| **Clients connecting without post-quantum** (collapsed by default) | Clients that connected to your services without offering a post-quantum key exchange (`UPGRADE_TARGET` `client` on inbound connections). One row per process and port. | Usually nobody: these are remote clients you do not control. Upgrade them if they are yours. |
 
 Each section shows its number of rows and the first ten; **Show more** adds ten at a time, over the complete result.
 
 The fix text comes from the structured fields of the event (direction, `UPGRADE_TARGET`, protocol and version), not from the sensor's `REMEDIATION` text.
+
+#### Results are kept, and running again
+
+The result of the last completed run is kept for each worklist (network or email) and time range, so opening **View hosts** or **View messages** in the Query Console and coming back with the browser's Back button shows the same result, without a new search. The panel says when it ran (for example, **Ran 12 minutes ago**). The result is kept for 12 hours in the memory of the browser tab, so reloading the page, or opening it in another tab, starts over. Nothing is re-run on its own. **Run again** runs the searches again, after the same cost estimate and confirmation as a first run, and billed by events scanned like it.
+
+#### When there are no `NETWORK_CRYPTO` events
+
+An organization whose sensors do not send `NETWORK_CRYPTO` has nothing for this worklist to read. The empty state then offers a **Collect NETWORK_CRYPTO** button, which adds the rule `crypto-readiness-network-crypto` to the organization's [exfil rules](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) (the Event Collection rules in the console). The rule collects `NETWORK_CRYPTO` from Linux and macOS sensors. A confirmation dialog comes first; know that:
+
+- The button is offered to a person with both the `ext.conf.get` and `ext.conf.set` permissions, the ones the Event Collection page needs, in an organization subscribed to the Exfil extension. Anyone else sees a link to the Event Collection rules instead.
+- It adds event volume, and events are billed like any others.
+- Linux hosts, and macOS hosts running sensor 5.5 or later, send the event. Windows hosts do not yet.
+- If a rule already collects `NETWORK_CRYPTO`, the page names that rule instead of offering the button.
+
+The worklist fills once sensors have received the rule and seen connections; run the summary again after that.
 
 ### The email worklist
 
@@ -133,14 +179,14 @@ The **Mail transport and signatures** panel of **Observed in traffic** lists the
 
 The search backend groups the messages of the window by these lists and the sender domain, so every count is exact: a message counts once per key, once per server and once per partner.
 
-The top line gives the share of messages with no legacy mail crypto, or says "No legacy email crypto found in the last N days".
+The headline states the problem: **"N messages (x%) carried legacy email crypto"**, or says "No legacy email crypto found in the last N days". It is marked **Urgent** only when there are rows under **DKIM keys to rotate** or **Your mail servers with weak connections**. Otherwise a note says none of it is yours to fix and the items are listed for awareness.
 
 | Section | What it lists | What to do |
 |---|---|---|
 | **DKIM keys to rotate** | One row per signing key with legacy crypto (an RSA key under 2048 bits, or SHA-1), with its domain and selector, algorithm and key size, why it is weak, and how many messages it signed. Keys of your own domain come first, then keys of sending services, named by the domain they sign as. | Your domain's key: publish a new 2048-bit (or stronger) key under a new selector, switch signing to it, then retire the old selector. A 2048-bit key that only signs with `rsa-sha1` needs signing switched to `rsa-sha256`. A sending service's key: set up custom DKIM for your domain at that service. |
 | **Your mail servers with weak connections** | One row per server of yours that sent or accepted mail without TLS, with TLS older than 1.2, or with a weak cipher suite or key exchange, with each kind of weak connection seen there and the number of messages. | Without TLS or with old TLS: require TLS 1.2 or later on that server, and enable TLS 1.3 where it supports it. Weak cipher suite: turn off RC4, 3DES and CBC with SHA-1. Weak key exchange: use ECDHE, or Diffie-Hellman groups of 2048 bits or more. |
-| **Provider hops** | Weak hops recorded by your mail provider's own servers, shown only when there are some. | Nothing on your side: listed for awareness. |
-| **Partners sending you mail insecurely** | One row per sender domain whose mail reached you with a legacy DKIM signature or over a weak connection on their side (no TLS, old TLS, a weak cipher suite or key exchange), with the keys and relays involved. | Ask them to fix it. For a relay that sent without TLS, you can also require TLS for mail from that domain in your mail settings. |
+| **Provider hops** | Weak hops recorded by your mail provider's own servers, shown only when there are some. Collapsed by default. | Nothing on your side: listed for awareness. |
+| **Partners sending you mail insecurely** (collapsed by default) | One row per sender domain whose mail reached you with a legacy DKIM signature or over a weak connection on their side (no TLS, old TLS, a weak cipher suite or key exchange), with the keys and relays involved. | Ask them to fix it. For a relay that sent without TLS, you can also require TLS for mail from that domain in your mail settings. |
 
 Each row's **View messages** opens the Query Console on a search of exactly the messages behind it. Each section shows ten rows at a time; **Show more** adds ten more, over the complete result.
 
@@ -165,7 +211,7 @@ Once a worklist was run, both files carry its rows. In the CSV each network work
 Everything here is declared in configuration, so one change applies the same way to every organization. There is no per-organization testing step and nothing that tunes itself. Each tenant still needs the Host Posture pack installed and the Vulnerability Reporting extension subscribed, and the opt-in event (`NETWORK_CRYPTO`) and the compliance assignment need a decision. The rest is on once those are in place.
 
 !!! note "Availability"
-    The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) require an endpoint agent version after 5.4.5. Older sensors send none of them. `NETWORK_CRYPTO` also reads the certificate and key exchange of TLS 1.2 handshakes, the STARTTLS upgrade of mail, LDAP and PostgreSQL connections, and names short-lived processes, in the sensor release that follows 5.4.5 too. Capture on macOS comes in that same release. Capture on Windows is coming in a later sensor release. The Cloud Security checks (`pqc` and `mail_crypto`) are live, including Cloud VPN, CloudHSM, IAM certificates, Key Vault certificates and VPN ciphers, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md). The console views (the Crypto Readiness tab in Vulnerability Reporting, the Email Security drawer section and the unified Crypto Readiness page) are available in the console soon.
+    The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) require an endpoint agent version after 5.4.5. Older sensors send none of them. `NETWORK_CRYPTO` also reads the certificate and key exchange of TLS 1.2 handshakes, the STARTTLS upgrade of mail, LDAP and PostgreSQL connections, and names short-lived processes, in the sensor release that follows 5.4.5 too. Capture on macOS comes in that same release. Capture on Windows is coming in a later sensor release. The Cloud Security checks (`pqc` and `mail_crypto`) are live, including Cloud VPN, CloudHSM, IAM certificates, Key Vault certificates and VPN ciphers, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md).
 
 | Product | What to do in each tenant | How to do it for many |
 |---|---|---|
