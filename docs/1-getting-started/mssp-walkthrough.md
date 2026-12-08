@@ -1540,13 +1540,13 @@ Workflow once the groups exist:
 
 ### Customer access goes directly on their org
 
-`limacharlie --oid <customer_oid> user invite --email <address> --role Viewer` (or Operator). The customer contact does not need a LimaCharlie account first: the command creates one and emails them a link to set a password. Don't add customer users to any group, ever.
+`limacharlie --oid <customer_oid> user invite --email <address> --role Viewer` (or Operator). The customer contact does not need a LimaCharlie account first: the command creates one and emails them a link to set a password. If their company enforces SSO sign-in, they get an email asking them to sign up instead; run the invite again after they have signed in once. Don't add customer users to any group, ever.
 
 If a customer needs access to multiple of their own orgs (multi-business-unit shops), create a **customer-specific Organization Group** that contains *only* that customer's orgs and *only* that customer's users. Don't mix tenants inside a single group — groups are additive, and a leak there leaks across customers.
 
 ### Use Organization API keys for automation, never user keys
 
-Every CI pipeline, every webhook, every adapter, every recurring IaC job should authenticate with an [Organization API key](../7-administration/access/api-keys.md#privileges) scoped to the *minimum* permissions it needs and *only* on the org it operates against. A user API key has the user's full reach across every org they can see — if the user leaves, the key dies; if the key leaks, you've exposed every customer.
+Every CI pipeline, every webhook, every adapter, every recurring IaC job should authenticate with an [Organization API key](../7-administration/access/api-keys.md#privileges) scoped to the *minimum* permissions it needs and *only* on the org it operates against. A user API key has the user's full reach across every org they can see. It keeps working after the person leaves, until you remove them from your groups and orgs, and if it leaks, you've exposed every customer.
 
 Permission groupings to use as starting points:
 
@@ -1609,8 +1609,15 @@ limacharlie --oid "$NEW_OID" extension config-set --name ext-git-sync \
 #    your-secret-store read acme-m365 | jq -Rs '{secret: .}' \
 #      | limacharlie --oid "$NEW_OID" secret set --key acme-m365 --enabled
 
-# 5. Invite the customer's primary contact directly on their own org
-limacharlie --oid "$NEW_OID" user invite --email "$PRIMARY_CONTACT" --role Viewer
+# 5. Invite the customer's primary contact directly on their own org, and check
+#    the outcome: "added", "invite_sent" (they must sign up, or sign in once with
+#    their company SSO, then you run the invite again) or "already_member" (their
+#    existing role was kept)
+INVITE_OUTCOME=$(limacharlie --oid "$NEW_OID" user invite --email "$PRIMARY_CONTACT" \
+  --role Viewer --output json | jq -r '.[0].outcome')
+if [ "$INVITE_OUTCOME" != "added" ]; then
+  echo "Invite for $PRIMARY_CONTACT: $INVITE_OUTCOME. Follow up before handing the tenant over." >&2
+fi
 
 echo "Customer $CUSTOMER_NAME connected. OID: $NEW_OID"
 echo "Next: merge the pull request that adds orgs/$NEW_OID/index.yaml, then run"
