@@ -31,8 +31,8 @@ The pattern below scales from two customers to several hundred without restructu
 ```mermaid
 flowchart LR
     subgraph Staff [MSSP Staff Groups by job function]
-        GAD[administrators<br/>all permissions]
-        GAN[analysts<br/>all but keys, billing, users]
+        GAD[administrators<br/>every group permission]
+        GAN[analysts<br/>all but keys, billing, users<br/>and break-glass sensor.task]
         GV[viewers<br/>read-only]
         GAU[auditors<br/>audit log + sensor list]
         GBG[active-responders<br/>break-glass sensor.task]
@@ -88,15 +88,15 @@ Design the groups around job functions, not around customers. A starting set of 
 | `administrators` | Senior detection engineers, platform admins | Every permission a group can hold | Every customer org and your internal orgs |
 | `analysts` | Operators and analysts | All permissions **except** `apikey.ctrl`, `billing.ctrl`, `user.ctrl` and, if you use [break-glass access](#break-glass-access), `sensor.task` | Every customer org |
 | `viewers` | Sales, leadership, customer success | Read-only, for example `org.get`, `sensor.list`, `sensor.get`, `dr.list`, `insight.det.get`, `insight.evt.get`, `investigation.get` | Every customer org |
-| `auditors` | Compliance and reporting | `audit.get` (audit and error logs), `sensor.list` | Every customer org |
+| `auditors` | Compliance and reporting | `audit.get` (read audit and error logs, dismiss errors), `sensor.list` | Every customer org |
 | `active-responders` | Nobody by default (see [Break-glass access](#break-glass-access)) | `sensor.task` | Every customer org |
 
 Why this split:
 
 - **`analysts` can't create or delete Organization API keys (`apikey.ctrl`), make changes that affect billing (`billing.ctrl`) or manage users (`user.ctrl`).** The hard-to-undo operations stay with `administrators`.
 - **`viewers` is for anyone who needs visibility and should never change anything:** sales demos, customer success calls, leadership reviews.
-- **`auditors` sees the audit and error logs and the sensor inventory, nothing else.**
-- **Membership in `administrators` is the gate for the hard-to-undo operations.** Only a group's owners can change its members, so keep ownership with the [root account](#the-root-account) and require approval for additions.
+- **`auditors` reads the audit and error logs and the sensor inventory, and can dismiss errors.**
+- **Membership in `administrators` is the gate for Organization API keys, billing and user management.** Analysts can still change and delete detection rules and outputs. Only a group's owners can change its members, so keep ownership with the [root account](#the-root-account) and require approval for additions.
 
 If you prefer to split analysts by tier, replace `analysts` with `analysts-l1` and `analysts-l2` and give each the permission list its tier needs. The rest of this page works the same way.
 
@@ -113,7 +113,7 @@ Workflow once the groups exist:
 Some permissions are sensitive enough that nobody should hold them all the time. `sensor.task`, which sends commands to sensors, is the usual example. An Organization Group makes a good break-glass mechanism for it:
 
 1. Create the `active-responders` group with `sensor.task` as its only permission, and add every customer org to it.
-2. Leave its member list empty. Leave `sensor.task` out of the `analysts` group too, or the group grants nothing new.
+2. Leave its member list empty. Leave `sensor.task` out of the `analysts` group too, or the group grants nothing new. Narrower tasking permissions such as `sensor.task.read` are separate; leave them out as well if responders should be the only ones who send commands to sensors.
 3. When an incident starts, a group owner adds the responder to the group. When the engagement ends, the owner removes them.
 
 Each addition and removal is recorded in the group's activity log (`limacharlie group logs --gid <group_id>`, or **Activity Logs** on the group's page), which gives you an audit trail of who could task sensors and when. What the responder did is in each organization's audit log.
@@ -166,7 +166,7 @@ A few controls sharply reduce the risk of an access-control mistake:
 Once you have the architecture above in place, adding a new customer is a short, repeatable list:
 
 1. **Create the customer's organization with the [root account](#the-root-account).** The creator automatically holds the `Owner` role on it.
-2. **If someone else created it, add the root account as `Owner`,** so administrative access does not depend on the creator's personal account being available. `limacharlie --oid <customer_oid> user invite --email <root-account> --role Owner`. If the root account is already a member, change its role instead: `limacharlie --oid <customer_oid> user permissions set-role --email <root-account> --role Owner`. A full billing/legal ownership transfer is a separate support request; see [Can I Transfer Ownership of an Organization?](../../8-reference/faq/account-management.md#can-i-transfer-ownership-of-an-organization).
+2. **If someone else created it, add the root account as `Owner`,** so administrative access does not depend on the creator's personal account being available. `limacharlie --oid <customer_oid> user invite --email <root-account> --role Owner`, run by the org's creator or another user with `user.ctrl` on it. If the root account is already a member, change its role instead: `limacharlie --oid <customer_oid> user permissions set-role --email <root-account> --role Owner`. A full billing/legal ownership transfer is a separate support request; see [Can I Transfer Ownership of an Organization?](../../8-reference/faq/account-management.md#can-i-transfer-ownership-of-an-organization).
 3. **Add the new org to each staff Organization Group** that should cover it (e.g. `administrators`, `analysts`, `viewers`, `auditors`, `active-responders`). Staff access is now complete — no per-user work.
 4. **Invite the customer's designated contacts directly on the new org,** using a predefined role. Do not add them to any group.
 5. **Configure the rest of the tenant** (installation keys, adapters, D&R rules, outputs) — often from your Infrastructure-as-Code repository. With [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md), connect the new org to the repository, add its `orgs/<OID>/index.yaml`, and run a pull; the [MSSP Git Sync tutorial](../../1-getting-started/mssp-iac-tutorial.md) walks through it. See also the [Infrastructure Extension](../../5-integrations/extensions/limacharlie/infrastructure.md).

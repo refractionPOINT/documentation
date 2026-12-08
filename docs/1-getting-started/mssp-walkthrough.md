@@ -1519,12 +1519,12 @@ A pragmatic starter set. [Designing Access](../7-administration/access/designing
 | **Administrators** | Senior detection engineers, platform admins | Every permission a group can hold | Every customer org + control org |
 | **Analysts** | All analysts (L1, L2) | All permissions **except** `apikey.ctrl`, `billing.ctrl`, `user.ctrl`, and `sensor.task` if you use the break-glass group | Every customer org |
 | **Viewers** | Sales, leadership, customer success | Read-only: `org.get`, `sensor.list`, `sensor.get`, `dr.list`, `insight.det.get`, `insight.evt.get`, `investigation.get` | Every customer org |
-| **Auditors** | Compliance | `audit.get` (audit and error logs), `sensor.list` | Every customer org |
+| **Auditors** | Compliance | `audit.get` (read audit and error logs, dismiss errors), `sensor.list` | Every customer org |
 | **Break-Glass: active-responders** | Empty by default; populated during an active incident | `sensor.task` only | Every customer org |
 
 Strengths of this layout:
 
-- **Membership in `Administrators` is the gate for the hard-to-undo operations.** Only a group's owners can change its members, so keep ownership with the root account and require approval for additions.
+- **Membership in `Administrators` is the gate for Organization API keys, billing and user management.** Only a group's owners can change its members, so keep ownership with the root account and require approval for additions.
 - **`active-responders` membership is the audit point** for every IR engagement. Add the responder when the engagement starts, remove when it ends. The group's activity log (`limacharlie group logs --gid <gid>`) records when each responder was added and removed; the org's audit log records what they did. Removal applies to new sessions: a token issued before it keeps working until it expires, one hour by default. The group only gates something if `Analysts` doesn't already hold `sensor.task`, so take `sensor.task` out of `Analysts` when you adopt it. Analysts then also need the group to save Host Posture rules or make full changes to mitigation records (`mitigation.set`), which require `sensor.task` too (see [Permissions](../8-reference/permissions.md)).
 - **`Analysts` cannot create Organization API keys, change billing, or manage users.** That's the point — the hard-to-undo operations stay with `Administrators`.
 - **`Viewers` is the one to give to anyone who needs visibility but should never touch anything.** Sales demos, customer success calls, leadership reviews.
