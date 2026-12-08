@@ -104,7 +104,7 @@ A label only ever sits on top of a confirmed hit and never decides whether a hit
 | `human-likely` | A browser User-Agent on the collector, or a read from a graphical file manager. |
 | `link-preview-likely` | Tokens only: a link unfurler, a link checker or an entry of your preview list. See [Link previews](drops.md#link-previews-and-mail-scanners). |
 
-`automated` appears twice: the User-Agent, tool and decoy-count signals rank above the non-interactive command signal, and `system-likely` ranks above both. `classification_basis.rule` says which one applied.
+`automated` appears twice: the User-Agent, tool and decoy-count signals rank above the non-interactive command signal. `system-likely` ranks above both, except a read named only by macOS `xpcproxy`, which ranks between them (after the decoy counts, before the non-interactive command signal). `classification_basis.rule` says which one applied.
 
 Shells and pagers (`cat`, `less`, `bash`) used interactively stay `unknown`: people and agents use them alike. The `process` of an on-host hit names the reader as far as the sensor's event does, including `recent_decoys`, the number of distinct decoys that process touched within a minute.
 
