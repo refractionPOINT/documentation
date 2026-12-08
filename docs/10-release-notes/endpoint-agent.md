@@ -7,6 +7,66 @@ Release notes for the EDR sensor installed on Windows, macOS, Linux and Chrome e
 
 ## 2026-12-07
 
+### Endpoint Agent 5.5.0
+
+#### New Features
+
+- Mitigations: the sensor can apply, verify and roll back hardening changes on Linux, Windows and macOS (disabling services, blocking kernel modules, setting system and file settings, and denying ports on Linux and macOS), and an interrupted change is settled at the next start.
+- Mitigation monitor mode (Linux): a mitigation can first run in observation, reporting what it would have blocked along with the process, command line, parent and user responsible.
+- Mitigation test: the sensor can run a harmless, labelled probe to confirm that a monitored mitigation sees what it should.
+- Sensor seal (tamper protection) is now available on Linux and macOS, with an offline unseal token and automatic unseal when the sensor is deleted from the cloud.
+- Native file placement: new `file_place`, `file_verify` and `file_remove` commands place, check and remove decoy files on Linux, macOS and Windows.
+- New `NETWORK_CRYPTO` event (Linux and macOS): reports the cryptography negotiated by TLS and SSH handshakes, including STARTTLS on mail, LDAP and PostgreSQL ports, with its post-quantum readiness, a remediation hint and the process responsible.
+- Certificate store listings and `CODE_IDENTITY` signatures now report key and signature algorithms and their post-quantum status.
+- Host Posture: the YARA probe now scans files, directory trees and process memory.
+- Host Posture: the packages probe now reads the Windows installed-programs list.
+- Host Posture: the certificates probe reports each certificate's key and signature algorithms.
+- New `epp_get_quarantine` command lists the files Microsoft Defender has quarantined.
+- Cloud identity now reports Oracle Cloud Infrastructure instances.
+- Linux package inventory now reports the source package name and version of each dpkg and rpm package, matching how distribution security advisories are keyed.
+- Windows package inventory now includes per-user installs of users who are not logged on.
+- `FILE_CREATE`, `FILE_DELETE`, `FILE_MODIFIED` and `FILE_READ` events now embed the process that acted on the file.
+
+#### Bug Fixes
+
+- Windows 7 and Server 2008 R2: the kernel driver loads again; it failed to start in 5.4.4.
+- Windows 7 and Server 2008 R2: the Host Posture evaluator and the Varist scanner now start.
+- Windows: the kernel driver no longer fails to load when another security product registers process-handle callbacks at the same altitude.
+- Windows: reinstalling the sensor before the next reboot no longer loses its binary at that reboot, which left the service unable to start.
+- Windows: the document cache no longer briefly locks newly created files, which could stop Outlook from opening an attachment.
+- Windows: an Event Log subscription that silently stops delivering (seen after Microsoft Defender platform updates) is re-subscribed from where it stopped.
+- Windows: fixed a sensor crash on hosts close to their memory commit limit.
+- Windows: non-ASCII hostnames, proxy policies and YARA scan paths are handled correctly.
+- Windows: the Varist scanner and the Host Posture evaluator no longer each start a `conhost.exe`.
+- Linux: an isolated host can resolve DNS and renew DHCP, so it can reconnect to the cloud and be rejoined.
+- Linux: fixed a sensor crash at startup on hosts where network interfaces come and go quickly, such as Kubernetes nodes.
+- Linux: file and network events are no longer skipped under load on kernel 7.2 and later.
+- Linux: fixed sensor memory growing by about 20 MB per package transaction on RHEL-family hosts.
+- Linux: the sensor's network programs are detached when it stops; on older kernels (before 5.7) they accumulated until reboot.
+- Linux: a cloud-initiated uninstall now completes instead of leaving the service installed.
+- Linux: `mem_find_string` and `mem_strings` no longer inflate the memory of the process being searched on Ubuntu's 5.4 kernel.
+- Linux: a process whose executable path cannot be read is no longer given the hash and signature of an unrelated file of the same name.
+- Linux and macOS: events are attributed to the program that was running when they happened, across a process that replaces its program without forking.
+- macOS: fixed a sensor crash caused by a race while tracking process terminations.
+- macOS: module loads and other events are no longer lost in bursts.
+- Host Posture: scans now run in containers without `CAP_DAC_READ_SEARCH`, and name the missing capability when a file could not be read.
+- A file that cannot be read is no longer reported with the hash of an empty file.
+- Fixed unbounded sensor memory growth and a possible crash during process storms and very deep process trees.
+- Fixed a possible sensor crash when a file grew while the sensor was reading it.
+
+#### Improvements
+
+- Updated the embedded mbedTLS library to 4.1.2, a security release.
+- Installing a build for the wrong CPU architecture is refused up front with a clear message, including the x64 MSI on an Arm PC.
+- The Varist scanner and Host Posture evaluator are downloaded on first use and verified before running, instead of being carried by every sensor.
+- The queue that holds events during a cloud disconnect is now sized to the host's memory, so fewer events are dropped on larger hosts.
+- The sensor can retain sent events until the cloud confirms they are stored and resend them on request (enabled from the cloud).
+- Events dropped by the kernel components on macOS and Linux are now counted and reported in `DATA_DROPPED`.
+- Linux: reads of watched files (FIM paths and exfil watch rules) are reliably reported on busy hosts.
+- macOS: YARA process scans skip the shared system library cache, making them much faster.
+- Windows: a crash report that cannot be completed still identifies the fault.
+- Added support for TLS 1.3 session resumption with forward secrecy, for faster reconnects once TLS 1.3 is available on the cloud side.
+
 ### Endpoint Agent 5.3.23
 
 #### Bug Fixes
