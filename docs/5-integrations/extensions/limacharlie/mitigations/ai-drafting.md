@@ -12,7 +12,7 @@ AI drafting is off by default. It runs only when you name an agent (`ai.agent`) 
 2. If drafting is on (and an agent is named), the CVE joins a queue. With drafting off no CVE is queued. The engine sends queued CVEs to the agent, highest priority first, up to your daily allowance, by emitting `mitigation.draft_requested`.
 3. A rule that the engine installs in your organization answers that event by starting an AI session for your agent. The session gets the CVE's public facts.
 4. The agent reads the vendor advisory and the CISA Known Exploited Vulnerabilities entry, writes one draft record, checks it with the record validator, and reports an outcome.
-5. The engine emits `mitigation.draft_outcome`. When a record listing the CVE appears, in any status, the episode ends and the engine emits `mitigation.covered`.
+5. The engine emits `mitigation.draft_outcome`. If the session ends without reporting, the engine records that itself as the outcome `no_result` once the session's time is up, and tries again (see [When the AI does not finish](#when-the-ai-does-not-finish)). When a record listing the CVE appears, in any status, the episode ends and the engine emits `mitigation.covered`.
 
 A draft does nothing by itself. It is not proposed and it is not applied. A person (or a key you have allowed) activates it. With auto-propose on, activating a record then proposes it for every host already exposed, and your [mode](../mitigations.md#modes) decides the rest.
 
@@ -38,7 +38,7 @@ ai:
 
 The engine fills `drafting.enabled` when you save, so the configuration you read back, `status` under `config.ai.drafting.enabled`, and `status` under `ai.drafting.enabled` say what runs: the last is `true` only while an agent is named and drafting is on. A configuration saved before drafting had its own switch still parses; its `capability` and `daily_drafts` are kept, and drafting stays off until you set `drafting.enabled: true`.
 
-The engine does not check, when you save, that the agent exists, because Git Sync may write the configuration before the agent. If the agent is missing, disabled or has no credentials, no session starts and the platform reports an error for the `ext-mitigation-ai-draft` rule. The web app shows "Agent not found" for a missing record and the rule error for the rest.
+The engine does not check, when you save, that the agent exists, because Git Sync may write the configuration before the agent. If the agent is missing, disabled or has no credentials, no session starts and the platform reports an error for the `ext-mitigation-ai-draft` rule. The web app shows "Agent not found" for a missing record and the rule error for the rest. It also checks the agent's setup for you, before and after you turn drafting on: see [Check the agent's setup](#check-the-agents-setup).
 
 ### Install the agent from the web app
 
@@ -110,13 +110,72 @@ An episode that this check opens takes the facts of the CVE's findings that stil
 
 Each uncovered CVE waits in a queue. The engine takes queued CVEs in priority order, which is known ransomware use first and then the number of exposed hosts seen. It sends requests while the day's allowance (`daily_drafts`, per UTC day) lasts. The allowance is claimed in the same transaction that emits `mitigation.draft_requested`, so concurrent passes never send more requests than you allowed. The rest wait for the next UTC day.
 
-A request that ended `no_mitigation` or `failed`, or never got an outcome, is sent again 30 days after it was sent, with the next `round`, if the CVE is still uncovered. This interval is fixed, and new hosts of the same episode never send it sooner. A new episode does. A draft that is waiting for a person is never retried: no further request is sent for that CVE while its draft is still a draft, and if you delete it, or edit it so it no longer lists the CVE, the CVE is eligible again.
+A request that ended `no_mitigation` is sent again 30 days after it was sent, with the next `round`, if the CVE is still uncovered. This interval is fixed, and new hosts of the same episode never send it sooner. A new episode does. A request that did not finish (`failed` or `no_result`) is retried sooner: see [When the AI does not finish](#when-the-ai-does-not-finish). A draft that is waiting for a person is never retried: no further request is sent for that CVE while its draft is still a draft, and if you delete it, or edit it so it no longer lists the CVE, the CVE is eligible again.
 
 A request reaches the agent through the [trigger rule](#the-trigger-rule), and the platform loads a rule a few seconds after it is written. So the engine sends nothing until the rule matches the current config and was written at least 20 seconds ago. Right after you turn drafting on or change the agent, queued CVEs wait until then and go out with the next pass. A manual request made in that moment waits for the rule itself, up to 30 seconds, before it is sent. A request that still gets no outcome within 15 minutes is sent once more, with the same `round` and `reason: resent`, while the CVE is uncovered and the request is less than 23 hours old. It does not count against the allowance again. The resent event carries `deliver_before`, and an event that cannot be delivered by then is dropped, not delivered late. If the first request did start a session, the trigger rule's idempotent key (the CVE and the round) makes the platform start no second one.
 
-Turning drafting on (or naming another agent while it is on) makes a coverage check run at once, so CVEs that are already uncovered are queued without waiting for a new finding. To draft for a specific CVE right now, use **Ask the agent to draft** on the CVE's row in the Exposure tab, or the `request_draft` request. A manual request goes first in the queue and counts against the same allowance. When the allowance is used up the answer has `rate_limited: true` and `retry_after_seconds`, and the CVE stays queued first. When the trigger rule is not ready and will not be within 30 seconds, the answer has `waiting_for_rule: true`, and the CVE stays queued first until the next pass sends it. It is refused when no agent is set (`no_agent`), when an agent is named but drafting is off (`drafting_off`), when a record already lists the CVE (`covered`), and when it was sent in the last day with no outcome yet (`already_requested`).
+Turning drafting on (or naming another agent while it is on) makes a coverage check run at once, so CVEs that are already uncovered are queued without waiting for a new finding. To draft for a specific CVE right now, use **Ask the agent to draft** on the CVE's row in the Exposure tab, or the `request_draft` request. A manual request goes first in the queue and counts against the same allowance. When the allowance is used up the answer has `rate_limited: true` and `retry_after_seconds`, and the CVE stays queued first. When the trigger rule is not ready and will not be within 30 seconds, the answer has `waiting_for_rule: true`, and the CVE stays queued first until the next pass sends it. It is refused when no agent is set (`no_agent`), when an agent is named but drafting is off (`drafting_off`), when a record already lists the CVE (`covered`), and when the last request is still inside its time to answer (`already_requested`, see [When the AI does not finish](#when-the-ai-does-not-finish)).
 
-The AI drafting card shows `N of M drafting sessions used` for today, how many CVEs wait for tomorrow, the last 10 outcomes with links to the sessions and records, and any error the platform reported for the trigger rule. The same data is in `status` under `ai`: `agent`, `drafting.enabled`, `capability`, `queue` (`waiting`, `used_today`, `limit`) and `recent_outcomes`. `exposure_summary` gives each CVE its draft state: `queued`, `requested` or `done`, with the time and outcome. The draft state also says whether a new request is allowed: `request_allowed` is `false` while a request has gone out and has no outcome yet, for less than a day, and `request_allowed_at` is then when it becomes `true` (the request time plus a day). A CVE that is queued or has an outcome allows a request, and so does one with no draft state. This reflects the queue only: `no_agent`, `drafting_off` and `covered` still refuse a request whatever `request_allowed` says.
+The AI drafting card shows `N of M drafting sessions used` for today, how many CVEs wait for tomorrow, the last 10 outcomes with links to the sessions and records, and any error the platform reported for the trigger rule. The same data is in `status` under `ai`: `agent`, `drafting.enabled`, `capability`, `queue` (`waiting`, `used_today`, `limit`) and `recent_outcomes`. `exposure_summary` gives each CVE its draft state: `queued`, `requested` or `done`, with the time and outcome, and its [AI state](#what-the-ai-found-for-each-cve). The draft state also says whether a new request is allowed: `request_allowed` is `false` while a request has gone out and has no outcome yet and is still inside its time to answer, and `request_allowed_at` is then when it becomes `true` (the request's result deadline: see [When the AI does not finish](#when-the-ai-does-not-finish)). A CVE that is queued or has an outcome allows a request, and so does one with no draft state. This reflects the queue only: `no_agent`, `drafting_off` and `covered` still refuse a request whatever `request_allowed` says.
+
+## What the AI found for each CVE
+
+Every known-exploited CVE on your hosts is in exactly one AI state, and every screen uses the same word for it: the **AI** column and the **AI analysis** filter on the Exposure tab, the **AI analysis** block on the CVE's page, the **AI drafting** tile on the Pipeline tab and the table of recent drafting sessions. The first line that fits decides, so a CVE a mitigation already covers is **Covered** whatever the AI did earlier.
+
+| State (console word) | What it means | What to do |
+| --- | --- | --- |
+| **Covered** (`covered`) | An active record of yours, or a catalog record you have not installed yet, lists the CVE. | Nothing new. The mitigation is in the Pipeline. |
+| **Draft to review** (`needs_review`) | The AI drafted a record, or a record that lists the CVE is a draft or disabled. | Review the draft. It is in the **Needs you** list. |
+| **No workaround: patch** (`patch_only`) | The AI looked and found no safe workaround. | Patch the exposed hosts. The AI looks again in 30 days. |
+| **Retrying** (`retrying`) | The AI did not finish: its session ended without a result, or it reported a failure. | Nothing: it tries again by itself on the date shown. **Try now** asks at once. |
+| **Stuck** (`stuck`) | The AI did not finish three times in a row. | Check [the agent's setup](#check-the-agents-setup), then **Try now**. |
+| **In progress** (`in_progress`) | A request is out and the session is running. | Wait. |
+| **Queued** (`queued`) | The CVE waits for a turn, or for the next UTC day because today's `daily_drafts` is used. | Nothing. The console shows when. |
+| **Not analyzed** (`not_analyzed`) | AI drafting is off, or no agent is named, and no result is known. | Turn on AI drafting if you want the AI to look. |
+
+Each CVE's page has an **AI analysis** block with the state, when it began, the agent, a link to the AI session and the AI's own summary. **Draft to review** is the only state that waits for you; the others are information or a self-healing retry.
+
+### No workaround: patch
+
+**No workaround: patch** is a result, not a failure. The AI read the vendor advisory and the CISA entry and found no mitigation that is safe to apply: the vendor publishes none, or the only ones would break the software they protect. The CVE's page says "No workaround exists: patch" with the AI's reason (and the fixed version when the AI names it) and lists the exposed hosts, so the next step is to patch them. The AI checks again 30 days after it last looked, in case a vendor workaround appeared in the meantime.
+
+If you disagree with the AI, or the vendor published something since, write the record yourself: a record of yours that lists the CVE makes it **Covered**.
+
+### When the AI does not finish
+
+A session can end without reporting: the agent's credentials were not delivered, the provider refused it, it ran out of time or budget. The engine accounts for it:
+
+- **A deadline for the answer.** When a request goes out, the engine notes when the answer is due: the agent's session time limit (`ttl_seconds` on its `ai_agent` record, one hour when not set) plus 30 minutes, and never later than 24 hours after the request. Until then the CVE is **In progress** and a new request is refused with `already_requested`.
+- **No answer is an outcome.** At the deadline the engine records the outcome `no_result` itself (`by: engine`, `reason: no_report`) and the CVE becomes **Retrying**. An agent that reports `failed` is treated the same way. A late `draft_outcome` for that round is still accepted and replaces `no_result`, so work that arrives late is not lost. The event says it replaced a `no_result`.
+- **A retry after 24 hours.** An unfinished round is followed by a new round a day later, if the CVE is still on a host and still uncovered. The retry counts against `daily_drafts`, goes before every CVE queued by exposure, and is not sent while a draft waits for a person.
+- **Three in a row is stuck.** After three consecutive unfinished rounds the CVE is **Stuck**: the fast retries stop and it goes back to the 30-day re-check. The console shows the stuck count as a warning on the Pipeline tab. **Try now** (`request_draft`, needs `mitigation.set`) asks again at once, and any result that finishes, a draft or **No workaround: patch**, resets the count.
+- **Drafting off.** While drafting is off nothing is recorded or retried. It resumes when you turn drafting on.
+
+An AI session that cannot get what it needs is the usual cause of a stuck CVE, which is why the console checks the agent's setup for you.
+
+The same logic applies to the [AI review of hits](ai-review.md#when-the-review-does-not-finish).
+
+## Check the agent's setup
+
+An AI session needs two keys: the agent's LimaCharlie API key, so it can read your organization and report what it found, and the AI provider's key, so the session can start at all. The engine checks both whenever `ai.agent` is set, and the console shows the result in the AI agent card, in the organization's AI drafting settings (before and after you turn drafting on) and, when something is wrong, as a warning on the Pipeline tab.
+
+| Check | `ok` | `missing` | `unknown` |
+| --- | --- | --- | --- |
+| Agent record | The `ai_agent` record exists. | There is no AI agent with that name. Both keys are then `missing`. | The engine could not read it. |
+| LimaCharlie key | The record sets `lc_api_key_secret` (to a secret that exists, or a literal). | Not set, or naming a secret you do not have. "Its sessions cannot read this organization or report what they found." | The engine could not look. |
+| AI provider key | Every secret the record names for its provider exists. | The record has none, or a secret it names does not exist. "Its sessions cannot start." | The engine could not look. |
+
+The check reads the metadata of each secret, never its value. **Unknown** is never reported as a problem: it means the check was not allowed to look, for example because your account lacks `ai_agent.get` or `secret.get.mtd`, and the engine never guesses. While a CVE is **Stuck** or the AI review is stuck, the warning also says why the last session did not finish: it ended without reporting (`no_report`), or the agent reported that it failed (`agent_failed`).
+
+Saving the configuration is never refused because of this check. A save of `ai.agent` with a missing key goes through with a warning, so Git Sync keeps working when the agent is created after the configuration.
+
+## In the API
+
+- `exposure_summary` gives each row an `ai` object: `state` (the states above), `attempts` (the unfinished rounds in a row), `last_outcome`, `summary` (the agent's words), `at` (when the state began), `agent`, `session` and `next_attempt_at`. Empty fields are left out. Request `ai_state` with one to eight distinct states to keep only those rows; an empty list, a repeat or an unknown state is `bad_request`. The filter ranks and pages like the rest of the list.
+- `totals.ai_states` counts every known-exploited CVE of `totals.cves` by state, whatever filter you gave. Every state is present, 0 when none.
+- `status` under `ai.queue` has the same counts as `ai_states`, plus `cves` and `exposed_hosts` (the exploited CVEs on hosts and the distinct hosts holding them) and `complete`. They are absent when the engine could not read the vulnerability data: never zero. `status` under `ai.agent_health` has `record`, `lc_key` and `provider_key` (`ok`, `missing` or `unknown`) and, while something is stuck, `last_unfinished_reason`. The Pipeline's org line (`pipeline`, `org.ai_states`) carries the same counts.
+- `validate` of the extension's configuration answers with `warnings` and the `agent_health` when a check is `missing`. It is not an error.
+- The events `mitigation.draft_outcome` and `mitigation.reviewed` carry the outcome, `attempts` and `next_attempt_at`: see [Events](events.md#coverage-and-ai-drafting).
 
 ## The trigger rule
 
@@ -134,7 +193,7 @@ The agent works with the `limacharlie` CLI. Three extension requests help it wri
 | --- | --- | --- |
 | `authoring_kit` | `mitigation.get` | The record's fields, each action type served on a platform with its arguments and limits, whether it can be monitored, up to three catalog records of each type as examples, the validator's problem codes and the stable reason codes. It is generated from the validator itself. |
 | `validate` | `mitigation.get` | `{ok, hash, problems, request}` for a record you pass in. It writes nothing. |
-| `draft_outcome` | `mitigation.draft` or `mitigation.set` | Records the outcome of a round: `drafted` with `record_id`, `no_mitigation` or `failed`, with a summary of up to 2,000 characters. |
+| `draft_outcome` | `mitigation.draft` or `mitigation.set` | Records the outcome of a round: `drafted` with `record_id`, `no_mitigation` or `failed`, with a summary of up to 2,000 characters. The engine itself records a fourth outcome, `no_result`, for a session that never reported. |
 
 The template agent first reads the catalog and stops with `no_mitigation` if a catalog record already lists the CVE, because you can install catalog records from the web app. It writes one draft with `status: draft`, `references` to what it read, an honest `breakage`, `breaks`, `expires_after` of at most 90 days, and `remove_when_patched: true`. Its instructions tell it never to invent a mitigation: when the vendor publishes none and none is clearly safe, it reports `no_mitigation` and says why.
 
