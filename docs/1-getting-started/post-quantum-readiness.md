@@ -87,13 +87,13 @@ The Crypto Readiness page of the web app lists the findings of Vulnerability Rep
 The top of the page states how much of your estate needs work: **"N of M hosts need a crypto upgrade"**.
 
 - **N** is the number of hosts with a `legacy` finding or a key-exchange finding (software that cannot negotiate a post-quantum key exchange, or does not by default) from [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md#post-quantum-crypto-readiness), which reads installed software.
-- **M** is the number of hosts whose installed software has been assessed, with or without findings. A host counts in M from its next package scan after the feature is released. Until then, M can be smaller than the real fleet.
+- **M** is the number of hosts whose installed software has been assessed, with or without findings. A host counts in M from its next package scan after the feature is released. Until then, M can be smaller than the real fleet, and it also counts the hosts that already hold findings, so N never exceeds M.
 
 When Vulnerability Reporting does not report M (an older version of the extension), the headline drops the denominator and reads **"N hosts need a crypto upgrade"**. Under the headline, a line says which hosts N counts: hosts whose installed software has a Legacy or Key exchange finding.
 
 Below it, a second line gives the number of Legacy items across every source the page counts: **"N legacy items to fix first."**, or **"No legacy items to fix."**. When a source could not be read, the line also says how many sources were not counted. There is no trend yet.
 
-Cloud Security's `pqc-5.1` control (inbound mail that can be downgraded, because no MTA-STS policy in `enforce` mode or DANE protects it) is counted under **Other**, not `legacy`. `legacy` means weak cryptography in use or accepted today. A missing enforcement policy is a hardening gap that nearly every domain has, and counting it as `legacy` would hide the weak cryptography that matters. Observed plaintext SMTP in the [email worklist](#the-email-worklist) stays `legacy`.
+The page bands Cloud Security findings by the control of the `pqc-readiness` framework that maps their rule, and it bands the whole `pqc-5.1` control (legacy key-exchange and cipher defaults, which includes the VPN IKE and IPsec rules and `mail-inbound-tls-downgradable`) under **Other**, not Legacy. The reason is the inbound mail rule: `legacy` means weak cryptography in use or accepted today, and a missing MTA-STS policy in `enforce` mode or DANE is a hardening gap that nearly every domain has, so counting it as `legacy` would hide the weak cryptography that matters. The same banding applies to the VPN findings of that control. Their rules, severities and the control's grading in Cloud Security are unchanged, and observed plaintext SMTP in the [email worklist](#the-email-worklist) stays `legacy`.
 
 ### Findings grouped by fix
 
