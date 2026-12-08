@@ -247,7 +247,69 @@ aws_external_id: "<EXTERNAL_ID>"
 credentials: hive://secret/aws-credentials
 # aws_regions: [us-east-1, ...]                 # optional; omit = all enabled regions. Optional with region locks; see below.
 # aws_member_role_name: LimaCharlieCloudSecRO   # ONLY for AWS Organization member accounts
+# aws_role_session_name: acme-security-audit    # optional; the session name CloudTrail shows. See below.
 ```
+
+## Name shown in your CloudTrail logs
+
+Every time LimaCharlie assumes a role in your account, AWS CloudTrail records an
+`AssumeRole` event, and every later call made with that role's temporary
+credentials shows the same **role session name** in the assumed-role ARN
+(`arn:aws:sts::<ACCOUNT_ID>:assumed-role/LimaCharlieCloudSecRO/<session name>`).
+By default the session name is `lc-<your LimaCharlie organization ID>`. If your
+security team, or an MSSP running many tenants, wants a name that is recognizable
+in its own audit logs, set the optional `aws_role_session_name` on the provider
+record:
+
+```yaml
+aws_role_session_name: acme-security-audit
+```
+
+- **Where to set it.** In the web app, use the optional **Session name in CloudTrail**
+  field in the provider's **Configuration** step. With the CLI or infrastructure
+  as code, add the field to the `cloudsec_provider` record, as in the example
+  above, and apply it with `limacharlie hive set`. The Hive API accepts the same
+  field.
+- **What it applies to.** The one name is used for every `AssumeRole` call the
+  connection makes: the role in `aws_role_arn`, each member-account role in an AWS
+  Organization, the credentials used to pull private container images, and the
+  credential test.
+- **Rules.** 2 to 64 characters: letters, digits, and `_ + = , . @ -`. No spaces.
+  These are [AWS's rules for a role session name](https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html).
+  An invalid value is never silently replaced by the default: the connection
+  reports a configuration error until you fix it.
+- **Leaving it unset** keeps the default, so existing connections are unchanged.
+
+!!! tip "Pin the session name in the role's trust policy"
+    AWS lets a role's trust policy require a specific session name with the
+    [`sts:RoleSessionName` condition key](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_iam-condition-keys.html).
+    A role that does this can only be assumed with that exact name, which also
+    makes the name something you control rather than only a label. Add the
+    condition next to the external ID in the trust policy of `LimaCharlieCloudSecRO`
+    (and of each member-account role, if you use an AWS Organization):
+
+    ```json
+    {
+      "Version": "2012-10-17",
+      "Statement": [{
+        "Effect": "Allow",
+        "Principal": {"AWS": "arn:aws:iam::<ACCOUNT_ID>:user/lc-cloudsec"},
+        "Action": "sts:AssumeRole",
+        "Condition": {
+          "StringEquals": {
+            "sts:ExternalId": "<EXTERNAL_ID>",
+            "sts:RoleSessionName": "acme-security-audit"
+          }
+        }
+      }]
+    }
+    ```
+
+    Change the trust policy and the record together: a connection whose session
+    name does not match the pinned value fails the `auth` check with
+    `AccessDenied`. To roll the name out without an outage, first allow both
+    the old and new names (`"sts:RoleSessionName": ["lc-<ORG_ID>", "acme-security-audit"]`),
+    then update the record, then remove the old name.
 
 ## Verify & coverage
 
@@ -474,7 +536,7 @@ reduces them further.
 | `provider test` error | Cause | Fix |
 |---|---|---|
 | `auth` fails: `… no EC2 IMDS role found` | Secret used the wrong key names → no static creds → default chain → IMDS | Use `access_key_id` / `secret_access_key` (no `aws_` prefix) |
-| `AccessDenied` on `sts:AssumeRole` | External ID mismatch, wrong trust-policy principal, or propagation | Confirm `aws_external_id` matches the trust condition; retry after a few seconds |
+| `AccessDenied` on `sts:AssumeRole` | External ID mismatch, wrong trust-policy principal, a `sts:RoleSessionName` condition that does not match the connection's session name, or propagation | Confirm `aws_external_id` matches the trust condition and, if you pin the session name, that it equals `aws_role_session_name` (or the default `lc-<org ID>`); retry after a few seconds |
 | A region or service appears under **Blocked by your organization policy** | An SCP in your organization denies it | Nothing to fix. See [Organization policies that block reads](#organization-policies-that-block-reads) |
 | **Needs attention** shows a permission to add | The role lacks a read permission, or an SCP denies a collector that does not skip blocked scopes yet | Add the permission to the role (and to member-account roles) only if no SCP denies the call. For a region lock, set `aws_regions` to the allowed regions |
 
