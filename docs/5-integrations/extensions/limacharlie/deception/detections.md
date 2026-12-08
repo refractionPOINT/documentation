@@ -104,6 +104,8 @@ A label only ever sits on top of a confirmed hit and never decides whether a hit
 | `human-likely` | A browser User-Agent on the collector, or a read from a graphical file manager. |
 | `link-preview-likely` | Tokens only: a link unfurler, a link checker or an entry of your preview list. See [Link previews](drops.md#link-previews-and-mail-scanners). |
 
+`automated` appears twice: the User-Agent, tool and decoy-count signals rank above the non-interactive command signal, and `system-likely` ranks above both. `classification_basis.rule` says which one applied.
+
 Shells and pagers (`cat`, `less`, `bash`) used interactively stay `unknown`: people and agents use them alike. The `process` of an on-host hit names the reader as far as the sensor's event does, including `recent_decoys`, the number of distinct decoys that process touched within a minute.
 
 The label is recorded with the hit when it happens. A change to these rules does not relabel hits recorded before it. The label never changes whether a hit alerts: every shipped rule except the sanctioned-agent and token rules ignores it, so a `system-likely` hit raises the same detection as any other read. To quiet a reader you trust, approve it in the [reader allowlist](configuration.md#reader-allowlist).
@@ -120,7 +122,7 @@ A hit is `system-likely` only when the reader's program name, its folder and the
 
 On macOS, `xpcproxy` and `mdimport` also have to run as root: any launchd job, including a user's own LaunchAgent, is started through `xpcproxy` and may carry a Spotlight-like label, and `mdimport` is a command-line tool.
 
-The same program started by anything else (a shell, `sudo`, a user's tool) is not `system-likely`: `sudo -n mdimport <decoy>` is a person or a script asking for the file to be indexed, and is labelled by the rules below it. Nor is an indexer whose own command line names the decoy, a program in a container, or a copy of one of these programs in another folder. When the sensor does not name the reader's parent, only macOS with process 1 (`launchd`) as the parent qualifies; on Linux and Windows the parent must be named.
+The same program started by anything else (a shell, `sudo`, a user's tool) is not `system-likely`: `sudo -n mdimport <decoy>` is a person or a script asking for the file to be indexed, and is labelled by the rules below it. Nor is an indexer whose own command line names the decoy, a program in a container, or a copy of one of these programs in another folder. When the sensor's event gives only the parent's process id, not its program, a parent process id of 1 (`launchd`) qualifies on macOS (not for `mdimport`); on Linux and Windows the parent's program must be named.
 
 `system-likely` describes the reader; it is not proof that the read was harmless. A user who starts an indexer program themselves can still produce it, so never suppress hits on it. To quiet a reader you trust, approve it in the [reader allowlist](configuration.md#reader-allowlist).
 
@@ -146,7 +148,7 @@ When the sensor's event names only the parent's process id, the extension reads 
 | `scanner_user_agent` | `scanner-likely` | none |
 | `scanner_network` | `scanner-likely` | none |
 | `mcp_tool` | `ai-agent-likely` | none |
-| `user_agent` | `ai-agent-likely` (an AI client), `automated` (a script or scanner), `human-likely` (a browser) | none |
+| `user_agent` | `ai-agent-likely` (an AI client), `automated` (a script or CLI tool, or a scanner on a hit that is not `scanner-likely`), `human-likely` (a browser) | none |
 | `recent_decoys` | `ai-agent-likely` (5 or more decoys), `automated` (3 or more) | none |
 | `agent_program` | `ai-agent-likely` | the AI agent |
 | `agent_command` | `ai-agent-likely` | the reader or parent whose command line runs the agent |
