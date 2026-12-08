@@ -129,7 +129,7 @@ The **?** beside the column's name lists each state with one sentence that says 
 | **Has a mitigation** (`covered`) | An active record of yours, or a catalog record you have not installed yet, lists the CVE. | Nothing new. The mitigation is in the Pipeline; **Coverage** shows how many hosts it protects so far. |
 | **Draft to review** (`needs_review`) | The AI drafted a record, or a record that lists the CVE is a draft or disabled. | Review the draft. It is in the **Needs you** list. |
 | **No workaround: patch** (`patch_only`) | The AI looked and found no safe workaround. | Patch the exposed hosts. The AI looks again in 30 days. |
-| **Retrying** (`retrying`) | The AI did not finish: its session ended without a result, or it reported a failure. | Nothing: it tries again by itself on the date shown. **Try now** on the CVE's page asks at once. |
+| **Retrying** (`retrying`) | The AI did not finish: its session ended without a result, or it reported a failure. | Nothing: it tries again by itself; the chip's tooltip says when. **Try now** on the CVE's page asks at once. |
 | **Stuck** (`stuck`) | The AI did not finish three times in a row. | Check [the agent's setup](#check-the-agents-setup), then **Try now** on the CVE's page. |
 | **In progress** (`in_progress`) | A request is out and the session is running. | Wait. |
 | **Queued** (`queued`) | The CVE waits for a turn, or for the next UTC day because today's `daily_drafts` is used. | Nothing. The console shows when; **Ask now** on the CVE's page puts it first. |
