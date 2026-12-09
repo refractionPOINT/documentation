@@ -13,6 +13,7 @@ This page covers the day-to-day flow. See also:
 - [AI review](mitigations/ai-review.md): how the same agent can read monitor hits, write down what it found and, if you allow it, move a mitigation along.
 - [AI check before approval](mitigations/ai-precheck.md): how the same agent can check a proposal against its hosts before you approve it and, if you allow it, approve it into monitor mode.
 - [Monitor mode](mitigations/monitor.md): how to judge a monitor window, what tried the blocked thing, and the optional detection on a would-block.
+- [Web path blocking](mitigations/web-path.md): what the `web_path_deny` action needs on Linux web servers and on IIS, and where it stops.
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
 ## How a mitigation reaches a host
@@ -275,6 +276,7 @@ The extension acts with its own credential when it subscribes, updates, unsubscr
 
 - [Auto-propose](mitigations/auto-propose.md)
 - [AI drafting](mitigations/ai-drafting.md)
+- [Web path blocking](mitigations/web-path.md)
 - [Events](mitigations/events.md)
 - [Vulnerability Reporting](vulnerability-reporting.md), which finds the exposed hosts.
 - [Host Posture](host-posture.md) and [Application Control](app-control.md) for related controls.
