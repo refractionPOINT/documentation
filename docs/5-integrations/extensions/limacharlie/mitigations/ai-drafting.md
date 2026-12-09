@@ -106,7 +106,7 @@ The agent aims for the narrowest mitigation that closes the flaw, so the rest of
 
 1. **The vendor's workaround**, as the vendor publishes it.
 2. **Switch off only the vulnerable feature**, for example one configuration setting, registry value or preference, so the program keeps running.
-3. **Block only the vulnerable versions**, for example by the SHA-256 of the vulnerable builds, so an updated build keeps running.
+3. **Block only the vulnerable versions**, for example by the SHA-256 of the vulnerable builds, so an updated build keeps running. The agent takes each hash from a source it read (the vendor, or your organization's own telemetry of the vulnerable program) and cites it in the record's references; it never guesses one, because a wrong hash blocks nothing.
 4. **Restrict how the flaw is reached**: the parent process that triggers it, a web path, which clients may reach a port, one protocol feature.
 5. **Block the whole program or service**, only as a last resort, with breakage `high`.
 
