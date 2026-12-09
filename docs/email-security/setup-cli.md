@@ -16,8 +16,8 @@ both are shown.
 Email Security is enabled per organization by subscribing to the
 `ext-email-security` extension. The subscription is the enable gate: without it
 every `/v1/mailsec/*` route is refused, and the console shows a subscribe screen
-instead of the product. **Subscribing is the purchase**. Paid usage is **$1 per
-protected mailbox per month**, billed daily at **$1/30 per mailbox-day** on that
+instead of the product. **Subscribing is the purchase**. Paid usage is **[[price:email_security]] per
+protected mailbox per month**, billed daily at **[[price:email_security]]/30 per mailbox-day** on that
 day's protected-mailbox count. See [security product billing](../7-administration/billing/security-products.md).
 
 ```bash
@@ -46,7 +46,7 @@ without moving mail. See [Policy Reference](policy.md).
 
     The free tier means a configured sensor quota of **2 or less**. Raising it
     above **2** moves the organization to a paid plan, lifts the mailbox cap, and
-    bills **every** protected mailbox at $1 per month. Check `mailsec coverage`
+    bills **every** protected mailbox at [[price:email_security]] per month. Check `mailsec coverage`
     and its `entitlement` block for the plan, the mailbox counts and any
     scheduled deletion.
 

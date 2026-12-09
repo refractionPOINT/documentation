@@ -2,7 +2,7 @@
 
 Plaso Extension Pricing
 
-While it is free to enable the Plaso extension, it is billed per GB of data processed: the size of the artifact you ask it to analyze. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the current rate, as the `plaso` product, and the rates of the artifact products.
+While it is free to enable the Plaso extension, it is billed at [[price:plaso]] per GB of data processed: the size of the artifact you ask it to analyze. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the prices that apply to you (the standard list price is shown here), as the `plaso` product, and the rates of the artifact products.
 
 ## About
 

@@ -1,0 +1,1085 @@
+{
+ "context": {
+  "kind": "public",
+  "region": "usa",
+  "oid": null,
+  "program": null,
+  "custom_pricing": false
+ },
+ "currency": "USD",
+ "generated_at": "2026-12-09T00:53:08Z",
+ "products": [
+  {
+   "key": "edr",
+   "name": "EDR endpoint",
+   "category": "endpoint",
+   "description": "...",
+   "unit": "endpoint/month",
+   "billing": "licensed",
+   "price": "3.00",
+   "list_price": "3.00",
+   "components": [],
+   "free": {
+    "quantity": 2,
+    "unit": "endpoint",
+    "mode": "up_to",
+    "free_tier_only": false,
+    "description": "An organization with a sensor quota of 2 or less is on the free tier and pays nothing for its quota. A quota of 3 or more bills every sensor. Sensors billed on usage (sleeper or usage mode) are billed on any quota."
+   },
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "app_control",
+   "name": "App Control",
+   "category": "security_product",
+   "description": "...",
+   "unit": "endpoint/month",
+   "billing": "licensed",
+   "price": "0.40",
+   "list_price": "0.40",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "cloud_security",
+   "name": "Cloud Security (CNAPP)",
+   "category": "security_product",
+   "description": "...",
+   "unit": "org/month",
+   "billing": "flat",
+   "price": "150.00",
+   "list_price": "150.00",
+   "components": [],
+   "free": {
+    "quantity": 10,
+    "unit": "user account",
+    "mode": "up_to",
+    "free_tier_only": true,
+    "limits": [
+     {
+      "quantity": 250,
+      "unit": "cloud resource"
+     },
+     {
+      "quantity": 5,
+      "unit": "connection"
+     }
+    ],
+    "description": "Free on the free tier, up to 10 user accounts, 250 other cloud resources and 5 connections across the organization. A paid organization pays the monthly price."
+   },
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "code_security",
+   "name": "Code Security",
+   "category": "security_product",
+   "description": "...",
+   "unit": "repository/month",
+   "billing": "metered",
+   "price": "0.80",
+   "list_price": "0.80",
+   "components": [],
+   "free": {
+    "quantity": 10,
+    "unit": "repository per connected source-control organization",
+    "mode": "up_to",
+    "free_tier_only": true,
+    "limits": [
+     {
+      "quantity": 5,
+      "unit": "container image"
+     }
+    ],
+    "description": "On the free tier, 10 repositories per connected source-control organization and 5 container images per organization are scanned free. On a paid plan every repository is billed."
+   },
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "email_security",
+   "name": "Email Security",
+   "category": "security_product",
+   "description": "...",
+   "unit": "mailbox/month",
+   "billing": "metered",
+   "price": "1.00",
+   "list_price": "1.00",
+   "components": [],
+   "free": {
+    "quantity": 10,
+    "unit": "mailbox",
+    "mode": "up_to",
+    "free_tier_only": true,
+    "description": "On the free tier, up to 10 mailboxes are protected free; more are not protected. On a paid plan every mailbox is billed, including the first 10."
+   },
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "telemetry",
+   "name": "Telemetry sources",
+   "category": "telemetry",
+   "description": "...",
+   "unit": "GB",
+   "billing": "metered",
+   "price": "0.20",
+   "list_price": "0.20",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "retention_extended",
+   "name": "Extended retention",
+   "category": "storage",
+   "description": "...",
+   "unit": "GB-month",
+   "billing": "metered",
+   "price": "0.047",
+   "list_price": "0.047",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "outputs",
+   "name": "Data forwarding",
+   "category": "service",
+   "description": "...",
+   "unit": "GB",
+   "billing": "metered",
+   "price": "0.12",
+   "list_price": "0.12",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "artifact_storage",
+   "name": "Artifact storage",
+   "category": "storage",
+   "description": "...",
+   "unit": "GB-month",
+   "billing": "metered",
+   "price": "0.085714",
+   "list_price": "0.085714",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "artifact_export",
+   "name": "Artifact export",
+   "category": "storage",
+   "description": "...",
+   "unit": "GB",
+   "billing": "metered",
+   "price": "0.12",
+   "list_price": "0.12",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "payloads",
+   "name": "Payloads",
+   "category": "service",
+   "description": "...",
+   "unit": "GB",
+   "billing": "metered",
+   "price": "0.19",
+   "list_price": "0.19",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "replay",
+   "name": "Replay",
+   "category": "service",
+   "description": "...",
+   "unit": "1M events",
+   "billing": "metered",
+   "price": "0.05",
+   "list_price": "0.05",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "vulnerability_reporting",
+   "name": "Vulnerability Reporting",
+   "category": "security_product",
+   "description": "...",
+   "unit": "endpoint/month",
+   "billing": "licensed",
+   "price": "0.05",
+   "list_price": "0.05",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "playbook",
+   "name": "Python playbooks",
+   "category": "extension",
+   "description": "...",
+   "unit": "hour",
+   "billing": "metered",
+   "price": "0.18",
+   "list_price": "0.18",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "binlib",
+   "name": "BinLib scanning",
+   "category": "extension",
+   "description": "...",
+   "unit": "1,000 files",
+   "billing": "metered",
+   "price": "0.01",
+   "list_price": "0.01",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "zeek",
+   "name": "Zeek",
+   "category": "extension",
+   "description": "...",
+   "unit": "GB",
+   "billing": "metered",
+   "price": "0.02",
+   "list_price": "0.02",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "strelka",
+   "name": "Strelka",
+   "category": "extension",
+   "description": "...",
+   "unit": "GB",
+   "billing": "metered",
+   "price": "0.10",
+   "list_price": "0.10",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "plaso",
+   "name": "Plaso",
+   "category": "extension",
+   "description": "...",
+   "unit": "GB",
+   "billing": "metered",
+   "price": "0.52",
+   "list_price": "0.52",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "hayabusa",
+   "name": "Hayabusa",
+   "category": "extension",
+   "description": "...",
+   "unit": "GB",
+   "billing": "metered",
+   "price": "0.13",
+   "list_price": "0.13",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "sleeper",
+   "name": "Sleeper mode sensor",
+   "category": "endpoint",
+   "description": "...",
+   "unit": "sensor/30 days",
+   "billing": "metered",
+   "price": "0.10",
+   "list_price": "0.10",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "usage_sensor_time",
+   "name": "Usage-billed sensor: connected time",
+   "category": "endpoint",
+   "description": "...",
+   "unit": "sensor/30 days",
+   "billing": "metered",
+   "price": "0.10",
+   "list_price": "0.10",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "usage_events_processed",
+   "name": "Usage-billed sensor: events processed",
+   "category": "endpoint",
+   "description": "...",
+   "unit": "100,000 events",
+   "billing": "metered",
+   "price": "0.67",
+   "list_price": "0.67",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "usage_events_retained",
+   "name": "Usage-billed sensor: events retained",
+   "category": "endpoint",
+   "description": "...",
+   "unit": "100,000 events",
+   "billing": "metered",
+   "price": "0.17",
+   "list_price": "0.17",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "custom_branding",
+   "name": "Custom branding",
+   "category": "add_on",
+   "description": "...",
+   "unit": "endpoint/month",
+   "billing": "licensed",
+   "price": "0.20",
+   "list_price": "0.20",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "custom_branding_setup",
+   "name": "Custom branding setup",
+   "category": "add_on",
+   "description": "...",
+   "unit": "one-time",
+   "billing": "one_time",
+   "price": "1000.00",
+   "list_price": "1000.00",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  }
+ ],
+ "programs": [
+  {
+   "key": "builder",
+   "name": "Builder Program",
+   "description": "For MSSPs and builders that commit to a monthly minimum. Tiers are set by the commitment: the higher the tier, the larger the discount on list prices of endpoints and telemetry. A 3-year commitment takes a further discount. Custom branding, a technical account manager and Slack support are included. Join through sales.",
+   "docs_url": "https://limacharlie.io/builders-program",
+   "tiers": [
+    {
+     "token": "T1",
+     "name": "Tier 1",
+     "monthly_minimum": "1000.00",
+     "commitment_years": 1,
+     "notes": [],
+     "products": [
+      {
+       "key": "edr",
+       "price": "2.85",
+       "discount_percent": "5"
+      },
+      {
+       "key": "app_control",
+       "price": "0.40",
+       "discount_percent": "0"
+      },
+      {
+       "key": "cloud_security",
+       "price": "150.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "code_security",
+       "price": "0.80",
+       "discount_percent": "0"
+      },
+      {
+       "key": "email_security",
+       "price": "1.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "telemetry",
+       "price": "0.19",
+       "discount_percent": "5"
+      },
+      {
+       "key": "retention_extended",
+       "price": "0.047",
+       "discount_percent": "0"
+      },
+      {
+       "key": "outputs",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_storage",
+       "price": "0.085714",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_export",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "payloads",
+       "price": "0.19",
+       "discount_percent": "0"
+      },
+      {
+       "key": "replay",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "vulnerability_reporting",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "playbook",
+       "price": "0.18",
+       "discount_percent": "0"
+      },
+      {
+       "key": "binlib",
+       "price": "0.01",
+       "discount_percent": "0"
+      },
+      {
+       "key": "zeek",
+       "price": "0.02",
+       "discount_percent": "0"
+      },
+      {
+       "key": "strelka",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "plaso",
+       "price": "0.52",
+       "discount_percent": "0"
+      },
+      {
+       "key": "hayabusa",
+       "price": "0.13",
+       "discount_percent": "0"
+      },
+      {
+       "key": "sleeper",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_sensor_time",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_processed",
+       "price": "0.67",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_retained",
+       "price": "0.17",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding",
+       "price": "0.20",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding_setup",
+       "price": "1000.00",
+       "discount_percent": "0"
+      }
+     ]
+    },
+    {
+     "token": "T2",
+     "name": "Tier 2",
+     "monthly_minimum": "5000.00",
+     "commitment_years": 1,
+     "notes": [],
+     "products": [
+      {
+       "key": "edr",
+       "price": "2.55",
+       "discount_percent": "15"
+      },
+      {
+       "key": "app_control",
+       "price": "0.40",
+       "discount_percent": "0"
+      },
+      {
+       "key": "cloud_security",
+       "price": "150.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "code_security",
+       "price": "0.80",
+       "discount_percent": "0"
+      },
+      {
+       "key": "email_security",
+       "price": "1.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "telemetry",
+       "price": "0.18",
+       "discount_percent": "10"
+      },
+      {
+       "key": "retention_extended",
+       "price": "0.047",
+       "discount_percent": "0"
+      },
+      {
+       "key": "outputs",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_storage",
+       "price": "0.085714",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_export",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "payloads",
+       "price": "0.19",
+       "discount_percent": "0"
+      },
+      {
+       "key": "replay",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "vulnerability_reporting",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "playbook",
+       "price": "0.18",
+       "discount_percent": "0"
+      },
+      {
+       "key": "binlib",
+       "price": "0.01",
+       "discount_percent": "0"
+      },
+      {
+       "key": "zeek",
+       "price": "0.02",
+       "discount_percent": "0"
+      },
+      {
+       "key": "strelka",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "plaso",
+       "price": "0.52",
+       "discount_percent": "0"
+      },
+      {
+       "key": "hayabusa",
+       "price": "0.13",
+       "discount_percent": "0"
+      },
+      {
+       "key": "sleeper",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_sensor_time",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_processed",
+       "price": "0.67",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_retained",
+       "price": "0.17",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding",
+       "price": "0.20",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding_setup",
+       "price": "1000.00",
+       "discount_percent": "0"
+      }
+     ]
+    },
+    {
+     "token": "T3",
+     "name": "Tier 3",
+     "monthly_minimum": "20000.00",
+     "commitment_years": 1,
+     "notes": [],
+     "products": [
+      {
+       "key": "edr",
+       "price": "2.10",
+       "discount_percent": "30"
+      },
+      {
+       "key": "app_control",
+       "price": "0.40",
+       "discount_percent": "0"
+      },
+      {
+       "key": "cloud_security",
+       "price": "150.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "code_security",
+       "price": "0.80",
+       "discount_percent": "0"
+      },
+      {
+       "key": "email_security",
+       "price": "1.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "telemetry",
+       "price": "0.17",
+       "discount_percent": "15"
+      },
+      {
+       "key": "retention_extended",
+       "price": "0.047",
+       "discount_percent": "0"
+      },
+      {
+       "key": "outputs",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_storage",
+       "price": "0.085714",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_export",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "payloads",
+       "price": "0.19",
+       "discount_percent": "0"
+      },
+      {
+       "key": "replay",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "vulnerability_reporting",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "playbook",
+       "price": "0.18",
+       "discount_percent": "0"
+      },
+      {
+       "key": "binlib",
+       "price": "0.01",
+       "discount_percent": "0"
+      },
+      {
+       "key": "zeek",
+       "price": "0.02",
+       "discount_percent": "0"
+      },
+      {
+       "key": "strelka",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "plaso",
+       "price": "0.52",
+       "discount_percent": "0"
+      },
+      {
+       "key": "hayabusa",
+       "price": "0.13",
+       "discount_percent": "0"
+      },
+      {
+       "key": "sleeper",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_sensor_time",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_processed",
+       "price": "0.67",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_retained",
+       "price": "0.17",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding",
+       "price": "0.20",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding_setup",
+       "price": "1000.00",
+       "discount_percent": "0"
+      }
+     ]
+    },
+    {
+     "token": "T4",
+     "name": "Tier 4",
+     "monthly_minimum": "50000.00",
+     "commitment_years": 1,
+     "notes": [],
+     "products": [
+      {
+       "key": "edr",
+       "price": "1.80",
+       "discount_percent": "40"
+      },
+      {
+       "key": "app_control",
+       "price": "0.40",
+       "discount_percent": "0"
+      },
+      {
+       "key": "cloud_security",
+       "price": "150.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "code_security",
+       "price": "0.80",
+       "discount_percent": "0"
+      },
+      {
+       "key": "email_security",
+       "price": "1.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "telemetry",
+       "price": "0.16",
+       "discount_percent": "20"
+      },
+      {
+       "key": "retention_extended",
+       "price": "0.047",
+       "discount_percent": "0"
+      },
+      {
+       "key": "outputs",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_storage",
+       "price": "0.085714",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_export",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "payloads",
+       "price": "0.19",
+       "discount_percent": "0"
+      },
+      {
+       "key": "replay",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "vulnerability_reporting",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "playbook",
+       "price": "0.18",
+       "discount_percent": "0"
+      },
+      {
+       "key": "binlib",
+       "price": "0.01",
+       "discount_percent": "0"
+      },
+      {
+       "key": "zeek",
+       "price": "0.02",
+       "discount_percent": "0"
+      },
+      {
+       "key": "strelka",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "plaso",
+       "price": "0.52",
+       "discount_percent": "0"
+      },
+      {
+       "key": "hayabusa",
+       "price": "0.13",
+       "discount_percent": "0"
+      },
+      {
+       "key": "sleeper",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_sensor_time",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_processed",
+       "price": "0.67",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_retained",
+       "price": "0.17",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding",
+       "price": "0.20",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding_setup",
+       "price": "1000.00",
+       "discount_percent": "0"
+      }
+     ]
+    },
+    {
+     "token": "T13YD",
+     "name": "Tier 1, 3-year commitment",
+     "monthly_minimum": "1000.00",
+     "commitment_years": 3,
+     "notes": [],
+     "products": [
+      {
+       "key": "edr",
+       "price": "2.56",
+       "discount_percent": "14.67"
+      },
+      {
+       "key": "app_control",
+       "price": "0.40",
+       "discount_percent": "0"
+      },
+      {
+       "key": "cloud_security",
+       "price": "150.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "code_security",
+       "price": "0.80",
+       "discount_percent": "0"
+      },
+      {
+       "key": "email_security",
+       "price": "1.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "telemetry",
+       "price": "0.17",
+       "discount_percent": "15"
+      },
+      {
+       "key": "retention_extended",
+       "price": "0.047",
+       "discount_percent": "0"
+      },
+      {
+       "key": "outputs",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_storage",
+       "price": "0.085714",
+       "discount_percent": "0"
+      },
+      {
+       "key": "artifact_export",
+       "price": "0.12",
+       "discount_percent": "0"
+      },
+      {
+       "key": "payloads",
+       "price": "0.19",
+       "discount_percent": "0"
+      },
+      {
+       "key": "replay",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "vulnerability_reporting",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "playbook",
+       "price": "0.18",
+       "discount_percent": "0"
+      },
+      {
+       "key": "binlib",
+       "price": "0.01",
+       "discount_percent": "0"
+      },
+      {
+       "key": "zeek",
+       "price": "0.02",
+       "discount_percent": "0"
+      },
+      {
+       "key": "strelka",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "plaso",
+       "price": "0.52",
+       "discount_percent": "0"
+      },
+      {
+       "key": "hayabusa",
+       "price": "0.13",
+       "discount_percent": "0"
+      },
+      {
+       "key": "sleeper",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_sensor_time",
+       "price": "0.10",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_processed",
+       "price": "0.67",
+       "discount_percent": "0"
+      },
+      {
+       "key": "usage_events_retained",
+       "price": "0.17",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding",
+       "price": "0.20",
+       "discount_percent": "0"
+      },
+      {
+       "key": "custom_branding_setup",
+       "price": "1000.00",
+       "discount_percent": "0"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "discounts": [],
+ "billing_model": []
+}

@@ -700,8 +700,8 @@ re-sent for the new date.
 ## Plans, the free tier, and the mailbox cap
 
 Email Security is generally available. **Subscribing to the Email Security
-extension is the purchase**. Paid usage costs **$1 per protected mailbox per
-month**, billed daily at **$1/30 per mailbox-day** on that day's protected-mailbox
+extension is the purchase**. Paid usage costs **[[price:email_security]] per protected mailbox per
+month**, billed daily at **[[price:email_security]]/30 per mailbox-day** on that day's protected-mailbox
 count. See [security product billing](../7-administration/billing/security-products.md).
 
 Email Security has a **perpetual free tier**, like the two free sensors of the
@@ -761,7 +761,7 @@ the cap alone does not guarantee it will become protected.
 
 Raise the organization's configured sensor quota **above 2**, to at least 3, on
 the console's billing page. The organization is then on a paid plan: the cap is
-lifted and **every protected mailbox is billed at $1 per month**, including the
+lifted and **every protected mailbox is billed at [[price:email_security]] per month**, including the
 first 10: the free allowance is not subtracted from the bill, the same as
 sensors.
 

@@ -1,16 +1,16 @@
 # Sleeper Deployment
 
-LimaCharlie's usage-based billing enables incident responders to offer pre-deployments to their customers at almost zero cost. That is, they can deploy across an Organization's entire fleet and lay dormant in 'sleeper mode' at a cost of just $0.10 per 30 days. With agents deployed ahead of an incident, responders can offer competitive SLAs.
+LimaCharlie's usage-based billing enables incident responders to offer pre-deployments to their customers at almost zero cost. That is, they can deploy across an Organization's entire fleet and lay dormant in 'sleeper mode' at a cost of just [[price:sleeper]] per sensor per 30 days. With agents deployed ahead of an incident, responders can offer competitive SLAs.
 
 > Have more questions?
 >
 > For more details on sleeper mode deployments, feel free to contact us at [answers@limacharlie.io](mailto:answers@limacharlie.io) or book a quick call with the engineering team to discuss your use case.
 
-Sleeper billing uses the following metrics. The figures are examples; the [Pricing API](../../7-administration/billing/pricing-api.md) returns the current prices that apply to you.
+Sleeper billing uses the following metrics. These are the standard list prices; the [Pricing API](../../7-administration/billing/pricing-api.md) returns the prices that apply to you.
 
 | Connected Time | Events Processed | Events Retained |
 | --- | --- | --- |
-| $0.10 per 30 days | $0.67 per 100,000 events | $0.17 per 100,000 events |
+| [[price:sleeper]] per 30 days | [[price:usage_events_processed]] per 100,000 events | [[price:usage_events_retained]] per 100,000 events |
 
 Using sleeper deployments is done via Sensor tagging. Applying the `lc:sleeper` Tag to a Sensor will stop LimaCharlie telemetry collection activity on the host. Within 10 minutes of the tag being applied, the sensor will enter sleeper mode and will be billed only for its "Connected Time" as outlined above. If the tag is removed, normal operations resume within 10 minutes.
 
@@ -21,7 +21,7 @@ This means a sample scenario around pre-deploying in an enterprise could look so
 1. Create a new Organization in LimaCharlie.
 2. Set the Quota to 3 to enable billing.
 3. Create a new Installation Key, and set the `lc:sleeper` tag on the key.
-4. Enroll any number of EDR sensors. Charges will apply as specified above. For example, if you deploy 100 Sensors in sleeper mode, total monthly costs will be $10.
+4. Enroll any number of EDR sensors. Charges will apply as specified above. For example, if you deploy 100 Sensors in sleeper mode, you pay the connected-time price (100 × [[price:sleeper]]) per 30 days.
 5. Whenever you need to "wake up" and use some of the EDRs, set the Quota to the number of Sensors you need (e.g. if you want to wake up 5 sensors, set the quota to at least 5), remove the `lc:sleeper` tag from the specific Sensors, and within 10 minutes they will be online, billed according to the quota.
 6. When you're done, just re-add the `lc:sleeper` tag and lower the Quota back down.
 

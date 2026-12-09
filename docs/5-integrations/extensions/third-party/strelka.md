@@ -2,7 +2,7 @@
 
 ## Strelka Extension Pricing
 
-ext-strelka is billed per GB of data scanned: the size of each file it scans. On top of that, its usage incurs Artifact export of the processed artifacts as well as webhook data received in LimaCharlie, with the related costs. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the current rate, as the `strelka` product, and the rates of the artifact products.
+ext-strelka is billed at [[price:strelka]] per GB of data scanned: the size of each file it scans. On top of that, its usage incurs Artifact export of the processed artifacts as well as webhook data received in LimaCharlie, with the related costs. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the prices that apply to you (the standard list price is shown here), as the `strelka` product, and the rates of the artifact products.
 
 [Strelka](https://github.com/target/strelka) is a real-time file scanning system used for threat hunting, threat detection, and incident response.
 

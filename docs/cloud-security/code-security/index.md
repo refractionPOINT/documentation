@@ -2,7 +2,7 @@
 
 Code Security is generally available through the **Cloud Security** extension.
 **Subscribing to the extension is the purchase**. Paid Code Security usage costs
-**$0.80 per protected repository per month**, billed daily at **$0.80/30 per
+**[[price:code_security]] per protected repository per month**, billed daily at **[[price:code_security]]/30 per
 repository-day** on that day's protected-repository count, plus the existing
 Cloud Security base fee. See [security product billing](../../7-administration/billing/security-products.md);
 the [Pricing API](../../7-administration/billing/pricing-api.md) returns the current price for your organization.
