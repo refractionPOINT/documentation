@@ -33,6 +33,10 @@ The STDOUT and STDERR data will be returned in a related `RECEIPT` event, up to 
 
 The payload is retrieved by the endpoint agent over HTTPS to the Ingestion API DNS endpoint. This DNS entry is available from the Sensor Download section of the web app if you need to allow it.
 
+## Billing
+
+Payload data is billed on the bytes sent to endpoints, counted once per endpoint the payload is sent to, at [[price:payloads]] per GB (the standard list price): a 1 GB payload run on 10 endpoints is 10 GB. The [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `payloads` product.
+
 ## Upload / Download via REST
 
 Creating and getting Payloads is done asynchronously. The relevant REST APIs will return specific signed URLs instead of the actual Payload. In the case of a retrieving an existing payload, simply doing an HTTP GET using the returned URL will download the payload content. When creating a Payload the returned URL should be used in an HTTP PUT using the URL like:

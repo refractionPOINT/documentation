@@ -2,6 +2,8 @@
 
 Stream telemetry to external destinations.
 
+Data sent by outputs is billed at [[price:outputs]] per GB at list price, except to Google Cloud destinations in the datacenter's own region. See [Output Billing](billing.md).
+
 ## Documentation
 
 - [Output Allowlisting](allowlisting.md) - Filtering output data

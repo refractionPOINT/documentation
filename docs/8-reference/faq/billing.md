@@ -29,7 +29,7 @@ To understand the impact on your organization, check the **Metered Usage** secti
 
 ## What is Usage-Based Billing?
 
-Along with our predictable per endpoint pricing model, LimaCharlie offers a pure usage-based billing model for our Endpoint Detection & Response (EDR) capability. Pricing within this model is calculated solely on the time the Sensor is connected, events processed, and events stored. See [billing options](../../7-administration/billing/options.md) for more detail.
+Along with our predictable per endpoint pricing model, LimaCharlie offers a pure usage-based billing model for our Endpoint Detection & Response (EDR) capability. Pricing within this model is calculated solely on the time the Sensor is connected, events processed, and events stored: at list price, [[price:usage_sensor_time]] per sensor per 30 days connected, [[price:usage_events_processed]] per [[unit:usage_events_processed]] processed and [[price:usage_events_retained]] per [[unit:usage_events_retained]] retained. See [billing options](../../7-administration/billing/options.md) for more detail.
 
 We acknowledge that some might not need the entirety of available components all the time, and might benefit from having access to an Endpoint Agent on an ad-hoc basis. This approach enables the following:
 
@@ -58,7 +58,7 @@ There are two categories of Sensors: sensors billed on Quota set by the user (vS
 
 ### vSensors
 
-LimaCharlie has the concept of a vSensor. A vSensor is a virtual sensor used for the purpose of setting up quota and billing of Endpoint Agents. vSensor pricing matches that listed on our pricing page, and includes a year of full telemetry storage by default. Keeping data past 12 months is billed separately; see [Extended data retention](../../7-administration/extended-retention.md).
+LimaCharlie has the concept of a vSensor. A vSensor is a virtual sensor used for the purpose of setting up quota and billing of Endpoint Agents. A vSensor costs [[price:edr]] per month at list price (the [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `edr` product), and includes a year of full telemetry storage by default. Keeping data past 12 months is billed separately; see [Extended data retention](../../7-administration/extended-retention.md).
 
 Our transparent pricing and quota-based approach allows you to easily mix and match deployments, while staying within a certain price point.
 

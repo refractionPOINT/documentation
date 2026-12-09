@@ -1,6 +1,6 @@
 # Output Billing
 
-LimaCharlie aims to bill outputs at cost. This means that as a default outputs are billed accordingly to the [published pricing](https://limacharlie.io/pricing).
+LimaCharlie aims to bill outputs at cost. By default, data sent by outputs is billed at [[price:outputs]] per GB (the standard list price). The [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `outputs` product.
 
 An exception to this is outputs that use Google Cloud Platform mechanism where the destination region is the same as the one the relevant LimaCharlie datacenter lives in. In those cases, outputs are not billed.
 
