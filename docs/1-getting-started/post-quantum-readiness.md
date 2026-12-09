@@ -113,7 +113,7 @@ The fix text is shown in full instead of cut to a line:
 - Files and commands (multi-line text after a colon, or text in backticks) are shown as code blocks with a **Copy** button.
 - The command that checks a Vulnerability Reporting fix on the host appears as **Check the fix**.
 - The **Upgrade to:** line appears only when the finding has no other fix text.
-- A Cloud Security fix shows the steps written for its first affected resource, and says so ("Written for …; each affected asset has its own steps in Cloud Security"), because those steps name that resource's domains and selectors.
+- A Cloud Security fix shows the steps written for its first affected resource, and names that resource with its provider, account and region ("Steps written for one of the 3 affected resources: my-project (GCP · my-project / global). Each resource has its own steps in Cloud Security."), because those steps name that resource's domains and selectors.
 - The fix for a mail domain without MTA-STS has four steps, testing first and enforcing last: serve the policy file in `testing` mode, publish the `_mta-sts` DNS record, publish the `_smtp._tls` (TLS-RPT) record so reports show what would have failed, then change the policy to `enforce`.
 
 ### Which add-ons fill which section
