@@ -8,6 +8,8 @@ Once subscribed, detections from the organization are ingested and converted int
 
 Navigate to the [Cases extension page](https://app.limacharlie.io/add-ons/extension-detail/ext-cases) in the marketplace. Select the organization you wish to enable it for, and select **Subscribe**.
 
+Cases costs [[price:cases]] per organization per month, with no per-endpoint charge. That is the standard list price; the [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `cases` product.
+
 On subscription, the extension automatically:
 
 1. Installs D&R rules that forward detections to the cases system via extension requests

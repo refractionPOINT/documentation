@@ -42,6 +42,8 @@ To enable Soteria's EDR ruleset, navigate to the **Extensions** section of the A
 
 #### Please note: Pricing may reflect when the screenshot was taken, not the actual pricing
 
+The Soteria EDR rules cost [[price:soteria_edr_rules]] per endpoint per month, billed on the organization's sensor quota once subscribed. That is the standard list price; the [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `soteria_edr_rules` product.
+
 Under the Organization dropdown, select a tenant (organization) you want to subscribe to Soteria rules and click **Subscribe**.
 
 ![soteria edr 2](../../../assets/images/soteria-edr-2.png)

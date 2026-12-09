@@ -470,7 +470,7 @@ See [Run an LCQL Query](index.md#run-an-lcql-query) for how to discover `$SEARCH
 
 ## Writing Efficient and Performant Queries
 
-Query cost is measured by the amount of data churned (billed per 200,000 events evaluated), and speed tracks the same factor: the fewer events a query has to scan and the less data it has to return, the faster and cheaper it is. The patterns below reduce both.
+Query cost is measured by the amount of data churned (billed per 200,000 events evaluated, [[price:replay]] per million events at list price), and speed tracks the same factor: the fewer events a query has to scan and the less data it has to return, the faster and cheaper it is. The patterns below reduce both.
 
 ### Prefer Projections (Select Only the Fields You Need)
 

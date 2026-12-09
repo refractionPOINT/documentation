@@ -258,7 +258,7 @@ Do not call a step done until you have seen evidence. After each item:
 | --- | --- |
 | Sensor | `limacharlie sensor list --online --output yaml` lists the host. |
 | Adapter | `limacharlie cloud-adapter sensors --key <name>` returns a sensor, and `limacharlie sensor list --output yaml` shows its platform. |
-| Data flowing | `sensor list` is usually enough. If you also want to see events, tell the person that searches are metered (billed by the amount of data evaluated, per the [query console page](4-data-queries/query-console-ui.md)), keep the window short, such as the last 15 minutes, and ask first. Use `limacharlie ai generate-query`, then `limacharlie search validate`, then `limacharlie search run --start <ts> --end <ts>`. Do not write the query text yourself, and compute timestamps with `date +%s`, never by hand. |
+| Data flowing | `sensor list` is usually enough. If you also want to see events, tell the person that searches are metered (billed by the amount of data evaluated, [[price:replay]] per million events at list price, per the [query console page](4-data-queries/query-console-ui.md)), keep the window short, such as the last 15 minutes, and ask first. Use `limacharlie ai generate-query`, then `limacharlie search validate`, then `limacharlie search run --start <ts> --end <ts>`. Do not write the query text yourself, and compute timestamps with `date +%s`, never by hand. |
 | Cloud Security | `limacharlie cloudsec scan-status --provider <provider>` shows a completed sweep with no error. |
 | Email Security | `limacharlie mailsec coverage` shows the mailboxes protected. |
 

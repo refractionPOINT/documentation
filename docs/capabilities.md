@@ -375,7 +375,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - Onboarding: `recommended`
 - Set up: [Soteria EDR](3-detection-response/managed-rulesets/soteria/edr.md), [Soteria AWS](3-detection-response/managed-rulesets/soteria/aws.md), [Soteria M365](3-detection-response/managed-rulesets/soteria/m365.md)
 - CLI: `limacharlie extension subscribe --name soteria-rules-edr`
-- Pricing: marketplace listing for `soteria-rules-edr`, `soteria-rules-aws` and `soteria-rules-o365`
+- Pricing: `soteria_edr_rules`, `soteria_aws_rules`, `soteria_m365_rules`
 
 ### Your own rules, drafted with AI {#ai-rules}
 
@@ -477,7 +477,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - Onboarding: `optional`
 - Set up: [Cases](5-integrations/extensions/limacharlie/cases.md)
 - CLI: `limacharlie extension subscribe --name ext-cases`, `limacharlie case`
-- Pricing: marketplace listing for `ext-cases`
+- Pricing: `cases`
 
 ### Usage alerts {#usage-alerts}
 
@@ -501,7 +501,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - Onboarding: `optional`
 - Set up: [Data & Queries](4-data-queries/index.md), [Query Console](4-data-queries/query-console-ui.md), [Query CLI](4-data-queries/query-cli.md)
 - CLI: `limacharlie ai generate-query`, `limacharlie search run`
-- Pricing: pricing page (searches are metered by the data they evaluate)
+- Pricing: `replay` (searches are metered by the events they evaluate, on the same product as Replay)
 
 ### Entities {#entities}
 

@@ -36,7 +36,7 @@ Start every tenant with the Soteria rulesets that match what it runs:
 
 You can't read or edit Soteria's rules, so they are a baseline, not your detection content. Put your own on top (next section). Other managed sources exist for specific needs: the [Community Rules](../../3-detection-response/managed-rulesets/community-rules.md) library for one-off additions, and the [Sigma converter](../../3-detection-response/managed-rulesets/sigma-converter.md) if you already hold Sigma rules you want to translate.
 
-Each managed ruleset has its own subscription terms. The Soteria EDR rules bill per endpoint per month. Check each marketplace listing and the [pricing page](https://limacharlie.io/pricing).
+Each managed ruleset has its own subscription terms. At list price, the Soteria EDR rules cost [[price:soteria_edr_rules]] per endpoint per month, and the Soteria AWS and Microsoft 365 rules [[price:soteria_aws_rules]] and [[price:soteria_m365_rules]] per organization per month. The [Pricing API](../../7-administration/billing/pricing-api.md) returns the prices that apply to you.
 
 ### Your own rules
 
@@ -77,7 +77,7 @@ The walkthrough's [threat intelligence part](../mssp-walkthrough.md#part-13-thre
 
 ## Cases: the shared queue
 
-[Cases](../../5-integrations/extensions/limacharlie/cases.md) is the queue your analysts and agents work from. It is billed as a flat fee per organization per month, with no per-endpoint charge.
+[Cases](../../5-integrations/extensions/limacharlie/cases.md) is the queue your analysts and agents work from. It is billed as a flat fee of [[price:cases]] per organization per month at list price, with no per-endpoint charge.
 
 In the default `all` ingestion mode, a rule the extension installs forwards the tenant's detections to Cases, whatever product produced them (internal categories starting with `__` are left out). In `tailored` mode, only detections a D&R rule forwards with the `ingest_detection` action become cases. Pick `tailored` when a tenant produces detections you want to keep but not triage. [Auto-grouping](../../5-integrations/extensions/limacharlie/cases.md#auto-grouping) is on by default. Detections from the same sensor within a 24-hour sliding window join one case, and a matching case that was already resolved or closed is reopened rather than a new one opened. Set the grouping key and window in the template.
 

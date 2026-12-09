@@ -685,7 +685,7 @@ You don't write rules from scratch on day one. Start from a managed ruleset, ask
 
 ### Step 1: Subscribe to the Soteria rulesets
 
-[Soteria EDR](../3-detection-response/managed-rulesets/soteria/edr.md) is the baseline for every customer with endpoints. It covers Windows, Linux and macOS, and the extension is `soteria-rules-edr`. It bills per endpoint per month, so make sure each customer's contract covers it. Subscribe from the marketplace, or with `limacharlie extension subscribe --name soteria-rules-edr`. For the customers who buy EDR monitoring, add `limacharlie --oid "$NEW_OID" extension subscribe --name soteria-rules-edr` to the [onboarding script](#automate-the-new-customer-onboarding).
+[Soteria EDR](../3-detection-response/managed-rulesets/soteria/edr.md) is the baseline for every customer with endpoints. It covers Windows, Linux and macOS, and the extension is `soteria-rules-edr`. It bills [[price:soteria_edr_rules]] per endpoint per month at list price, so make sure each customer's contract covers it. Subscribe from the marketplace, or with `limacharlie extension subscribe --name soteria-rules-edr`. For the customers who buy EDR monitoring, add `limacharlie --oid "$NEW_OID" extension subscribe --name soteria-rules-edr` to the [onboarding script](#automate-the-new-customer-onboarding).
 
 Where a customer runs those clouds, add [Soteria AWS](../3-detection-response/managed-rulesets/soteria/aws.md) (`soteria-rules-aws`) or [Soteria M365](../3-detection-response/managed-rulesets/soteria/m365.md) (`soteria-rules-o365`). They need the matching adapter feeding events first. For an AWS-heavy customer like Globex, Soteria AWS covers CloudTrail and GuardDuty events.
 
@@ -1110,7 +1110,7 @@ That's: last 24 hours → only Windows sensors → only `NEW_PROCESS` events →
 
 ### Estimate cost before you run a hunt
 
-Queries are billed per million events evaluated, not per result returned. Before you launch a 30-day hunt across a 200-sensor customer, estimate it:
+Queries are billed per million events evaluated ([[price:replay]] per million at list price), not per result returned. Before you launch a 30-day hunt across a 200-sensor customer, estimate it:
 
 ```bash
 limacharlie search estimate \
