@@ -99,7 +99,9 @@ A directory is refused when it is:
 - under the sensor's own files (`self_protected`);
 - too broad (`prefix_too_broad`): on Windows a drive root, `%ProgramFiles%\`, `%SystemRoot%\`, `Users\` and similar; on Linux and macOS a directory with fewer than two components, a shared or temporary directory, or exactly one of `/usr/bin/`, `/usr/sbin/`, `/usr/lib/`, `/usr/share/`, `/usr/local/`, `/var/lib/`, `/var/log/`, `/var/tmp/`, `/var/cache/` or `/home/`. A directory *below* one of those is fine: `/var/lib/magicinfo/webapps/` is the use case.
 
-At the host, an absolute path with a symbolic link or reparse point in any component is refused (`symlink_in_path`). A directory that does not exist is `not_applicable` (`directory_missing`): a rule over nothing would look like protection. A class member that is absent is a different case: the subject cannot create files in it when it appears (see [Linux](#linux), and the exception in [Limits](#limits)). On macOS, a directory under `/System/`, `/bin/`, `/sbin/` or `/usr/` (except `/usr/local/`) answers `sip_protected`: only Apple writes there.
+At the host, an absolute path with a symbolic link or reparse point in any component is refused (`symlink_in_path`). A directory that does not exist is `not_applicable` (`directory_missing`): a rule over nothing would look like protection. A class member reached through a symbolic link (`/lib/systemd/` on a host where `/lib` is a link to `/usr/lib`) is resolved to its real path when the sensor registers it, and duplicates fold into one. A member that cannot be resolved is skipped and picked up on a later check, like an absent one. Writes are judged on where they really land.
+
+A class member that is absent is a different case: the subject cannot create files in it when it appears (see [Linux](#linux), and the exception in [Limits](#limits)). On macOS, a directory under `/System/`, `/bin/`, `/sbin/` or `/usr/` (except `/usr/local/`) answers `sip_protected`: only Apple writes there.
 
 The record states one rule, "this program may not write under these directories". It has no "may only write under" form. Monitor mode shows what a server writes, so that you can choose directories with that evidence.
 
@@ -142,7 +144,7 @@ Endpoint Security asks the sensor's system extension about each operation inside
 | Platform | Needs |
 | --- | --- |
 | Windows | A sensor with this action and its driver loaded, and **performance mode off**. See [Performance mode](#windows-performance-mode). |
-| Linux | A sensor with this action, and a kernel where either the BPF LSM or `fmod_ret` programs on the file hooks can be attached, with BTF. The sensor tests this on the host instead of going by the kernel version, and the answer's detail names what it found ("neither the bpf LSM nor fmod_ret on security_inode_* could be attached", "no BTF"). Ubuntu 18.04's 5.4 kernel cannot serve it. The sensor tests the host, so an older kernel with the hooks backported, such as RHEL 8's, can. |
+| Linux | A sensor with this action, and a kernel where either the BPF LSM or `fmod_ret` programs on the file hooks can be attached, with BTF. The sensor tests this on the host instead of going by the kernel version, and the answer's detail names what it found ("neither the bpf LSM nor fmod_ret on security_inode_* could be attached", "no BTF"). A 5.4 kernel, for example, cannot serve it. The sensor tests the host, so an older kernel with the hooks backported, such as RHEL 8's, can. |
 | macOS | macOS 13 or later, with the sensor's system extension approved and given Full Disk Access. |
 
 A sensor that is too old to know the action answers `unsupported` with `action_type_unknown`. A host that cannot serve it answers `unsupported` with `write_enforcer_unavailable`, and the console shows the reason. These answers, and `file_filter_disabled` below, are not final: the engine asks the host again on a later proposal once 7 days have passed, so a host that has since been upgraded or left performance mode is not left out of the WinRAR record for good. Nothing is applied to a host that answers `unsupported`.
@@ -173,7 +175,7 @@ The sensor reads the host back after the apply and on every check, and confirms:
 
 An enforced rule emits `mitigation.blocked`. Its `sensor` field holds the sensor's report: `kind: file_write`, the `operation` (`create`, `overwrite`, `rename`, `link`, `symlink`, `truncate`, `clone` or `copy`), the subject's `image` and user, the `target_path` written and, when the directory came from a class, `member_class`. A monitor rule emits `mitigation.would_block`, whose `culprit` has `kind: file_write`, the program as `process_path`, its `user`, and the file as `target`. Neither carries file content or a command line.
 
-The sensor folds repeats: one report per mitigation, process, operation and directory for 60 seconds, An archive that drops 40 files into a Startup folder is one event with `denials: 40`. At most 8 denials per rule per second are queued on the host, and the sensor sends at most 10 events per mitigation per minute and says when it suppressed some. See [Events](events.md).
+The sensor folds repeats: one report per mitigation, process, operation and directory for 60 seconds. An archive that drops 40 files into a Startup folder is one event with `denials: 40`. At most 8 denials per rule per second are queued on the host, and the sensor sends at most 10 events per mitigation per minute and says when it suppressed some. See [Events](events.md).
 
 ## Limits
 
