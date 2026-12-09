@@ -26,6 +26,8 @@ Listing or getting an installation key through the API or CLI returns these fiel
 
 Installation keys do not expire. A key keeps working until it is deleted or its quota is used up.
 
+When a sensor is refused enrollment because its key's quota is used up or the key does not exist, it is told to wait about 10 minutes before trying again, and for the next hour other new sensors using that key are turned away the same way. Sensors already enrolled with the key are not affected. Raising the key's quota (or editing the key) lifts the block right away; a sensor that is already waiting enrolls when its wait ends, within about 10 minutes.
+
 Deleting a key stops new enrollments with it. Native sensors that already enrolled keep working, but adapters configured with the key's `iid` are refused the next time they connect.
 
 ## Management
