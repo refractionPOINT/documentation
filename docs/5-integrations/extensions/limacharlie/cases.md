@@ -1043,7 +1043,7 @@ The summary report includes per-organization and aggregate metrics:
 
 - **MTTA** -- Average and median time to acknowledge, with SLA compliance
 - **MTTR** -- Average and median time to resolve, with SLA compliance
-- **Volume** -- Total case counts, true positives, and false positives. `volume.dropped_detections` is how many detections in the period did not become cases because the organization was over its [detection limit](#detection-limit) (counted to the hour; `0` when none). When it is not zero, the other figures describe only the detections that did become cases.
+- **Volume** -- Total case counts, true positives, and false positives. `volume.dropped_detections` is how many detections in the period did not become cases because the organization was over its [detection limit](#detection-limit) (counted to the hour; `0` when none, and absent if the count could not be read). When it is not zero, the other figures describe only the detections that did become cases.
 - **Classification rates** -- True positive vs false positive percentages
 
 ## Webhook Notifications
