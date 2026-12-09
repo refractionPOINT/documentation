@@ -180,7 +180,7 @@ Everything read from host content is a **string**: sysctl and registry values, c
 lock: { state: linux.lsm.lockdown }
 ```
 
-Reads one [catalog item](#catalog). Result: `{status, value, source}` when `ok`. `value` is a string. `source` says where it was read (a file path, a registry path or an API name such as `NetUserModalsGet` or `AuditQuerySystemPolicy`). An item the evaluator does not know reads as `unsupported`. The hive does not check item names, except that it refuses a name under `windows.account.` or `windows.audit.` that the [catalog](#windows) does not list, so check names against the catalog.
+Reads one [catalog item](#catalog). Result: `{status, value, source}` when `ok`, and `reason` when an item is `unreadable` and the sensor knows why. `value` is a string. `source` says where it was read (a file path, a registry path or an API name such as `NetUserModalsGet` or `AuditQuerySystemPolicy`). An item the evaluator does not know reads as `unsupported`. The hive does not check item names, except that it refuses a name under `windows.account.` or `windows.audit.` that the [catalog](#windows) does not list, so check names against the catalog.
 
 ### `sysctl`
 
@@ -655,7 +655,7 @@ Items for the `state` probe. Values are strings.
 | `windows.account.*` | Account policy, evaluator 1.5. Table below. |
 | `windows.audit.<name>` | Advanced audit policy, evaluator 1.5. Table below. |
 
-**Account policy (evaluator 1.5).** Read from the local account database (`NetUserModalsGet`), so on a domain controller it is the domain's policy, and on a domain member it is the policy of the local accounts. `source` names the API. An item the host cannot answer is `unreadable` with a reason, never `absent` for a policy that exists.
+**Account policy (evaluator 1.5).** Read from the local account database (`NetUserModalsGet`), so on a domain controller it is the domain's policy, and on a domain member it is the policy of the local accounts. `source` names the API. An item the host cannot answer is `unreadable` with a [reason](#windows-policy-reasons), never `absent` for a policy that exists.
 
 | Item | Value |
 | --- | --- |
@@ -669,12 +669,12 @@ Items for the `state` probe. Values are strings.
 | `windows.account.admin_enabled`, `windows.account.guest_enabled` | `"1"` or `"0"`, for the built-in accounts with RID 500 and 501. |
 | `windows.account.admin_name`, `windows.account.guest_name` | The current name of those accounts, so a renamed account is found. |
 
-**Advanced audit policy (evaluator 1.5).** `windows.audit.<name>` is the audit setting of one subcategory, as `auditpol /get /category:*` shows it: `none`, `success`, `failure` or `success_and_failure`. `<name>` is the snake case of the English `auditpol` subcategory name, one of these 59:
+**Advanced audit policy (evaluator 1.5).** `windows.audit.<name>` is the audit setting of one subcategory, as `auditpol /get /category:*` shows it: `none`, `success`, `failure` or `success_and_failure`. `<name>` is the snake case of the English `auditpol` subcategory name, one of these 60:
 
 | Category | `<name>` |
 | --- | --- |
 | System | `security_state_change`, `security_system_extension`, `system_integrity`, `ipsec_driver`, `other_system_events` |
-| Logon/Logoff | `logon`, `logoff`, `account_lockout`, `ipsec_main_mode`, `ipsec_quick_mode`, `ipsec_extended_mode`, `special_logon`, `other_logon_logoff_events`, `network_policy_server`, `user_device_claims`, `group_membership` |
+| Logon/Logoff | `logon`, `logoff`, `account_lockout`, `ipsec_main_mode`, `ipsec_quick_mode`, `ipsec_extended_mode`, `special_logon`, `other_logon_logoff_events`, `network_policy_server`, `user_device_claims`, `group_membership`, `access_rights` (Windows Server 2016 and later) |
 | Object Access | `file_system`, `registry`, `kernel_object`, `sam`, `certification_services`, `application_generated`, `handle_manipulation`, `file_share`, `filtering_platform_packet_drop`, `filtering_platform_connection`, `other_object_access_events`, `detailed_file_share`, `removable_storage`, `central_policy_staging` |
 | Privilege Use | `sensitive_privilege_use`, `non_sensitive_privilege_use`, `other_privilege_use_events` |
 | Detailed Tracking | `process_creation`, `process_termination`, `dpapi_activity`, `rpc_events`, `plug_and_play_events`, `token_right_adjusted_events` |
@@ -682,6 +682,9 @@ Items for the `state` probe. Values are strings.
 | Account Management | `user_account_management`, `computer_account_management`, `security_group_management`, `distribution_group_management`, `application_group_management`, `other_account_management_events` |
 | DS Access | `directory_service_access`, `directory_service_changes`, `directory_service_replication`, `detailed_directory_service_replication` |
 | Account Logon | `credential_validation`, `kerberos_service_ticket_operations`, `other_account_logon_events`, `kerberos_authentication_service` |
+
+<a id="windows-policy-reasons"></a>
+**Why a Windows 1.5 item has no value.** An account or audit item that cannot be read is `unreadable` and carries a `reason` naming the Windows error: `access_denied` (error 5), `privilege_not_held` (error 1314), or `win32_<code>` for any other error. An account item that cannot be trusted because the built-in account was renamed while it was read is `unreadable` with `reason: renamed`. When the audit policy as a whole cannot be read, every `windows.audit.*` item has the same reason. An audit subcategory that the Windows version does not have is `absent`, with no reason: `windows.audit.access_rights` is `absent` on a Windows that lacks it (it is reported by Windows Server 2016 and later). Test both with mocks, `{ status: unreadable, reason: access_denied }` and `{ status: absent }`, and see [Absence](#absence) and [Unreadable probes](#unreadable-probes) for what a rule should do about each.
 
 The hive holds a test mock's `value` to each item's encoding, and refuses a `windows.account.` or `windows.audit.` name that is not listed here.
 

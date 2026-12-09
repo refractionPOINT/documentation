@@ -394,6 +394,8 @@ probes:
 violation: 'cv.value != "success_and_failure"'
 ```
 
+An item that cannot be read is `unreadable` with a `reason` such as `access_denied`, `privilege_not_held` or `win32_<code>`, and a subcategory the Windows version lacks is `absent` (`windows.audit.access_rights` on a host older than Windows Server 2016). The rule above then reports `error` rather than `pass`, which is right for a benchmark: it never claims a setting it could not read. Declare a probe in `absent_is_pass` only when the subcategory's absence really means "nothing to audit".
+
 **A user right.** `user_right` returns the holders as SIDs, sorted, never names. A right nobody holds is `ok` with an empty `accounts`, never `absent`:
 
 ```yaml
