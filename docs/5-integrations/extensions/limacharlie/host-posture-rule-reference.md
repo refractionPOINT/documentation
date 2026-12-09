@@ -17,7 +17,7 @@ Where the two differ, this page says so. A rule can pass its tests at save time 
 | Evaluator in sensors 5.4.3 and 5.4.4 | 1.2 |
 | Evaluator in sensor 5.4.5 and later | 1.3 |
 | Evaluator in sensor 5.5.0 | 1.4 |
-| Evaluator in sensor releases after 5.5.0 that carry the Windows policy probes | 1.5 |
+| Evaluator in sensor 5.5.1 and later | 1.5 |
 | Highest `requires.evaluator` the hive's tests can run | `"1.5"` |
 
 Rules you write need **sensor 5.4.4 or later**:
@@ -34,7 +34,7 @@ What each evaluator version adds (sensor 5.4.3 already carries evaluator 1.2, bu
 | 1.2 | The [`code_signature`](#code_signature) probe. | 5.4.3 and later |
 | 1.3 | The [`yara`](#yara) probe runs (older sensors report it `unsupported`), and the [`packages`](#packages) probe reads Windows' installed-programs list (older sensors report it `unsupported` on Windows). | 5.4.5 and later |
 | 1.4 | The key and signature algorithms of a [`certs`](#certs) certificate. | 5.5.0 and later |
-| 1.5 | Windows policy: six more [registry roots](#registry), the `windows.account.*` and `windows.audit.*` [catalog items](#windows) and the [`user_right`](#user_right) probe. | Sensor releases after 5.5.0 |
+| 1.5 | Windows policy: six more [registry roots](#registry), the `windows.account.*` and `windows.audit.*` [catalog items](#windows) and the [`user_right`](#user_right) probe. | 5.5.1 and later |
 
 Set `requires.evaluator` in every rule, to the version of the newest feature it uses:
 
