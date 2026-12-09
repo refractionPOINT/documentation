@@ -14,7 +14,7 @@ This page covers the day-to-day flow. See also:
 - [AI check before approval](mitigations/ai-precheck.md): how the same agent can check a proposal against its hosts before you approve it and, if you allow it, approve it into monitor mode.
 - [Monitor mode](mitigations/monitor.md): how to judge a monitor window, what tried the blocked thing, and the optional detection on a would-block.
 - [Blocking a program's writes](mitigations/file-write-deny.md): the `file_write_deny` action, for flaws that make a program write where it should not.
-- [Blocking children by location](mitigations/exec-deny-by-location.md): refuse a program's children by the place they start from, such as a network path.
+- [Blocking children by location](mitigations/exec-deny-by-location.md): refuse a program's children by where the child's program file is, such as a network path.
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
 ## How a mitigation reaches a host

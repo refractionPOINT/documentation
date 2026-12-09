@@ -1,6 +1,6 @@
 # Blocking a Program's Children by Location
 
-An exec deny refuses to start a program. With a **parent**, it refuses only when a named program is the one starting it. The exec deny actions can now name the child by **where its file is**, instead of by which program it is: a directory, or a kind of place such as "a network path". This is for flaws where a trusted program is tricked into running something from a place an attacker controls.
+An exec deny refuses to start a program. With a **parent**, it refuses only when a named program is the one starting it. The exec deny actions can name the child by **where its file is**, instead of by which program it is: a directory, or a kind of place such as "a network path". This is for flaws where a trusted program is tricked into running something from a place an attacker controls.
 
 The standard example is CVE-2025-33053. Windows' `iediagcmd.exe` is a signed Microsoft program that starts tools using its working directory. An attacker points that directory at a WebDAV share and `iediagcmd.exe` starts the attacker's program from it. A mitigation that says "`iediagcmd.exe` may not start anything from a network path" closes it, and `iediagcmd.exe` keeps starting everything else.
 
@@ -8,7 +8,7 @@ This page covers the new forms. How a mitigation is proposed, approved and remov
 
 ## The two exec deny actions
 
-| Action | Platform | Refuses |
+| Action | Platform | Where it is judged |
 | --- | --- | --- |
 | `windows_exec_deny` | Windows | The sensor's driver refuses a process at creation. |
 | `exec_deny` | macOS | The sensor's system extension refuses an execution through Endpoint Security. |
@@ -24,7 +24,7 @@ The `target` takes two new forms. **Both are allowed only with a `parent`.** Wit
 | `{path_prefix}` | The child's file is under this directory. A Windows prefix ends `\`, a macOS prefix ends `/`. |
 | `{prefix_class}` | The child's file is in a kind of place the sensor works out on the host. |
 
-The other target forms (`path`, `path` with `sha256`, `class: shells`, and on macOS `app`, `team_id`) work as before.
+The other target forms work as before: on Windows `{path}`, `{path, sha256}` and `{class: shells}`; on macOS `{path, sha256}`, `{app, version_below}`, `{team_id, signing_id}` and `{class: shells}`.
 
 ### Location classes
 
@@ -32,7 +32,7 @@ The other target forms (`path`, `path` with `sha256`, `class: shells`, and on ma
 | --- | --- | --- |
 | `network` | A file on a network file system: SMB, WebDAV, an NFS client, a drive redirected through Remote Desktop, a mapped drive. | A file on a mounted network volume (`smbfs`, `nfs`, `webdav`, `afpfs`). The sensor follows mounts and unmounts as they happen, so a program started right after a WebDAV mount is judged. |
 | `downloads` | Each user profile's `Downloads\`. | Each home's `Downloads/`. |
-| `temp` | Each profile's `AppData\Local\Temp\` and `%SystemRoot%\Temp\`. | The system's temporary directory trees. |
+| `temp` | Each profile's `AppData\Local\Temp\` and `%SystemRoot%\Temp\`. | `/private/tmp/`, `/private/var/tmp/` and `/private/var/folders/`. |
 | `appdata` | Each profile's `AppData\Roaming\` and `AppData\Local\`. | Not available: macOS has no such place, and the record is refused. |
 
 A class that names "each profile" or "each home" is worked out when the mitigation is applied and again on every sensor check, so a new account is covered from the next check. At most 64 directories are covered per rule; past that the rest are not, and the host reports `members_truncated`. Windows profiles come from the profile list in the registry. Homes are the local users' homes.
@@ -41,10 +41,10 @@ A class that names "each profile" or "each home" is worked out when the mitigati
 
 A `path_prefix` target follows the same rules as a `path_prefix` parent on that platform:
 
-- Windows: a drive path, or one starting `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramData%`, `%SystemDrive%` or `%SystemRoot%`, ending `\`. macOS: an absolute path ending `/`.
+- Windows: a drive path, or one starting `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramData%` or `%SystemDrive%`, ending `\`. macOS: an absolute path ending `/`.
 - A prefix that is too broad is refused with `prefix_too_broad`: a drive root, `%ProgramFiles%\`, `Windows\System32\`, `Users\` and similar on Windows, and on macOS a prefix with fewer than two components or one of the shared directories such as `/Applications/Utilities/`, `/usr/local/bin/` or `/opt/homebrew/`.
 - The sensor's own directories are refused (`self_protected`).
-- A prefix under a protected root is refused: `%SystemRoot%` and the Defender folders on Windows, `/System/`, `/bin/`, `/sbin/` and `/usr/` (except `/usr/local/`) on macOS. A Windows or Apple program can only ever be a `class: shells` target, under a parent.
+- A prefix under a protected root is refused: `%SystemRoot%`, `Windows Defender`, `Windows Defender Advanced Threat Protection` and `WindowsApps` on Windows; `/System/`, `/bin/`, `/sbin/`, `/usr/` (except `/usr/local/`), `/Library/Apple/` and `/private/var/db/` on macOS. A Windows or Apple program can only ever be a `class: shells` target, under a parent.
 - A prefix with a symbolic link or reparse point in an existing component is refused at the host (`symlink_in_path`). A prefix whose directory does not exist yet is applied anyway: the point is a place where a file may appear.
 
 ## A record
@@ -78,11 +78,11 @@ On macOS the same shape uses `exec_deny` with a `parent` of `{path_prefix}` or `
 
 ## How it is judged
 
-The sensor decides in the driver (Windows) or the system extension (macOS), before anything else judges the new process, and without calling the sensor process. A prefix target compares the child's file path with each resolved prefix, ignoring case. `network` compares what kind of file system the file is on. The parent clause works as before.
+The sensor decides in the driver (Windows) or the system extension (macOS), before Application Control, and without calling the sensor process. A prefix target compares the child's file path with each resolved prefix, ignoring case. `network` compares what kind of file system the file is on. The parent clause works as before.
 
 When the child's file name cannot be read, the program is allowed and the host counts it (`name_unresolved`). The sensor never blocks the host to decide.
 
-A prefix target has no file to key, so the sensor's read-back checks that the rule is listed with the same prefixes and expiry and that the driver or extension is enforcing. A prefix rule has no in-use check: a running program is not a reason to skip a host.
+A prefix target has no file to key, so the sensor's read-back checks that the rule is listed with the same prefixes and expiry and that the driver or extension is enforcing. For a prefix target the in-use check never answers yes, so `when_in_use: skip` does not skip a host. Running children under the prefix whose parent matches are still reported.
 
 When the rule refuses a program, the sensor reports it: `mitigation.blocked` with `kind: exec`, and the form is `path_prefix` or `prefix_class` (with the class). See [Events](events.md).
 
@@ -90,7 +90,7 @@ When the rule refuses a program, the sensor reports it: `mitigation.blocked` wit
 
 `windows_exec_deny` can be monitored with every target form, the new ones included. The program starts, and the sensor reports a would-block for each start that an enforced rule would have refused. See [Monitor mode](monitor.md).
 
-macOS `exec_deny` cannot be monitored in this version, with any target form. A macOS host asked to monitor it answers `monitor_unavailable`.
+macOS `exec_deny` cannot be monitored in this version, with any target form. A record or proposal that asks to monitor it is refused with `monitor_unsupported`, and a record that does not set `enforcement` enforces.
 
 ## What it needs
 
@@ -102,10 +102,10 @@ macOS `exec_deny` cannot be monitored in this version, with any target form. A m
 
 ## Limits
 
-- A location is where the child's **file** is, not where it was started from. A program copied to a local directory first is not matched by `network`.
+- A location is where the child's **file** is, not the working directory it was started in. A program copied to a local directory first is not matched by `network`.
 - `network` on Windows covers the network file systems the operating system reports as such. A program reached through a mapped drive or a UNC path is covered.
 - The record language has no way to refuse "everything except this directory". A rule names the places to refuse.
-- At most 64 `windows_exec_deny` rules per Windows sensor.
+- At most 64 `windows_exec_deny` rules per Windows sensor, and 64 `exec_deny` rules per macOS sensor.
 
 ## Reference
 
@@ -115,6 +115,6 @@ macOS `exec_deny` cannot be monitored in this version, with any target form. A m
 | New `target` forms | `{path_prefix}` and `{prefix_class}`, each only with a `parent`. |
 | `prefix_class` | `network`, `downloads`, `temp`, `appdata` (Windows only). |
 | Monitorable | `windows_exec_deny`: yes. `exec_deny`: no. |
-| Request refusals | `action_args_invalid` (no parent, unknown class, `appdata` on macOS, a protected root), `prefix_too_broad`, `self_protected`, `path_not_absolute`, `path_traversal`. |
-| Host reasons | `symlink_in_path`, `exec_enforcer_unavailable`, `sensor_too_old`, `monitor_unavailable`. |
+| Request refusals | `action_args_invalid` (no parent, unknown class, `appdata` on macOS, a protected root), `prefix_too_broad`, `self_protected`, `path_not_absolute`, `path_traversal`, `monitor_unsupported` (monitoring macOS `exec_deny`). |
+| Host and engine reasons | `symlink_in_path`, `exec_enforcer_unavailable`, `members_truncated`, `sensor_too_old` (engine). |
 | Events | `mitigation.blocked` and `mitigation.would_block`, `kind: exec`. |
