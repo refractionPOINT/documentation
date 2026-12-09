@@ -929,7 +929,7 @@ An `error` result carries one reason:
 
 | Reason | Meaning |
 | --- | --- |
-| `unreadable:<probe>` | The probe could not be read, or one of its file entries is `unreadable` or `invalid`, a discovered directory is `unreadable`, a certificate did not parse, a `code_signature` or `yara` target got no answer, or a crawl or process scan has entries in `failed`, `skipped` or `refused`. |
+| `unreadable:<probe>` | The probe could not be read, or one of its file entries is `unreadable` or `invalid`, a discovered directory is `unreadable`, a certificate did not parse, a `code_signature` or `yara` target got no answer, a `user_registry` user entry is `unreadable`, or a crawl or process scan has entries in `failed`, `skipped` or `refused`. |
 | `unreadable:<probe>:<cause>` | With a cause: `mount_missing`, `no_module_support`, `modules_dep`, `not_collected`, `store_unreadable`, `dpkg`, `snap`, `flatpak_reader_not_implemented`, `rpm_*`, `uninstall` (the Windows installed-programs list), `no_cap_dac_read_search` (sensor 5.4.5 and later, in a container without `DAC_READ_SEARCH`), or a reason of a sensor-read item such as `timeout` or `wmi_error`. |
 | `invalid:<probe>` | The probe as a whole is `invalid`: a sysctl outside the allowed prefixes, a registry key outside the allowed roots, a bad `name_regex`. A file that does not parse gives `unreadable:<probe>` or an expression error instead. |
 | `truncated:<probe>` | The probe hit a cap, so a negative could not be proven. A `yara` crawl adds the cap that stopped it: `truncated:<probe>:max_files`, `:depth`, `:budget` or `:directory_entries`. |
