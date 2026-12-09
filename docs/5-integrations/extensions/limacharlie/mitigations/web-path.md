@@ -117,7 +117,7 @@ The sensor sends requests to the site bindings on the host (HTTP and HTTPS, on `
 - the body of the answer carries IIS's request-filtering error text (IIS shows its detailed error page to local clients by default), or
 - when the site uses custom error pages, the site's W3C log line for that request has status `404` and substatus `5`.
 
-A 404 that proves neither is reported as unprobed (`substatus_unknown`). Any other status fails the apply and undoes it (`web_path_not_denied`). At least one probe must pass. If no binding can be probed on a running IIS, the sensor answers `unsupported` (`web_probe_unavailable`) and leaves nothing written. The sensor sends at most 48 requests, within 10 seconds.
+A 404 that proves neither is reported as unprobed (`substatus_unknown`). Any other status fails the apply and undoes it (`web_path_not_denied`). At least one probe must pass. If no binding can be probed on a running IIS, or every probe answered 404 but none could be proven to be `404.5` (custom error pages and no readable W3C log), the sensor undoes the change and answers `unsupported` (`web_probe_unavailable`), naming the bindings: it never reports a block it could not see. The sensor sends at most 48 requests, within 10 seconds.
 
 ### Blocks, in-use checks and monitor mode
 
