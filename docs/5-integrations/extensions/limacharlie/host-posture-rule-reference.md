@@ -484,12 +484,14 @@ Each entry of `users` has:
 | Field | Type | Notes |
 | --- | --- | --- |
 | `sid` | string | The user's SID (`S-1-5-21-...`, or `S-1-12-1-...` for an Entra ID account). No name is looked up. |
-| `status` | string | `ok`, `absent` (the value or its key does not exist for this user) or `unreadable` (any other failure). |
+| `status` | string | `ok`, `absent` (the value or its key does not exist for this user) or `unreadable` (any other failure). An entry is never `invalid`. |
 | `value` | string | Only when `status` is `ok`. |
 | `source` | string | `HKU\<sid>\<key>\<value>`. |
-| `reason` | string | Why the entry is `unreadable`, when the sensor knows. |
+| `reason` | string | Why the entry is `unreadable`, when the sensor knows: `invalid_data`, `too_large`, `access_denied` or `win32_<code>`. |
 
 A user who logs off between the list and the read is skipped, not reported.
+
+Two cases that [`registry`](#registry) reports as `invalid` are `unreadable` here, because an entry is only ever `ok`, `absent` or `unreadable`: a value whose data does not fit its registry type (`reason: invalid_data`) and a value over 64 KiB (`reason: too_large`). Like any other unreadable entry, either one can support a violation on another user but never a `pass`.
 
 **A host where nobody is logged on.** With no loaded user hive the probe is `absent`: there is no user to check, which is "unknown", not "compliant". Write `applies_when: '!absent(ss)'`, so that such a host is `not_applicable` by [absence](#absence). That closes no finding: a finding opened while a user was on the host stays open until a later scan proves it gone, and an empty server does not close it. Do not list the probe in `absent_is_pass`. A rule without `applies_when` reads `ss.users` on an `absent` probe, which is an error, so the host reports `error`.
 
