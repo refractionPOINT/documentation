@@ -506,7 +506,7 @@ violation: 'ss.users.filter(u, absent(u) || (ok(u) && u.value != "1")).map(u, u.
 
 The rule lists the SID of every user without the policy set to `"1"`, as its [instances](#instances). A user whose value is `unreadable` is not listed, and makes a `pass` an `error`. Test it with mocks: users sorted by `sid` and without duplicates, at most 1,024, an entry `status` of `ok`, `absent` or `unreadable`, an `ok` entry with a string `value`, and an `absent` probe without `users`.
 
-The values of both roots are on the [deny list](#the-deny-list).
+Values whose name contains `Password`, `Secret`, `Credential` or `Key` under both roots are on the [deny list](#the-deny-list).
 
 ### `code_signature`
 
