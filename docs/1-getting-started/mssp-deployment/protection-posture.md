@@ -24,7 +24,7 @@ Three patterns repeat across all of them:
 
 **What it produces.** A worklist of findings ranked by risk, and `cloud_finding.created`, `.closed` and `.still_open` events in the tenant's event stream. The Cases toggle in Cloud Security's settings installs three D&R rules: one opens a case for each high or critical finding the feed emits, one resolves the case when the finding closes, and one reopens a case that was closed while its finding is still open. See [Findings and Cases automation](../../cloud-security/automation.md#findings-cases-automation).
 
-**Billed.** A flat base fee per organization per month. Code Security adds a charge per protected repository, counted daily. Organizations on the free tier get a [perpetual free allowance](../../cloud-security/free-tier.md).
+**Billed.** A flat base fee of [[price:cloud_security]] per organization per month. Code Security adds [[price:code_security]] per protected repository per month, counted daily. Organizations on the free tier get a [perpetual free allowance](../../cloud-security/free-tier.md).
 
 ## Email Security
 
@@ -38,7 +38,7 @@ Three patterns repeat across all of them:
 
 **Mail posture is a separate thing.** Forwarding rules, delegates, transport rules and DMARC, DKIM and SPF are configuration, and Cloud Security's [mail posture rules](../../cloud-security/mail-posture-rules.md) check them. Email Security looks at messages. Run both.
 
-**Billed.** Per protected mailbox per month, counted daily. Shared mailboxes count once. Analysis is included; the mail events the mailbox sensors send are billed as adapter data. Mailbox sensors do not count against the sensor quota. Free-tier organizations get up to ten mailboxes. See [Security products billing](../../7-administration/billing/security-products.md).
+**Billed.** [[price:email_security]] per protected mailbox per month, counted daily. Shared mailboxes count once. Analysis is included; the mail events the mailbox sensors send are billed as adapter data. Mailbox sensors do not count against the sensor quota. Free-tier organizations get up to ten mailboxes. See [Security products billing](../../7-administration/billing/security-products.md).
 
 ## Vulnerability Reporting
 
@@ -50,7 +50,7 @@ Three patterns repeat across all of them:
 
 **What it produces.** `vuln_finding.created`, `.closed`, `.kev_match` and `.state_changed` events. They are events, not detections: route them with an Output, or write a D&R rule that reports the ones you care about (for example KEV matches on critical assets) so they reach Cases.
 
-**Billed.** Per endpoint per month.
+**Billed.** [[price:vulnerability_reporting]] per endpoint per month.
 
 ## Application Control
 
@@ -80,7 +80,7 @@ See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rol
 
 **What it produces.** `APP_CONTROL_DENIED` and related events. Four managed alert rules (enforced block, break-glass, policy refused, resident terminated) are off by default; turn them on in your template. A compliance evidence export gives the customer's auditor a report.
 
-**Billed.** Per endpoint per month.
+**Billed.** [[price:app_control]] per endpoint per month.
 
 ## Integrity (FIM)
 

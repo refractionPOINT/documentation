@@ -21,6 +21,8 @@ Application Control lets you decide which programs may run on your endpoints. Yo
 
 Open the Application Control page in the Add-Ons marketplace, choose the organization and select **Subscribe**.
 
+Application Control costs [[price:app_control]] per endpoint per month, billed on the organization's sensor quota once subscribed. That is the standard list price; the [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `app_control` product.
+
 Subscribing installs a managed D&R rule named `ext-app-control-sync`. That rule reconciles policy onto each sensor every time it syncs. Leave it in place. The extension re-creates it if it drifts and removes it when you unsubscribe.
 
 !!! note

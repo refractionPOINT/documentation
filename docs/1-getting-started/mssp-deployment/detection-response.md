@@ -58,7 +58,7 @@ A change to `global/` reaches every tenant that includes it on the next pull, so
 
 - **Unit tests.** A rule record can carry a `tests` block of events that should and should not match. LimaCharlie runs them when the rule is created or updated and refuses the rule if one fails. Stateful rules cannot carry tests. See [Unit tests](../../3-detection-response/unit-tests.md).
 - **Sample events.** `limacharlie dr test --input-file rule.yaml --events samples.json` runs a rule over a file of events you keep next to it.
-- **Replay.** `limacharlie replay run` runs a rule over a tenant's past events. Replay is billed per event evaluated. See [Replay](../../5-integrations/services/replay.md) and the walkthrough's [replay commands](../mssp-walkthrough.md#step-7-replay-against-historical-data-before-you-trust-it).
+- **Replay.** `limacharlie replay run` runs a rule over a tenant's past events. Replay is billed per event evaluated, [[price:replay]] per million events at list price. See [Replay](../../5-integrations/services/replay.md) and the walkthrough's [replay commands](../mssp-walkthrough.md#step-7-replay-against-historical-data-before-you-trust-it).
 - **Pull requests.** Run both in your repository's CI, and merge only when they pass. The [IaC tutorial](../mssp-iac-tutorial.md#step-10-run-changes-through-pull-requests) shows the pull request flow and a structure check; add the rule tests to that CI job yourself.
 
 ## Threat intel, shared across products

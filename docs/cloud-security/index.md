@@ -114,6 +114,11 @@ sensitive only when your policy says so.
    subscription is the product's enable (and billing) gate. Subscribe from
    **Extensions → Cloud Security** in the console or with
    `limacharlie extension subscribe --name ext-cloud-security`.
+   A paid organization pays [[price:cloud_security]] per organization per
+   month (the standard list price; the
+   [Pricing API](../7-administration/billing/pricing-api.md) returns yours as
+   the `cloud_security` product). A free-tier organization uses it free within
+   the [free-tier limits](free-tier.md).
 2. **Connect providers**: one `cloudsec_provider` Hive record per cloud
    account / IdP tenant / AI org. A pre-save credential test probes every
    permission the collector needs and reports which are missing.

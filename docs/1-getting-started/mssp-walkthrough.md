@@ -1388,7 +1388,7 @@ Cases offers a [WebSocket endpoint](../5-integrations/extensions/limacharlie/cas
 
 ## Part 9 — Outputs: getting your data where it needs to go
 
-Telemetry retention in Insight is one year by default and is included free. [Extended retention](../7-administration/extended-retention.md) keeps it longer, for a fee. You don't *need* a SIEM to use LimaCharlie. But your customer might already have one, or you might want to build long-term archives or a billing-grade audit trail. That's where Outputs come in.
+Telemetry retention in Insight is one year by default and is included free. [Extended retention](../7-administration/extended-retention.md) keeps it longer, at [[price:retention_extended]] per GB-month of data kept beyond 12 months (list price). You don't *need* a SIEM to use LimaCharlie. But your customer might already have one, or you might want to build long-term archives or a billing-grade audit trail. That's where Outputs come in.
 
 ### Pick the right stream
 
@@ -1490,7 +1490,7 @@ A pattern that works well for MSSPs: send LimaCharlie a superset of the customer
 - Send only the security-relevant subset to the tool that charges by volume, such as a downstream SIEM or an AI triage tool: a second output on the `event` stream with `event_white_list` or sensor-tag filters, or an output on the `detect` stream, which is small by nature and can filter by category or rule tag.
 - Do the routing in the cloud, in output configuration, and not at the customer's site. A change to what the SIEM receives is then one edit to a record in Git, with no firewall change, no collector reconfiguration and no troubleshooting on the customer network.
 
-How output egress is billed, in shape: outputs are billed at cost, as set out on the [pricing page](https://limacharlie.io/pricing), and the volume you send is what drives it. The exception is a GCS, Pub/Sub or BigQuery output whose destination is in the same region as the LimaCharlie datacenter the org lives in, which is not billed ([Output Billing](../5-integrations/outputs/billing.md) lists the datacenter regions). Any other output is billed at cost. So the same-region cold bucket is the cheap leg, and the filtered leg to the SIEM is the one you size and watch with a Usage Alert on `output_data` (Part 16).
+How output egress is billed, in shape: outputs are billed at cost, [[price:outputs]] per GB sent at list price, and the volume you send is what drives it. The exception is a GCS, Pub/Sub or BigQuery output whose destination is in the same region as the LimaCharlie datacenter the org lives in, which is not billed ([Output Billing](../5-integrations/outputs/billing.md) lists the datacenter regions). Any other output is billed at cost. So the same-region cold bucket is the cheap leg, and the filtered leg to the SIEM is the one you size and watch with a Usage Alert on `output_data` (Part 16).
 
 ---
 
@@ -2383,7 +2383,7 @@ Once a quarter, sweep the audit log of every customer org and the activity log o
 
 ### Sleeper everything you're not actively using
 
-If a customer's onboarding has stalled, tag their installed sensors `lc:sleeper`. They are then billed for connected time only instead of the full endpoint rate. Billing must be enabled on the org. Raise the quota before you remove the tag to wake them (it takes up to about 10 minutes), once the customer's IT readiness is fixed.
+If a customer's onboarding has stalled, tag their installed sensors `lc:sleeper`. They are then billed for connected time only ([[price:sleeper]] per sensor per 30 days at list price) instead of the full endpoint rate. Billing must be enabled on the org. Raise the quota before you remove the tag to wake them (it takes up to about 10 minutes), once the customer's IT readiness is fixed.
 
 ### Replay before you trust a new rule in production
 
@@ -2391,7 +2391,7 @@ The [Replay service](../5-integrations/services/replay.md) lets you rerun a rule
 
 ### Output billing — pay attention to volume
 
-[Output billing](../5-integrations/outputs/billing.md) is at cost, on what you send out, except GCP outputs (`gcs`, `pubsub`, `bigquery`) delivered in the datacenter's own region, which are not billed. Heavy SIEM forwards on the `event` stream of a 500-sensor customer add up. For each customer, decide:
+[Output billing](../5-integrations/outputs/billing.md) is at cost ([[price:outputs]] per GB at list price), on what you send out, except GCP outputs (`gcs`, `pubsub`, `bigquery`) delivered in the datacenter's own region, which are not billed. Heavy SIEM forwards on the `event` stream of a 500-sensor customer add up. For each customer, decide:
 
 - Is `event` going off-platform? If yes, filter hard (see [Part 9](#filter-outputs-before-they-leave-the-platform)).
 - Is `audit` going off-platform? Yes — always, to immutable storage. Audit volume is tiny, cost is irrelevant.

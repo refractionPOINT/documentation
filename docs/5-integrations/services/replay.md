@@ -384,4 +384,4 @@ Replay validates [pivots](../../cloud-security/rule-pivots.md) in a rule but doe
 
 ## Billing
 
-The Replay service is billed on a per event evaluated.
+The Replay service is billed per event evaluated, at [[price:replay]] per million events (the standard list price). The [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `replay` product. A dry run (`is_dry_run`) returns an estimate of the cost of a query before you run it.

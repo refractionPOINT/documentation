@@ -226,6 +226,8 @@ The `untag` operation removes a tag from a binary.
 
 ### YARA scan
 
+YARA scans are billed per file scanned, at [[price:binlib]] per 1,000 files (the standard list price). The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `binlib` product.
+
 The `yara_scan` operation lets you run YARA scans across observed files. Scans require:
 
 - Criteria or hash to filter files to be scanned

@@ -228,8 +228,8 @@ order:
    all usually means the App is not installed on that repository. GitHub's
    **Redeliver** of an event already accepted in the last 24 hours does nothing.
 3. **The rule matched.** Replay the rule over a few minutes around the delivery.
-   `--start` and `--end` are Unix seconds. Replay is billed on the data it reads,
-   so keep the window short.
+   `--start` and `--end` are Unix seconds. Replay is billed on the events it reads
+   ([[price:replay]] per million at list price), so keep the window short.
 
     ```bash
     limacharlie replay run --name cloudsec-code-pr-check \

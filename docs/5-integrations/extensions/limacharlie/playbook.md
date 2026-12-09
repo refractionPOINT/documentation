@@ -337,4 +337,4 @@ hives:
 
 ## Billing
 
-Playbooks are billed per seconds of total execution time.
+Playbooks are billed per second of total execution time, with a minimum of 1 second per run, at [[price:playbook]] per hour of execution (the standard list price). The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `playbook` product.

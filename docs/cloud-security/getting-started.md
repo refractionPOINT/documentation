@@ -37,7 +37,11 @@ collected data; an empty findings list does not by itself prove collection worke
 
 ## 1. Enable Cloud Security
 
-Open **Extensions → Cloud Security** and select **Subscribe**. Then open
+Open **Extensions → Cloud Security** and select **Subscribe**. On a paid
+organization, subscribing is the purchase: [[price:cloud_security]] per
+organization per month at list price (see
+[security product billing](../7-administration/billing/security-products.md)).
+Then open
 **Cloud Security** from your organization's sidebar. You may also arrive here
 through Cloud Security signup after creating your organization.
 

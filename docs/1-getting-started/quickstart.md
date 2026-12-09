@@ -9,7 +9,7 @@ That said, the majority of LimaCharlie users require basic endpoint detection an
 3. Adding [detection rules](#adding-detection-rules) to detect suspicious activity
 4. Forwarding detections to an external destination as an [Output](#output)
 
-All of this can be done within our free tier, which offers full platform functionality for up to two (2) sensors. If you haven't already signed up for a free account, please do so at [app.limacharlie.io](https://app.limacharlie.io).
+All of this can be done within our free tier, which offers full platform functionality for up to two (2) sensors. A sensor quota of 3 or more is billed for every endpoint, at [[price:edr]] per endpoint per month (list price). If you haven't already signed up for a free account, please do so at [app.limacharlie.io](https://app.limacharlie.io).
 
 Prefer to have an AI assistant do this for you? See [Set up LimaCharlie with an AI assistant](../ai-setup.md).
 

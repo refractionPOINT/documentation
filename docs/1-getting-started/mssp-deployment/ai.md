@@ -112,7 +112,7 @@ flowchart LR
 - The agent calls the same playbook through the CLI or API, and spends its tokens on what is left.
 - The playbook is a record, so it goes through Git, review and tests like any rule, and reaches every tenant that includes it.
 
-A playbook is billed by seconds of execution time, not by tokens, and runs the same code every time. The same goes for D&R rules: ask the agent to write a rule or a false-positive rule for any alert it keeps closing the same way.
+A playbook is billed by seconds of execution time ([[price:playbook]] per hour at list price), not by tokens, and runs the same code every time. The same goes for D&R rules: ask the agent to write a rule or a false-positive rule for any alert it keeps closing the same way.
 
 ## Custom portals and dashboards
 

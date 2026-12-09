@@ -51,7 +51,7 @@ Add [Sensor Cull](../../5-integrations/extensions/limacharlie/sensor-cull.md) fo
 
 ### Sleeper mode
 
-A sensor tagged `lc:sleeper` stays installed but dormant: it stops collecting telemetry and is billed only for connected time. Sleeper mode needs billing enabled on the organization. Put the tag on an installation key and machines enrolled with it go to sleep within about ten minutes.
+A sensor tagged `lc:sleeper` stays installed but dormant: it stops collecting telemetry and is billed only for connected time, [[price:sleeper]] per sensor per 30 days at list price. Sleeper mode needs billing enabled on the organization. Put the tag on an installation key and machines enrolled with it go to sleep within about ten minutes.
 
 To wake sensors, raise the organization's quota to cover them, then remove the tag in the web app or through the API. Allow up to ten minutes, with no reboot and no change on the host, and check that telemetry is arriving before an incident-response clock starts.
 
@@ -59,7 +59,7 @@ This is how Northwind pre-deploys to every ACME machine during onboarding while 
 
 ### How it is billed
 
-Per endpoint per month, at a flat rate, with all the sensor's telemetry and a year of retention included by default. You do not estimate volume for endpoints. See [Estimating data ingestion](../../7-administration/billing/data-estimation.md).
+[[price:edr]] per endpoint per month at list price, a flat rate with all the sensor's telemetry and a year of retention included by default. You do not estimate volume for endpoints. See [Estimating data ingestion](../../7-administration/billing/data-estimation.md).
 
 ## Logs: adapters
 
@@ -108,7 +108,7 @@ The sensor is a security sensor, not a log shipper. Its outbound queue is bounde
 
 ### How it is billed
 
-Per GB that LimaCharlie receives, counted once at ingestion, with a year of retention included by default. A few third-party sources are billed on a plan of their own instead; the [pricing page](https://limacharlie.io/pricing) has the details. See [Estimating data ingestion](../../7-administration/billing/data-estimation.md) and the [billing FAQ](../../8-reference/faq/billing.md).
+[[price:telemetry]] per GB that LimaCharlie receives (list price), counted once at ingestion, with a year of retention included by default. A few third-party sources are billed on a plan of their own instead; the [pricing page](https://limacharlie.io/pricing) has the details. See [Estimating data ingestion](../../7-administration/billing/data-estimation.md) and the [billing FAQ](../../8-reference/faq/billing.md).
 
 ## Identity and SaaS
 
@@ -140,7 +140,7 @@ Output credentials go in the `secret` hive and the output refers to them as `hiv
 
 ### How it is billed
 
-Outputs bill on egress, at cost. Outputs that use a GCP mechanism (`gcs`, `pubsub`, `bigquery`) with a destination in the same region as the LimaCharlie datacenter are not charged. The [Output billing](../../5-integrations/outputs/billing.md) page lists the region for each datacenter. Filtering in an output does not reduce what was ingested. Filtering at the source does.
+Outputs bill on egress, at cost: [[price:outputs]] per GB sent at list price. Outputs that use a GCP mechanism (`gcs`, `pubsub`, `bigquery`) with a destination in the same region as the LimaCharlie datacenter are not charged. The [Output billing](../../5-integrations/outputs/billing.md) page lists the region for each datacenter. Filtering in an output does not reduce what was ingested. Filtering at the source does.
 
 Set [Usage Alerts](../../5-integrations/extensions/limacharlie/usage-alerts.md) on every tenant for output volume, so a runaway output shows up as a detection once it crosses your threshold. Usage Alerts do not watch ingestion. For that, have a scheduled job read each tenant's usage with `limacharlie org stats` and alert when ingestion jumps. The stats are totals per day and product for the whole organization, so they show that volume rose, not which device sent it. Then look at the event volume of the tenant's adapter sensors to find the source.
 
