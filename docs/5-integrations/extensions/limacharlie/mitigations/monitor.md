@@ -66,7 +66,7 @@ The window is chosen in this order. The first one that is set wins:
 
 1. The window set on the proposal, when you propose by hand (**Monitor window** in the propose dialog, or `monitor_for` on the `propose` request).
 2. The record's own `monitor_for`, set by whoever wrote it, including an AI agent.
-3. The organization's default window, `monitor.default_window` in the extension configuration (**Default monitor window** in the **How this org runs** strip).
+3. The organization's default window, `monitor.default_window` in the extension configuration (**Default monitor window** in the **How this org runs** settings, under Monitoring).
 4. 24 hours.
 
 Auto-propose has no one to choose: it uses the record's window, then the organization's default, then 24 hours.
