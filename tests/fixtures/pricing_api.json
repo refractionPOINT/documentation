@@ -7,7 +7,7 @@
   "custom_pricing": false
  },
  "currency": "USD",
- "generated_at": "2026-12-09T00:53:08Z",
+ "generated_at": "2026-12-09T02:05:47Z",
  "products": [
   {
    "key": "edr",
@@ -205,7 +205,7 @@
   },
   {
    "key": "replay",
-   "name": "Replay",
+   "name": "Search and Replay",
    "category": "service",
    "description": "...",
    "unit": "1M events",
@@ -310,6 +310,104 @@
    "billing": "metered",
    "price": "0.13",
    "list_price": "0.13",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "cases",
+   "name": "Cases",
+   "category": "extension",
+   "description": "...",
+   "unit": "org/month",
+   "billing": "flat",
+   "price": "2.00",
+   "list_price": "2.00",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "soteria_edr_rules",
+   "name": "Soteria EDR rules",
+   "category": "extension",
+   "description": "...",
+   "unit": "endpoint/month",
+   "billing": "licensed",
+   "price": "0.50",
+   "list_price": "0.50",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "soteria_aws_rules",
+   "name": "Soteria AWS rules",
+   "category": "extension",
+   "description": "...",
+   "unit": "org/month",
+   "billing": "flat",
+   "price": "50.00",
+   "list_price": "50.00",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "soteria_m365_rules",
+   "name": "Soteria Microsoft 365 rules",
+   "category": "extension",
+   "description": "...",
+   "unit": "org/month",
+   "billing": "flat",
+   "price": "50.00",
+   "list_price": "50.00",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "soteriasec_google_workspace_rules",
+   "name": "SoteriaSec Google Workspace rules",
+   "category": "extension",
+   "description": "...",
+   "unit": "org/month",
+   "billing": "flat",
+   "price": "50.00",
+   "list_price": "50.00",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "magonia_tlsh_scanner",
+   "name": "Magonia Research TLSH scanner",
+   "category": "extension",
+   "description": "...",
+   "unit": "endpoint/month",
+   "billing": "licensed",
+   "price": "0.05",
+   "list_price": "0.05",
+   "components": [],
+   "free": null,
+   "docs_url": "...",
+   "notes": []
+  },
+  {
+   "key": "blokworx_remote_access_rules",
+   "name": "BLOKWORX Remote Access Service rules",
+   "category": "extension",
+   "description": "...",
+   "unit": "endpoint/month",
+   "billing": "licensed",
+   "price": "0.25",
+   "list_price": "0.25",
    "components": [],
    "free": null,
    "docs_url": "...",
@@ -510,6 +608,41 @@
        "discount_percent": "0"
       },
       {
+       "key": "cases",
+       "price": "2.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_edr_rules",
+       "price": "0.50",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_aws_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_m365_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteriasec_google_workspace_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "magonia_tlsh_scanner",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "blokworx_remote_access_rules",
+       "price": "0.25",
+       "discount_percent": "0"
+      },
+      {
        "key": "sleeper",
        "price": "0.10",
        "discount_percent": "0"
@@ -641,6 +774,41 @@
       {
        "key": "hayabusa",
        "price": "0.13",
+       "discount_percent": "0"
+      },
+      {
+       "key": "cases",
+       "price": "2.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_edr_rules",
+       "price": "0.50",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_aws_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_m365_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteriasec_google_workspace_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "magonia_tlsh_scanner",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "blokworx_remote_access_rules",
+       "price": "0.25",
        "discount_percent": "0"
       },
       {
@@ -778,6 +946,41 @@
        "discount_percent": "0"
       },
       {
+       "key": "cases",
+       "price": "2.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_edr_rules",
+       "price": "0.50",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_aws_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_m365_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteriasec_google_workspace_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "magonia_tlsh_scanner",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "blokworx_remote_access_rules",
+       "price": "0.25",
+       "discount_percent": "0"
+      },
+      {
        "key": "sleeper",
        "price": "0.10",
        "discount_percent": "0"
@@ -909,6 +1112,41 @@
       {
        "key": "hayabusa",
        "price": "0.13",
+       "discount_percent": "0"
+      },
+      {
+       "key": "cases",
+       "price": "2.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_edr_rules",
+       "price": "0.50",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_aws_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_m365_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteriasec_google_workspace_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "magonia_tlsh_scanner",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "blokworx_remote_access_rules",
+       "price": "0.25",
        "discount_percent": "0"
       },
       {
@@ -1046,6 +1284,41 @@
        "discount_percent": "0"
       },
       {
+       "key": "cases",
+       "price": "2.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_edr_rules",
+       "price": "0.50",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_aws_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteria_m365_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "soteriasec_google_workspace_rules",
+       "price": "50.00",
+       "discount_percent": "0"
+      },
+      {
+       "key": "magonia_tlsh_scanner",
+       "price": "0.05",
+       "discount_percent": "0"
+      },
+      {
+       "key": "blokworx_remote_access_rules",
+       "price": "0.25",
+       "discount_percent": "0"
+      },
+      {
        "key": "sleeper",
        "price": "0.10",
        "discount_percent": "0"
@@ -1081,5 +1354,41 @@
   }
  ],
  "discounts": [],
- "billing_model": []
+ "billing_model": [
+  {
+   "key": "monthly",
+   "title": "Month to month",
+   "text": "Organizations are billed monthly by credit card, with no contract outside the Builder Program. Customers on unified billing can be invoiced and pay by ACH or card."
+  },
+  {
+   "key": "quota_and_usage",
+   "title": "Quota and usage",
+   "text": "Endpoints and per-endpoint add-ons are billed on the organization's sensor quota, prorated when it changes. Usage such as telemetry, outputs and artifacts is measured daily and billed at the end of the month."
+  },
+  {
+   "key": "free_tier",
+   "title": "Free tier",
+   "text": "An organization with a sensor quota of 2 or less is on the free tier and pays nothing for its quota. Its telemetry, outputs, artifacts and extensions are throttled instead of billed. Sensors billed on usage (sleeper or usage mode) are billed."
+  },
+  {
+   "key": "retention",
+   "title": "1 year of storage included",
+   "text": "Every organization keeps 12 months of searchable telemetry at no extra cost. Extended retention keeps it longer."
+  },
+  {
+   "key": "ai",
+   "title": "AI with your own key",
+   "text": "AI features run on your own model provider key. LimaCharlie adds no markup on model usage."
+  },
+  {
+   "key": "units",
+   "title": "Units",
+   "text": "1 GB is 2^30 bytes. Prices are in US dollars and exclude taxes."
+  },
+  {
+   "key": "sales",
+   "title": "Volume and private cloud",
+   "text": "Volume pricing, private cloud deployments and custom terms are available through sales."
+  }
+ ]
 }
