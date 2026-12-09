@@ -662,9 +662,9 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `max_budget_usd` | float | No | Maximum spend limit in USD. Hard cap. Also sets the token budget the model sees unless `task_budget_tokens` is set. See [How the Token Budget Works](#how-the-token-budget-works). |
 | `task_budget_tokens` | integer | No | Token budget told to the model. `0` means no budget is shown; otherwise at least `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
 | `effort` | string | No | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (lowercase). Omit it, or leave it empty, to keep the model's own default. Any other value is refused when the record is saved. Ignored by the `ask ai` operator. See [Reasoning Effort](#reasoning-effort). |
-| `plugins` | list | No | Plugins to load. An empty list (`plugins: []`) is treated as unset, so the default plugins load. |
+| `plugins` | list | No | LimaCharlie skill packs to load: `lc-essentials`, `lc-advanced-skills` and `lc-fundamentals`. Other names are ignored, and the session records an `unknown_plugin` event for each one. To give the agent third-party tools, use `mcp_servers`. An empty list (`plugins: []`) is treated as unset, so the default plugins (`lc-essentials` and `lc-advanced-skills`) load. |
 | `ttl_seconds` | integer | No | Maximum session lifetime in seconds. |
-| `one_shot` | boolean | No | Auto-terminate after initial task. |
+| `one_shot` | boolean | No | Auto-terminate after initial task. The agent still takes as many turns and tool calls as the task needs, up to `max_turns`; the session ends when it returns its final answer. |
 | `environment` | map | No | Environment variables (values can use `hive://secret/`). |
 | `mcp_servers` | map | No | External/third-party MCP server configurations. Not needed for LimaCharlie access (handled by the auto-installed CLI). |
 
