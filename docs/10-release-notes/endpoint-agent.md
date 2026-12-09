@@ -5,6 +5,31 @@ Release notes for the EDR sensor installed on Windows, macOS, Linux and Chrome e
 !!! tip "Subscribe"
     Get each release as it ships with the [Endpoint Agent RSS feed](https://docs.limacharlie.io/10-release-notes/endpoint-agent.xml).
 
+## 2026-12-09
+
+### Endpoint Agent 5.5.1
+
+#### New Features
+
+- Mitigations on Windows can now deny ports.
+- Mitigation monitor mode is now available on Windows: a mitigation can first run in observation, reporting what it would have blocked along with the process, command line, parent and user responsible.
+- Host Posture: Windows checks can now evaluate account, password and lockout policy, audit policy (including subcategories), user rights, and MDM policy settings.
+- Linux: network isolation now works on kernels such as Ubuntu's 5.4, where it was previously unsupported.
+
+#### Bug Fixes
+
+- Windows: process starts are no longer lost during fast bursts of process creation.
+- Windows: a deleted file is reported once, when it is actually deleted, including delete-on-close and hard links.
+- Windows: a renamed file is reported under its new name from then on.
+- Linux: an isolated host no longer lets other processes send DNS traffic; the sensor resolves the cloud's name itself to reconnect.
+- Windows: a burst of process starts on a host out of memory no longer crashes the sensor; the starts it cannot keep are counted in `DATA_DROPPED`.
+- Linux: stopping the sensor with `systemctl stop` exits cleanly again instead of reporting a failure status.
+- Windows: stopping the sensor service no longer logs a memory leak.
+
+#### Improvements
+
+- Windows: events dropped by the kernel driver are now counted and reported in `DATA_DROPPED`.
+
 ## 2026-12-07
 
 ### Endpoint Agent 5.5.0
