@@ -30,6 +30,19 @@ Release notes for the EDR sensor installed on Windows, macOS, Linux and Chrome e
 
 - Windows: events dropped by the kernel driver are now counted and reported in `DATA_DROPPED`.
 
+### Endpoint Agent 5.3.24
+
+#### Bug Fixes
+
+- Linux network isolation: only the sensor can send DNS requests on an isolated host. The exemption added in v5.3.23 let any process send DNS, which left a channel open to the outside; other processes' lookups are now blocked.
+- Linux network isolation: an isolated host whose resolver is a local stub (such as systemd-resolved, the Ubuntu default) still reconnects to LimaCharlie if its connection drops. The sensor now asks the host's upstream DNS servers itself, and falls back to the last address it reached the cloud at.
+
+#### Improvements
+
+- Linux network isolation: DHCP client traffic and IPv6 neighbour discovery still pass while a host is isolated, so the host keeps its address.
+- Linux network isolation now works on kernels that previously could not isolate a host, such as Ubuntu's 5.4 kernel (Ubuntu 18.04 and 20.04). On those hosts the sensor stays connected while every other process's traffic is blocked. One difference from newer kernels: other processes can still open new connections, but none of their traffic reaches the network.
+- Linux network isolation: if the sensor is stopped abruptly while a host is isolated, the host is no longer left cut off with no way back. On kernels such as RHEL/Rocky 8 and Ubuntu 5.4, the isolation lifts about 30 seconds after the sensor stops, and is put back as soon as the sensor restarts.
+
 ## 2026-12-07
 
 ### Endpoint Agent 5.5.0
