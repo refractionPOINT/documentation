@@ -165,6 +165,7 @@ hooks:
   - hooks/llms_txt.py
   - hooks/lcql_lexer.py
   - hooks/release_feed.py
+  - hooks/pricing.py
 
 markdown_extensions:
   - abbr

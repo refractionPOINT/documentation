@@ -2,7 +2,7 @@
 
 Hayabusa Extension Pricing
 
-While it is free to enable the Hayabusa extension, it is billed per GB of data processed: the size of the artifact you ask it to analyze. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the current rate, as the `hayabusa` product, and the rates of the artifact products.
+While it is free to enable the Hayabusa extension, it is billed at [[price:hayabusa]] per GB of data processed: the size of the artifact you ask it to analyze. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the prices that apply to you (the standard list price is shown here), as the `hayabusa` product, and the rates of the artifact products.
 
 The [Hayabusa](https://github.com/Yamato-Security/hayabusa) extension allows you to run Hayabusa against a specified event log (.evtx) or a collection of event logs (.zip).
 

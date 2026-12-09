@@ -19,7 +19,7 @@ To upgrade to paid tier, simply navigate to the Setup section of the Organizatio
 
 ## What is the Cost of Deploying Payloads via LimaCharlie?
 
-Payload pricing is provided via our [pricing page](https://limacharlie.io/pricing) and the [Pricing API](../../7-administration/billing/pricing-api.md). For example, assume deploying Payloads via LimaCharlie costs $0.19 per 1 GB of data sent. A 1GB payload sent to 10 endpoints will cost $1.9 (10GBs x  $0.19).
+Payload pricing is provided via our [pricing page](https://limacharlie.io/pricing) and the [Pricing API](../../7-administration/billing/pricing-api.md). For example, assume deploying Payloads via LimaCharlie costs [[price:payloads]] per 1 GB of data sent (the standard list price). A 1GB payload sent to 10 endpoints is 10 GB sent, billed at [[price:payloads]] per GB.
 
 This only impacts organizations that leverage Payloads functionality, as well as Atomic Red Team and Dumper services (they are running as Payloads in LC).
 
@@ -40,7 +40,7 @@ We acknowledge that some might not need the entirety of available components all
 
 Some LimaCharlie Adapters are billed based on usage. Updated pricing details can be found on our [pricing page](https://limacharlie.io/pricing).
 
-For example, assume a price of $0.15 per block of data of 1 GB (on the organizational level; an illustrative figure, the [Pricing API](../../7-administration/billing/pricing-api.md) returns the current price as the `telemetry` product). This means that 10 adapters with less than 1 GB (total) in the same organization will be $0.15 total for that month.
+For example, the standard price is [[price:telemetry]] per block of data of 1 GB (on the organizational level; the [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `telemetry` product). This means that 10 adapters with less than 1 GB (total) in the same organization are one block, [[price:telemetry]] in total, for that month.
 
 ## How Do I Determine How Much I Need to Pay for an Org If It Was in Usage-Based Billing Mode?
 

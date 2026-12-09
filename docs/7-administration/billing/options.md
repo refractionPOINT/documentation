@@ -4,7 +4,7 @@ LimaCharlie users have multiple billing options available to them, depending on 
 
 ## Data retention
 
-Every organization includes 12 months of searchable telemetry. [Extended data retention](../extended-retention.md) keeps it for 18, 24 or 36 months and is billed per GB-month of data kept beyond the first 12 months.
+Every organization includes 12 months of searchable telemetry. [Extended data retention](../extended-retention.md) keeps it for 18, 24 or 36 months and is billed at [[price:retention_extended]] per GB-month of data kept beyond the first 12 months (standard list price; the [Pricing API](pricing-api.md) returns the price that applies to you).
 
 ## Default Billing
 

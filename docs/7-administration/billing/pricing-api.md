@@ -76,6 +76,14 @@ A component's `note` field is absent unless one of these applies:
 | `included` | Not billed separately in this context. The `price` is zero and there is no `plan_id`. |
 | `not_applicable` | Organization view only. The organization is not billed on this component because its sensors are billed another way. Read the product `notes` to see how. |
 
+## Current list prices
+
+These are the standard list prices an organization with no special plan pays, as `GET /pricing` returns them without credentials. They are filled in from the API when this documentation is built, so the table can trail a recent price change by a while. For the price that applies to you, call the API.
+
+[[pricing-table]]
+
+Sub-cent prices keep every decimal the API returns, because that is what billing charges. A plan, a Builder Program tier or a custom price can differ from this table: see [signed in](#signed-in-your-prices) and [custom plans](custom-plans.md).
+
 ## Reading the response
 
 The response looks like this. The amounts are illustrative; call the API for current ones.

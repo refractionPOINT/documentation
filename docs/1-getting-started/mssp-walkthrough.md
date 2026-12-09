@@ -159,8 +159,8 @@ If your team's emails all share a domain, opt into [Unified Billing](../7-admini
 
 LimaCharlie's pricing is usage-based across two main axes:
 
-- **EDR endpoints** — flat per-endpoint per-month, all telemetry included, with one year of Insight retention bundled in by default.
-- **External telemetry** (everything from adapters: M365, Okta, CloudTrail, etc.) — standard sources are metered on the bytes received and billed once at ingestion in organization-level GB blocks, with one year of retention included by default. A source on a subscription plan follows that plan.
+- **EDR endpoints** — flat per-endpoint per-month ([[price:edr]] list price), all telemetry included, with one year of Insight retention bundled in by default.
+- **External telemetry** (everything from adapters: M365, Okta, CloudTrail, etc.) — standard sources are metered on the bytes received and billed once at ingestion in organization-level GB blocks ([[price:telemetry]] per GB at list price), with one year of retention included by default. A source on a subscription plan follows that plan.
 
 A few helpful order-of-magnitude estimates so you can quote customers credibly:
 
@@ -440,7 +440,7 @@ For larger customers, ship via [Jamf](../2-sensors-deployment/endpoint-agent/mac
 
 ### Sleeper-mode pre-deployment — the MSSP cheat code
 
-The `lc:sleeper` tag pattern above is worth its own paragraph. A sleeper sensor stops its normal telemetry collection and is billed only for its connected time (per 30 days) while it stays installed, which is a small fraction of a full endpoint. Sleeper mode needs billing enabled on the org first. Your customer's IT team can roll the agent out to thousands of machines now. When you need real telemetry from a subset, raise the quota, then remove the tag through the console or the API. The sensors resume normal operation within about 10 minutes. That wake-up time counts against any incident-response SLA, so confirm telemetry is arriving before you start the clock. A dormant sensor collects nothing, so a D&R rule on host telemetry cannot be the thing that wakes it.
+The `lc:sleeper` tag pattern above is worth its own paragraph. A sleeper sensor stops its normal telemetry collection and is billed only for its connected time ([[price:sleeper]] per 30 days at list price) while it stays installed, which is a small fraction of a full endpoint. Sleeper mode needs billing enabled on the org first. Your customer's IT team can roll the agent out to thousands of machines now. When you need real telemetry from a subset, raise the quota, then remove the tag through the console or the API. The sensors resume normal operation within about 10 minutes. That wake-up time counts against any incident-response SLA, so confirm telemetry is arriving before you start the clock. A dormant sensor collects nothing, so a D&R rule on host telemetry cannot be the thing that wakes it.
 
 End-to-end sleeper flow:
 
@@ -1748,7 +1748,7 @@ For the moments when "look in the timeline" is not enough.
 - **Mac Unified Log** — `mul://*` with optional filters
 - **Network packet capture (Linux)** — tcpdump rules
 
-Configure once per customer; artifacts are billable per GB stored.
+Configure once per customer; artifacts are billable per GB-month stored ([[price:artifact_storage]] at list price).
 
 ### Memory dumps on demand
 

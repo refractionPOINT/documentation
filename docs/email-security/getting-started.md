@@ -34,14 +34,14 @@ A **credential** is the key the product uses to access your mail provider. A
 
     The free tier means a configured sensor quota of **2 or less**. To protect
     more than 10 mailboxes, raise the sensor quota above **2**: the organization
-    moves to a paid plan and **every** protected mailbox is billed at $1 per month.
+    moves to a paid plan and **every** protected mailbox is billed at [[price:email_security]] per month.
     See [pricing and billing](../7-administration/billing/security-products.md).
 
 ## 1. Enable Email Security
 
 In your LimaCharlie organization, open **Extensions**, find **Email Security**,
-and subscribe. **Subscribing is the purchase**: paid usage is **$1 per protected
-mailbox per month**, billed daily at **$1/30 per mailbox-day** on that day's
+and subscribe. **Subscribing is the purchase**: paid usage is **[[price:email_security]] per protected
+mailbox per month**, billed daily at **[[price:email_security]]/30 per mailbox-day** on that day's
 protected-mailbox count. Then open **Email Security → Settings**.
 
 If an action is unavailable, ask your organization administrator for access.
