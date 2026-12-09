@@ -23,8 +23,10 @@ The upgrade process stops the running service, replaces the binary with the new 
 
 === "Windows (PowerShell)"
 
+    The first command sets TLS 1.2 because older versions of Windows PowerShell may default to an older TLS version.
+
     ```powershell
-    irm https://downloads.limacharlie.io/sensor/windows/install.ps1 | iex; Upgrade-LCSensor
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm https://downloads.limacharlie.io/sensor/windows/install.ps1 | iex; Upgrade-LCSensor
     ```
 
 ## Upgrade or Downgrade to a Specific Version
@@ -43,7 +45,7 @@ The `--version` flag requires sensor version **4.33.28 or later**.
 === "Windows (PowerShell)"
 
     ```powershell
-    irm https://downloads.limacharlie.io/sensor/windows/install.ps1 | iex; Upgrade-LCSensor -Version "4.33.28"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm https://downloads.limacharlie.io/sensor/windows/install.ps1 | iex; Upgrade-LCSensor -Version "4.33.28"
     ```
 
 ## Upgrade Using a Downloaded Sensor Binary
