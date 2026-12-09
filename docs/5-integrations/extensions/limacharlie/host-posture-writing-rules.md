@@ -11,7 +11,7 @@ Every rule is equally trusted. A rule you write can do everything a rule of Lima
 
 ## Before you start
 
-- **Sensors 5.4.4 or later.** Older sensors do not run rules from your hive correctly. Rules with a `yara` probe, or a `packages` probe on Windows, need sensor 5.4.5 or later. See [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions).
+- **Sensors 5.4.4 or later.** Older sensors do not run rules from your hive correctly. Rules with a `yara` probe, or a `packages` probe on Windows, need sensor 5.4.5 or later, and the Windows policy checks of [CIS-style Windows policy checks](#cis-style-windows-policy-checks) need a sensor whose evaluator is 1.5. See [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions).
 - **Permissions.** Saving a rule needs `host_posture.set` and `sensor.task`. Scanning a host and reading results go through the extension and need `ext.request`.
 - **CLI 5.14.0 or later** for the commands on this page (`pip install --upgrade limacharlie`). You can also write rules in the web app: on the Host Posture page, open **Rules** and choose **Create rule**. The editor takes the same YAML, and saving runs the same checks.
 - **The default pack as a model.** `limacharlie host-posture install-defaults --disabled` writes LimaCharlie's rules into your hive without turning them on, and `limacharlie host-posture rules get --key <id>` shows one. Reading two or three that check something close to your question is the fastest way to learn the patterns.
@@ -357,14 +357,86 @@ Results arrive a few seconds after the scan. Scheduled sweeps then check every h
 
 Raise `version` whenever you change the probes or the conditions. Open findings keep their history across versions. A finding closes only when a later scan proves the problem gone: a `pass`, or a `not_applicable` decided on evidence. Disabling or deleting the rule closes its findings as retired, on each host at its next scan.
 
+## CIS-style Windows policy checks
+
+Benchmarks such as the CIS Windows benchmarks ask about settings that are not all registry values under the roots rules could read before. Evaluator 1.5 covers them. Every rule below needs `requires: {evaluator: "1.5"}`. A sensor with an older evaluator reports such a rule `unsupported` (`evaluator_version`), never `error` and never `pass`, so you can enable these rules on a mixed fleet: the older sensors show up in the coverage report until they update.
+
+Each check reads the policy the host **enforces**, whatever set it: Group Policy, Intune or a local change.
+
+| Benchmark setting | Read it with |
+| --- | --- |
+| Minimum password length, lockout threshold, password history, Guest account status, and the other [account policy](host-posture-rule-reference.md#windows) settings | `state: windows.account.*` |
+| An advanced audit policy subcategory (Audit Credential Validation, Audit Logon, ...) | `state: windows.audit.<name>` |
+| A user right (Access this computer from the network, Debug programs, ...) | the [`user_right`](host-posture-rule-reference.md#user_right) probe |
+| A setting that Intune applies through the Policy CSP | `registry` under `HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\` |
+
+**Password length and lockout.** Account policy items are strings, so compare numbers with `num()`:
+
+```yaml
+requires:
+  evaluator: "1.5"
+probes:
+  len: { state: windows.account.min_password_length }
+violation: 'num(len.value) < 14'
+evidence:
+  min_password_length: 'len.value'
+```
+
+For lockout, `windows.account.lockout_threshold` is `"0"` when accounts never lock, so a rule that wants "five or fewer, but not 0" says `threshold.value == "0" || num(threshold.value) > 5`.
+
+**An audit subcategory.** The value is one of `none`, `success`, `failure` or `success_and_failure`:
+
+```yaml
+requires:
+  evaluator: "1.5"
+probes:
+  cv: { state: windows.audit.credential_validation }
+violation: 'cv.value != "success_and_failure"'
+```
+
+An item that cannot be read is `unreadable` with a `reason` such as `access_denied`, `privilege_not_held` or `win32_<code>`, and a subcategory the Windows version lacks is `absent` (`windows.audit.access_rights` on a host older than Windows Server 2016). The rule above then reports `error` rather than `pass`, which is right for a benchmark: it never claims a setting it could not read. Reading `cv.value` on an `absent` probe is an error, so a rule that should skip a subcategory the host lacks needs both `absent_is_pass: [cv]` and a guarded condition, `!absent(cv) && cv.value != "success_and_failure"`. Do that only when the subcategory's absence really means "nothing to audit".
+
+**A user right.** `user_right` returns the holders as SIDs, sorted, never names. A right nobody holds is `ok` with an empty `accounts`, never `absent`:
+
+```yaml
+requires:
+  evaluator: "1.5"
+probes:
+  net: { user_right: SeNetworkLogonRight }
+violation: '!net.accounts.all(s, s in ["S-1-5-32-544", "S-1-5-32-555"])'
+evidence:
+  other_holders: 'net.accounts.filter(s, !(s in ["S-1-5-32-544", "S-1-5-32-555"]))'
+```
+
+A list cut at 1,024 holders makes the rule `error` rather than `pass`, since it cannot show that no other account holds the right.
+
+**An Intune setting next to its Group Policy twin.** Many settings have two homes: Group Policy writes them under `SOFTWARE\Policies`, and Intune writes the applied policy under `PolicyManager\current\device`. A rule that should pass when either one sets the value, and fail when either allows more, reads both and declares each absence as acceptable, then fails when neither is set:
+
+```yaml
+requires:
+  evaluator: "1.5"
+probes:
+  gpo: { registry: { key: 'HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection', value: AllowTelemetry } }
+  mdm: { registry: { key: 'HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\System', value: AllowTelemetry } }
+violation: >
+  (absent(gpo) && absent(mdm)) ||
+  (!absent(gpo) && num(gpo.value) > 1) || (!absent(mdm) && num(mdm.value) > 1)
+evidence:
+  group_policy: 'absent(gpo) ? "not set" : gpo.value'
+  intune: 'absent(mdm) ? "not set" : mdm.value'
+absent_is_pass: [gpo, mdm]   # one source not set: the other decides; neither set is the fail above
+```
+
+Test each of these with the mocks of [step 4](#4-find-the-bugs-the-tests-catch-them): an `ok` mock of an account or audit item carries its `value` in the item's encoding, and a `user_right` mock lists SIDs sorted and without duplicates.
+
 ## Checklist
 
 Use this list when you write a rule, or when you ask an AI assistant to write one. It covers what the hive checks and what it cannot.
 
 1. `apiVersion: lc-posture/v1`, `kind: Signature`, an `id` of at least two lowercase parts under your own prefix (`acme.linux.sshd.max-auth-tries`), `version`, `title`, `severity`, `platforms`, `probes` and `violation`.
-2. `requires: {evaluator: "1.1"}`, or `"1.2"` with a `code_signature` probe, or `"1.3"` with a `yara` probe or a Windows `packages` probe. Never above `"1.3"`.
-3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe other than `code_signature` and `yara`, and a misspelled one can make a rule pass without reading anything. `code_signature` runs on Windows and macOS only. `yara` and Windows `packages` run on sensor 5.4.5 and later. Probe names in lowercase.
-4. Sysctl keys under `kernel.`, `fs.`, `net.`, `user.`, `vm.` or `dev.`. Registry keys under the [allowed roots](host-posture-rule-reference.md#registry). Catalog names copied from the [catalog](host-posture-rule-reference.md#catalog). The hive does not check these three for `registry`, `registry_values` and `state`, but it does check the `key` roots of a `code_signature` probe when you save.
+2. `requires: {evaluator: "1.1"}`, or `"1.2"` with a `code_signature` probe, or `"1.3"` with a `yara` probe or a Windows `packages` probe, or `"1.4"` with a `certs` algorithm field, or `"1.5"` with a `user_right` probe, a `windows.account.*` or `windows.audit.*` item, or a registry key under a root evaluator 1.5 added. Never above `"1.5"`.
+3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe other than `code_signature` and `yara`, and a misspelled one can make a rule pass without reading anything. `code_signature` runs on Windows and macOS only, and `user_right` on Windows only. `yara` and Windows `packages` run on sensor 5.4.5 and later. Probe names in lowercase.
+4. Sysctl keys under `kernel.`, `fs.`, `net.`, `user.`, `vm.` or `dev.`. Registry keys under the [allowed roots](host-posture-rule-reference.md#registry). Catalog names copied from the [catalog](host-posture-rule-reference.md#catalog). The hive does not check these three for `registry`, `registry_values` and `state`, but it does check the `key` roots of a `code_signature` probe, and the names under `windows.account.` and `windows.audit.`, when you save.
 5. At most 32 files per `config` probe on a host, and a `discover` `max` above the number of files a real host has.
 6. A status check before every value: `!absent(p) && p.value == "1"`, or `ok(f)` / `!absent(f)` on file entries as [explained above](#4-find-the-bugs-the-tests-catch-them).
 7. Strings compared with strings: `p.value == "1"`, `num(p.value) >= 2`. Never `p.value == 1`.

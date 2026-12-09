@@ -16,7 +16,9 @@ Where the two differ, this page says so. A rule can pass its tests at save time 
 | Language | `apiVersion: lc-posture/v1`. The only version. |
 | Evaluator in sensors 5.4.3 and 5.4.4 | 1.2 |
 | Evaluator in sensor 5.4.5 and later | 1.3 |
-| Highest `requires.evaluator` the hive's tests can run | `"1.3"` |
+| Evaluator in sensor 5.5.0 | 1.4 |
+| Evaluator in sensor 5.5.1 and later | 1.5 |
+| Highest `requires.evaluator` the hive's tests can run | `"1.5"` |
 
 Rules you write need **sensor 5.4.4 or later**:
 
@@ -31,14 +33,20 @@ What each evaluator version adds (sensor 5.4.3 already carries evaluator 1.2, bu
 | 1.1 | The [`registry_values`](#registry_values) probe and the `windows.av.health` catalog item. | 5.4.3 and later |
 | 1.2 | The [`code_signature`](#code_signature) probe. | 5.4.3 and later |
 | 1.3 | The [`yara`](#yara) probe runs (older sensors report it `unsupported`), and the [`packages`](#packages) probe reads Windows' installed-programs list (older sensors report it `unsupported` on Windows). | 5.4.5 and later |
+| 1.4 | The key and signature algorithms of a [`certs`](#certs) certificate. | 5.5.0 and later |
+| 1.5 | Windows policy: six more [registry roots](#registry), the `windows.account.*` and `windows.audit.*` [catalog items](#windows) and the [`user_right`](#user_right) probe. | 5.5.1 and later |
 
 Set `requires.evaluator` in every rule, to the version of the newest feature it uses:
 
 - `"1.1"` for most rules. The hive refuses `registry_values` and `state: windows.av.health` without it.
 - `"1.2"` for a rule with a `code_signature` probe. The hive refuses the probe without it.
 - `"1.3"` for a rule with a `yara` probe, or a `packages` probe on Windows. The hive does not require it, but it makes an older sensor report the rule `unsupported` with the reason `evaluator_version`, which names the cause. Without it, the same sensor reports `unsupported` with `probe_unsupported`. Neither ever reports `pass`.
+- `"1.4"` for a rule that reads the key or signature algorithm fields of a `certs` certificate.
+- `"1.5"` for a rule that reads a registry key under one of the [roots 1.5 added](#registry), a `windows.account.*` or `windows.audit.*` catalog item, or a `user_right` probe. The hive refuses a rule that uses any of these with a lower `requires.evaluator`.
 
-Do not set a version above `"1.3"`: the hive's test runner implements 1.3, so with a higher version every test reports `unsupported` and the hive refuses a rule that has tests.
+Do not set a version above `"1.5"`: the hive's test runner implements 1.5, so with a higher version every test reports `unsupported` and the hive refuses a rule that has tests.
+
+A sensor whose evaluator is older than a rule's `requires.evaluator` reports the rule `unsupported` with the reason `evaluator_version`, never `error`. That includes a rule that reads a registry key under a root 1.5 added: without `"1.5"`, an older sensor would refuse the key (`invalid`, `registry_root`) and report `error`.
 
 !!! warning "Sensors in containers"
     The evaluator reads the filesystem that the sensor process sees. A sensor that runs in a container evaluates the container's files, packages and `/proc`, not the node's. On sensor 5.4.4, a sensor in a container that lacks the `DAC_READ_SEARCH` capability (the default for Docker and Kubernetes) reports every rule as `error` with the reason `evaluator_unavailable`. Grant the capability (`--cap-add DAC_READ_SEARCH`, or `securityContext.capabilities.add: ["DAC_READ_SEARCH"]`). Sensor 5.4.5 and later run without it, and report only the rules whose files they cannot read, as `unreadable:<probe>:no_cap_dac_read_search`. YARA process scans need a further capability, `CAP_SYS_PTRACE` (see [Limits of process scans](#limits-of-process-scans)).
@@ -64,7 +72,7 @@ A rule is one YAML document (JSON in the API). Top-level fields not listed here 
 | `evidence` | No | A map of label to condition. Evaluated only on `fail`. See [Evidence](#evidence). |
 | `absent_is_pass` | No | A list of probe names. See [Absence](#absence). |
 | `tolerate_unreadable` | No | A list of probe names. See [Unreadable probes](#unreadable-probes). |
-| `requires` | No | `evaluator: "<major>.<minor>"`. Set `"1.1"`, `"1.2"` or `"1.3"`, as [Sensor and evaluator versions](#sensor-and-evaluator-versions) says. |
+| `requires` | No | `evaluator: "<major>.<minor>"`. Set `"1.1"` to `"1.5"`, as [Sensor and evaluator versions](#sensor-and-evaluator-versions) says. |
 | `description` | No | What is wrong and why it matters. Shown in findings. |
 | `remediation` | No | `text` (the manual fix, shown in findings), and optionally `action` and `args` naming a remediation. |
 | `limitations` | No | What the rule cannot see. |
@@ -138,12 +146,13 @@ probes:
 | [`packages`](#packages) | all | Installed packages. On Windows, from sensor 5.4.5. |
 | [`certs`](#certs) | all | Certificates in the trust stores. |
 | [`code_signature`](#code_signature) | Windows, macOS | Whether files are validly signed, and by whom. Needs `requires.evaluator: "1.2"`. |
+| [`user_right`](#user_right) | Windows | The accounts that hold a user right or privilege. Needs `requires.evaluator: "1.5"`. |
 | [`yara`](#yara) | all | YARA rules over files, a directory tree or process memory. From sensor 5.4.5. |
 
 !!! warning "Misspelled keys inside a probe"
     A misspelled key inside a probe other than `code_signature` and `yara` saves without complaint. On the host it is ignored: a `config` probe written with `path:` instead of `paths:`, or `selector:` instead of `selectors:`, reads no file at all, and the rule can **pass** on a host that has the problem. An unknown `format`, or a `discover` entry without `dir` or `file_regex`, saves and then reports `unsupported` on every host. Copy probe specs from this page or from the [examples](host-posture-rule-examples.md), and give every rule a test with a file entry `status: ok` and a found match.
 
-Off its platform, `registry`, `registry_values`, `code_signature` on Linux and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. So do `packages` on Windows and `yara` everywhere on sensors older than 5.4.5. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
+Off its platform, `registry`, `registry_values`, `user_right`, `code_signature` on Linux and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. So do `packages` on Windows and `yara` everywhere on sensors older than 5.4.5. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
 
 ### Status
 
@@ -171,7 +180,7 @@ Everything read from host content is a **string**: sysctl and registry values, c
 lock: { state: linux.lsm.lockdown }
 ```
 
-Reads one [catalog item](#catalog). Result: `{status, value, source}` when `ok`. `value` is a string. `source` says where it was read (a file path, a registry path or an API name). An item the evaluator does not know reads as `unsupported`. The hive does not check item names, so check them against the [catalog](#catalog).
+Reads one [catalog item](#catalog). Result: `{status, value, source}` when `ok`, and `reason` when an item is `unreadable` and the sensor knows why. `value` is a string. `source` says where it was read (a file path, a registry path or an API name such as `NetUserModalsGet` or `AuditQuerySystemPolicy`). An item the evaluator does not know reads as `unsupported`. The hive does not check item names, except that it refuses a name under `windows.account.` or `windows.audit.` that the [catalog](#windows) does not list, so check names against the catalog.
 
 ### `sysctl`
 
@@ -196,7 +205,21 @@ nla:
 
 Reads one value. Result: `{status, value, source}`.
 
-- `key` must start with `HKLM\` (or `HKEY_LOCAL_MACHINE\`) followed by one of `SYSTEM\CurrentControlSet\`, `SOFTWARE\Policies\`, `SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\`, `SOFTWARE\Microsoft\Windows NT\CurrentVersion\` or `SOFTWARE\Microsoft\Windows Defender\`, compared case-insensitively. Any other key reads as `invalid` with `reason: registry_root`. The hive does not check this.
+- `key` must start with `HKLM\` (or `HKEY_LOCAL_MACHINE\`) followed by one of the roots below, compared case-insensitively. Any other key reads as `invalid` with `reason: registry_root`. `HKCU`, `HKU`, `SAM` and `SECURITY` are never roots. The hive does not check this.
+
+| Root below `HKLM\` | Holds | Needs |
+| --- | --- | --- |
+| `SYSTEM\CurrentControlSet\` | Services and control settings. | 1.0 |
+| `SOFTWARE\Policies\` | Group Policy. | 1.0 |
+| `SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\` | Group Policy. | 1.0 |
+| `SOFTWARE\Microsoft\Windows NT\CurrentVersion\` | Windows version and Winlogon settings. | 1.0 |
+| `SOFTWARE\Microsoft\Windows Defender\` | Microsoft Defender settings. | 1.0 |
+| `SOFTWARE\Microsoft\PolicyManager\current\device\` | MDM and Intune policy as applied. The Group Policy copy of a setting stays under `SOFTWARE\Policies\`. | 1.5 |
+| `SOFTWARE\Microsoft\WcmSvc\wifinetworkmanager\config\` | Wi-Fi manager settings. | 1.5 |
+| `SOFTWARE\Microsoft\Cryptography\Wintrust\Config\` and `SOFTWARE\Wow6432Node\Microsoft\Cryptography\Wintrust\Config\` | WinVerifyTrust settings. | 1.5 |
+| `SOFTWARE\Microsoft\.NETFramework\` and `SOFTWARE\Wow6432Node\Microsoft\.NETFramework\` | .NET Framework settings. | 1.5 |
+
+- A key under a root marked 1.5 needs `requires.evaluator: "1.5"` in every probe that reads a key (`registry`, `registry_values` and the `registry` source of `code_signature`). The hive refuses a lower version, and an older sensor then reports the rule `unsupported` instead of `error`.
 - Encodings: a DWORD or QWORD is decimal text (`"1"`), a string is as stored and not expanded, a multi-string is its strings joined with `\n`, anything else is lowercase hex. Data over 64 KiB, or that does not fit its type, is `invalid`.
 - A missing value or key is `absent`. A key that exists but cannot be opened is `unreadable`.
 - Use single quotes around `key` in YAML so backslashes stay literal.
@@ -209,7 +232,7 @@ asr:
     key: 'HKLM\SOFTWARE\Policies\Microsoft\Windows Defender\Windows Defender Exploit Guard\ASR\Rules'
 ```
 
-Reads every value of one key, for lists whose entries are value names (Defender exclusions, ASR rules). Needs `requires.evaluator: "1.1"`. Same key rules as `registry`.
+Reads every value of one key, for lists whose entries are value names (Defender exclusions, ASR rules). Needs `requires.evaluator: "1.1"` (`"1.5"` for a key under a root 1.5 added). Same key rules as `registry`.
 
 Result: `{status, source, truncated, values: [{name, value}]}`. At most 1,024 values. A value whose data is over 64 KiB or does not fit its type has no `value` field, so test it with `has(v.value)`. More than 1,024 values, or a value over 64 KiB, sets `truncated`, so the rule cannot pass on that host. A missing key is `absent`. A key or value name that is not ASCII is `invalid` with `reason: registry_name`.
 
@@ -383,8 +406,46 @@ Result: `{status, truncated, certificates: [...]}`, each certificate:
 | `serial` | string | Lowercase hex. |
 | `not_before`, `not_after` | timestamp | Use with `days_until()`. |
 | `is_ca`, `is_self_signed` | bool | `is_self_signed` means the subject equals the issuer; the signature is not checked. |
+| `key_algorithm`, `signature_algorithm`, `crypto_algorithm`, `pq_status` | string | Evaluator 1.4. Always present on a certificate that parsed. `key_algorithm` is `RSA`, `ECDSA`, `DSA`, `Ed25519`, `ML-DSA` and so on (the dotted OID when unknown). `signature_algorithm` is such as `SHA256-RSA`. `crypto_algorithm` is the key's normalized name, such as `RSA-2048`, `ECDSA-P256` or `unknown`. `pq_status` is `legacy`, `classical`, `hybrid`, `pq` or `unknown`; a self-signed certificate is judged by its key alone. |
+| `key_size`, `key_curve` | int, string | Evaluator 1.4. `key_size` is in bits and `key_curve` is for EC keys only (`P-256`). Each is missing where the key has none, so test them with `has()`. |
 
 A store that cannot be read makes the probe `unreadable` (`reason: store_unreadable`). A certificate with `parse_error: true` makes the probe unreadable for the [decision](#how-a-result-is-decided), so a rule never passes over a certificate it could not parse. A host with no known store reads as `unsupported`. At most 4,096 certificates and 16 MB.
+
+### `user_right`
+
+```yaml
+net:   { user_right: SeNetworkLogonRight }   # "Access this computer from the network"
+debug: { user_right: SeDebugPrivilege }
+```
+
+Windows only, and needs `requires.evaluator: "1.5"`. Reads the accounts that hold a user right or privilege, from the local Local Security Authority (LSA) policy. On a domain member that includes what Group Policy assigned. The argument is the name of a right or privilege constant, matching `^Se[A-Za-z]+(Privilege|Right)$`. The hive refuses anything else.
+
+Result: `{status, source, accounts, truncated}`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `accounts` | list(string) | The holders as SID strings (`S-1-5-32-544`), sorted as text in byte order, without duplicates. No account name is looked up: a lookup against a domain can hang, and benchmarks name accounts by SID. |
+| `truncated` | bool | At most 1,024 accounts are listed. More sets `truncated: true`, which can prove that an account holds the right but never that none does. |
+| `source` | string | `LSA:<right>`. |
+
+Well-known SIDs benchmarks use: `S-1-5-32-544` Administrators, `S-1-5-32-555` Remote Desktop Users, `S-1-5-32-546` Guests, `S-1-1-0` Everyone, `S-1-5-113` Local account.
+
+| Case | Result |
+| --- | --- |
+| Some accounts hold the right. | `ok`, `accounts` lists them. |
+| No account holds it. | `ok` with `accounts: []`. An empty list from a complete read is evidence, not absence. |
+| LSA does not know the name. | `invalid`, `reason: unknown_right`. |
+| The policy cannot be read. | `unreadable`, with a `reason`. |
+| Not Windows. | `unsupported`. |
+
+The probe is never `absent`, so it needs no [`absent_is_pass`](#absence). A test mock lists SIDs only, sorted and distinct, at most 1,024.
+
+```yaml
+# only Administrators and Remote Desktop Users may log on over the network
+violation: '!net.accounts.all(s, s in ["S-1-5-32-544", "S-1-5-32-555"])'
+evidence:
+  others: 'net.accounts.filter(s, !(s in ["S-1-5-32-544", "S-1-5-32-555"]))'
+```
 
 ### `code_signature`
 
@@ -405,7 +466,7 @@ Checks whether files are validly signed, and by whom. Windows and macOS only: on
 | `multi_sz` | One path per string of a multi-string. | LSA `Notification Packages`. |
 | `command` | A command line, whose program is the file. The program is found the way Windows finds it, quoted or not. | A service's `ImagePath`, Winlogon's `Shell`. |
 
-The hive refuses a probe with both or neither of `path` and `registry`, an unknown key, an unknown `format`, or a `key` outside the allowed roots. Each entry is unquoted and trimmed, and empty entries are dropped. On Windows, an entry may be a bare file name, looked up in `System32` and then the Windows directory (with `.dll` added to a `path`, `list` or `multi_sz` entry without an extension, and `.exe` to a `command`). It may use `%SystemRoot%`, `%windir%`, `%SystemDrive%`, `%ProgramData%`, `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramW6432%`, `%CommonProgramFiles%` and `%CommonProgramFiles(x86)%`. Any other variable makes the entry `unresolved`. A network (UNC) path is never opened.
+The hive refuses a probe with both or neither of `path` and `registry`, an unknown key, an unknown `format`, or a `key` outside the [allowed roots](#registry). A `key` under a root 1.5 added needs `requires.evaluator: "1.5"` instead of `"1.2"`. Each entry is unquoted and trimmed, and empty entries are dropped. On Windows, an entry may be a bare file name, looked up in `System32` and then the Windows directory (with `.dll` added to a `path`, `list` or `multi_sz` entry without an extension, and `.exe` to a `command`). It may use `%SystemRoot%`, `%windir%`, `%SystemDrive%`, `%ProgramData%`, `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramW6432%`, `%CommonProgramFiles%` and `%CommonProgramFiles(x86)%`. Any other variable makes the entry `unresolved`. A network (UNC) path is never opened.
 
 Result: `{status, source, targets: [...]}`, plus `truncated: true` and `deny_listed: true` when they apply. A `registry` probe whose value does not exist is `absent`, and a value that cannot be read is `unreadable` or `invalid` as for `registry`. A `path` probe is never `absent` as a whole: its one target is. Every target has **every one** of these fields:
 
@@ -591,6 +652,41 @@ Items for the `state` probe. Values are strings.
 | `windows.bitlocker.volumes` | Encryptable volumes as lowercase drive letters, comma-separated. |
 | `windows.bitlocker.os_protection_status` | `"0"` off, `"1"` on, `"2"` unknown, for the OS volume. |
 | `windows.bitlocker.<letter>.protection_status`, `windows.bitlocker.<letter>.volume_type` | Per volume, as WMI reports them. |
+| `windows.account.*` | Account policy, evaluator 1.5. Table below. |
+| `windows.audit.<name>` | Advanced audit policy, evaluator 1.5. Table below. |
+
+**Account policy (evaluator 1.5).** Read from the local account database (`NetUserModalsGet`), so on a domain controller it is the domain's policy, and on a domain member it is the policy of the local accounts. `source` names the API. An item the host cannot answer is `unreadable` with a [reason](#windows-policy-reasons), never `absent` for a policy that exists.
+
+| Item | Value |
+| --- | --- |
+| `windows.account.min_password_length`, `windows.account.password_history_length` | Decimal. |
+| `windows.account.max_password_age_days` | Decimal days. `"-1"` means never expires. |
+| `windows.account.min_password_age_days` | Decimal days. |
+| `windows.account.password_complexity`, `windows.account.reversible_encryption` | `"1"` or `"0"`. |
+| `windows.account.lockout_threshold` | Decimal. `"0"` means the account never locks. |
+| `windows.account.lockout_duration_minutes` | Decimal. `"-1"` means locked until an administrator unlocks it. |
+| `windows.account.lockout_window_minutes` | Decimal: the minutes after which the failed-attempt counter resets. |
+| `windows.account.admin_enabled`, `windows.account.guest_enabled` | `"1"` or `"0"`, for the built-in accounts with RID 500 and 501. |
+| `windows.account.admin_name`, `windows.account.guest_name` | The current name of those accounts, so a renamed account is found. |
+
+**Advanced audit policy (evaluator 1.5).** `windows.audit.<name>` is the audit setting of one subcategory, as `auditpol /get /category:*` shows it: `none`, `success`, `failure` or `success_and_failure`. `<name>` is the snake case of the English `auditpol` subcategory name, one of these 60:
+
+| Category | `<name>` |
+| --- | --- |
+| System | `security_state_change`, `security_system_extension`, `system_integrity`, `ipsec_driver`, `other_system_events` |
+| Logon/Logoff | `logon`, `logoff`, `account_lockout`, `ipsec_main_mode`, `ipsec_quick_mode`, `ipsec_extended_mode`, `special_logon`, `other_logon_logoff_events`, `network_policy_server`, `user_device_claims`, `group_membership`, `access_rights` (Windows Server 2016 and later) |
+| Object Access | `file_system`, `registry`, `kernel_object`, `sam`, `certification_services`, `application_generated`, `handle_manipulation`, `file_share`, `filtering_platform_packet_drop`, `filtering_platform_connection`, `other_object_access_events`, `detailed_file_share`, `removable_storage`, `central_policy_staging` |
+| Privilege Use | `sensitive_privilege_use`, `non_sensitive_privilege_use`, `other_privilege_use_events` |
+| Detailed Tracking | `process_creation`, `process_termination`, `dpapi_activity`, `rpc_events`, `plug_and_play_events`, `token_right_adjusted_events` |
+| Policy Change | `audit_policy_change`, `authentication_policy_change`, `authorization_policy_change`, `mpssvc_rule_level_policy_change`, `filtering_platform_policy_change`, `other_policy_change_events` |
+| Account Management | `user_account_management`, `computer_account_management`, `security_group_management`, `distribution_group_management`, `application_group_management`, `other_account_management_events` |
+| DS Access | `directory_service_access`, `directory_service_changes`, `directory_service_replication`, `detailed_directory_service_replication` |
+| Account Logon | `credential_validation`, `kerberos_service_ticket_operations`, `other_account_logon_events`, `kerberos_authentication_service` |
+
+<a id="windows-policy-reasons"></a>
+**Why a Windows 1.5 item has no value.** An account or audit item that cannot be read is `unreadable` and carries a `reason` naming the Windows error: `access_denied` (error 5), `privilege_not_held` (error 1314), or `win32_<code>` for any other error. An account item that cannot be trusted because the built-in account was renamed while it was read is `unreadable` with `reason: renamed`. When the audit policy as a whole cannot be read, every `windows.audit.*` item has the same reason. An audit subcategory that the Windows version does not have is `absent`, with no reason: `windows.audit.access_rights` is `absent` on a Windows that lacks it (it is reported by Windows Server 2016 and later). Test both with mocks, `{ status: unreadable, reason: access_denied }` and `{ status: absent }`, and see [Absence](#absence) and [Unreadable probes](#unreadable-probes) for what a rule should do about each.
+
+The hive holds a test mock's `value` to each item's encoding, and refuses a `windows.account.` or `windows.audit.` name that is not listed here.
 
 #### macOS
 
@@ -644,8 +740,8 @@ Probes are untyped at save. A misspelled field, such as `p.valeu`, is not caught
 
 **On the host, a field that is not in the result is an error.** The hive's test runner fills in some missing fields, so a test can pass where the host fails:
 
-- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin`, `rules`, `targets`, `failed`, `skipped` or `refused` reads as `[]`.
-- On the host, `truncated` is missing from `state`, `sysctl` and `file` results and appears on a `registry` result only when true, `value_truncated` is missing from a match with `found: false`, `value` is missing from a match that is not a scalar, `context` and `blocks` are missing at the top level of a file, `args` is missing from an nginx block without arguments, `command` is missing from `blacklist` rules, and `mode`, `uid` and `gid` are missing on Windows.
+- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin`, `rules`, `targets`, `failed`, `skipped`, `refused` or `accounts` (`user_right`) reads as `[]`.
+- On the host, `truncated` is missing from `state`, `sysctl` and `file` results and appears on a `registry` result only when true, `value_truncated` is missing from a match with `found: false`, `value` is missing from a match that is not a scalar, `context` and `blocks` are missing at the top level of a file, `args` is missing from an nginx block without arguments, `command` is missing from `blacklist` rules, `key_size` and `key_curve` are missing from a certificate whose key has none, and `mode`, `uid` and `gid` are missing on Windows.
 
 Never read `truncated` or `value_truncated` in a condition. The evaluator already turns truncation into `error` where it matters. For a field that is sometimes missing, test it with `has()` first: `has(m.context)`, `has(v.value)`. `has()` on `null` is an error on the host, so guard a helper that can return `null`: `innermost(m) != null && has(innermost(m).args)`.
 
@@ -760,7 +856,7 @@ Some paths and registry values hold secrets. A rule may read them to decide, but
 - The marking is per probe: one deny-listed file in a multi-file `config` probe withholds evidence for the whole probe. Only `config` file entries and `registry`, `registry_values` and `code_signature` results are marked. A `code_signature` probe is marked when its registry value, or one of the files it checks, is on the list.
 - A `yara` probe scans deny-listed files like any other and names them in `matches`: what it reports is only rule names, paths and process ids, never file content.
 
-The list covers, among others: `/etc/shadow`, `/etc/gshadow`, SSH host keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `/root/**`, users' `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube/config`, `.docker/config.json`, `.env`, `.netrc`, `.pgpass`, `.my.cnf`, `wp-config.php`, `/etc/redis/redis.conf`, `/etc/kubernetes/pki/**`, `/var/lib/docker/**`, `/proc/**` (except sysctls), Windows `System32\config`, `NTDS`, DPAPI keys and browser credential stores, and registry values under `Winlogon` named `DefaultUserName` or containing `Password`, and values whose name contains `Password`, `Secret`, `Credential` or `Key` under `HKLM\SYSTEM\CurrentControlSet\Services` and the policy keys.
+The list covers, among others: `/etc/shadow`, `/etc/gshadow`, SSH host keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `/root/**`, users' `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube/config`, `.docker/config.json`, `.env`, `.netrc`, `.pgpass`, `.my.cnf`, `wp-config.php`, `/etc/redis/redis.conf`, `/etc/kubernetes/pki/**`, `/var/lib/docker/**`, `/proc/**` (except sysctls), Windows `System32\config`, `NTDS`, DPAPI keys and browser credential stores, and registry values under `Winlogon` named `DefaultUserName` or containing `Password`, and values whose name contains `Password`, `Secret`, `Credential` or `Key` under `HKLM\SYSTEM\CurrentControlSet\Services`, `HKLM\SOFTWARE\Policies`, `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies` and, from evaluator 1.5, `HKLM\SOFTWARE\Microsoft\PolicyManager\current\device`. The list also covers every value under the SNMP `ValidCommunities` keys (service and Group Policy copies) and `HKLM\SYSTEM\CurrentControlSet\Control\Lsa\Secrets`. The other roots evaluator 1.5 added (Wi-Fi manager, WinVerifyTrust and .NET settings) hold no credentials.
 
 `file` metadata is never withheld, so a rule can report the mode of `/etc/shadow`. The result itself (`pass` or `fail`) is still reported, so a rule over a secret file tells its readers one bit about the file. Write such rules with that in mind.
 
@@ -845,6 +941,7 @@ The hive does not require tests, and it does not check that they cover every cas
 | `certs` | | 4,096 certificates, 16 MB |
 | `packages` | | 4,096 matching packages; on Windows, 16,384 subkeys per Uninstall key |
 | `registry_values` | | 1,024 values, 64 KiB per value |
+| `user_right` | | 1,024 accounts; more marks the probe `truncated` |
 | `code_signature` | | 32 entries per probe; 128 files checked and 120 s per scan |
 | `yara` rules | 32 rules and 64 KB of source per probe, 8,190 bytes per string; must compile | |
 | `yara` targets | 8 `paths`; one crawl per rule, `depth` up to 16, `max_files` up to 5,000 | Files up to 64 MB; 60 s per file (10 s in a crawl) and per process; a crawl or process scan uses at most half the scan's remaining time; 20,000 entries read per directory |
