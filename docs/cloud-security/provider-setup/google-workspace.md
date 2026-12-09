@@ -85,14 +85,16 @@ ask your Google Cloud administrator to resolve it.
 ## OAuth scopes
 
 Only the user and group scopes are required. Each remaining scope unlocks one
-surface, and leaving it out degrades only that surface.
+surface, and leaving it out degrades only that surface. What the connection
+shows when one is left out depends on the surface: see
+[When an optional scope is not granted](#when-an-optional-scope-is-not-granted).
 
 | Capability | Required | Scope |
 |---|:--:|---|
 | Directory users (read) | ✅ | `https://www.googleapis.com/auth/admin.directory.user.readonly` |
 | Groups & membership | ✅ | `https://www.googleapis.com/auth/admin.directory.group.readonly` |
 | Group members | ✅ | `https://www.googleapis.com/auth/admin.directory.group.member.readonly` |
-| User security posture | — | `https://www.googleapis.com/auth/admin.directory.user.security` |
+| User security settings (third-party app grants, app-specific passwords) | — | `https://www.googleapis.com/auth/admin.directory.user.security` |
 | Admin roles | — | `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly` |
 | Inbound SSO profiles | — | `https://www.googleapis.com/auth/cloud-identity.inboundsso.readonly` |
 | Mobile devices | — | `https://www.googleapis.com/auth/admin.directory.device.mobile.readonly` |
@@ -137,9 +139,11 @@ controls → Manage Domain-Wide Delegation → Add new**:
 
     - **All-or-nothing token mint:** when LimaCharlie requests a token, if
       *any* requested scope is not authorized for the client, Google rejects
-      the **whole** request. Registering only
-      `admin.directory.user.readonly` will still fail because other surfaces
-      request additional scopes.
+      the **whole** request. LimaCharlie requests a separate token for each
+      surface, so a missing optional scope affects only its own surface. The
+      directory read, though, requests the user scope and both group scopes
+      together: registering only `admin.directory.user.readonly` still fails
+      it.
     - **Literal string match:** the broader `…/admin.directory.user` does
       **not** satisfy the narrower `…/admin.directory.user.readonly`. No
       typos or trailing spaces.
@@ -317,7 +321,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 |---|:--:|---|
 | `core` | ✅ | Authentication plus the directory user read. A failure here means the delegation (or, in the no-delegation setup, the service account's admin role) is wrong — nothing else can be probed meaningfully. |
 | `groups` | ✅ | Groups and membership unavailable — the group edges that complete the GCP IAM picture are missing. |
-| `security` | — | Per-user security posture (2SV enrolment/enforcement) unavailable. |
+| `security` | — | Users' third-party app grants and app-specific passwords unavailable. 2-step verification status comes from the directory user read and is unaffected. |
 | `roles` | — | Admin-role assignments unavailable. |
 | `sso` | — | Inbound-SSO profile posture unavailable. |
 | `devices_mobile` | — | Mobile device inventory unavailable. |
@@ -326,22 +330,40 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `reports` | — | Gemini-in-Workspace usage unavailable (no AI-application rows or per-user access edges). |
 | `gmail` | — | Mailbox forwarding and delegation posture unavailable. Probed by reading the `admin_email` user's own Gmail settings. |
 
-!!! warning "An ungranted optional scope still shows the connection as Failed"
-    The optional surfaces above degrade safely — the surface goes unobserved,
-    its previously collected rows are kept rather than deleted, and
-    `provider test` still reports **OK** overall, because only the required
-    checks decide that verdict.
+`provider test` reports **OK** overall when every required check passes, even
+if optional checks fail: only the required checks decide that verdict.
 
-    The **Last Sync** badge on the providers page works differently. It reports
-    *partial coverage*: any collector left uncovered marks the sync **Failed**,
-    even when every required surface succeeded. So a connection that is working
-    as intended, minus one optional scope you chose not to grant, sits on a
-    permanent **Failed** badge.
+### When an optional scope is not granted
 
-    Hover the badge for the error detail — it names the collectors that were
-    left uncovered and why. If the reason is a scope you deliberately skipped,
-    the connection is healthy and the badge can be ignored; grant the scope to
-    clear it.
+A sync behaves differently from `provider test`. Depending on the surface, a
+scope you did not grant either shows on the connection or does not:
+
+| Scope not granted | What the connection shows | Data collected earlier |
+|---|---|---|
+| User security settings (`admin.directory.user.security`) | No **Failed** badge. A **needs attention** line under the connection's status names the grant to add | Third-party app grants are kept. App-specific password counts and ages are not: users show none until the scope is granted |
+| Gmail mailbox settings (`gmail.settings.basic`) | No **Failed** badge. A **needs attention** line under the connection's status names the grant to add | Kept |
+| Gemini-in-Workspace usage, mobile devices, ChromeOS devices, Cloud Identity devices | **Failed**. Hover the badge: the error names the collector that was left uncovered | Kept |
+| Admin roles, inbound SSO profiles | Nothing: the connection looks healthy | Admin roles fall back to whether a user is a super admin or a delegated admin. SSO profiles read as none, so profiles collected earlier are removed |
+
+The **needs attention** line reads, for example, *1 area not read: grant …
+to read …*. Hover it for the full fix, or click it to copy the fix. It
+appears only when the refusal matches a setup this page describes:
+
+- **User security settings.** The scope is missing from the domain-wide
+  delegation, or `admin_email` names an admin who cannot read users' security
+  settings (the fix is to impersonate a super admin). In the no-delegation
+  setup, the service account's admin role does not cover users' security
+  settings.
+- **Gmail settings.** The scope is missing from the domain-wide delegation,
+  or the connection uses the no-delegation setup, which cannot read mailbox
+  settings at all.
+
+Any other refusal of these two surfaces is treated as a failure and shows
+**Failed**, with the cause in the error text.
+
+`provider test` reports every optional check, including the ones that leave
+no sign on the connection, so run it to see exactly which surfaces are not
+read.
 
 ## Troubleshooting
 
@@ -352,9 +374,9 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `token mint failed (HTTP 401): scope not granted to the delegated admin` | DWD missing scopes (all-or-nothing mint), a non-`.readonly` variant, or not yet propagated | Register the **full** scope list exactly; wait for propagation; confirm the service account's client ID matches |
 | `core` fails: `HTTP 403: Not Authorized to access this resource/api` | A token **was** minted (so the scopes are registered) but the caller has no Workspace admin authority. Almost always the secret is a **raw service-account key with no `admin_email`** — typically the GCP provider's secret reused verbatim, or the wrapper flattened — so nothing is impersonated and the delegation you configured is never used. It is silently accepted as the no-delegation form. Otherwise, `admin_email` names a user who is not a Super Admin | Give Workspace its **own** secret in the wrapper envelope with `admin_email`; leave the GCP provider's secret untouched. Reusing the same *service account* is fine — reusing the same *secret* is not. Confirm the form with the `jq 'keys'` check [above](#create-the-credentials-secret) |
 | `HTTP 403: … API has not been used in project …` | Admin SDK / Cloud Identity / Gmail API not enabled | Enable the named API in the service account's project |
-| `reports` fails: `HTTP 401: Access denied. You are not authorized to read activity records.` | The token minted (so the DWD registration itself is fine) but the impersonated admin cannot read the Reports audit stream — either `admin.reports.audit.readonly` is missing from the DWD scope list, or `admin_email` names an admin without the *Reports* privilege | Add the scope to the delegation and impersonate a Super Admin. Optional surface: leaving it as-is drops only Gemini-in-Workspace usage — but it does leave the connection's **Last Sync** badge on Failed, per the note above |
-| `gmail` fails: `token mint failed (HTTP 401): scope not granted to the delegated admin — mailbox forwarding and delegation posture unavailable` | `gmail.settings.basic` is missing from the DWD scope list. Every other check can pass without it, but each sync then reports `Gmail settings permission denied` as partial coverage | Add `https://www.googleapis.com/auth/gmail.settings.basic` to the delegation and enable the Gmail API. Optional surface, but leaving it out keeps the **Last Sync** badge on Failed |
-| `gmail` fails: `Gmail settings need domain-wide delegation (set admin_email)` | The secret has no `admin_email`, so nothing can impersonate mailbox owners | Use the delegation setup, or accept that mailbox settings stay unobserved |
+| `reports` fails: `HTTP 401: Access denied. You are not authorized to read activity records.` | The token minted (so the DWD registration itself is fine) but the impersonated admin cannot read the Reports audit stream — either `admin.reports.audit.readonly` is missing from the DWD scope list, or `admin_email` names an admin without the *Reports* privilege | Add the scope to the delegation and impersonate a Super Admin. Optional surface: leaving it as-is drops only Gemini-in-Workspace usage, but the connection shows **Failed** (see [When an optional scope is not granted](#when-an-optional-scope-is-not-granted)) |
+| `gmail` fails: `token mint failed (HTTP 401): scope not granted to the delegated admin — mailbox forwarding and delegation posture unavailable` | `gmail.settings.basic` is missing from the DWD scope list. Every other check can pass without it. The connection does not show **Failed** for this: it shows a **needs attention** line asking for the scope | Add `https://www.googleapis.com/auth/gmail.settings.basic` to the delegation and enable the Gmail API, or leave it out and accept that mailbox settings stay unread |
+| `gmail` fails: `Gmail settings need domain-wide delegation (set admin_email)` | The secret has no `admin_email`, so nothing can impersonate mailbox owners. The connection shows a **needs attention** line for it, not **Failed** | Use the delegation setup, or accept that mailbox settings stay unread |
 
 !!! tip "A changed error means you fixed something"
     These failures **mask each other**, and the **Last Sync** badge says only
