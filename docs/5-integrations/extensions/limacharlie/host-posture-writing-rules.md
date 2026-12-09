@@ -11,7 +11,7 @@ Every rule is equally trusted. A rule you write can do everything a rule of Lima
 
 ## Before you start
 
-- **Sensors 5.4.4 or later.** Older sensors do not run rules from your hive correctly. Rules with a `yara` probe, or a `packages` probe on Windows, need sensor 5.4.5 or later, and the Windows policy checks of [CIS-style Windows policy checks](#cis-style-windows-policy-checks) need a sensor whose evaluator is 1.5. See [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions).
+- **Sensors 5.4.4 or later.** Older sensors do not run rules from your hive correctly. Rules with a `yara` probe, or a `packages` probe on Windows, need sensor 5.4.5 or later, and the Windows policy checks of [CIS-style Windows policy checks](#cis-style-windows-policy-checks) need a sensor whose evaluator is 1.5 (1.6 for per-user `HKCU` checks). See [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions).
 - **Permissions.** Saving a rule needs `host_posture.set` and `sensor.task`. Scanning a host and reading results go through the extension and need `ext.request`.
 - **CLI 5.14.0 or later** for the commands on this page (`pip install --upgrade limacharlie`). You can also write rules in the web app: on the Host Posture page, open **Rules** and choose **Create rule**. The editor takes the same YAML, and saving runs the same checks.
 - **The default pack as a model.** `limacharlie host-posture install-defaults --disabled` writes LimaCharlie's rules into your hive without turning them on, and `limacharlie host-posture rules get --key <id>` shows one. Reading two or three that check something close to your question is the fastest way to learn the patterns.
@@ -359,7 +359,7 @@ Raise `version` whenever you change the probes or the conditions. Open findings 
 
 ## CIS-style Windows policy checks
 
-Benchmarks such as the CIS Windows benchmarks ask about settings that are not all registry values under the roots rules could read before. Evaluator 1.5 covers them. Every rule below needs `requires: {evaluator: "1.5"}`. A sensor with an older evaluator reports such a rule `unsupported` (`evaluator_version`), never `error` and never `pass`, so you can enable these rules on a mixed fleet: the older sensors show up in the coverage report until they update.
+Benchmarks such as the CIS Windows benchmarks ask about settings that are not all registry values under the roots rules could read before. Evaluator 1.5 covers them. Every rule below needs `requires: {evaluator: "1.5"}`, except the per-user rule at the end, which needs `"1.6"`. A sensor with an older evaluator reports such a rule `unsupported` (`evaluator_version`), never `error` and never `pass`, so you can enable these rules on a mixed fleet: the older sensors show up in the coverage report until they update.
 
 Each check reads the policy the host **enforces**, whatever set it: Group Policy, Intune or a local change.
 
@@ -427,15 +427,28 @@ evidence:
 absent_is_pass: [gpo, mdm]   # one source not set: the other decides; neither set is the fail above
 ```
 
-Test each of these with the mocks of [step 4](#4-find-the-bugs-the-tests-catch-them): an `ok` mock of an account or audit item carries its `value` in the item's encoding, and a `user_right` mock lists SIDs sorted and without duplicates.
+**A per-user setting.** Some benchmark settings ("User Configuration") live in each user's `HKCU` hive. `user_registry` reads them for the users logged on at the scan, and only for them: it does not read a user who is logged off, so a host with nobody logged on is `absent` and the rule below is `not_applicable` by absence, which closes no finding. A rule needs evaluator `"1.6"` (sensors after 5.5.1), and an older sensor reports it `unsupported`:
+
+```yaml
+requires:
+  evaluator: "1.6"
+probes:
+  ss: { user_registry: { key: 'HKCU\Software\Policies\Microsoft\Windows\Control Panel\Desktop', value: ScreenSaverIsSecure } }
+applies_when: '!absent(ss)'
+violation: 'ss.users.filter(u, absent(u) || (ok(u) && u.value != "1")).map(u, u.sid)'
+```
+
+The instances are the SIDs of the users that fail. A user whose value could not be read is never counted as passing: the rule reports `error` if no other user fails. See [`user_registry`](host-posture-rule-reference.md#user_registry) for which users are read and the keys it accepts.
+
+Test each of these with the mocks of [step 4](#4-find-the-bugs-the-tests-catch-them): an `ok` mock of an account or audit item carries its `value` in the item's encoding, a `user_right` mock lists SIDs sorted and without duplicates, and a `user_registry` mock lists its users sorted by `sid` and without duplicates.
 
 ## Checklist
 
 Use this list when you write a rule, or when you ask an AI assistant to write one. It covers what the hive checks and what it cannot.
 
 1. `apiVersion: lc-posture/v1`, `kind: Signature`, an `id` of at least two lowercase parts under your own prefix (`acme.linux.sshd.max-auth-tries`), `version`, `title`, `severity`, `platforms`, `probes` and `violation`.
-2. `requires: {evaluator: "1.1"}`, or `"1.2"` with a `code_signature` probe, or `"1.3"` with a `yara` probe or a Windows `packages` probe, or `"1.4"` with a `certs` algorithm field, or `"1.5"` with a `user_right` probe, a `windows.account.*` or `windows.audit.*` item, or a registry key under a root evaluator 1.5 added. Never above `"1.5"`.
-3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe other than `code_signature` and `yara`, and a misspelled one can make a rule pass without reading anything. `code_signature` runs on Windows and macOS only, and `user_right` on Windows only. `yara` and Windows `packages` run on sensor 5.4.5 and later. Probe names in lowercase.
+2. `requires: {evaluator: "1.1"}`, or `"1.2"` with a `code_signature` probe, or `"1.3"` with a `yara` probe or a Windows `packages` probe, or `"1.4"` with a `certs` algorithm field, or `"1.5"` with a `user_right` probe, a `windows.account.*` or `windows.audit.*` item, or a registry key under a root evaluator 1.5 added, or `"1.6"` with a `user_registry` probe. Never above `"1.6"`.
+3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe other than `code_signature` and `yara`, and a misspelled one can make a rule pass without reading anything. `code_signature` runs on Windows and macOS only, and `user_right` and `user_registry` on Windows only. `yara` and Windows `packages` run on sensor 5.4.5 and later. Probe names in lowercase.
 4. Sysctl keys under `kernel.`, `fs.`, `net.`, `user.`, `vm.` or `dev.`. Registry keys under the [allowed roots](host-posture-rule-reference.md#registry). Catalog names copied from the [catalog](host-posture-rule-reference.md#catalog). The hive does not check these three for `registry`, `registry_values` and `state`, but it does check the `key` roots of a `code_signature` probe, and the names under `windows.account.` and `windows.audit.`, when you save.
 5. At most 32 files per `config` probe on a host, and a `discover` `max` above the number of files a real host has.
 6. A status check before every value: `!absent(p) && p.value == "1"`, or `ok(f)` / `!absent(f)` on file entries as [explained above](#4-find-the-bugs-the-tests-catch-them).
