@@ -1,6 +1,6 @@
 # Mitigations
 
-Mitigations applies a small, reversible change to hosts that are exposed to a known-exploited vulnerability and cannot be patched yet. A mitigation can block a kernel module, turn a service off, deny a port, deny a web path, set a configuration line or a registry value, or refuse to run a program. The sensor applies the change, reads the host back to confirm it, and removes it when the host is patched, when the mitigation expires, or when someone removes it.
+Mitigations applies a small, reversible change to hosts that are exposed to a known-exploited vulnerability and cannot be patched yet. A mitigation can block a kernel module, turn a service off, deny a port, deny a web path, set a configuration line or a registry value, refuse to run a program, or stop one program from writing into the directories an exploit needs. The sensor applies the change, reads the host back to confirm it, and removes it when the host is patched, when the mitigation expires, or when someone removes it.
 
 A mitigation is a record in the `mitigation` hive. LimaCharlie ships a catalog of records you can install, you can write your own, and an [AI agent](mitigations/ai-drafting.md) can draft records for CVEs the catalog does not cover. A record is applied to hosts through a proposal that someone approves, or that your organization's mode approves for you.
 
@@ -13,6 +13,8 @@ This page covers the day-to-day flow. See also:
 - [AI review](mitigations/ai-review.md): how the same agent can read monitor hits, write down what it found and, if you allow it, move a mitigation along.
 - [AI check before approval](mitigations/ai-precheck.md): how the same agent can check a proposal against its hosts before you approve it and, if you allow it, approve it into monitor mode.
 - [Monitor mode](mitigations/monitor.md): how to judge a monitor window, what tried the blocked thing, and the optional detection on a would-block.
+- [Blocking a program's writes](mitigations/file-write-deny.md): the `file_write_deny` action, for flaws that make a program write where it should not.
+- [Blocking children by location](mitigations/exec-deny-by-location.md): refuse a program's children by the place they start from, such as a network path.
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
 ## How a mitigation reaches a host

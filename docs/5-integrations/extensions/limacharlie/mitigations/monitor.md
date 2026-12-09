@@ -46,7 +46,7 @@ When a host would-block, the sensor says what triggered it. The host panel lists
 | Command line | Its command line, when the sensor reports one. |
 | User | A Windows account SID, else the account name the Linux sensor reads for the user id, or `uid:<n>` when only the numeric id is known. |
 | Parent process | The program that started it. |
-| Target | What was hit: a kernel module, a port, a service, a scheduled task, a file, a web path. |
+| Target | What was hit: a kernel module, a port, a service, a scheduled task, a file, a web path. For a blocked write it is the file written, and the process is the program that wrote it. |
 | First source address | For a blocked inbound connection or web request, where it came from. |
 | Count, first and last time | How many times and when. |
 

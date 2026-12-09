@@ -119,7 +119,7 @@ Every per-host event carries `sid`, `hostname`, `id`, `hash`, `cves`, `proposal_
 | `mitigation.skipped` | The host was not changed. | `state`: `unsupported`, `not_applicable`, `skipped_in_use` (with `in_use`) or `not_reached` (with `op`). |
 | `mitigation.failed` | The apply or the removal failed. | `reason`. `stage: promotion` for a refused promotion. |
 | `mitigation.drift` | The sensor saw the host change away from the mitigation. | |
-| `mitigation.blocked` | An enforced mitigation blocked a connection or an execution. | `denials` (how many denials this one report stands for, since the sensor folds repeated ones together), `first_seen_ms` and `last_seen_ms`. One event per block report from the sensor, so sum `denials` to count. |
+| `mitigation.blocked` | An enforced mitigation blocked a connection, an execution or a file write (`kind: file_write`, see [Blocking a program's writes](file-write-deny.md#events)). | `denials` (how many denials this one report stands for, since the sensor folds repeated ones together), `first_seen_ms` and `last_seen_ms`. One event per block report from the sensor, so sum `denials` to count. |
 | `mitigation.monitoring` | A host started monitoring. | `monitor_class` |
 | `mitigation.would_block` | A monitored mitigation would have blocked something. | `culprit`: what tried it (`kind`, `process_path`, `command_line`, `user`, `parent_path`, `target`, `source`, `count`, `first_at`, `last_at`, `test`). At most once per host and mitigation per 10 minutes, except that a cause the host's row does not know yet (up to five per host) is reported at once. |
 | `mitigation.monitor_complete` | A host's monitor window ended. | `class` (`clean`, `would_block` or `incomplete`) and `clean`. |
