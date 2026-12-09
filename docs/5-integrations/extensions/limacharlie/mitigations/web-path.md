@@ -58,7 +58,7 @@ A server that runs in a container is not edited. The sensor edits only servers o
 | nginx and OpenResty | A drop-in file in a `limacharlie-mitigation/` directory inside the configuration directory, included by two lines after each `server {` line in the files `nginx -T` lists. A rule with `allow_from` also needs exactly one line `http {` in those files. |
 | Apache | A drop-in file in a `limacharlie-mitigation/` directory inside the configuration directory, included at the end of the main file. |
 
-On packaged servers the drop-in goes where the distribution already looks for one (`/etc/nginx/limacharlie-mitigation/`, `conf-enabled/`, `conf.d/`), as before. The sensor reloads the server through its systemd unit when the unit has a reload command, and with a signal to the master process otherwise. Removing the mitigation puts every edited file back as it was.
+On packaged servers the drop-in goes where the distribution already looks for one (`/etc/nginx/limacharlie-mitigation/`, `conf-enabled/`, `conf.d/`). The sensor reloads the server through its systemd unit when the unit has a reload command, and with a signal to the master process otherwise. Removing the mitigation puts every edited file back as it was.
 
 ### Where blocks are read from
 
