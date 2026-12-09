@@ -100,6 +100,20 @@ The engine refuses with `forbidden` (also while drafting is off), `not_own_draft
 
 If you do not want an AI agent to put anything into production, leave the capability at `draft`. If you want it to activate drafts but still want a person in the loop, use `draft_and_activate` with mode `approve`.
 
+## How the AI chooses a mitigation
+
+The agent aims for the narrowest mitigation that closes the flaw, so the rest of the host's software keeps working, and it aims at the bug behind the CVE rather than at the whole program. The engine gives every agent this guidance with each request, so you do not need to edit your agent. The agent takes the first of these that works:
+
+1. **The vendor's workaround**, as the vendor publishes it.
+2. **Switch off only the vulnerable feature**, for example one configuration setting, registry value or preference, so the program keeps running.
+3. **Block only the vulnerable versions**, for example by the SHA-256 of the vulnerable builds, so an updated build keeps running. The agent takes each hash from a source it read (the vendor, or your organization's own telemetry of the vulnerable program) and cites it in the record's references; it never guesses one, because a wrong hash blocks nothing.
+4. **Restrict how the flaw is reached**: the parent process that triggers it, a web path, which clients may reach a port, one protocol feature.
+5. **Block the whole program or service**, only as a last resort, with breakage `high`.
+
+The record's description starts with one sentence that names which of these it is and what keeps working. Read it before you activate a draft.
+
+`validate` returns **warnings** for broad patterns that the record language could make narrower, for example a Windows program blocked by path alone with no hash and no parent process, a port denied to every client, or a service turned off when a catalog record switches off only the vulnerable feature for the same CVE. A warning never makes a record invalid. The agent either narrows the record or explains in the description why it cannot. The [AI check before approval](ai-precheck.md) also judges how narrow a record is, and says so when a narrower one is possible.
+
 ## The coverage check
 
 With drafting on, the engine also checks coverage against the Vulnerability Reporting extension's per-CVE totals. It runs at the organization's daily slot, and at once when you turn drafting on, name another agent while it is on, or when a covering record is deleted or stops listing a CVE. It compares every known-exploited CVE that the organization's hosts have against a fresh listing of your records. It finds exposures no finding event brought, such as hosts exposed before you turned drafting on, and it ends the episode, silently, of a CVE that no host has any more. That second step happens only from totals that counted every host, and the coverage keeps its episode and round numbers. A due 30-day retry checks the totals first, so you never pay for a retry on a CVE that is gone from your organization. If that check fails because Vulnerability Reporting does not answer, the retries wait an hour. A CVE waiting for the daily allowance is still sent at the next pass.
@@ -205,8 +219,8 @@ The agent works with the `limacharlie` CLI. Three extension requests help it wri
 
 | Request | Needs | Returns |
 | --- | --- | --- |
-| `authoring_kit` | `mitigation.get` | The record's fields, each action type served on a platform with its arguments and limits, whether it can be monitored, up to three catalog records of each type as examples, the validator's problem codes and the stable reason codes. It is generated from the validator itself. |
-| `validate` | `mitigation.get` | `{ok, hash, problems, request}` for a record you pass in. It writes nothing. |
+| `authoring_kit` | `mitigation.get` | The record's fields, each action type served on a platform with its arguments and limits, whether it can be monitored, up to three catalog records of each type as examples (a narrow one first), how to make each type narrow, the order to choose a mitigation in (`choosing`), the validator's problem codes and the stable reason codes. It is generated from the validator itself. |
+| `validate` | `mitigation.get` | `{ok, hash, problems, warnings, request}` for a record you pass in. `warnings` lists broad patterns the record could narrow (`path`, `code`, `message`, `narrower`); they never change `ok`. It writes nothing. |
 | `draft_outcome` | `mitigation.draft` or `mitigation.set` | Records the outcome of a round: `drafted` with `record_id`, `no_mitigation` or `failed`, with a summary of up to 2,000 characters. The engine itself records a fourth outcome, `no_result`, for a session that never reported. |
 
 The template agent first reads the catalog and stops with `no_mitigation` if a catalog record already lists the CVE, because you can install catalog records from the web app. It writes one draft with `status: draft`, `references` to what it read, an honest `breakage`, `breaks`, `expires_after` of at most 90 days, and `remove_when_patched: true`. Its instructions tell it never to invent a mitigation: when the vendor publishes none and none is clearly safe, it reports `no_mitigation` and says why.
