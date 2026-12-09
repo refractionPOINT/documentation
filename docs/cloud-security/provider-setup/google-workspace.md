@@ -345,11 +345,11 @@ scope you did not grant either shows on the connection or does not:
 | User security settings (`admin.directory.user.security`) | No **Failed** badge. A needs attention line under the connection's status names the grant to add | Third-party app grants are kept. App-specific password counts and ages are not: users show none until the scope is granted |
 | Gmail mailbox settings (`gmail.settings.basic`) | No **Failed** badge. A needs attention line under the connection's status names the grant to add | Kept |
 | Gemini-in-Workspace usage, mobile devices, ChromeOS devices, Cloud Identity devices | **Failed**. Hover the badge: the error names the collector that was left uncovered | Kept |
-| Admin roles, inbound SSO profiles | Nothing: the connection looks healthy | Admin roles fall back to whether a user is a super admin or a delegated admin, replacing role names collected earlier. SSO profiles read as none, so profiles collected earlier are removed |
+| Inbound SSO profiles (`cloud-identity.inboundsso.readonly`) | No **Failed** badge. A needs attention line under the connection's status names the grant to add | Kept |
+| Admin roles | Nothing: the connection looks healthy | Admin roles fall back to whether a user is a super admin or a delegated admin, replacing role names collected earlier |
 
-Admin roles and SSO profiles are an exception to the usual rule that a
-permission gap leaves earlier data as it was: here a refused read counts as
-an empty one.
+Admin roles are an exception to the usual rule that a permission gap leaves
+earlier data as it was: a refused read of role names counts as an empty one.
 
 The needs attention line is a warning line under the connection's status,
 such as *1 area not read: grant … to read …*, or *2 areas not read: hover
@@ -366,9 +366,17 @@ setup this page describes:
   or the connection uses the no-delegation setup, which cannot read mailbox
   settings at all. The rest of the mail read (the domains' DNS records) must
   succeed in the same sync.
+- **Inbound SSO profiles.** The scope is missing from the domain-wide
+  delegation, or `admin_email` names an admin who cannot read SSO profiles
+  (the fix is to impersonate a super admin). In the no-delegation setup, the
+  service account's admin role does not cover SSO settings.
 
-Any other refusal of these two surfaces is treated as a failure and shows
-**Failed**, with the cause in the error text.
+Any other refusal of user security settings or Gmail settings is treated as
+a failure and shows **Failed**, with the cause in the error text. Any other
+refusal of inbound SSO profiles, including the Cloud Identity API being off
+in the service account's project, never shows **Failed** and asks for
+nothing: the profiles collected earlier are kept, and `provider test` shows
+the cause.
 
 The needs attention line shows only while the connection is not **Failed**.
 If another surface leaves it **Failed** (for example a device or Gemini scope
