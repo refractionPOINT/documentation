@@ -55,7 +55,7 @@ A bare identifier matches the entire Claude Code tool of that name. Common built
 | `WebSearch` | Run a web search. |
 | `TodoWrite` | Update the in-session task list. |
 | `Task` | Spawn a subagent. |
-| `AskUserQuestion` | Ask the human-in-the-loop a structured question. In interactive sessions the question is surfaced to the attached client (browser chat UI or `ai session attach --interactive`); `one_shot` / unattended sessions time out on these after five minutes. |
+| `AskUserQuestion` | Ask the human-in-the-loop a structured question. In interactive sessions the question is surfaced to the attached client (browser chat UI or `ai session attach --interactive`); unattended sessions answer them as described in [Unattended sessions](#unattended-sessions). |
 
 !!! note
     The authoritative list of built-in tools is the one published by the Claude Code CLI — LimaCharlie does not add or remove tools from that set. Bare names are case-sensitive.
@@ -124,9 +124,20 @@ Both lists are seeded into the bridge's own pattern sets at session start and ev
 |---|---|
 | `acceptEdits` (default) | File-editing tools (`Write`, `Edit`, `NotebookEdit`, `MultiEdit`) are auto-approved; every other tool call triggers an approval prompt. Best for human-in-the-loop user sessions. |
 | `plan` | Claude is kept in plan-only mode: it can read and reason but cannot execute any mutating tool without explicit approval. Useful for review/preview flows. |
-| `bypassPermissions` | All tool calls are auto-approved (subject to `denied_tools` still taking effect). Required for unattended D&R-driven agents — without it, tool calls with no user to answer the prompt will time out after 5 minutes and the session will fail. |
+| `bypassPermissions` | All tool calls are auto-approved (subject to `denied_tools` still taking effect). Use it for unattended D&R-driven agents that need tools beyond their `allowed_tools`: without it, those tool calls are denied (see [Unattended sessions](#unattended-sessions)). |
 
 The runner defaults `permission_mode` to `acceptEdits` when the field is omitted. For D&R agents that need to execute tools without a human, explicitly set `permission_mode: bypassPermissions` in the `ai_agent` record or the inline profile.
+
+## Unattended sessions
+
+A `one_shot` session started for an organization, by a D&R rule or with an org API key, usually has nobody to answer an approval prompt. People who open it in the web app get a read-only view. Only a client attached to the session with an org API key, such as `limacharlie ai session attach --interactive`, can answer.
+
+- **Nobody who can answer is attached.** The session denies a tool call that needs approval at once, without sending a prompt. The agent learns that the tool is not covered by its `allowed_tools` and that nobody can approve it, and continues without it. The session records a `tool_auto_denied` system message with reason `no_approver`. `AskUserQuestion` gets the same treatment, and the agent learns that nobody can answer.
+- **A client that can answer is attached.** The request goes to that client and waits up to five minutes. With no answer by then, the session denies the tool call and the agent continues.
+
+A `one_shot` session that belongs to a user always sends the request and waits up to five minutes, since its owner can attach and answer.
+
+To let an unattended agent run a tool without asking, add the tool to its `allowed_tools`, or set `permission_mode: bypassPermissions` and keep `denied_tools` as the backstop.
 
 ## Session-scoped approvals (interactive sessions)
 
