@@ -271,6 +271,21 @@ An approved record version is identified by its hash. Status, enforcement and `m
 
 The extension acts with its own credential when it subscribes, updates, unsubscribes, reads records and sensors for its passes, installs the rules described on the [events page](mitigations/events.md#the-rules-the-extension-installs), and activates a draft for an AI agent allowed to do that. You do not manage this credential. It includes `mitigation.activate` so the engine can activate a draft on behalf of an agent in `draft_and_activate` capability.
 
+## Sensors restricted by a resource ACL
+
+A sensor tagged `acl:<scope>` (see [Resource ACLs](../../../7-administration/access/resource-acls.md)) only sends its replies and events to the Mitigations extension when the extension's API key is a member of every scope on the sensor. The extension's rules list `*` in `acl_scopes`, so they follow that key's membership.
+
+**To mitigate restricted sensors**, add these org API keys as `api_key` members of each scope:
+
+- the Mitigations extension's key, named `_ext-mitigation-<uuid>` in your organization's API keys, so the extension hears the sensor's answers;
+- the Reliable Tasking extension's key, named `_ext-reliable-tasking-<uuid>`, so the task reaches the sensor.
+
+**Until the Mitigations key is a member**, the extension sends nothing to such a sensor, whoever approved the rollout. The host shows **Not reached** (or stays **Removing** for a removal) with the reason `acl_scope_not_member`, and the detail names the scope and the key to add. Without this check, a task approved by someone who holds the scope would reach the sensor, but its answer would never come back, and the host would show "Sent to sensor" for days. A task that Reliable Tasking skips for a resource ACL reason ends the same way. When only the person who approved lacks the scope and the extension's key is a member, the extension sends the task again with its own key at its next scheduled run.
+
+**After you add the key**, the extension sees the change at its next scheduled run (every 30 minutes). A host that ended `acl_scope_not_member` is checked again at the daily reconciliation and can then be proposed again; auto-propose does this by itself. To retry at once, remove the mitigation from the host and propose it again.
+
+The `status` request's `acl` block shows the scopes the extension's key holds as the extension last read them (`extension_scopes`, `scopes_since`) and whether any sensor of the organization carries an `acl:` tag (`restricts_sensors`).
+
 ## Related pages
 
 - [Auto-propose](mitigations/auto-propose.md)
