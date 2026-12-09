@@ -40,9 +40,9 @@ Set `requires.evaluator` in every rule, to the version of the newest feature it 
 
 - `"1.1"` for most rules. The hive refuses `registry_values` and `state: windows.av.health` without it.
 - `"1.2"` for a rule with a `code_signature` probe. The hive refuses the probe without it.
+- `"1.3"` for a rule with a `yara` probe, or a `packages` probe on Windows. The hive does not require it, but it makes an older sensor report the rule `unsupported` with the reason `evaluator_version`, which names the cause. Without it, the same sensor reports `unsupported` with `probe_unsupported`. Neither ever reports `pass`.
 - `"1.4"` for a rule that reads the key or signature algorithm fields of a `certs` certificate.
 - `"1.5"` for a rule that reads a registry key under one of the [roots 1.5 added](#registry), a `windows.account.*` or `windows.audit.*` catalog item, or a `user_right` probe. The hive refuses a rule that uses any of these with a lower `requires.evaluator`.
-- `"1.3"` for a rule with a `yara` probe, or a `packages` probe on Windows. The hive does not require it, but it makes an older sensor report the rule `unsupported` with the reason `evaluator_version`, which names the cause. Without it, the same sensor reports `unsupported` with `probe_unsupported`. Neither ever reports `pass`.
 
 Do not set a version above `"1.5"`: the hive's test runner implements 1.5, so with a higher version every test reports `unsupported` and the hive refuses a rule that has tests.
 
@@ -737,8 +737,8 @@ Probes are untyped at save. A misspelled field, such as `p.valeu`, is not caught
 
 **On the host, a field that is not in the result is an error.** The hive's test runner fills in some missing fields, so a test can pass where the host fails:
 
-- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin`, `rules`, `targets`, `failed`, `skipped` or `refused` reads as `[]`.
-- On the host, `truncated` is missing from `state`, `sysctl` and `file` results and appears on a `registry` result only when true, `value_truncated` is missing from a match with `found: false`, `value` is missing from a match that is not a scalar, `context` and `blocks` are missing at the top level of a file, `args` is missing from an nginx block without arguments, `command` is missing from `blacklist` rules, and `mode`, `uid` and `gid` are missing on Windows.
+- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin`, `rules`, `targets`, `failed`, `skipped`, `refused` or `accounts` (`user_right`) reads as `[]`.
+- On the host, `truncated` is missing from `state`, `sysctl` and `file` results and appears on a `registry` result only when true, `value_truncated` is missing from a match with `found: false`, `value` is missing from a match that is not a scalar, `context` and `blocks` are missing at the top level of a file, `args` is missing from an nginx block without arguments, `command` is missing from `blacklist` rules, `key_size` and `key_curve` are missing from a certificate whose key has none, and `mode`, `uid` and `gid` are missing on Windows.
 
 Never read `truncated` or `value_truncated` in a condition. The evaluator already turns truncation into `error` where it matters. For a field that is sometimes missing, test it with `has()` first: `has(m.context)`, `has(v.value)`. `has()` on `null` is an error on the host, so guard a helper that can return `null`: `innermost(m) != null && has(innermost(m).args)`.
 
