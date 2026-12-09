@@ -499,6 +499,7 @@ nav:
                   - Monitor Mode: 5-integrations/extensions/limacharlie/mitigations/monitor.md
                   - AI Drafting: 5-integrations/extensions/limacharlie/mitigations/ai-drafting.md
                   - AI Review: 5-integrations/extensions/limacharlie/mitigations/ai-review.md
+                  - AI Check Before Approval: 5-integrations/extensions/limacharlie/mitigations/ai-precheck.md
                   - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
               - Playbook (LABS): 5-integrations/extensions/limacharlie/playbook.md

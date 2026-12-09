@@ -82,7 +82,7 @@ The first comparison for an organization fills the snapshot with no event, so su
 | `mitigation.record_enabled`, `mitigation.record_disabled` | The record's enabled flag changed. | `status`, `observed`. `removing_hosts` on disabled. |
 | `mitigation.record_deleted` | The record is gone. | `previous_status`, `removing_hosts`, `observed` |
 | `mitigation.record_unparseable` | A stored record this version cannot read. | `problems` (codes, at most 20), `observed` |
-| `mitigation.config_changed` | The extension configuration changed. | `changed` (the dotted keys), and `before` and `after` for `mode`, `max_auto_breakage`, `auto_propose.enabled`, `ai.agent`, `ai.drafting.enabled` and `ai.capability` when they changed. |
+| `mitigation.config_changed` | The extension configuration changed. | `changed` (the dotted keys), and `before` and `after` for `mode`, `max_auto_breakage`, `auto_propose.enabled`, `ai.agent`, `ai.drafting.enabled`, `ai.capability` and the `ai.precheck` keys when they changed. |
 
 Deactivating, disabling or deleting a record starts the removal from its hosts at once (`mitigation.removing`). Changing a record supersedes the approved proposals of its old version at once.
 
@@ -93,17 +93,18 @@ Proposal events carry the proposal's `hosts` (a count), `canaries`, `breakage`, 
 | Event | When | Fields besides the proposal's |
 | --- | --- | --- |
 | `mitigation.proposed` | A proposal is created. | `trigger` (`request`, `exposure`, `activation` or `reconcile`), `auto_batch_id`, `follows`, `activated_by`, `activated_by_kind` and `activated_by_ai` (for `activation`), `note`, and the audit summary. |
-| `mitigation.approved`, `mitigation.rejected` | A decision. | `automated`, `note`. `automated: true` means the engine's own `auto` mode approved it. |
+| `mitigation.approved`, `mitigation.rejected` | A decision. | `automated`, `note`. `automated: true` means the engine's own `auto` mode approved it. An approval into monitor mode carries `enforcement: monitor`, and one the AI agent made carries `by: ai_agent:<name>` (see [AI check before approval](ai-precheck.md#approving-into-monitor-mode)). |
 | `mitigation.auto_approval_withheld` | `auto` mode did not approve a proposal. | `reason`: `one_way_change`, `in_use`, `reboot_change` or `breakage_above_max`. |
 | `mitigation.audit_done` | Every host of an audit answered, or the audit passed its deadline. | `audit_id`, `hosts`, `answered`, `would_apply`, `one_way`, `refused`, `unsupported`, `no_answer`, `in_use_yes` |
 | `mitigation.wave_started` | The engine starts tasking a wave of hosts. | `wave` (`0` for canaries, `1` for the rest), `kind` (`canary`, `rest`, `promotion_canary` or `promotion_rest`), `hosts` or, for a promotion, `include` |
 | `mitigation.halted` | A rollout or a promotion stops. | `reason`, `detail`, `promotion`. Reasons include `canary_not_verified`, `canaries_removed`, `one_way_canary`, `canary_skipped_in_use`, `canary_monitor_unavailable`, `promotion_canary_failed`, `no_clean_canary`, `leader_halted`, `leader_rejected`, `leader_superseded` and `leader_expired`. |
-| `mitigation.superseded` | A record change replaced an approved proposal. | `new_hash` (empty when the record was deactivated or deleted), `reason`, `detail` |
+| `mitigation.superseded` | A record change replaced an approved proposal, or a person replaced a waiting one (`reason: replaced`, see [Leaving hosts out](ai-precheck.md#leaving-hosts-out)). | `new_hash` (empty when the record was deactivated or deleted, and for `replaced`), `reason`, `detail` |
 | `mitigation.proposal_expired` | Nobody decided within 7 days. | `detail` |
 | `mitigation.rollout_done` | Every host of the proposal was tasked. | `applied`, `failed`, `skipped`, `not_reached`, `monitoring`, `removed`, `in_flight` (hosts still moving: tasked, being removed, waiting for a reboot, or drifted) |
 | `mitigation.promoted` | Hosts were promoted from monitor to enforce. | `promoted_hosts`, `automated`, `promoted_by_ai`, `by` (the caller: `ai_agent:<name>` when an AI agent promoted, see [AI review](ai-review.md#how-far-the-ai-may-move-a-mitigation)), `attempt_id` (the id of the promote attempt, also on each host row it chose as `promotion_attempt`), and the `note` of the call |
 | `mitigation.review_requested`, `mitigation.reviewed` | An [AI review](ai-review.md#events) of monitor hits started, and the agent reported it (`outcome: reported`) or did not finish (`outcome: no_result`, recorded by the engine). These are about the monitor run, with no `sid`, and are never filed as cases. | `review_id`, `agent`, `may_advance`, `reasons`, `review_hosts`, `stuck_candidates` on the request. `recommendation`, `summary`, `culprits`, `stuck_hosts`, `action_taken`, `blocks_ai_advance` and `by: ai_agent:<name>` on the report. `reason: no_report`, `attempts` and `next_attempt_at` on a review that did not finish. |
-| `mitigation.promotion_withheld` | `monitor.auto_promote` did not promote a host. | `reason`: `reboot_change`, `one_way_change` or `in_use`. `hosts`. |
+| `mitigation.promotion_withheld` | `monitor.auto_promote` did not promote a host. | `reason`: `reboot_change`, `one_way_change`, `in_use` or `ai_approved` (the AI agent approved the monitor rollout: a person promotes it). `hosts`. |
+| `mitigation.precheck_requested`, `mitigation.prechecked` | An [AI check](ai-precheck.md#events) of a proposal waiting for approval started, and the agent reported it (`outcome: reported`) or did not finish (`outcome: no_result`). About the proposal, with no `sid`, and never filed as cases. | `precheck_id`, `agent`, `may_approve`, `digest`, `reason`, `precheck_hosts` on the request. `recommendation`, `summary`, `hosts`, `hosts_summary`, `evidence`, `action_taken` and `by` on the report. `reason: no_report`, `attempts` and `next_attempt_at` on a check that did not finish. |
 
 A follower proposal of an automatic batch has no canary wave. Its one `mitigation.wave_started` is of kind `rest`.
 

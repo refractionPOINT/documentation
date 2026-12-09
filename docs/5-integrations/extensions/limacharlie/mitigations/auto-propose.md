@@ -123,6 +123,7 @@ To stop a record being chosen for a CVE, set it back to draft. A CVE that only d
 | `auto_expired` | Its proposal of this version expired unanswered. |
 | `auto_removed_manually` | A person, or something outside the engine, removed it from the host. |
 | `auto_expired_mitigation` | The record's `expires_after` ended it on the host. |
+| `excluded_by_request` | A person left the host out of this version when replacing a proposal. See [Leaving hosts out](ai-precheck.md#leaving-hosts-out). |
 | `auto_halted` | Its rollout halted: a canary did not verify, or its leader halted. |
 | `auto_failed` | Its apply failed on the host. A person looks and proposes it again. |
 | `unsupported_on_host`, `not_applicable` | The host's sensor answered this version unsupported, or not applicable. |
