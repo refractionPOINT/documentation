@@ -9,7 +9,11 @@ It scans the Markdown under ``docs/`` for ``$`` followed by a number, outside
 fenced code blocks (shell scripts there use ``$1`` as a positional argument).
 A page that legitimately names a dollar amount that is not a LimaCharlie list
 price (an AI model's token price, a third party's price, a grant) is listed in
-the allowlist with the reason. An entry that ends in ``/`` covers a directory.
+the allowlist with the reason. An entry with ``amounts`` allows only those
+amounts on that page, so a LimaCharlie price typed there later is still caught;
+without ``amounts`` it covers every amount on the page (use that only where the
+whole page is about someone else's prices, such as AI model pricing). An entry
+that ends in ``/`` covers a directory.
 
 Usage:
     python scripts/check-typed-prices.py                  # docs/, default allowlist
@@ -48,24 +52,25 @@ def typed_prices(text: str) -> list[tuple[int, str]]:
     return found
 
 
-def load_allowlist(path: Path) -> dict[str, str]:
+def load_allowlist(path: Path) -> dict[str, dict]:
+    """path -> {"reason": str, "amounts": list[str] | None}"""
     entries = json.loads(path.read_text(encoding="utf-8"))
     allow = {}
     for entry in entries:
         if not entry.get("path") or not entry.get("reason"):
             raise SystemExit(f"{path}: every entry needs a path and a reason: {entry!r}")
-        allow[entry["path"]] = entry["reason"]
+        allow[entry["path"]] = {"reason": entry["reason"], "amounts": entry.get("amounts")}
     return allow
 
 
-def allowed_by(rel: str, allow: dict[str, str]) -> str | None:
+def allowed_by(rel: str, allow: dict[str, dict]) -> str | None:
     for entry in allow:
         if entry == rel or (entry.endswith("/") and rel.startswith(entry)):
             return entry
     return None
 
 
-def check(docs: Path, allow: dict[str, str]) -> tuple[list[str], list[str]]:
+def check(docs: Path, allow: dict[str, dict]) -> tuple[list[str], list[str]]:
     """(violations, stale allowlist entries)."""
     violations = []
     used = set()
@@ -75,12 +80,21 @@ def check(docs: Path, allow: dict[str, str]) -> tuple[list[str], list[str]]:
         if not hits:
             continue
         entry = allowed_by(rel, allow)
-        if entry:
-            used.add(entry)
-            continue
+        amounts = allow[entry]["amounts"] if entry else None
         for number, text in hits:
+            if entry and (amounts is None or text in amounts):
+                used.add((entry, text))
+                continue
             violations.append(f"docs/{rel}:{number}: typed price {text}")
-    stale = [e for e in allow if e not in used and not e.endswith("/")]
+    stale = []
+    for entry, spec in allow.items():
+        if entry.endswith("/"):
+            continue
+        if spec["amounts"] is None:
+            if not any(u[0] == entry for u in used):
+                stale.append(entry)
+        else:
+            stale.extend(f"{entry} {a}" for a in spec["amounts"] if (entry, a) not in used)
     return violations, stale
 
 

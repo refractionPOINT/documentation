@@ -1,6 +1,6 @@
 # Sleeper Deployment
 
-LimaCharlie's usage-based billing enables incident responders to offer pre-deployments to their customers at almost zero cost. That is, they can deploy across an Organization's entire fleet and lay dormant in 'sleeper mode' at a cost of just [[price:sleeper]] per sensor per 30 days. With agents deployed ahead of an incident, responders can offer competitive SLAs.
+LimaCharlie's usage-based billing enables incident responders to offer pre-deployments to their customers at almost zero cost. That is, they can deploy across an Organization's entire fleet and lay dormant in 'sleeper mode' at a cost of just [[price:sleeper]] per [[unit:sleeper]]. With agents deployed ahead of an incident, responders can offer competitive SLAs.
 
 > Have more questions?
 >
@@ -10,7 +10,7 @@ Sleeper billing uses the following metrics. These are the standard list prices; 
 
 | Connected Time | Events Processed | Events Retained |
 | --- | --- | --- |
-| [[price:sleeper]] per 30 days | [[price:usage_events_processed]] per 100,000 events | [[price:usage_events_retained]] per 100,000 events |
+| [[price:sleeper]] per [[unit:sleeper]] | [[price:usage_events_processed]] per [[unit:usage_events_processed]] | [[price:usage_events_retained]] per [[unit:usage_events_retained]] |
 
 Using sleeper deployments is done via Sensor tagging. Applying the `lc:sleeper` Tag to a Sensor will stop LimaCharlie telemetry collection activity on the host. Within 10 minutes of the tag being applied, the sensor will enter sleeper mode and will be billed only for its "Connected Time" as outlined above. If the tag is removed, normal operations resume within 10 minutes.
 

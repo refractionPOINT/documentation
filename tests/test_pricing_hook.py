@@ -11,6 +11,7 @@ the network. They guard the properties that matter to a reader:
 """
 
 import copy
+import http.client
 import json
 import os
 import sys
@@ -26,6 +27,12 @@ import pricing  # noqa: E402
 
 with open(os.path.join(HERE, "fixtures", "pricing_api.json"), encoding="utf-8") as fh:
     RECORDED = json.load(fh)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_state(monkeypatch):
+    """The hook keeps per-build state in a module global; give each test its own."""
+    monkeypatch.setattr(pricing, "_STATE", dict(pricing._STATE))
 
 
 @pytest.fixture()
@@ -139,7 +146,8 @@ def test_a_shorter_fence_does_not_close_a_longer_one(prices):
 def test_unusable_placeholder_fails_with_page_and_text(prices, text, message):
     with pytest.raises(pricing.PricingError) as err:
         render("fine\n" + text, prices, page="docs/some/page.md")
-    assert "docs/some/page.md:2" in str(err.value)
+    assert "docs/some/page.md" in str(err.value)
+    assert text.strip()[:20] in str(err.value)  # the offending line, since line numbers would mislead
     assert "[[" in str(err.value)
     assert message in str(err.value)
 
@@ -186,6 +194,10 @@ def _broken(mutate):
 
 @pytest.mark.parametrize("mutate, message", [
     (lambda d: d.update(currency="EUR"), "currency"),
+    (lambda d: d["context"].update(kind="user"), "public list prices for region usa"),
+    (lambda d: d["context"].update(region="europe"), "public list prices for region usa"),
+    (lambda d: d["context"].update(custom_pricing=True), "public list prices for region usa"),
+    (lambda d: d.pop("context"), "context is not an object"),
     (lambda d: d["products"][0].update(price="3"), "is not a dollar amount"),
     (lambda d: d["products"][0].update(price="0.1234567"), "is not a dollar amount"),
     (lambda d: d["products"][0].update(price=3.0), "not a non-empty string"),
@@ -249,6 +261,32 @@ def test_fetch_fails_when_the_api_stays_unreachable():
     assert "unreachable" in str(err.value)
 
 
+def test_fetch_does_not_retry_a_client_error_but_does_retry_a_truncated_body():
+    calls = []
+
+    def moved(request, timeout):
+        calls.append(1)
+        raise urllib.error.HTTPError(request.full_url, 404, "not found", {}, None)
+
+    with pytest.raises(pricing.PricingError, match="unreachable"):
+        pricing.fetch_pricing("https://example.test/x", urlopen=moved, sleep=lambda s: None)
+    assert len(calls) == 1
+
+    attempts = []
+
+    class Truncated(_Response):
+        def read(self):
+            if len(attempts) < 2:
+                raise http.client.IncompleteRead(b"{")
+            return json.dumps(RECORDED).encode()
+
+    def flaky(request, timeout):
+        attempts.append(1)
+        return Truncated(b"")
+
+    assert pricing.fetch_pricing("https://example.test/x", urlopen=flaky, sleep=lambda s: None).products
+
+
 def test_fetch_fails_on_a_response_that_is_not_json():
     def urlopen(request, timeout):
         return _Response(b"<html>maintenance</html>")
@@ -270,6 +308,17 @@ class _Page:
 
     def __init__(self, meta):
         self.meta = meta
+
+
+def test_title_and_release_notes_placeholders_are_refused_because_other_hooks_read_raw_source():
+    with pytest.raises(pricing.PricingError, match="page title"):
+        pricing.on_page_markdown("Intro\n\n# Costs [[price:edr]]\n", _Page({}), {})
+    notes = _Page({})
+    notes.file = type("F", (), {"src_uri": "10-release-notes/web-app.md"})()
+    with pytest.raises(pricing.PricingError, match="release notes"):
+        pricing.on_page_markdown("# Web app\n\nNow [[price:edr]]\n", notes, {})
+    # A placeholder in the body of an ordinary page is the normal case.
+    assert pricing.on_page_markdown("# Costs\n\n[[price:edr]]\n", _Page({}), {}) is None
 
 
 def test_front_matter_placeholder_is_refused_because_llms_txt_would_leak_it():

@@ -40,14 +40,22 @@ def test_unlisted_page_fails_and_names_page_and_line(tmp_path):
 
 def test_allowlisted_page_and_directory_prefix_pass(tmp_path):
     docs = _docs(tmp_path, {"ai/cost.md": "Model: $15 per million\n", "notes/2026.md": "Was $3\n"})
-    allow = {"ai/cost.md": "model price", "notes/": "history"}
+    allow = {"ai/cost.md": {"reason": "model price", "amounts": None}, "notes/": {"reason": "history", "amounts": None}}
     assert guard.check(docs, allow) == ([], [])
 
 
 def test_allowlist_entry_that_no_longer_matches_is_reported(tmp_path):
     docs = _docs(tmp_path, {"ai/cost.md": "No dollar amounts here.\n"})
-    violations, stale = guard.check(docs, {"ai/cost.md": "model price"})
+    violations, stale = guard.check(docs, {"ai/cost.md": {"reason": "model price", "amounts": None}})
     assert violations == [] and stale == ["ai/cost.md"]
+
+
+def test_allowlisting_one_amount_still_catches_a_list_price_typed_on_the_same_page(tmp_path):
+    docs = _docs(tmp_path, {"p.md": "The grant is $1,000. The endpoint costs $3.00.\n"})
+    allow = {"p.md": {"reason": "grant credit", "amounts": ["$1,000", "$9"]}}
+    violations, stale = guard.check(docs, allow)
+    assert violations == ["docs/p.md:1: typed price $3.00"]
+    assert stale == ["p.md $9"]
 
 
 def test_repository_docs_have_no_unlisted_typed_prices():

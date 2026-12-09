@@ -31,6 +31,7 @@ touched: the example JSON on the Pricing API page stays as written.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -46,7 +47,7 @@ from mkdocs.exceptions import PluginError
 # GET /v1/pricing is anonymous and returns list prices for the default region.
 # Overridable (including with a file:// URL) so a build can run against a
 # recorded response; the override is never used by CI or the deploy.
-PRICING_API_URL = "https://api.limacharlie.io/v1/pricing"
+PRICING_API_URL = "https://api.limacharlie.io/v1/pricing?region=usa"
 URL_ENV = "LC_PRICING_API_URL"
 
 ATTEMPTS = 3
@@ -148,6 +149,15 @@ def _allowance(value, where) -> Allowance | None:
 def parse_pricing(data) -> Pricing:
     """Validate a ``GET /v1/pricing`` response and keep what the docs use."""
     root = _obj(data, "response")
+    # Pin what the docs show: standard list prices, in the default region. A
+    # credentialed or differently scoped answer must not be published as list.
+    context = _obj(root.get("context"), "context")
+    if (context.get("kind"), context.get("custom_pricing"), context.get("region")) != ("public", False, "usa"):
+        raise PricingError(
+            "pricing API: expected the public list prices for region usa, got "
+            f'kind={context.get("kind")!r} region={context.get("region")!r} '
+            f'custom_pricing={context.get("custom_pricing")!r}'
+        )
     if root.get("currency") != "USD":
         raise PricingError(f'pricing API: currency is {root.get("currency")!r}, expected "USD"')
 
@@ -201,6 +211,7 @@ def parse_pricing(data) -> Pricing:
 def fetch_pricing(url: str = PRICING_API_URL, *, attempts: int = ATTEMPTS,
                   urlopen=urllib.request.urlopen, sleep=time.sleep) -> Pricing:
     """Fetch and validate the pricing, retrying a flaky network a few times."""
+    body = None
     last: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
@@ -211,12 +222,15 @@ def fetch_pricing(url: str = PRICING_API_URL, *, attempts: int = ATTEMPTS,
             with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
                 body = response.read()
             break
-        except (urllib.error.URLError, OSError) as err:  # HTTPError is a URLError
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as err:
             last = err
+            # A 4xx (a moved route, a bad request) will not heal by retrying; 429 will.
+            if isinstance(err, urllib.error.HTTPError) and 400 <= err.code < 500 and err.code != 429:
+                break
             if attempt < attempts:
                 sleep(BACKOFF_SECONDS * attempt)
-    else:
-        raise PricingError(f"pricing API {url} is unreachable after {attempts} attempts: {last}")
+    if body is None:
+        raise PricingError(f"pricing API {url} is unreachable: {last}")
     try:
         data = json.loads(body)
     except ValueError as err:
@@ -330,7 +344,9 @@ def substitute(lines: list[str], pricing: Pricing, page: str) -> list[str]:
     out: list[str] = []
     fence: tuple[str, int] | None = None
     for number, line in enumerate(lines, 1):
-        where = f"{page}:{number}"
+        # Line numbers would mislead: includes are already inlined and front
+        # matter is already stripped. The text of the line finds it.
+        where = f"{page}, line {line.strip()[:80]!r}"
         marker = FENCE_RE.match(line)
         if fence is not None:
             if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= fence[1] \
@@ -395,6 +411,14 @@ def on_page_markdown(markdown, page, config, **_kwargs):
     """Remember which page is rendering, for error messages."""
     src = page.file.src_uri
     _STATE["page"] = f"docs/{src}"
+    # Other hooks read the raw source: llms.txt takes each page's first H1 and
+    # the release feeds parse the release notes pages. Substituted text would
+    # not reach them, so a placeholder there is refused.
+    h1 = next((line for line in markdown.splitlines() if re.match(r"^#\s", line)), "")
+    if LOOSE_RE.search(h1):
+        raise PricingError(f"docs/{src}: the page title uses a price placeholder; llms.txt reads it unsubstituted")
+    if src.startswith("10-release-notes/") and LOOSE_RE.search(markdown):
+        raise PricingError(f"docs/{src}: release notes feed the release feeds unsubstituted; do not use price placeholders")
     for name, value in (page.meta or {}).items():
         if isinstance(value, str) and LOOSE_RE.search(value):
             raise PricingError(
