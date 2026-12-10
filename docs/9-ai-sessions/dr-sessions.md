@@ -322,7 +322,16 @@ task_budget_tokens: 200000
 
 ### Reasoning Effort
 
-`effort` sets how long the model thinks before it answers: `low`, `medium`, `high`, `xhigh` or `max`. Leave it out and the model uses its own default. For example, Claude Opus 5.5, the model the `opus` alias resolves to, runs at `medium`, while other Claude models default anywhere from `medium` to `xhigh`, depending on the model.
+`effort` sets how long the model thinks before it answers: `low`, `medium`, `high`, `xhigh` or `max`. Leave it out and the model uses its own default. The default depends on the model:
+
+| Claude model | Default effort |
+|--------------|----------------|
+| Opus 5.5 (the `opus` alias), Sonnet 5.5 (the `sonnet` alias), Haiku 5.5 | `medium` |
+| Fable 5 and 5.1, Opus 5, Opus 4.8, Opus 4.6, Sonnet 5, Sonnet 4.6 | `high` |
+| Opus 4.7 | `xhigh` |
+| Haiku 4.5 (the `haiku` alias) | none, the model takes no effort setting |
+
+AI Sessions run Claude through the Claude CLI, so Claude Sonnet 5.5 runs at `medium` here, not the `high` the raw Claude API uses. Set `effort: high` for the same depth as a direct API call.
 
 It is also a cost lever. A lower level thinks less, which is faster and cheaper, and a D&R rule can start an agent on every match. A triage or enrichment agent that follows clear steps often does well on `low` or `medium`. Keep `high` and above for agents that must reason through ambiguous evidence. Thinking tokens are billed by your AI provider and count toward `max_budget_usd`.
 
@@ -331,7 +340,7 @@ Not every model supports every level, and a level the model lacks never fails th
 - Claude models: the session uses the highest level the model lists at or below the one you set. `xhigh` runs as `high` on Claude Opus 4.6 and Claude Sonnet 4.6, for example. Models with no effort setting, such as Claude Haiku 4.5, and model IDs the runner does not recognize run at their default.
 - OpenAI and Azure OpenAI: the session sends the level and, if the model rejects it, steps down one level at a time. If every level is refused, the model runs at its default. Google Gemini 3 and later caps the level at `high`, Gemini 2.5 uses a thinking budget, and other Gemini models run at their default. OpenRouter passes the level on and maps or drops it for the upstream model.
 
-Each case shows in the session as an `effort_set`, `effort_adjusted` or `effort_skipped` event. [Reasoning effort](providers.md#reasoning-effort) describes every provider in full.
+Each case shows in the session as an `effort_set`, `effort_default`, `effort_adjusted` or `effort_skipped` event. `effort_default` appears when you set no level and the model's default was sent. The level that ran is also in `effort` on the [`ai_session_ended` event](session-ended-event.md#model-and-effort), next to `model`, the model ID that ran the session. [Reasoning effort](providers.md#reasoning-effort) describes every provider in full.
 
 In the console's AI agent form, the **Effort** field sets it. In an inline profile or an `ai_agent` record:
 

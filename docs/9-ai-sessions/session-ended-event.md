@@ -39,7 +39,9 @@ Every field is always present. A value that is not known is `null`.
 | `end_reason` | Why the session ended. See [End Reasons](user-sessions.md#end-reasons). |
 | `end_error` | A short error message when the session ended abnormally. |
 | `limit_reached` | The configured limit that stopped the session: `max_turns` or `max_budget_usd`. `null` when no limit stopped it. See [Sessions stopped by a limit](#sessions-stopped-by-a-limit). |
-| `model` | The model used. |
+| `model` | The model that ran the session, as reported by the AI provider, for example `claude-sonnet-5-5`. It is the model ID, even when the agent asked for an alias such as `sonnet` or `opus`. When the provider did not report one, it is the model the session requested, and `null` when none was set. See [Model and effort](#model-and-effort). |
+| `requested_model` | The model as configured on the agent or session, exactly as written, for example `sonnet`. `null` when none was set and the provider's default model ran. |
+| `effort` | The [reasoning effort](providers.md#reasoning-effort) level sent to the model, whether you chose it or the model's default applied: `low`, `medium`, `high`, `xhigh` or `max`. `null` when no level was sent, because the model takes none or it is not known. |
 | `provider` | The AI provider used. |
 | `input_tokens` | Input tokens not served from the prompt cache. See [Token counts](#token-counts). |
 | `cache_read_input_tokens` | Input tokens read from the provider's prompt cache. `0` when the provider reports none. |
@@ -83,6 +85,18 @@ Both are `null` when the split is not known: for providers other than Anthropic,
 
 With `ENABLE_PROMPT_CACHING_1H: "1"`, every cache write of the session goes to the 1-hour cache, subagents included.
 
+## Model and effort
+
+Three fields say what ran the session:
+
+- `requested_model` is what the agent or session asked for. It can be an alias, such as `sonnet` or `opus`. It is `null` when none was set.
+- `model` is the model that answered, taken from the AI provider's responses. Use it to compare agents or to find which sessions ran on a given model. For example, an agent with `requested_model` set to `opus` shows `model` as `claude-opus-5-5`, because `opus` is an alias for Claude Opus 5.5.
+- `effort` is the reasoning effort the session sent. When the agent sets no level on a Claude model in the defaults table, it is that model's default, for example `medium` on Claude Sonnet 5.5, so a session that never set `effort` still reports one. It is `null` for a model that takes no effort setting, such as Claude Haiku 4.5, for a Claude model ID the runner does not recognize, and for OpenAI, Azure OpenAI, Gemini and OpenRouter sessions that set no level.
+
+`model` used to hold the requested value. A D&R rule or query that matches `model` against an alias such as `sonnet` stops matching once it holds the resolved ID, so match `requested_model` for that instead.
+
+The defaults for each Claude model are in [Reasoning effort](providers.md#default-effort-when-you-set-none). Use `effort` with `cost_usd` to see which agents run at a level that costs more than they need.
+
 ## Sessions stopped by a limit
 
 A session that reaches its `max_turns` or `max_budget_usd` limit is stopped. Its `end_reason` stays what it is for any other end of that session: `completed` for Claude sessions, `failed` for sessions on other providers. `limit_reached` names the limit that stopped it, so you can tell a capped session from one that finished its work. It is `null` for every session no limit stopped.
@@ -108,7 +122,9 @@ A session that reaches its `max_turns` or `max_budget_usd` limit is stopped. Its
   "end_reason": "completed",
   "end_error": null,
   "limit_reached": null,
-  "model": "claude-sonnet-4-6",
+  "model": "claude-sonnet-5-5",
+  "requested_model": "sonnet",
+  "effort": "medium",
   "provider": "anthropic",
   "input_tokens": 18420,
   "cache_read_input_tokens": 152300,
@@ -199,3 +215,4 @@ respond:
 - Find agents whose `max_turns` or `max_budget_usd` is too low, with `limit_reached`.
 - Check that an agent set up for the 1-hour prompt cache writes to it, with `cache_creation_1h_input_tokens`.
 - Track cost per agent or per rule across your organization.
+- Check which model and effort level each agent really ran with, with `model` and `effort`.
