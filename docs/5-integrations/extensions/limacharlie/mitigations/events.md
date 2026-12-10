@@ -153,6 +153,8 @@ The extension installs the rules it needs in your organization, and they are lis
 - `ext-mitigation-ai-review` exists only while `ai.agent` is set and `ai.review.enabled` is `true`, and starts the review agent. Each rule is installed and removed by its own switch. See [AI review](ai-review.md#events).
 - The case rules described above. `ext-mitigation-cases-monitor` exists only while `monitor.would_block_detection` is `true`.
 
+The rules that carry sensor replies and exposure events, `ext-mitigation-records` and the AI rules list `*` in `acl_scopes`, so they act on sensors restricted by a resource ACL once the extension's API key is a member of their scopes. The case rules, which only report, list none. See [Sensors restricted by a resource ACL](../mitigations.md#sensors-restricted-by-a-resource-acl).
+
 You can write your own rules on `mitigation.*` events next to these. Do not edit the rules the extension installs: it rewrites them on its regular pass.
 
 ## Volume
