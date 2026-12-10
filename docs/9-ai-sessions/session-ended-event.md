@@ -93,6 +93,8 @@ Three fields say what ran the session:
 - `model` is the model that answered, taken from the AI provider's responses. Use it to compare agents or to find which sessions ran on a given model. For example, an agent with `requested_model` set to `opus` shows `model` as `claude-opus-5-5`, because `opus` is an alias for Claude Opus 5.5.
 - `effort` is the reasoning effort the session sent. When the agent sets no level, it is the model's default, for example `medium` on Claude Sonnet 5.5, so a session that never set `effort` still reports one. It is `null` for a model that takes no effort setting, such as Claude Haiku 4.5.
 
+`model` used to hold the requested value. A D&R rule or query that matches `model` against an alias such as `sonnet` stops matching once it holds the resolved ID, so match `requested_model` for that instead.
+
 The defaults for each Claude model are in [Reasoning effort](providers.md#default-effort-when-you-set-none). Use `effort` with `cost_usd` to see which agents run at a level that costs more than they need.
 
 ## Sessions stopped by a limit

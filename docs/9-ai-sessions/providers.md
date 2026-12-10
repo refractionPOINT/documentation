@@ -203,7 +203,7 @@ The level that ran is on every ended session: `effort` in the [`ai_session_ended
 
 ### What the session reports
 
-When a session sends a reasoning effort, it posts a note in its activity saying what was applied when it starts, and again after a resume. A session that sends none posts nothing.
+When a session requests a reasoning effort, or the model has a default level that is sent, it posts a note in its activity saying what was applied when it starts, and again after a resume. A session that requests no level on a model with no effort setting posts nothing.
 
 | `system` subtype | Fields in `data` | When |
 |------------------|------------------|------|
