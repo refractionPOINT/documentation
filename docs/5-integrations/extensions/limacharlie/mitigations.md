@@ -15,6 +15,7 @@ This page covers the day-to-day flow. See also:
 - [Monitor mode](mitigations/monitor.md): how to judge a monitor window, what tried the blocked thing, and the optional detection on a would-block.
 - [Blocking a program's writes](mitigations/file-write-deny.md): the `file_write_deny` action, for flaws that make a program write where it should not.
 - [Blocking children by location](mitigations/exec-deny-by-location.md): refuse a program's children by where the child's program file is, such as a network path.
+- [Web path blocking](mitigations/web-path.md): what the `web_path_deny` action needs on Linux web servers and on IIS, and where it stops.
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
 ## How a mitigation reaches a host
@@ -273,10 +274,26 @@ An approved record version is identified by its hash. Status, enforcement and `m
 
 The extension acts with its own credential when it subscribes, updates, unsubscribes, reads records and sensors for its passes, installs the rules described on the [events page](mitigations/events.md#the-rules-the-extension-installs), and activates a draft for an AI agent allowed to do that. You do not manage this credential. It includes `mitigation.activate` so the engine can activate a draft on behalf of an agent in `draft_and_activate` capability.
 
+## Sensors restricted by a resource ACL
+
+A sensor tagged `acl:<scope>` (see [Resource ACLs](../../../7-administration/access/resource-acls.md)) only sends its replies and events to the Mitigations extension when the extension's API key is a member of every scope on the sensor. The extension's rules list `*` in `acl_scopes`, so they follow that key's membership.
+
+**To mitigate restricted sensors**, add these org API keys as `api_key` members of each scope:
+
+- the Mitigations extension's key, named `_ext-mitigation-<uuid>` in your organization's API keys, so the extension hears the sensor's answers;
+- the Reliable Tasking extension's key, named `_ext-reliable-tasking-<uuid>`, so the task reaches the sensor.
+
+**Until the Mitigations key is a member**, the extension sends no mitigation to such a sensor, whoever approved the rollout. The host shows **Not reached** with the reason `acl_scope_not_member`, and the detail names the scope and the key to add. A removal is still sent, because taking a mitigation off is always safe, but its answer may not come back, so the host stays **Removing**, with the same reason, and the extension looks at it again once a day. It sends the removal again once its key covers the sensor. A removal always ends: about an hour after the mitigation's time limit (`not_after`) has passed, the host shows **Removed**, unconfirmed, because the sensor takes the mitigation off by itself then. The removal of an older version that a new version replaces shows **Failed** after 6 retries, as any removal that is never answered does. Without this check, a task approved by someone who holds the scope would reach the sensor, but its answer would never come back, and the host would show "Sent to sensor" for days. A task that Reliable Tasking skips for a resource ACL reason ends the same way. When only the person who approved lacks the scope and the extension's key is a member, the extension sends the task again with its own key at its next scheduled run.
+
+**After you add the key**, the extension sees the change at its next scheduled run: it reads its key's scopes every 30 minutes, whether or not the organization has work in progress. A host that ended `acl_scope_not_member` is checked again at the daily reconciliation; with nothing applied it then shows **Removed**, and you propose it again. Auto-propose does not propose it again by itself, as for any host that was removed. To retry at once, remove the mitigation from the host and propose it again.
+
+The `status` request's `acl` block shows the scopes the extension's key holds as the extension last read them (`extension_scopes`, `scopes_since`) and whether any sensor of the organization carries an `acl:` tag (`restricts_sensors`).
+
 ## Related pages
 
 - [Auto-propose](mitigations/auto-propose.md)
 - [AI drafting](mitigations/ai-drafting.md)
+- [Web path blocking](mitigations/web-path.md)
 - [Events](mitigations/events.md)
 - [Vulnerability Reporting](vulnerability-reporting.md), which finds the exposed hosts.
 - [Host Posture](host-posture.md) and [Application Control](app-control.md) for related controls.

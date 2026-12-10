@@ -17,8 +17,9 @@ Where the two differ, this page says so. A rule can pass its tests at save time 
 | Evaluator in sensors 5.4.3 and 5.4.4 | 1.2 |
 | Evaluator in sensor 5.4.5 and later | 1.3 |
 | Evaluator in sensor 5.5.0 | 1.4 |
-| Evaluator in sensor 5.5.1 and later | 1.5 |
-| Highest `requires.evaluator` the hive's tests can run | `"1.5"` |
+| Evaluator in sensor 5.5.1 | 1.5 |
+| Evaluator in sensors after 5.5.1 | 1.6 |
+| Highest `requires.evaluator` the hive's tests can run | `"1.6"` |
 
 Rules you write need **sensor 5.4.4 or later**:
 
@@ -35,6 +36,7 @@ What each evaluator version adds (sensor 5.4.3 already carries evaluator 1.2, bu
 | 1.3 | The [`yara`](#yara) probe runs (older sensors report it `unsupported`), and the [`packages`](#packages) probe reads Windows' installed-programs list (older sensors report it `unsupported` on Windows). | 5.4.5 and later |
 | 1.4 | The key and signature algorithms of a [`certs`](#certs) certificate. | 5.5.0 and later |
 | 1.5 | Windows policy: six more [registry roots](#registry), the `windows.account.*` and `windows.audit.*` [catalog items](#windows) and the [`user_right`](#user_right) probe. | 5.5.1 and later |
+| 1.6 | The [`user_registry`](#user_registry) probe: one registry value in the `HKCU` hive of every logged-on user. | Sensor releases after 5.5.1 |
 
 Set `requires.evaluator` in every rule, to the version of the newest feature it uses:
 
@@ -43,8 +45,9 @@ Set `requires.evaluator` in every rule, to the version of the newest feature it 
 - `"1.3"` for a rule with a `yara` probe, or a `packages` probe on Windows. The hive does not require it, but it makes an older sensor report the rule `unsupported` with the reason `evaluator_version`, which names the cause. Without it, the same sensor reports `unsupported` with `probe_unsupported`. Neither ever reports `pass`.
 - `"1.4"` for a rule that reads the key or signature algorithm fields of a `certs` certificate.
 - `"1.5"` for a rule that reads a registry key under one of the [roots 1.5 added](#registry), a `windows.account.*` or `windows.audit.*` catalog item, or a `user_right` probe. The hive refuses a rule that uses any of these with a lower `requires.evaluator`.
+- `"1.6"` for a rule with a `user_registry` probe. The hive refuses the probe with a lower `requires.evaluator`.
 
-Do not set a version above `"1.5"`: the hive's test runner implements 1.5, so with a higher version every test reports `unsupported` and the hive refuses a rule that has tests.
+Do not set a version above `"1.6"`: the hive's test runner implements 1.6, so with a higher version every test reports `unsupported` and the hive refuses a rule that has tests.
 
 A sensor whose evaluator is older than a rule's `requires.evaluator` reports the rule `unsupported` with the reason `evaluator_version`, never `error`. That includes a rule that reads a registry key under a root 1.5 added: without `"1.5"`, an older sensor would refuse the key (`invalid`, `registry_root`) and report `error`.
 
@@ -72,7 +75,7 @@ A rule is one YAML document (JSON in the API). Top-level fields not listed here 
 | `evidence` | No | A map of label to condition. Evaluated only on `fail`. See [Evidence](#evidence). |
 | `absent_is_pass` | No | A list of probe names. See [Absence](#absence). |
 | `tolerate_unreadable` | No | A list of probe names. See [Unreadable probes](#unreadable-probes). |
-| `requires` | No | `evaluator: "<major>.<minor>"`. Set `"1.1"` to `"1.5"`, as [Sensor and evaluator versions](#sensor-and-evaluator-versions) says. |
+| `requires` | No | `evaluator: "<major>.<minor>"`. Set `"1.1"` to `"1.6"`, as [Sensor and evaluator versions](#sensor-and-evaluator-versions) says. |
 | `description` | No | What is wrong and why it matters. Shown in findings. |
 | `remediation` | No | `text` (the manual fix, shown in findings), and optionally `action` and `args` naming a remediation. |
 | `limitations` | No | What the rule cannot see. |
@@ -147,12 +150,13 @@ probes:
 | [`certs`](#certs) | all | Certificates in the trust stores. |
 | [`code_signature`](#code_signature) | Windows, macOS | Whether files are validly signed, and by whom. Needs `requires.evaluator: "1.2"`. |
 | [`user_right`](#user_right) | Windows | The accounts that hold a user right or privilege. Needs `requires.evaluator: "1.5"`. |
+| [`user_registry`](#user_registry) | Windows | One registry value in the `HKCU` hive of every logged-on user. Needs `requires.evaluator: "1.6"`. |
 | [`yara`](#yara) | all | YARA rules over files, a directory tree or process memory. From sensor 5.4.5. |
 
 !!! warning "Misspelled keys inside a probe"
     A misspelled key inside a probe other than `code_signature` and `yara` saves without complaint. On the host it is ignored: a `config` probe written with `path:` instead of `paths:`, or `selector:` instead of `selectors:`, reads no file at all, and the rule can **pass** on a host that has the problem. An unknown `format`, or a `discover` entry without `dir` or `file_regex`, saves and then reports `unsupported` on every host. Copy probe specs from this page or from the [examples](host-posture-rule-examples.md), and give every rule a test with a file entry `status: ok` and a found match.
 
-Off its platform, `registry`, `registry_values`, `user_right`, `code_signature` on Linux and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. So do `packages` on Windows and `yara` everywhere on sensors older than 5.4.5. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
+Off its platform, `registry`, `registry_values`, `user_registry`, `user_right`, `code_signature` on Linux and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. So do `packages` on Windows and `yara` everywhere on sensors older than 5.4.5. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
 
 ### Status
 
@@ -205,7 +209,7 @@ nla:
 
 Reads one value. Result: `{status, value, source}`.
 
-- `key` must start with `HKLM\` (or `HKEY_LOCAL_MACHINE\`) followed by one of the roots below, compared case-insensitively. Any other key reads as `invalid` with `reason: registry_root`. `HKCU`, `HKU`, `SAM` and `SECURITY` are never roots. The hive does not check this.
+- `key` must start with `HKLM\` (or `HKEY_LOCAL_MACHINE\`) followed by one of the roots below, compared case-insensitively. Any other key reads as `invalid` with `reason: registry_root`. `HKCU`, `HKU`, `SAM` and `SECURITY` are never roots of `registry`: a per-user value is read with [`user_registry`](#user_registry). The hive does not check this.
 
 | Root below `HKLM\` | Holds | Needs |
 | --- | --- | --- |
@@ -446,6 +450,65 @@ violation: '!net.accounts.all(s, s in ["S-1-5-32-544", "S-1-5-32-555"])'
 evidence:
   others: 'net.accounts.filter(s, !(s in ["S-1-5-32-544", "S-1-5-32-555"]))'
 ```
+
+### `user_registry`
+
+```yaml
+ss: { user_registry: { key: 'HKCU\Software\Policies\Microsoft\Windows\Control Panel\Desktop', value: ScreenSaverIsSecure } }
+```
+
+Windows only, and needs `requires.evaluator: "1.6"`. Reads one registry value in the `HKCU` hive of every user whose profile is loaded on the host, for the "User Configuration" settings of benchmarks (screen saver lock, attachment zone information, lock-screen notifications, and the like), which `registry` cannot reach because `HKLM` is the only hive it reads.
+
+**Which users.** A user's hive is loaded while the user is logged on, and also while a process or a service runs as that user. The probe reads those users, local, domain and Microsoft Entra ID accounts alike. It does not read a user who is logged off: it never loads or parses the profile file of a user who is not loaded, so a user's settings are checked only while that user is on the host. A roaming or FSLogix profile is read only while it is loaded. The built-in service accounts (`SYSTEM`, `LOCAL SERVICE`, `NETWORK SERVICE`) and the default profile are not users and are never read.
+
+**Key and value.** `key` must start with `HKCU\` (`HKEY_CURRENT_USER\` also works), matched without case, followed by one of these roots, also matched without case:
+
+| Root below `HKCU\` | Holds |
+| --- | --- |
+| `Software\Policies\` | Group Policy, user configuration. |
+| `Software\Microsoft\Windows\CurrentVersion\Policies\` | Group Policy, user configuration. |
+
+Any other key is `invalid`, with `reason: registry_root` on the host, and the hive refuses it when you save the rule. `value` follows the [`registry`](#registry) rules, and so do the encodings (a DWORD is decimal text, a string is as stored, a multi-string is joined with `\n`, anything else is lowercase hex). Use single quotes around `key` so backslashes stay literal.
+
+**Result:** `{status, source, users, truncated}`.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `status` | string | `ok` when at least one user's hive is loaded. `absent` when none is. `unreadable` when the list of loaded users cannot be read. `unsupported` off Windows. |
+| `source` | string | `HKU\*\<key>\<value>`. |
+| `users` | list | One entry per loaded user, sorted by `sid` in byte order, without duplicates. Present when `status` is `ok`. |
+| `truncated` | bool | At most 1,024 users are listed, the first 1,024 in `sid` order. More sets `truncated: true`, which can prove that a user violates the rule but never that none does. |
+
+Each entry of `users` has:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `sid` | string | The user's SID (`S-1-5-21-...`, or `S-1-12-1-...` for an Entra ID account). No name is looked up. |
+| `status` | string | `ok`, `absent` (the value or its key does not exist for this user) or `unreadable` (any other failure). An entry is never `invalid`. |
+| `value` | string | Only when `status` is `ok`. |
+| `source` | string | `HKU\<sid>\<key>\<value>`. |
+| `reason` | string | Why the entry is `unreadable`, when the sensor knows: `invalid_data`, `too_large`, `access_denied` or `win32_<code>`. |
+
+A user who logs off between the list and the read is skipped, not reported.
+
+Two cases that [`registry`](#registry) reports as `invalid` are `unreadable` here, because an entry is only ever `ok`, `absent` or `unreadable`: a value whose data does not fit its registry type (`reason: invalid_data`) and a value over 64 KiB (`reason: too_large`). Like any other unreadable entry, either one can support a violation on another user but never a `pass`.
+
+**A host where nobody is logged on.** With no loaded user hive the probe is `absent`: there is no user to check, which is "unknown", not "compliant". Write `applies_when: '!absent(ss)'`, so that such a host is `not_applicable` by [absence](#absence). That closes no finding: a finding opened while a user was on the host stays open until a later scan proves it gone, and an empty server does not close it. Do not list the probe in `absent_is_pass`. A rule without `applies_when` reads `ss.users` on an `absent` probe, which is an error, so the host reports `error`.
+
+**Readable.** The probe counts as readable for the [decision](#how-a-result-is-decided) only when its status is `ok` or `absent` **and every user entry is `ok` or `absent`**. A user whose value could not be read can therefore prove a violation on another user, since a hit is a hit, but never a `pass`.
+
+```yaml
+# CIS: password protect the screen saver, for every logged-on user
+requires: { evaluator: "1.6" }
+probes:
+  ss: { user_registry: { key: 'HKCU\Software\Policies\Microsoft\Windows\Control Panel\Desktop', value: ScreenSaverIsSecure } }
+applies_when: '!absent(ss)'
+violation: 'ss.users.filter(u, absent(u) || (ok(u) && u.value != "1")).map(u, u.sid)'
+```
+
+The rule lists the SID of every user without the policy set to `"1"`, as its [instances](#instances). A user whose value is `unreadable` is not listed, and makes a `pass` an `error`. Test it with mocks: users sorted by `sid` and without duplicates, at most 1,024, an entry `status` of `ok`, `absent` or `unreadable`, an `ok` entry with a string `value`, and an `absent` probe without `users`.
+
+Values whose name contains `Password`, `Secret`, `Credential` or `Key` under both roots are on the [deny list](#the-deny-list).
 
 ### `code_signature`
 
@@ -740,7 +803,7 @@ Probes are untyped at save. A misspelled field, such as `p.valeu`, is not caught
 
 **On the host, a field that is not in the result is an error.** The hive's test runner fills in some missing fields, so a test can pass where the host fails:
 
-- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin`, `rules`, `targets`, `failed`, `skipped`, `refused` or `accounts` (`user_right`) reads as `[]`.
+- In mocks, a missing `truncated`, `found`, `value_truncated`, `parse_error`, `trusted`, `is_ca` or `is_self_signed` reads as `false`, and a missing `files`, `discovered`, `matches`, `certificates`, `values`, `packages`, `loaded`, `builtin`, `rules`, `targets`, `failed`, `skipped`, `refused`, `accounts` (`user_right`) or `users` (`user_registry`) reads as `[]`.
 - On the host, `truncated` is missing from `state`, `sysctl` and `file` results and appears on a `registry` result only when true, `value_truncated` is missing from a match with `found: false`, `value` is missing from a match that is not a scalar, `context` and `blocks` are missing at the top level of a file, `args` is missing from an nginx block without arguments, `command` is missing from `blacklist` rules, `key_size` and `key_curve` are missing from a certificate whose key has none, and `mode`, `uid` and `gid` are missing on Windows.
 
 Never read `truncated` or `value_truncated` in a condition. The evaluator already turns truncation into `error` where it matters. For a field that is sometimes missing, test it with `has()` first: `has(m.context)`, `has(v.value)`. `has()` on `null` is an error on the host, so guard a helper that can return `null`: `innermost(m) != null && has(innermost(m).args)`.
@@ -799,7 +862,7 @@ The evaluator applies these steps in order:
 3. Evaluate `violation`. An error gives `error`. True, or a non-empty list, gives `fail`, even when some other input was unreadable: a hit is a hit.
 4. `violation` is false or empty. If every probe that `applies_when` and `violation` read is readable and not truncated, the result is `pass`. Otherwise `error`.
 
-A probe is **readable** when its status is `ok` or `absent`, and also, for `config`, every file entry is `ok` or `absent` and no discovered directory is `unreadable`, for `certs`, no certificate has `parse_error`, for `code_signature`, every target is `ok` or `absent`, and for `yara`, every `paths` target is `ok` or `absent`, the crawl root is not `unreadable`, and `failed`, `skipped` and `refused` are empty. "The probes an expression reads" is decided by reading the expression, not by what ran, so how you write a guard does not change the outcome: `ok(p) && p.value == "0"` on an unreadable `p` is still an `error`, never a `pass`.
+A probe is **readable** when its status is `ok` or `absent`, and also, for `config`, every file entry is `ok` or `absent` and no discovered directory is `unreadable`, for `certs`, no certificate has `parse_error`, for `code_signature`, every target is `ok` or `absent`, for `user_registry`, every user entry is `ok` or `absent`, and for `yara`, every `paths` target is `ok` or `absent`, the crawl root is not `unreadable`, and `failed`, `skipped` and `refused` are empty. "The probes an expression reads" is decided by reading the expression, not by what ran, so how you write a guard does not change the outcome: `ok(p) && p.value == "0"` on an unreadable `p` is still an `error`, never a `pass`.
 
 This is the most important property of the language: **a `pass` has to be proven.** An unreadable or truncated input never produces `pass` or `not_applicable`.
 
@@ -818,7 +881,7 @@ When you iterate over the files of a `config` probe, the guard decides what an u
 
 After deciding `pass` or `not_applicable`, the evaluator checks whether an absent item decided it: it re-evaluates with every absent item replaced by a value on which any access is an error. If the result changes, the absence was decisive, and the result is reported as **`not_applicable` by absence**. It closes no finding. Open failures move to "subject not found" and keep their history, until a later scan proves the problem gone.
 
-Absent items are: a whole `state`, `sysctl`, `registry`, `registry_values` or `file` probe, a `config` file entry, a `discover` directory, a `code_signature` probe whose registry value does not exist, a `code_signature` target whose file does not exist, a `yara` `paths` target that does not exist, and a `yara` crawl root that does not exist.
+Absent items are: a whole `state`, `sysctl`, `registry`, `registry_values` or `file` probe, a `config` file entry, a `discover` directory, a `code_signature` probe whose registry value does not exist, a whole `user_registry` probe when no user's hive is loaded, a `code_signature` target whose file does not exist, a `yara` `paths` target that does not exist, and a `yara` crawl root that does not exist.
 
 List a probe in `absent_is_pass` to claim that its absence really means "not exposed", for example "no `sshd_config` means sshd is not installed". Its absences then count as evidence, and the `pass` or `not_applicable` they decide closes findings. Make the claim deliberately. Deleting a configuration file must not close a finding about a setting whose default is unsafe. The pack's kubelet rule leaves its config file undeclared for that reason: with no config file, the kubelet allows anonymous access.
 
@@ -853,10 +916,10 @@ Some paths and registry values hold secrets. A rule may read them to decide, but
 
 - Evidence that reads a probe marked `deny_listed` becomes `"withheld: read from a deny-listed path"`.
 - When `applies_when` or `violation` reads such a probe, the instances become `["withheld"]`, evidence that uses `instance` is withheld, and an expression error message becomes `withheld`.
-- The marking is per probe: one deny-listed file in a multi-file `config` probe withholds evidence for the whole probe. Only `config` file entries and `registry`, `registry_values` and `code_signature` results are marked. A `code_signature` probe is marked when its registry value, or one of the files it checks, is on the list.
+- The marking is per probe: one deny-listed file in a multi-file `config` probe withholds evidence for the whole probe. Only `config` file entries and `registry`, `registry_values`, `user_registry` and `code_signature` results are marked. A `code_signature` probe is marked when its registry value, or one of the files it checks, is on the list.
 - A `yara` probe scans deny-listed files like any other and names them in `matches`: what it reports is only rule names, paths and process ids, never file content.
 
-The list covers, among others: `/etc/shadow`, `/etc/gshadow`, SSH host keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `/root/**`, users' `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube/config`, `.docker/config.json`, `.env`, `.netrc`, `.pgpass`, `.my.cnf`, `wp-config.php`, `/etc/redis/redis.conf`, `/etc/kubernetes/pki/**`, `/var/lib/docker/**`, `/proc/**` (except sysctls), Windows `System32\config`, `NTDS`, DPAPI keys and browser credential stores, and registry values under `Winlogon` named `DefaultUserName` or containing `Password`, and values whose name contains `Password`, `Secret`, `Credential` or `Key` under `HKLM\SYSTEM\CurrentControlSet\Services`, `HKLM\SOFTWARE\Policies`, `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies` and, from evaluator 1.5, `HKLM\SOFTWARE\Microsoft\PolicyManager\current\device`. The list also covers every value under the SNMP `ValidCommunities` keys (service and Group Policy copies) and `HKLM\SYSTEM\CurrentControlSet\Control\Lsa\Secrets`. The other roots evaluator 1.5 added (Wi-Fi manager, WinVerifyTrust and .NET settings) hold no credentials.
+The list covers, among others: `/etc/shadow`, `/etc/gshadow`, SSH host keys, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `/root/**`, users' `.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube/config`, `.docker/config.json`, `.env`, `.netrc`, `.pgpass`, `.my.cnf`, `wp-config.php`, `/etc/redis/redis.conf`, `/etc/kubernetes/pki/**`, `/var/lib/docker/**`, `/proc/**` (except sysctls), Windows `System32\config`, `NTDS`, DPAPI keys and browser credential stores, and registry values under `Winlogon` named `DefaultUserName` or containing `Password`, and values whose name contains `Password`, `Secret`, `Credential` or `Key` under `HKLM\SYSTEM\CurrentControlSet\Services`, `HKLM\SOFTWARE\Policies`, `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies` and, from evaluator 1.5, `HKLM\SOFTWARE\Microsoft\PolicyManager\current\device`. From evaluator 1.6 it also covers values with those names under the two `user_registry` roots, `HKCU\Software\Policies` and `HKCU\Software\Microsoft\Windows\CurrentVersion\Policies`. The list also covers every value under the SNMP `ValidCommunities` keys (service and Group Policy copies) and `HKLM\SYSTEM\CurrentControlSet\Control\Lsa\Secrets`. The other roots evaluator 1.5 added (Wi-Fi manager, WinVerifyTrust and .NET settings) hold no credentials.
 
 `file` metadata is never withheld, so a rule can report the mode of `/etc/shadow`. The result itself (`pass` or `fail`) is still reported, so a rule over a secret file tells its readers one bit about the file. Write such rules with that in mind.
 
@@ -866,7 +929,7 @@ An `error` result carries one reason:
 
 | Reason | Meaning |
 | --- | --- |
-| `unreadable:<probe>` | The probe could not be read, or one of its file entries is `unreadable` or `invalid`, a discovered directory is `unreadable`, a certificate did not parse, a `code_signature` or `yara` target got no answer, or a crawl or process scan has entries in `failed`, `skipped` or `refused`. |
+| `unreadable:<probe>` | The probe could not be read, or one of its file entries is `unreadable` or `invalid`, a discovered directory is `unreadable`, a certificate did not parse, a `code_signature` or `yara` target got no answer, a `user_registry` user entry is `unreadable`, or a crawl or process scan has entries in `failed`, `skipped` or `refused`. |
 | `unreadable:<probe>:<cause>` | With a cause: `mount_missing`, `no_module_support`, `modules_dep`, `not_collected`, `store_unreadable`, `dpkg`, `snap`, `flatpak_reader_not_implemented`, `rpm_*`, `uninstall` (the Windows installed-programs list), `no_cap_dac_read_search` (sensor 5.4.5 and later, in a container without `DAC_READ_SEARCH`), or a reason of a sensor-read item such as `timeout` or `wmi_error`. |
 | `invalid:<probe>` | The probe as a whole is `invalid`: a sysctl outside the allowed prefixes, a registry key outside the allowed roots, a bad `name_regex`. A file that does not parse gives `unreadable:<probe>` or an expression error instead. |
 | `truncated:<probe>` | The probe hit a cap, so a negative could not be proven. A `yara` crawl adds the cap that stopped it: `truncated:<probe>:max_files`, `:depth`, `:budget` or `:directory_entries`. |
@@ -942,6 +1005,7 @@ The hive does not require tests, and it does not check that they cover every cas
 | `packages` | | 4,096 matching packages; on Windows, 16,384 subkeys per Uninstall key |
 | `registry_values` | | 1,024 values, 64 KiB per value |
 | `user_right` | | 1,024 accounts; more marks the probe `truncated` |
+| `user_registry` | | 1,024 users; more marks the probe `truncated` |
 | `code_signature` | | 32 entries per probe; 128 files checked and 120 s per scan |
 | `yara` rules | 32 rules and 64 KB of source per probe, 8,190 bytes per string; must compile | |
 | `yara` targets | 8 `paths`; one crawl per rule, `depth` up to 16, `max_files` up to 5,000 | Files up to 64 MB; 60 s per file (10 s in a crawl) and per process; a crawl or process scan uses at most half the scan's remaining time; 20,000 entries read per directory |

@@ -119,7 +119,7 @@ Every per-host event carries `sid`, `hostname`, `id`, `hash`, `cves`, `proposal_
 | `mitigation.skipped` | The host was not changed. | `state`: `unsupported`, `not_applicable`, `skipped_in_use` (with `in_use`) or `not_reached` (with `op`). |
 | `mitigation.failed` | The apply or the removal failed. | `reason`. `stage: promotion` for a refused promotion. |
 | `mitigation.drift` | The sensor saw the host change away from the mitigation. | |
-| `mitigation.blocked` | An enforced mitigation blocked a connection, an execution or a file write (`kind: file_write`, see [Blocking a program's writes](file-write-deny.md#events)). | `denials` (how many denials this one report stands for, since the sensor folds repeated ones together), `first_seen_ms` and `last_seen_ms`. One event per block report from the sensor, so sum `denials` to count. The sensor's report is in `sensor`. For a file write it holds `kind: file_write`, `operation`, `image`, `target_path` and `member_class`. |
+| `mitigation.blocked` | An enforced mitigation blocked a connection, an execution, a file write (`kind: file_write`, see [Blocking a program's writes](file-write-deny.md#events)) or a web request. | `denials` (how many denials this one report stands for, since the sensor folds repeated ones together), `first_seen_ms` and `last_seen_ms`. A blocked web request also carries `kind: web_path` and the `server` that refused it (`nginx`, `apache` or `iis`; see [Web path blocking](web-path.md)). One event per block report from the sensor, so sum `denials` to count. The sensor's report is in `sensor`. For a file write it holds `kind: file_write`, `operation`, `image`, `target_path` and `member_class`. |
 | `mitigation.monitoring` | A host started monitoring. | `monitor_class` |
 | `mitigation.would_block` | A monitored mitigation would have blocked something. | `culprit`: what tried it (`kind`, `process_path`, `command_line`, `user`, `parent_path`, `target`, `source`, `count`, `first_at`, `last_at`, `test`). At most once per host and mitigation per 10 minutes, except that a cause the host's row does not know yet (up to five per host) is reported at once. |
 | `mitigation.monitor_complete` | A host's monitor window ended. | `class` (`clean`, `would_block` or `incomplete`) and `clean`. |
@@ -152,6 +152,8 @@ The extension installs the rules it needs in your organization, and they are lis
 - `ext-mitigation-ai-draft` exists only while `ai.agent` is set and `ai.drafting.enabled` is `true`, and starts the drafting agent. See [AI drafting](ai-drafting.md#the-trigger-rule).
 - `ext-mitigation-ai-review` exists only while `ai.agent` is set and `ai.review.enabled` is `true`, and starts the review agent. Each rule is installed and removed by its own switch. See [AI review](ai-review.md#events).
 - The case rules described above. `ext-mitigation-cases-monitor` exists only while `monitor.would_block_detection` is `true`.
+
+The rules that carry sensor replies and exposure events, `ext-mitigation-records` and the AI rules list `*` in `acl_scopes`, so they act on sensors restricted by a resource ACL once the extension's API key is a member of their scopes. The case rules, which only report, list none. See [Sensors restricted by a resource ACL](../mitigations.md#sensors-restricted-by-a-resource-acl).
 
 You can write your own rules on `mitigation.*` events next to these. Do not edit the rules the extension installs: it rewrites them on its regular pass.
 

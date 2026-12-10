@@ -5,6 +5,44 @@ Release notes for the EDR sensor installed on Windows, macOS, Linux and Chrome e
 !!! tip "Subscribe"
     Get each release as it ships with the [Endpoint Agent RSS feed](https://docs.limacharlie.io/10-release-notes/endpoint-agent.xml).
 
+## 2026-12-09
+
+### Endpoint Agent 5.5.1
+
+#### New Features
+
+- Mitigations on Windows can now deny ports.
+- Mitigation monitor mode is now available on Windows: a mitigation can first run in observation, reporting what it would have blocked along with the process, command line, parent and user responsible.
+- Host Posture: Windows checks can now evaluate account, password and lockout policy, audit policy (including subcategories), user rights, and MDM policy settings.
+- Linux: network isolation now works on kernels such as Ubuntu's 5.4, where it was previously unsupported.
+
+#### Bug Fixes
+
+- Windows: process starts are no longer lost during fast bursts of process creation.
+- Windows: a deleted file is reported once, when it is actually deleted, including delete-on-close and hard links.
+- Windows: a renamed file is reported under its new name from then on.
+- Linux: an isolated host no longer lets other processes send DNS traffic; the sensor resolves the cloud's name itself to reconnect.
+- Windows: a burst of process starts on a host out of memory no longer crashes the sensor; the starts it cannot keep are counted in `DATA_DROPPED`.
+- Linux: stopping the sensor with `systemctl stop` exits cleanly again instead of reporting a failure status.
+- Windows: stopping the sensor service no longer logs a memory leak.
+
+#### Improvements
+
+- Windows: events dropped by the kernel driver are now counted and reported in `DATA_DROPPED`.
+
+### Endpoint Agent 5.3.24
+
+#### Bug Fixes
+
+- Linux network isolation: only the sensor can send DNS requests on an isolated host. The exemption added in v5.3.23 let any process send DNS, which left a channel open to the outside; other processes' lookups are now blocked.
+- Linux network isolation: an isolated host whose resolver is a local stub (such as systemd-resolved, the Ubuntu default) still reconnects to LimaCharlie if its connection drops. The sensor now asks the host's upstream DNS servers itself, and falls back to the last address it reached the cloud at.
+
+#### Improvements
+
+- Linux network isolation: DHCP client traffic and IPv6 neighbour discovery still pass while a host is isolated, so the host keeps its address.
+- Linux network isolation now works on kernels that previously could not isolate a host, such as Ubuntu's 5.4 kernel (Ubuntu 18.04 and 20.04). On those hosts the sensor stays connected while every other process's traffic is blocked. One difference from newer kernels: other processes can still open new connections, but none of their traffic reaches the network.
+- Linux network isolation: if the sensor is stopped abruptly while a host is isolated, the host is no longer left cut off with no way back. On kernels such as RHEL/Rocky 8 and Ubuntu 5.4, the isolation lifts about 30 seconds after the sensor stops, and is put back as soon as the sensor restarts.
+
 ## 2026-12-07
 
 ### Endpoint Agent 5.5.0

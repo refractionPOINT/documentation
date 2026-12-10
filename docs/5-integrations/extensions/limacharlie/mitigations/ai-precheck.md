@@ -35,13 +35,14 @@ ai:
 | `may_approve` | `none` | `none`: the agent only writes down what it found. `monitor`: after a check that recommends `enforce` or `monitor_first`, the agent may approve that proposal into monitor mode. It counts only while `enabled` is `true`. |
 | `daily_prechecks` | `20` | The most checks started per organization per UTC day, `1` to `500`. Each check is one AI session, billed by the AI provider you chose. A check that cannot start today waits for tomorrow. |
 
-When you save, the engine fills every field, so the configuration you read back says what you set. `status` under `ai.precheck` says what runs and how many checks were used today: `enabled` is `true` there only with an agent named, and `may_approve` reads `none` while the check is off.
+When you save, the engine fills every field, so the configuration you read back says what you set. `status` under `ai.precheck` says what runs and how many checks were used today: `enabled` is `true` there only with an agent named, and `may_approve` reads `none` while the check is off. While the check is on, `waiting` reads `daily_limit` when queued checks wait for the next UTC day's allowance (`waiting_for_rule` while the rule is being installed), and `backfill` reads `pending` while the engine still looks for waiting proposals that have no check, `done` otherwise.
 
 ## When a check runs
 
 - **Once per proposal**, when it starts waiting for approval.
 - **When a person asks.** **Ask again** on the proposal (the `request_precheck` request, which needs `mitigation.set`) asks for a new check. The answer says whether it was sent at once (`state: requested`) or waits (`state: queued`, with `waiting`: `daily_limit` for tomorrow's allowance, `waiting_for_rule` while the rule is being installed, or `pass` when the engine's next pass sends it within a minute). It is refused with `already_requested` while a check of that proposal is still out, `already_decided` once the proposal is decided, `precheck_off` while the check is off, `no_agent` without an agent, and `not_found` for an unknown proposal.
-- **Not for proposals that were already waiting** when you turned the check on. Ask for those with **Ask again**: checking every waiting proposal at once would spend the day's allowance on the first pass.
+- **Proposals that were already waiting** when you turned the check on, or that started waiting while it was off, are checked too, without anyone asking. They come after every other check (new proposals, requests, retries), oldest proposal first, within the same daily allowance, so they never hold up a new proposal's check. What the day's allowance does not cover waits for the next UTC day. The check event's `reason` is `backfill` for these.
+- A proposal that already has a check, finished or not, is not picked up by this catch-up. A check that ended `no_result` is retried as described in [When the check does not finish](#when-the-check-does-not-finish). Use **Ask again** for a new check of any other proposal.
 
 Once a proposal is decided by any path (approved, rejected, expired, replaced), nothing more is asked about it.
 
@@ -115,7 +116,7 @@ Both events are about the proposal (no `sid`) and are never filed as cases.
 
 | Event | When | Fields besides the envelope |
 | --- | --- | --- |
-| `mitigation.precheck_requested` | A check starts. | `precheck_id`, `agent`, `may_approve`, `digest`, `reason` (`proposed`, `requested` or `retry`) and `precheck_hosts` (`sid`, `hostname`, `canary`; at most 200). |
+| `mitigation.precheck_requested` | A check starts. | `precheck_id`, `agent`, `may_approve`, `digest`, `reason` (`proposed`, `requested`, `retry` or `backfill`: a proposal that was waiting with no check) and `precheck_hosts` (`sid`, `hostname`, `canary`; at most 200). |
 | `mitigation.prechecked` | The agent reported, or the check did not finish. | `outcome` (`reported` or `no_result`), `precheck_id`, `recommendation`, `summary`, `hosts`, `hosts_summary`, `evidence`, `action_taken` and `by: ai_agent:<name>` (`by: engine` for `no_result`, with `reason: no_report`, `attempts` and, below three in a row, `next_attempt_at`). A late report that replaces it carries `replaces: no_result`. |
 
 When the agent approves, `mitigation.approved` carries `by: ai_agent:<name>` and `enforcement: monitor`. The engine installs the rule `ext-mitigation-ai-precheck` while `ai.agent` is set and `ai.precheck.enabled` is `true`, and removes it otherwise. See [Events](events.md).
@@ -124,7 +125,7 @@ When the agent approves, `mitigation.approved` carries `by: ai_agent:<name>` and
 
 | Item | Details |
 | --- | --- |
-| `ai.precheck` | In the configuration, and in `status` under `ai.precheck` with `used_today`. |
+| `ai.precheck` | In the configuration, and in `status` under `ai.precheck` with `used_today`, `waiting` (while the check is on) and `backfill` (`pending` or `done`). |
 | `status` with `proposal_id` | `ai_precheck` (the newest check) and `ai_prechecks` (up to 5, newest first). Absent when none ran. |
 | `pipeline` card | `ai_precheck`: the newest check of the proposal the card's `approve` step names, `null` otherwise. Also on the cards that need you. |
 | `request_precheck` | `{proposal_id}`. Needs `mitigation.set`. See [When a check runs](#when-a-check-runs). |

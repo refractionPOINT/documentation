@@ -183,6 +183,8 @@ GET /v1/sessions/{sessionId}
     "error_message": null,
     "model": "claude-sonnet-4-6",
     "effort": "high",
+    "resolved_model": "claude-sonnet-4-6",
+    "applied_effort": "high",
     "input_tokens": 18420,
     "cache_read_input_tokens": 152300,
     "cache_creation_input_tokens": 13480,
@@ -197,6 +199,8 @@ GET /v1/sessions/{sessionId}
 ```
 
 `effort` is the reasoning effort the session was created with. It is absent when the session uses the model's default.
+
+`resolved_model` and `applied_effort` are the model and reasoning effort that actually ran. Both are absent until they are known, and `applied_effort` is absent when no level was sent: for a model with no effort setting, or when no level was set and the model has no known default. See [List Organization Sessions](#list-organization-sessions).
 
 `input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` split the cache writes between the 5-minute and the 1-hour cache, and are absent when the split is not known. See [Token counts](session-ended-event.md#token-counts) and [Cache writes by cache lifetime](session-ended-event.md#cache-writes-by-cache-lifetime). Token and cost totals are saved when the session hibernates or ends.
 
@@ -393,6 +397,8 @@ GET /v1/org/sessions
       "trigger_source": "dr_rule",
       "trigger_rule": "encoded-powershell-command",
       "model": "claude-sonnet-4-6",
+      "resolved_model": "claude-sonnet-4-6",
+      "applied_effort": "high",
       "input_tokens": 18420,
       "cache_read_input_tokens": 152300,
       "cache_creation_input_tokens": 13480,
@@ -409,7 +415,9 @@ GET /v1/org/sessions
 }
 ```
 
-`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` split the cache writes by cache lifetime, and are left out when the split is not known. `limit_reached` names the limit that stopped the session, and is left out when no limit did. Token and cost fields are left out while they are `0`. See [Token counts](session-ended-event.md#token-counts) for which providers report cache tokens. [Get Session](#get-session) returns the same fields for your own sessions, always present, except `cache_creation_5m_input_tokens`, `cache_creation_1h_input_tokens` and `limit_reached`, which follow the rules above.
+`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` split the cache writes by cache lifetime, and are left out when the split is not known. `limit_reached` names the limit that stopped the session, and is left out when no limit did. Token and cost fields are left out while they are `0`. See [Token counts](session-ended-event.md#token-counts) for which providers report cache tokens. [Get Session](#get-session) returns the same fields for your own sessions, always present, except `cache_creation_5m_input_tokens`, `cache_creation_1h_input_tokens`, `limit_reached`, `resolved_model` and `applied_effort`, which follow the rules above and below. Get Organization Session returns the same fields as the list.
+
+`model` is the model the session was configured with, which can be an alias such as `sonnet`. `resolved_model` is the model that actually ran the session, as the AI provider reported it. `applied_effort` is the reasoning effort the session sent, whether you chose it or the model's default applied. Both are left out until they are known and when none applies: `applied_effort` is left out for a model that takes no effort setting. They match `model` and `effort` in the [`ai_session_ended` event](session-ended-event.md#model-and-effort).
 
 `next_cursor` is empty when there are no more results. The list is paginated and ordered from newest to oldest, so it stays fast for organizations with many sessions. The `initial_prompt` field is cut in the list. Use [Get Organization Session](#get-organization-session) for the full session.
 
@@ -1233,7 +1241,7 @@ System messages from Claude.
 }
 ```
 
-When the session has a reasoning effort, the runner reports what it applied with one `system` message whose `subtype` is `effort_set`, `effort_adjusted` or `effort_skipped`. A session without one sends none of them. See [What the session reports](providers.md#what-the-session-reports).
+When the session has a reasoning effort, the runner reports what it applied with one `system` message whose `subtype` is `effort_set`, `effort_default`, `effort_adjusted` or `effort_skipped`. `effort_default` reports the model's default level when no effort was requested. A session that requests no effort on a model with no effort setting sends none of them. See [What the session reports](providers.md#what-the-session-reports).
 
 ```json
 {

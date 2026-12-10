@@ -96,7 +96,7 @@ macOS `exec_deny` cannot be monitored in this version, with any target form. A r
 
 - **Windows:** a sensor whose driver can judge a child by location. A driver that cannot answers `unsupported` with `exec_enforcer_unavailable` ("the driver cannot judge a child by location").
 - **macOS:** a sensor whose system extension can, approved and with Full Disk Access. Otherwise `unsupported`, `exec_enforcer_unavailable`.
-- **A sensor release that includes these forms.** A sensor that predates them refuses the record's target with `action_args_invalid`. The engine reads that refusal for these forms, and only these, as `unsupported` with the reason `sensor_too_old`, so you can tell an old sensor from a mistake in the record. Any other `action_args_invalid` stays what it says.
+- **A sensor release that includes these forms**<!-- MIN_SENSOR_VERSION: first sensor version with the exec deny location forms (path_prefix, prefix_class), Windows and macOS -->. A sensor that predates them refuses the record's target with `action_args_invalid`. The engine reads that refusal for these forms, and only these, as `unsupported` with the reason `sensor_too_old`, so you can tell an old sensor from a mistake in the record. Any other `action_args_invalid` stays what it says.
 
 `sensor_too_old` and `exec_enforcer_unavailable` are not final. The engine asks the host again on a later proposal once 7 days have passed since the answer, so a host that was upgraded is picked up without changing the record.
 

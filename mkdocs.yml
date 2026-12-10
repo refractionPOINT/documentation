@@ -503,6 +503,7 @@ nav:
                   - AI Check Before Approval: 5-integrations/extensions/limacharlie/mitigations/ai-precheck.md
                   - Blocking a Program's Writes: 5-integrations/extensions/limacharlie/mitigations/file-write-deny.md
                   - Blocking a Program's Children by Location: 5-integrations/extensions/limacharlie/mitigations/exec-deny-by-location.md
+                  - Web Path Blocking: 5-integrations/extensions/limacharlie/mitigations/web-path.md
                   - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
               - Playbook (LABS): 5-integrations/extensions/limacharlie/playbook.md
