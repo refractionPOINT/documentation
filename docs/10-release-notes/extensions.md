@@ -5,6 +5,32 @@ Release notes for limaCharlie extensions, such as Email Security. For the latest
 !!! tip "Subscribe"
     Get each release as it ships with the [Extensions RSS feed](https://docs.limacharlie.io/10-release-notes/extensions.xml).
 
+## 2026-12-10
+
+### Extensions: Cloudflare extension 1.0.14 adds Access policy, Gateway, rate limiting, threat intelligence, Email Security and posture actions
+
+Releases 1.0.13 and 1.0.14 of the Cloudflare extension (`ext-cloudflare`) add 84 typed actions, bringing it to 124 over the Cloudflare v4 API. Every new action keeps the extension's safety rails: an explicit selector is required, destructive modes must be chosen deliberately, and parameters that carry credentials accept `hive://secret/<name>` references and are masked in results.
+
+#### New Features
+
+- **Access policy containment, Access logs and user risk.** Lock a compromised identity out of an Access application with a deny policy (`list_access_apps`, `list_access_policies`, `create_access_deny_policy`, `delete_access_policy`) and end every session on an app (`revoke_access_app_tokens`); read the Access authentication log (`list_access_requests`) and the SCIM update log (`list_scim_updates`); read and reset Zero Trust user risk (`get_user_risk`, `reset_user_risk`, `get_risk_summary`, `list_risk_behaviors`).
+- **Gateway rules and DLP profiles.** `add_gateway_block_rule` blocks domains fleet-wide with a new, optionally expiring DNS rule after checking every name locally; `list_gateway_rules`, `get_gateway_rule`, `create_gateway_rule`, `update_gateway_rule`, `delete_gateway_rule` and `reset_gateway_rule_expiration` manage DNS, HTTP and network rules; `list_dlp_profiles` and `get_dlp_profile` show what a DLP condition detects.
+- **Account Lists and rate limiting.** `create_account_list`, `add_account_list_items`, `remove_account_list_items`, `list_account_lists`, `list_account_list_items` and `get_list_bulk_operation` back a single WAF rule with many IPs, ASNs or hostnames. `add_rate_limit_rule` and `get_rate_limit_ruleset` throttle or block clients that exceed a request rate, creating the zone's rate limiting entrypoint when it has none. `add_waf_custom_rule` and `add_rate_limit_rule` take `dry_run` to validate a rule without saving it.
+- **Firewall event search.** `search_firewall_events` gains typed filters (rule, source, Ray ID, host, path, method, user agent, country, ASN, include and exclude lists), `order`, an exclusive `before` bound, a documented paging recipe and `include_limits` to return the zone's dataset limits.
+- **Threat intelligence.** Intel lookups for IPs, domains, ASNs, URLs, WHOIS and domain category history (`lookup_ip`, `lookup_domain`, `lookup_domains`, `lookup_asn`, `lookup_url`, `lookup_whois`, `get_domain_history`); custom indicator feeds that publish a LimaCharlie IOC list into Cloudflare as a STIX 2.1 snapshot usable in Gateway policies; and Cloudforce One Threat Events (search, read, create singly or in bulk, list datasets, categories and indicator types) and Threat Signals (articles, extracted indicators, keyword and semantic search).
+- **Email Security.** `search_email_messages` finds scanned mail; `get_email_message`, `get_email_message_detections`, `get_email_message_action_log` and `get_email_message_trace` explain it; `move_email_message` and `move_email_messages` pull delivered messages out of every recipient's mailbox (up to 1000 at a time), `release_email_messages` delivers quarantined mail, and the bulk job actions watch or cancel jobs.
+- **Alerting and security posture.** Cloudflare Notifications can be routed to a LimaCharlie webhook adapter (`create_webhook_destination`, `create_alert_policy`, `update_alert_policy`, `get_alert_history`, …) so every alert becomes an event; Security Center insights (`list_security_insights`, `summarize_security_insights`, `get_security_insight_context`, `dismiss_security_insight`) and CASB findings (`list_casb_findings`, `get_casb_finding`, `list_casb_finding_instances`, `ignore_casb_finding`, `unignore_casb_finding`) can be triaged and dismissed or ignored.
+
+#### Improvements
+
+- `verify_token` verifies account-owned tokens (`cfat_…`) through the account endpoint when an account id is known, instead of reporting them invalid.
+- Error messages carry every Cloudflare error and error-chain entry, not only the first, so the reason behind a failure (for example the WHOIS endpoint's user-owned-token requirement) is visible to operators and playbooks.
+- The documentation page now also covers the WARP device, Access service token, Analytics SQL, Log Explorer, Logpush and audit log filter actions that earlier releases added, and its least-privilege permission table covers every action group.
+
+See [Cloudflare](../5-integrations/extensions/third-party/cloudflare.md).
+
+---
+
 ## 2026-09-07
 
 ### Extensions: Email Security bulk remediation, verdict revisions and the managed-detection switch
