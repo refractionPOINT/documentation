@@ -174,7 +174,7 @@ This action needs a newer Windows driver than the one that older Windows sensors
 
 - The host shows as **unsupported** for the mitigation, with that reason, in the console and in the host's status. Nothing is applied, in enforce or monitor.
 - The other hosts of the same record are not affected: a Linux or macOS host, or a Windows host with the newer driver, takes the rule as usual.
-- The answer is not final. A sensor update that brings the newer driver is picked up at a later proposal, within 7 days of the answer, with no change to the record.
+- The answer is not final. A sensor update that brings the newer driver is picked up at a later proposal, once 7 days have passed since the answer, with no change to the record.
 - A sensor that predates the action altogether answers `unsupported` with `action_type_unknown`, as above.
 
 ### Windows performance mode
