@@ -64,12 +64,12 @@ If the value is back (an update or a reinstall registered the scheme again) or t
 The mitigation survives a reboot and is removed when the sensor is uninstalled. It is described under `HKLM\SOFTWARE\LimaCharlie\Mitigation\<id>` with the manual undo:
 
 ```powershell
-New-ItemProperty -Path 'HKLM:\SOFTWARE\Classes\<scheme>' -Name 'URL Protocol' -PropertyType String -Value '<prior data>'
+New-ItemProperty -Path 'HKLM:\SOFTWARE\Classes\<scheme>' -Name 'URL Protocol' -PropertyType <prior type> -Value '<prior data>'
 ```
 
 ## macOS is not served
 
-A macOS record of this type is rejected, and a macOS sensor answers `unsupported` with `platform_unsupported`. macOS keeps scheme bindings as per-user state, reachable only through a deprecated per-user API for logged-in users and a private file edit for the others. For a scheme handled by a program of its own, deny that program with `exec_deny`.
+A macOS record of this type is rejected, and a macOS sensor answers `unsupported` with `platform_unsupported`. macOS keeps scheme bindings as per-user state, reachable only through a deprecated per-user API for logged-in users and a private file edit for the others. For a scheme handled by a program of its own, the narrow answer on macOS is a mitigation that refuses to run that program.
 
 ## Limits
 

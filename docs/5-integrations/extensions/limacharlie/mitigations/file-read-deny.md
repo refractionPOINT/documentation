@@ -2,7 +2,7 @@
 
 The `file_read_deny` action stops one program from opening files under the directories you name for reading. The program keeps running; only its reads of those directories are refused. Use it for a flaw that lets a program read files it should not: path traversal, a symlink followed inside an archive or a checkout, an XML entity or a `file://` fetch that reads a local file.
 
-It works on Linux, macOS and Windows. It is the read counterpart of the `file_write_deny` action and uses the same rules for who the program is and which directories count. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux, macOS and Windows. It is the read counterpart of the file write blocking action (`file_write_deny`), and the two share how a program and its directories are named. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 
@@ -16,7 +16,13 @@ action:
     callers: non_root                      # Linux and macOS only: all (default) or non_root
 ```
 
-- `subject` and `directories` follow the same forms as `file_write_deny`: the program is named by its path, and a directory is an absolute path or a named class.
+- `subject` is exactly one of:
+  - `{path}`: the executable at that path, identified by the file itself. A new version of the file at the same path is picked up on the sensor's next regular check, and processes already running the old file stay covered.
+  - `{path, sha256}`: the same, but only while the file's content is one of 1 to 16 listed SHA-256 values (lowercase hex).
+  - `{team_id, signing_id}` (macOS only): every program whose valid code signature carries this identity.
+
+    The path is absolute, has no `..` or `//`, and is at most 1,024 bytes: a Windows path (a drive path, ending `.exe`) on a Windows record, a POSIX path elsewhere. The file must exist and be a regular file with one hard link on Windows. Processes already running at apply time are covered; their children are not. The sensor's own files and, on Linux, `init` and `systemd` are refused as subjects.
+- `directories` holds 1 to 8 distinct entries, each exactly one of `{class: <name>}` or `{path: <directory>}`. A path directory ends in the platform's separator (`/` or `\`), is absolute, and may not hold the sensor's own files. The directory must exist (`directory_missing` otherwise) and have no symlink or reparse point in its path. A class is resolved by the sensor on the host and again on every regular check, so an account created later is covered from the next check. A class of another platform is refused.
 - `callers: non_root` exempts a subject process only when both its real and effective user ids are 0. A server's root parent process, which reads its own certificates at start and at every reload, keeps working, while the workers that serve requests (and where a path traversal reads) are refused. A setuid-root program that a user runs is still refused. On a Windows record `callers` is refused.
 - A program that must be refused for both reading and writing a directory takes two records, one of each type. A read record never refuses a write, and a write record never refuses a read.
 
@@ -73,7 +79,7 @@ The sensor answers `unsupported` with `read_enforcer_unavailable` when the host'
 
 ## Monitor mode and blocks
 
-`file_read_deny` can run in [monitor mode](monitor.md) on all three platforms. In monitor mode the sensor refuses nothing and reports each read it would have refused. The window is incomplete when the sensor lost operations or could not resolve a name, as for `file_write_deny`.
+`file_read_deny` can run in [monitor mode](monitor.md) on all three platforms. In monitor mode the sensor refuses nothing and reports each read it would have refused. The window is incomplete when the sensor lost operations or could not resolve a name.
 
 A refused read, and a would-block, are reported as a [`mitigation.blocked` or `mitigation.would_block` event](events.md) with `kind: file_read`, the `operation` (`read`, `copy` or `link`) and the `target_path` of the file. The culprit is the subject program and the directory, never the file read.
 

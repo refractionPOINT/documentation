@@ -14,11 +14,11 @@ action:
     unit: jenkins.service
     set:                                       # 1 to 16 directives of the table, each once
       NoNewPrivileges: true
-      ProtectSystem: full
+      ProtectSystem: strict                    # the file system is read-only for the service
       RestrictNamespaces: [user, net]          # namespaces to deny
       CapabilityBoundingSet: [CAP_SYS_ADMIN]   # capabilities to drop
       SystemCallFilter: ["@mount", "@module"]  # system call groups to deny
-    read_write_paths: [/var/log/jenkins/]      # optional, only with ProtectSystem: strict
+    read_write_paths: [/var/lib/jenkins/, /var/log/jenkins/]   # optional, only with ProtectSystem: strict
     allow_remote_access_loss: false
 ```
 
@@ -35,7 +35,7 @@ action:
 | `ProtectKernelTunables`, `ProtectControlGroups`, `ProtectKernelModules`, `ProtectKernelLogs`, `ProtectClock`, `ProtectHostname` | `true` | Kernel tunables and control groups read-only; the matching capabilities dropped; a hostname of its own. |
 | `RestrictSUIDSGID`, `LockPersonality`, `RestrictRealtime`, `MemoryDenyWriteExecute` | `true` | A system call filter for each. |
 | `RestrictNamespaces` | list of `cgroup`, `ipc`, `mnt`, `net`, `pid`, `user`, `uts` | The namespaces listed cannot be created. |
-| `RestrictAddressFamilies` | list of address families | The families listed are refused. `unix` is refused: the service could no longer notify systemd or reach the journal. |
+| `RestrictAddressFamilies` | list of address families | The families listed are refused. A record may not list `unix`: the service could no longer notify systemd or reach the journal. |
 | `CapabilityBoundingSet` | list of `CAP_*` names | The capabilities listed are dropped. |
 | `SystemCallFilter` | list of groups: `@clock`, `@cpu-emulation`, `@debug`, `@module`, `@mount`, `@obsolete`, `@privileged`, `@raw-io`, `@reboot`, `@swap` | The groups listed are refused. |
 

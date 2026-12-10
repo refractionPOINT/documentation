@@ -81,7 +81,7 @@ The sensor attaches small kernel programs, only while a record holds the feature
 
 ## How the sensor verifies it
 
-The sensor reads the rule's keys back and checks that the programs are attached. Then it runs a **self-probe**: it forks a child that stays root with full capabilities and makes the feature's call once. Verification succeeds only when the call failed with "operation not permitted" and the program's own probe counter moved. The probe runs as root so that the host's own switches for unprivileged callers cannot stop it before the sensor's hook. The probe's call is never reported as a block. After a removal, a new probe child must be allowed.
+The sensor reads the rule's keys back and checks that the programs are attached. Then it runs a **self-probe**: it forks a child that stays root with full capabilities and makes the feature's call once. Verification succeeds only when the call failed with "operation not permitted" and the program's own probe counter moved. The probe runs as root so that the host's own switches for unprivileged callers cannot stop it before the sensor's hook. The sensor always judges its own probe child, whatever `callers` says and although root is otherwise not judged under `callers: non_root`, so the default form is verified the same way as `callers: all`. The probe's call is never reported as a block. After a removal, a new probe child must be allowed.
 
 If a kernel program attached but never runs (as on Ubuntu 20.04 and 22.04, where BPF is not an active security module), the counter does not move and verification fails.
 
@@ -98,7 +98,7 @@ The in-use check looks for processes the rule would refuse that already use the 
 - A namespace or descriptor made **before** the rule keeps working. The rule refuses only new ones, and a process can still join (`setns`) a user namespace that existed before.
 - Root, and containers whose root is the host's root, are judged only under `callers: all`.
 - If a failed program cannot be attached at first, the sensor remembers it until its kernel module restarts.
-- If the sensor process is killed, the programs go with it, and calls are not judged until it runs again. A stopped sensor does not stop the programs from judging.
+- The kernel programs belong to the sensor process. When that process exits for any reason (it is stopped, upgraded, restarted or killed), they are detached and calls are not judged until the sensor runs again. A sensor process that is merely paused (suspended but still alive) keeps them attached and judging.
 - The mitigation is gone after an offline reboot until the sensor runs again.
 - The cost is bounded. A host with no rule runs no kernel program. With a rule, `fork` and `clone` pay a small cost only on kernels that use the older hook (about 0.2 to 0.4 microseconds per call). A refused call costs the refused caller only.
 
