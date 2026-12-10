@@ -69,7 +69,7 @@ List directives are judged by their **effect on the process**, never by the orde
 
 1. It writes `/etc/systemd/system/<unit>.d/zz-limacharlie-mitigation-<id>.conf`, with a header that names the mitigation and says how to undo it, and runs `daemon-reload`.
 2. When the unit runs, it clears a failed state, **restarts the unit**, and waits the restart grace. A reload would not do: the sandbox reaches the process only through a restart. A unit that is not running after the restart gets the drop-in deleted and a restart, and the apply fails with `unit_down_after_restart`.
-3. A stopped unit is written and checked against the merged systemd view, never started. When it starts later, the first regular check that sees a main process started after the apply runs the same checks. A failure there removes the drop-in, restarts the unit, and marks the host `failed` with a drift report.
+3. A stopped unit is written and checked against the merged systemd view, never started. When it starts later, the first regular check that sees a main process started after the apply runs the same checks. A failure there (the effects, the security label or the listeners fail the same checks as at apply) removes the drop-in, restarts the unit, and marks the mitigation `failed` with `verify_failed` and a drift report. A unit that is stopped at apply time and first started by the next boot is checked the same way: the sensor records the boot, so a new boot is never mistaken for a restart that drifted.
 
 One entry per unit per sensor. A second is refused (`target_exists`), because two drop-ins would decide a scalar by file order. At most 16 `service_sandbox` entries per sensor, 16 directives per record and 32 entries per list.
 
@@ -93,7 +93,7 @@ Any of these missing after the restart fails the apply (`verify_failed`) and und
 
 Drift is judged on every regular check from the merged systemd values and the process, with no restart: every scalar still at least as strict, every list directive still denying each entry the record names, every process effect still on the main process, the main process started after the apply, and its label unchanged. Any failing is reported as drift (another drop-in, a drop-in in `/run`, an empty assignment, or a process someone restarted around it).
 
-Removal deletes the drop-in (a drop-in someone edited is left in place and reported), reloads, clears the failed state and restarts the unit if it was running. A unit that is down after the removal is `failed` with `unit_down_after_restart`. After removal, the process's capability set, no-new-privileges flag, system call filter and mount namespace are the same as before the apply. The mitigation survives a reboot and is removed when the sensor is uninstalled.
+Removal deletes the drop-in (a drop-in someone edited is left in place and reported), reloads, clears the failed state and restarts the unit if it was running. A unit that is down after the removal is `failed` with `unit_down_after_restart`. After removal, the process's capability set, no-new-privileges flag, system call filter and mount namespace are the same as before the apply. The mitigation, and the sensor's record of which start it has checked, survive a reboot, and it is removed when the sensor is uninstalled.
 
 ## Limits
 

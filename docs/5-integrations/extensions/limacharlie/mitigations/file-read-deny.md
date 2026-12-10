@@ -23,7 +23,7 @@ action:
 
     The path is absolute, has no `..` or `//`, and is at most 1,024 bytes: a Windows path (a drive path, ending `.exe`) on a Windows record, a POSIX path elsewhere. The file must exist and be a regular file with one hard link on Windows. Processes already running at apply time are covered; their children are not. The sensor's own files and, on Linux, `init` and `systemd` are refused as subjects.
 - `directories` holds 1 to 8 distinct entries, each exactly one of `{class: <name>}` or `{path: <directory>}`. A path directory ends in the platform's separator (`/` or `\`), is absolute, and may not hold the sensor's own files. The directory must exist (`directory_missing` otherwise) and have no symlink or reparse point in its path. A class is resolved by the sensor on the host and again on every regular check, so an account created later is covered from the next check. A class of another platform is refused.
-- `callers: non_root` exempts a subject process only when both its real and effective user ids are 0. A server's root parent process, which reads its own certificates at start and at every reload, keeps working, while the workers that serve requests (and where a path traversal reads) are refused. A setuid-root program that a user runs is still refused. On a Windows record `callers` is refused.
+- `callers: non_root` exempts a subject process only when both its real and effective user ids are 0. A server's root parent process, which reads its own certificates at start and at every reload, keeps working, while the workers that serve requests (and where a path traversal reads) are refused. A setuid-root program that a user runs (real user not root, effective user root) is still refused, on Linux and macOS. On a Windows record `callers` is refused.
 - A program that must be refused for both reading and writing a directory takes two records, one of each type. A read record never refuses a write, and a write record never refuses a read.
 
 ### Classes
@@ -54,7 +54,7 @@ For the subject, on a file under one of the directories (at any depth) or on a n
 | --- | --- |
 | `read` | Opening an existing file for reading. The caller gets "access denied" (Linux, Windows) or "operation not permitted" (macOS). |
 | `copy` | Copying or cloning a file from the directories (macOS). On Linux and Windows a copy opens its source for reading, so it is a `read`. |
-| `link` | Making a hard link whose source is a file under the directories. |
+| `link` | Making a hard link whose source is a file under the directories (all three platforms; on macOS a clone is refused as a `copy`). |
 
 Names are matched after the system has resolved them. A `..` segment, a doubled `/`, case differences, Windows short names, and a symlink or junction all land on the member and are refused. On Linux, a named file is registered by its identity and by its place in its directory, so it keeps matching after a program replaces it by renaming a new file over it, as `passwd` does for `/etc/shadow`.
 
@@ -85,7 +85,7 @@ A refused read, and a would-block, are reported as a [`mitigation.blocked` or `m
 
 ## Cost
 
-A host with no read rule pays nothing more than before. With read rules, a process that no rule names pays one lookup per open (on Linux a few hundred nanoseconds; on Windows no measurable cost), and a subject's judged open costs a few microseconds more. On macOS every open under a denied directory goes through the sensor's extension, so keep the directories narrow; a directory of heavy use such as a keychain folder is the busiest.
+A host with no read rule pays nothing more than before. With read rules, a process that no rule names pays one lookup per open (on Linux a few hundred nanoseconds; on Windows no measurable cost), and a subject's judged open costs a few microseconds more. On macOS the sensor's extension judges opens under a denied directory, and it remembers that a program no rule names is allowed, so programs not named in a rule are not slowed in the protected folders. The subject's own first open of a file costs tens of microseconds more. Keep the directories narrow all the same: a directory of heavy use such as a keychain folder is the busiest for the subject.
 
 ## Related pages
 
