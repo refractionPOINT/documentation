@@ -503,6 +503,7 @@ nav:
                   - AI Check Before Approval: 5-integrations/extensions/limacharlie/mitigations/ai-precheck.md
                   - Web Path Blocking: 5-integrations/extensions/limacharlie/mitigations/web-path.md
                   - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
+              - Network Control: 5-integrations/extensions/limacharlie/network-control.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
               - Playbook (LABS): 5-integrations/extensions/limacharlie/playbook.md
               - Reliable Tasking: 5-integrations/extensions/limacharlie/reliable-tasking.md
@@ -614,6 +615,8 @@ nav:
           - Cloud Sensors: 7-administration/config-hive/cloud-sensors.md
           - Application Control Policies: 7-administration/config-hive/app-control-policy.md
           - Application Control Rules: 7-administration/config-hive/app-control-rule.md
+          - Network Control Policies: 7-administration/config-hive/network-control-policy.md
+          - Network Control Rules: 7-administration/config-hive/network-control-rule.md
           - Host Posture Rules: 7-administration/config-hive/host-posture-rule.md
           - Apps: 7-administration/config-hive/apps.md
 

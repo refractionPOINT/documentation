@@ -1,0 +1,447 @@
+# Config Hive: Network Control Rules
+
+!!! warning "Preview"
+    Network Control is a preview feature and not generally available. The hive exists only in organizations where it has been enabled.
+
+The `network_control_rule` hive holds the allow, deny and monitor rules of [Network Control](../../5-integrations/extensions/limacharlie/network-control.md). Each rule is one record. The record name is the **rule id**, which is what events report in `NETWORK_CONTROL_MATCHED_RULE_ID`. A rule says what traffic to match and what to do with it, and it can be limited to specific [policies](network-control-policy.md).
+
+Like the policy hive, `network_control_rule` is partitioned by organization. A record is at most 256 KiB.
+
+The rule id is at least one byte and at most 64, with no control characters, and is never exactly `default`, which events use for a policy default.
+
+## Format
+
+```json
+{
+    "order": 100,
+    "action": "allow",
+    "direction": "outbound",
+    "protocols": ["tcp"],
+    "ports": ["443", "8000-8100"],
+    "remote_nets": {"cidrs": ["10.0.0.0/8", "2001:db8::/32"], "lookups": ["corp-ranges"]},
+    "remote_domains": {"domains": ["github.com", "*.githubusercontent.com"], "lookups": ["saas-allow"]},
+    "apps": [{"kind": "path", "value": "C:\\Program Files\\Git\\"}, {"kind": "signer", "value": "GitHub, Inc."}],
+    "users": ["S-1-5-21-1-2-3-1001", "group:S-1-5-32-544", "1000", "group:27", "bob", "CORP\\alice", "group:wheel"],
+    "schedule": {"tz": "America/New_York", "windows": [{"days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:00", "end": "17:00"}]},
+    "not_before": "2026-12-15T00:00:00Z",
+    "not_after": "2027-01-15T00:00:00Z",
+    "policies": ["pilot"]
+}
+```
+
+That record uses every field, so read it as a catalogue, not as a sensible rule. A real rule usually has four or five fields.
+
+### Required fields
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `order` | Yes | Integer from `0` to `4294967295`. The lowest `order` is evaluated first. Ties are broken by the rule id, byte by byte. There is no default: position is the meaning, so you always choose it. |
+| `action` | Yes | `allow`, `deny` or `monitor`. See [Actions](#actions). |
+| `direction` | Yes | `inbound`, `outbound` or `both`. |
+
+### Conditions
+
+Every condition is optional. A rule matches a flow only when all the conditions it names match. A condition that is left out matches anything.
+
+| Field | Description |
+| --- | --- |
+| `protocols` | List drawn from `tcp`, `udp` and `icmp`, with no repeats. `icmp` covers both ICMP and ICMPv6. Empty or omitted means any protocol. |
+| `ports` | At most 256 entries. Each is a string `"N"` or a range `"L-H"`, or a JSON integer, from `0` to `65535`, with `L` no greater than `H`. An outbound rule matches the **remote** port and an inbound rule the **local** port. Refused when `protocols` is exactly `["icmp"]`, because ICMP has no ports. Omitted means any port. |
+| `remote_nets` | The remote address ranges. An object `{"cidrs": [...], "lookups": [...]}` with at least one entry in total. Omitted means any remote. See [Remote addresses](#remote-addresses). |
+| `remote_domains` | The remote names. An object `{"domains": [...], "lookups": [...]}` with at least one entry in total. **Outbound only**: refused unless `direction` is `outbound`. See [Remote domains](#remote-domains). |
+| `apps` | One to 1,024 program selectors `{"kind": ..., "value": ...}`. Omitted means any program. See [Applications](#applications). |
+| `users` | One to 1,024 user entries. Omitted means any user. See [Users](#users). |
+| `schedule` | When the rule is active. Omitted means always. See [Schedules](#schedules). |
+| `not_before`, `not_after` | RFC 3339 times, whole seconds, after 1970. The rule is active from `not_before` and until `not_after`. When both are set, `not_before` must be earlier. The sensor enforces them even when offline. |
+| `policies` | List of `network_control_policy` record names the rule applies to. Empty or omitted means every policy. At most 64 entries of at most 128 bytes, without padding or repeats. A name that matches no policy is accepted with a warning, because the policy may be created later. |
+
+A `remote_nets` and a `remote_domains` in the same rule are an **OR**: the rule matches a remote that is in either.
+
+Keywords are case-sensitive and must be lowercase exactly as shown. A wrongly cased value is refused and the error names the canonical spelling. Unknown fields are refused when you save the record.
+
+Two things live in the record's metadata rather than in its data:
+
+- A comment explaining why the rule exists goes in the metadata `comment`.
+- A temporary rule takes a metadata `expiry`. An expired record is dropped. See [A temporary exception](#a-temporary-exception).
+
+Only enabled records apply. Records created without metadata are enabled by default in this hive. Setting any metadata on create, such as a comment, tags or an expiry, without also passing `--enabled` stores the record disabled.
+
+## Actions
+
+| Action | Effect |
+| --- | --- |
+| `allow` | The flow passes, and no later rule is looked at. |
+| `deny` | The flow is blocked in an `enforcing` policy, and reported as a would-be denial in the permissive modes. No later rule is looked at. |
+| `monitor` | The flow always passes. If no earlier rule decided it, the sensor reports a would-be denial with reason `MONITOR` naming this rule, and then continues with the next rule. |
+
+Rules are evaluated in `order`, lowest first, and the first allow or deny that matches decides. This is not "deny wins": a deny with a high `order` never sees a flow that an earlier allow already let through. A monitor rule that comes after the deciding rule is never reached, so place it where you want to measure.
+
+## Remote addresses
+
+`remote_nets.cidrs` holds up to 4,096 entries. Each is an IPv4 or IPv6 address, or a prefix like `10.0.0.0/8`.
+
+- A bare address means that single host (`/32` or `/128`).
+- Host bits are accepted and cleared: `10.1.2.3/8` is `10.0.0.0/8`.
+- An IPv4-mapped IPv6 prefix of `/96` or longer means the IPv4 prefix. A dual-stack connection to `::ffff:203.0.113.5` is judged as `203.0.113.5`.
+
+`remote_nets.lookups` holds up to 16 [Lookup](lookups.md) names. Their keys, which must be addresses or prefixes, are added to the rule's address list. Use a Lookup for a long or shared list: a Lookup is synced and edited like any other record, and any number of rules can reference it.
+
+Inbound, the remote address is the peer's. Outbound, it is the destination's.
+
+## Remote domains
+
+`remote_domains.domains` holds up to 1,024 entries.
+
+- `example.com` matches exactly that name.
+- `*.example.com` matches that name and everything below it.
+- Case is ignored. A name may have one trailing dot and is at most 253 bytes. Labels are 1 to 63 bytes of letters, digits, `_` and `-`. `*` is allowed only as a leading `*.`.
+
+`remote_domains.lookups` holds up to 16 Lookup names whose keys are domains in the same form.
+
+A domain rule matches the addresses the name **resolved to**, learned from the host's DNS answers. It has limits you need to know before relying on it. Read [Domain rules and their limits](../../5-integrations/extensions/limacharlie/network-control.md#domain-rules-and-their-limits).
+
+## Applications
+
+Each selector is `{"kind": ..., "value": ...}`, matched through the same matcher as [Application Control rules](app-control-rule.md#rule-kinds), so the kinds, their platforms and the Linux limits are the same:
+
+| Kind | Matches |
+| --- | --- |
+| `path` | An exact file path. If the value ends with `\` or `/`, it matches every file under that directory. |
+| `signer` | The Authenticode subject of the signing certificate on Windows, or the Apple Team ID on macOS. |
+| `signing_id` | The macOS code-signing identifier. |
+| `signer_root` | The SHA-256 thumbprint of any certificate in the validated chain (Windows). 64 hex characters. |
+| `sha256` | The SHA-256 of the file. 64 hex characters. |
+
+A value is at most 1,024 bytes with no leading or trailing whitespace. Digests are case-insensitive. A 40-character value in a `sha256` or `signer_root` is refused as looking like a SHA-1.
+
+`apps` narrows which programs the rule applies to, not which sites. On Linux, `path` and `sha256` are the kinds that can match. A rule with `apps` never matches ICMP on Linux.
+
+A program the sensor has not identified yet is held for up to 1.5 seconds when that could change the answer: its TCP connections on Windows, and any flow on macOS when the policy is enforcing. After that it is judged as unidentified, which `apps` and `users` rules do not match. Other flows of an unidentified program are decided at once the same way. Such a decision has the reason `PENDING_CLASS` in the event.
+
+## Users
+
+Each entry is non-empty, with no padding or control characters. The case of names is ignored.
+
+| Entry | Matches |
+| --- | --- |
+| `S-1-5-21-...` | The user with that Windows SID. |
+| `group:S-1-5-32-544` | Any user whose token has that group SID. |
+| `1000` | The POSIX user id. A number must fit in 32 bits. |
+| `group:27` | The POSIX group id. |
+| `bob` | The account name. `bob` matches `DOM\bob`, and `DOM\bob` matches only itself. |
+| `group:wheel` | The group name. |
+
+A POSIX group entry matches the effective group **and every supplementary group**, as a Windows group SID matches any group in the token. On POSIX, names are turned into ids when the policy is installed, so a name that does not exist on a host never matches there.
+
+## Schedules
+
+```json
+{"tz": "America/New_York", "windows": [{"days": ["mon", "tue", "wed", "thu", "fri"], "start": "09:00", "end": "17:00"}]}
+```
+
+- `windows` holds 1 to 64 windows.
+- `days` holds 1 to 7 of `sun`, `mon`, `tue`, `wed`, `thu`, `fri` and `sat`, with no repeats. They are the days a window **starts** on.
+- `start` is `"HH:MM"` from `00:00` to `23:59`. `end` is `"HH:MM"` from `00:01` to `24:00`, exclusive.
+- `end` earlier than `start` runs past midnight into the next day. `start` equal to `end` is refused: for a full day, write `00:00` to `24:00`.
+- `tz` is an IANA zone name of at most 64 bytes. Empty or omitted uses the host's own zone.
+
+Whether a window holds is the wall clock of the host's zone at that instant. A boundary inside a skipped hour at a daylight-saving change is reached when the clock jumps over it. A zone the host does not know is read as UTC, and the status says `UNKNOWN_TIME_ZONE`. A host with no clock reads every schedule and every validity time as open.
+
+## Lookups in rules
+
+A rule can name Lookups instead of listing every address or domain. Lookups are LimaCharlie's own named lists, they are synced and edited like any other hive, and the rule stays small.
+
+- To **save** a rule that references a Lookup you need `lookup.get` or `lookup.get.<name>` for that Lookup, in addition to `app_control.set`. Otherwise a rule could copy the contents of a list you may not read onto sensors. The Lookup does not have to exist yet when you save.
+- The cloud reads each Lookup when it builds a policy. A Lookup with a missing or unreadable entry, or a key that is not an address (for `remote_nets`) or a name (for `remote_domains`), stops **only the policies whose rules use it**. Their sensors keep their current policy, and an organization error is logged.
+- A rule whose `remote_nets` and `remote_domains` both resolve to nothing, for example because its Lookup is empty, is left out of the policy and logged. A rule limited to an empty list matches nothing. It never widens to any remote.
+- The keys come from the Lookup's `lookup_data`. A lookup stored only in the optimized form is read from its indicators.
+- An organization's enabled rules can reference at most 64 distinct Lookups.
+
+## How rules are evaluated
+
+The sensor takes the flow's direction, protocol and port, then walks the rules that apply to its policy in order and stops at the first allow or deny whose conditions all match. A monitor rule that matches before the deciding rule is remembered and reported. If no rule decides, the policy's default does. The full description, with defaults and modes, is on the [overview page](../../5-integrations/extensions/limacharlie/network-control.md#how-it-works).
+
+## Permissions
+
+Managing records in the `network_control_rule` hive requires:
+
+- `app_control.get` to read rules.
+- `app_control.set` to create, edit and delete rules and their metadata.
+- `lookup.get` (or `lookup.get.<name>`) on every Lookup a rule references, to save it.
+
+See [Permissions](../../8-reference/permissions.md#application-control).
+
+## Examples
+
+The examples use the CLI generic hive commands. Pass `--oid <oid>` if your CLI is not already pointed at the organization. They build on the `servers-default-deny` policy from the [policy page](network-control-policy.md#a-default-deny-outbound-policy).
+
+### Default-deny outbound with DNS to the configured resolvers
+
+A default-deny outbound host needs three things: DNS to its resolvers, an allow for each destination it needs, and, on a cloud VM, the [metadata service](../../5-integrations/extensions/limacharlie/network-control.md#cloud-vm-metadata-service). Keep the resolver addresses in a Lookup so every tenant can set its own.
+
+The Lookup `corp-dns-resolvers`, with the addresses of the servers in `/etc/resolv.conf` or the adapter settings. The addresses below are placeholders:
+
+```yaml
+hives:
+    lookup:
+        corp-dns-resolvers:
+            data:
+                lookup_data:
+                    10.0.0.2: {}
+                    10.0.0.3: {}
+            usr_mtd:
+                enabled: true
+```
+
+The rule that allows DNS to them. DNS uses UDP and, for large answers, TCP:
+
+```json
+{
+    "order": 20,
+    "action": "allow",
+    "direction": "outbound",
+    "protocols": ["udp", "tcp"],
+    "ports": [53],
+    "remote_nets": {"lookups": ["corp-dns-resolvers"]},
+    "policies": ["servers-default-deny"]
+}
+```
+
+```bash
+limacharlie hive set \
+  --hive-name network_control_rule \
+  --key allow-dns-resolvers \
+  --input-file dns.json \
+  --enabled \
+  --comment "DNS to the configured resolvers only"
+```
+
+An allow for a SaaS endpoint by name. It only works because DNS to the resolvers is allowed, so the sensor can see the answers:
+
+```json
+{
+    "order": 100,
+    "action": "allow",
+    "direction": "outbound",
+    "protocols": ["tcp"],
+    "ports": [443],
+    "remote_domains": {"domains": ["github.com", "*.githubusercontent.com"]},
+    "policies": ["servers-default-deny"]
+}
+```
+
+Saved as `allow-github-https`. The same rules written as infrastructure as code:
+
+```yaml
+hives:
+    network_control_rule:
+        allow-dns-resolvers:
+            data:
+                order: 20
+                action: allow
+                direction: outbound
+                protocols: [udp, tcp]
+                ports: [53]
+                remote_nets:
+                    lookups: [corp-dns-resolvers]
+                policies: [servers-default-deny]
+            usr_mtd:
+                enabled: true
+                comment: DNS to the configured resolvers only
+        allow-github-https:
+            data:
+                order: 100
+                action: allow
+                direction: outbound
+                protocols: [tcp]
+                ports: [443]
+                remote_domains:
+                    domains: [github.com, "*.githubusercontent.com"]
+                policies: [servers-default-deny]
+            usr_mtd:
+                enabled: true
+```
+
+Git Sync and `limacharlie sync` do not carry the Network Control hives yet. The record shape above is what they will read.
+
+### Cloud metadata allows
+
+On a cloud VM, add the records for its cloud ahead of the others. The [overview](../../5-integrations/extensions/limacharlie/network-control.md#cloud-vm-metadata-service) has ready-to-save records for Google Cloud, AWS and Azure. As an example, for Google Cloud:
+
+```json
+{
+    "order": 10,
+    "action": "allow",
+    "direction": "outbound",
+    "protocols": ["tcp"],
+    "ports": ["80"],
+    "remote_nets": {"cidrs": ["169.254.169.254/32"]}
+}
+```
+
+```bash
+limacharlie hive set \
+  --hive-name network_control_rule \
+  --key allow-gcp-metadata \
+  --input-file gcp-metadata.json \
+  --enabled \
+  --comment "GCE metadata server: ssh keys, guest agent, identity tokens"
+```
+
+### A monitor rule soaking before enforcing
+
+You want to block outbound SMB (TCP 445) to the internet but are not sure what depends on it. Start with a `monitor` rule. Everything keeps working and each flow that reaches the rule is reported as a would-be denial with reason `MONITOR`.
+
+```json
+{
+    "order": 200,
+    "action": "monitor",
+    "direction": "outbound",
+    "protocols": ["tcp"],
+    "ports": [445],
+    "policies": ["servers-default-deny"]
+}
+```
+
+```bash
+limacharlie hive set \
+  --hive-name network_control_rule \
+  --key soak-smb-out \
+  --input-file soak-smb.json \
+  --enabled \
+  --comment "Soak: would blocking outbound SMB break anything?"
+```
+
+Read the reports with the D&R rule on `NETWORK_CONTROL_DENIED` from the [overview](../../5-integrations/extensions/limacharlie/network-control.md#reading-would-be-denials), or filter on `NETWORK_CONTROL_MATCHED_RULE_ID` equal to `soak-smb-out`. Add allows with a lower `order` for the legitimate destinations: a flow that an earlier allow decides never reaches the monitor rule, so it is not reported. When the reports are quiet, change the action to `deny`:
+
+```json
+{
+    "order": 200,
+    "action": "deny",
+    "direction": "outbound",
+    "protocols": ["tcp"],
+    "ports": [445],
+    "policies": ["servers-default-deny"]
+}
+```
+
+In a `permissive` policy a `deny` rule already reports the flows it would block, with reason `RULE`. `monitor` is for soaking one rule inside a policy that is otherwise enforcing.
+
+### Blocking inbound ssh except from the office
+
+An ordered pair. The allow comes first and the deny catches the rest. Inbound ports are the **local** port.
+
+```json
+{
+    "order": 40,
+    "action": "allow",
+    "direction": "inbound",
+    "protocols": ["tcp"],
+    "ports": [22],
+    "remote_nets": {"cidrs": ["192.0.2.0/24"]}
+}
+```
+
+Saved as `allow-ssh-office`, and:
+
+```json
+{
+    "order": 50,
+    "action": "deny",
+    "direction": "inbound",
+    "protocols": ["tcp"],
+    "ports": [22]
+}
+```
+
+Saved as `deny-ssh-other`. `192.0.2.0/24` is a documentation range: use your own.
+
+### One program only
+
+Allow a backup agent to reach its server by path and signer, but nothing else to that server:
+
+```json
+{
+    "order": 90,
+    "action": "allow",
+    "direction": "outbound",
+    "protocols": ["tcp"],
+    "ports": [8443],
+    "remote_domains": {"domains": ["backup.example.com"]},
+    "apps": [{"kind": "signer", "value": "C=US, S=California, O=Example Corp, CN=Example Corp"}]
+}
+```
+
+Take the exact signer string from a real event rather than typing it.
+
+### A temporary exception
+
+Give a vendor a time-limited allow. Set the expiry with the CLI `--expiry` flag, which takes Unix epoch **seconds**.
+
+```json
+{
+    "order": 95,
+    "action": "allow",
+    "direction": "outbound",
+    "protocols": ["tcp"],
+    "ports": [443],
+    "remote_nets": {"cidrs": ["198.51.100.0/24"]},
+    "policies": ["servers-default-deny"]
+}
+```
+
+```bash
+limacharlie hive set \
+  --hive-name network_control_rule \
+  --key temp-allow-vendor \
+  --input-file temp-rule.json \
+  --enabled \
+  --expiry 1793491200 \
+  --comment "Vendor access, approved for the November maintenance window"
+```
+
+`1793491200` is 2026-11-01 00:00:00 UTC. The hive stores expiry in milliseconds, so `hive get` shows `1793491200000`. When the record expires, the hive drops it, and the next sync removes the allow from sensors.
+
+`not_before` and `not_after` give a rule a validity window that the sensor enforces itself, even offline. Use them when the window must not depend on the cloud being reachable. A metadata `expiry` removes the record at the cloud, and reaches sensors on their next sync.
+
+### Listing and reading rules
+
+```bash
+limacharlie hive list --hive-name network_control_rule
+limacharlie hive get --hive-name network_control_rule --key allow-dns-resolvers
+```
+
+## What is refused when you save
+
+The hive refuses a record the cloud could not render or the sensor could not apply:
+
+- A missing `order`, `action` or `direction`, or a keyword spelled in any other case.
+- An unknown field.
+- A rule id that is empty, over 64 bytes, contains control characters, or is `default`.
+- `ports` with `protocols` exactly `["icmp"]`, a port outside `0` to `65535`, a range with its low end above its high end, or more than 256 entries.
+- `remote_domains` on a rule whose direction is not `outbound`.
+- A `remote_nets` or `remote_domains` object with no entries, a CIDR or domain that does not parse, or more than the entry limits.
+- A selector with a bad kind, an empty or padded value, or a `sha256` or `signer_root` that is not 64 hex characters.
+- A user entry that is empty, padded, contains control characters, or a number over 32 bits.
+- A schedule with an empty or too long window list, a bad day, a time out of range, `start` equal to `end`, or a `tz` that is not an IANA zone.
+- `not_before` that is not earlier than `not_after`, or a time that is not RFC 3339.
+- A `policies` list with repeats, a padded name, or over 64 entries.
+- A reference to a Lookup you cannot read.
+
+## Limits
+
+- Record name (the rule id): 64 bytes.
+- Record size: 256 KiB.
+- Port entries per rule: 256.
+- CIDRs per rule inline: 4,096. Domains inline: 1,024. Lookups per list: 16.
+- Selectors per rule: 1,024. Users per rule: 1,024. Schedule windows: 64.
+- `policies` entries per rule: 64.
+- Rules applying to a single policy: 1,024. See the [overview](../../5-integrations/extensions/limacharlie/network-control.md#limits) for the per-policy limits on lists.
+
+## See Also
+
+- [Network Control](../../5-integrations/extensions/limacharlie/network-control.md)
+- [Network Control policies](network-control-policy.md)
+- [Application Control rules](app-control-rule.md)
+- [Lookups](lookups.md)
+- [Config Hive overview](index.md)

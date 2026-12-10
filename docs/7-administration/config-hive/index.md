@@ -12,6 +12,8 @@ The Config Hive is LimaCharlie's hierarchical configuration store. It provides a
 - [Cloud Sensors](cloud-sensors.md) - Cloud sensor configurations
 - [Application Control Policies](app-control-policy.md) - Which sensors Application Control covers, and in which mode
 - [Application Control Rules](app-control-rule.md) - Allow and deny rules for Application Control
+- [Network Control Policies](network-control-policy.md) - Which sensors Network Control covers, in which mode, and the default for traffic no rule mentions (preview)
+- [Network Control Rules](network-control-rule.md) - Ordered allow, deny and monitor rules for the host firewall (preview)
 - [Host Posture Rules](host-posture-rule.md) - Misconfiguration checks that Host Posture runs on your sensors
 - [Apps](apps.md) - User-authored, AI-generated mini web applications
 - [SOPs](../../9-ai-sessions/sops.md) - Standard Operating Procedures that AI agents read and follow
@@ -169,4 +171,6 @@ Answers built from several hives (Stories, access-control resources) use `INCOMP
 - [Lookups](lookups.md)
 - [Application Control Policies](app-control-policy.md)
 - [Application Control Rules](app-control-rule.md)
+- [Network Control Policies](network-control-policy.md)
+- [Network Control Rules](network-control-rule.md)
 - [Host Posture Rules](host-posture-rule.md)
