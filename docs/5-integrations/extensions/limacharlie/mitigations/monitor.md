@@ -67,7 +67,7 @@ Not every action has a monitor mode. A request for monitor mode on one that has 
 | [File read blocking](file-read-deny.md) (`file_read_deny`) | Yes, on Linux, macOS and Windows. Would-blocks are `file_read`. |
 | [Kernel feature blocking](kernel-feature-deny.md) (`kernel_feature_deny`) | Yes. Would-blocks are `kernel_feature`. |
 | [Defender ASR rules](asr-rule-set.md) (`asr_rule_set`) | Yes, through Defender's audit mode. Would-blocks are `asr`. |
-| [URL scheme disabling](url-scheme-disable.md) (`url_scheme_disable`) | Only where the scheme's handler is a program started with the address. Would-blocks are `url_scheme`. |
+| [URL scheme disabling](url-scheme-disable.md) (`url_scheme_disable`) | Only where the scheme's handler is a program started with the address; any other scheme is answered `unsupported` with `monitor_unavailable`. Would-blocks are `url_scheme`. |
 | [RPC interface blocking](rpc-interface-deny.md) (`rpc_interface_deny`) | No: an RPC call is reported only by a host-wide audit policy the sensor does not change. |
 | [Service sandboxing](service-sandbox.md) (`service_sandbox`) | No: systemd has no audit mode for a sandbox. |
 | [Web path blocking](web-path.md) with header conditions | No: access logs carry no request headers. Path rules without headers can be monitored. |

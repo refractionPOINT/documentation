@@ -47,7 +47,7 @@ A refused call fails with "operation not permitted", the answer the host's own s
 ### Which form each feature takes
 
 - `keyctl` and `bpf` take the **named form only** (`only` is required). Systemd's service starts, `runc` and `crun` allocate keys, and systemd, `runc` and `crun` call `bpf()`, so a host-wide deny of either would break service starts and containers whatever its allow list.
-- `callers: all` also refuses root. It is accepted with the named form for every feature, and with the host-wide form for `user_namespaces` and `io_uring` only. The system's service manager is always exempt, so systemd units keep working under it. Docker and podman do not: a rule for all callers breaks them unless the container runtime is allowlisted, and for `keyctl` and `bpf` it cannot be (see [Container hosts](#container-hosts)). Rules for `non_root` callers, and `io_uring` for all callers, leave Docker, podman and snap alone.
+- `callers: all` also refuses root. It is accepted with the named form for every feature, and with the host-wide form for `user_namespaces` and `io_uring` only. The system's service manager is always exempt, so systemd units keep working under it. Docker and podman do not: a rule for all callers can break them (see [Container hosts](#container-hosts)). Rules for `non_root` callers, and `io_uring` for all callers, leave Docker, podman and snap alone.
 
 ## Who is judged
 
@@ -68,11 +68,11 @@ The sensor identifies an entry's program by the kernel's own key for the file. W
 
 ### Container hosts
 
-Docker and containerd with runc 1.2 or later start a container's first process (`runc init`) from a private copy of the runc binary, held on an overlay file system with a device of its own. The sensor identifies a program by the file's device and inode, so the copy does not match the key of `/usr/sbin/runc`, and naming the runtime in a rule does not exempt the container's start. A rule with `callers: all` on `keyctl` or `bpf` therefore refuses the container init's calls (`docker run` fails with exit code 125 when its session keyring is refused).
+Docker and containerd with runc 1.2 or later start a container's first process (`runc init`) from a private copy of the runc binary, held on an overlay file system with a device of its own. The sensor identifies a program by the file's device and inode, so the copy does not match the key of `/usr/sbin/runc`, and naming runc in a rule neither refuses nor exempts the container's start.
 
-- Use `callers: non_root` for these two features, or do not name `keyctl` and `bpf` on hosts that run containers.
-- For `user_namespaces` with `callers: all`, allowlist the runtimes that start containers (`runc`, `crun`, `podman`) and check with [monitor mode](monitor.md) first.
-- Rootless podman needs `/usr/bin/podman` allowlisted under a `user_namespaces` rule for non-root callers, and `/usr/bin/crun` under a `keyctl` or `bpf` rule for all callers.
+- Use `callers: non_root` for `keyctl` and `bpf` on hosts that run containers, or do not name these two features there. In the sensor's tests, a `callers: all` rule that judges the container's init on these features refuses its session keyring and `docker run` fails (exit code 125), and the runtime cannot be exempted by naming it.
+- A `user_namespaces` rule for all callers breaks Docker and podman unless the runtime is exempted. With runc 1.2 or later that exemption does not reach the container's init, so use `callers: non_root` there too, and check in [monitor mode](monitor.md) first.
+- Rootless podman needs `/usr/bin/podman` named as an exception under a `user_namespaces` rule for non-root callers.
 
 ## Several records on one feature
 
@@ -105,7 +105,7 @@ The in-use check looks for processes the rule would refuse that already use the 
 
 - A namespace or descriptor made **before** the rule keeps working. The rule refuses only new ones, and a process can still join (`setns`) a user namespace that existed before.
 - Root, and containers whose root is the host's root, are judged only under `callers: all`.
-- `callers: all` on `keyctl` or `bpf` cannot exempt the container runtime on hosts with runc 1.2 or later ([Container hosts](#container-hosts)).
+- On hosts with runc 1.2 or later, naming the container runtime does not exempt a container's start from a `callers: all` rule ([Container hosts](#container-hosts)).
 - If a failed program cannot be attached at first, the sensor remembers it until its kernel module restarts.
 - The kernel programs belong to the sensor process. When that process exits for any reason (it is stopped, upgraded, restarted or killed), they are detached and calls are not judged until the sensor runs again. A sensor process that is merely paused (suspended but still alive) keeps them attached and judging.
 - The mitigation is gone after an offline reboot until the sensor runs again.
