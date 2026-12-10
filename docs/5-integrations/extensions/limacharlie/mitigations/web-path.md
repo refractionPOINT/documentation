@@ -129,7 +129,7 @@ All three read the W3C logs of each site: the log directory the site is set to, 
 
 ### Drift and removal
 
-The sensor checks the IIS configuration file and each site's root `web.config` for changes on its regular checks. When one changed, it reads the effective configuration again, and a sequence that is missing anywhere is reported as drift. Removal deletes the sequences the sensor added and no others. A sequence that is already gone is reported, not treated as an error. The mitigation survives a reboot and is removed when the sensor is uninstalled.
+The sensor checks the IIS configuration file and the `web.config` of each site and application for changes on its regular checks. When one changed, it reads the effective configuration of the sites and applications as they are now (including ones added after the mitigation), and a sequence that is missing anywhere is reported as drift. Removal deletes the sequences the sensor added and no others, then waits (up to 15 seconds) until IIS stops answering `404.5` for the probes before it reports the removal. A sequence that is already gone is reported, not treated as an error. The mitigation survives a reboot and is removed when the sensor is uninstalled.
 
 ### Limits on IIS
 
