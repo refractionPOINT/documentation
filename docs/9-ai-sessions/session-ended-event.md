@@ -89,9 +89,9 @@ With `ENABLE_PROMPT_CACHING_1H: "1"`, every cache write of the session goes to t
 
 Three fields say what ran the session:
 
-- `requested_model` is what the agent or session asked for. It can be an alias, such as `sonnet` or `opus`, or empty.
+- `requested_model` is what the agent or session asked for. It can be an alias, such as `sonnet` or `opus`. It is `null` when none was set.
 - `model` is the model that answered, taken from the AI provider's responses. Use it to compare agents or to find which sessions ran on a given model. For example, an agent with `requested_model` set to `opus` shows `model` as `claude-opus-5-5`, because `opus` is an alias for Claude Opus 5.5.
-- `effort` is the reasoning effort the session sent. When the agent sets no level, it is the model's default, for example `medium` on Claude Sonnet 5.5, so a session that never set `effort` still reports one. It is `null` for a model that takes no effort setting, such as Claude Haiku 4.5.
+- `effort` is the reasoning effort the session sent. When the agent sets no level on a Claude model in the defaults table, it is that model's default, for example `medium` on Claude Sonnet 5.5, so a session that never set `effort` still reports one. It is `null` for a model that takes no effort setting, such as Claude Haiku 4.5, for a Claude model ID the runner does not recognize, and for OpenAI, Azure OpenAI, Gemini and OpenRouter sessions that set no level.
 
 `model` used to hold the requested value. A D&R rule or query that matches `model` against an alias such as `sonnet` stops matching once it holds the resolved ID, so match `requested_model` for that instead.
 

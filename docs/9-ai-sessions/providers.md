@@ -199,7 +199,7 @@ When you set no effort, the model runs at its own default. AI Sessions run Claud
 
 Claude Sonnet 5.5 defaults to `medium` here. The raw Claude API defaults to `high` for the same model, so a session you run through AI Sessions thinks less by default than a direct API call does. Set `effort: high` to match it. Models not in the table, and model IDs the runner does not recognize, report no level.
 
-The level that ran is on every ended session: `effort` in the [`ai_session_ended` event](session-ended-event.md#model-and-effort) and `applied_effort` in the [organization sessions API](api-reference.md#list-organization-sessions).
+The level that ran is on every ended session that sent one: `effort` in the [`ai_session_ended` event](session-ended-event.md#model-and-effort) and `applied_effort` in the [organization sessions API](api-reference.md#list-organization-sessions).
 
 ### What the session reports
 
