@@ -516,11 +516,19 @@ organization's audience in the same trust.
 provider_type: oci
 oci_auth_mode: keyless
 oci_tenancy_id: "ocid1.tenancy.oc1..<unique-id>"
-oci_domain_url: "https://idcs-<id>.identity.oraclecloud.com"
+oci_domain_url: "https://idcs-<id>.identity.oraclecloud.com"   # copy it from the console, see below
 oci_client_id: "<client ID>"
 oci_region: us-ashburn-1                 # the tenancy HOME region
 credentials: hive://secret/oci-keyless
 ```
+
+Copy `oci_domain_url` from the identity domain's **Details** page, the Domain
+URL field, exactly as the console shows it. In commercial realms it looks like
+the value above. In government realms the host carries a region label, for
+example
+`https://idcs-<id>.us-langley-idcs-1.identity.oci.oraclegovcloud.com`. Both
+forms are accepted. A trailing `:443` and a trailing `/` are fine too. The host
+must belong to the realm of the tenancy's home region.
 
 The secret is the confidential application's client secret:
 `{"client_secret": "<secret>"}`. A keyless record has no `oci_user_id` or
@@ -723,7 +731,7 @@ refresh: 6h
 | `oci_compartment_id` | | Collect only this compartment's subtree. Empty, or the tenancy OCID, means the whole tenancy |
 | `credentials` | ✅ | `hive://secret/<name>`, the secret above |
 | `oci_auth_mode` | | `api_key` (the default when empty) or `keyless`. See [Keyless connection](#keyless-connection) |
-| `oci_domain_url` | keyless | The identity domain URL, `https://idcs-<id>.identity.oraclecloud.com` |
+| `oci_domain_url` | keyless | The identity domain URL, as the console shows it on the domain's Details page: `https://idcs-<id>.identity.oraclecloud.com`, or in government realms `https://idcs-<id>.<region>-idcs-1.identity.oci.oraclegovcloud.com` |
 | `oci_client_id` | keyless | The client ID of the confidential application the trust lists |
 
 A keyless record takes `oci_domain_url` and `oci_client_id` instead of
@@ -910,6 +918,12 @@ Oracle's dedicated realms work the same way.
   and the API domain it signed in to, for example
   `realm oc3 (US Defense Cloud), API domain oraclegovcloud.com`.
 - **Console links** in LimaCharlie open the resource in its realm's console.
+- **The identity domain URL can carry a region label.** Paste the Domain URL
+  from the domain's Details page as the console shows it. In government realms
+  it looks like
+  `https://idcs-<id>.us-langley-idcs-1.identity.oci.oraclegovcloud.com`, and a
+  `:443` at the end is fine. The URL must still end in the realm's domain, here
+  `oraclegovcloud.com`, and the realm must match `oci_region`.
 - **A service Oracle does not run in a region** is reported as not offered
   there. It is not an error, and LimaCharlie does not ask for a policy
   statement. The checks that need that service still run on the regions that
