@@ -19,6 +19,8 @@ Every confirmed hit is one normalized event of type `deception_hit`, sent throug
   "on_host": false,
   "classification": "automated",
   "classification_basis": {"rule": "user_agent"},
+  "read_to_use_seconds": 4,
+  "lure": {"depth": 2, "via": "aws_secret_value", "via_kind": "aws"},
   "mode": "live",
   "platform": "linux",
   "reader_key": "",
@@ -43,6 +45,8 @@ Every confirmed hit is one normalized event of type `deception_hit`, sent throug
 | `on_host` | True only when the evidence is an event the decoy's own sensor reported (a file read, a modification, a command-line match or, for a `hostname` decoy, a DNS lookup of a decoy name, on the host the decoy was planted on); `details.on_host_basis` is then `sensor_event`. **It is always `false` for a collector hit and for a sign-in**, whatever the source address, by design: see [Respond to a hit](#respond-to-a-hit). |
 | `classification` | A label, see below. |
 | `classification_basis` | Why the hit has its label: `rule`, and `program` when a process's name or command line decided it. See [Why a hit has its label](#why-a-hit-has-its-label). Absent on `unknown` hits and on hits recorded before it existed. |
+| `read_to_use_seconds` | On a use: the seconds between the decoy's most recent read and the use. See [How fast a credential was used](#how-fast-a-credential-was-used-machine-speed). Absent when there is no such read. |
+| `lure` | On a use of a credential that one of the collector's answers handed out, not one planted on the host: `depth` (2 or 3), `via` (the answer that handed it out) and `via_kind` (the kind of credential whose answer it was). The hit's `decoy_id`, `sid`, `hostname`, `policy` and `template` are those of the planted decoy it descends from. See [Decoys that lead to more decoys](decoys.md#decoys-that-lead-to-more-decoys-lures). Absent on every other hit. |
 | `mode` | `observe` for an on-host read or modification of a decoy whose policy is in [observe mode](configuration.md#observe-mode), `live` for everything else, uses included. |
 | `platform` | The decoy sensor's platform, when known. |
 | `reader_key` | A stable key of the reader's identity (platform, image path, and signer or SHA-256), the same one `list_readers` groups by. Empty when the event names no process. |
@@ -101,10 +105,11 @@ A label only ever sits on top of a confirmed hit and never decides whether a hit
 | `ai-agent-likely` | An MCP tool call, a User-Agent naming a known AI client or agent framework, a reader (or its parent or ancestor) that is an AI coding agent such as `claude`, `codex`, `aider` or `gemini`, or a process that touched 5 or more decoys within a minute. |
 | `automated` | A scripting or CLI User-Agent (curl, wget, Python, Go, kubectl, aws-cli, git and similar), a reader that is a scripting runtime or command-line tool (`curl`, `python`, `node`, `aws`, `kubectl` and similar), or a process that touched 3 or more decoys within a minute. |
 | `automated` | A read started by a non-interactive command: the reader, or its parent, is a shell running a command string (`sh -c`, `bash -c`, `zsh -c`, `cmd.exe /c` and similar) or `sudo -n`. See [Non-interactive commands](#non-interactive-commands). |
+| `automated` | Machine speed: a use within 20 seconds of a read of its decoy, or the third different decoy credential used from one address within a minute. See [How fast a credential was used](#how-fast-a-credential-was-used-machine-speed). |
 | `human-likely` | A browser User-Agent on the collector, or a read from a graphical file manager. |
 | `link-preview-likely` | Tokens only: a link unfurler, a link checker or an entry of your preview list. See [Link previews](drops.md#link-previews-and-mail-scanners). |
 
-`automated` appears twice: the User-Agent, tool and decoy-count signals rank above the non-interactive command signal. `system-likely` ranks above both, except a read named only by macOS `xpcproxy`, which ranks between them (after the decoy counts, before the non-interactive command signal). `classification_basis.rule` says which one applied.
+`automated` appears three times: the User-Agent, tool and decoy-count signals rank above the non-interactive command signal, which ranks above machine speed. `system-likely` ranks above both, except a read named only by macOS `xpcproxy`, which ranks between them (after the decoy counts, before the non-interactive command signal). `classification_basis.rule` says which one applied.
 
 Shells and pagers (`cat`, `less`, `bash`) used interactively stay `unknown`: people and agents use them alike. The `process` of an on-host hit names the reader as far as the sensor's event does, including `recent_decoys`, the number of distinct decoys that process touched within a minute.
 
@@ -139,6 +144,16 @@ A login or interactive shell (`-zsh`, `zsh -l`, `bash -i`, a terminal's shell) a
 
 When the sensor's event names only the parent's process id, the extension reads the parent from the hits it already recorded on the same host in the minute before: a script that reads a decoy usually names it in each command of its chain, so the parent often has a hit of its own. This read never calls the platform, never holds a hit back, and when it finds nothing the label is what it would have been without it. A parent found this way is shown in `process.parent`.
 
+#### How fast a credential was used (machine speed)
+
+Every use of a decoy credential says how long after its decoy was read it came: `read_to_use_seconds`, the seconds between the decoy's most recent read in the 24 hours before the use and the use itself. Reads by the operating system's file indexer (Spotlight, Windows Search) and reads by the credential's own tool loading its configuration (for example `aws`, `kubectl`, `git`, or a Python or Node.js program using an SDK) are not counted, because for those the read and the use are one action. The field is absent when there is no such read.
+
+A use is labelled `automated` with `classification_basis.rule: machine_speed` when the credential was used **within 20 seconds** of such a read, or when **three or more different decoy credentials** of the organization were used from the same source address **within one minute**. A person who finds a credential reads it, copies it and pastes it into another program, which takes longer; an AI agent or a script acts within seconds. The window and the count are fixed; there is nothing to configure.
+
+The label never replaces a more specific one: a use already identified as an AI agent, a known script or tool, a secret scanner, or a copied decoy keeps that label (and still shows `read_to_use_seconds`). It is a description only: it does not change the alert, its priority or any response. It is not applied to: a tool reading its own credentials file and using it in the same command; a use minutes after the read; one or two decoys tried from one address. Hits recorded before this version have neither the field nor the label.
+
+A [lure](decoys.md#decoys-that-lead-to-more-decoys-lures)'s use counts as a use of the planted decoy it descends from: its `read_to_use_seconds` is measured from that decoy's read, and lures of one decoy count as one decoy toward the three.
+
 #### Why a hit has its label
 
 `classification_basis.rule` names the rule that decided the label. `classification_basis.program` is the file name (lower-case, no folder, no `.exe`) of the process whose name or command line decided it, when one did: the reader, its parent or an ancestor.
@@ -158,6 +173,7 @@ When the sensor's event names only the parent's process id, the extension reads 
 | `os_indexer` | `system-likely` | the reader |
 | `command_string` | `automated` | the shell |
 | `noninteractive_sudo` | `automated` | `sudo` |
+| `machine_speed` | `automated` | the program whose read the use followed, when the read named one (none for the three-decoy rule) |
 | `file_manager` | `human-likely` | the file manager |
 | `preview_list` | `link-preview-likely` | none |
 | `link_previewer` | `link-preview-likely` | none |
