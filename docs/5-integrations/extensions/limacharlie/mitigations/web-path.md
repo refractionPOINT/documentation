@@ -102,7 +102,7 @@ IIS is present when the World Wide Web Publishing service (`W3SVC`) exists. A ho
 - IIS 10 or later (Windows Server 2016 or later).
 - The Request Filtering feature.
 
-A stopped IIS is written and checked, but not probed.
+A stopped IIS is written and checked, but not probed: the reply carries the warning `server_not_running`, and the host is not probed later either, until the mitigation is applied again while IIS runs.
 
 ### How the sensor applies it
 
@@ -117,7 +117,7 @@ The sensor sends requests to the site bindings on the host (HTTP and HTTPS, on `
 - the body of the answer carries IIS's request-filtering error text (IIS shows its detailed error page to local clients by default), or
 - when the site uses custom error pages, the site's W3C log line for that request has status `404` and substatus `5`.
 
-A 404 that proves neither is reported as unprobed (`substatus_unknown`). Any other status fails the apply and undoes it (`web_path_not_denied`). At least one probe must pass. If no binding can be probed on a running IIS, or every probe answered 404 but none could be proven to be `404.5` (custom error pages and no readable W3C log), the sensor undoes the change and answers `unsupported` (`web_probe_unavailable`), naming the bindings: it never reports a block it could not see. The sensor sends at most 48 requests, within 10 seconds.
+A 404 that proves neither is reported as unprobed (`substatus_unknown`). Any other status fails the apply and undoes it (`web_path_not_denied`). At least one probe must pass. On a running IIS: if no binding can be probed, or every probe answered 404 but none could be proven to be `404.5` (custom error pages and no readable W3C log), the sensor undoes the change and answers `unsupported` (`web_probe_unavailable`), naming the bindings: on a running IIS it never reports a block it could not see. The sensor sends at most 48 requests, within 10 seconds.
 
 ### Blocks, in-use checks and monitor mode
 
@@ -129,7 +129,7 @@ All three read the W3C logs of each site: the log directory the site is set to, 
 
 ### Drift and removal
 
-The sensor checks the IIS configuration file and the `web.config` of each site and application for changes on its regular checks. When one changed, it reads the effective configuration of the sites and applications as they are now (including ones added after the mitigation), and a sequence that is missing anywhere is reported as drift. Removal deletes the sequences the sensor added and no others, then waits (up to 15 seconds) until IIS stops answering `404.5` for the probes before it reports the removal. A sequence that is already gone is reported, not treated as an error. The mitigation survives a reboot and is removed when the sensor is uninstalled.
+The sensor checks the IIS configuration file and the `web.config` of each site and application for changes on its regular checks. When one changed, it reads the effective configuration of the sites and applications as they are now (including ones added after the mitigation), and a sequence that is missing anywhere is reported as drift. Removal deletes the sequences the sensor added and no others, then, on a running IIS, waits (up to 15 seconds) until IIS stops answering `404.5` for the probes before it reports the removal. If IIS still answers `404.5` after 15 seconds, the removal is still reported as done (the configuration is restored) and its evidence says `still_denied: true`: IIS serves the change a little later. A sequence that is already gone is reported, not treated as an error. The mitigation survives a reboot and is removed when the sensor is uninstalled.
 
 ### Limits on IIS
 
