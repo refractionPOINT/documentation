@@ -78,6 +78,22 @@ The service names a decoy uses (for example the fake Kubernetes API or fake AWS 
 
 Decoy secrets that carry their own destination point at a public collector that answers like the real service, so the attacker keeps going and the extension learns more. It serves a fake Kubernetes API, a fake AWS API (including STS identity, S3 listings and Secrets Manager), web logins and JSON APIs (SSO login, Grafana, Jenkins, Vault), a fake MCP server (a tool call is the hit, connecting and listing tools is not), a git server, and npm and PyPI registries. Its answers are derived per organization, from a private key that only LimaCharlie holds: the fake MCP server's name and tools, bucket and secret names, identities and pages differ in every organization, and a fake host label belongs to one fake application, so every path, link and redirect on it answers like that application. A decoy login session carries the lifetime the fake service advertises and expires on it (for example a Vault login 32 days, a Grafana cookie 30 days, a Jenkins session 30 minutes, a portal session 12 hours; package registry tokens do not expire). An expired session authenticates nobody, but is still attributed to the decoy it came from. It records the source IP, User-Agent, an allowlist of headers and the token. The collector holds no organization credential. It only forwards what it receives, and the extension decides whether it is a real hit by looking the token up in its registry.
 
+### Decoys that lead to more decoys (lures)
+
+AI agents act on every answer they get, and move on when an answer is a dead end. So some of the collector's answers succeed and hand back a further decoy credential, a **lure**:
+
+| Credential used | Answer that hands out a lure (`via`) | What it holds |
+| --- | --- | --- |
+| An AWS access key | `GetSecretValue` or `BatchGetSecretValue` on two of the secrets of that key's own account (`aws_secret_value`) | a git credential naming its repository, an npm token and its registry, or an Anthropic or OpenAI API key and its base URL |
+| A git token | cloning its own repository, the one its credential names (`git_repo_file`) | a one-commit repository whose environment file (or `.npmrc`) holds an npm token or an LLM API key |
+| An MCP token | two of the server's credential tools (`mcp_tool_result`) | a git, npm or LLM credential and where to use it |
+
+The other secrets, resources and tools keep refusing, as an account with narrow permissions would. Every credential is its own principal, at every depth: each AWS access key is its own account, and each git credential owns one repository (any other repository is not found). What exists, and what a list shows, is the same whichever credential asks; only what a credential may read differs. So two stolen credentials of one organization each see their own things, never one object two ways. Because each AWS access key is now its own account, an AWS decoy's account number and the secrets it lists change once, when lures are released. Each lure is unique to the planted decoy it came from and is the same every time it is asked for, its field names and file names differ from one organization to the next, and it points only at the collector: nothing real is touched, nothing is forwarded, and nothing a client sends is echoed back.
+
+Using a lure is a use hit of the **planted decoy it descends from**: the same rules, the same incident grouping, the hit names the host, policy and template of the decoy that was stolen, and it carries [`lure`](detections.md#the-deception_hit-event) (`depth`, `via`, `via_kind`). A lure handed out by a planted decoy's answer is depth 2; a lure handed out by a depth-2 lure's answer is depth 3. A depth-3 credential's answers are refusals again, so the chain stops there. Using a lure is strong evidence: whoever uses it read a decoy's answer and acted on it, and it is the same actor as the first use.
+
+Lures are always on; there is nothing to configure. Decoys planted before lures existed hand them out too. Limits: an AWS access key is never handed out as a lure, and a lure pasted into a file on a host raises no read hit (lures alert when they are used).
+
 ## File names and paths
 
 - File names come from a vocabulary generated once per organization and never regenerated. A template refers to a vocabulary entry such as `{{vocab "kubeconfig_backup"}}`.

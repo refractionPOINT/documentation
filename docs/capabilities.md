@@ -168,7 +168,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 ### Deception {#deception}
 
-- What it does: Plants decoy files on endpoints (credentials, configuration files, documents) and gives you tokens (links, QR codes, hostnames) to place anywhere. Any use of a decoy is a high-signal alert.
+- What it does: Plants decoy files on endpoints (credentials, configuration files, documents) and gives you tokens (links, QR codes, hostnames) to place anywhere. Any use of a decoy is a high-signal alert. Some decoy services hand out further decoy credentials, so an attacker who acts on one raises a second alert tied to the same stolen decoy, and every use says how soon after the read it came.
 - Good fit for: Organizations with a tuned alert queue that want early warning of an intruder.
 - Requires: none
 - Works with: [EDR sensor](#edr) 5.5.0 or later for decoys on hosts, plus [Event collection (Exfil)](#exfil) and [Integrity](#integrity) for read, modify and delete alerts. Tokens need none of these.
