@@ -200,6 +200,8 @@ GET /v1/sessions/{sessionId}
 
 `effort` is the reasoning effort the session was created with. It is absent when the session uses the model's default.
 
+`resolved_model` and `applied_effort` are the model and reasoning effort that actually ran, including the model's default effort when `effort` is absent. Both are absent until they are known, and `applied_effort` is absent for a model with no effort setting. See [List Organization Sessions](#list-organization-sessions).
+
 `input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` split the cache writes between the 5-minute and the 1-hour cache, and are absent when the split is not known. See [Token counts](session-ended-event.md#token-counts) and [Cache writes by cache lifetime](session-ended-event.md#cache-writes-by-cache-lifetime). Token and cost totals are saved when the session hibernates or ends.
 
 `limit_reached` is present on an ended session that its `max_turns` or `max_budget_usd` limit stopped, with the value `max_turns` or `max_budget_usd`. `end_reason` does not change for such a session. See [Sessions stopped by a limit](session-ended-event.md#sessions-stopped-by-a-limit).
