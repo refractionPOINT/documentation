@@ -200,7 +200,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 ### Mitigations {#mitigations}
 
-- What it does: Applies a small, reversible change to hosts exposed to a known-exploited vulnerability that cannot be patched yet, such as turning a service off or blocking a program, and removes it once the host is patched.
+- What it does: Applies a small, reversible change to hosts exposed to a known-exploited vulnerability that cannot be patched yet, such as turning a service off, blocking a program, refusing a kernel feature or an RPC interface, or denying a program's reads of secret files, and removes it once the host is patched.
 - Good fit for: Organizations with unpatched known-exploited vulnerabilities on important hosts.
 - Requires: [EDR sensor](#edr), [Vulnerability Reporting](#vulnerability-reporting)
 - You provide: Approve each proposed mitigation, unless your policy approves low-risk ones automatically.
