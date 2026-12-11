@@ -105,6 +105,34 @@ print(response)
 
 The SDK used to *call* a playbook is independent of the SDK the playbook itself runs on.
 
+## Restricting who can run a playbook
+
+Without restrictions, anyone allowed to make extension requests can run every playbook in the organization, with any secret as `credentials`. Use [Resource ACLs](../../../7-administration/access/resource-acls.md) to limit both.
+
+- **Tag a playbook** `acl:<scope>` to limit who can run it. A run is refused unless the user, API key or D&R rule that requested it is a member of every scope on the playbook: `access denied: you are not a member of the ACL scope(s) of playbook "<name>"`. Untagged playbooks run as before.
+- **Tag a secret** `acl:<scope>` to limit who can use it as `credentials`. A `hive://secret/<name>` reference is resolved only for a caller that is a member of every scope on the secret. For anyone else the request is refused with `ACL_CONTENT_RESTRICTED`, and the secret never reaches the playbook. An API key passed directly as `credentials`, rather than as a `hive://secret/` reference, is not checked: the caller already holds it.
+- **Add the Playbook extension's key to the scope.** The extension reads playbooks with its own org API key, named `_ext-playbook-<uuid>`. Until that key is a member of a tagged playbook's scopes, the playbook cannot run for anyone, and the error says to add the key.
+- **D&R rules** can run a tagged playbook, or use a tagged secret, only when the rule lists its scopes in `acl_scopes`. A rule written by an API key can list `*` to use that key's scopes. See [D&R rules](../../../7-administration/access/resource-acls.md#dr-rules).
+
+```yaml
+detect:
+  event: NEW_PROCESS
+  op: is
+  path: event/FILE_PATH
+  value: C:\Windows\System32\certutil.exe
+respond:
+  - action: extension request
+    extension name: ext-playbook
+    extension action: run_playbook
+    extension request:
+      name: '{{ "restricted-playbook" }}'
+      credentials: '{{ "hive://secret/restricted-api-key" }}'
+acl_scopes:
+  - soc
+```
+
+These checks start as soon as the organization has at least one sensor or Hive record with an `acl:` tag, so tagging the playbook or secret is enough to turn them on. Tag and membership changes apply within a few minutes.
+
 ## Playbook structure
 
 A playbook is a normal python script. The only required component is a top level function called `playbook` which takes 2 arguments:
