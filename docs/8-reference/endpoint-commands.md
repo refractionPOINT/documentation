@@ -311,9 +311,12 @@ Inventory the containers running on a Linux host, and optionally the local
 container images, across the Docker, containerd, Podman and CRI-O runtimes.
 
 Containers are discovered from cgroups, so they are reported even when no
-container daemon is reachable. When a Docker or Podman daemon is available the
-records are enriched with the image reference, digest, state and creation time;
-records that could not be enriched are marked `CONTAINER_IS_PARTIAL`.
+container daemon is reachable. Docker and Podman can supply the image reference,
+digest, state and creation time. On Kubernetes nodes, sensors with CRI v1
+support can also report the namespace, pod, container name and image for running
+containers. When only kubelet log symlink names are available, the sensor can
+still report names and marks those records `CONTAINER_IS_PARTIAL`. See
+[CONTAINER_LIST_REP](edr-events.md#container_list_rep) for details.
 
 **Platforms:** Linux
 

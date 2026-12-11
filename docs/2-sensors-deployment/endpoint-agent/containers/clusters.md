@@ -13,7 +13,11 @@ This is accomplished by a combination of a few techniques:
 
 Open **Sensors**, select an online Linux endpoint, and go to **Overview**. With `sensor.task` permission and an active live connection, **Running containers** requests a snapshot from the sensor when you open the page. Select **Refresh** to request another snapshot. This requires sensor version 5.3.9 or later with the [container_list command](../../../8-reference/endpoint-commands.md#container_list) available.
 
-The list covers the selected host. It shows each container's ID, runtime, state and process ID when available. Select the shortened ID to copy the full value. On Kubernetes nodes using containerd or CRI-O, the sensor reads process cgroups and marks the details as partial. Docker and Podman can also supply names and image references. The [response event](../../../8-reference/edr-events.md#container_list_rep) describes the fields and runtime limitations.
+The list covers the selected host. It shows each container's ID, runtime, state and process ID when available. Select the shortened ID to copy the full value. Docker and Podman can also supply names and image references.
+
+On Kubernetes nodes, sensors that support Kubernetes metadata can show **Namespace**, **Pod**, **Name** (the container within the pod) and **Image**. Use the namespace and pod to distinguish replicas, and the name to distinguish containers in the same pod. Columns appear only when at least one row has that information.
+
+The sensor looks up running containers locally through containerd or CRI-O. If the runtime is unavailable, the sensor can still recover names from symlinks in the host's `/var/log/containers` directory. It reads only the filenames and needs no Kubernetes API credentials. A **Partial** row may have names but no image. Older sensors and hosts without either source may show only IDs and process details. See the [response event](../../../8-reference/edr-events.md#container_list_rep) for field names and runtime limitations.
 
 ## Building the Container Image
 
