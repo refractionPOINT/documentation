@@ -501,6 +501,8 @@ nav:
                   - AI Drafting: 5-integrations/extensions/limacharlie/mitigations/ai-drafting.md
                   - AI Review: 5-integrations/extensions/limacharlie/mitigations/ai-review.md
                   - AI Check Before Approval: 5-integrations/extensions/limacharlie/mitigations/ai-precheck.md
+                  - Blocking a Program's Writes: 5-integrations/extensions/limacharlie/mitigations/file-write-deny.md
+                  - Blocking a Program's Children by Location: 5-integrations/extensions/limacharlie/mitigations/exec-deny-by-location.md
                   - Web Path Blocking: 5-integrations/extensions/limacharlie/mitigations/web-path.md
                   - File Read Blocking: 5-integrations/extensions/limacharlie/mitigations/file-read-deny.md
                   - RPC Interface Blocking: 5-integrations/extensions/limacharlie/mitigations/rpc-interface-deny.md

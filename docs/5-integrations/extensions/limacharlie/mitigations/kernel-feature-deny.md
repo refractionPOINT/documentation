@@ -83,7 +83,7 @@ Records are flat, so two CVEs may each restrict the same feature. A call is refu
 The sensor attaches small kernel programs, only while a record holds the feature, and detaches them when the last record goes. It uses the kernel's security hooks where it has them and a function-entry override otherwise, and it checks that the program runs. Where a feature is held through a system call wrapper, the sensor covers every system call ABI the kernel exposes, so a 32-bit program cannot slip past.
 
 - When no program attaches and runs for the feature on this kernel, the sensor answers `unsupported` with `feature_enforcer_unavailable`, and says what it found. The same answer is given when a 32-bit ABI is enabled on the host and its entry point cannot be hooked: the record is never reported mitigated while a 32-bit call passes. The sensor asks again after 7 days.
-- Ubuntu 18.04 (kernel 5.4) answers every feature `unsupported`.
+- A 5.4 kernel, such as Ubuntu 20.04's, answers every feature `unsupported`.
 - A feature the kernel does not have (`io_uring` on Rocky Linux 8) answers `not_applicable`.
 - A host switch that already refuses the feature to every caller (`kernel.io_uring_disabled=2`, the default on RHEL 9 and 10 and derivatives, or `user.max_user_namespaces=0`) leaves nothing to do today. The record is still applied for the day the switch is lowered, and the status shows the switch.
 
