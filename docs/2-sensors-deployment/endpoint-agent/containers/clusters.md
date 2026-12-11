@@ -17,7 +17,9 @@ The list covers the selected host. It shows each container's ID, runtime, state 
 
 On Kubernetes nodes, sensors that support Kubernetes metadata can show **Namespace**, **Pod**, **Name** (the container within the pod) and **Image**. Use the namespace and pod to distinguish replicas, and the name to distinguish containers in the same pod. Columns appear only when at least one row has that information.
 
-The sensor looks up running containers locally through containerd or CRI-O. If the runtime is unavailable, the sensor can still recover names from symlinks in the host's `/var/log/containers` directory. It reads only the filenames and needs no Kubernetes API credentials. A **Partial** row may have names but no image. Older sensors and hosts without either source may show only IDs and process details. See the [response event](../../../8-reference/edr-events.md#container_list_rep) for field names and runtime limitations.
+A row named `POD` represents the pod sandbox, the infrastructure process that holds the pod's shared namespaces. A workload can show **Partial** even when its name and image are visible if the runtime did not supply a manifest digest.
+
+The sensor looks up running containers locally through containerd or CRI-O. If the runtime is unavailable, the sensor can still recover names from symlinks in the host's `/var/log/containers` directory. It reads only the filenames and needs no Kubernetes API credentials. These rows remain **Partial**. Older sensors and hosts without either source may show only IDs and process details. See the [response event](../../../8-reference/edr-events.md#container_list_rep) for field names and runtime limitations.
 
 ## Building the Container Image
 

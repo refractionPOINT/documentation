@@ -526,8 +526,13 @@ The sensor can enrich records using the Docker and Podman sockets.
 On Kubernetes nodes, sensors with CRI v1 support match running containers by
 full ID against the local containerd or CRI-O runtime. Each entry can include
 `CONTAINER_POD_NAMESPACE`, `CONTAINER_POD_NAME`, `NAME` (the container name
-within the pod) and `CONTAINER_IMAGE_REF`. A pod sandbox may have a namespace
-and pod name without a workload name or image.
+within the pod) and `CONTAINER_IMAGE_REF`. If the runtime supplies only an image
+configuration ID, the sensor omits `CONTAINER_IMAGE_DIGEST` and marks the
+workload partial, even when it has a readable image name.
+
+When the sensor identifies a ready pod sandbox, it sets `NAME` to `POD`. This
+infrastructure process has its own container ID and PID. Its row is complete
+with a pod name and namespace, even without a workload image.
 
 If the runtime cannot supply names, the sensor checks symlink filenames in
 the host's `/var/log/containers` directory. A unique match on the full container
@@ -558,6 +563,7 @@ available, or on older sensors, a partial row may contain only `CONTAINER_ID`,
         "CONTAINER_POD_NAME": "worker-7856cbc7c7-h9b5d",
         "NAME": "worker",
         "CONTAINER_IMAGE_REF": "registry.example.com/jobs/worker:2",
+        "CONTAINER_IMAGE_DIGEST": "3b5b03c7756c32a7f13b6d93014abea593c43d5340f897ae23420b2776958a5b",
         "STATE": "running",
         "PROCESS_ID": 5027
       }
