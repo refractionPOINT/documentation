@@ -45,15 +45,15 @@ Every condition is optional. A rule matches a flow only when all the conditions 
 
 | Field | Description |
 | --- | --- |
-| `protocols` | List drawn from `tcp`, `udp` and `icmp`, with no repeats. `icmp` covers both ICMP and ICMPv6. Empty or omitted means any protocol. |
-| `ports` | At most 256 entries. Each is a string `"N"` or a range `"L-H"`, or a JSON integer, from `0` to `65535`, with `L` no greater than `H`. An outbound rule matches the **remote** port and an inbound rule the **local** port. Refused when `protocols` is exactly `["icmp"]`, because ICMP has no ports. Omitted means any port. |
+| `protocols` | List drawn from `tcp`, `udp` and `icmp`, with no repeats. `icmp` covers both ICMP and ICMPv6. Empty or omitted means any protocol, ICMP included, unless the rule has `ports`. |
+| `ports` | At most 256 entries. Each is a string `"N"` or a range `"L-H"`, or a JSON integer, from `0` to `65535`, with `L` no greater than `H`. An outbound rule matches the **remote** port and an inbound rule the **local** port. Ports apply to TCP and UDP only: **a rule that names `ports` never matches ICMP**, so ICMP is matched only by a rule without `ports`. To allow or deny ping, write a rule with `protocols: ["icmp"]` and no `ports`. Listing `icmp` in `protocols` together with `ports` is refused when you save. Omitted means any port. |
 | `remote_nets` | The remote address ranges. An object `{"cidrs": [...], "lookups": [...]}` with at least one entry in total. Omitted means any remote. See [Remote addresses](#remote-addresses). |
 | `remote_domains` | The remote names. An object `{"domains": [...], "lookups": [...]}` with at least one entry in total. **Outbound only**: refused unless `direction` is `outbound`. See [Remote domains](#remote-domains). |
 | `apps` | One to 1,024 program selectors `{"kind": ..., "value": ...}`. Omitted means any program. See [Applications](#applications). |
 | `users` | One to 1,024 user entries. Omitted means any user. See [Users](#users). |
 | `schedule` | When the rule is active. Omitted means always. See [Schedules](#schedules). |
 | `not_before`, `not_after` | RFC 3339 times, whole seconds, after 1970. The rule is active from `not_before` and until `not_after`. When both are set, `not_before` must be earlier. The sensor enforces them even when offline. Leave a field out, or set it to `null`, for no limit on that side. An empty string (`""`) is refused, so a tool that writes every field must omit it or send `null`. |
-| `policies` | List of `network_control_policy` record names the rule applies to. Empty or omitted means every policy. At most 64 entries of at most 128 bytes, without padding or repeats. A name that matches no policy is accepted with a warning, because the policy may be created later. |
+| `policies` | List of `network_control_policy` record names the rule applies to. Empty or omitted means every policy. At most 64 entries of at most 128 bytes, without padding or repeats. A name that matches no policy is accepted, because the policy may be created later. |
 
 A `remote_nets` and a `remote_domains` in the same rule are an **OR**: the rule matches a remote that is in either.
 
@@ -72,9 +72,9 @@ Only enabled records apply. Records created without metadata are enabled by defa
 | --- | --- |
 | `allow` | The flow passes, and no later rule is looked at. |
 | `deny` | The flow is blocked in an `enforcing` policy, and reported as a would-be denial in the permissive modes. No later rule is looked at. |
-| `monitor` | The flow always passes. The sensor reports a would-be denial with reason `MONITOR` naming this rule, and judging carries on with the next rule. It is reported only if the flow reaches this rule, that is, no earlier allow or deny decided it. |
+| `monitor` | Never decides. The sensor reports a would-be denial with reason `MONITOR` naming this rule, and judging carries on with the next rule. The flow passes only if a later allow rule, or an `allow` or `monitor` default, lets it through: under an enforcing `deny` default it is blocked, and reported as that default. It is reported only if the flow reaches this rule, that is, no earlier allow or deny decided it. |
 
-Rules are evaluated in `order`, lowest first, and the first allow or deny that matches decides. This is not "deny wins": a deny with a high `order` never sees a flow that an earlier allow already let through. A monitor rule that comes after the deciding rule is never reached, so place it where you want to measure. A monitor report never raises a user notification and is never a resident-flow report. In `permissive` and `permissive_sync` policies (and while a lapsed lease has demoted a point), every deny is treated as a monitor, so it is reported and the flow passes.
+Rules are evaluated in `order`, lowest first, and the first allow or deny that matches decides. This is not "deny wins": a deny with a high `order` never sees a flow that an earlier allow already let through. A monitor rule that comes after the deciding rule is never reached, so place it where you want to measure. See [Soaking before enforcing](#soaking-before-enforcing). A monitor report never raises a user notification and is never a resident-flow report. In `permissive` and `permissive_sync` policies (and while a lapsed lease has demoted a point), every deny is treated as a monitor, so it is reported and the flow passes.
 
 ## Remote addresses
 
@@ -100,6 +100,9 @@ Inbound, the remote address is the peer's. Outbound, it is the destination's.
 
 A domain rule matches the addresses the name **resolved to**, learned from the host's DNS answers. It has limits you need to know before relying on it. Read [Domain rules and their limits](../../5-integrations/extensions/limacharlie/network-control.md#domain-rules-and-their-limits).
 
+!!! warning "A domain deny is best effort"
+    On a host that learns no domains (a Mac with a local or VPN-client resolver, a Windows domain controller resolving through itself, a Linux host without a privileged stub, kernel 5.8, any application using DNS over HTTPS), a domain rule matches nothing, so a domain `deny` lets the traffic through. Use `remote_nets` for anything that must be blocked, and check `NO_RESOLVERS` and `NO_DOMAINS` in the status.
+
 ## Applications
 
 Each selector is `{"kind": ..., "value": ...}`, matched through the same matcher as [Application Control rules](app-control-rule.md#rule-kinds), so the kinds, their platforms and the Linux limits are the same:
@@ -116,7 +119,7 @@ A value is at most 1,024 bytes with no leading or trailing whitespace. Digests a
 
 `apps` narrows which programs the rule applies to, not which sites. On Linux, `path` and `sha256` are the kinds that can match. A rule with `apps` never matches ICMP on Linux.
 
-A program the sensor has not identified yet is held for up to 1.5 seconds when that could change the answer: its TCP connections on Windows, and any flow on macOS when the policy is enforcing. After that it is judged as unidentified, which `apps` and `users` rules do not match. Other flows of an unidentified program are decided at once the same way. Such a decision has the reason `PENDING_CLASS` in the event.
+A program the sensor has not identified yet is held for up to 1.5 seconds when that could change the answer: its TCP connections on Windows, and any flow on macOS when the policy is enforcing. After that it is judged as unidentified, which `apps` and `users` rules do not match. On Linux, and for UDP and ICMP on Windows, nothing is held: the flow is decided at once as an unidentified program. Such a decision has the reason `PENDING_CLASS` in the event. A `deny` rule scoped by `apps` or `users` does not match an unidentified flow, so under a default allow that flow passes.
 
 ## Users
 
@@ -289,9 +292,27 @@ limacharlie hive set \
   --comment "GCE metadata server: ssh keys, guest agent, identity tokens"
 ```
 
-### A monitor rule soaking before enforcing
+### Soaking before enforcing
 
-You want to block outbound SMB (TCP 445) to the internet but are not sure what depends on it. Start with a `monitor` rule. Everything keeps working and each flow that reaches the rule is reported as a would-be denial with reason `MONITOR`.
+A `monitor` rule never decides. It only reports, and judging carries on with the later rules and the default. So it keeps traffic flowing only where something later lets the flow through. **Under an enforcing `deny` default, a monitor rule does not keep traffic flowing**: a flow that nothing later allows falls to the default and is blocked, and it is reported as the default's deny, not as `MONITOR`.
+
+There are two ways to soak, depending on what you are about to enforce.
+
+**Soaking a default-deny.** Set the policy's default to `monitor` instead of `deny`. Everything the default would have blocked passes and is reported as a would-be denial that names the rule id `default`. Change it to `deny` when the reports are quiet. The [policy page](network-control-policy.md#staged-rollout-by-tag) has the policy.
+
+**Soaking a new deny rule.** You want to block outbound SMB (TCP 445) but are not sure what depends on it. Write the rule as `monitor` in a policy whose default lets the flow through, so a flow that reaches the rule is reported and still passes. This policy is `enforcing` with `default_outbound: allow`, so everything else is untouched:
+
+```json
+{
+    "priority": 30,
+    "tags": ["netctl-smb-soak"],
+    "mode": "enforcing",
+    "default_inbound": "allow",
+    "default_outbound": "allow"
+}
+```
+
+Saved as the policy `smb-soak`. Then the rule:
 
 ```json
 {
@@ -300,7 +321,7 @@ You want to block outbound SMB (TCP 445) to the internet but are not sure what d
     "direction": "outbound",
     "protocols": ["tcp"],
     "ports": [445],
-    "policies": ["servers-default-deny"]
+    "policies": ["smb-soak"]
 }
 ```
 
@@ -322,11 +343,11 @@ Read the reports with the D&R rule on `NETWORK_CONTROL_DENIED` from the [overvie
     "direction": "outbound",
     "protocols": ["tcp"],
     "ports": [445],
-    "policies": ["servers-default-deny"]
+    "policies": ["smb-soak"]
 }
 ```
 
-In a `permissive` policy a `deny` rule already reports the flows it would block, with reason `RULE`. `monitor` is for soaking one rule inside a policy that is otherwise enforcing.
+Only the deny blocks now. A `deny` rule is also reported in a `permissive` policy, with reason `RULE`, without blocking anything. Use `monitor` when the policy is enforcing and you need the rule to report without blocking.
 
 ### Blocking inbound ssh except from the office
 
@@ -377,7 +398,7 @@ Take the exact signer string from a real event rather than typing it.
 
 ### A temporary exception
 
-Give a vendor a time-limited allow. Set the expiry with the CLI `--expiry` flag, which takes Unix epoch **seconds**.
+Give a vendor a time-limited allow. Set the expiry with the CLI `--expiry` flag, which takes Unix epoch **seconds**. This one expires in seven days.
 
 ```json
 {
@@ -397,11 +418,11 @@ limacharlie hive set \
   --key temp-allow-vendor \
   --input-file temp-rule.json \
   --enabled \
-  --expiry 1793491200 \
-  --comment "Vendor access, approved for the November maintenance window"
+  --expiry "$(date -d '+7 days' +%s)" \
+  --comment "Vendor access, time limited"
 ```
 
-`1793491200` is 2026-11-01 00:00:00 UTC. The hive stores expiry in milliseconds, so `hive get` shows `1793491200000`. When the record expires, the hive drops it, and the next sync removes the allow from sensors.
+The hive stores expiry in milliseconds, so `hive get` shows the value times 1000, and in infrastructure as code `usr_mtd.expiry` is in milliseconds too. When the record expires, the hive drops it, and the next sync removes the allow from sensors.
 
 `not_before` and `not_after` give a rule a validity window that the sensor enforces itself, even offline. Use them when the window must not depend on the cloud being reachable. A metadata `expiry` removes the record at the cloud, and reaches sensors on their next sync.
 
@@ -419,7 +440,7 @@ The hive refuses a record the cloud could not render or the sensor could not app
 - A missing `order`, `action` or `direction`, or a keyword spelled in any other case.
 - An unknown field.
 - A rule id that is empty, over 64 bytes, contains control characters, or is `default`.
-- `ports` with `protocols` exactly `["icmp"]`, a port outside `0` to `65535`, a range with its low end above its high end, or more than 256 entries.
+- `ports` together with `icmp` in `protocols`, a port outside `0` to `65535`, a range with its low end above its high end, or more than 256 entries.
 - `remote_domains` on a rule whose direction is not `outbound`.
 - A `remote_nets` or `remote_domains` object with no entries, a CIDR or domain that does not parse, or more than the entry limits.
 - A selector with a bad kind, an empty or padded value, or a `sha256` or `signer_root` that is not 64 hex characters.

@@ -70,10 +70,13 @@ The default for a direction is the answer for a flow that no rule decided.
 | `deny` | The flow is blocked in `enforcing` mode and reported in the permissive modes. |
 | `monitor` | The default allows the flow and reports it as a would-be denial that names the rule id `default`, whatever the mode. It never raises a user notification. |
 
-The common pattern is `default_inbound: allow` with `default_outbound: deny`: block outbound traffic that nobody allowed, and leave inbound to the host's firewall. The opposite pattern, `default_inbound: deny` and `default_outbound: allow`, suits servers.
+The common pattern, and the one for servers, is `default_inbound: allow` with `default_outbound: deny`: block outbound traffic that nobody allowed, and leave inbound to the host's firewall.
 
 !!! warning "Default-deny outbound needs allows"
     An `enforcing` policy with `default_outbound: deny` and no outbound allow rule leaves the host able to reach nothing, not even DNS. On a cloud VM it also cuts the [metadata service](../../5-integrations/extensions/limacharlie/network-control.md#cloud-vm-metadata-service), which can stop new logins. Allow DNS to your configured resolvers first. Nothing is added for you.
+
+!!! warning "Default-deny inbound can lock you out"
+    `default_inbound: deny`, like an inbound `deny` rule, blocks every new inbound flow that no rule allows: ssh, RDP, WinRM, monitoring probes and, on cloud VMs, the platform's load balancer and health-check traffic. Before you enforce it, allow your management ports from your admin ranges, and the cloud's health-check sources. The sensor's own traffic is exempt, so it keeps syncing, and the way back is `mode: off`.
 
 A `monitor` default lets you enforce the rules you already trust while you watch what the default would have blocked. Change it to `deny` when the reports are quiet.
 

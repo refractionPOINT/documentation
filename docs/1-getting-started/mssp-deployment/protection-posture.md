@@ -88,7 +88,7 @@ See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rol
 
 **When.** After Application Control, for customers who want default-deny outbound on servers. Cloud VMs need the metadata service and DNS allowed first: the page has ready-to-save records for Google Cloud, AWS and Azure.
 
-**At scale.** Policies are `network_control_policy` records and rules are `network_control_rule` records. The rollout is the same by tag: a permissive policy first, `monitor` rules to soak one rule at a time, then enforcing on a pilot tag. Shared address and domain lists are org Lookups, so each tenant supplies its own resolvers without changing the rules. Git Sync does not carry these two hives yet.
+**At scale.** Policies are `network_control_policy` records and rules are `network_control_rule` records. The rollout is the same by tag: a permissive policy first, a `monitor` default or `monitor` rules to soak, then enforcing on a pilot tag. Shared address and domain lists are org Lookups, so each tenant supplies its own resolvers without changing the rules. Git Sync does not carry these two hives yet.
 
 **What it produces.** `NETWORK_CONTROL_DENIED` and related events. Two managed alert rules (policy refused, enforced deny) are off by default.
 

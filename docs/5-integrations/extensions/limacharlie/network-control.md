@@ -9,7 +9,7 @@ Network Control is a host firewall that the LimaCharlie sensor enforces on Windo
 
 - Rules match on protocol (TCP, UDP, ICMP), port, direction, remote address (CIDR ranges), remote domain, application, user and time of day.
 - The common deployment is default-deny outbound with explicit allows. Rules are evaluated in order and the first match wins.
-- A `monitor` rule reports what it would have denied and lets the traffic through, so you can find out what a rule would break before you enforce it.
+- A `monitor` rule never decides. It reports what it would have denied and judging carries on, so you can find out what a rule would break before you enforce it. Whether the traffic then passes is up to the later rules and the default (see [Actions and defaults](#actions-and-defaults)).
 - The policy is declarative. You describe it in two [Config Hive](../../../7-administration/config-hive/index.md) types, and the cloud signs each policy before it reaches a sensor. The sensor verifies the signature.
 - Every denial, and every would-be denial, is an event on the sensor's timeline.
 
@@ -36,11 +36,13 @@ Two hives hold the configuration. Both are partitioned by organization.
 
 A sensor gets the first enabled policy, ordered by `priority` and then by name, whose platform and tags match it. The rules that apply to that policy are the enabled, unexpired rules whose `policies` list is empty or names it.
 
+The sensor compiles the policy and hands it to an enforcement component: the Windows driver, the macOS network extension or the Linux eBPF programs. The status and this page call it the **enforcement point**, or the point. It is what judges and blocks flows.
+
 When a new flow starts, the sensor judges it once:
 
 1. It checks the [always-allowed traffic](#traffic-that-is-always-allowed). That is allowed.
 2. It walks the policy's rules in order, lowest `order` first. Ties are broken by the rule id, byte by byte. The first rule whose conditions all match decides: `allow` lets it through and `deny` blocks it.
-3. A `monitor` rule that matches does not decide. It reports that it would have denied the flow, and judging carries on with the next rule.
+3. A `monitor` rule that matches does not decide. It reports that it would have denied the flow, and judging carries on with the next rule. The flow's fate is the fate the later rules and the default give it.
 4. If no rule decided, the policy's `default_inbound` or `default_outbound` decides, according to the flow's direction.
 
 This is an ordered first match, not "deny wins" as in Application Control. Position is the meaning, so every rule must have an `order`, and put the specific rules before the general ones.
@@ -64,22 +66,23 @@ A would-be denial in a permissive mode is a `NETWORK_CONTROL_DENIED` event with 
 | --- | --- | --- |
 | `allow` | Rule, default | The flow passes. |
 | `deny` | Rule, default | The flow is blocked in `enforcing` mode, and reported as a would-be denial in the permissive modes. |
-| `monitor` | Rule, default | The flow always passes. The sensor reports it as a would-be denial with reason `MONITOR`, and judging carries on. |
+| `monitor` | Rule, default | As a **default**: the flow passes and is reported as a would-be denial with reason `MONITOR`. As a **rule**: it only reports, and judging carries on with the next rule. |
 
 How `monitor` behaves:
 
-- A `monitor` rule changes nothing about what passes, in any mode. It only reports.
+- A `monitor` rule never decides. It only reports. It lets a flow through only when a later `allow` rule, or an `allow` or `monitor` default, would let it through anyway.
+- **Under an enforcing `deny` default, a monitor rule does not keep traffic flowing.** A flow that matches the monitor rule and that no later rule allows falls to the deny default and is blocked, and it is reported as that deny (reason `DEFAULT`), not as `MONITOR`.
 - It reports only when it comes before the rule or default that decides the flow. A monitor rule placed after the deciding rule is never reached.
 - When an enforced deny decides the flow, the deny is what is reported, not a monitor rule that matched ahead of it.
-- A `monitor` default allows the flow and reports it as a would-be denial that names the rule id `default`.
-- A global permissive mode is the same mechanism: in `permissive` and `permissive_sync`, and while a lapsed lease has demoted the point, every deny, whether from a rule or from a default, is treated as a monitor. The flow passes and the would-be denial is reported. If a monitor rule also matched earlier, the earliest of the two is reported.
+- A `monitor` default allows the flow and reports it as a would-be denial that names the rule id `default`. This is how you soak a default-deny: change `default_outbound` from `deny` to `monitor`.
+- A global permissive mode is the same mechanism: in `permissive` and `permissive_sync`, and while a lapsed lease has demoted the enforcement point, every deny, whether from a rule or from a default, is treated as a monitor. The flow passes and the would-be denial is reported. If a monitor rule also matched earlier, the earliest of the two is reported.
 - A monitor report never raises a user notification, never fires the [enforced-deny alert](#managed-alerts), and is never reported as a [resident flow](#flows-that-already-exist), because a monitor rule never decides.
 
 ### What allow means
 
 `allow` means "Network Control has no objection". It does not open anything.
 
-- On Windows, an allowed flow can still be blocked by Windows Firewall, host isolation or another product's filter. Only a deny from Network Control overrides.
+- On Windows, an allowed flow can still be blocked by Windows Firewall, host isolation or another product's filter. A deny from Network Control overrides them, but another filter at or above Network Control's can in turn lift its denies. The status then says `HARD_PERMIT`. See [What fails open and what fails closed](#what-fails-open-and-what-fails-closed).
 - Host isolation ([`segregate_network`](../../../8-reference/endpoint-commands.md#segregate_network)) is independent and wins: Network Control never permits a flow that isolation blocks.
 
 ### Traffic that is always allowed
@@ -101,8 +104,33 @@ When a policy that is `enforcing` is installed, the sensor lists the connections
 
 ### Lease and aging
 
-- **Lease.** The sensor holds a policy under a 10 minute lease that it renews itself while it runs. If the lease lapses, the point demotes to permissive and the status says `LEASE_LAPSED`. A sensor upgrade or restart therefore does not open the firewall.
+- **Lease.** The sensor holds a policy under a 10 minute lease that it renews itself while it runs. If the lease lapses, the enforcement component (the driver, the extension or the eBPF programs) demotes itself to permissive and the status says `LEASE_LAPSED`. A sensor upgrade or restart therefore does not open the firewall, but a sensor that stays stopped does, within 10 minutes.
 - **Maximum age.** A policy's `max_age_sec` is optional. When it is set, a policy older than that is demoted to permissive, and the sensor asks the cloud for a fresh signature once it is half that old. See [Policies](../../../7-administration/config-hive/network-control-policy.md#format).
+
+### What fails open and what fails closed
+
+Network Control is a host firewall, not a tamper-proof one. Stopping or killing the sensor lets the firewall lapse to permissive within 10 minutes. Read this table before you rely on a deny.
+
+| Situation | Result | What you see |
+| --- | --- | --- |
+| The sensor stops or is killed, and the 10 minute lease lapses | **Fails open.** The enforcement component demotes itself to permissive. | `LEASE_LAPSED` |
+| A policy's `max_age_sec` expires and the sensor cannot get a fresh signature | **Fails open.** Demoted to permissive. | `POLICY_STALE` |
+| Unsupported kernel or platform | **Fails open.** Nothing is applied. | `UNSUPPORTED` |
+| Linux: an eBPF program is no longer attached | **Fails open** for the flows that program judges. | `DETACHED` |
+| No policy installed, or its state has not arrived yet | **Fails open.** Nothing is judged, or every rule is treated as active in permissive mode. | `NO_POLICY`, `NO_TABLE`, `NO_STATE` |
+| Windows: another filter at or above Network Control's lifts its denies | **Fails open** for those flows. | `HARD_PERMIT` |
+| The sensor could not identify a program or user | **Fails open** for deny rules that name `apps` or `users`: they do not match. | `NO_IDENTITY`, `CLASSIFY_INCOMPLETE`, reason `PENDING_CLASS` |
+| Domain rules on a host that learns no domains | **Fails open for deny, closed for allow.** A domain `deny` matches nothing and the traffic passes. A domain `allow` matches nothing, so under a deny default the traffic is blocked. | `NO_DOMAINS`, `NO_RESOLVERS` |
+| A sensor stops matching any policy | **The previous policy stays** on the sensor, enforcing. | The old `NETWORK_CONTROL_POLICY_LABEL` |
+| A new policy is refused by the sensor, goes over a limit, or has an invalid rule | **The previous policy stays.** A new urgent deny never arrives. | `POLICY_REFUSED`, an organization error |
+| A policy with a deny default and no allow rules | **Fails closed.** The host reaches nothing. | The flows are denied |
+
+A malformed policy is refused as a whole and the sensor keeps the one it has. Network Control never applies half a policy.
+
+Two consequences:
+
+- Do not rely on a domain `deny` rule to block something. Use `remote_nets` for anything that must be blocked. See [Domain rules and their limits](#domain-rules-and-their-limits).
+- After you change a rule, watch the organization errors and the sensors' `POLICY_REFUSED` status. A refused or over-limit policy leaves the sensors on the old one without anything else telling you.
 
 ## Platform support
 
@@ -111,15 +139,19 @@ When a policy that is `enforcing` is installed, the sensor lists the connections
 | Windows | Supported | Windows Filtering Platform filters on connect and on accept. Blocks with an access-denied result. |
 | macOS | Supported | The sensor's network system extension judges each new flow. |
 | Linux | Kernel 5.8 or later, and the RHEL 8 kernel `4.18.0-553` | eBPF programs on connect, send, bind, and on received packets. Domain rules need kernel 5.9 or later (or RHEL 8's `4.18.0-553`). |
-| Linux, kernel 5.4 and earlier | Not supported | The sensor reports `UNSUPPORTED` and applies nothing. |
+| Linux, kernel earlier than 5.8 (for example 5.4) | Not supported | The sensor reports `UNSUPPORTED` and applies nothing. |
 | Other platforms | Not supported | |
 
 Notes on Linux:
 
-- Kernel 5.8 is the first with the process-identity helper the sensor needs to tell its own connections from yours. RHEL 8's `4.18.0-553` carries it as a backport, and is supported. Other 4.18 builds have not been tested.
+- Kernel 5.8 is the first with the process-identity helper the sensor needs to tell its own connections from yours. RHEL 8's `4.18.0-553` carries it as a backport, and is supported. Support is decided by whether the eBPF programs load on the host, never by the version string, so other 4.18 builds are untested rather than unsupported: the status tells you.
 - Domain learning needs kernel 5.9 or later, or RHEL 8's `4.18.0-553`. On kernel 5.8 the sensor learns no domains, so `remote_domains` rules match nothing and the status says `NO_DOMAINS`. Address, port, application and user rules are not affected.
 - It has been exercised on RHEL 8 family (Rocky Linux 8), Ubuntu 20.04, 22.04 and 24.04, Debian 12 and Fedora 45.
 - A rule with `apps` or `users` never matches ICMP on Linux.
+
+Notes on macOS:
+
+- ICMP from sockets (ping, raw sockets) is judged. ICMP that the kernel answers by itself, such as the echo reply to an incoming ping, is not seen. Do not rely on an inbound ICMP deny (or `default_inbound: deny`) to stop a Mac answering pings. The status says `NO_ICMP` when this applies.
 - A service started by its first incoming connection holds no socket when that connection is judged. An inbound rule scoped by `apps` for such a service needs a `ports` condition beside it.
 - Sockets bound before the first policy are named by a sweep that runs when a policy is installed and every 60 seconds after. The status shows `OWNERS_UNKNOWN` until the first sweep completes.
 
@@ -131,7 +163,7 @@ Start where nothing can be blocked, and move forward once the reports are quiet.
 
 1. **Observe.** Create a policy in `permissive` for a pilot tag, with your intended default and rules. Every flow it would deny is a `NETWORK_CONTROL_DENIED` event with `NETWORK_CONTROL_IS_ENFORCED` set to `0`.
 2. **Fix the rules.** Read the would-be denials (see [Reading would-be denials](#reading-would-be-denials)), and add an allow rule for each legitimate destination. Allow DNS to your resolvers first, and the [metadata service](#cloud-vm-metadata-service) on cloud VMs.
-3. **Soak individual rules with `monitor`.** In an `enforcing` policy, a `monitor` rule or a `monitor` default shows what a stricter rule would block while everything keeps working. Change it to `deny` when the reports are quiet. The [rule page](../../../7-administration/config-hive/network-control-rule.md#a-monitor-rule-soaking-before-enforcing) has an example.
+3. **Soak with `monitor`.** To soak a default-deny, set `default_outbound: monitor`: everything the default would have blocked is reported and passes. To soak one new deny rule, write it as `monitor` in a policy where a later allow rule or an `allow` or `monitor` default lets the flow through, then change it to `deny` when the reports are quiet. A monitor rule never decides, so under an enforcing `deny` default it does **not** keep traffic flowing. The [rule page](../../../7-administration/config-hive/network-control-rule.md#soaking-before-enforcing) has an example.
 4. **Enforce the pilot.** Add a policy with a lower `priority` number that targets an `enforcing` tag. Tag a small group and watch them.
 5. **Widen.** Tag more machines. Keep a broad `permissive` policy last so untagged machines keep reporting.
 
@@ -143,13 +175,16 @@ A sensor that matches no policy at all keeps the last policy it received, so kee
 !!! warning "Default-deny outbound blocks DNS and the metadata service too"
     An `enforcing` policy with `default_outbound: deny` and no outbound allow rule leaves the host able to reach nothing. Before you enforce it, add an allow rule for your DNS resolvers and, on cloud VMs, for the metadata service. The cloud logs a warning when it signs such a policy, but it never adds the rules for you.
 
+!!! warning "Inbound deny can lock you out"
+    A `default_inbound: deny`, or an inbound `deny` rule, blocks every new inbound flow that no rule allows: ssh, RDP, WinRM, monitoring probes and, on cloud VMs, the platform's load balancer and health-check traffic. Before you enforce one, allow your management ports from your admin ranges, and the health-check sources of the cloud. The sensor's own traffic is exempt, so the sensor keeps syncing, and the way back is `mode: off`.
+
 ## Cloud VM metadata service
 
 **A default-deny outbound policy on a cloud VM must allow its metadata service, or the VM can stop accepting new logins.** The metadata service is a link-local address that every major cloud serves from the VM's own network. It provides ssh key lookup on some images, the guest agent, instance identity tokens, and on AWS and Azure the credentials and health probes the platform relies on. On a Google Cloud VM under default-deny, new ssh logins failed within minutes of enforcing, while sessions that were already open stayed up.
 
 Network Control does not exempt it, by design: what a host may reach is the policy's. Nothing is inserted for you either. Add the rules for the cloud the VM runs on, with an `order` ahead of everything else.
 
-The records below are the same ones the console writes. In the console, the Network Control page's **Rules** tab has an **Add cloud metadata rules** picker: choose the cloud and it saves that cloud's records as ordinary rules, placed ahead of your existing rules when the order numbers leave room, which you can then edit or delete. The records use the rule ids shown under each example, so you can write the same ones in infrastructure as code. Confirm them on one VM of each cloud before you roll them out widely, because a cloud can add addresses. All are `allow` rules, given as `network_control_rule` records. The record name is the rule id.
+The records below are the same ones the console writes. Where your console version has it, the Network Control page's **Rules** tab has an **Add cloud metadata rules** picker: choose the cloud and it saves that cloud's records as ordinary rules, placed ahead of your existing rules when the order numbers leave room, which you can then edit or delete. Otherwise save the records below yourself. The records use the rule ids shown under each example, so you can write the same ones in infrastructure as code. Confirm them on one VM of each image before you roll them out widely, because a cloud can add addresses and guest agents, OS login and cloud monitoring agents can need other destinations as well. All are `allow` rules, given as `network_control_rule` records. The record name is the rule id.
 
 ### Google Cloud
 
@@ -192,7 +227,7 @@ Saved as `cloud-metadata-gcp-dns`.
 }
 ```
 
-Saved as `cloud-metadata-aws`. The VPC resolver and the time service have addresses of their own:
+Saved as `cloud-metadata-aws`. The link-local DNS alias and the time service have addresses of their own:
 
 ```json
 {
@@ -205,7 +240,7 @@ Saved as `cloud-metadata-aws`. The VPC resolver and the time service have addres
 }
 ```
 
-Saved as `cloud-metadata-aws-dns`.
+Saved as `cloud-metadata-aws-dns`. This rule covers the link-local alias `169.254.169.253` only. EC2 instances normally get the VPC resolver at the VPC network's base address plus two (for example `10.0.0.2`) from DHCP, and that is the address most hosts actually query. Also allow DNS to the resolver the instance uses: read it from `/etc/resolv.conf` or the adapter's DNS servers, and put it in a Lookup as in the [rule page example](../../../7-administration/config-hive/network-control-rule.md#default-deny-outbound-with-dns-to-the-configured-resolvers). Without it, a default-deny host can lose DNS and with it every domain rule.
 
 ```json
 {
@@ -272,6 +307,8 @@ Saved as `cloud-metadata-azure-dns`. If the policy also has `default_inbound: de
 
 Saved as `cloud-metadata-azure-health-probes`.
 
+On Google Cloud and Azure, also check the DNS servers the VM is really configured with (`/etc/resolv.conf` or the adapter's DNS servers) and allow those if they differ from the addresses above.
+
 To limit the records to one policy, add a `policies` list. To apply them to every cloud VM policy, leave it out. A rule that no sensor of that cloud needs is harmless: it only allows a link-local address that does not exist there.
 
 ## Domain rules and their limits
@@ -286,6 +323,8 @@ A `remote_domains` rule allows or denies a name. The sensor has no way to see th
     - **Linux:** a user account, however many programs and sockets it uses. An account is refused new queries only once the table is half full and it already holds 64, so pushing someone else's query out takes hundreds of accounts flooding at once, which takes root.
 
     A lost query's answer teaches nothing, so a default-deny host may refuse that domain's next connection until the application resolves it again. Each loss is counted (`N_QUERIES_EVICTED`) and raises `QUERIES_EVICTED` for a minute.
+
+**A domain `deny` rule is best effort.** On any host in the cases above (a Mac with a local stub or a VPN client, a Windows domain controller resolving through itself, a Linux host without a privileged stub, kernel 5.8, an application using DNS over HTTPS or its own resolver, an answer not yet seen, or an address whose learned entry has expired) a domain rule matches nothing, so a `deny` lets the traffic through. The status only says `NO_RESOLVERS` or `NO_DOMAINS`. Domain **allows** fail the other way: under a deny default they simply do not match and the traffic is blocked. Use `remote_nets` for anything that must be blocked, and check `NO_RESOLVERS` and `NO_DOMAINS` on the hosts that rely on domain rules.
 
 Practical guidance:
 
@@ -332,7 +371,7 @@ The events are sent only once a policy with a mode other than `off` is installed
 Every sensor sync carries two sequences. They use the same field names on purpose, so a disagreement shows up as two values of one field.
 
 - **`NETWORK_CONTROL_STATUS`** says what the sensor holds: the policy's generation, mode, rule count, label, age, and any refusal.
-- **`NETWORK_CONTROL_ENFORCED`** says what the enforcement point (the driver, the extension or the eBPF programs) holds and reports. It is absent when the point does not answer, which is itself a finding.
+- **`NETWORK_CONTROL_ENFORCED`** says what the enforcement point holds and reports. It is absent when the point does not answer, which is itself a finding.
 
 Fields in the status:
 
@@ -362,14 +401,13 @@ The enforcement point also reports counters: flows judged, denied and would-deni
 | `0x8` | `ENFORCED_SKEW` | The point holds a different generation than the sensor. It resolves after a sync. If it persists, restart the sensor. |
 | `0x10` | `LEASE_LAPSED` | The lease lapsed and the point demoted itself to permissive. Usually the sensor stopped renewing. Check that the sensor is running. |
 | `0x20` | `POLICY_REFUSED` | The sensor declined the last policy. See `NETWORK_CONTROL_REFUSED` for the reason and [the refusal codes](#managed-alerts). |
-| `0x40` | `UNSUPPORTED` | This host cannot enforce Network Control (for example, a Linux kernel before 5.8). Nothing is applied. See [Platform support](#platform-support). |
+| `0x40` | `UNSUPPORTED` | This host cannot enforce Network Control (for example, a Linux kernel earlier than 5.8, where the programs do not load). Nothing is applied. See [Platform support](#platform-support). |
 | `0x80` | `NO_IDENTITY` | Application and user rules are unavailable on this point, so rules that name `apps` or `users` never match. |
 | `0x100` | `NO_DOMAINS` | The point cannot learn DNS, so domain rules never match. On Linux this includes kernel 5.8, which lacks the socket-release hook domain learning needs (kernel 5.9 or later). See [Platform support](#platform-support). |
 | `0x200` | `UNKNOWN_TIME_ZONE` | A schedule names a zone the host does not know. The sensor reads it as UTC. Install the zone data, or use a zone the host knows. |
 | `0x400` | `POINT_DEGRADED` | The enforcement point reports a problem of its own. Read `NETWORK_CONTROL_ENFORCED/NETWORK_CONTROL_DEGRADED` below. |
 | `0x800` | `CLASSIFY_INCOMPLETE` | The sensor could not identify every running program for application and user rules. Rules that name `apps` or `users` may not match some programs. |
 | `0x1000` | `RESIDENT_INCOMPLETE` | The check of open flows did not finish. Some resident flows may be missing from the reports. |
-| `0x2000` | `TEST_POLICY` | The policy came from a test build's local override, not the cloud. Only seen on test builds. |
 | `0x4000` | `RESOLVER_NOT_FLUSHED` | The last resolver cache flush failed. Names the host had already cached may not be learned until they expire. |
 | `0x8000` | `TABLE_REFUSED` | The enforcement point refused the compiled policy whole, and the sensor will not send it again for that generation. Change the policy so it compiles to a new generation, or restart the sensor. |
 | `0x10000` | `NO_RESOLVERS` | The policy has domain rules and no trusted resolver the sensor can learn from. Domain rules match nothing. See [Domain rules and their limits](#domain-rules-and-their-limits). |
@@ -385,9 +423,9 @@ The enforcement point also reports counters: flows judged, denied and would-deni
 | `0x10` | `NO_DOMAINS` | DNS learning is unavailable (on Linux: a kernel before 5.9). |
 | `0x20` | `TABLE_REFUSED` | The last upload was refused whole. |
 | `0x40` | `STAMPS_FULL` | The point ran out of room for program identities. Programs that could not be stamped are judged as unidentified. |
-| `0x80` | `NO_ICMP` | The point does not see ICMP, so `icmp` rules never match. |
+| `0x80` | `NO_ICMP` | macOS: the point judges ICMP from sockets (ping, raw sockets) but not what the kernel answers by itself, such as an echo reply. An inbound ICMP deny does not stop those answers. |
 | `0x100` | `NO_STATE` | A policy is installed but its state has not arrived yet. The point treats every rule as active and its mode as permissive until it does. |
-| `0x200` | `HARD_PERMIT` | Windows only. A Windows Filtering Platform filter at or above Network Control's can lift its denies. Review what else filters traffic on the host. |
+| `0x200` | `HARD_PERMIT` | Windows only. A Windows Filtering Platform filter at or above Network Control's can lift its denies, so a deny may not hold. Review what else filters traffic on the host. |
 | `0x400` | `OWNERS_UNKNOWN` | Linux only. Sockets bound before the policy are not all identified yet, so inbound traffic to them is judged without an owner. It clears when the first sweep completes. If a sweep cannot finish (a sensor running outside the host's process namespace, a network namespace it cannot enter), it stays set. |
 | `0x800` | `DETACHED` | Linux only. One of the point's eBPF programs is no longer attached. Its flows are not judged. Restart the sensor. |
 | `0x1000` | `NO_RESOLVERS` | The policy has domain rules and the point holds no resolver it can learn from. |
@@ -482,7 +520,7 @@ Other limits:
 - A policy record holds at most 64 KiB, and a rule record at most 256 KiB.
 - A rule cannot use an ACL-scoped Lookup. A Lookup that carries any `acl:` scope tag is never copied into a Network Control policy. A rule that names one stops that policy from updating, its sensors keep their current policy, and an organization error names the rule and the Lookup. See [Lookups in rules](../../../7-administration/config-hive/network-control-rule.md#lookups-in-rules).
 - An organization's enabled rules may reference at most 64 distinct Lookups. Past that, Network Control stops rendering policies for the organization and sensors keep what they hold.
-- A policy that goes over a limit is not pushed, an organization error says which, and sensors keep their current policy. Other policies still render.
+- A policy that goes over a limit is not pushed, an organization error says which, and sensors keep their current policy, so a new urgent deny never arrives. Other policies still render. Watch the organization errors after you change rules.
 - An invalid enabled record voids Network Control for the whole organization, so sensors keep what they hold. Application Control is not affected, and the reverse holds too.
 
 ## See Also
