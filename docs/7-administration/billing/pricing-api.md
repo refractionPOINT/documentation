@@ -232,6 +232,21 @@ The response:
 - An unknown product key returns `400` with the list of valid keys.
 - The estimate covers one month, excludes taxes, and metered usage is an estimate by nature: it is billed per day on what you actually use.
 
+## From the CLI
+
+The `limacharlie` CLI calls the same routes, so you do not have to build the requests yourself.
+
+```bash
+limacharlie pricing show --output json
+limacharlie pricing estimate --quantity edr=500 --quantity telemetry=200 --quantity email_security=300 --output json
+```
+
+- With no flag, both commands return your prices when user credentials are configured, and list prices otherwise. An organization API key is not a user token, so it gets list prices.
+- `--public` returns list prices and sends no credentials.
+- `--org` returns what the selected organization pays. It needs the `org.get` and `billing.ctrl` permissions.
+- `--region` takes `usa` (the default), `europe`, `canada`, `india`, `uk` or `australia`.
+- `pricing estimate` takes one `--quantity KEY=NUMBER` for each product. Use the same flags for both commands, so the estimate is for the prices you looked at.
+
 ## Caching and rate limits
 
 - Anonymous `GET /pricing` responses are cacheable: `Cache-Control: public, max-age=300` (5 minutes), and they vary on `Authorization` and `X-LC-API-KEY`. Cache them for up to 5 minutes rather than calling on every page view.
@@ -244,9 +259,9 @@ The response:
 
 If you are an AI agent asked "what would this cost?", do not rely on prices you remember or read in a page: they change, and plans differ per customer. Ask the API:
 
-1. Call `GET /pricing` to get the product `key` list, units and free allowances. If the user has given you a token, send it so the prices are theirs. For an existing organization, use `GET /orgs/{oid}/pricing`.
+1. Call `GET /pricing` (with the CLI, `limacharlie pricing show --output json`) to get the product `key` list, units and free allowances. If the user has given you a token, send it so the prices are theirs. For an existing organization, use `GET /orgs/{oid}/pricing`.
 2. Map the deployment onto product keys and quantities. Check each product's `unit` to get the quantity right: endpoints per month, GB, mailboxes, and so on. If a quantity is unknown, ask the user or state your assumption. The [data estimation guide](data-estimation.md) helps size telemetry and storage.
-3. Call `POST /pricing/estimate` (or the organization variant) with the quantities. Do not do the arithmetic yourself: the API applies free allowances, tiers and discounts.
+3. Call `POST /pricing/estimate` (or the organization variant, or `limacharlie pricing estimate`) with the quantities. Do not do the arithmetic yourself: the API applies free allowances, tiers and discounts.
 4. Report the `total`, the lines that make it up, and the `context.kind` the numbers come from (list prices, the user's prices, or the organization's prices). Include the `disclaimer`.
 5. Read `billing_model` and each product's `notes` before explaining how a bill works.
 

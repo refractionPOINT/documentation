@@ -53,7 +53,7 @@ The pricing forms:
 | One or more keys, such as `edr` | The product keys to look up in the Pricing API. |
 | `included with ...` | Part of another product or of every organization, with no separate line. |
 | `free` | The docs state there is no charge. |
-| `marketplace listing ...` | Not in the Pricing API yet. The terms are on the extension's listing in the Add-ons marketplace. |
+| `marketplace listing ...` | This page names no Pricing API key for it. Look for the extension in the Pricing API response first. If it is not there, the terms are on its listing in the Add-ons marketplace. |
 | `pricing page` | Not in the Pricing API yet. Check the [pricing page](https://limacharlie.io/pricing). |
 
 ## Endpoints
@@ -186,7 +186,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: A Varist license key.
 - Onboarding: `optional`
 - Set up: [Varist Hybrid Analyzer](5-integrations/extensions/limacharlie/varist.md)
-- Pricing: marketplace listing for `ext-varist`
+- Pricing: `varist_hybrid_analyzer`
 
 ### YARA scanning {#yara}
 
