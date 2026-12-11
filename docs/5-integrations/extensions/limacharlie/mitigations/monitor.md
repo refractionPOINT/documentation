@@ -46,7 +46,7 @@ When a host would-block, the sensor says what triggered it. The host panel lists
 | Command line | Its command line, when the sensor reports one. |
 | User | A Windows account SID, else the account name the Linux sensor reads for the user id, or `uid:<n>` when only the numeric id is known. |
 | Parent process | The program that started it. |
-| Target | What was hit: a kernel module, a port, a service, a scheduled task, a file, a web path. For a write that would have been refused it is the file written, and the process is the program that wrote it. |
+| Target | What was hit: a kernel module, a port, a service, a scheduled task, a file, a web path, a file read, a kernel feature, a Defender rule or a URL scheme. For a write that would have been refused it is the file written, and the process is the program that wrote it. |
 | First source address | For a blocked inbound connection or web request, where it came from. |
 | Count, first and last time | How many times and when. |
 
@@ -57,6 +57,20 @@ Two attempts are the same cause when they share the kind of attempt, the process
 **Grouped across hosts.** The Monitor results block groups causes across the fleet, so a dependency reads as one line: "`systemd-modules-load`, as root, on 38 hosts, 4,100 times". The five biggest groups are shown, ordered by the number of hosts, then by count, then by how recent they are. For blocked web requests and inbound connections the line names where the latest one came from: "Web requests (latest from 203.0.113.7) on 2 hosts, 6 times". That is one address, the most recent; other requests in the group, on the same host or others, may have come from elsewhere, and each host's own list shows its first source.
 
 **Open in the host's Timeline.** From a host's culprit list, **Open in the host's Timeline** jumps to that host's Timeline at the time of the hit, filtered to the `MITIGATION_WOULD_BLOCK` event. There you see the same attempt in context: what else ran on the host just before and after.
+
+## What can be monitored
+
+Not every action has a monitor mode. A request for monitor mode on one that has none is answered `monitor_unsupported` and nothing is written.
+
+| Action | Monitor mode |
+| --- | --- |
+| [File read blocking](file-read-deny.md) (`file_read_deny`) | Yes, on Linux, macOS and Windows. Would-blocks are `file_read`. |
+| [Kernel feature blocking](kernel-feature-deny.md) (`kernel_feature_deny`) | Yes. Would-blocks are `kernel_feature`. |
+| [Defender ASR rules](asr-rule-set.md) (`asr_rule_set`) | Yes, through Defender's audit mode. Would-blocks are `asr`. |
+| [URL scheme disabling](url-scheme-disable.md) (`url_scheme_disable`) | Only where the scheme's handler is a program started with the address; any other scheme is answered `unsupported` with `monitor_unavailable`. Would-blocks are `url_scheme`. |
+| [RPC interface blocking](rpc-interface-deny.md) (`rpc_interface_deny`) | No: an RPC call is reported only by a host-wide audit policy the sensor does not change. |
+| [Service sandboxing](service-sandbox.md) (`service_sandbox`) | No: systemd has no audit mode for a sandbox. |
+| [Web path blocking](web-path.md) with header conditions | No: access logs carry no request headers. Path rules without headers can be monitored. |
 
 ## The monitor window
 

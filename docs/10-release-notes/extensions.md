@@ -5,6 +5,22 @@ Release notes for limaCharlie extensions, such as Email Security. For the latest
 !!! tip "Subscribe"
     Get each release as it ships with the [Extensions RSS feed](https://docs.limacharlie.io/10-release-notes/extensions.xml).
 
+## 2026-12-11
+
+### Extensions: Cloudflare extension 1.0.15 reports deterministic Cloudflare errors once
+
+Release 1.0.15 of the Cloudflare extension (`ext-cloudflare`) changes how failed actions are retried.
+
+#### Improvements
+
+- When Cloudflare rejects an action with a deterministic client error (a `4xx` other than `408` and `429`, such as a zone that does not exist, a product that is not enabled on the account or a ruleset that has not been created), the extension now marks the failure as non-retriable. The error is reported once instead of being retried three times.
+- Authentication errors, rate limits, timeouts, Cloudflare server errors and transport failures are still retried, so a request made right after a secret rotation keeps succeeding on its retry.
+- Action parameters, responses and the action list (124 actions) are unchanged.
+
+See [Cloudflare](../5-integrations/extensions/third-party/cloudflare.md).
+
+---
+
 ## 2026-12-10
 
 ### Extensions: Cloudflare extension 1.0.14 adds Access policy, Gateway, rate limiting, threat intelligence, Email Security and posture actions

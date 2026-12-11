@@ -1043,7 +1043,7 @@ The summary report includes per-organization and aggregate metrics:
 
 - **MTTA** -- Average and median time to acknowledge, with SLA compliance
 - **MTTR** -- Average and median time to resolve, with SLA compliance
-- **Volume** -- Total case counts, true positives, and false positives
+- **Volume** -- Total case counts, true positives, and false positives. `volume.dropped_detections` is how many detections in the period did not become cases because the organization was over its [detection limit](#detection-limit) (counted to the hour; `0` when none, and absent if the count could not be read). When it is not zero, the other figures describe only the detections that did become cases.
 - **Classification rates** -- True positive vs false positive percentages
 
 ## Webhook Notifications
@@ -1078,9 +1078,51 @@ The server pushes `case_event` messages as changes occur, including status trans
 
 The API enforces a rate limit of 20 requests per second (sustained) with a burst allowance of 50 requests per user. Requests exceeding the limit receive a `429 Too Many Requests` response.
 
+### Detection Limit
+
 Detection ingestion is separately rate-limited per organization at 100 detections per minute. Organizations on the free tier (sensor quota of 2 or fewer) are limited to 5 detections per minute.
 
-Detections over that limit are not turned into cases. They are still in LimaCharlie, but no case is opened for them. When this happens, Cases reports it in the **Platform Logs** section under **Errors**, with the key `extensions/ext-cases`: at least how many detections were not turned into cases, and the limit that applied. Cases reports right away on the first dropped detection, again about a minute later, then about once every 15 minutes while detections are still being dropped. Each report replaces the previous one. The entry shows when it was last reported, and it is not cleared when the drops stop.
+Detections over that limit are not turned into cases. They are still in LimaCharlie, but no case is opened for them. Cases tells you in three places.
+
+**In the Cases view.** When detections were skipped in the last 24 hours, a notice at the top of the Cases view says how many, and the limit that applied. When you look at all your organizations at once, the notice gives the total, and its details list each organization that was over its limit. The notice can't be dismissed. It goes away by itself once 24 hours pass with no skipped detection.
+
+**In reports and the API.** The [summary report](#summary-report) includes `volume.dropped_detections` for its period, and the console's Overview shows it next to the total number of cases. Programs can read the counts per organization:
+
+```bash
+curl -s -X GET \
+  "https://cases.limacharlie.io/api/v1/rate-limit-drops?oids=YOUR_OID&days=7" \
+  -H "Authorization: Bearer $LC_JWT"
+```
+
+| Parameter | Description |
+|-----------|-------------|
+| `oids` | Organization IDs (comma-separated). Optional: by default, every organization you can view cases for. |
+| `days` | How many days of history, `1` to `90` (default `7`). |
+
+The response lists only organizations that had skipped detections in that period, largest first:
+
+```json
+{
+  "generated_at": "2026-12-09T18:00:00Z",
+  "total_last_24h": 1250,
+  "orgs": [
+    {
+      "oid": "YOUR_OID",
+      "last_24h": 1250,
+      "limit_per_minute": 100,
+      "last_drop_hour": "2026-12-09T17:00:00Z",
+      "days": [
+        {"date": "2026-12-09", "dropped": 1250},
+        {"date": "2026-12-08", "dropped": 4100}
+      ]
+    }
+  ]
+}
+```
+
+Days are UTC dates, and `last_drop_hour` is the start of the most recent hour with a skipped detection. The counts are a floor: if a Cases server restarts, it can lose up to its last five minutes of counting, so read them as "at least". Viewing them needs `investigation.get`.
+
+**In Platform Logs.** Cases also reports it in the **Platform Logs** section under **Errors**, with the key `extensions/ext-cases`: at least how many detections were not turned into cases, and the limit that applied. Cases reports right away on the first dropped detection, again about a minute later, then about once every 15 minutes while detections are still being dropped. Each report replaces the previous one. The entry shows when it was last reported, and it is not cleared when the drops stop.
 
 Auto-grouping does not raise the limit, because the limit counts detections before they are grouped. To stay under it, tune or suppress the D&R rules that detect the most, or use the [`tailored` ingestion mode](#ingestion-mode) to forward only the detections you want as cases. To discuss the limit, contact LimaCharlie support.
 
