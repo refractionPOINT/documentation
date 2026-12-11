@@ -255,7 +255,7 @@ Cases extension actions close the loop.
 !!! tip "You do not have to paste these by hand"
     All three rules below ship as an installable recipe: the Cases toggle in
     Cloud Security's settings writes them into your general D&R rule set for
-    you, byte-for-byte identical to what follows. Use the toggle for the
+    you, using the same rules as what follows. Use the toggle for the
     standard loop, and the YAML here when you want to review what it installs or
     fork it into something org-specific.
 
@@ -277,8 +277,14 @@ respond:
       detect_id: "{{ .event.finding.fingerprint }}"
       cat: "cloudsec:{{ .event.finding.rule_id }}"
       source: '{{ "cloudsec" }}'
-      detect: "{{ .event.finding }}"
+      detect: event.finding
 ```
+
+A value without `{{ }}` is a path into the event and keeps its type, so
+`detect: event.finding` hands Cases the finding as an object. A value with
+`{{ }}` is rendered to text, which is why `{{ .event.finding }}` would arrive as
+a string and be refused, and why fixed strings such as `source` are written
+`{{ "cloudsec" }}`: a bare `cloudsec` would be read as a path and dropped.
 
 **Resolve the case when the sweep confirms the fix:**
 
