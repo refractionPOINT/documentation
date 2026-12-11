@@ -520,13 +520,25 @@ but not enriched by a container daemon are marked `CONTAINER_IS_PARTIAL`, and
 Docker CLI prints. `CONTAINER_IMAGE_DIGEST` is a bare 64-character digest with
 no `sha256:` prefix.
 
-The agent enriches records by querying the Docker and Podman sockets. It has no
-containerd or CRI-O client, so containers under those runtimes are discovered by
-scanning cgroups alone and are always reported as partial, carrying
-`CONTAINER_ID`, `CONTAINER_RUNTIME`, `PROCESS_ID` and `STATE` but no name or
-image reference. On a containerd-only host, such as a typical Kubernetes node,
-every entry is partial. `--include-images` and `--include-stopped` likewise
-apply to Docker and Podman only.
+The sensor can enrich records using the Docker and Podman sockets.
+`--include-images` and `--include-stopped` apply only to those runtimes.
+
+On Kubernetes nodes, sensors with CRI v1 support match running containers by
+full ID against the local containerd or CRI-O runtime. Each entry can include
+`CONTAINER_POD_NAMESPACE`, `CONTAINER_POD_NAME`, `NAME` (the container name
+within the pod) and `CONTAINER_IMAGE_REF`. If the runtime supplies only an image
+configuration ID, the sensor omits `CONTAINER_IMAGE_DIGEST` and marks the
+workload partial, even when it has a readable image name.
+
+When the sensor identifies a ready pod sandbox, it sets `NAME` to `POD`. This
+infrastructure process has its own container ID and PID. Its row is complete
+with a pod name and namespace, even without a workload image.
+
+If the runtime cannot supply names, the sensor checks symlink filenames in
+the host's `/var/log/containers` directory. A unique match on the full container
+ID supplies names only. These rows remain partial. When neither source is
+available, or on older sensors, a partial row may contain only `CONTAINER_ID`,
+`CONTAINER_RUNTIME`, `PROCESS_ID` and `STATE` alongside the partial flag.
 
 **Sample Event:**
 
@@ -539,10 +551,21 @@ apply to Docker and Podman only.
         "CONTAINER_RUNTIME": "docker",
         "NAME": "web-frontend",
         "CONTAINER_IMAGE_REF": "nginx:1.27",
-        "CONTAINER_IMAGE_DIGEST": "9c2b0f6cd1a54e5f3f8c2b1d7e4a09b3c65d8e2f1a4b7c093d6e5f8a2b1c4d7e0",
+        "CONTAINER_IMAGE_DIGEST": "9c2b0f6cd1a54e5f3f8c2b1d7e4a09b3c65d8e2f1a4b7c093d6e5f8a2b1c4d7e",
         "CONTAINER_CREATED_AT": 1756684800000,
         "STATE": "running",
         "PROCESS_ID": 4812
+      },
+      {
+        "CONTAINER_ID": "c286b6124ab72f063ad97319fdf47c7ac82b6e24b9633f4dc920cf4bf8d8a3ea",
+        "CONTAINER_RUNTIME": "containerd",
+        "CONTAINER_POD_NAMESPACE": "jobs",
+        "CONTAINER_POD_NAME": "worker-7856cbc7c7-h9b5d",
+        "NAME": "worker",
+        "CONTAINER_IMAGE_REF": "registry.example.com/jobs/worker:2",
+        "CONTAINER_IMAGE_DIGEST": "3b5b03c7756c32a7f13b6d93014abea593c43d5340f897ae23420b2776958a5b",
+        "STATE": "running",
+        "PROCESS_ID": 5027
       }
     ],
     "SCAN_ENTRIES_SCANNED": 217,
