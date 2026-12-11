@@ -730,6 +730,7 @@ refresh: 6h
 | `oci_regions` | | Allow-list of region identifiers to scan. Empty means every region the tenancy subscribes to. Each entry must be a subscribed region |
 | `oci_compartment_id` | | Collect only this compartment's subtree. Empty, or the tenancy OCID, means the whole tenancy |
 | `credentials` | ✅ | `hive://secret/<name>`, the secret above |
+| `internal_domains` | | Your own email domains. Oracle users, in an identity domain or in IAM, whose email has any other domain are classified external, which external-access findings use. With no domains listed, no user is classified external |
 | `oci_auth_mode` | | `api_key` (the default when empty) or `keyless`. See [Keyless connection](#keyless-connection) |
 | `oci_domain_url` | keyless | The identity domain URL, as the console shows it on the domain's Details page: `https://idcs-<id>.identity.oraclecloud.com`, or in government realms `https://idcs-<id>.<region>-idcs-1.identity.oci.oraclegovcloud.com` |
 | `oci_client_id` | keyless | The client ID of the confidential application the trust lists |
