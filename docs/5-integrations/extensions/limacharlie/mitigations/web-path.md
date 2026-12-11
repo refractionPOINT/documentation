@@ -26,6 +26,39 @@ Before the sensor reports the mitigation as applied, it sends a request for each
 
 With `app_ports`, the sensor also checks whether the application listens on an address other than loopback. A server rule cannot cover requests that go around the server, so such a host is `applied` but is not counted as mitigated until the application listens on loopback only.
 
+## Header conditions (Linux)
+
+A rule can also require request headers. This narrows a path rule to the requests an exploit sends: a method plus a header the exploit needs, for example a `PUT` with a `Content-Range` header.
+
+```yaml
+platforms: [linux]
+action:
+  type: web_path_deny
+  args:
+    servers: [nginx, apache]
+    rules:
+      - methods: [PUT]
+        headers:                          # 1 to 4 conditions, all must hold
+          - {name: Content-Range, present: true}
+```
+
+A rule may now hold any of `path`, `query` and `headers`, and needs at least one. A condition is **presence only**: the request carries that header with a non-empty value. The value `0` counts as present.
+
+- A value condition (equals, starts with) is not offered. A decoy duplicate header bypassed it on every server tested: Apache and nginx 1.23 and later join duplicates with a comma, older nginx reads only the first, and the application behind still receives the attack's value.
+- `name` is 1 to 64 letters, digits and `-`, starting with a letter or digit, compared without regard to case, and distinct in a rule. Refused names are the framing and hop-by-hop headers the server consumes before any rule runs: `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Keep-Alive` and `Proxy-Connection`. `present` must be `true`; any other key is refused.
+- `headers` is refused on a Windows record or with `servers: [iis]`: Request Filtering has no header condition of this kind.
+- **Underscores.** Stock nginx drops a header whose name has `_`, so it never reaches the application. Apache forwards the `_` spelling to a proxied application as another header and does not match it. A proxied application that maps both spellings to one name could still receive it.
+
+The sensor probes a header rule by sending each condition's header with a test value. A rule with headers only is probed at a path that does not exist, with those headers. A rule's own `probe` may carry `headers` (a list of names).
+
+**Header rules cannot be monitored.** Access logs carry no request headers, so a would-block cannot be judged. A record with such a rule asks for `enforce` and a monitor request is answered `monitor_unsupported`.
+
+**Blocks are inferred.** The access-log reader cannot see a header either. Where the log records the response body size, a line counts as a block of a header-only rule when its status is the record's, the rule's other conditions match, and its logged size equals the length of the sensor's refusal text. The event carries `headers: "inferred"`. Where the log has no body size (Debian's and Ubuntu's Apache combined format logs the size with headers, which moves with keep-alive), a line that matches the path, method and query is reported with `headers: "not_logged"`, a rule with headers only is not reported, and that server's `block_reporting` is `partial`. A `HEAD` request is never reported for a header rule.
+
+**In use.** A request in the last 7 days that matches the rule's other conditions with a 2xx or 3xx status makes the answer `unknown` for a rule with headers, since the header part cannot be judged.
+
+A sensor that predates header conditions refuses the rule, and the proposal shows that the sensor is too old.
+
 ## Which Linux servers are covered
 
 The sensor finds the server from the process that is running, not from a list of install paths. These are covered:
@@ -144,6 +177,7 @@ The sensor checks the IIS configuration file and the `web.config` of each site a
 
 - A server rule judges the path as the server decodes it. An application that decodes it differently, or that is reached on its own port, may still be reached. `app_ports` shows the second case.
 - A query condition (Linux) sees the query string, never the body of a request.
+- A header condition (Linux) tests presence with a non-empty value only. It cannot be monitored, and its blocks are inferred from the logged body size.
 - A stopped server in a custom location, and a server in a container, are not covered.
 - A mitigation closes one known path. It is not a patch.
 
