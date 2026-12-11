@@ -48,7 +48,7 @@ When the unit sets neither its own `SystemCallFilter` nor `SystemCallErrorNumber
 - sets `MemoryDenyWriteExecute`: it stops every Java service and every Node or other just-in-time compiler at start;
 - denies `@privileged`: services that drop privileges, nginx's workers among them, fail while the unit stays active.
 
-`ProtectSystem: strict` makes the whole file system read-only for the service. nginx and Java services fail to start under it with no further change. Their own log and state directories go in `read_write_paths` (0 to 16 absolute directories ending in `/`, accepted only with `strict`). `/` and the broad system directories are refused. They are the service's own places, so the approver judges them.
+`ProtectSystem: strict` makes the whole file system read-only for the service. nginx and Java services fail to start under it with no further change. Their own log and state directories go in `read_write_paths` (0 to 16 absolute directories ending in `/`, accepted only with `strict`). `/` and the broad system directories are refused. They are the service's own places, so the approver judges them. Each directory must exist on the host: systemd fails to start a unit whose read-write path is missing. A record naming a missing directory is `failed` with `target_missing`, naming the path, in both plan and apply. Nothing is written and the unit is not restarted. The sensor does not add systemd's `-` prefix, which would start the unit but leave that path without protection.
 
 ### Units a record may not name
 
