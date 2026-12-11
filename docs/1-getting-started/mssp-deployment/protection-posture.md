@@ -106,23 +106,17 @@ The [DLP extension](../../5-integrations/extensions/limacharlie/dlp.md) controls
 
 ## Host Posture (coming soon)
 
-Host Posture is not generally available yet, and its documentation is not published.
-
-<!-- TODO(link): Host Posture -> ../../5-integrations/extensions/limacharlie/host-posture.md -->
+[Host Posture](../../5-integrations/extensions/limacharlie/host-posture.md) is not generally available yet.
 
 **What it is.** Configuration checks that run on each Windows, macOS and Linux host inside the sensor, read-only: firewall off, SSH root login, disk encryption, SMB signing and similar. Each host gets pass, fail, error, not applicable or unsupported per rule. An error never counts as a pass, and an older sensor that cannot run a check shows as unsupported, not passing. Failures carry evidence and remediation text, mapped to standards such as CIS.
 
-**At scale.** Rules are `host_posture_rule` records, each scoped by sensor tags. Subscribing checks nothing by itself: the default rule pack has to be installed in each tenant through the extension's install flow, so put that step in your onboarding script. Your own rules, and copies of the defaults you change, can live in Git as `host_posture_rule` records that Git Sync applies to every tenant. Sweeps run on a schedule you set in the extension's settings. A sensor that is offline during a sweep is scanned when it reconnects, as long as the sweep's task is still pending.
-
-<!-- TODO(link): Host Posture rule records -> ../../7-administration/config-hive/host-posture-rule.md -->
+**At scale.** Rules are [`host_posture_rule` records](../../7-administration/config-hive/host-posture-rule.md), each scoped by sensor tags. Subscribing checks nothing by itself: the default rule pack has to be installed in each tenant through the extension's install flow, so put that step in your onboarding script. Your own rules, and copies of the defaults you change, can live in Git as `host_posture_rule` records that Git Sync applies to every tenant. Sweeps run on a schedule you set in the extension's settings. A sensor that is offline during a sweep is scanned when it reconnects, as long as the sweep's task is still pending.
 
 **What it produces.** `config_finding` events for failures and `config_finding_closed` when one clears, and a shipped D&R rule that reports each finding as a detection. If the tenant also has Cloud Security, each failing rule shows up there as one rolled-up finding across its hosts. Cases for these detections are filed under the host the finding is about, not under the Host Posture adapter.
 
 ## Deception (coming soon)
 
-Deception is in early access and is not generally available yet. Its documentation is not published.
-
-<!-- TODO(link): Deception -> ../../5-integrations/extensions/limacharlie/deception.md -->
+[Deception](../../5-integrations/extensions/limacharlie/deception.md) is in early access and is not generally available yet.
 
 **What it is.** Two kinds of traps that no user has a reason to touch, so a hit is a strong signal. Backup jobs, indexers and link-preview scanners can still touch them, which is what observe mode is for.
 

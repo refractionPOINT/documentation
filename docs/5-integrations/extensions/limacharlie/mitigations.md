@@ -257,6 +257,15 @@ Every request needs `ext.request`. Every request except `activate_own_draft` als
 | Setting a draft record active, with nothing else changed | `mitigation.activate` instead of the two above |
 | Saving the extension configuration | `ext.conf.set` |
 
+To send a request from the `limacharlie` CLI, name the extension and the request, and pass any parameters as a JSON object in `--data`:
+
+```bash
+limacharlie extension request --name ext-mitigation --action status --oid "$OID"
+limacharlie extension request --name ext-mitigation --action exposure_summary --oid "$OID"
+```
+
+Records are read and written with the `limacharlie hive` commands, with `--hive-name mitigation`.
+
 `mitigation.draft` and `mitigation.activate` exist so a key can write drafts, or activate a draft, without being able to task any sensor. See [what each permission allows](#the-draft-and-activate-permissions).
 
 When the platform refuses a call, the answer starts with `permission_denied:` and names the missing permission. A check the engine makes itself, such as who may call `activate_own_draft`, answers `forbidden`.
