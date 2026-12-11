@@ -5,6 +5,23 @@ Release notes for limaCharlie extensions, such as Email Security. For the latest
 !!! tip "Subscribe"
     Get each release as it ships with the [Extensions RSS feed](https://docs.limacharlie.io/10-release-notes/extensions.xml).
 
+## 2026-12-12
+
+### Extensions: Cloudflare extension 1.0.16 creates a zone's first WAF custom ruleset and waits for new Logpush adapters
+
+Release 1.0.16 of the Cloudflare extension (`ext-cloudflare`) fixes three behaviours found while exercising 1.0.15 against a live account.
+
+#### Improvements
+
+- `add_waf_custom_rule` now creates the zone's `http_request_firewall_custom` entrypoint ruleset when the zone has none, so the first custom rule on a zone no longer fails; `dry_run` still saves nothing. At account scope the action points to the custom ruleset's `ruleset_id` instead of failing.
+- `create_logpush_job` first replays Cloudflare's destination validation against a LimaCharlie webhook adapter destination for up to 15 seconds, since a newly created adapter takes a few seconds to become reachable while Cloudflare validates synchronously. A create Cloudflare still rejects with `1002 error validating destination` is now retried instead of reported once.
+- A Cloudflare `403` authentication error for a zone or account the credential cannot see is verified against the credential itself; when the credential works, the error is reported once as a non-retriable error naming the real cause (a wrong id, or a token not scoped to that resource) instead of being retried as a credential failure. Cloudflare error code `9106` is now treated as a credential error, so a rotated secret is re-read.
+- Action parameters, responses and the action list (124 actions) are unchanged.
+
+See [Cloudflare](../5-integrations/extensions/third-party/cloudflare.md).
+
+---
+
 ## 2026-12-11
 
 ### Extensions: Cloudflare extension 1.0.15 reports deterministic Cloudflare errors once
