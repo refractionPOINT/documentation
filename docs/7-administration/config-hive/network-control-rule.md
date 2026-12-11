@@ -52,7 +52,7 @@ Every condition is optional. A rule matches a flow only when all the conditions 
 | `apps` | One to 1,024 program selectors `{"kind": ..., "value": ...}`. Omitted means any program. See [Applications](#applications). |
 | `users` | One to 1,024 user entries. Omitted means any user. See [Users](#users). |
 | `schedule` | When the rule is active. Omitted means always. See [Schedules](#schedules). |
-| `not_before`, `not_after` | RFC 3339 times, whole seconds, after 1970. The rule is active from `not_before` and until `not_after`. When both are set, `not_before` must be earlier. The sensor enforces them even when offline. |
+| `not_before`, `not_after` | RFC 3339 times, whole seconds, after 1970. The rule is active from `not_before` and until `not_after`. When both are set, `not_before` must be earlier. The sensor enforces them even when offline. Leave a field out, or set it to `null`, for no limit on that side. An empty string (`""`) is refused, so a tool that writes every field must omit it or send `null`. |
 | `policies` | List of `network_control_policy` record names the rule applies to. Empty or omitted means every policy. At most 64 entries of at most 128 bytes, without padding or repeats. A name that matches no policy is accepted with a warning, because the policy may be created later. |
 
 A `remote_nets` and a `remote_domains` in the same rule are an **OR**: the rule matches a remote that is in either.
@@ -72,9 +72,9 @@ Only enabled records apply. Records created without metadata are enabled by defa
 | --- | --- |
 | `allow` | The flow passes, and no later rule is looked at. |
 | `deny` | The flow is blocked in an `enforcing` policy, and reported as a would-be denial in the permissive modes. No later rule is looked at. |
-| `monitor` | The flow always passes. If no earlier rule decided it, the sensor reports a would-be denial with reason `MONITOR` naming this rule, and then continues with the next rule. |
+| `monitor` | The flow always passes. The sensor reports a would-be denial with reason `MONITOR` naming this rule, and judging carries on with the next rule. It is reported only if the flow reaches this rule, that is, no earlier allow or deny decided it. |
 
-Rules are evaluated in `order`, lowest first, and the first allow or deny that matches decides. This is not "deny wins": a deny with a high `order` never sees a flow that an earlier allow already let through. A monitor rule that comes after the deciding rule is never reached, so place it where you want to measure.
+Rules are evaluated in `order`, lowest first, and the first allow or deny that matches decides. This is not "deny wins": a deny with a high `order` never sees a flow that an earlier allow already let through. A monitor rule that comes after the deciding rule is never reached, so place it where you want to measure. A monitor report never raises a user notification and is never a resident-flow report. In `permissive` and `permissive_sync` policies (and while a lapsed lease has demoted a point), every deny is treated as a monitor, so it is reported and the flow passes.
 
 ## Remote addresses
 
@@ -151,9 +151,10 @@ Whether a window holds is the wall clock of the host's zone at that instant. A b
 
 A rule can name Lookups instead of listing every address or domain. Lookups are LimaCharlie's own named lists, they are synced and edited like any other hive, and the rule stays small.
 
-- To **save** a rule that references a Lookup you need `lookup.get` or `lookup.get.<name>` for that Lookup, in addition to `app_control.set`. Otherwise a rule could copy the contents of a list you may not read onto sensors. The Lookup does not have to exist yet when you save.
+- To **save** a rule that references a Lookup you need `lookup.get` or `lookup.get.<name>` for that Lookup, in addition to `app_control.set`. Otherwise a rule could copy the contents of a list you may not read onto sensors. The Lookup does not have to exist yet when you save, so you can write the rule before the Lookup, for instance from infrastructure as code.
 - The cloud reads each Lookup when it builds a policy. A Lookup with a missing or unreadable entry, or a key that is not an address (for `remote_nets`) or a name (for `remote_domains`), stops **only the policies whose rules use it**. Their sensors keep their current policy, and an organization error is logged.
 - A rule whose `remote_nets` and `remote_domains` both resolve to nothing, for example because its Lookup is empty, is left out of the policy and logged. A rule limited to an empty list matches nothing. It never widens to any remote.
+- **A rule cannot use an ACL-scoped Lookup.** A Lookup that carries any `acl:` scope tag is never copied into a Network Control policy, because the policy reaches sensors outside that scope. Because a Lookup need not exist when the rule is saved, this is checked when the policy is built, not at save. A rule that names one is handled like a missing Lookup: that policy stops updating, its sensors keep their current policy, and an organization error names the rule and the Lookup. Use a Lookup without an `acl:` tag instead.
 - The keys come from the Lookup's `lookup_data`. A lookup stored only in the optimized form is read from its indicators.
 - An organization's enabled rules can reference at most 64 distinct Lookups.
 
@@ -266,7 +267,7 @@ Git Sync and `limacharlie sync` do not carry the Network Control hives yet. The 
 
 ### Cloud metadata allows
 
-On a cloud VM, add the records for its cloud ahead of the others. The [overview](../../5-integrations/extensions/limacharlie/network-control.md#cloud-vm-metadata-service) has ready-to-save records for Google Cloud, AWS and Azure. As an example, for Google Cloud:
+On a cloud VM, add the records for its cloud ahead of the others. The console's **Add cloud metadata rules** picker saves them for you, under the rule ids `cloud-metadata-gcp`, `cloud-metadata-gcp-dns`, `cloud-metadata-aws`, `cloud-metadata-aws-dns`, `cloud-metadata-aws-time`, `cloud-metadata-azure`, `cloud-metadata-azure-wireserver`, `cloud-metadata-azure-dns` and `cloud-metadata-azure-health-probes`. The [overview](../../5-integrations/extensions/limacharlie/network-control.md#cloud-vm-metadata-service) has the same records ready to save for Google Cloud, AWS and Azure. As an example, for Google Cloud, saved as `cloud-metadata-gcp`:
 
 ```json
 {
@@ -282,7 +283,7 @@ On a cloud VM, add the records for its cloud ahead of the others. The [overview]
 ```bash
 limacharlie hive set \
   --hive-name network_control_rule \
-  --key allow-gcp-metadata \
+  --key cloud-metadata-gcp \
   --input-file gcp-metadata.json \
   --enabled \
   --comment "GCE metadata server: ssh keys, guest agent, identity tokens"
@@ -424,7 +425,7 @@ The hive refuses a record the cloud could not render or the sensor could not app
 - A selector with a bad kind, an empty or padded value, or a `sha256` or `signer_root` that is not 64 hex characters.
 - A user entry that is empty, padded, contains control characters, or a number over 32 bits.
 - A schedule with an empty or too long window list, a bad day, a time out of range, `start` equal to `end`, or a `tz` that is not an IANA zone.
-- `not_before` that is not earlier than `not_after`, or a time that is not RFC 3339.
+- `not_before` that is not earlier than `not_after`, a time that is not RFC 3339, or an empty string for either field (omit it or use `null`).
 - A `policies` list with repeats, a padded name, or over 64 entries.
 - A reference to a Lookup you cannot read.
 

@@ -68,7 +68,7 @@ The default for a direction is the answer for a flow that no rule decided.
 | --- | --- |
 | `allow` | The flow passes. |
 | `deny` | The flow is blocked in `enforcing` mode and reported in the permissive modes. |
-| `monitor` | The flow passes and is reported as a would-be denial that names the rule id `default`, whatever the mode. |
+| `monitor` | The default allows the flow and reports it as a would-be denial that names the rule id `default`, whatever the mode. It never raises a user notification. |
 
 The common pattern is `default_inbound: allow` with `default_outbound: deny`: block outbound traffic that nobody allowed, and leave inbound to the host's firewall. The opposite pattern, `default_inbound: deny` and `default_outbound: allow`, suits servers.
 
