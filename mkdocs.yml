@@ -599,6 +599,7 @@ nav:
           - SSO: 7-administration/access/sso.md
           - Session Lifetime Enforcement: 7-administration/access/session-lifetime.md
       - Billing:
+          - Upgrade to a Paid Plan: 7-administration/billing/upgrade.md
           - Options: 7-administration/billing/options.md
           - Security Products: 7-administration/billing/security-products.md
           - Pricing API: 7-administration/billing/pricing-api.md

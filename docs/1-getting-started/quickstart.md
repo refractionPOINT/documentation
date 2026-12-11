@@ -94,5 +94,6 @@ With this output in place you can extend the life of your detections beyond the 
 ## See Also
 
 - [Core Concepts](core-concepts.md)
+- [Upgrade to a Paid Plan](../7-administration/billing/upgrade.md): go beyond two sensors
 - [Installation Keys](../2-sensors-deployment/installation-keys.md)
 - [Your First Detection Rule](../3-detection-response/index.md)
