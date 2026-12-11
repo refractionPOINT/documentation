@@ -112,7 +112,7 @@ Without restrictions, anyone allowed to make extension requests can run every pl
 - **Tag a playbook** `acl:<scope>` to limit who can run it. A run is refused unless the user, API key or D&R rule that requested it is a member of every scope on the playbook: `access denied: you are not a member of the ACL scope(s) of playbook "<name>"`. Untagged playbooks run as before.
 - **Tag a secret** `acl:<scope>` to limit who can use it as `credentials`. A `hive://secret/<name>` reference is resolved only for a caller that is a member of every scope on the secret. For anyone else the request is refused with `ACL_CONTENT_RESTRICTED`, and the secret never reaches the playbook. An API key passed directly as `credentials`, rather than as a `hive://secret/` reference, is not checked: the caller already holds it.
 - **Add the Playbook extension's key to the scope.** The extension reads playbooks with its own org API key, named `_ext-playbook-<uuid>`. Until that key is a member of a tagged playbook's scopes, the playbook cannot run for anyone, and the error says to add the key.
-- **D&R rules** can run a tagged playbook, or use a tagged secret, only when the rule lists its scopes in `acl_scopes`. A rule written by an API key can list `*` to use that key's scopes. See [D&R rules](../../../7-administration/access/resource-acls.md#dr-rules).
+- **D&R rules** can run a tagged playbook, or use a tagged secret, only when the rule lists its scopes in `acl_scopes`. A rule written by an API key can list `*` to use that key's scopes. When the event comes from a restricted sensor, `acl_scopes` must also cover every scope on that sensor, as for any `extension request`. See [D&R rules](../../../7-administration/access/resource-acls.md#dr-rules).
 
 ```yaml
 detect:
