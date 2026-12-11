@@ -270,6 +270,24 @@ Group the resulting detections by `FILE_PATH` or signer to see which programs ma
 
 Watch `APP_CONTROL_UNRESOLVED` during the `permissive_sync` soak. Each one is an execution the sensor let through because it could not check it in time, for example when the file hash was not available.
 
+## Observations
+
+The **Observations** tab of the Application Control page lists what your Windows, macOS and Linux sensors reported as blocked, would-be blocked, or already running when a policy arrived. Each row is one program across the organization, with the hosts it was seen on, the policies that hit it and when it was first and last seen. You can filter by platform, policy, signer, status and more, and search by name, path or hash.
+
+Select programs and choose **Allow** to turn them into rules. The dialog shows every rule it would create, what each one covers and which programs it skips, with the reason. Nothing is written until you apply it.
+
+How a program is allowed depends on the platform, and you can choose another kind for any program that supports it:
+
+| Platform | Default rule |
+| --- | --- |
+| Windows, macOS | `signer` when the program has a valid signature, then `signing_id` or `signer_root`, and `sha256` for an unsigned program. |
+| Linux | `path`, when only root can write to the program's location by default, and `sha256` otherwise. See [Observations on Linux](app-control/linux.md#observations-on-linux). |
+| Seen on Linux and another platform | `sha256`, the one identity that holds on all of them. |
+
+A path rule is only offered in locations that ordinary users cannot write to by default. A program in a home, temporary or cache directory is allowed by hash.
+
+A program that has not been reported for 30 days leaves the list. The status and note you gave it are kept, and apply again if it comes back. Unsubscribing from the extension deletes the organization's observations.
+
 ## Blocking a file from the console
 
 Wherever the web console shows a SHA-256 hash, you can block that exact file with one action, without writing a rule by hand. **Block with Application Control** is offered on:

@@ -155,6 +155,8 @@ The events are the ones described in [Reading would-be blocks](../app-control.md
 - `HASH` is the file's SHA-256.
 - `FILE_PATH` is the path of the file that was opened, after symbolic links.
 
+- `APP_CONTROL_REASON` can be `12`: no rule matched, and the sensor could not verify the program's path. It happens when a process in a mount namespace of its own runs a file the host cannot name. `FILE_PATH` is then the name that process used, and no path rule can match it.
+
 Every Linux sensor also reports what its host can do, with or without a policy, in the `APP_CONTROL_HOST` sequence of `APP_CONTROL_STATUS`. It is sent in each `SYNC` and in the reply to the [`app_control_policy`](../../../../8-reference/endpoint-commands.md#app_control_policy) command:
 
 | Field | Meaning |
@@ -167,6 +169,36 @@ Every Linux sensor also reports what its host can do, with or without a policy, 
 | `APP_CONTROL_HOST_MOUNTS_FAILED` | Mounts the sensor tried to cover and could not. |
 | `APP_CONTROL_HOST_ERROR` | The operating system's error text when the hook is unavailable. |
 | `APP_CONTROL_HOST_KERNEL` | The kernel release, as `uname -r` reports it. |
+
+## Observations on Linux
+
+The [Observations](../app-control.md#observations) tab lists Linux programs beside the others. Use the **Linux** platform filter to see only those. A row is one file content, so the same program on every server is one row, and its next version is a new one.
+
+When you allow a Linux program, the rule is chosen in this order:
+
+1. **The exact path**, when only root can write to the location by default. The rule keeps working when a package upgrade replaces the file.
+2. **The SHA-256**, for everything else. It allows that content wherever it is. The next version of the program needs a rule of its own, and the plan says so.
+
+`signer`, `signing_id` and `signer_root` are never offered for a program seen only on Linux, because its file carries no signature.
+
+A path rule is accepted for a file under `/usr` (`/usr/local` included), `/bin`, `/sbin`, `/lib`, `/lib64` and `/opt`, for the directories of `/etc` where distributions ship scripts, such as `/etc/cron.daily/` and `/etc/update-motd.d/`, and for package scripts in `/var/lib/dpkg/info/`. It is refused for:
+
+- **Anywhere else**: `/home`, `/root`, `/tmp`, `/var/tmp`, `/dev/shm`, `/run`, `/srv`, the rest of `/var`, mounted volumes and container layers.
+- **Places inside those directories that others can often write to**: `tmp`, `cache`, `log`, `spool`, `home` and `workspace` directories, `/usr/src`, a vendor's `var` directory, container storage, the tool directories of CI runners, and toolchains that belong to the user who installed them, such as Conda.
+- **Programs whose package gives their directory to a service account**, such as the Splunk and Datadog agents.
+- **Snaps and Flatpaks.** Their path contains the revision, so it changes with every update. Allow them by hash, or write a path rule for the store yourself, as described in [OS vendor trust](#os-vendor-trust-package-provenance).
+- **A path the sensor could not verify.** It is shown with **(unverified name)** in front.
+
+These are the defaults of the distributions, not a check of your hosts. If you gave a directory under `/opt` or `/usr/local` to another user, allow its programs by `sha256` instead.
+
+A path rule covers one place. When some hosts reported the same file elsewhere, the plan names another path it was seen at. Choose `sha256` to cover every copy.
+
+Two things keep the list short on busy servers:
+
+- **Name the package managers as [trusted installers](#package-managers-as-trusted-installers)**, so that package scripts are not reported at all.
+- **Give build servers a policy of their own.** A host that runs freshly built binaries all day reports each one as a new program.
+
+A script that is passed to an interpreter, as in `bash build.sh`, is not an execution of that file, so it is not judged and does not appear here. Programs from the image of a container run by root do not appear either, see [Containers](#containers).
 
 ## Checking a host before you roll out
 
@@ -287,7 +319,7 @@ respond:
     name: app-control-linux-no-exec-hook
 ```
 
-Then follow the [rollout](../app-control.md#rolling-out) on the main page: Audit first, read the `APP_CONTROL_DENIED` events, add the installer rules and the path rules the reports call for, and only then move the host to Rehearsal and Enforcing.
+Then follow the [rollout](../app-control.md#rolling-out) on the main page: Audit first, read the `APP_CONTROL_DENIED` events or the [Observations](#observations-on-linux) tab, add the installer rules and the path rules the reports call for, and only then move the host to Rehearsal and Enforcing.
 
 !!! warning "Enroll new hosts into Audit, not Enforcing"
     A host that joins an `enforcing` allowlist at enrollment is judged from the moment the policy arrives. A host whose package index lists no platform package at all is [held in Rehearsal](#when-the-host-has-no-package-information), but a host where only some packages are recognized is not: the policy refuses the programs of every other package, which can include the host's own daemons. Target enforcing policies by tag and add the tag only after the host's first Audit reports show the system's own programs as vendor trusted.

@@ -184,6 +184,7 @@ Available on Windows, macOS and Linux (endpoint agent 5.4.4 or later). On Linux 
 | `4` | `installed_by_installer` | Allow | A trusted installer wrote these exact bytes. The matched rule is the installer rule. |
 | `10` | `deny_rule` | Deny | A deny rule matched. |
 | `11` | `no_match` | Deny | Nothing matched, and the policy is an allowlist. |
+| `12` | `name_unverified` | Deny | Linux only. As `no_match`, for a program whose path the sensor could not verify. `FILE_PATH` is the name the process used, and no path rule can match it. |
 | `20` to `60` | | Unresolved | The sensor could not decide. These come with [`APP_CONTROL_UNRESOLVED`](#app_control_unresolved). `20` to `28` concern the policy (absent, invalid, refused, expired, not newer), `30` to `33` the enforcement channel, `40` to `45` time or capacity, `50` to `52` a file that could not be read or fully examined, and `60` the authorizer itself. |
 
 ### APP\_CONTROL\_RESIDENT
