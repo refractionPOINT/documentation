@@ -46,8 +46,8 @@ Because the first match wins, you stage a rollout by putting narrow policies (a 
 !!! note "Reserved policy names: `install-mode` and `lockdown`"
     The web console uses two policy names for temporary, per-host states. Keep both enabled and do not use the names for anything else.
 
-    - `install-mode` backs [install mode](../../5-integrations/extensions/limacharlie/app-control.md#install-mode), a window in which a host only reports. It matches the tag `appctl-install-mode`, is `permissive`, and has a `priority` below every other policy except `lockdown`.
-    - `lockdown` backs [lockdown](../../5-integrations/extensions/limacharlie/app-control.md#lockdown), containment of a host. It matches the tag `appctl-lockdown`, is `enforcing`, and has a `priority` below every other policy, including `install-mode`.
+    - `install-mode` backs [install mode](../../5-integrations/extensions/limacharlie/app-control.md#install-mode), a window in which a host only reports. It matches the tag `appctl-install-mode`, is `permissive`, and has a `priority` below every other policy except `lockdown`. It lists Windows, macOS and Linux; an empty list covers Windows and macOS only.
+    - `lockdown` backs [lockdown](../../5-integrations/extensions/limacharlie/app-control.md#lockdown), containment of a host. It matches the tag `appctl-lockdown`, is `enforcing`, and has a `priority` below every other policy, including `install-mode`. It lists Windows, macOS and Linux; an empty list covers Windows and macOS only.
 
 ## Which policy produced an event
 

@@ -14,7 +14,7 @@ On Linux, [Application Control](../app-control.md) uses the same policies, rules
 - Kernel **5.0** or later, built with `CONFIG_FANOTIFY_ACCESS_PERMISSIONS`. Every mainstream distribution kernel released since 2019 has it. A host on an older kernel, such as the 3.10 kernel of RHEL and CentOS 7, reports why it cannot enforce and applies no policy.
 - `CAP_SYS_ADMIN` in the initial user namespace. The service install has it. A sensor running in a container, or under a service unit that drops capabilities, cannot take exec permission events.
 - `dpkg` (Debian, Ubuntu) or `rpm` (Red Hat Enterprise Linux, Fedora, CentOS, Rocky Linux, AlmaLinux, Amazon Linux, Oracle Linux, SUSE, openSUSE) for OS vendor trust. On a host with neither, nothing is vendor trusted. An enforcing allowlist with `trust_os_vendor: true` then [runs in Rehearsal](#when-the-host-has-no-package-information) instead of enforcing. To enforce on such a host, set `trust_os_vendor: false` and name everything that may run.
-- The extension, the permissions and the sensor version requirements of the [main page](../app-control.md#requirements), and a policy whose `platforms` names `linux`. An empty `platforms` list reaches Windows and macOS only, so a Linux host is never matched by a policy that does not name it. The console's `install-mode` and `lockdown` policies have no platform list, so [install mode](../app-control.md#install-mode) and [lockdown](../app-control.md#lockdown) do not reach Linux hosts; a policy that names `linux` and matches the same tag does.
+- The extension, the permissions and the sensor version requirements of the [main page](../app-control.md#requirements), and a policy whose `platforms` names `linux`. An empty `platforms` list reaches Windows and macOS only, so a Linux host is never matched by a policy that does not name it. The console's `install-mode` and `lockdown` policies reach Linux hosts once they name `linux`, which new ones do, so [install mode](../app-control.md#install-mode) and [lockdown](../app-control.md#lockdown) work on Linux. Older ones with no platform list do not until you extend them to Linux from the console. Each host gets the first live policy it matches, by priority and then name: a Linux policy ordered before them still wins on the hosts carrying its tags.
 
 Linux Application Control has been exercised on Ubuntu 20.04, 24.04 and 26.04, Oracle Linux 9 and Fedora 45. On CentOS 7 the sensor reports but cannot enforce.
 
@@ -27,12 +27,12 @@ Points worth knowing:
 - **Every filesystem on the host is covered, as it appears.** The sensor re-reads the mount table when it changes, so a filesystem mounted after the sensor started is marked within a few seconds. Pseudo filesystems (`proc`, `sysfs`, `cgroup`, `devpts` and the like), every FUSE filesystem and `overlay` (container images, see [Containers](#containers)) are left unmarked on purpose.
 - **Private mount namespaces are covered too.** The mark is placed on each filesystem, not on one view of it, so it follows a process into a mount namespace of its own: a systemd service with `PrivateTmp` or `ProtectSystem`, a program started with `unshare -m`, or a container running a program from a host volume. The policy judges those executions like any other.
 - **A decision has a budget.** If the sensor cannot answer within 1.5 seconds, for example because a very large file is being hashed from a slow disk, it allows the execution and reports it as `APP_CONTROL_UNRESOLVED`.
-- **Interpreters and scripts.** The dynamic loader (`ld-linux-x86-64.so.2`) is opened for execution by the kernel for every dynamically linked program, so it is judged like any program and must be allowed. A script started directly, through its `#!` line, is judged as a file. A script read by an interpreter from standard input or passed with `-c` is not, because no file is opened for execution.
+- **Interpreters and scripts.** The dynamic loader (`ld-linux-x86-64.so.2`) is opened for execution by the kernel for every dynamically linked program, so it is judged like any program and must be allowed. A script started directly, through its `#!` line, is judged as a file. Under an enforcing allowlist, a refused script fails with `bad interpreter: Operation not permitted`: the script file is refused, not the interpreter. A script read by an interpreter from standard input or passed with `-c` is not, because no file is opened for execution.
 - **Lineage.** Trusted installers work as on the other platforms. On Linux the sensor also looks through subshells and pipelines, which fork without executing a file, so a command started from `$( )` inside a package maintainer script still inherits the installer's trust.
 - **The sensor's own commands are not judged.** Programs the sensor starts itself, such as a `run` task sent from the cloud, run without a verdict.
 
 !!! warning "Fail-open"
-    The sensor is the only enforcement point. When the sensor is not running, the kernel releases every pending execution and the host runs without Application Control. A sensor restart, and the sensor's own module upgrades, pause enforcement for about two seconds each. Nothing on the host can block while the sensor is down.
+    The sensor is the only enforcement point. When the sensor is not running, the kernel releases every pending execution and the host runs without Application Control. A sensor restart, and the sensor's own module upgrades, pause enforcement for about two seconds each. Nothing on the host can block while the sensor is down. Ubuntu's `needrestart` restarts the sensor after an `apt install`, which opens the same two-second window.
 
 ## Rules on Linux
 
@@ -150,7 +150,8 @@ Points worth knowing:
 
 The events are the ones described in [Reading would-be blocks](../app-control.md#reading-would-be-blocks) and in the [EDR events reference](../../../../8-reference/edr-events.md#app_control_denied), with these differences:
 
-- `APP_CONTROL_SIGNER`, `APP_CONTROL_SIGNING_ID`, `APP_CONTROL_SIGNATURE_STATUS`, the thumbprints and the application identity fields are absent.
+- `APP_CONTROL_SIGNER`, `APP_CONTROL_SIGNING_ID`, the thumbprints and the application identity fields are absent.
+- `APP_CONTROL_SIGNATURE_STATUS` is present and is `2` (unsigned), because a Linux file carries no signature.
 - `APP_CONTROL_VENDOR_TRUSTED` is `1` when package provenance vouched for the file.
 - `HASH` is the file's SHA-256.
 - `FILE_PATH` is the path of the file that was opened, after symbolic links.

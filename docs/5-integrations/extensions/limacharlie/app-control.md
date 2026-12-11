@@ -135,7 +135,7 @@ Install mode lets you put one host, or a selection of hosts, in a temporary wind
 
 Choose 1 hour, 4 hours, 24 hours, or a custom number of whole hours up to 168. Starting again on a host that is already in install mode restarts its window. While a window is on, the sensor page shows the time left, with **Restart window...** and **End install mode**.
 
-The action appears only when the organization is subscribed to the `ext-app-control` extension and you hold `app_control.get`, `app_control.set` and `sensor.tag`. Install mode reaches Windows and macOS hosts only: the `install-mode` policy has no platform list, which does not include Linux (see [Application Control on Linux](app-control/linux.md#requirements)). The console warns you when a selected host is on another platform, and tags it anyway. A change reaches the host the next time it syncs.
+The action appears only when the organization is subscribed to the `ext-app-control` extension and you hold `app_control.get`, `app_control.set` and `sensor.tag`. Install mode reaches Windows, macOS and Linux hosts once the `install-mode` policy names `linux`. The console creates it that way. An older policy with no platform list reaches Windows and macOS only until you extend it to Linux (**Extend to Linux…** on the Policies tab or in the dialog). The dialog checks each selected host against the policies the way the extension will, with that host's own tags. It skips any host where another policy wins, and names that policy. A change reaches each host at its next sync, usually within 5 minutes.
 
 ### How it works
 
@@ -143,7 +143,7 @@ Install mode uses nothing beyond what this page already describes. It is a polic
 
 | Piece | What it is |
 | --- | --- |
-| The `install-mode` policy | A reserved policy record in `app_control_policy`: `mode: permissive`, `stance: allowlist`, `trust_os_vendor: true`, no platform filter, matching the tag `appctl-install-mode`. Its `priority` is one below every other policy except the [lockdown](#lockdown) policy, which is ordered before it, so a sensor resolves it first. |
+| The `install-mode` policy | A reserved policy record in `app_control_policy`: `mode: permissive`, `stance: allowlist`, `trust_os_vendor: true`, platforms `windows`, `macos` and `linux` (an older policy may list none, which covers Windows and macOS only), matching the tag `appctl-install-mode`. Its `priority` is one below every other policy except the [lockdown](#lockdown) policy, which is ordered before it, so a sensor resolves it first. |
 | The `appctl-install-mode` tag | Added to the host with a time to live equal to the window. A host that carries it gets the `install-mode` policy. When the tag expires, the host matches its normal policy again. |
 | The `appctl-install-mode-until-<epoch seconds>` tag | Added in the same call with the same time to live. It records when the window ends so the console can show the time left. It expires together with the tag that does the work. |
 
@@ -151,7 +151,7 @@ Because the `install-mode` policy is `permissive`, executions that your normal p
 
 ### The `install-mode` policy
 
-The console creates the policy the first time you start install mode. It appears on the **Policies** tab with a **System: install mode** badge. For install mode to work the policy must stay enabled, in a mode that does not enforce, matching only the `appctl-install-mode` tag, with no platform filter, and ordered before every other enabled policy except `lockdown`. If a policy is later created with a lower `priority` number, or the record is edited into something that would not work, the Policies tab flags it with **Needs attention**, and starting install mode lists what is wrong and offers to repair the policy. The console never starts a window on top of a policy that would still block.
+The console creates the policy the first time you start install mode. It appears on the **Policies** tab with a **System: install mode** badge. For install mode to work the policy must stay enabled, in a mode that does not enforce, matching only the `appctl-install-mode` tag, listing Windows and macOS (Linux too once extended), or no platforms, and ordered before every other enabled policy except `lockdown`. If a policy is later created with a lower `priority` number, or the record is edited into something that would not work, the Policies tab flags it with **Needs attention**, and starting install mode lists what is wrong and offers to repair the policy. The console never starts a window on top of a policy that would still block.
 
 Anyone who holds `sensor.tag` can add the `appctl-install-mode` tag to a host, with or without a time to live, and the `install-mode` policy then applies to that host ahead of every other policy. The `app_control.set` requirement is enforced by the console only. The **Policies** tab shows how many hosts carry the tag right now, so review that count and the hosts behind it regularly.
 
@@ -167,13 +167,13 @@ Install mode is not a separate feature, so you can do the same through the API. 
 
 ## Lockdown
 
-**Lock down host…** on a sensor page, or in the sensor list's bulk actions, requests incident-response containment through Application Control. The host can still use the network. The `lockdown` policy has no platform list, so it reaches **Windows and macOS only** (see [Application Control on Linux](app-control/linux.md#requirements)); the bulk dialog skips other platforms, including Linux.
+**Lock down host…** on a sensor page, or in the sensor list's bulk actions, requests incident-response containment through Application Control. The host can still use the network. The `lockdown` policy the console creates covers Windows, macOS and Linux. An older one with no platform list covers Windows and macOS only until you extend it to Linux. The console offers that and always asks first, because it applies to every Linux host that carries `appctl-lockdown`, now or later. The dialog skips hosts the policy does not reach, and hosts where another policy wins, which it names. A change reaches each host at its next sync, usually within 5 minutes.
 
 The console creates a reserved, explicitly enabled `lockdown` policy in `app_control_policy` before adding the sensor tag `appctl-lockdown`:
 
 ```yaml
 priority: -2  # Example only: must be lower than every other policy, including install-mode.
-platforms: []
+platforms: [windows, macos, linux]
 tags: [appctl-lockdown]
 mode: enforcing
 stance: allowlist
@@ -190,9 +190,11 @@ When the policy reaches the host:
 - Applicable trusted-installer rules can also allow installer descendants and files written by those installers. Review these rules when defining containment. Already-running installer descendants whose lineage is no longer retained are reported and left running unless a deny rule matches, as described in [Programs that are already running](#programs-that-are-already-running).
 - Other running programs refused by the policy are reported and terminated, except the programs that are never stopped, as listed in [Programs that are already running](#programs-that-are-already-running). New executions refused by the policy are blocked.
 
+On Linux, programs that did not come from the distribution's own packages are stopped and blocked unless a rule allows them, including Docker, software from third-party repositories, programs under `/opt` and snaps. The network stays up, and the distribution's own SSH server keeps working. Containers are not exempt. A container runtime from the distribution's own packages keeps running. One from a third-party repository, such as Docker CE, is stopped, and while it is stopped, containers already running may go on, but none can be started or managed. A Linux host where the sensor finds no package information only reports. Releasing lockdown does not restart what it stopped.
+
 Use the Rules tab or rule editor to name `lockdown` when authorizing incident-response tools specifically during containment. A signer or path allow rule can authorize more software than a single-file hash rule; choose the scope deliberately.
 
-The dialog requires a reason. It stores a short URI-encoded reason in a companion sensor tag, visible in sensor tags, events and tag audit records. The reason tag shares any chosen TTL and is removed on release. Do not put secrets in the reason. By default, containment has **no user-selected TTL** and requires an explicit release; you can choose a limited duration instead, as a whole number of hours up to 168. Changes take effect on the next sensor sync, so the presence of a tag is not confirmation that the sensor has already applied containment. The sensor-page banner checks that the lockdown policy remains applicable.
+The dialog requires a reason. It stores a short URI-encoded reason in a companion sensor tag, visible in sensor tags, events and tag audit records. The reason tag shares any chosen TTL and is removed on release. Do not put secrets in the reason. By default, containment has **no user-selected TTL** and requires an explicit release; you can choose a limited duration instead, as a whole number of hours up to 168. Changes take effect on the next sensor sync, usually within 5 minutes, so a tag is not immediate containment and its presence is not confirmation that the sensor has already applied containment. The sensor-page banner checks that the lockdown policy remains applicable.
 
 **Release lockdown** removes the tag, checking the host's current tags even if the sensor list is stale. The host receives its next matching enabled policy on its next sync. If install mode is still tagged and matches, that policy can apply again; install mode cannot override lockdown while both tags are present. Terminated programs are not restarted.
 
@@ -217,13 +219,15 @@ respond:
     ttl: 3600
 ```
 
-Here `ttl: 3600` gives the tag a one-hour lifetime. `ttl` is optional and measured in seconds; **omit that line to require explicit release**. Adding the tag again with a `ttl` restarts its lifetime from that moment. Adding it again without a `ttl` does not remove a lifetime the tag already has. Automated tagging does not require the console dialog's reason or add its companion reason tag. Include incident context in your detection reports or case records.
+Here `ttl: 3600` gives the tag a one-hour lifetime. `ttl` is optional and measured in seconds; **omit that line to require explicit release**. Adding the tag again with a `ttl` restarts its lifetime from that moment. Adding it again without a `ttl` does not remove a lifetime the tag already has. Automated tagging does not require the console dialog's reason or add its companion reason tag. Include incident context in your detection reports or case records. The tag also locks down Linux hosts once the policy covers Linux.
 
 The console action needs `app_control.get`, `app_control.set`, and `sensor.tag`, and an Application Control subscription. Policy-only setup needs Application Control read/write access. Restrict `sensor.tag` access, and write access to D&R rules: anyone who can add or remove this tag, or who can create a rule that does, can request or release containment.
 
 ## Reading would-be blocks
 
 Application Control reports through these events, available on Windows, macOS and Linux. See the [EDR events reference](../../../8-reference/edr-events.md#app_control_denied) for the full fields.
+
+Application Control keeps its own rule, `ext-app-control-events`, in the organization's ext-exfil configuration, so sensors on Windows, macOS and Linux send the `APP_CONTROL_*` events: `APP_CONTROL_POLICY_REP`, `APP_CONTROL_DENIED`, `APP_CONTROL_UNRESOLVED`, `APP_CONTROL_DENIED_SUMMARY` and `APP_CONTROL_RESIDENT`. This needs the ext-exfil extension to be subscribed. Its `get_status` action reports whether the events are collected and what is missing. Do not delete or edit that rule.
 
 `APP_CONTROL_DENIED` means the policy denied an execution. If `APP_CONTROL_IS_ENFORCED` is `1`, the sensor blocked it. If it is `0`, the sensor is in `permissive` or `permissive_sync` and only reports what it would have blocked.
 
