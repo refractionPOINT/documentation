@@ -24,6 +24,12 @@ This page covers the day-to-day flow. See also:
 - [Defender attack surface reduction rules](mitigations/asr-rule-set.md): set named ASR rules to block (`asr_rule_set`, Windows).
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
+## Before your first audit or proposal
+
+Subscribe to [Vulnerability Reporting](vulnerability-reporting.md) (`ext-vulnerability-reporting`) and check that it has assessed the host. Mitigations checks for a matching exposure even when you select a sensor explicitly. If an audit or proposal reports a missing `extension_subscription` for `ext-vulnerability-reporting`, check that subscription first.
+
+Include the host's tag in [the configuration](#configuration) under `scope.include_tags`. An empty list selects no hosts. A proposal with `dry_run: true` shows which hosts qualify without changing them. A host excluded as `not_exposed` has no matching exposure in the current results.
+
 ## How a mitigation reaches a host
 
 1. **A record exists and is active.** A record starts as a `draft`. Setting its `status` to `active` is the decision that it may be used. The catalog installs records as drafts, so nothing applies until a person (or an API key with the right permissions) activates one.

@@ -139,7 +139,7 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
         mode: observe                          # start quietly and see who reads the decoys; stays in observe until mode: live
     ```
 
-    `spec: {}` above is a placeholder: copy the full `spec` of the library entry. See [Configuration](deception/configuration.md). In the web app, **Templates** > **Add from library** does the copy for you.
+    `spec: {}` above is a placeholder: copy the full `spec` of the library entry. If you copy the entire [library entry](deception/requests.md#list_kinds), remove the library-only `recommended` field. See [Configuration](deception/configuration.md). In the web app, **Templates** > **Add from library** does the copy for you.
 
     ```bash
     limacharlie deception config set --input-file deception.yaml --oid "$OID"
