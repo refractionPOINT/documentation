@@ -1,0 +1,144 @@
+---
+description: The Workflows definition format (schema 1) - inputs, steps, references, expressions, conditions, routing, collections, subflows and error routes.
+---
+
+# Write a workflow
+
+!!! warning "Experimental"
+    Workflows is experimental and not available in every region. See [Workflows](index.md).
+
+A workflow source is a JSON document. The service stores it byte for byte and the policy approves its exact SHA-256, so keep the file you review and the file you save identical.
+
+```json
+{
+  "schema": 1,
+  "inputs": {"sid": "string", "register": "boolean"},
+  "steps": [
+    {"id": "lookup", "use": "sensor.get", "with": {"sid": "$input.sid"}},
+    {"id": "send", "use": "http.post", "when": {"ref": "$input.register", "equals": true},
+     "url": "https://inventory.example.org/devices",
+     "with": {"sid": "$input.sid", "hostname": "$lookup.info.hostname"}}
+  ]
+}
+```
+
+- `schema` is `1`.
+- `inputs` maps each input name to a type: `string`, `number`, `boolean`, `object` or `array`. Every declared input is required.
+- `steps` holds 1 to 64 steps, run in order unless a step routes elsewhere. Each step has a unique `id` (a slug) and a `use`.
+- Duplicate JSON keys are refused.
+- An optional root `triggers` object enables [webhook starts](triggers.md#signed-webhooks).
+
+Get the current list of step types, connector actions, input types and limits from the catalog: `limacharlie workflow catalog`, or **Step catalog** on the console's Workflows page.
+
+## References
+
+A string that starts with `$` in `with`, `items`, `path` or `query` is a reference:
+
+| Reference | Value |
+| --- | --- |
+| `$input.sid` | The `sid` input |
+| `$lookup.info.hostname` | Field `info.hostname` of the output of step `lookup` |
+| `$active.items.0.name` | Index arrays with decimal positions |
+| `$item.value`, `$item.index` | The current element and its zero-based position, inside `map`, `filter` and `foreach` |
+| `$fetch.device.info` | Field `info` of branch `device` of `parallel` step `fetch` |
+
+A reference can only point to an input or an earlier step. A missing field, an out-of-range index or a reference to a step that was skipped fails the step. Every other string is a literal; strings inside inputs or action outputs are never evaluated.
+
+## Expressions
+
+Compute a value with a single-key object `{"$expr": "..."}` anywhere in `with`. Expressions use [CEL](https://cel.dev/) over JSON values only:
+
+```json
+{"id": "note", "use": "transform", "with": {
+  "title": {"$expr": "'Device ' + input.hostname"},
+  "critical": {"$expr": "steps.lookup.info.plat == 'windows' && input.score > 80"},
+  "total": {"$expr": "sum(input.sizes)"}
+}}
+```
+
+| Variable | Contents |
+| --- | --- |
+| `input` | The run inputs |
+| `steps` | Earlier step outputs by step ID, for example `steps.lookup.info.hostname` |
+| `item` | `item.value` and `item.index` inside a collection step |
+
+- The result must be a boolean, a string, a number or `null`. To build an object or list, use a `transform` with one expression per field.
+- Available: CEL operators, `has()`, string functions such as `startsWith`, `contains` and `size`, and `sum(list)` for a list of up to 256 numbers.
+- Not available: other macros (`map`, `filter`, `all`, `exists`), the clock, and any I/O.
+- Each expression is at most 1,024 characters. Evaluation has a cost limit; an expression that exceeds it, has a type error or reads a missing field fails the step.
+- `{"$expr": ...}` cannot be the whole `with` object, only a field value.
+
+## Conditions
+
+`when` (on any step) and `where` (on `map` and `filter`) take one of two forms:
+
+```json
+{"ref": "$input.register", "equals": true}
+{"expr": "input.score >= 50 && has(steps.lookup.info)"}
+```
+
+- `ref` and `equals` compare a reference with a literal JSON value. `equals` is required, including when comparing with `null`.
+- `expr` must evaluate to a boolean.
+- On most steps, a false `when` skips the step (reason `condition_false`). On a `branch`, it selects `else`.
+
+## Control steps
+
+| `use` | Fields | Does |
+| --- | --- | --- |
+| `transform` | `with` | Builds an object from literals, references and expressions |
+| `branch` | `when`, `then`, `else` | Continues at `then` or `else` (a later step ID or `$end`). Output `{"matched": true\|false}`. |
+| `jump` | `target` | Continues at a later step ID or `$end`. Use it to stop one path from falling through into another. |
+| `map` | `items`, `with`, optional `where` | Builds `with` for each matching element of up to 256. Output `items`, `count`. |
+| `filter` | `items`, `where` | Keeps matching elements of up to 256, unchanged. Output `items`, `count`. |
+| `parallel` | `branches` | Runs 2 to 8 independent `transform`, `http.get`, `sensor.get` or read-only `connector` steps and joins their outputs by branch ID. Branches cannot read each other or have conditions. |
+| `foreach` | `items`, `do` | Runs one action per element of up to 64, in order. Output `items` (one output per element) and `count`. |
+| `subflow` | `workflow`, `sha256`, `with` | Runs another workflow pinned by digest, then continues. |
+| `wait` | `timeout_seconds` | Resumes after 1 to 86,400 seconds |
+| `approval` | `timeout_seconds`, optional `with` | Waits for a person to approve or deny, until the timeout. See [Approvals](operations.md#approvals). |
+
+Routing destinations must be later steps, so a workflow cannot loop. Steps not on the route taken show as `skipped` with reason `not_selected`.
+
+### foreach
+
+```json
+{"id": "notify", "use": "foreach", "items": "$input.users",
+ "do": {"id": "msg", "use": "connector", "action": "slack.send_message", "connection": "team",
+        "with": {"channel": "C0123456789", "text": {"$expr": "'Check account ' + item.value"}}}}
+```
+
+- `do` is one unconditional `transform`, `sensor.get`, `http.*`, `extension`, `lc` or `connector` step without `on_error`.
+- Elements run one at a time. Each completed element is recorded before the next starts, so a lost answer never restarts the list. An ambiguous write ends the run as `unknown` instead.
+- More than 64 elements fails the step without truncating. An empty list completes with `count` 0.
+
+### subflow
+
+```json
+{"id": "enrich", "use": "subflow", "workflow": "user-lookup",
+ "sha256": "<digest of the child's approved source>", "with": {"user": "$input.user"}}
+```
+
+- The child is another workflow in the same organization. Its policy must set `allow_subflow: true` and approve exactly the pinned `sha256`. A different approved digest refuses the step.
+- `with` must match the child's declared inputs.
+- The child's steps run with the child's own policy: its identity, hosts, connections and extension allowlist. The parent's policy does not extend to the child.
+- The step's output is the output of the last step the child ran.
+- A child cannot contain a `subflow` step. The child runs inside the parent's run and is cancelled with it.
+
+## Error routes
+
+An action step can name `on_error`: a later step ID or `$end`. The run continues there when the action fails definitively:
+
+```json
+{"id": "user", "use": "connector", "action": "okta.get_user", "connection": "okta",
+ "with": {"user": "$input.login"}, "on_error": "not_found"},
+{"id": "found", "use": "transform", "with": {"status": "$user.status"}},
+{"id": "done", "use": "jump", "target": "$end"},
+{"id": "not_found", "use": "transform", "with": {"status": "unknown user"}}
+```
+
+- It applies to requests the service refused (such as `400`, `404` or `422`) and to transient failures that ran out of retries.
+- It never applies when access was denied (`401`, `403`, or a revoked policy grant: the run is `blocked`) or when a write's outcome is unknown (the run ends `unknown`).
+- It is not allowed on `transform`, `branch`, `jump`, `map`, `filter`, `approval`, `wait`, `sensor.isolate`, `sensor.verify`, `subflow` or a `foreach` child. The error-route step has no output; reading the failed step's output from it fails.
+
+## Action timeouts
+
+An action step may set `timeout_seconds` from 1 to 25 (the default is 25). It does not apply to control steps, `foreach`, `subflow` or `parallel` branches. On `wait` and `approval`, `timeout_seconds` is the wait time instead.

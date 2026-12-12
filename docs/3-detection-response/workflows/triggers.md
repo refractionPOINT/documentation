@@ -1,0 +1,129 @@
+---
+description: How a Workflows run starts - manual and API starts, the D&R start workflow action, signed webhooks, schedules and subflows.
+---
+
+# Triggers
+
+!!! warning "Experimental"
+    Workflows is experimental and not available in every region. See [Workflows](index.md).
+
+Every start names a workflow and supplies inputs that match its declared `inputs`. The run uses the source whose digest the policy approves at that moment, and keeps that definition until it ends.
+
+| Trigger | Source needs | Policy needs | Caller needs |
+| --- | --- | --- | --- |
+| Manual (console, CLI, API) | nothing | `allow_manual: true` | `workflow.exec` |
+| D&R rule | nothing | the rule in `dr_rules` | the rule's writer holds `workflow.exec` |
+| Signed webhook | `"triggers": {"webhook": true}` | `webhook_secret` | the signing secret |
+| Schedule | `triggers.schedule` | `allow_schedule: true` | no caller |
+| Subflow | nothing | `allow_subflow: true` | a parent step pinning its digest |
+
+## Manual and API starts
+
+All API paths are relative to `https://api.limacharlie.io/v1/workflows/{oid}` and take a JWT in `Authorization: Bearer`.
+
+```sh
+limacharlie workflow run start inventory --idempotency-key enrollment-42 \
+    --inputs-json '{"sid": "<sensor id>", "register": true}'
+```
+
+```http
+POST /runs
+{"workflow": "inventory", "inputs": {"sid": "<sensor id>", "register": true}, "idempotency_key": "enrollment-42"}
+```
+
+The answer is a receipt with the `run_id`, `state` and approved `sha256`. The idempotency key (1 to 128 bytes) is yours: if the answer is lost, send the same start again with the same key and inputs to get the same run. Reusing a key with other inputs or another workflow is a conflict (`409`). Keys are scoped to the organization and the caller for as long as the run is kept.
+
+In the console, open the workflow and select **Start run**. Enter the inputs and an idempotency key, or select **Generate a key**.
+
+## From a D&R rule
+
+The `start workflow` response action starts one run. It needs no `report` and works on every rule target.
+
+```yaml
+respond:
+  - action: start workflow
+    workflow: inventory
+    inputs:
+      sid: "{{ .routing.sid }}"
+      hostname: "{{ .routing.hostname }}"
+      pid: {$path: event/PROCESS_ID}
+```
+
+- `workflow` is a literal workflow name.
+- A string holding `{{` is a [template](../../4-data-queries/template-strings.md) and always renders a string. Other strings are literals.
+- `{$path: <path>}` copies the value at that path with its own JSON type (number, boolean, object, list or null). Paths use `/` separators and `[N]` list indexes, as in detection operators. Use a single match with up to 32 segments and 512 bytes. A wildcard, missing value or ambiguous match prevents delivery. Use typed paths only after all rule evaluators support them.
+- A missing field, `secret` or `pivot` templates, or rendered inputs over 64 KiB fail the action and send nothing.
+- The policy's `dr_rules` must list the rule as `<hive>.<rule name>`, for example `general.register-device` for rule `register-device` in the `dr-general` hive.
+- Each match starts a separate run.
+
+## Signed webhooks
+
+A signed webhook lets an outside system start a run without a LimaCharlie credential. The sender proves it knows a shared secret by signing each request.
+
+1. Add `"triggers": {"webhook": true}` to the source, then have the policy approve the new digest.
+2. Create a secret of at least 32 random bytes in the [secrets manager](../../7-administration/config-hive/secrets.md), for example with `openssl rand -hex 32`.
+3. Set `"webhook_secret": "hive://secret/<name>"` on the policy. The policy writer needs read access to the secret.
+4. Give the secret's exact content to the sender.
+
+The sender posts the run inputs to:
+
+```text
+POST https://api.limacharlie.io/v1/workflows/{oid}/hooks/{workflow}
+Content-Type: application/json
+X-Workflow-Timestamp: <unix seconds>
+X-Workflow-Id: <delivery id>
+X-Workflow-Signature: <signature>
+```
+
+| Part | Rules |
+| --- | --- |
+| Body | A JSON object of the run inputs, at most 64 KiB, uncompressed, with no duplicate keys. No query string. |
+| `X-Workflow-Timestamp` | Current Unix time in seconds, within 300 seconds of the service's clock |
+| `X-Workflow-Id` | A unique ID for this delivery matching `^[A-Za-z0-9_-]{1,128}$`, such as a UUID |
+| `X-Workflow-Signature` | 64 lowercase hex characters: HMAC-SHA256, keyed with the secret, of `timestamp + "." + oid + "." + workflow + "." + id + "." + body` |
+
+The signature covers the body's exact bytes, so sign the same bytes you send:
+
+```sh
+OID="<your organization ID>"
+WORKFLOW="inventory"
+ID="$(uuidgen)"
+TS="$(date +%s)"
+SIG="$({ printf '%s.%s.%s.%s.' "$TS" "$OID" "$WORKFLOW" "$ID"; cat body.json; } \
+  | openssl dgst -sha256 -hmac "$HOOK_SECRET" -hex | sed 's/^.* //')"
+curl -sS -X POST "https://api.limacharlie.io/v1/workflows/$OID/hooks/$WORKFLOW" \
+  -H 'Content-Type: application/json' \
+  -H "X-Workflow-Timestamp: $TS" -H "X-Workflow-Id: $ID" -H "X-Workflow-Signature: $SIG" \
+  --data-binary @body.json
+```
+
+- A valid request answers a run receipt. A delivery is sent once; the service never retries it.
+- `X-Workflow-Id` is the delivery's idempotency key. Resending the same ID with the same body returns the same run, so a sender can safely repeat an uncertain delivery with a new timestamp and signature. The same ID with a different body is refused with `409`.
+- A wrong signature, a timestamp out of range, a webhook that is not enabled in the approved source or a missing `webhook_secret` answers `403`. A malformed header or body answers `400`, a body over 64 KiB `413` and a content type other than `application/json` `415`.
+- Requests are rate-limited per sender address and organization.
+- To rotate the secret, update the secret's value and the sender together; requests signed with the old value fail from then on.
+
+## Schedules
+
+To run a daily inventory check at 09:00 in Vancouver, add this object at the root of a workflow that accepts a string input named `team`.
+
+```json
+{
+  "triggers": {
+    "schedule": {
+      "cron": "0 9 * * *",
+      "timezone": "America/Vancouver",
+      "missed": "skip",
+      "inputs": {"team": "inventory"}
+    }
+  }
+}
+```
+
+Approve that exact version with `allow_schedule: true`. The first run is due at the next matching time after the service discovers the approved schedule. The five numeric cron fields specify minute, hour, day of month, month and day of week (Sunday is 0). Use an IANA time zone and supply all required inputs.
+
+Choose `skip` if a late result would be stale. The service starts only a slot in the current minute. Choose `once` if the work still matters after an interruption. The service combines overdue slots into one catch-up run and resumes the schedule. Each slot uses a stable delivery key, so restarting a worker cannot duplicate an accepted slot.
+
+## Subflows
+
+A [`subflow` step](language.md#subflow) starts another workflow inside the current run. The child's policy must set `allow_subflow: true` and approve the digest the step pins.

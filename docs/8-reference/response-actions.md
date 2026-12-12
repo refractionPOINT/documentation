@@ -541,6 +541,20 @@ respond:
 
 For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-sessions/dr-sessions.md).
 
+### start workflow
+
+Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md) in the rule's organization. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`.
+
+```yaml
+- action: start workflow
+  workflow: inventory
+  inputs:
+    sid: "{{ .routing.sid }}"
+    pid: {$path: event/PROCESS_ID}
+```
+
+Strings holding `{{` are templates and render strings; `{$path: ...}` copies a value with its JSON type. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
+
 ---
 
 ## See Also
@@ -549,3 +563,4 @@ For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-session
 - [Detection Operators](detection-logic-operators.md)
 - [Endpoint Commands](endpoint-commands.md)
 - [AI Sessions](../9-ai-sessions/index.md)
+- [Workflows](../3-detection-response/workflows/index.md)

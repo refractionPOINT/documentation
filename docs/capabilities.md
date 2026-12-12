@@ -589,6 +589,17 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - Set up: [D&R-driven sessions](9-ai-sessions/dr-sessions.md), [Cost tracking](9-ai-sessions/cost-tracking.md)
 - Pricing: pricing page (session runtime; model usage is billed by your AI provider)
 
+### Workflows (experimental) {#workflows}
+
+- What it does: Connects events, decisions, approvals and actions in a versioned workflow. A rule can start one without creating a detection.
+- Good fit for: Teams already in the experimental rollout that need repeatable automation across services.
+- Requires: none
+- You provide: An enabled organization, explicit workflow permissions, a reviewed definition and an approval policy.
+- Onboarding: `advanced`
+- Set up: [Workflows quickstart](3-detection-response/workflows/quickstart.md)
+- CLI: `limacharlie workflow`
+- Pricing: pricing page
+
 ### Python playbooks {#playbooks}
 
 - What it does: Runs Python steps that rules or AI agents call, so repeated response work runs the same way every time without spending AI tokens.

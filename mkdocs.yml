@@ -405,6 +405,13 @@ nav:
       - Behavioral Detection: 3-detection-response/behavioral-detection.md
       - Unit Tests: 3-detection-response/unit-tests.md
       - Alternate Targets: 3-detection-response/alternate-targets.md
+      - Workflows (Experimental):
+          - Overview: 3-detection-response/workflows/index.md
+          - Quickstart: 3-detection-response/workflows/quickstart.md
+          - Write a Workflow: 3-detection-response/workflows/language.md
+          - Actions & Connectors: 3-detection-response/workflows/actions.md
+          - Triggers: 3-detection-response/workflows/triggers.md
+          - Runs & Operations: 3-detection-response/workflows/operations.md
       - Managed Rulesets:
           - Community Rules: 3-detection-response/managed-rulesets/community-rules.md
           - Sigma Converter: 3-detection-response/managed-rulesets/sigma-converter.md
