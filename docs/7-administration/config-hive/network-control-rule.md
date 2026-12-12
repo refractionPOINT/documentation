@@ -105,7 +105,7 @@ A domain rule matches the addresses the name **resolved to**, learned from the h
 
 ## Applications
 
-Each selector is `{"kind": ..., "value": ...}`, matched through the same matcher as [Application Control rules](app-control-rule.md#rule-kinds), so the kinds, their platforms and the Linux limits are the same:
+Each selector is `{"kind": ..., "value": ...}`, matched through the same matcher as [Application Control rules](app-control-rule.md#rule-kinds), so the kinds, their platforms and the Linux limits are the same. A program matches the rule's `apps` when it matches any one selector:
 
 | Kind | Matches |
 | --- | --- |
@@ -381,7 +381,7 @@ Saved as `deny-ssh-other`. `192.0.2.0/24` is a documentation range: use your own
 
 ### One program only
 
-Allow a backup agent to reach its server by path and signer, but nothing else to that server:
+Allow a backup agent, identified by its signer, to reach its server, and no other program to reach that server:
 
 ```json
 {
@@ -395,7 +395,7 @@ Allow a backup agent to reach its server by path and signer, but nothing else to
 }
 ```
 
-Take the exact signer string from a real event rather than typing it.
+Take the exact signer string from a real event rather than typing it. The entries of `apps` are alternatives: a program matches if any one of them matches, so adding a `path` entry would widen the rule, not narrow it.
 
 ### A temporary exception
 
@@ -419,7 +419,7 @@ limacharlie hive set \
   --key temp-allow-vendor \
   --input-file temp-rule.json \
   --enabled \
-  --expiry "$(date -d '+7 days' +%s)" \
+  --expiry "$(python3 -c 'import time; print(int(time.time()) + 7 * 86400)')" \
   --comment "Vendor access, time limited"
 ```
 

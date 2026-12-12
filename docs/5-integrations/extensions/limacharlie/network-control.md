@@ -85,7 +85,7 @@ If you are not sure whether your subscription predates the change, re-key anyway
 
 ### 4. Upgrade the sensors
 
-Upgrade the sensors that a policy will cover to an agent that includes Network Control, and on Windows check that the host also runs a kernel driver that includes it. A sensor that cannot enforce applies nothing and says why in its [status](#status-and-degraded-bits): an older agent ignores the policy, and a Windows host with an older driver reports `UNSUPPORTED`.
+Upgrade the sensors that a policy will cover to an agent that includes Network Control, and on Windows check that the host also runs a kernel driver that includes it. A sensor that cannot enforce applies nothing. An older agent ignores the policy and reports no Network Control [status](#status-and-degraded-bits) at all. A Windows host whose driver does not include Network Control reports `UNSUPPORTED`.
 
 ### 5. Observe, then enforce
 
@@ -224,6 +224,8 @@ Notes on Linux:
 - Domain learning needs kernel 5.9 or later, or RHEL 8's `4.18.0-553`. On kernel 5.8 the sensor learns no domains, so `remote_domains` rules match nothing and the status says `NO_DOMAINS`. Address, port, application and user rules are not affected.
 - It has been exercised on RHEL 8 family (Rocky Linux 8), Ubuntu 20.04, 22.04 and 24.04, Debian 12 and Fedora 45.
 - A rule with `apps` or `users` never matches ICMP on Linux.
+- Sockets bound before the first policy are named by a sweep that runs when a policy is installed and every 60 seconds after. The status shows `OWNERS_UNKNOWN` until the first sweep completes.
+- A service started by its first incoming connection holds no socket when that connection is judged. An inbound rule scoped by `apps` for such a service needs a `ports` condition beside it.
 
 Notes on Windows:
 
@@ -232,8 +234,6 @@ Notes on Windows:
 Notes on macOS:
 
 - ICMP from sockets (ping, raw sockets) is judged. ICMP that the kernel answers by itself, such as the echo reply to an incoming ping, is not seen. Do not rely on an inbound ICMP deny (or `default_inbound: deny`) to stop a Mac answering pings. The status says `NO_ICMP` when this applies.
-- A service started by its first incoming connection holds no socket when that connection is judged. An inbound rule scoped by `apps` for such a service needs a `ports` condition beside it.
-- Sockets bound before the first policy are named by a sweep that runs when a policy is installed and every 60 seconds after. The status shows `OWNERS_UNKNOWN` until the first sweep completes.
 
 A sensor that cannot enforce never applies part of a policy. It reports why in the [status](#status-and-degraded-bits).
 
@@ -331,7 +331,7 @@ Saved as `cloud-metadata-aws`. The link-local DNS alias and the time service hav
 }
 ```
 
-Saved as `cloud-metadata-aws-dns`. This rule covers the link-local alias `169.254.169.253` only. EC2 instances normally get the VPC resolver at the VPC network's base address plus two (for example `10.0.0.2`) from DHCP, and that is the address most hosts actually query. Also allow DNS to the resolver the instance uses: read it from `/etc/resolv.conf` or the adapter's DNS servers, and put it in a Lookup as in the [rule page example](../../../7-administration/config-hive/network-control-rule.md#default-deny-outbound-with-dns-to-the-configured-resolvers). Without it, a default-deny host can lose DNS and with it every domain rule.
+Saved as `cloud-metadata-aws-dns`. This rule covers the link-local alias `169.254.169.253` only. EC2 instances normally get the VPC resolver at the VPC network's base address plus two (for example `10.0.0.2`) from DHCP, and that is the address most hosts actually query. Also allow DNS to the resolver the instance uses: read it from `/etc/resolv.conf` or the adapter's DNS servers, and put it in a Lookup as in the [rule page example](../../../7-administration/config-hive/network-control-rule.md#default-deny-outbound-with-dns-to-the-configured-resolvers). Without it, a default-deny host can lose DNS and with it every domain rule. On an instance that uses the IPv6 endpoints of the Amazon DNS server (`fd00:ec2::253`) or of the time service (`fd00:ec2::123`), add those addresses to the DNS and time records: the records below, like the console's, cover IPv4 only.
 
 ```json
 {
@@ -400,7 +400,7 @@ Saved as `cloud-metadata-azure-health-probes`.
 
 On Google Cloud and Azure, also check the DNS servers the VM is really configured with (`/etc/resolv.conf` or the adapter's DNS servers) and allow those if they differ from the addresses above.
 
-To limit the records to one policy, add a `policies` list. To apply them to every cloud VM policy, leave it out. A rule that no sensor of that cloud needs is harmless: it only allows a link-local address that does not exist there.
+To limit the records to the policies of one cloud, add a `policies` list. Leaving it out applies a record to every policy in the organization, on-premises hosts included. The records for `169.254.0.0/16` addresses only allow a link-local address, so they do little where that cloud is absent. The others do not: `168.63.129.16` is a public address and `fd00:ec2::254` a unique-local one. **Always limit the Azure records with `policies` to the policies that cover Azure VMs**, above all the inbound `cloud-metadata-azure-health-probes`, which otherwise lets any inbound packet from that source address through a `default_inbound: deny` on every host. Limit the AWS records the same way. The console picker asks which policies to write the records for.
 
 ## Domain rules and their limits
 

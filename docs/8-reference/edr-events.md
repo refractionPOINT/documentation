@@ -1712,14 +1712,16 @@ Repeats of the same process, rule, destination and port within five minutes are 
 
 #### Reason codes {#network_control_denied-reason-codes}
 
-| `NETWORK_CONTROL_REASON` | Meaning |
-| --- | --- |
-| `1` | A rule decided. `NETWORK_CONTROL_MATCHED_RULE_ID` names it. |
-| `2` | No rule decided, so the policy default did. The rule id is `default`. |
-| `3` | The flow was decided before the sensor had identified the process, and its identity could have changed the answer (a rule with `apps` or `users`). |
-| `4` | The flow would have been denied, but the policy had been demoted to permissive because its lease lapsed. |
-| `5` | Always allowed (loopback, DHCP, IPv6 neighbour discovery, the sensor's own traffic). It never produces an event. |
-| `6` | `monitor`: a `monitor` rule or default reported the flow, which was allowed. `NETWORK_CONTROL_IS_ENFORCED` is `0`. |
+| `NETWORK_CONTROL_REASON` | Name | Meaning |
+| --- | --- | --- |
+| `1` | `RULE` | A rule decided. `NETWORK_CONTROL_MATCHED_RULE_ID` names it. |
+| `2` | `DEFAULT` | No rule decided, so the policy default did. The rule id is `default`. |
+| `3` | `PENDING_CLASS` | The flow was decided before the sensor had identified the process, and its identity could have changed the answer (a rule with `apps` or `users`). |
+| `4` | `LEASE_LAPSED` | The flow would have been denied, but the policy had been demoted to permissive because its lease lapsed. |
+| `5` | `ALWAYS_ALLOWED` | Always allowed (loopback, DHCP, IPv6 neighbour discovery, the sensor's own traffic). It never produces an event. |
+| `6` | `MONITOR` | A `monitor` rule or default reported the flow, which was allowed. `NETWORK_CONTROL_IS_ENFORCED` is `0`. |
+
+The event carries the number. The names are the ones the other Network Control pages use. A D&R rule matches the number, for example `value: 6` for `MONITOR`.
 
 ### NETWORK\_CONTROL\_DENIED\_SUMMARY
 
@@ -1760,7 +1762,7 @@ Every `SYNC` event carries two sequences, which use the same field names so that
 | `NETWORK_CONTROL_REFUSED` | Present while the last policy was declined: the declined `NETWORK_CONTROL_GENERATION`, `NETWORK_CONTROL_REFUSAL` (`1` invalid, `2` unknown key, `3` foreign, `4` rolled back, `5` clock skew, `6` refused, `7` not newer), `NETWORK_CONTROL_REFUSAL_DETAIL` and a timestamp. |
 | `NETWORK_CONTROL_N_JUDGED`, `_N_DENIED`, `_N_WOULD_DENY` | Cumulative counts of flows judged, denied and would-be denied (the enforcement point only). |
 | `NETWORK_CONTROL_N_LOST`, `_N_SUPPRESSED` | Denials the point lost to a full buffer, or suppressed by its rate limit of 8 a second per rule (the enforcement point only). |
-| `NETWORK_CONTROL_N_DNS_LEARNED`, `_N_DNS_UNTRUSTED`, `_N_QUERIES_EVICTED` | Addresses learned from DNS answers, answers refused because the server was not a trusted resolver, and pending queries lost for room. |
+| `NETWORK_CONTROL_N_DNS_LEARNED`, `_N_DNS_UNTRUSTED`, `_N_QUERIES_EVICTED` | Addresses learned from DNS answers; DNS exchanges with a port 53 server that is not one of the host's configured resolvers, counted once per query, or once per answer when the query was not seen (nothing is learned from them); and pending queries lost for room. |
 | `NETWORK_CONTROL_N_TRUSTED_RESOLVERS`, `_N_LEARNABLE_RESOLVERS` | Resolvers the sensor found, and how many of them it can learn from. |
 | `NETWORK_CONTROL_LEASE_HELD`, `_LEASE_REMAINING_SEC` | Whether the point holds a lease, and for how long (the enforcement point only). |
 
