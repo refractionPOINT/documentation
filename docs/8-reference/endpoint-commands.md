@@ -1889,6 +1889,8 @@ Restart the sensor process. The sensor shuts down exactly as it would for an adm
 
 The sensor refuses the command when nothing would bring it back, such as a sensor running in the foreground rather than as a service, so it cannot take a host offline permanently.
 
+**During network isolation**, avoid restarting the sensor on Linux and Windows. Stopping the service can briefly restore network access. Sensors with the isolation check refuse `restart_core` unless the kernel component confirms that isolation is off. Older sensors may accept the command. On macOS, the network filter stays active across a sensor process restart.
+
 **Platforms:** macOS | Windows | Linux
 
 **Parameters:**
@@ -1897,14 +1899,23 @@ The sensor refuses the command when nothing would bring it back, such as a senso
 
 **Response Event:** SERVICE_RESTART_REP
 
-A refusal always produces a reply, with `ERROR` set to `50` and `ERROR_MESSAGE` giving the reason. `170` means another lifecycle command is already in progress. On success the reply is best-effort, because the sensor may exit before sending it. Treat the sensor reconnecting as the confirmation that it restarted.
+A refusal includes `ERROR` and an explanation in `ERROR_MESSAGE`.
+
+| ERROR | What it means |
+| --- | --- |
+| `5` | Network isolation is active. Keep the sensor running while containment is required. |
+| `50` | The sensor cannot rely on a service manager to restart it. |
+| `110` | The kernel component cannot report isolation status. This can happen when the driver is missing or unavailable. The sensor cannot confirm whether the host is isolated. |
+| `170` | The sensor is busy. Check the reason and retry when the operation has finished. |
+
+On success the sensor may exit before sending its reply. Check that it reconnects and has a new process ID to confirm the restart.
 
 > **Note:** Requires sensor version 5.3.10 or later. Older sensors silently drop the request.
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> restart_core --is-confirmed
+limacharlie task send --sid <SID> --task 'restart_core --is-confirmed'
 ```
 
 ---
