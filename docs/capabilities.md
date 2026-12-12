@@ -124,6 +124,17 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - CLI: `limacharlie app-control`
 - Pricing: `app_control`
 
+### Network Control {#network-control}
+
+- What it does: A host firewall the sensor enforces on Windows, macOS and Linux. Ordered allow, deny and monitor rules by protocol, port, address, domain, program, user and time, with a default for each direction. Start in audit mode, soak rules with monitor, then enforce. Preview: not generally available, turned on region by region, and on Windows it also needs a sensor kernel driver that includes it.
+- Good fit for: Servers and workstations that should only reach known destinations, such as a default-deny outbound policy for a managed fleet, and teams ready to maintain the allow list.
+- Requires: [EDR sensor](#edr) of a version that includes Network Control (not released yet), and [Application Control](#app-control)'s extension, which carries it
+- You provide: Decide the policy and the hosts it covers. On cloud VMs, allow the metadata service and DNS before enforcing.
+- Onboarding: `advanced`
+- Set up: [Network Control](5-integrations/extensions/limacharlie/network-control.md)
+- CLI: `limacharlie hive list --hive-name network_control_policy`
+- Pricing: pricing page (no product key in the Pricing API yet)
+
 ### File and registry integrity monitoring {#integrity}
 
 - What it does: Alerts when watched files or registry values change, such as system binaries or configuration files.

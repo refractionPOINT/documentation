@@ -82,6 +82,16 @@ See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rol
 
 **Billed.** [[price:app_control]] per endpoint per month.
 
+## Network Control (preview)
+
+**What it is.** A host firewall the sensor enforces on Windows, macOS and Linux, part of the Application Control extension. Ordered allow, deny and monitor rules, and a default for each direction. Not generally available yet, and turned on region by region. See [Network Control](../../5-integrations/extensions/limacharlie/network-control.md).
+
+**When.** After Application Control, for customers who want default-deny outbound on servers. Cloud VMs need the metadata service and DNS allowed first: the page has ready-to-save records for Google Cloud, AWS and Azure.
+
+**At scale.** Policies are `network_control_policy` records and rules are `network_control_rule` records. The rollout is the same by tag: a permissive policy first, a `monitor` default or `monitor` rules to soak, then enforcing on a pilot tag. Shared address and domain lists are org Lookups, so each tenant supplies its own resolvers without changing the rules. Git Sync does not carry these two hives yet. For tenants that subscribed before Network Control was turned on in their region, add the three Network Control events to event collection, and re-key `ext-app-control` if rules use Lookups (see [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization)). Roll back with an explicit `mode: off`, never by deleting the policy.
+
+**What it produces.** `NETWORK_CONTROL_DENIED` and related events. Two managed alert rules (policy refused, enforced deny) are off by default.
+
 ## Integrity (FIM)
 
 **What it is.** File and registry change monitoring by pattern, scoped by platform and tag. A match is a `FIM_HIT` event in the sensor's timeline. See [Integrity](../../5-integrations/extensions/limacharlie/integrity.md) and the [FIM use case](../use-cases/fim.md).

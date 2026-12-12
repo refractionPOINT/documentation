@@ -510,6 +510,7 @@ and [NIST SP 800-53 Rev. 5](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final).
 
 - [Application Control policies](../../../7-administration/config-hive/app-control-policy.md)
 - [Application Control rules](../../../7-administration/config-hive/app-control-rule.md)
+- [Network Control](network-control.md): the host firewall that shares this extension (preview)
 - [Sensor tags](../../../2-sensors-deployment/sensor-tags.md)
 - [Config Hive overview](../../../7-administration/config-hive/index.md)
 - [Permissions](../../../8-reference/permissions.md#application-control)
