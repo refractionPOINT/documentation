@@ -6,7 +6,7 @@ Each preset shows the part of the `cloud_sensor` record that differs from the ba
 
 Notes that apply to every preset:
 
-- Keys, signing secrets and tokens are shown as `hive://secret/<name>` references to a secret you create first, for example with `limacharlie secret set --key <name> --value "<value>" --enabled`. You can also write the value in the record directly.
+- Keys, signing secrets and tokens are shown as `hive://secret/<name>` references to a secret you create first, for example with `read -rs V && jq -n --arg s "$V" '{secret: $s}' | limacharlie secret set --key <name> --enabled`, which keeps the value off the command line. You can also write the value in the record directly.
 - Platforms that verify the URL when you register it call the hook URL, so the URL they are given must carry the secret (`https://<hook-domain>/<oid>/<hook-name>/<secret>`) unless the platform lets you set an `Authorization` header.
 - Where a detail is marked **unconfirmed**, the platform's public documentation does not state it. Test with a real delivery before relying on it.
 
@@ -435,9 +435,12 @@ webhook:
       - X-Zendesk-Webhook-Signature
     encoding: base64
     payload: "{header:X-Zendesk-Webhook-Signature-Timestamp}{body}"
+    timestamp:
+      source: header:X-Zendesk-Webhook-Signature-Timestamp
+      tolerance: 5m
 ```
 
-Zendesk's page gives no timestamp tolerance, so none is set. Add a `timestamp` block if you want one.
+Zendesk's page gives no timestamp tolerance. 5 minutes is a choice, the same as Slack's.
 
 ### Svix
 
