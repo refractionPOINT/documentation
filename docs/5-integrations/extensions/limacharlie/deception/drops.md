@@ -174,7 +174,7 @@ There is no machine to isolate: a token hit arrives on the extension's adapter o
 
 The token stays wherever you put it. Deleting it stops the alerts. Remove it from the wiki, ticket or share too.
 
-Page through tokens with `list_drops` (filters `forms`, `states`, `text`, `name`, `managed_by` (`config` or `api`) and `include_test`, newest first). Every token carries `managed_by` and, for a declared token, its `name`, and `hit_count_7d`: its real hits over the last 7 days, live and observe, link previews and scanners included, test hits excluded.
+Page through tokens with `list_drops` (filters `forms`, `states`, `text`, `name`, `managed_by` (`config` or `api`) and `include_test`, newest first). Every token carries `managed_by` and, for a declared token, its `name`, and `hit_count_7d`: its real hits over the last 7 days, live and observe, link previews and scanners included, test hits excluded. The last hit time also includes Observe activity. For example, a token used once in Observe mode and tested twice has one non-test hit and two test hits. Check the mode on the individual hit before treating it as a Live alert.
 
 ## Testing and coverage
 
