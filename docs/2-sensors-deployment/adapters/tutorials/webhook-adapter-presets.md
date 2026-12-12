@@ -16,7 +16,7 @@ Notes that apply to every preset:
 
 Docs: [Overe webhooks](https://intercom.help/overe/en/articles/9963439-using-webhooks)
 
-Overe registers a URL with `POST <url>?subscription_challenge=<string>` and expects `{"subscriptionChallenge": "<string>"}`. Deliveries are signed with RSA-PSS (SHA-256) over `<body>.<Date header>`, with the public key shown in the Overe portal.
+Overe registers a URL with a request to `<url>?subscription_challenge=<string>` and expects `{"subscriptionChallenge": "<string>"}`. Overe's documentation shows a `POST` and its support has described a `GET`, so the preset leaves `method` unset and answers either. Deliveries are signed with RSA-PSS (SHA-256) over `<body>.<Date header>`, with the public key shown in the Overe portal. Each signature in `X-Overe-Signature` carries an `rsa-v1=` version prefix.
 
 ```yaml
 sensor_type: webhook
@@ -32,6 +32,7 @@ webhook:
         -----END PUBLIC KEY-----
     headers:
       - X-Overe-Signature
+    prefix: "rsa-v1="
     encoding: base64
     format: list
     separator: ","
@@ -40,7 +41,6 @@ webhook:
       source: header:Date
       tolerance: 5m
   challenge:
-    method: POST
     token: query:subscription_challenge
     response:
       format: json
@@ -48,7 +48,7 @@ webhook:
         subscriptionChallenge: "{token}"
 ```
 
-Unconfirmed: Overe describes the signature header as a list of signatures but does not state the separator or whether each value has a prefix. If a real delivery shows a version prefix before each signature, set `prefix` to it. The documentation also calls `Date` a unix timestamp in the text and parses it as a date in its example; the adapter accepts both forms.
+Unconfirmed: Overe describes the signature header as a list of signatures but does not state the separator. Its documentation also calls `Date` a unix timestamp in the text and parses it as a date in its example. The adapter accepts both forms for the `tolerance` check, but the signed payload uses the `Date` header exactly as it arrives, so this preset works when the header holds the same value Overe signed. If every delivery is refused with `401 invalid signature`, compare a real `Date` header with what Overe signs.
 
 ### Microsoft Graph change notifications
 
