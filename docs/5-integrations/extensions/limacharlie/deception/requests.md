@@ -364,7 +364,7 @@ With `summary: true` the answer adds `summary`: the number of `decoys` and disti
 
 ## list_hosts
 
-Paginated by sensor id: every **targeted** sensor, with a decoy or not, with its hostname, a `status`, its decoys and the last rollout visit. It answers "which of my targeted hosts are not protected". The web app shows it as **Decoys** > **View: Hosts** and on each sensor's Overview page.
+Paginated by sensor id: every **targeted** sensor, with a decoy or not, with its hostname, a `status`, its decoys and the last rollout visit. It answers "which of my targeted hosts are not protected". The web app shows it as **Host decoys** > **View: Hosts** and on each sensor's Overview page.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -391,7 +391,7 @@ A targeted sensor the rollout has not reached yet is listed as `not_reached` onc
 
 All three act on the decoys named by `instance_ids`, or on the live decoys of a scope: a `sid`, a `policy`, a `template`, or a combination of them (for example every decoy of one template on one host). `template` need not be in your configuration any more, so the decoys of a removed template stay reachable. `rotate` and `remove` refuse to act on the whole organization: one of `instance_ids`, `sid`, `policy` or `template` is required (`scope_required`). A scoped `verify` or `rotate` never includes test decoys; a scoped `remove` does.
 
-Each call handles a bounded batch and answers `more: true` when there is more: send it again to continue. The web app's **All decoys of …** menu on the Decoys tab does this for you.
+Each call handles a bounded batch and answers `more: true` when there is more: send it again to continue. The web app's **All decoys of …** menu on the **Host decoys** tab does this for you.
 
 - **`verify`** checks the hash of each decoy on its host. The daily run also verifies decoys. An offline sensor is not queued: run it again when the sensor is online.
 - **`rotate`** retires the decoys and plants replacements with new secrets at new paths, for example after a decoy leaked. A replacement is planted only where the path is free: if a changed file still occupies it, the replacement fails as `path in use`. For decoys on offline sensors, rotate the ones its issues name by `instance_ids` later: running the scoped rotation again would rotate the whole scope again, its new replacements included.
@@ -534,6 +534,8 @@ limacharlie deception drops draft-document --format docx --oid "$OID"
 ## list_kinds
 
 Every decoy kind with its settings version and JSON schema, plus `library` (the default templates), `library_alerts` and `template_alerts` (per library template and per template of yours, whether it raises a read alert and a use alert, and what triggers each), `benign_readers` (the [starter list of benign readers](configuration.md#starter-list-of-benign-readers)) and the record `schema_version`. Use it to write a valid template for a kind you have not used, including from an AI agent.
+
+When copying a complete entry from `library` into `templates`, omit `recommended`. It marks a suggested starter template in the library. The configuration rejects it as an unknown field. **Add from library** in the web app handles this for you.
 
 ## uninstall_status
 
