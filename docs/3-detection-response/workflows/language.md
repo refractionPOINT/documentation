@@ -26,7 +26,7 @@ A workflow source is a JSON document. The service stores it byte for byte and th
 - `inputs` maps each input name to a type: `string`, `number`, `boolean`, `object` or `array`. Every declared input is required.
 - `steps` holds 1 to 64 steps, run in order unless a step routes elsewhere. Each step has a unique `id` (a slug) and a `use`.
 - Duplicate JSON keys are refused.
-- An optional root `triggers` object enables [webhook starts](triggers.md#signed-webhooks).
+- An optional root `triggers` object enables [webhook starts](triggers.md#signed-webhooks) and [schedules](triggers.md#schedules).
 
 Get the current list of step types, connector actions, input types and limits from the catalog: `limacharlie workflow catalog`, or **Step catalog** on the console's Workflows page.
 

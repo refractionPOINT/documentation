@@ -65,7 +65,7 @@ Use `{"use": "lc", "action": "<name>", "with": {...}}`. The policy must have an 
 - `feedback_destination` must be `case`. A Feedback answer does not resume the run; use an [approval](operations.md#approvals) for decisions.
 - `reliable_task.create` targets one sensor. `task` must be a literal command in the source, not a reference. `context` defaults to the run's operation ID, which comes back on the sensor's receipt. A receipt confirms delivery, not the effect.
 - `ai_agent.run` starts a session from a literal agent name and returns only its `session_id`. The gateway resolves the agent credentials. The workflow continues without waiting for the session to finish.
-- `playbook.run` takes a literal playbook name. The playbook receives the policy `identity` reference as its `credentials`; you cannot set them in `with`.
+- `playbook.run` takes a literal playbook name. The policy identity authenticates the gateway request. The playbook receives its name and data only. It cannot use the workflow key.
 - `case.create` has no idempotency key. When its outcome is uncertain, check Cases before starting another run. `case.update` returns `updated: 0` when no case matched, which is not a failure.
 - An extension answer that carries an `error` fails a read and makes a write's outcome `unknown`.
 

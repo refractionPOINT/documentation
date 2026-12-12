@@ -64,17 +64,16 @@ When an approval precedes `sensor.isolate`, the console names the sensor to be i
 
 ## Replay a run offline
 
-Replay re-simulates a finished or running run with its stored inputs, to understand a result or test new mocks. It sends nothing, resolves no secret, stores nothing and starts no run. It needs `workflow.run.get` and `workflow.set`.
+Replay shows the path recorded by a finished or running workflow. It uses the stored transitions and original plan. It does not evaluate expressions on private inputs, make calls, resolve secrets or start a new run. It needs `workflow.run.get` and `workflow.set`.
 
 ```http
 POST /runs/{run_id}/replay
-{"mocks": {"lookup": {"info": {"hostname": "test-host"}}, "send": {}}}
+{}
 ```
 
-- Replay uses the exact source the run executed. If you pass `source`, it must be those exact bytes; any other source is refused with `409`. To try a changed definition, use `POST /simulate` with your own inputs instead.
-- Action outputs are not replayed. Supply a mock for each external step, as for a simulation; a step without one stops the replay as `blocked` with a `missing_mock` issue. Use `{"$error":"action_failed"}` to exercise a definitive refusal and its error route. For `foreach` items use mock keys `<step>.<index>`; for `parallel` branches, `<step>.<branch>`; for approvals, `{"decision": "approve"}`.
-- The answer has the same shape as a simulation, without step outputs.
-- Runs started before replay was available may have no stored source; pass the approved source to replay them.
+- To display the replay on an editor canvas, pass the exact executed `source`. A different source returns `409`.
+- The answer has the shape of a simulation without input or output values. A run that has not completed shows where it stopped.
+- Replay refuses custom mocks. To explore a different outcome or a changed draft, use `POST /simulate` with sample inputs. For a simulated action failure, set the mock to `{"$error":"action_failed"}`.
 
 ## Revisions and rollback
 

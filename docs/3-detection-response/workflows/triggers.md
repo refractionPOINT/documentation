@@ -51,7 +51,7 @@ respond:
 
 - `workflow` is a literal workflow name.
 - A string holding `{{` is a [template](../../4-data-queries/template-strings.md) and always renders a string. Other strings are literals.
-- `{$path: <path>}` copies the value at that path with its own JSON type (number, boolean, object, list or null). Paths use `/` separators and `[N]` list indexes, as in detection operators. Use a single match with up to 32 segments and 512 bytes. A wildcard, missing value or ambiguous match prevents delivery. Use typed paths only after all rule evaluators support them.
+- `{$path: <path>}` copies the value at that path with its own JSON type (number, boolean, object, list or null). Paths use `/` separators and `[N]` list indexes, as in detection operators. Use a single match with up to 32 segments and 512 bytes. A wildcard, missing value or ambiguous match prevents delivery. Before enabling the rule, use a test event and confirm the run receives the expected value type. If typed paths are unavailable in your region, use string templates and declare string inputs.
 - A missing field, `secret` or `pivot` templates, or rendered inputs over 64 KiB fail the action and send nothing.
 - The policy's `dr_rules` must list the rule as `<hive>.<rule name>`, for example `general.register-device` for rule `register-device` in the `dr-general` hive.
 - Each match starts a separate run.

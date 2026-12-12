@@ -9,6 +9,8 @@ description: Create, test, approve and run a first workflow from the console or 
 
 You need a user or API key with `workflow.get`, `workflow.set`, `workflow_policy.get`, `workflow_policy.set`, `workflow.exec` and `workflow.run.get`. No role grants them by default.
 
+The D&R example also needs `dr.set` to save a general rule, `apikey.ctrl` to create a key and `secret.set` to store it. The policy reviewer needs `secret.get` or `secret.get.inventory-key` and access to the secret's scope. An administrator can prepare the key and secret separately.
+
 ## Start a run by hand
 
 This workflow only transforms its input, so it needs no identity, host or secret. Save it as `hello.json`:
