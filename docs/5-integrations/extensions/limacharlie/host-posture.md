@@ -12,7 +12,7 @@ Host Posture checks your Windows, macOS and Linux sensors for misconfigurations:
 ## Requirements
 
 - The `ext-host-posture` extension subscribed in the organization. See [Enabling the extension](#enabling-the-extension).
-- Windows, macOS or Linux sensors on version 5.4.4 or later. Older sensors do not run the rules of your hive correctly (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Rules that scan files or process memory with YARA, or read the installed programs of Windows, need sensor 5.4.5 or later. Windows policy rules (password and lockout policy, advanced audit policy, user rights, and Intune policy keys) need a sensor whose evaluator is 1.5, and rules that read per-user settings of logged-on users (`HKCU`) need evaluator 1.6. A sensor that cannot run a rule reports it `unsupported`, never passing.
+- Windows, macOS or Linux sensors on version 5.4.4 or later. Older sensors do not run the rules of your hive correctly (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Rules that scan files or process memory with YARA, or read the installed programs of Windows, need sensor 5.4.5 or later. Windows policy rules (password and lockout policy, advanced audit policy, user rights, and Intune policy keys) need a sensor whose evaluator is 1.5, and rules that read per-user settings of logged-on users (`HKCU`) need evaluator 1.6. The [Linux root encryption and firewall rules](#linux-root-encryption-and-firewall) need evaluator 1.7. A sensor that cannot run a rule reports it `unsupported`, never passing.
 - The [Exfil](exfil.md) extension (`ext-exfil`) subscribed. Sensors send their scan results only for events an exfil rule names, and Host Posture adds its own rule for the scan reply (`ext-host-posture-scan-replies`) to that configuration. `limacharlie host-posture status` reports it under `scan_replies`, and says plainly when the organization's sensors cannot send results.
 - [Permissions](#permissions): `host_posture.get` and `host_posture.set` for rules (saving, enabling, disabling or setting the expiry of a rule also needs `sensor.task`), and `ext.request` to scan, sweep, install the default pack and read results.
 
@@ -82,6 +82,15 @@ To decide what to do, the command asks the extension how each rule of your hive 
 Every installed rule carries a tag `lc:pack-sha256:<digest>`. The CLI also adds the tag `lc:default-pack` and a comment naming the pack version; the web app writes the digest tag only. The extension computes the digest of what it handed out, over the rule and its scope, and recognizes an edit by comparing it with the record as it is now. A rule without the digest tag, for example one you created yourself, counts as edited, and so does a pack rule whose scope you changed.
 
 Because the pack lives in your hive, you can disable a rule that does not suit your environment, change its [scope](../../../7-administration/config-hive/host-posture-rule.md#scope), or delete it. Disabling or deleting a rule you installed does not come back on its own: the pack is only written when you ask for it.
+
+## Linux root encryption and firewall
+
+In **Rules**, choose **Install default rule pack** and select the two Linux rules below. If you installed the pack before these rules were added, install them separately. Both require evaluator 1.7. Older evaluators report `unsupported` for these rules and continue to run the other checks.
+
+- **Root encryption** (`lc.linux.disk.root-without-dm-crypt`) follows the devices backing the mounted root filesystem. LVM on LUKS passes. An encrypted data disk or an entry in `/etc/crypttab` alone cannot make an unprotected root pass. The check measures dm-crypt coverage inside Linux. A cloud provider may also encrypt the underlying disk independently.
+- **Host firewall** (`lc.linux.network.firewall-inactive`) checks the live nftables and iptables rules, including rules loaded by UFW or firewalld. It looks for an inbound drop policy or a rule that can drop or reject traffic destined for the host. Enabling a service or adding container forwarding rules alone does not qualify. A pass means filtering is active on at least one IP family. It does not establish that a particular port is blocked.
+
+See the [Linux catalog](host-posture-rule-reference.md#linux) for the values you can use in your own rules, including how to require both IPv4 and IPv6.
 
 ## Post-quantum readiness rules
 
