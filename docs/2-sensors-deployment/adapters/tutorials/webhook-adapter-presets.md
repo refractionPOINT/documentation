@@ -127,20 +127,14 @@ webhook:
 
 Docs: [Dropbox webhooks](https://docs.dropboxapi.com/dropbox-api/docs/webhooks)
 
-Dropbox verifies a URL with `GET <url>?challenge=<value>` and expects the value back as plain text with `X-Content-Type-Options: nosniff`, which the adapter always sets. Notifications carry `X-Dropbox-Signature`, the HMAC-SHA256 of the body keyed with your app secret.
+Dropbox verifies a URL with `GET <url>?challenge=<value>` and expects the value back as plain text with `X-Content-Type-Options: nosniff`, which the adapter always sets.
+
+This preset checks no signature, so the secret in the URL is the authentication.
 
 ```yaml
 sensor_type: webhook
 webhook:
   secret: <hook-secret>
-  signature_scheme: custom
-  signature:
-    algorithm: hmac-sha256
-    keys:
-      - hive://secret/dropbox-app-secret
-    headers:
-      - X-Dropbox-Signature
-    encoding: hex
   challenge:
     method: GET
     token: query:challenge
@@ -148,7 +142,7 @@ webhook:
       format: text
 ```
 
-Unconfirmed: the documentation does not name the encoding of the signature. Its Python sample compares a hex digest.
+Dropbox does sign notifications (`X-Dropbox-Signature`, the HMAC-SHA256 of the body keyed with your app secret), but do not turn signature verification on for this hook. A notification body only names the accounts that changed, so later changes to the same account send the same bytes and signature. A hook that verifies signatures [treats them as duplicates](webhook-adapter.md#signature-verification) and would drop every one for 24 hours. A hook without a signature scheme does not remove duplicates.
 
 ### Meta (Facebook, Instagram, WhatsApp)
 

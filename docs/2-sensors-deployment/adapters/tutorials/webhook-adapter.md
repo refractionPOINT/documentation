@@ -132,13 +132,13 @@ Set `signature_scheme` to one of:
 | `standard-webhooks` | Senders that follow the [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md) specification, such as GitLab signing tokens. |
 | `custom` | Anything else: you describe the algorithm, headers, key format and signed bytes. |
 
-An unknown `signature_scheme` value is rejected when you save the record. A record that already holds one can still be saved with that value unchanged, and the adapter treats it as having no scheme.
+An unknown `signature_scheme` value is rejected when you save the record. A record that already holds one can still be saved with that value unchanged. Such a hook verifies no signatures: only the `secret` protects it. Save it again with a supported scheme to turn verification on.
 
 Behaviour shared by all schemes:
 
 - A request with a missing or wrong signature is refused with `401`. The response never says which part failed.
 - The signature is computed over the raw request body as the sender produced it. If the sender compresses the request with gzip, the signature covers the decompressed bytes.
-- A repeat of a delivery accepted in the last 24 hours is acknowledged with `{"success":true,"duplicate":true}` and not ingested again. What counts as a repeat depends on the scheme: the same signature (`hmac-sha256`), the same `webhook-id` (`standard-webhooks`), or the same signed payload (`custom`). With a `custom` payload of just `{body}`, two identical bodies within 24 hours are therefore ingested once.
+- A repeat of a delivery accepted in the last 24 hours is acknowledged with `{"success":true,"duplicate":true}` and not ingested again. What counts as a repeat depends on the scheme: the same signature (`hmac-sha256`), the same `webhook-id` (`standard-webhooks`), or the same signed payload (`custom`). With `hmac-sha256`, or a `custom` payload of just `{body}`, two identical bodies within 24 hours are therefore ingested once. If a sender repeats the same body for separate events that all matter, leave the signature scheme out: a hook without one does not remove duplicates.
 - JSON events from a verified request carry `"__lc_signature_verified": true`, so a D&R rule can require it. The field is removed from events of any request that was not verified, so a sender cannot set it.
 - A scheme set without a usable key refuses every request.
 
