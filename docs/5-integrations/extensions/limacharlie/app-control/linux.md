@@ -26,8 +26,8 @@ Points worth knowing:
 
 - **Every filesystem on the host is covered, as it appears.** The sensor re-reads the mount table when it changes, so a filesystem mounted after the sensor started is marked within a few seconds. Pseudo filesystems (`proc`, `sysfs`, `cgroup`, `devpts` and the like), every FUSE filesystem and `overlay` (container images, see [Containers](#containers)) are left unmarked on purpose.
 - **Private mount namespaces are covered too.** The mark is placed on each filesystem, not on one view of it, so it follows a process into a mount namespace of its own: a systemd service with `PrivateTmp` or `ProtectSystem`, a program started with `unshare -m`, or a container running a program from a host volume. The policy judges those executions like any other.
-- **A decision has a budget.** If the sensor cannot answer within 1.5 seconds, for example because a very large file is being hashed from a slow disk, it allows the execution and reports it as `APP_CONTROL_UNRESOLVED`.
-- **Interpreters and scripts.** The dynamic loader (`ld-linux-x86-64.so.2`) is opened for execution by the kernel for every dynamically linked program, so it is judged like any program and must be allowed. A script started directly, through its `#!` line, is judged as a file. Under an enforcing allowlist, a refused script fails with `bad interpreter: Operation not permitted`: the script file is refused, not the interpreter. A script read by an interpreter from standard input or passed with `-c` is not, because no file is opened for execution.
+- **A decision has a budget** of 1.5 seconds, which hashing a large file from a slow disk can exceed. With endpoint agent later than **5.5.2**, the sensor then answers with the decision it can reach [without the hash](../app-control.md#programs-the-sensor-cannot-hash): under an `enforcing` allowlist, a program that only its hash could have allowed is refused with reason `13`. Otherwise the execution is allowed, and anything the sensor then reports about it shows `APP_CONTROL_IS_ENFORCED` `0`.
+- **Interpreters and scripts.** The dynamic loader (`ld-linux-x86-64.so.2`) is opened for execution by the kernel for every dynamically linked program, so it is judged like any program and must be allowed. A script started directly, through its `#!` line, is judged as a file. Under an enforcing allowlist, a refused script fails with `bad interpreter: Operation not permitted`: the script file is refused, not the interpreter. A script read by an interpreter from standard input or passed with `-c` is not, because no file is opened for execution. With endpoint agent later than **5.5.2**, Audit (`permissive`) also reports the `#!` scripts that Enforcing would block. Older sensors judge only the interpreter in Audit, so do not rely on their reports to find the scripts you need to allow.
 - **Lineage.** Trusted installers work as on the other platforms. On Linux the sensor also looks through subshells and pipelines, which fork without executing a file, so a command started from `$( )` inside a package maintainer script still inherits the installer's trust.
 - **The sensor's own commands are not judged.** Programs the sensor starts itself, such as a `run` task sent from the cloud, run without a verdict.
 
@@ -39,7 +39,7 @@ Points worth knowing:
 | Kind | On Linux |
 | --- | --- |
 | `path` | Matches. A value ending in `/` matches every file under that directory. Matching is case-insensitive for ASCII characters, as on the other platforms. |
-| `sha256` | Matches. |
+| `sha256` | Matches, when the sensor [can hash the file](../app-control.md#programs-the-sensor-cannot-hash). |
 | `signer`, `signing_id`, `signer_root` | Never match. A Linux file carries no signature, so a rule of one of these kinds is simply never satisfied on a Linux host. |
 | `installer` | Works, named by `path`. |
 
@@ -90,8 +90,10 @@ With `trust_os_vendor: true`, the sensor builds an index of every file the host'
 
 What makes a package a platform package:
 
-- **rpm.** The package header is signed by a key whose owner address belongs to the distribution: `redhat.com`, `fedoraproject.org`, `centos.org`, `rockylinux.org`, `almalinux.org`, `amazon.com`, `oracle.com`, `suse.com`, `suse.de` or `opensuse.org`. The sensor reads the keys from `/etc/pki/rpm-gpg`, from `/usr/share/distribution-gpg-keys` and from the `gpg-pubkey` packages the host has imported.
+- **rpm.** The package header is signed by a key whose owner address belongs to the distribution: `redhat.com`, `fedoraproject.org`, `centos.org`, `rockylinux.org`, `almalinux.org`, `amazon.com`, `oracle.com`, `suse.com`, `suse.de` or `opensuse.org`. The sensor reads the keys from `/etc/pki/rpm-gpg` and from the `gpg-pubkey` packages the host has imported. With endpoint agent later than **5.5.2**, it also reads `/usr/share/pki/rpm-gpg`, where a fresh Fedora 45 install keeps them. Older sensors find no platform package on such a host.
 - **dpkg.** No signature survives installation, so the archive's own claim stands in. A package counts when its maintainer address is at `ubuntu.com`, `canonical.com` or `debian.org`, or when the installed version is listed in an apt index whose release file names the distribution as its origin. The second test goes stale on a host that has not run `apt update` in a long time.
+
+With endpoint agent later than **5.5.2**, large package files, such as a distribution's Docker engine binary, are vendor trusted too: the sensor hashes a package's files up to 1 GiB. Older sensors do not vendor-trust a file over 50 MiB.
 
 Vendor trust therefore does not cover:
 
@@ -115,7 +117,7 @@ This applies only when the index lists no platform package at all. On a host whe
 
 ## Programs that are already running
 
-[`on_enable`](../app-control.md#programs-that-are-already-running) works as described on the main page. On Linux, `terminate` never stops process 1 or 2, a kernel thread, or the sensor itself. A program refused only because no rule matched it, when the policy names installers, is reported and left running, as on the other platforms.
+[`on_enable`](../app-control.md#programs-that-are-already-running) works as described on the main page. On Linux, `terminate` never stops process 1 or 2, a kernel thread, or the sensor itself. With endpoint agent later than **5.5.2**, the sensor does not report its own process as `APP_CONTROL_RESIDENT`. A program refused only because no rule matched it, when the policy names installers, is reported and left running, as on the other platforms.
 
 ## Containers
 
@@ -157,6 +159,8 @@ The events are the ones described in [Reading would-be blocks](../app-control.md
 - `FILE_PATH` is the path of the file that was opened, after symbolic links.
 
 - `APP_CONTROL_REASON` can be `12`: no rule matched, and the sensor could not verify the program's path. It happens when a process in a mount namespace of its own runs a file the host cannot name. `FILE_PATH` is then the name that process used, and no path rule can match it.
+- `APP_CONTROL_REASON` can be `13`: nothing allowed the program, and [the sensor could not hash it](../app-control.md#programs-the-sensor-cannot-hash).
+- With endpoint agent later than **5.5.2**, a refused execution carries the user (`USER_ID`) and the launching process (`PARENT`, with its path), even when the launcher exits right away.
 
 Every Linux sensor also reports what its host can do, with or without a policy, in the `APP_CONTROL_HOST` sequence of `APP_CONTROL_STATUS`. It is sent in each `SYNC` and in the reply to the [`app_control_policy`](../../../../8-reference/endpoint-commands.md#app_control_policy) command:
 
@@ -191,6 +195,8 @@ A path rule is accepted for a file under `/usr` (`/usr/local` included), `/bin`,
 - **A path the sensor could not verify.** It is shown with **(unverified name)** in front.
 
 These are the defaults of the distributions, not a check of your hosts. If you gave a directory under `/opt` or `/usr/local` to another user, allow its programs by `sha256` instead.
+
+A `sha256` rule does not cover a program over 50 MiB that no distribution package or trusted installer put there, because the sensor [does not hash it](../app-control.md#programs-the-sensor-cannot-hash). Write a `path` rule for it yourself, in a location only root can change.
 
 A path rule covers one place. When some hosts reported the same file elsewhere, the plan names another path it was seen at. Choose `sha256` to cover every copy.
 

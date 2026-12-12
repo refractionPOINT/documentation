@@ -46,7 +46,7 @@ Notes on each kind:
 - **`path`.** There are no wildcards. `*` and `?` are literal characters. Matching is case-insensitive for ASCII characters.
 - **`signer_root`.** Use the 64-character SHA-256 thumbprint. Windows shows the 40-character SHA-1 thumbprint by default, and that value does not match. The rule matches if any certificate in the chain, root or intermediate, has the thumbprint.
 - **Linux.** Only `path` and `sha256` can match on a Linux host, because its files carry no signature. See [Rules on Linux](../../5-integrations/extensions/limacharlie/app-control/linux.md#rules-on-linux).
-- **`sha256`.** A hash rule pins one exact build of one file. It stops matching when the vendor ships an update, so it suits denying a known bad file better than allowing software that updates.
+- **`sha256`.** A hash rule pins one exact build of one file. It stops matching when the vendor ships an update, so it suits denying a known bad file better than allowing software that updates. It also needs the sensor to hash the file, which it may not do for a large one: see [Programs the sensor cannot hash](../../5-integrations/extensions/limacharlie/app-control.md#programs-the-sensor-cannot-hash).
 
 An `installer` rule takes every kind except `sha256`. The hive refuses it with `an installer cannot be named by sha256`.
 

@@ -59,6 +59,29 @@ JSON retain the API values.
 | Rehearsal | `permissive_sync` | Runs the same blocking path as `enforcing`, then always allows. The recommended last step before enforcing. |
 | Enforcing | `enforcing` | Blocks executions the policy denies. |
 
+### Programs the sensor cannot hash
+
+A `sha256` rule, and the record of what a [trusted installer](#self-updating-software-and-trusted-installers) wrote, match a program by the hash of its content. The sensor does not always have that hash: it hashes a program of up to 50 MiB to judge it, and a file can also be unreadable, or not be hashed before the decision is due. On Linux, files from distribution packages and trusted installers are hashed up to 1 GiB.
+
+With endpoint agent later than **5.5.2**, on Windows, macOS and Linux, the sensor decides such a program on everything else it knows: deny rules, `path`, `signer`, `signing_id` and `signer_root` rules, OS vendor trust and trusted-installer lineage.
+
+| Without the hash | Result |
+| --- | --- |
+| A deny rule matches. | Denied, reason `10`. |
+| Something else allows the program, or the policy is a blocklist. No `sha256` deny rule applies to the policy. | Allowed. |
+| The same, but a `sha256` deny rule applies to the policy. | Allowed, and reported as `APP_CONTROL_UNRESOLVED`, reason `50`: the deny rule could not be checked. |
+| Nothing else allows the program, the policy is an allowlist, and it has `sha256` allow rules or installer rules. | Denied, reason `13` (`no_match_unhashed`): the hash that could have allowed it was never compared. |
+| Nothing else allows the program, and it is an allowlist with neither. | Denied, reason `11`, as for any program. |
+
+As for other refusals where nothing matched, the sensor allows the program and reports it as unresolved when its information is incomplete, for example when it could not check a signature, or could not read a Linux file that a distribution package owns. On Windows, if the sensor does not answer the driver in time, the driver allows the execution.
+
+What to do:
+
+- **Allow a large program by `path`, `signer`, `signing_id` or `signer_root`**, not by `sha256`.
+- **Do not rely on a `sha256` deny rule for a large program.** Deny it by `path` or signer.
+- **Do not rely on an installer rule for a large file an updater writes** on Windows and macOS: files over 50 MiB are not recorded. Add a signer or path allow rule.
+- **Look for reason `13` in Audit and Rehearsal** before you enforce.
+
 ## Self-updating software and trusted installers
 
 A hash or path rule stops matching as soon as an updater ships a new binary. A `signer` rule survives updates, so prefer it. It cannot cover what an updater unpacks without a signature: helpers, installer custom actions, or in-house tools pushed by a deployment system. For those, add an **installer rule** that names the updater.
@@ -99,9 +122,11 @@ The sensor looks at running programs once for each policy generation it installs
 
 The sensor checks the process creation time before it stops a process, so a reused process ID cannot be hit. Some programs are never stopped:
 
-- Critical Windows processes, such as `csrss` and `wininit`, the sensor itself, and processes with a very low ID.
+- Critical Windows processes, such as `csrss` and `wininit`, the sensor itself, and processes with a very low ID. With endpoint agent later than **5.5.2**, the sensor does not report itself either.
 - On macOS, Apple platform binaries.
-- A program that is refused only because no rule matched it, when the policy names installers. The lineage that would have allowed it is only held while the installer runs, so the sensor reports it and leaves it alone. A deny rule still stops it.
+- A program that is refused only because no rule matched it, when the policy names installers. The lineage that would have allowed it is only held while the installer runs, so the sensor reports it and leaves it alone. This includes reason `13`. A deny rule still stops it.
+
+With endpoint agent later than **5.5.2**, a running program that the sensor [cannot hash](#programs-the-sensor-cannot-hash) is judged too. In a policy without installer rules, `terminate` can therefore stop a large program that only a `sha256` rule was meant to allow.
 
 !!! warning "Terminate stops programs"
     With `terminate` in an `enforcing` policy, saving the policy stops the running programs it refuses as soon as sensors receive it, and again whenever a sensor restarts. Read the `APP_CONTROL_RESIDENT` events from a `report` first, and only then switch to `terminate`.
@@ -272,7 +297,7 @@ respond:
 
 Group the resulting detections by `FILE_PATH` or signer to see which programs matter most. A signer that appears on many machines is a candidate for a `signer` allow rule. A path seen on one machine is usually a one-off. To alert on actual blocks instead, match `1` and change the report name.
 
-Watch `APP_CONTROL_UNRESOLVED` during the `permissive_sync` soak. Each one is an execution the sensor let through because it could not check it in time, for example when the file hash was not available.
+Watch `APP_CONTROL_UNRESOLVED` during the `permissive_sync` soak. Each one is an execution the sensor let through because it could not fully check it, for example when a `sha256` deny rule could not be compared. A missing hash does not always let a program through: see [Programs the sensor cannot hash](#programs-the-sensor-cannot-hash).
 
 ## Observations
 
