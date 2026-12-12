@@ -1,6 +1,6 @@
 # Mitigations
 
-Mitigations applies a small, reversible change to hosts that are exposed to a known-exploited vulnerability and cannot be patched yet. A mitigation can block a kernel module, turn a service off, deny a port, deny a web path, set a configuration line or a registry value, or refuse to run a program. The sensor applies the change, reads the host back to confirm it, and removes it when the host is patched, when the mitigation expires, or when someone removes it.
+Mitigations applies a small, reversible change to hosts that are exposed to a known-exploited vulnerability and cannot be patched yet. A mitigation can block a kernel module, turn a service off, deny a port, deny a web path, stop a program reading or writing a directory, refuse an RPC interface or a kernel feature, disable a URL scheme, sandbox a service, set a Defender attack surface reduction rule, set a configuration line or a registry value, or refuse to run a program. The sensor applies the change, reads the host back to confirm it, and removes it when the host is patched, when the mitigation expires, or when someone removes it.
 
 A mitigation is a record in the `mitigation` hive. LimaCharlie ships a catalog of records you can install, you can write your own, and an [AI agent](mitigations/ai-drafting.md) can draft records for CVEs the catalog does not cover. A record is applied to hosts through a proposal that someone approves, or that your organization's mode approves for you.
 
@@ -13,7 +13,15 @@ This page covers the day-to-day flow. See also:
 - [AI review](mitigations/ai-review.md): how the same agent can read monitor hits, write down what it found and, if you allow it, move a mitigation along.
 - [AI check before approval](mitigations/ai-precheck.md): how the same agent can check a proposal against its hosts before you approve it and, if you allow it, approve it into monitor mode.
 - [Monitor mode](mitigations/monitor.md): how to judge a monitor window, what tried the blocked thing, and the optional detection on a would-block.
-- [Web path blocking](mitigations/web-path.md): what the `web_path_deny` action needs on Linux web servers and on IIS, and where it stops.
+- [Blocking a program's writes](mitigations/file-write-deny.md): the `file_write_deny` action, for flaws that make a program write where it should not.
+- [Blocking children by location](mitigations/exec-deny-by-location.md): refuse a program's children by where the child's program file is, such as a network path.
+- [Web path blocking](mitigations/web-path.md): what the `web_path_deny` action needs on Linux web servers and on IIS, its header conditions, and where it stops.
+- [File read blocking](mitigations/file-read-deny.md): stop one program from reading credential stores and secret directories (`file_read_deny`, Linux, macOS and Windows).
+- [RPC interface blocking](mitigations/rpc-interface-deny.md): refuse one Windows RPC interface, for example PetitPotam's (`rpc_interface_deny`).
+- [Kernel feature blocking](mitigations/kernel-feature-deny.md): take user namespaces, io_uring, `bpf()`, keys or `perf_event_open()` from non-root programs except the ones you name (`kernel_feature_deny`, Linux).
+- [URL scheme disabling](mitigations/url-scheme-disable.md): make a URL scheme such as `ms-msdt:` open nothing (`url_scheme_disable`, Windows).
+- [Service sandboxing](mitigations/service-sandbox.md): tighten the systemd sandbox of one service (`service_sandbox`, Linux; restarts the service).
+- [Defender attack surface reduction rules](mitigations/asr-rule-set.md): set named ASR rules to block (`asr_rule_set`, Windows).
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
 ## How a mitigation reaches a host
@@ -292,6 +300,7 @@ The `status` request's `acl` block shows the scopes the extension's key holds as
 - [Auto-propose](mitigations/auto-propose.md)
 - [AI drafting](mitigations/ai-drafting.md)
 - [Web path blocking](mitigations/web-path.md)
+- [File read blocking](mitigations/file-read-deny.md), [RPC interface blocking](mitigations/rpc-interface-deny.md), [Kernel feature blocking](mitigations/kernel-feature-deny.md), [URL scheme disabling](mitigations/url-scheme-disable.md), [Service sandboxing](mitigations/service-sandbox.md) and [Defender ASR rules](mitigations/asr-rule-set.md)
 - [Events](mitigations/events.md)
 - [Vulnerability Reporting](vulnerability-reporting.md), which finds the exposed hosts.
 - [Host Posture](host-posture.md) and [Application Control](app-control.md) for related controls.

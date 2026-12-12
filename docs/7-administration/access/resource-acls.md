@@ -27,11 +27,11 @@ ACLs are opt-in. An organization with no `acl:` tags behaves exactly as before.
 A few details:
 
 - A restricted hive record comes back with its metadata intact and `data` replaced by `{"acl_restricted": true}`. Its `etag` is computed over that redacted view. Writing the marker back as data, or a conditional write using the redacted `etag`, is rejected, so a sync from a restricted view cannot erase the real content.
-- Fetching a restricted record for execution, such as a playbook or AI agent, is refused instead of redacted. A `hive://secret/...` reference to a restricted secret is left unresolved for callers outside its scope.
+- Fetching a restricted record for execution, such as a playbook or AI agent, is refused instead of redacted. A `hive://secret/...` reference to a restricted secret is left unresolved for callers outside its scope. In an extension request parameter, such as the Playbook extension's `credentials`, the request is refused with `ACL_CONTENT_RESTRICTED`. The scopes checked are those of the user or key that made the request, or the `acl_scopes` of the D&R rule that sent it.
 - Tasking a restricted sensor is refused for every command.
 - A detection is hidden when its sensor, or any sensor that contributed to a stateful detection, is restricted for the caller.
 - Restricted records are dropped from results rather than reported as an error, so searches, timelines and detection lists return fewer rows. Two analysts running the same query can legitimately get different totals.
-- Enforcement on investigation expansion and on what an extension is told about a request only starts once the org has at least one sensor carrying an `acl:` tag. Direct reads of a restricted hive record are gated either way.
+- Enforcement on investigation expansion only starts once the org has at least one sensor carrying an `acl:` tag. What an extension is told about a request is enforced once the org has at least one sensor or Hive record carrying an `acl:` tag, so an organization that tags only Hive records, such as playbooks and secrets, is covered. Direct reads of a restricted hive record are gated either way.
 - Never tag a record that sensors or adapters fetch through the public (unauthenticated) endpoint, such as an external adapter config. That path has no caller to resolve, so it refuses the record and the affected adapters keep running on their last known-good configuration.
 
 ## Permissions
@@ -233,7 +233,7 @@ Many extensions install their own D&R rules, for example to receive a sensor's r
 
 Membership is matched on the key's name. If an extension's key name ever changes, add the new name to the scope again.
 
-- A playbook tagged with a scope can only be run by the Playbook extension once its key is a member.
+- The Playbook extension refuses to run a playbook tagged with a scope unless the user, key or D&R rule that requested the run holds that scope, and it can read a tagged playbook only once its own key (`_ext-playbook-<uuid>`) is a member. Tag a secret to limit who can use it as a playbook's `credentials`. See [Restricting who can run a playbook](../../5-integrations/extensions/limacharlie/playbook.md#restricting-who-can-run-a-playbook).
 - Extensions also receive the scopes held by the user or rule that made the request, and are expected to honor them.
 - Reliable Tasking checks both. A sensor is skipped with reason `creator_not_member` when the task's creator does not hold the sensor's scopes, and with `extension_not_member` when the extension's key does not. Skipped tasks are not retried; re-create them after fixing membership.
 

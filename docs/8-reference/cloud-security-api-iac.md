@@ -279,8 +279,14 @@ respond:
       detect_id: "{{ .event.finding.fingerprint }}"
       cat: "cloudsec:{{ .event.finding.rule_id }}"
       source: '{{ "cloudsec" }}'
-      detect: "{{ .event.finding }}"
+      detect: event.finding
 ```
+
+A value without `{{ }}` is a path into the event and keeps its type, so
+`detect: event.finding` hands Cases the finding as an object. A value with
+`{{ }}` is rendered to text, which is why `{{ .event.finding }}` would arrive as
+a string and be refused, and why fixed strings such as `source` are written
+`{{ "cloudsec" }}`: a bare `cloudsec` would be read as a path and dropped.
 
 **Resolve the case when the sweep confirms the fix:**
 

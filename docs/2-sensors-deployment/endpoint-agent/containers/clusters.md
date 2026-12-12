@@ -9,6 +9,12 @@ This is accomplished by a combination of a few techniques:
 3. LC runs with the `NET_NS` environment variable pointing to the host's directory listing network namespaces.
 4. Running the container with the required flags and mounts to make sure it can have proper access.
 
+## View running containers
+
+Open **Sensors**, select an online Linux endpoint, and go to **Overview**. With `sensor.task` permission and an active live connection, **Running containers** requests a snapshot from the sensor when you open the page. Select **Refresh** to request another snapshot. This requires sensor version 5.3.9 or later with the [container_list command](../../../8-reference/endpoint-commands.md#container_list) available.
+
+The list covers the selected host. It shows each container's ID, runtime, state and process ID when available. Select the shortened ID to copy the full value. On Kubernetes nodes using containerd or CRI-O, the sensor reads process cgroups and marks the details as partial. Docker and Podman can also supply names and image references. The [response event](../../../8-reference/edr-events.md#container_list_rep) describes the fields and runtime limitations.
+
 ## Building the Container Image
 
 Build your own sensor image and push it to a registry your cluster nodes can pull from. Building the image yourself guarantees you get the latest sensor version and lets you control the base distribution.
