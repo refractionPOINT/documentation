@@ -1,7 +1,7 @@
 # Config Hive: Network Control Rules
 
 !!! warning "Preview"
-    Network Control is a preview feature and not generally available. The hive exists only in organizations where it has been enabled.
+    Network Control is a preview feature and not generally available. LimaCharlie turns it on one region at a time, and the hive exists only where it is on. See [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization).
 
 The `network_control_rule` hive holds the allow, deny and monitor rules of [Network Control](../../5-integrations/extensions/limacharlie/network-control.md). Each rule is one record. The record name is the **rule id**, which is what events report in `NETWORK_CONTROL_MATCHED_RULE_ID`. A rule says what traffic to match and what to do with it, and it can be limited to specific [policies](network-control-policy.md).
 
@@ -160,6 +160,7 @@ A rule can name Lookups instead of listing every address or domain. Lookups are 
 - **A rule cannot use an ACL-scoped Lookup.** A Lookup that carries any `acl:` scope tag is never copied into a Network Control policy, because the policy reaches sensors outside that scope. Because a Lookup need not exist when the rule is saved, this is checked when the policy is built, not at save. A rule that names one is handled like a missing Lookup: that policy stops updating, its sensors keep their current policy, and an organization error names the rule and the Lookup. Use a Lookup without an `acl:` tag instead.
 - The keys come from the Lookup's `lookup_data`. A lookup stored only in the optimized form is read from its indicators.
 - An organization's enabled rules can reference at most 64 distinct Lookups.
+- The extension reads each Lookup with its own key in the organization, which needs `lookup.get` too. A subscription made before the extension asked for it does not have it, and policies whose rules use a Lookup stop updating until you re-key the subscription. See [Let the extension read Lookups](../../5-integrations/extensions/limacharlie/network-control.md#3-let-the-extension-read-lookups).
 
 ## How rules are evaluated
 
