@@ -213,45 +213,6 @@ webhook:
 
 The 10 minute tolerance is a conservative choice: the page does not state a replay window.
 
-### Zoom
-
-Docs: [Zoom webhooks](https://developers.zoom.us/docs/api/webhooks/)
-
-Zoom validates with an `endpoint.url_validation` event and expects `{"plainToken": ..., "encryptedToken": ...}`, where the second value is the hex HMAC-SHA256 of the plain token keyed with your secret token. It revalidates every 72 hours. Events are signed in `x-zm-signature` as `v0=` followed by the hex HMAC-SHA256 of `v0:<timestamp>:<body>`.
-
-```yaml
-sensor_type: webhook
-webhook:
-  secret: <hook-secret>
-  signature_scheme: custom
-  signature:
-    algorithm: hmac-sha256
-    keys:
-      - hive://secret/zoom-secret-token
-    headers:
-      - x-zm-signature
-    prefix: "v0="
-    encoding: hex
-    payload: "v0:{header:x-zm-request-timestamp}:{body}"
-    timestamp:
-      source: header:x-zm-request-timestamp
-      tolerance: 5m
-  challenge:
-    method: POST
-    match:
-      - source: body:event
-        equals: endpoint.url_validation
-    token: body:payload.plainToken
-    response:
-      format: json
-      json:
-        plainToken: "{token}"
-        encryptedToken: "{token_hmac_sha256_hex}"
-      hmac_secret: hive://secret/zoom-secret-token
-```
-
-Unconfirmed: Zoom's page does not give a timestamp tolerance. 5 minutes is the same as Slack's.
-
 ### Azure Event Grid
 
 Docs: [Event Grid schema validation](https://learn.microsoft.com/en-us/azure/event-grid/end-point-validation-event-grid-events-schema), [CloudEvents schema validation](https://learn.microsoft.com/en-us/azure/event-grid/end-point-validation-cloud-events-schema), [CloudEvents webhook specification](https://github.com/cloudevents/spec/blob/main/cloudevents/http-webhook.md)
@@ -448,6 +409,12 @@ Docs: [Verifying payloads manually](https://docs.svix.com/receiving/verifying-pa
 
 Svix signs like Standard Webhooks but with its own header names, so the `standard-webhooks` scheme (which expects fixed header names) does not apply. The signature is a space-separated list of `v1,<base64>`, the HMAC-SHA256 of `<id>.<timestamp>.<body>`, keyed with the bytes of the signing secret after its `whsec_` prefix, decoded from base64.
 
+Store the secret as `base64:` followed by the part after `whsec_`, so the adapter decodes it. This command asks for the `whsec_...` value and does the rewrite:
+
+```bash
+read -rs V && jq -n --arg s "base64:${V#whsec_}" '{secret: $s}' | limacharlie secret set --key svix-signing-secret --enabled
+```
+
 ```yaml
 sensor_type: webhook
 webhook:
@@ -456,7 +423,7 @@ webhook:
   signature:
     algorithm: hmac-sha256
     keys:
-      - "base64:<signing secret without the whsec_ prefix>"
+      - hive://secret/svix-signing-secret
     headers:
       - svix-signature
     prefix: "v1,"
@@ -469,7 +436,7 @@ webhook:
       tolerance: 5m
 ```
 
-Svix's page does not specify a tolerance, so 5 minutes is a choice. The key is written in the record because a `hive://secret/` reference cannot have a prefix removed.
+Svix's page does not specify a tolerance, so 5 minutes is a choice.
 
 ## Platforms that map to the built-in settings
 
@@ -532,6 +499,7 @@ These need something the adapter does not do. They cannot be configured with `ch
 
 | Platform | Why |
 |----------|-----|
+| [Zoom](https://developers.zoom.us/docs/api/webhooks/) | To validate an endpoint, Zoom expects the reply to contain an HMAC of the token it sends, keyed with your secret token. A `challenge` reply can only hold the token and fixed text, so the validation cannot be answered. |
 | [AWS SNS](https://docs.aws.amazon.com/sns/latest/dg/SendMessageToHttp.prepare.html) | Confirming a subscription means fetching the `SubscribeURL` named in the request, and its signature needs a certificate fetched from a URL in the request. The adapter never fetches a URL a request names. |
 | [PayPal](https://developer.paypal.com/api/rest/webhooks/rest/) | The signing certificate is fetched from a URL in the request. |
 | [Azure Event Grid and CloudEvents callback modes](https://learn.microsoft.com/en-us/azure/event-grid/end-point-validation-event-grid-events-schema) | They validate by calling a URL (`validationUrl`, `WebHook-Request-Callback`) sent in the request. Use the echo handshakes above. |

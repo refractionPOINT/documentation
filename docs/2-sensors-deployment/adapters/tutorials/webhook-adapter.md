@@ -132,13 +132,13 @@ Set `signature_scheme` to one of:
 | `standard-webhooks` | Senders that follow the [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md) specification, such as GitLab signing tokens. |
 | `custom` | Anything else: you describe the algorithm, headers, key format and signed bytes. |
 
-An unknown `signature_scheme` value is rejected when you save the record.
+An unknown `signature_scheme` value is rejected when you save the record. A record that already holds one can still be saved with that value unchanged, and the adapter treats it as having no scheme.
 
 Behaviour shared by all schemes:
 
 - A request with a missing or wrong signature is refused with `401`. The response never says which part failed.
 - The signature is computed over the raw request body as the sender produced it. If the sender compresses the request with gzip, the signature covers the decompressed bytes.
-- A request carrying a signature already accepted in the last 24 hours is acknowledged with `{"success":true,"duplicate":true}` and not ingested again.
+- A repeat of a delivery accepted in the last 24 hours is acknowledged with `{"success":true,"duplicate":true}` and not ingested again. What counts as a repeat depends on the scheme: the same signature (`hmac-sha256`), the same `webhook-id` (`standard-webhooks`), or the same signed payload (`custom`). With a `custom` payload of just `{body}`, two identical bodies within 24 hours are therefore ingested once.
 - JSON events from a verified request carry `"__lc_signature_verified": true`, so a D&R rule can require it. The field is removed from events of any request that was not verified, so a sender cannot set it.
 - A scheme set without a usable key refuses every request.
 
@@ -159,7 +159,11 @@ The format GitHub uses for `X-Hub-Signature-256`:
 
 ### The `custom` signature scheme
 
-`custom` covers senders whose signature format is not one of the two above. Everything is declared in the `signature` block, and the block is required with `custom` and rejected with any other scheme. No `signature_secret` or `signature_header` is used.
+`custom` covers senders whose signature format is not one of the two above. Everything is declared in the `signature` block:
+
+- The block is required with `custom` and rejected with any other scheme.
+- Saving `custom` without a `signature` block is refused. A stored record in that state fails closed: every delivery gets `401`.
+- `signature_secret` and `signature_header` are not used, and setting either is refused.
 
 ```yaml
 signature_scheme: custom
@@ -181,13 +185,13 @@ signature:
 |-------|----------|-------------|
 | `algorithm` | yes | One of `hmac-sha1`, `hmac-sha256`, `hmac-sha512`, `rsa-pss-sha256`, `rsa-pss-sha512`, `rsa-pkcs1v15-sha256`, `rsa-pkcs1v15-sha512`, `ecdsa-p256-sha256`, `ed25519`. |
 | `keys` | yes | 1 to 5 keys. A request is accepted if any key verifies it, which is how you rotate a key without downtime. Each key is the value itself or a reference like `hive://secret/<name>`. See [Key formats](#key-formats). |
-| `headers` | yes | 1 to 3 header names that may carry the signature. Header names are not case sensitive. A request is accepted if a signature in any of them verifies. |
+| `headers` | yes | 1 to 3 different header names that may carry the signature. Header names are not case sensitive. A request is accepted if a signature in any of them verifies. |
 | `encoding` | yes | How the signature is written in the header: `hex`, `base64` or `base64url`. |
 | `prefix` | no | Text removed from the start of each signature value before decoding, for example `sha256=` or `v0=`. |
 | `format` | no | How the header value is read: `plain` (default), `list` or `kv`. See [Header formats](#header-formats). |
-| `separator` | no | The separator for `list` and `kv`. Default `,`. |
-| `signature_key` | with `kv` | For `kv`, the key whose values are the signatures, for example `v1`. |
-| `payload` | no | A template for the exact bytes that were signed. Default `{body}`. See [Signed payload](#signed-payload). |
+| `separator` | no | The separator for `list` and `kv`, 1 to 4 characters. Default `,`. Refused with `plain`. |
+| `signature_key` | with `kv` | For `kv`, the key whose values are the signatures, for example `v1`. Refused with other formats. |
+| `payload` | no | A template for the exact bytes that were signed. Default `{body}`. It must contain `{body}`. See [Signed payload](#signed-payload). |
 | `timestamp` | no | Rejects requests outside a time window. See [Timestamp tolerance](#timestamp-tolerance). |
 
 #### Key formats
@@ -196,7 +200,9 @@ signature:
 - RSA and ECDSA: the public key as PEM, either `PUBLIC KEY` (SPKI) or `RSA PUBLIC KEY`.
 - `ed25519`: a PEM public key, or the raw 32 bytes written as `hex:<hex>` or `base64:<base64>`.
 
-Keys written in the record itself are checked when you save it. A key stored as `hive://secret/...` can only be checked when a request arrives.
+For a key stored as a secret, the `hex:` and `base64:` prefixes and PEM parsing apply to the secret's value, so a secret can hold, for example, `base64:<base64>`.
+
+Keys written in the record itself are checked when you save it. A key stored as `hive://secret/...` can only be checked when a request arrives. A key that cannot be read or parsed then is skipped, and if no key is usable every delivery gets `401`. RSA keys must be 2048 to 8192 bits, ECDSA keys must be on the P-256 curve, and a key can be at most 16 KiB.
 
 RSA-PSS verification accepts any salt length, so senders that sign with the maximum salt length work. ECDSA signatures are accepted in DER form or as the raw 64-byte `r||s` form.
 
@@ -218,6 +224,8 @@ RSA-PSS verification accepts any salt length, so senders that sign with the maxi
 
 Examples: `{body}` (the default), `{header:X-Timestamp}{body}`, `v0:{header:X-Slack-Request-Timestamp}:{body}`, `{kv:t}.{body}`.
 
+`{body}` is required, because a signature that does not cover the body would let anyone holding one signed request change its content. A `{` always starts a placeholder, so the text cannot contain a literal brace. A header or field that the template names must be present in the request, or the signature does not verify.
+
 #### Timestamp tolerance
 
 When `timestamp` is set, a request whose timestamp is outside the allowed window is refused with `401` even if its signature is valid. This stops a captured request from being replayed later.
@@ -226,7 +234,24 @@ When `timestamp` is set, a request whose timestamp is outside the allowed window
 - `tolerance`: how far from the current time the timestamp may be, as a duration like `5m` or `90s`. Default `5m`, maximum `24h`.
 - The format is detected: an integer is unix seconds (or milliseconds when larger than 10^12), otherwise RFC 3339, otherwise an HTTP date.
 
+A `header:` or `kv:` timestamp must also be part of `payload`, and the record is refused otherwise: a timestamp the signature does not cover could be replaced on a replayed request. A `body:` timestamp is always covered. A `kv:` source needs `format: kv`.
+
 If the signed payload contains the timestamp, set `timestamp` too, otherwise the timestamp is signed but never checked.
+
+### Limits of the `custom` scheme
+
+The work spent verifying one request is bounded. A request that needs more than this to find its matching signature gets `401`.
+
+| Limit | Value |
+|-------|-------|
+| Values read per signature header name (a header sent several times) | 4 |
+| Signatures read from one header value | 10 |
+| Items read from one `list` or `kv` header value | 64 |
+| Different signed payloads in one request (they differ only when `{kv:}` values differ) | 3 |
+| HMAC passes over the body: different payloads × keys | 6 |
+| RSA, ECDSA and Ed25519 verifications (signatures × keys) | 16 |
+
+With the usual one signed payload per request, all 5 HMAC keys fit. With public keys, many signatures and many keys together can reach the limit of 16, so list only the keys you need.
 
 ## Registration challenges (`challenge`)
 
@@ -251,7 +276,7 @@ challenge:
 | `match` | no | Up to 5 conditions that must all hold. Each has a `source` and optionally `equals`. Without `equals`, the value must be present and non-empty. With it, it must match exactly. |
 | `token` | yes | Where the value to echo comes from. It must be present and non-empty for the request to count as a challenge. |
 | `verify_token` | no | A shared token the sender must include. See below. |
-| `signed` | no | When `true`, the hook's signature check must also pass on the challenge request. Default `false`. |
+| `signed` | no | When `true`, the hook's signature check must also pass on the challenge request. Default `false`. Needs a `signature_scheme`. |
 | `response` | yes | The reply. See below. |
 
 ### Sources
@@ -273,19 +298,30 @@ Some platforms send a token you chose when registering (Meta's `hub.verify_token
 | `status` | An HTTP status from 200 to 299. Default 200. |
 | `format` | `text` (default): the body is the token, as `text/plain; charset=utf-8`. `json`: the body is a JSON object built from `json`, as `application/json`. `empty`: no body. |
 | `json` | For `format: json`, 1 to 5 fields, each a name and a value template. Required with `json`. |
-| `headers` | Up to 5 extra response headers, each a name and a value template. `Content-Length`, `Content-Type`, `Transfer-Encoding` and `Set-Cookie` cannot be set. |
-| `hmac_secret` | A key (text or `hive://secret/<name>`) for `{token_hmac_sha256_hex}`. Required when a template uses it. |
+| `headers` | Up to 5 extra response headers, each a name and a value template. Only the headers listed under [Reply headers](#reply-headers) can be set. |
 
-Templates may use `{token}`, the echoed value, and `{token_hmac_sha256_hex}`, the lowercase hex HMAC-SHA256 of the token keyed with `hmac_secret`. Other text in a template is used as written, for example `*`.
+Templates may use `{token}`, the echoed value. Other text in a template is used as written, for example `*`. A `{` always starts a placeholder, so the text cannot contain a literal brace.
+
+A reply holds only the token and your fixed text, never anything computed from a secret. Platforms that expect an HMAC of the token in the reply are [not supported](webhook-adapter-presets.md#not-supported).
+
+#### Reply headers
+
+Response headers are limited to an allowlist. A record that names any other header is refused when you save it. Header names are not case sensitive.
+
+- `Allow`
+- `Cache-Control`
+- `WebHook-Allowed-Origin`
+- `WebHook-Allowed-Rate`
+- Headers starting with `X-`, except `X-Forwarded-*`, `X-Real-IP`, `X-Content-Type-Options`, `X-Accel-*` and `X-Sendfile`
 
 ### How requests are matched
 
-- Requests other than `POST` (a registration `GET` or `OPTIONS`) are checked like any request: the URL must name a real hook and carry the right secret. If the secret is wrong, or the hook has no `challenge`, or the request does not match, the reply is the same empty `200` as before this feature existed. Nothing is revealed about the hook.
-- A `POST` that matches is answered as a challenge. A `POST` that does not match goes on as a normal event, including the secret and signature checks.
+- Requests other than `POST` (a registration `GET` or `OPTIONS`) are checked like any request: the URL must name a real hook and carry the right secret. If the secret is wrong, the hook has no `challenge`, the request does not match, or a `signed` check fails, the reply is the same empty `200` as before this feature existed. Nothing is revealed about the hook.
+- A `POST` must pass the secret check first, like any event. If it then matches, it is answered as a challenge; otherwise it goes on as a normal event.
 - By default a challenge is answered before the signature check, because some platforms (Azure Event Grid, for one) do not sign the handshake. Set `signed: true` for platforms that do sign it (Twitch).
-- A challenge is neither ingested nor counted as a duplicate of an earlier request, so a platform can repeat it as often as it wants (Zoom revalidates every 72 hours).
-- The token is limited to 1024 bytes and cannot contain line breaks or null characters. A token that breaks this is not echoed and the reply is the empty `200`. Responses always carry `X-Content-Type-Options: nosniff`, and JSON replies are properly escaped.
-- The same size limits as events apply to the body of a challenge `POST`.
+- A challenge is neither ingested nor counted as a duplicate of an earlier request, so a platform can repeat it as often as it wants.
+- The token is limited to 1024 bytes of UTF-8 text without control characters (such as line breaks). A token that breaks this is not echoed and the reply is the empty `200`. Responses always carry `X-Content-Type-Options: nosniff`, and JSON replies are properly escaped.
+- `body:` sources are read only from the body of a `POST` of at most 64 KiB (decompressed). A larger request, or one with another method, never matches on them.
 
 For ready-made `challenge` and `signature` settings for common platforms, see [Webhook adapter presets](webhook-adapter-presets.md).
 
