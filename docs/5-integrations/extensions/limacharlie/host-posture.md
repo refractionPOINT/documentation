@@ -85,7 +85,7 @@ Because the pack lives in your hive, you can disable a rule that does not suit y
 
 ## Linux root encryption and firewall
 
-In **Rules**, choose **Install default rule pack** and select the two Linux rules below. If you installed the pack before these rules were added, install them separately. Both require evaluator 1.7. Older evaluators report `unsupported` for these rules and continue to run the other checks.
+In **Rules**, choose **Install default rule pack** and select the two Linux rules below. If you installed the pack earlier, reopen the same dialog and choose **Install selected** after checking the new rules. Both require evaluator 1.7. Older evaluators report `unsupported` for these rules and continue to run the other checks.
 
 - **Root encryption** (`lc.linux.disk.root-without-dm-crypt`) follows the devices backing the mounted root filesystem. LVM on LUKS passes. An encrypted data disk or an entry in `/etc/crypttab` alone cannot make an unprotected root pass. The check measures dm-crypt coverage inside Linux. A cloud provider may also encrypt the underlying disk independently.
 - **Host firewall** (`lc.linux.network.firewall-inactive`) checks the live nftables and iptables rules, including rules loaded by UFW or firewalld. It looks for an inbound drop policy or a rule that can drop or reject traffic destined for the host. Enabling a service or adding container forwarding rules alone does not qualify. A pass means filtering is active on at least one IP family. It does not establish that a particular port is blocked.

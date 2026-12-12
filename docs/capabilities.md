@@ -160,7 +160,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - What it does: Checks each host for misconfigurations, such as a disabled firewall, a Linux root filesystem without dm-crypt, or an SSH server that allows root login, shows the evidence and how to fix it, and maps checks to standards. Not generally available yet. Check the Add-ons marketplace.
 - Good fit for: Teams that harden servers and workstations against a benchmark.
 - Requires: [EDR sensor](#edr) 5.4.4 or later, [Event collection (Exfil)](#exfil)
-- You provide: Choose which rules to run. The [Linux root encryption and firewall checks](5-integrations/extensions/limacharlie/host-posture.md#linux-root-encryption-and-firewall) need evaluator 1.7 or later.
+- You provide: Choose which rules to run, including the [Linux root encryption and firewall checks](5-integrations/extensions/limacharlie/host-posture.md#linux-root-encryption-and-firewall).
 - Onboarding: `optional`
 - Set up: [Host Posture](5-integrations/extensions/limacharlie/host-posture.md)
 - CLI: `limacharlie host-posture`

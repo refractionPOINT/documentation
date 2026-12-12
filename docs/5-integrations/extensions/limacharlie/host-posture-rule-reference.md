@@ -18,7 +18,8 @@ Where the two differ, this page says so. A rule can pass its tests at save time 
 | Evaluator in sensor 5.4.5 and later | 1.3 |
 | Evaluator in sensor 5.5.0 | 1.4 |
 | Evaluator in sensor 5.5.1 | 1.5 |
-| Evaluator in sensors after 5.5.1 | 1.6 or later |
+| Evaluator in sensor 5.5.2 | 1.6 |
+| Evaluator in sensors after 5.5.2 | 1.7 or later |
 | Highest `requires.evaluator` the hive's tests can run | `"1.7"` |
 
 Rules you write need **sensor 5.4.4 or later**:
@@ -37,7 +38,7 @@ What each evaluator version adds (sensor 5.4.3 already carries evaluator 1.2, bu
 | 1.4 | The key and signature algorithms of a [`certs`](#certs) certificate. | 5.5.0 and later |
 | 1.5 | Windows policy: six more [registry roots](#registry), the `windows.account.*` and `windows.audit.*` [catalog items](#windows) and the [`user_right`](#user_right) probe. | 5.5.1 and later |
 | 1.6 | The [`user_registry`](#user_registry) probe: one registry value in the `HKCU` hive of every logged-on user. | Sensor releases after 5.5.1 |
-| 1.7 | [Linux](#linux) root volume encryption and inbound firewall state. | Linux sensors with evaluator 1.7 or later |
+| 1.7 | [Linux](#linux) root volume encryption and inbound firewall state. | Linux sensor releases after 5.5.2 |
 
 Set `requires.evaluator` in every rule, to the version of the newest feature it uses:
 
@@ -47,7 +48,7 @@ Set `requires.evaluator` in every rule, to the version of the newest feature it 
 - `"1.4"` for a rule that reads the key or signature algorithm fields of a `certs` certificate.
 - `"1.5"` for a rule that reads a registry key under one of the [roots 1.5 added](#registry), a `windows.account.*` or `windows.audit.*` catalog item, or a `user_right` probe. The hive refuses a rule that uses any of these with a lower `requires.evaluator`.
 - `"1.6"` for a rule with a `user_registry` probe. The hive refuses the probe with a lower `requires.evaluator`.
-- `"1.7"` for `linux.root.dm_crypt` or `linux.firewall.input_active`.
+- `"1.7"` for `linux.root.dm_crypt` or `linux.firewall.input_active`. The hive refuses either item with a lower `requires.evaluator`.
 
 The hive runs tests up to evaluator `"1.7"`. Above that version, every test reports `unsupported` and the hive refuses a rule that has tests.
 
@@ -186,7 +187,7 @@ Everything read from host content is a **string**: sysctl and registry values, c
 lock: { state: linux.lsm.lockdown }
 ```
 
-Reads one [catalog item](#catalog). Result: `{status, value, source}` when `ok`, and `reason` when an item is `unreadable` and the sensor knows why. `value` is a string. `source` says where it was read (a file path, a registry path or an API name such as `NetUserModalsGet` or `AuditQuerySystemPolicy`). An item the evaluator does not know reads as `unsupported`. The hive does not check item names, except that it refuses a name under `windows.account.` or `windows.audit.` that the [catalog](#windows) does not list, so check names against the catalog.
+Reads one [catalog item](#catalog). Result: `{status, value, source}` when `ok`, and `reason` when an item is `unreadable` and the sensor knows why. `value` is a string. `source` says where it was read (a file path, a registry path or an API name such as `NetUserModalsGet` or `AuditQuerySystemPolicy`). An item the evaluator does not know reads as `unsupported`. The hive checks names under `linux.root.`, `linux.firewall.`, `windows.account.` and `windows.audit.` against the catalog. Check other names yourself. The hive also checks the minimum evaluator version for the two [Linux](#linux) items added in 1.7.
 
 ### `sysctl`
 
@@ -701,9 +702,9 @@ Items for the `state` probe. Values are strings.
 | `linux.root.dm_crypt` | `"1"` when every data path backing `/` passes through dm-crypt, including LVM on LUKS. `"0"` when a path lacks dm-crypt. Requires evaluator 1.7. |
 | `linux.firewall.input_active` | `"ipv4"`, `"ipv6"`, `"both"` or `"none"` identifies which IP families have inbound filtering on the host. Requires evaluator 1.7. |
 
-The [default Linux checks](host-posture.md#linux-root-encryption-and-firewall) accept filtering on either IP family. To require coverage on a dual-stack host, set the violation condition to `fw.value != "both"` for a probe named `fw` that reads `linux.firewall.input_active`.
+The [default firewall rule](host-posture.md#linux-root-encryption-and-firewall) accepts filtering on either IP family. If you require `"both"` in a custom rule, scope it to dual-stack hosts. A host filtering IPv4 with IPv6 disabled also returns `"ipv4"`.
 
-Both items require a view of the host. For example, a sensor that can only see a container's network namespace cannot determine the host firewall state. If a read is inconclusive, check the result status before interpreting any value.
+Both items require a view of the host. For example, a sensor that can only see a container's network namespace cannot determine the host firewall state. A probe that cannot read the host state reports [`unreadable`](#unreadable-probes), which gives the default rule an `error`. A sensor that lacks the probe reports `unsupported`. Neither outcome counts as a pass.
 
 #### Windows
 
