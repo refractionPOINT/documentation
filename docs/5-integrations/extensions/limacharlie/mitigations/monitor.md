@@ -149,9 +149,11 @@ A test on a host shows as (the API value of `last_test.result` in brackets):
 | Result | Meaning |
 | --- | --- |
 | **waiting** (`pending`) | Sent; the result usually takes seconds, at most five minutes. |
-| **seen** (`seen`) | The monitor reported the attempt: it is watching. |
+| **seen** (`seen`) | The monitor reported the attempt at the time of the test. |
 | **not seen** (`not_seen`) | The sensor made the attempt and the monitor did not report it in time. The detail says what went wrong: the monitor did not see it, or it saw it but the report never reached the cloud (check that the organization collects `MITIGATION_WOULD_BLOCK`). |
 | **unavailable** (`unavailable`) | The host could not run the test: the sensor's reason, no answer within five minutes (the host was offline or busy), or the host stopped monitoring. |
+
+A test result describes a past attempt. For current protection, check the host state. **Monitoring** records what would be blocked, **Applied** means the change was made, and **Removed** means the mitigation is no longer on that host. The test result can remain visible after promotion or removal.
 
 Each test emits `mitigation.test_started` and `mitigation.test_result`. They are not filed as cases.
 
