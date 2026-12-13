@@ -121,6 +121,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: Decide the policy and which hosts it covers.
 - Onboarding: `optional`
 - Set up: [Application Control](5-integrations/extensions/limacharlie/app-control.md)
+- Console: **Sensors**, select a host, then **Overview** and **Endpoint controls** where available.
 - CLI: `limacharlie app-control`
 - Pricing: `app_control`
 
