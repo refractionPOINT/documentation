@@ -197,7 +197,7 @@ Connector notes:
 - **Okta** API tokens use the `SSWS` scheme: create an `api_key` connection with `header` `Authorization` and store `SSWS <token>` as the secret.
 - **Jira** `description` is converted to a document with one paragraph per line. Jira has no idempotency key; add a unique label (for example the run ID) so you can search for an issue whose creation was uncertain.
 - **ServiceNow** has no idempotency key either. Check for the incident before starting another run after an `unknown` outcome.
-- A `404` for a missing user fails the step, so you can handle it with [`on_error`](language.md#error-routes).
+- A missing user causes `okta.get_user` to fail with a `404`. Handle it with [`on_error`](language.md#error-routes). For `slack.lookup_user_by_email`, `servicenow.get_user_by_email` and `hibp.get_account_breaches`, a lookup with no matches succeeds with `{"found": false}`. Branch on `found` to handle that case.
 
 ### Example: notify Slack about a user
 

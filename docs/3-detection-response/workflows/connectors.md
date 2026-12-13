@@ -53,7 +53,7 @@ Values that go into a vendor query language are restricted so they cannot add cl
 
 - A read by ID or name fails when the vendor reports that it does not exist.
 - A lookup by indicator (VirusTotal, AlienVault OTX, Have I Been Pwned, ServiceNow by number or email, Slack by email) returns `{"found": false}` when there is no match, and `"found": true` with the data otherwise.
-- Lists return `{"items": [...], "count": n}`, plus `next_cursor` when the vendor has more (SentinelOne). Each list is one page: the action's limit or the vendor's maximum page size.
+- Lists return the first page as `{"items": [...], "count": n}`. The count covers that page only. For `sentinelone.list_agents` and `sentinelone.list_threats`, a returned `next_cursor` means there are more results. Neither action accepts a cursor to retrieve another page.
 - Results keep the fields listed by the action, or the vendor object without links and metadata. Keys that carry credentials (any key ending in `password`, `secret`, `token`, `apikey`, `privatekey`, `credential(s)`, `cookie`, `authorization`, `passphrase` or `sessionid`, ignoring case, `_` and `-`) are removed at every depth. For example GitHub secret scanning alerts never include the detected secret.
 - A write returns the vendor's receipt, such as an ID or number. A success status without the receipt is `unknown`, never retried.
 

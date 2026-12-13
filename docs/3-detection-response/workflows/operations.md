@@ -46,7 +46,7 @@ An `approval` step pauses the run until it is decided or `timeout_seconds` passe
 
 When an approval precedes `sensor.isolate`, the console names the sensor to be isolated. If a decision's answer is lost, read the run before deciding again.
 
-With [`required_approvals`](language.md#approval-quorum) above 1, `GET /runs/{run_id}` also shows `approvals_required` and `approvals_received`, and the run stays in `approval` until enough different users approve with the same `approval_id`. An approval from an API key is refused (`403`), and a second approval by the same user is a conflict (`409`). One authorized deny, from a user or an API key, ends the run `denied`.
+With [`required_approvals`](language.md#approval-quorum) above 1, `GET /runs/{run_id}` also shows `approvals_required` and `approvals_received`, and the run stays in `approval` until enough different users approve with the same `approval_id`. For these multi-person approvals, an API key cannot approve (`403`) and a second approval by the same user is a conflict (`409`). When only one approval is required, an authorized API key can approve. One authorized deny, from a user or an API key, ends the run `denied`.
 
 ## Send a signal
 
@@ -128,6 +128,24 @@ POST /operations
 - At most the 5,000 most recent runs in the window are counted. When there are more, `partial` is `true` and every number covers only those runs. Use a shorter window or name a workflow.
 - `p50_ms` and `p95_ms` measure creation to end for finished runs, including time spent in waits, signals and approvals. They are omitted when no counted run has finished.
 - The answer holds no run inputs or outputs.
+
+## Mock steps in a simulation
+
+In a `POST /simulate` request, supply `source`, `inputs` and a flat `mocks` object. Use the step ID for a standalone external action. For a remote action in a parallel step, join the step and child IDs with a dot. For a remote action in a `foreach` step, append a dot and the zero-based item index.
+
+For example, this part of a request supplies a result for the `user` branch of `fetch`, the first iteration of `lookup`, and the decision for an approval named `review`.
+
+```json
+{
+  "mocks": {
+    "fetch.user": {"id": "u1"},
+    "lookup.0": {"id": "u1"},
+    "review": {"decision": "approve"}
+  }
+}
+```
+
+The key `fetch.user` is a single string. For an approval, supply only `decision`, with the value `approve` or `deny`. If the simulation reaches a step without a required mock, it stops with state `blocked` and reason `missing_mock`. A skipped step needs no mock.
 
 ## Try sample inputs before a change
 
@@ -254,5 +272,6 @@ The import report lists up to 64 blocking issues. If any remain, `compatible` is
 ## Disable, delete and retention
 
 - Disable a source or policy with `limacharlie hive disable --hive-name workflow --key NAME` (or `workflow_policy`), which needs `workflow.set.mtd` (or `workflow_policy.set.mtd`). New starts stop and existing runs are blocked before their next effect. Enable it again with `hive enable`.
-- Deleting a source does not delete its policy. Runs already started keep the definition they started with.
+- Deleting a definition prevents new starts. Active runs keep a copy of the definition, but the runtime checks that the stored definition and policy still exist. Deleting either can block a run at its next authorization check. Wait for active runs to finish before deleting a definition.
+- The console asks you to confirm the risk of interruption if it finds active runs or cannot check them. By default the policy stays in place. If you can read runs and read and delete policies, you can also select **Also delete this workflow's policy** when no active runs are found. The console deletes the definition first, then checks for active runs, a new definition with the same name and changes to the policy before deleting the policy. These are separate operations. If a check fails, the policy stays in place.
 - An ended run and its history can be deleted 30 days after it ends. Idempotency keys and webhook delivery IDs are remembered only while the run is kept.

@@ -108,7 +108,7 @@ Routing destinations must be later steps, so a workflow cannot loop. Steps not o
 {"id": "review", "use": "approval", "timeout_seconds": 3600, "required_approvals": 2}
 ```
 
-`required_approvals` is 1 to 5 and defaults to 1. Above 1, each approval must come from a different user. API keys cannot add an approval. One authorized deny ends the run, whatever was already approved. See [Approvals](operations.md#approvals).
+`required_approvals` is 1 to 5 and defaults to 1. An authorized API key can approve when only one approval is required. If the step requires two or more approvals, each must come from a different user and API keys cannot approve. At any quorum, one authorized denial ends the run. See [Approvals](operations.md#approvals).
 
 ### signal
 
