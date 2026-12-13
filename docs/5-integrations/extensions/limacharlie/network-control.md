@@ -42,7 +42,9 @@ limacharlie hive list --hive-name network_control_policy --oid <oid> --output ya
 
 A list, even an empty one, means the hive exists and you can go on. An `UNKNOWN_HIVE` error means Network Control is not on in this organization's region yet. Nothing in these steps turns it on: wait until LimaCharlie enables it there.
 
-The console's **Network Control** page appears only where LimaCharlie has turned it on for the organization, and it is not shown everywhere the hives exist. Everything on this page can be done with the CLI and the API.
+In the console, go to **Sensors > Endpoint Control** and select **Network**. In earlier console versions, open **Sensors > Network Control**. The option appears only when LimaCharlie has enabled the console feature for your organization and the hives exist in your region. Network Control shares the [Application Control](app-control.md) subscription and policy permissions. Its **Policies** and **Rules** are independent.
+
+Select **Denied connections** to search the last 24 hours of enforced and would-be denies if you have permission to search events. Everything on this page can be done with the CLI and the API.
 
 ### 2. Collect the events
 
@@ -265,9 +267,9 @@ Saving a policy or rule updates the cloud configuration. A sensor can keep using
 Where the console offers **Check sensor status**, you can start in either place.
 
 - On the sensor's **Overview**, look under **Endpoint controls**. The Network Control card shows the saved policy that matches the host's platform and tags, including its inbound and outbound defaults. **View matching rules** opens the organization’s rules filtered to that policy. Choose **Check sensor status** to request a report for both Network Control and [Application Control](app-control.md#check-one-sensor) on that host.
-- On **Network Control**, choose **Check sensor status** from either tab. Select an online sensor and choose **Check now**. This view also shows the rule counts.
+- Under **Sensors > Endpoint Control > Network**, choose **Check sensor status** from either tab. Select an online sensor and choose **Check now**. This view also shows the rule counts.
 
-Each check requests one report. Use **Check again** for a fresh reading. On the Network Control page, read the three rows together.
+Each check requests one report. Use **Check again** for a fresh reading. In the **Network** view, read the three rows together.
 
 - **Saved configuration** shows the enabled policy with the name the sensor reported. If you expected a different policy, check its priority, platforms and tags.
 - **Sensor** shows what the agent loaded. Compare the mode, rule count and monitor count with the saved configuration.
@@ -292,7 +294,7 @@ The way back is an explicit `mode: off` that reaches the sensors. Deleting or di
 
 Network Control does not exempt it, by design: what a host may reach is the policy's. Nothing is inserted for you either. Add the rules for the cloud the VM runs on, with an `order` ahead of everything else.
 
-The records below are the same ones the console writes. Where your console version has it, the Network Control page's **Rules** tab has an **Add cloud metadata rules** picker: choose the cloud and it saves that cloud's records as ordinary rules, placed ahead of your existing rules when the order numbers leave room, which you can then edit or delete. Otherwise save the records below yourself. The records use the rule ids shown under each example, so you can write the same ones in infrastructure as code. Confirm them on one VM of each image before you roll them out widely, because a cloud can add addresses and guest agents, OS login and cloud monitoring agents can need other destinations as well. All are `allow` rules, given as `network_control_rule` records. The record name is the rule id.
+The records below are the same ones the console writes. Where your console version has it, the **Rules** tab under **Sensors > Endpoint Control > Network** has an **Add cloud metadata rules** picker: choose the cloud and it saves that cloud's records as ordinary rules, placed ahead of your existing rules when the order numbers leave room, which you can then edit or delete. Otherwise save the records below yourself. The records use the rule ids shown under each example, so you can write the same ones in infrastructure as code. Confirm them on one VM of each image before you roll them out widely, because a cloud can add addresses and guest agents, OS login and cloud monitoring agents can need other destinations as well. All are `allow` rules, given as `network_control_rule` records. The record name is the rule id.
 
 ### Google Cloud
 
