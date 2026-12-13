@@ -1,5 +1,5 @@
 ---
-description: Operating Workflows runs - states, retries and unknown outcomes, approvals, cancellation, search, traces, offline replay, source revisions, rollback and story import.
+description: Operating Workflows runs - states, approvals, signals, recovery, cancellation, search, the operations summary, sample impact, offline replay, reviews, revisions, rollback and story import.
 ---
 
 # Runs and operations
@@ -15,14 +15,14 @@ API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/
 | --- | --- |
 | `ready`, `preparing`, `running` | Queued, about to send an action, or running a step |
 | `retry` | A transient failure; the step will be tried again |
-| `waiting` | In a `wait` step |
-| `approval` | Waiting for a person to approve or deny |
+| `waiting` | In a `wait` step, or waiting for a `signal` |
+| `approval` | Waiting for approval or denial |
 | `completed` | Every selected step finished |
 | `failed` | A step failed and had no [error route](language.md#error-routes) |
 | `denied` | An approval was denied |
 | `blocked` | The policy no longer allows the step, or a credential or permission was refused. Nothing after it ran. |
 | `unknown` | A write was sent but its outcome is not known |
-| `expired` | An approval timed out, or a step could not be sent within five minutes of being due |
+| `expired` | An approval or signal timed out, or a step could not be sent within five minutes of being due |
 | `cancelled` | Someone cancelled the run |
 
 ## Outcomes
@@ -36,7 +36,7 @@ A run changes state, records history and accepts its next step in one atomic upd
 
 ## Approvals
 
-An `approval` step pauses the run until a person decides or `timeout_seconds` passes (then the run is `expired`). `GET /runs/{run_id}` shows the pending `approval_id`, the step and the next action. Each approval ID is single use.
+An `approval` step pauses the run until it is decided or `timeout_seconds` passes (then the run is `expired`). `GET /runs/{run_id}` shows the pending `approval_id`, the step and the next action. Each approval ID decides its step once.
 
 | Where | How | Permissions |
 | --- | --- | --- |
@@ -45,6 +45,46 @@ An `approval` step pauses the run until a person decides or `timeout_seconds` pa
 | API | `POST /runs/{run_id}/decision` with `{"step": "review", "approval_id": "...", "decision": "approve"}` or `"deny"` | same |
 
 When an approval precedes `sensor.isolate`, the console names the sensor to be isolated. If a decision's answer is lost, read the run before deciding again.
+
+With [`required_approvals`](language.md#approval-quorum) above 1, `GET /runs/{run_id}` also shows `approvals_required` and `approvals_received`, and the run stays in `approval` until enough different users approve with the same `approval_id`. An approval from an API key is refused (`403`), and a second approval by the same user is a conflict (`409`). One authorized deny, from a user or an API key, ends the run `denied`.
+
+## Send a signal
+
+While a run waits on a [`signal` step](language.md#signal), `GET /runs/{run_id}` shows state `waiting`, the `step` and a `signal_id`. Send the object with both:
+
+```http
+POST /runs/{run_id}/signal
+{"step": "callback", "signal_id": "<signal_id from the run>", "data": {"verdict": "benign"}}
+```
+
+```json
+{"run_id": "<run_id>", "state": "ready", "sha256": "<source digest>"}
+```
+
+- It needs `workflow.run.get` and `workflow.exec`. The sender needs a LimaCharlie credential; a [signed webhook](triggers.md#signed-webhooks) starts runs and cannot signal one.
+- `data` is a JSON object of up to 64 KiB. Do not put secrets in it.
+- Each `signal_id` is accepted once. A wrong step or ID, a repeat or a late signal is a conflict (`409`).
+- The request is not retried for you. If the answer is lost, read the run: if it no longer shows that `signal_id`, do not send it again.
+
+## Recover a failed run
+
+Recovery runs the failed step of a `failed` run again, in the same run, with the same inputs, earlier outputs and approved source. Use it after you fix the cause of a failed read, for example an outage in the service it reads.
+
+1. `GET /runs/{run_id}` and note `step` and `seq`.
+2. Send them back. `expected_seq` is `seq` as a string:
+
+    ```http
+    POST /runs/{run_id}/recover
+    {"step": "lookup", "expected_seq": "4"}
+    ```
+
+The answer is a receipt with `run_id`, `state` and `sha256`.
+
+- It needs `workflow.run.get`, `workflow.exec` and `workflow.approve`, and counts against the same rate limit as run starts.
+- Only a read that the service refused or that ran out of retries, or a `transform` that could not build its output, can be recovered. A read is an HTTP `GET`, a sensor or connector read, a read-only `lc` action, a read-only `parallel` step or a `transform`. A `transform` sees the same values again, so it normally fails the same way.
+- Writes are never sent again. `unknown`, `expired`, `denied`, `blocked`, `cancelled` and `completed` runs cannot be recovered.
+- The policy must still allow the run. A stale `seq`, another step or a run that cannot be recovered is refused.
+- The request is not retried for you. If the answer is lost, read the run before trying again.
 
 ## Cancel
 
@@ -62,6 +102,71 @@ When an approval precedes `sensor.isolate`, the console names the sensor to be i
 
 `GET /runs/{run_id}` returns the run state, its ordered history (`events`) and a `trace`: one row per step reached, with `step`, `use`, `state`, `reason` and `duration_ms`. History and traces never contain inputs or outputs. In the console, open a run from the **Runs** tab to see the same history.
 
+## Operations summary
+
+`POST /operations` (needs `workflow.run.get`) counts recent runs by workflow and state. Both fields are optional: `workflow` narrows to one name, and `window` is `1h`, `24h` (the default), `7d` or `30d`, by run creation time.
+
+```http
+POST /operations
+{"window": "7d"}
+```
+
+```json
+{
+  "window": "7d",
+  "as_of": "2026-01-15T18:00:00Z",
+  "partial": false,
+  "total": 3,
+  "states": {"completed": 2, "failed": 1},
+  "workflows": [
+    {"workflow": "inventory", "total": 3, "states": {"completed": 2, "failed": 1},
+     "last_run": "2026-01-15T17:42:10Z", "p50_ms": 820, "p95_ms": 2400}
+  ]
+}
+```
+
+- At most the 5,000 most recent runs in the window are counted. When there are more, `partial` is `true` and every number covers only those runs. Use a shorter window or name a workflow.
+- `p50_ms` and `p95_ms` measure creation to end for finished runs, including time spent in waits, signals and approvals. They are omitted when no counted run has finished.
+- The answer holds no run inputs or outputs.
+
+## Try sample inputs before a change
+
+`POST /impact` simulates one source against 1 to 32 sample inputs and reports which paths they take. Use it to see the effect of a changed condition before you ask for approval. Nothing is saved or run, no external service is called and no table is read or written.
+
+```http
+POST /impact
+{
+  "source": "{\"schema\":1,\"inputs\":{\"score\":\"number\"},\"steps\":[{\"id\":\"check\",\"use\":\"branch\",\"when\":{\"expr\":\"input.score >= 50\"},\"then\":\"high\",\"else\":\"$end\"},{\"id\":\"high\",\"use\":\"transform\",\"with\":{\"priority\":\"high\"}}]}",
+  "samples": {"0": {"score": 80}, "1": {"score": 10}}
+}
+```
+
+```json
+{
+  "sha256": "<digest of the source>",
+  "total": 2,
+  "states": {"completed": 2},
+  "steps": [
+    {"step": "check", "use": "branch", "visited": 2, "skipped": 0, "blocked": 0,
+     "branches": {"yes": 1, "no": 1}},
+    {"step": "high", "use": "transform", "visited": 1, "skipped": 1, "blocked": 0}
+  ],
+  "results": [
+    {"id": "0", "state": "completed"},
+    {"id": "1", "state": "completed"}
+  ]
+}
+```
+
+- `samples` keys are your own labels, `"0"` to `"31"`. Each value holds the declared inputs.
+- `mocks` is optional, works as in `POST /simulate` and is shared by all samples.
+- A sample that could not finish has state `invalid`, `blocked` or `denied` with a `reason`, for example `missing_mock`. A blocked or denied result also names the `step`.
+- `visited` counts an action as attempted, including the first one that blocked. It does not mean anything ran.
+- The answer holds no inputs, mocks, arguments or outputs.
+- It needs `workflow.set`, takes a body of up to 1 MiB and counts against the same rate limit as run starts. It is not retried for you.
+
+The service does not collect samples. To test with real detections, read those you have access to with the Detections API, map each to the workflow's inputs yourself, and remove anything the workflow does not need. A set of samples shows only how those inputs behave, not how often a path will occur in production.
+
 ## Replay a run offline
 
 Replay shows the path recorded by a finished or running workflow. It uses the stored transitions and original plan. It does not evaluate expressions on private inputs, make calls, resolve secrets or start a new run. It needs `workflow.run.get` and `workflow.set`.
@@ -74,6 +179,50 @@ POST /runs/{run_id}/replay
 - To display the replay on an editor canvas, pass the exact executed `source`. A different source returns `409`.
 - The answer has the shape of a simulation without input or output values. A run that has not completed shows where it stopped.
 - Replay refuses custom mocks. To explore a different outcome or a changed draft, use `POST /simulate` with sample inputs. For a simulated action failure, set the mock to `{"$error":"action_failed"}`.
+
+## Review a source before approval
+
+A review is a discussion attached to one workflow name and one source digest. It records who asked, what was said and what a reviewer concluded.
+
+!!! warning "A review approves nothing to run"
+    Approving a review never writes or changes a policy, and a policy can be saved without any review. Only a policy that pins the digest allows the source to run.
+
+| Call | Body | Permissions |
+| --- | --- | --- |
+| `POST /reviews/search` | `workflow`, `sha256` | `workflow.get` |
+| `POST /reviews` | `workflow`, `sha256`, `action`, optional `message` and `thread` | `workflow.get`, `workflow.set` |
+| `POST /reviews/decide` | `workflow`, `sha256`, `decision` (`approve` or `changes`), optional `message` | `workflow.get`, `workflow_policy.set` |
+
+`action` is `request`, `comment`, `resolve` or `withdraw`.
+
+```http
+POST /reviews
+{"workflow": "inventory", "sha256": "<digest>", "action": "request", "message": "Please check the new branch."}
+```
+
+```http
+POST /reviews/decide
+{"workflow": "inventory", "sha256": "<digest>", "decision": "changes", "message": "Narrow the condition."}
+```
+
+Each call returns the discussion:
+
+```json
+{
+  "events": [
+    {"id": "<event id>", "at": "2026-01-15T17:00:00Z", "actor": "user:<id>", "action": "request",
+     "message": "Please check the new branch."}
+  ],
+  "partial": false
+}
+```
+
+- A decision needs an open review. The requester cannot approve their own request, and only the requester can withdraw it.
+- A `comment` needs a `message`. To reply, set `thread` to the `id` of the first comment of the thread. `resolve` takes that `thread`, and a resolved thread takes no more replies.
+- A changed source has a new digest and starts with an empty discussion. The service does not check that a digest matches a stored source, so compare it with `limacharlie workflow digest` before you decide.
+- A message is at most 2 KiB. Never write secrets in one. Messages that look like common credentials are refused, but this check cannot recognize every secret.
+- Each digest holds up to 100 events, each organization can add up to 2,000 a day, and events are deleted after 90 days. Past a limit, new events are refused (`409`). Do not use reviews as your audit archive.
+- Writes are not retried for you. If an answer is lost, read the discussion before sending again.
 
 ## Revisions and rollback
 

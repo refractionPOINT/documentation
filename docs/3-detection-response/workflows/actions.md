@@ -137,18 +137,58 @@ A connection gives an HTTP or connector step a credential without putting it in 
 - A step header cannot have the same name as the connection's `header`.
 - Store each secret in the [secrets manager](../../7-administration/config-hive/secrets.md) and grant the policy writer read access to it.
 
+### Supply a credential
+
+Workflows uses a credential that you create in the other product and store in your organization's `secret` hive. Sources and policies only name it.
+
+1. In the vendor's product, create a token, key or OAuth grant with the least access the step needs. The catalog's `setup` text for each connector says what it needs.
+2. Save it in a file, for example `secret.json`, in the format the connection `kind` expects:
+
+    ```json
+    {"secret": "<token>"}
+    ```
+
+    For `oauth2`, the value of `secret` is itself a JSON string: `{"secret": "{\"client_id\":\"...\",\"client_secret\":\"...\",\"refresh_token\":\"...\"}"}`.
+
+3. Create the secret and enable it, then delete the file:
+
+    ```sh
+    limacharlie secret set --key slack-bot --input-file secret.json --enabled
+    ```
+
+4. Reference it from a policy connection as `hive://secret/slack-bot`. The policy writer needs `secret.get` on it.
+
+Never put a credential in a source, run inputs, signal data, table values, simulation mocks or samples, or a review comment.
+
+### Check a connection
+
+A connection check asks the provider one fixed, read-only question with the stored credential, without starting a run. You choose only which approved connection and connector action to check, not a URL, header or credential.
+
+```http
+POST /connections/check
+{"workflow": "notify", "connection": "team", "action": "slack.send_message"}
+```
+
+```json
+{"status": "ok"}
+```
+
+It needs `workflow_policy.get`, `workflow_policy.set` and `secret.get`, and counts against the same rate limit as run starts. The workflow must have an approved policy, and a `connector` step in the approved source must use that `connection` with that `action`. The named action is not run. For example, checking `slack.send_message` calls Slack's `auth.test` and posts nothing.
+
+| `status` | Meaning |
+| --- | --- |
+| `ok` | The provider accepted the credential for the check request |
+| `denied` | The policy does not allow this check, or the credential was refused |
+| `unsupported` | The provider has no check request |
+| `unavailable` | The check could not complete, for example the provider did not answer as expected. Try again later. |
+
+`ok` does not prove that the credential holds every permission or scope your steps need. Only connector connections can be checked, not connections used by `http.*` steps. The provider response is never returned.
+
 ## Connectors
 
-A connector is a fixed vendor request built from named fields: `{"use": "connector", "action": "<name>", "connection": "<name>", "with": {...}}`. The connection's `host` and `kind` must fit the connector. Connectors take no `url`, `headers`, `path`, `query` or `pagination`, and `with` accepts only the listed fields, as strings unless noted.
+A connector is a fixed vendor request built from named fields: `{"use": "connector", "action": "<name>", "connection": "<name>", "with": {...}}`. The connection's `host` and `kind` must fit the connector. Connectors take no `url`, `headers`, `path`, `query` or `pagination`, and `with` accepts only the fields the connector declares.
 
-| Action | Kind | Connection host | Connection kinds | Required | Optional | Output |
-| --- | --- | --- | --- | --- | --- | --- |
-| `slack.send_message` | write | `slack.com` | `bearer`, `oauth2` | `channel`, `text` | `thread_ts`, `blocks` (list of up to 50) | `channel`, `ts` |
-| `teams.send_message` | write | `graph.microsoft.com` | `bearer`, `oauth2` | `team_id`, `channel_id`, `text` | `content_type` (`text` or `html`) | `id`, `web_url` |
-| `graph.get_user` | read | `graph.microsoft.com` | `bearer`, `oauth2` | `user` (ID or user principal name) | | The user object |
-| `okta.get_user` | read | `<org>.okta.com`, `<org>.okta-emea.com`, `<org>.oktapreview.com` | `api_key`, `bearer`, `oauth2` | `user` (ID or login) | | The user object |
-| `jira.create_issue` | write | `<site>.atlassian.net` | `basic` | `project` (key), `summary`, `issue_type` (name) | `description` (plain text), `labels` (list of up to 20), `priority` (name) | `id`, `key`, `self` |
-| `servicenow.create_incident` | write | `<instance>.service-now.com` | `basic`, `bearer`, `oauth2` | `short_description` | `description`, `urgency`, `impact`, `caller_id`, `assignment_group`, `category` | `sys_id`, `number` |
+The [connector catalog](connectors.md) lists every action, its fields and its setup. Write actions return the vendor's receipt, for example `channel` and `ts` for `slack.send_message`, `id` and `web_url` for `teams.send_message`, `id`, `key` and `self` for `jira.create_issue`, and `sys_id` and `number` for `servicenow.create_incident`.
 
 Connector notes:
 

@@ -90,13 +90,111 @@ Compute a value with a single-key object `{"$expr": "..."}` anywhere in `with`. 
 | `jump` | `target` | Continues at a later step ID or `$end`. Use it to stop one path from falling through into another. |
 | `map` | `items`, `with`, optional `where` | Builds `with` for each matching element of up to 256. Output `items`, `count`. |
 | `filter` | `items`, `where` | Keeps matching elements of up to 256, unchanged. Output `items`, `count`. |
-| `parallel` | `branches` | Runs 2 to 8 independent `transform`, `http.get`, `sensor.get` or read-only `connector` steps and joins their outputs by branch ID. Branches cannot read each other or have conditions. |
+| `parallel` | `branches`, optional `join` | Runs 2 to 8 independent `transform`, `http.get`, `sensor.get` or read-only `connector` steps and joins their outputs by branch ID. Branches cannot read each other or have conditions. See [parallel](#parallel). |
+| `table` | `action`, `with` | Stores, reads, claims, counts or removes a key that later runs can see. See [Tables](#tables). |
+| `signal` | `timeout_seconds` | Waits for an API caller to send an object. See [signal](#signal). |
 | `foreach` | `items`, `do` | Runs one action per element of up to 64, in order. Output `items` (one output per element) and `count`. |
 | `subflow` | `workflow`, `sha256`, `with` | Runs another workflow pinned by digest, then continues. |
 | `wait` | `timeout_seconds` | Resumes after 1 to 86,400 seconds |
-| `approval` | `timeout_seconds`, optional `with` | Waits for a person to approve or deny, until the timeout. See [Approvals](operations.md#approvals). |
+| `approval` | `timeout_seconds`, optional `with` and `required_approvals` | Waits for approval or denial, until the timeout. See [Approvals](operations.md#approvals). |
 
 Routing destinations must be later steps, so a workflow cannot loop. Steps not on the route taken show as `skipped` with reason `not_selected`.
+
+`table`, `signal`, `parallel` `join` and `required_approvals` are available only where the [catalog capabilities](index.md#capabilities) list them.
+
+### approval quorum
+
+```json
+{"id": "review", "use": "approval", "timeout_seconds": 3600, "required_approvals": 2}
+```
+
+`required_approvals` is 1 to 5 and defaults to 1. Above 1, each approval must come from a different user. API keys cannot add an approval. One authorized deny ends the run, whatever was already approved. See [Approvals](operations.md#approvals).
+
+### signal
+
+A `signal` step pauses the run until an authenticated caller [sends it an object](operations.md#send-a-signal). That object is the step's output:
+
+```json
+{
+  "schema": 1,
+  "inputs": {"ticket": "string"},
+  "steps": [
+    {"id": "callback", "use": "signal", "timeout_seconds": 3600},
+    {"id": "result", "use": "transform",
+     "with": {"ticket": "$input.ticket", "verdict": "$callback.verdict"}}
+  ]
+}
+```
+
+- `timeout_seconds` is 1 to 86,400. With no signal in time, the run is `expired`.
+- The step takes no `with` or `on_error`, and cannot be a `parallel` branch or a `foreach` child.
+- The object is not checked against a schema. A later reference to a field it lacks fails that step.
+- A signal never satisfies an `approval` step.
+- In a simulation, supply the object as the step's mock: `{"callback": {"verdict": "benign"}}`.
+
+### Tables
+
+A `table` step keeps small records between runs, for example to skip an alert you already handled or to count events. Records belong to one organization, one workflow name and one table name. Other workflows cannot read them, and a subflow's steps use the child workflow's records.
+
+| `action` | `with` fields | Output |
+| --- | --- | --- |
+| `get` | `table`, `key` | `{"found": false}`, or `{"found": true, "value": {...}}` |
+| `put` | `table`, `key`, `value`, `ttl_seconds` | `{"stored": true}` |
+| `delete` | `table`, `key` | `{"deleted": true}`, or `false` when there was no record |
+| `claim` | `table`, `key`, `ttl_seconds` | `{"claimed": true}` for the first claim, `false` while the key exists |
+| `increment` | `table`, `key`, `ttl_seconds` | `{"count": n}` |
+
+This source drops repeats of an alert for a day, then counts the alerts of each sensor:
+
+```json
+{
+  "schema": 1,
+  "inputs": {"sid": "string", "alert_id": "string"},
+  "steps": [
+    {"id": "seen", "use": "table", "action": "claim",
+     "with": {"table": "alerts", "key": "$input.alert_id", "ttl_seconds": 86400}},
+    {"id": "new", "use": "branch", "when": {"ref": "$seen.claimed", "equals": true},
+     "then": "count", "else": "$end"},
+    {"id": "count", "use": "table", "action": "increment",
+     "with": {"table": "alerts_by_sensor", "key": "$input.sid", "ttl_seconds": 3600}},
+    {"id": "result", "use": "transform", "with": {"alerts_in_window": "$count.count"}}
+  ]
+}
+```
+
+- `table` is a literal slug. `key` is a string or a reference to a string, 1 to 512 bytes.
+- `ttl_seconds` is a literal from 1 to 2,592,000 (30 days) and is required for `put`, `increment` and `claim`. There are no permanent records.
+- `value` (`put` only) is an object of up to 64 KiB. Its fields can be references or expressions.
+- `increment` counts in a fixed window: the first increment sets the expiry, and later ones do not extend it.
+- Each operation is atomic with the step's result, so concurrent runs cannot claim the same key twice or lose a count.
+- Use `increment` only on keys that hold a counter. On another record, such as a claim, the step fails.
+- Records survive edits and deletion of the workflow until they expire. A new workflow with the same name can read them.
+- A table step takes no `on_error` and cannot be a `parallel` branch or a `foreach` child. It needs no policy entry beyond approval of the source.
+- A simulation never reads or writes a table. Supply each step's output as its mock, for example `{"seen": {"claimed": true}, "count": {"count": 1}}`.
+
+### parallel
+
+By default (`"join": "all"`), one failed branch fails the step. With `"join": "settled"`, the step completes and each branch reports its own result: `{"ok": true, "value": {...}}` or `{"ok": false, "reason": "action_failed"}`.
+
+```json
+{
+  "schema": 1,
+  "inputs": {"sid": "string", "login": "string"},
+  "steps": [
+    {"id": "fetch", "use": "parallel", "join": "settled", "branches": [
+      {"id": "device", "use": "sensor.get", "with": {"sid": "$input.sid"}},
+      {"id": "user", "use": "connector", "action": "okta.get_user", "connection": "okta",
+       "with": {"user": "$input.login"}}
+    ]},
+    {"id": "summary", "use": "transform", "when": {"ref": "$fetch.user.ok", "equals": true},
+     "with": {"status": "$fetch.user.value.status"}}
+  ]
+}
+```
+
+- Check `ok` before reading `value`. A reference to the `value` of a failed branch fails the step.
+- `settled` does not hide refused access. A `401`, `403` or revoked policy grant still ends the run `blocked`.
+- To simulate a failed branch, mock it with `{"$error": "action_failed"}` under `fetch.user`.
 
 ### foreach
 
@@ -137,8 +235,8 @@ An action step can name `on_error`: a later step ID or `$end`. The run continues
 
 - It applies to requests the service refused (such as `400`, `404` or `422`) and to transient failures that ran out of retries.
 - It never applies when access was denied (`401`, `403`, or a revoked policy grant: the run is `blocked`) or when a write's outcome is unknown (the run ends `unknown`).
-- It is not allowed on `transform`, `branch`, `jump`, `map`, `filter`, `approval`, `wait`, `sensor.isolate`, `sensor.verify`, `subflow` or a `foreach` child. The error-route step has no output; reading the failed step's output from it fails.
+- It is not allowed on `transform`, `branch`, `jump`, `map`, `filter`, `approval`, `wait`, `signal`, `table`, `sensor.isolate`, `sensor.verify`, `subflow` or a `foreach` child. The error-route step has no output; reading the failed step's output from it fails.
 
 ## Action timeouts
 
-An action step may set `timeout_seconds` from 1 to 25 (the default is 25). It does not apply to control steps, `foreach`, `subflow` or `parallel` branches. On `wait` and `approval`, `timeout_seconds` is the wait time instead.
+An action step may set `timeout_seconds` from 1 to 25 (the default is 25). It does not apply to control steps, `foreach`, `subflow` or `parallel` branches. On `wait`, `signal` and `approval`, `timeout_seconds` is the wait time instead.

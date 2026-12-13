@@ -591,7 +591,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Workflows (experimental) {#workflows}
 
-- What it does: Connects events, decisions, approvals and actions in a versioned workflow. A rule can start one without creating a detection.
+- What it does: Connects events, decisions, approvals, signals and actions in a versioned workflow. A rule can start one without creating a detection.
 - Good fit for: Teams already in the experimental rollout that need repeatable automation across services.
 - Requires: none
 - You provide: An enabled organization, explicit workflow permissions, a reviewed definition and an approval policy.
