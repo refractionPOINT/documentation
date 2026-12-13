@@ -44,6 +44,12 @@ A string that starts with `$` in `with`, `items`, `path` or `query` is a referen
 
 A reference can only point to an input or an earlier step. A missing field, an out-of-range index or a reference to a step that was skipped fails the step. Every other string is a literal; strings inside inputs or action outputs are never evaluated.
 
+## Transform output
+
+In a `transform` step, **Arguments** is the definition of the output object (`with` in the source). **Add an output field** starts blank because it adds a new entry to that object. Edit existing entries in **Arguments**.
+
+For example, the value `"Payroll"` always returns the same text. The value `"$input.application"` copies the application supplied for that run. If every field is fixed, the step always returns the same object. Other steps can still make decisions using run inputs or live data.
+
 ## Expressions
 
 Compute a value with a single-key object `{"$expr": "..."}` anywhere in `with`. Expressions use [CEL](https://cel.dev/) over JSON values only:

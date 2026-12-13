@@ -102,6 +102,10 @@ The answer is a receipt with `run_id`, `state` and `sha256`.
 
 `GET /runs/{run_id}` returns the run state, its ordered history (`events`) and a `trace`: one row per step reached, with `step`, `use`, `state`, `reason` and `duration_ms`. History and traces never contain inputs or outputs. In the console, open a run from the **Runs** tab to see the same history.
 
+In **History**, **By** shows a person's email when you can resolve it. For API key events, the console shows the key name recorded at the time of the action. Anyone who can read the run can see that name, which can include the owner's email. Use the copy button to get the stable actor ID, especially when a replacement key has the same name. If a name is unavailable, including on older key events, the console shows a short ID. The API keeps the ID in `actor` and returns the key name in `actor_name` when available.
+
+On the overview, expand **Breakdown of loaded runs** to see counts by workflow and state. Select a workflow or state to search all retained runs matching that filter. The search can include older runs that the overview hasn't loaded.
+
 ## Operations summary
 
 `POST /operations` (needs `workflow.run.get`) counts recent runs by workflow and state. Both fields are optional: `workflow` narrows to one name, and `window` is `1h`, `24h` (the default), `7d` or `30d`, by run creation time.
