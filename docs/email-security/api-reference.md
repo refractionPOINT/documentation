@@ -483,7 +483,8 @@ answer is `409 Conflict`:
   "error_code": "revision_conflict",
   "applied": false,
   "expected_revision_seq": 0,
-  "current": {"revision_seq": 1, "verdict": "malicious", "score": 97, "mode": "detonation"}
+  "current": {"revision_seq": 1, "verdict": "malicious", "score": 97, "mode": "detonation"},
+  "retry": false
 }
 ```
 
