@@ -28,6 +28,12 @@ Subscribing installs a managed D&R rule named `ext-app-control-sync`. That rule 
 !!! note
     Subscribing changes nothing on its own. A sensor is left untouched until a policy matches it.
 
+## Finding Application Control in the console
+
+Go to **Sensors > Endpoint Control**. The **Applications** view opens by default. After you create a policy, use **Policies**, **Rules**, **Observations**, and **Fleet** to manage and review application enforcement. In earlier console versions, open **Sensors > Application Control**.
+
+Where [Network Control](network-control.md) is available, select **Network** to manage connections. The two views share a subscription and policy permissions. Each has its own policies, rules, and enforcement modes.
+
 ## How it works
 
 Two hives hold the configuration. Both are partitioned by organization.
@@ -309,7 +315,7 @@ Watch `APP_CONTROL_UNRESOLVED` during the `permissive_sync` soak. Each one is an
 
 ## Observations
 
-The **Observations** tab of the Application Control page lists what your Windows, macOS and Linux sensors reported as blocked, would-be blocked, or already running when a policy arrived. Each row is one program across the organization, with the hosts it was seen on, the policies that hit it and when it was first and last seen. You can filter by platform, policy, signer, status and more, and search by name, path or hash.
+The **Observations** tab under **Sensors > Endpoint Control > Applications** lists what your Windows, macOS and Linux sensors reported as blocked, would-be blocked, or already running when a policy arrived. Each row is one program across the organization, with the hosts it was seen on, the policies that hit it and when it was first and last seen. You can filter by platform, policy, signer, status and more, and search by name, path or hash.
 
 Select programs and choose **Allow** to turn them into rules. The dialog shows every rule it would create, what each one covers and which programs it skips, with the reason. Nothing is written until you apply it.
 
@@ -434,7 +440,7 @@ On a sensor's Overview, viewing the matching policy requires `sensor.get` and `a
 
 ## Exporting compliance evidence
 
-Open **Application Control**, select **Export compliance evidence**, and choose a
+Open **Sensors > Endpoint Control > Applications**, select **Export compliance evidence**, and choose a
 start and end time in UTC. Select **Collect evidence**. The dialog shows collection
 progress, including the number of sensors read, and lets you cancel. Once the
 files are ready, select **Download evidence bundle** to save a ZIP archive.
