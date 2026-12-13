@@ -119,12 +119,13 @@ A rule matches only when every condition it names matches. A condition the rule 
 
 ### Modes
 
-| Mode | What the sensor does |
-| --- | --- |
-| `off` | Nothing is judged. |
-| `permissive` | Judges every new flow and reports each one it would have denied. Blocks nothing. |
-| `permissive_sync` | Behaves like `permissive` in Network Control. It exists so the mode names match Application Control's. |
-| `enforcing` | Blocks the flows the policy denies. |
+| Console mode | Policy value | What the sensor does |
+| --- | --- | --- |
+| **Off** | `off` | Skips policy evaluation. |
+| **Audit** | `permissive` | Evaluates each new connection and reports what the policy would deny. Blocks nothing. |
+| **Enforcing** | `enforcing` | Blocks the connections the policy denies. |
+
+The API also accepts `permissive_sync`. Earlier consoles called it **Rehearsal**. For network connections it behaves exactly like **Audit**, so the console shows it as **Audit** and preserves the stored value when you edit other fields.
 
 A would-be denial in a permissive mode is a `NETWORK_CONTROL_DENIED` event with `NETWORK_CONTROL_IS_ENFORCED` set to `0`. See [Events](#events).
 
