@@ -149,6 +149,14 @@ To step back at any point, set the policy to `permissive` or `off`, or remove th
 !!! note
     An `enforcing` allowlist with `trust_os_vendor: false` is refused on save, because a sensor cannot apply it.
 
+## Check one sensor
+
+Where the console offers **Endpoint controls**, open the sensor's **Overview**. On Windows, macOS and Linux, the Application Control card shows the saved policy that matches the host's platform and tags, its mode and its allowlist or blocklist setting. **View matching rules** opens the organization's rules filtered to that policy. Changes to a shared rule can affect other hosts.
+
+The saved policy is visible even when the sensor is offline. A host with no match may still hold its previous policy. For an online host, choose **Check sensor status** to compare the saved configuration with the policy that the sensor loaded and the mode its enforcement point reports. If [Network Control](network-control.md#check-what-a-sensor-is-running) is available, the same check reports both. Missing status cannot confirm that a control is off.
+
+Operators with the [required permissions](#permissions) can also start or end [install mode](#install-mode) or [lockdown](#lockdown) from this card.
+
 ## Install mode
 
 Install mode lets you put one host, or a selection of hosts, in a temporary window where Application Control only reports and never blocks. Use it to install or update software on an endpoint that an `enforcing` policy would otherwise stop, then review what ran. When the window ends the host goes back to its normal policy on its own.
@@ -414,7 +422,9 @@ Examples of both record types are on the [policy](../../../7-administration/conf
 
 By default the Owner, Administrator and Operator roles have both. The Viewer role has `app_control.get`.
 
-Three console actions need more than the App Control permissions alone. [Install mode](#install-mode) and [lockdown](#lockdown) also need `sensor.tag`, because they tag the host. [Blocking a file from the console](#blocking-a-file-from-the-console) needs both `app_control.get` and `app_control.set`.
+On a sensor's Overview, viewing the matching policy requires `sensor.get` and `app_control.get`. A live check also requires `sensor.task` and either `live_stream.ctrl` or `output.set`.
+
+[Install mode](#install-mode) and [lockdown](#lockdown) also need `sensor.tag`, because they tag the host. [Blocking a file from the console](#blocking-a-file-from-the-console) needs both `app_control.get` and `app_control.set`.
 
 ## Limits
 

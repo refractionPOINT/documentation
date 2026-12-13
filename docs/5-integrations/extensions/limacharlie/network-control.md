@@ -23,7 +23,7 @@ Network Control is part of the Application Control extension (`ext-app-control`)
 - On Windows, a kernel driver that includes Network Control as well. The driver ships separately from the agent (see [Platform support](#platform-support)).
 - A [supported platform](#platform-support).
 - The three Network Control events in the organization's event collection, or nothing is reported. See [Collect the events](#2-collect-the-events).
-- The `app_control.get` and `app_control.set` [permissions](../../../8-reference/permissions.md#application-control) to read and write policies and rules. Rules that reference a Lookup also need `lookup.get` on it. See [Lookups in rules](../../../7-administration/config-hive/network-control-rule.md#lookups-in-rules).
+- The `app_control.get` and `app_control.set` [permissions](../../../8-reference/permissions.md#application-control) to read and write policies and rules. Rules that reference a Lookup also need `lookup.get` on it. See [Lookups in rules](../../../7-administration/config-hive/network-control-rule.md#lookups-in-rules). See [Permissions](#permissions) for the additional access needed to check live status.
 - For rules that reference a Lookup, the extension's own key must hold `lookup.get` as well. See [Let the extension read Lookups](#3-let-the-extension-read-lookups).
 
 Network Control has no product key in the [Pricing API](../../../7-administration/billing/pricing-api.md) yet, and no price is published for it here.
@@ -257,6 +257,23 @@ A sensor that matches no policy at all keeps the last policy it received, so kee
 
 !!! warning "Inbound deny can lock you out"
     A `default_inbound: deny`, or an inbound `deny` rule, blocks every new inbound flow that no rule allows: ssh, RDP, WinRM, monitoring probes and, on cloud VMs, the platform's load balancer and health-check traffic. Before you enforce one, allow your management ports from your admin ranges, and the health-check sources of the cloud. The sensor's own traffic is exempt, so the sensor keeps syncing, and the way back is `mode: off`.
+
+### Check what a sensor is running
+
+Saving a policy or rule updates the cloud configuration. A sensor can keep using the previous policy until it syncs and applies the change.
+
+Where the console offers **Check sensor status**, you can start in either place.
+
+- On the sensor's **Overview**, look under **Endpoint controls**. The Network Control card shows the saved policy that matches the host's platform and tags, including its inbound and outbound defaults. **View matching rules** opens the organization’s rules filtered to that policy. Choose **Check sensor status** to request a report for both Network Control and [Application Control](app-control.md#check-one-sensor) on that host.
+- On **Network Control**, choose **Check sensor status** from either tab. Select an online sensor and choose **Check now**. This view also shows the rule counts.
+
+Each check requests one report. Use **Check again** for a fresh reading. On the Network Control page, read the three rows together.
+
+- **Saved configuration** shows the enabled policy with the name the sensor reported. If you expected a different policy, check its priority, platforms and tags.
+- **Sensor** shows what the agent loaded. Compare the mode, rule count and monitor count with the saved configuration.
+- **Enforcement point** shows what the host's network filter reports. If the agent reports **Off** but the filter still reports **Enforcing**, the host may still block connections. An unknown state or a missing reply cannot confirm a rollback.
+
+If the values differ, check again after the next sync. A sensor that demoted its policy reports **Audit** even if the saved mode is **Enforcing**. If the difference persists, check `NETWORK_CONTROL_DEGRADED` and `NETWORK_CONTROL_REFUSED` under [Status and degraded bits](#status-and-degraded-bits). Matching modes and counts alone cannot confirm an edit to a rule. For example, changing a port leaves the rule count unchanged. Test a connection on that port and [check the events](#events).
 
 ### Rolling back
 
@@ -583,10 +600,11 @@ Examples of both record types, and the same records written for infrastructure a
 | Permission | Allows |
 | --- | --- |
 | `app_control.get` | Read Network Control policies and rules. |
+| `sensor.task` and either `live_stream.ctrl` or `output.set` | Check live status in addition to reading policies. The Network Control picker requires `sensor.list`. The sensor's Overview requires `sensor.get`. |
 | `app_control.set` | Create, edit and delete policies and rules, and their metadata. |
 | `lookup.get` or `lookup.get.<name>` | Save a rule that references that Lookup. |
 
-Network Control reuses the Application Control permissions. By default the Owner, Administrator and Operator roles have both. The Viewer role has `app_control.get`.
+Network Control reuses the Application Control permissions. By default, Owner, Administrator and Operator have `app_control.get` and `app_control.set` and can run live checks. Viewer can read the saved configuration but cannot run live checks.
 
 ## Limits
 
