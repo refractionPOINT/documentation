@@ -399,6 +399,7 @@ Record a re-judgement of one message, replacing the class the engine stamped.
 | `verdict` | **Required.** `malicious`, `suspicious`, `graymail`, `benign` or `unknown`. `unknown` is an honest abstention that escalates to a human queue. `error` is refused — it means judgement itself failed, which is an engine fact nobody decides |
 | `rationale` | **Required.** A list containing at least one non-blank reason. Up to **10 reasons** are retained, with **280 Unicode characters per reason**. Each longer reason is shortened independently; unused space in another reason does not increase its limit. Reasons beyond the first 10 are dropped. Either kind of shortening sets `rationale_truncated: true`; exceeding these limits does not reject the verdict |
 | `score` | Optional. Omitting it keeps the engine's score beside the new class |
+| `expected_revision_seq` | Optional. The message's `revision_count` you read before deciding, or the `revision/seq` of the `EMAIL_VERDICT` you are acting on. A message nobody revised is at `0`. If the message was revised since, nothing is written and the answer is `409`. See [Only if nothing changed](#only-if-nothing-changed) |
 
 Example request body:
 
@@ -456,6 +457,41 @@ discarded, and the event is never claimed when it did not ship. This route is no
 retried on your behalf: one billable verdict change must not become two because a
 response was lost — poll [`GET /messages/{msg_uuid}/revisions`](#reads) instead,
 or re-send it yourself.
+
+#### Only if nothing changed
+
+Another decision can land between the moment you read a message and the moment
+you write your verdict: a link detonation, another analyst, another automation, a
+release. Without `expected_revision_seq` the last write wins, so a verdict made
+from an older view replaces the newer one.
+
+Send `expected_revision_seq` to make the write conditional:
+
+1. Read the message (`GET /messages/{msg_uuid}` or its status) and note
+   `revision_count`. An automation reacting to an `EMAIL_VERDICT` can use that
+   event's `revision/seq` instead.
+2. Decide.
+3. Send the verdict with `expected_revision_seq` set to that number.
+
+If the message is still at that revision, the write behaves exactly as it would
+without the field. If it moved, nothing is written, no event is emitted, and the
+answer is `409 Conflict`:
+
+```json
+{
+  "error": "the message changed since revision 0: it is now at revision 1 (verdict malicious, decided by detonation); nothing was written, read the message again and decide again",
+  "error_code": "revision_conflict",
+  "applied": false,
+  "expected_revision_seq": 0,
+  "current": {"revision_seq": 1, "verdict": "malicious", "score": 97, "mode": "detonation"}
+}
+```
+
+Read the message again and decide again. Re-sending the same request meets the
+same newer revision, so it is not retried for you. The conflict also applies when
+your verdict would match the current one: you asked to write only if nothing had
+changed, and something did. Of several callers that name the same revision at
+the same time, exactly one succeeds and the others get the conflict.
 
 ### `POST /reports/{report_id}/reopen`
 
