@@ -33,7 +33,11 @@ POST /runs
 
 The answer is a receipt with the `run_id`, `state` and approved `sha256`. The idempotency key (1 to 128 bytes) is yours: if the answer is lost, send the same start again with the same key and inputs to get the same run. Reusing a key with other inputs or another workflow is a conflict (`409`). Keys are scoped to the organization and the caller for as long as the run is kept.
 
-In the console, open the workflow and select **Start run**. Enter the inputs and an idempotency key, or select **Generate a key**.
+In the console, open the workflow and select **Start run**. Check the approved version, enter its inputs and supply an idempotency key or select **Generate a key**. If someone changes the approval while the form is open, reopen it to load the new version.
+
+For example, suppose the approved version takes a `host` and a newer draft takes a `ticket`. **Start run** asks for `host`. Use **Test** to simulate the draft with `ticket` before approving it.
+
+If you cannot read the policy, the console cannot identify the approved version. When stored versions have different input fields, enter a JSON object matching the approved version. Ask a policy reviewer to confirm the fields if you are unsure.
 
 ## From a D&R rule
 
