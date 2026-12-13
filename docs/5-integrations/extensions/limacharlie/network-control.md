@@ -258,6 +258,18 @@ A sensor that matches no policy at all keeps the last policy it received, so kee
 !!! warning "Inbound deny can lock you out"
     A `default_inbound: deny`, or an inbound `deny` rule, blocks every new inbound flow that no rule allows: ssh, RDP, WinRM, monitoring probes and, on cloud VMs, the platform's load balancer and health-check traffic. Before you enforce one, allow your management ports from your admin ranges, and the health-check sources of the cloud. The sensor's own traffic is exempt, so the sensor keeps syncing, and the way back is `mode: off`.
 
+### Check what a sensor is running
+
+Saving a policy or rule updates the cloud configuration. A sensor can keep using the previous policy until it syncs and applies the change.
+
+Where the console offers **Check sensor status**, open **Network Control** and choose that action from either tab. Select an online sensor and choose **Check now**. This requests a single report from that host. Use **Check again** for a fresh reading.
+
+- **Saved configuration** shows the enabled policy with the name the sensor reported. If you expected a different policy, check its priority, platforms and tags.
+- **Sensor** shows what the agent loaded. Compare the mode, rule count and monitor count with the saved configuration.
+- **Enforcement point** shows what the host's network filter reports. If the agent reports **Off** but the filter still reports **Enforcing**, the host may still block connections. An unknown state or a missing reply cannot confirm a rollback.
+
+If the values differ, check again after the next sync. For persistent differences, see [Status and degraded bits](#status-and-degraded-bits). Matching modes and counts alone cannot confirm an edit to a rule. For example, changing a port leaves the rule count unchanged. Test a connection on that port and [check the events](#events).
+
 ### Rolling back
 
 The way back is an explicit `mode: off` that reaches the sensors. Deleting or disabling a policy is not a rollback (see the warning above): a sensor that matches no policy keeps enforcing the one it holds.
@@ -583,6 +595,7 @@ Examples of both record types, and the same records written for infrastructure a
 | Permission | Allows |
 | --- | --- |
 | `app_control.get` | Read Network Control policies and rules. |
+| `sensor.list`, `sensor.task` and either `live_stream.ctrl` or `output.set` | In addition to `app_control.get`, check one sensor's live status in the console. |
 | `app_control.set` | Create, edit and delete policies and rules, and their metadata. |
 | `lookup.get` or `lookup.get.<name>` | Save a rule that references that Lookup. |
 

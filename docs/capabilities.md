@@ -132,6 +132,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: Decide the policy and the hosts it covers. On cloud VMs, allow the metadata service and DNS before enforcing.
 - Onboarding: `advanced`
 - Set up: [Network Control](5-integrations/extensions/limacharlie/network-control.md)
+- Console: **Network Control**, then **Check sensor status** where available to compare a saved policy with one online sensor.
 - CLI: `limacharlie hive list --hive-name network_control_policy`
 - Pricing: pricing page (no product key in the Pricing API yet)
 
