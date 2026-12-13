@@ -494,6 +494,11 @@ your verdict would match the current one: you asked to write only if nothing had
 changed, and something did. Of several callers that name the same revision at
 the same time, exactly one succeeds and the others get the conflict.
 
+The check counts decisions recorded in the revision history. The engine's own
+first judgement is not one: a message that could not be judged at first, or a
+backfilled message judged again when it goes live, can change verdict while
+staying at revision `0`.
+
 ### `POST /reports/{report_id}/reopen`
 
 Put a resolved user report back in the queue. Its status returns to `open` and it
