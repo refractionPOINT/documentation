@@ -184,7 +184,7 @@ When a policy that is `enforcing` is installed, the sensor lists the connections
 ### Lease and aging
 
 - **Lease.** The sensor holds a policy under a 10 minute lease that it renews itself while it runs. If the lease lapses, the enforcement component (the driver, the extension or the eBPF programs) demotes itself to permissive and the status says `LEASE_LAPSED`. A sensor upgrade or restart therefore does not open the firewall, but a sensor that stays stopped does, within 10 minutes.
-- **Maximum age.** A policy's `max_age_sec` is optional. When it is set, a policy older than that is demoted to permissive, and the sensor asks the cloud for a fresh signature once it is half that old. See [Policies](../../../7-administration/config-hive/network-control-policy.md#format).
+- **Offline enforcement timeout.** Open **Advanced settings** in the network policy editor. The default, **Never**, lets the sensor keep enforcing without a policy refresh. Choose a duration to have the sensor switch to **Audit** and stop blocking connections if it cannot refresh the policy in time. The timer starts when the cloud signs the policy. The sensor requests a new signature halfway through the period. See [Maximum age](../../../7-administration/config-hive/network-control-policy.md#maximum-age).
 
 ### What fails open and what fails closed
 
