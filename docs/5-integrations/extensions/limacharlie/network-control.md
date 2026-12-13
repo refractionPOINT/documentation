@@ -119,12 +119,13 @@ A rule matches only when every condition it names matches. A condition the rule 
 
 ### Modes
 
-| Mode | What the sensor does |
-| --- | --- |
-| `off` | Nothing is judged. |
-| `permissive` | Judges every new flow and reports each one it would have denied. Blocks nothing. |
-| `permissive_sync` | Behaves like `permissive` in Network Control. It exists so the mode names match Application Control's. |
-| `enforcing` | Blocks the flows the policy denies. |
+| Console mode | Policy value | What the sensor does |
+| --- | --- | --- |
+| **Off** | `off` | Skips policy evaluation. |
+| **Audit** | `permissive` | Evaluates each new connection and reports what the policy would deny. Blocks nothing. |
+| **Enforcing** | `enforcing` | Blocks the connections the policy denies. |
+
+The API also accepts `permissive_sync`. Earlier consoles called it **Rehearsal**. For network connections it behaves exactly like **Audit**, so the console shows it as **Audit** and preserves the stored value when you edit other fields.
 
 A would-be denial in a permissive mode is a `NETWORK_CONTROL_DENIED` event with `NETWORK_CONTROL_IS_ENFORCED` set to `0`. See [Events](#events).
 
@@ -183,7 +184,7 @@ When a policy that is `enforcing` is installed, the sensor lists the connections
 ### Lease and aging
 
 - **Lease.** The sensor holds a policy under a 10 minute lease that it renews itself while it runs. If the lease lapses, the enforcement component (the driver, the extension or the eBPF programs) demotes itself to permissive and the status says `LEASE_LAPSED`. A sensor upgrade or restart therefore does not open the firewall, but a sensor that stays stopped does, within 10 minutes.
-- **Maximum age.** A policy's `max_age_sec` is optional. When it is set, a policy older than that is demoted to permissive, and the sensor asks the cloud for a fresh signature once it is half that old. See [Policies](../../../7-administration/config-hive/network-control-policy.md#format).
+- **Offline enforcement timeout.** Open **Advanced settings** in the network policy editor. The default, **Never**, lets the sensor keep enforcing without a policy refresh. Choose a duration to have the sensor switch to **Audit** and stop blocking connections if it cannot refresh the policy in time. The timer starts when the cloud signs the policy. The sensor requests a new signature halfway through the period. See [Maximum age](../../../7-administration/config-hive/network-control-policy.md#maximum-age).
 
 ### What fails open and what fails closed
 
