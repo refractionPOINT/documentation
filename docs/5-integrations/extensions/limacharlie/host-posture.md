@@ -81,13 +81,13 @@ To decide what to do, the command asks the extension how each rule of your hive 
 
 Every installed rule carries a tag `lc:pack-sha256:<digest>`. The CLI also adds the tag `lc:default-pack` and a comment naming the pack version; the web app writes the digest tag only. The extension computes the digest of what it handed out, over the rule and its scope, and recognizes an edit by comparing it with the record as it is now. A rule without the digest tag, for example one you created yourself, counts as edited, and so does a pack rule whose scope you changed.
 
-A pack rule whose scope alone you changed reads `edited` in this table, but its check is still the pack's. The extension marks it with `check_matches_pack: true`, and [automatic updates](#keeping-the-pack-up-to-date) keep its check current while keeping your scope.
+A pack rule whose scope alone you changed reads `edited` in this table, but its check is still the pack's. The extension's `pack_status` response marks it with `check_matches_pack: true`, and [automatic updates](#keeping-the-pack-up-to-date) keep its check current while keeping your scope.
 
 Because the pack lives in your hive, you can disable a rule that does not suit your environment, change its [scope](../../../7-administration/config-hive/host-posture-rule.md#scope), or delete it. A rule you delete is not added back, and a rule you disable stays disabled, whether or not automatic updates are on.
 
 ### Keeping the pack up to date
 
-Once your organization holds the default pack, the extension keeps it current. This is the `auto_deploy_new_rules` setting of the [extension configuration](#extension-configuration). New installs have it on unless you set it to `false`. In an organization that installed Host Posture before this feature, automatic updates stay off until an Owner [refreshes the extension's key](#if-you-installed-host-posture-before-this-feature).
+Once your organization holds the default pack, the extension keeps it current. This is the `auto_deploy_new_rules` setting of the [extension configuration](#extension-configuration), shown in the web app as **Keep the default rules up to date automatically** on the Host Posture page's **Settings** tab. New installs have it on unless you set it to `false`. In an organization that installed Host Posture before this feature, automatic updates stay off until an Owner [refreshes the extension's key](#if-you-installed-host-posture-before-this-feature).
 
 While it is on:
 
@@ -113,7 +113,7 @@ If you delete a rule in the same instant the extension updates it, the rule can 
 
 The extension never deletes a rule. A rule LimaCharlie removes from the pack stays in your hive and keeps running until you delete it.
 
-Only rules that LimaCharlie adds to the pack after you subscribed are added for you, and only while the setting is on. A rule that was already in the pack when you subscribed, or that was released while the setting was off, is never added for you. It shows as `new` in the install dialog, and you decide whether to add it. So a rule you left out when you installed the pack stays out. An organization that installed Host Posture before this feature, once it turns automatic updates on, starts from the newest pack rule it holds. Rules added to the pack after that one are added, including one you may have seen and left out in the install dialog since. If you do not want it, delete it, and it is not added again.
+Only rules that LimaCharlie adds to the pack after you installed the pack are added for you, and only while the setting is on. A rule that was already in the pack when you installed it, or that was released while the setting was off, is never added for you. It shows as `new` in the install dialog, and you decide whether to add it. So a rule you left out when you installed the pack stays out. An organization that installed Host Posture before this feature, once it turns automatic updates on, starts from the newest pack rule it holds. Rules added to the pack after that one are added, including one you may have seen and left out in the install dialog since. If you do not want it, delete it, and it is not added again.
 
 New rules arrive enabled, even if you installed the pack with **Install new rules disabled** ticked or with `--disabled`, because that choice is not stored. If you want to review each new rule before it runs, turn the setting off and add new rules yourself from the install dialog.
 
@@ -126,7 +126,9 @@ New rules arrive enabled, even if you installed the pack with **Install new rule
 
 #### Turning it off
 
-Set `auto_deploy_new_rules` to `false` in the [extension configuration](#extension-configuration). From then on nothing is added or updated, and nothing already added is removed. If you turn it on again, rules released after that are added. Rules released while it was off are not added. They show as `new` in the install dialog.
+Clear **Keep the default rules up to date automatically** on the Host Posture page's **Settings** tab, or set `auto_deploy_new_rules` to `false` in the [extension configuration](#extension-configuration). From then on nothing is added or updated, and nothing already added is removed.
+
+If you turn it on again, pack rules you have not changed are brought up to date, including updates released while it was off, and rules released after that are added. Only the new rules released while it was off stay out. They show as `new` in the install dialog.
 
 #### Checking that it works
 
@@ -135,17 +137,17 @@ Set `auto_deploy_new_rules` to `false` in the [extension configuration](#extensi
 | `pack_sync.state` | Meaning |
 | --- | --- |
 | `current` | Your pack rules are up to date with the pack. |
-| `pending` | Changes are being written. A large pack change is written over several 30-minute cycles. |
+| `pending` | The first check has not run yet, or changes are being written. A large pack change is written over several 30-minute cycles. |
 | `off` | The setting is `false`. |
 | `no_pack` | The organization holds no pack rule, so there is nothing to keep current. |
-| `older_install` | The organization installed Host Posture before this feature, so automatic updates are off. An Owner can [turn them on](#if-you-installed-host-posture-before-this-feature). |
+| `older_install` | The organization installed Host Posture before this feature, so automatic updates are off. `pack_sync.note` says so. An Owner can [turn them on](#if-you-installed-host-posture-before-this-feature). |
 | `error` | The last attempt failed. `pack_sync.error` says why. The extension tries again on its own. |
 
-`pack_sync` also has `last_sync_at`, `added` and `updated` (rules the extension added and updated), `left_alone` (pack rules it does not touch because you deleted, left out or changed them, or because yours has a higher version), `parked` (pack rules your organization's rule store refused to save; the extension tries them again once a day) and `generation` (a number that goes up with each pack release).
+`pack_sync` also has `last_sync_at`, `added` and `updated` (rules the extension added and updated), `left_alone` (pack rules it does not touch because you deleted, left out or changed them, or because yours has a higher version), `parked` (the number of pack rules your organization's rule store refused to save), `parked_rules` (which rules, why they were refused, and when each is tried again: once a day and with the next pack release), `next_retry_at` (when the extension tries again after a failure), `note` (a plain explanation, for example on `older_install`), `generation` (the pack release your organization is up to date with, a number that goes up with each pack release) and `pack_generation` (the pack release the extension serves now). When `generation` is lower than `pack_generation`, your organization has not caught up yet.
 
 #### If you installed Host Posture before this feature
 
-In an organization that installed Host Posture before automatic updates existed, automatic updates are off, and `pack_sync.state` is `older_install`. This is expected: the extension's key in that organization was made before the extension could write rules, so the extension keeps working as before and leaves your rules to you.
+In an organization that installed Host Posture before automatic updates existed, automatic updates are off. The extension checks its own permissions once a day, so within about a day of the setting being on, `pack_sync.state` shows `older_install`. Until that first check it reads `pending`. This is expected: the extension's key in that organization was made before the extension could write rules, so the extension keeps working as before and leaves your rules to you.
 
 To turn automatic updates on, an Owner of the organization refreshes the extension's key once (the call needs `billing.ctrl` and `user.ctrl`):
 
@@ -153,7 +155,7 @@ To turn automatic updates on, an Owner of the organization refreshes the extensi
 limacharlie extension rekey --name ext-host-posture
 ```
 
-This replaces the extension's key with one that holds `host_posture.set`. It changes no setting, rule or result. The extension notices the new key within a day, or sooner when a new pack is released, and `pack_sync.state` then changes. The `auto_deploy_new_rules` setting still decides from then on.
+This replaces the extension's key with one that holds `host_posture.set`. It changes no setting, rule or result. Within about a day, `pack_sync.state` moves to `current`, and the extension starts keeping the pack up to date. The `auto_deploy_new_rules` setting still decides from then on.
 
 Do not unsubscribe and subscribe again to get a new key. Unsubscribing deletes the organization's stored results, and after subscribing again the rules released since you installed the pack count as already offered, so they are never added for you.
 
