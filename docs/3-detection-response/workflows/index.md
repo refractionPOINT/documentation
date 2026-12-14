@@ -18,6 +18,14 @@ A workflow is two [Hive](../../7-administration/config-hive/index.md) records wi
 | Source | `workflow` | `{"source": "<definition as JSON text>"}`, optionally with `revisions` | An author (`workflow.set`) |
 | Policy | `workflow_policy` | The `sha256` of the exact source it approves, and everything the workflow may do | A reviewer (`workflow_policy.set`) |
 
+Three optional Hives hold records that several workflows can share. Each record is named by a slug.
+
+| Hive | Holds | Written by |
+| --- | --- | --- |
+| `workflow_connection` | A [shared connection](governance.md#shared-connections): a host, `hive://secret/` references and the credential kind | A reviewer (`workflow_policy.set`) |
+| `workflow_table` | The columns and record lifetime of a [shared table](data.md#shared-tables) | A reviewer (`workflow_policy.set`) |
+| `workflow_library` | [Team tests](governance.md#team-tests), [templates](governance.md#team-library) and editor layouts | An author (`workflow.set`) |
+
 The split is deliberate:
 
 - Writing a source never changes what the workflow can reach or which key it acts as. A changed source does not run until a policy writer pins its new digest.
@@ -25,7 +33,7 @@ The split is deliberate:
 - Everything the policy leaves out is denied: who can start it, which D&R rules, which HTTP hosts, which extension actions and which credentials.
 - Credentials never appear in a source. Steps name a policy **connection** or use the policy **identity**, both stored as `hive://secret/<name>` references.
 
-Read [Write a workflow](language.md) for the definition format, [Actions and connectors](actions.md) for what a step can call, the [connector catalog](connectors.md) for vendor actions, [Triggers](triggers.md) for the ways a run starts, and [Runs and operations](operations.md) for run states, approvals, signals, recovery, reviews and rollback. Start with the [Quickstart](quickstart.md).
+Read [Write a workflow](language.md) for the definition format, [Actions and connectors](actions.md) for what a step can call, the [connector catalog](connectors.md) for vendor actions, [Triggers](triggers.md) for the ways a run starts, and [Runs and operations](operations.md) for run states, approvals, signals, recovery, reviews and rollback. [People, AI and private actions](requests.md) covers questions to people, AI answers and reads from your own network. [Run data and shared tables](data.md) covers inspection, previews and shared records. [Governance and team libraries](governance.md) covers release gates, start limits, monitors, shared connections and team tests. Start with the [Quickstart](quickstart.md).
 
 ## Capabilities
 
@@ -42,6 +50,18 @@ Regions can run different versions of this experimental service. `GET /catalog` 
 | `impact` | [Try sample inputs](operations.md#try-sample-inputs-before-a-change) |
 | `reviews` | [Source reviews](operations.md#review-a-source-before-approval) |
 | `connection_check` | [Check a connection](actions.md#check-a-connection) |
+| `contextual_launch` | [Start from a selected item](triggers.md#start-from-a-selected-item) |
+| `inspection` | [Inspect run fields](data.md#inspect-run-fields) |
+| `preview_read` | [Preview one read](data.md#preview-one-read) |
+| `records` | [Shared tables](data.md#shared-tables) |
+| `governance` | [Release gates and start limits](governance.md#release-gates) |
+| `monitoring` | [Monitors](governance.md#monitors) |
+| `shared_connections` | [Shared connections](governance.md#shared-connections) |
+| `team_library` | [Team tests and templates](governance.md#team-library) |
+| `private_actions` | [Private actions](requests.md#private-actions) |
+| `requests` | [Questions to people](requests.md#questions-to-people) |
+| `ai_answers` | [AI answers](requests.md#ai-answers) |
+| `history` | [Test a change against past detections](operations.md#test-a-change-against-past-detections) |
 
 The pages describe these as API calls, with paths relative to `https://api.limacharlie.io/v1/workflows/{oid}`.
 
@@ -61,6 +81,19 @@ No role preset includes Workflows permissions. Grant them explicitly to users an
 | `workflow.cancel` | Cancel a run |
 
 A policy writer who binds an `identity`, a connection secret or a `webhook_secret` must also be able to read that secret. Deciding a review needs `workflow.get` and `workflow_policy.set`. Checking a connection needs `workflow_policy.get`, `workflow_policy.set` and `secret.get`.
+
+The shared Hives reuse these permissions: `workflow_connection` and `workflow_table` take the `workflow_policy.*` permissions, and `workflow_library` takes the `workflow.*` permissions. The newer calls combine them:
+
+| Call | Needs |
+| --- | --- |
+| [Inspect a run](data.md#inspect-run-fields) | `workflow.run.get`, `workflow.get`, `workflow_policy.get`, `workflow_policy.set` |
+| [Preview a read](data.md#preview-one-read) | `workflow.get`, `workflow.set`, `workflow_policy.get`, `workflow_policy.set`, `workflow.exec`, `secret.get` |
+| [List shared table records](data.md#list-records) | `workflow.run.get`, `workflow_policy.get`, `workflow_policy.set` |
+| [Change a shared table record](data.md#change-a-record) | The same, plus `workflow.exec` |
+| [Reconcile an unknown write](operations.md#reconcile-an-unknown-write) | `workflow.run.get`, `workflow.exec`, `workflow.approve` |
+| [List monitor alerts](governance.md#monitors) | `workflow.run.get` |
+
+A policy writer who adds a grant to a shared connection, a shared table or an AI agent must be able to read that record, and for a shared connection each secret it names. Removing a grant needs no such access.
 
 ## Limits
 
@@ -84,17 +117,26 @@ A policy writer who binds an `identity`, a connection secret or a `webhook_secre
 | Operations summary | 5,000 most recent runs |
 | Review events | 100 per source digest, 2,000 per organization per day, kept 90 days |
 | Action timeout | 25 seconds by default; `timeout_seconds` 1 to 25 on an action step |
-| Policy connections | 16 |
+| Policy connections | 16, inline and shared together |
+| Launch contexts | 1 to 6 per source |
+| Inspection | 60 to 604,800 seconds (7 days) from run creation; 1 to 64 fields |
+| Shared tables | 1 to 32 columns; record lifetime 60 to 2,592,000 seconds; 16 table grants per policy |
+| Shared table records | Key 512 bytes, value 64 KiB, 50 records per page |
+| Start limits | `max_active` 1 to 1,000; `max_starts_per_hour` 1 to 10,000 |
+| Team library record | 256 KiB of content; 32 test cases |
+| AI answers | 16 agents per policy; `ai_max_budget_usd` up to 100; `ai_max_steps` 1 to 16; `ai.ask` timeout 60 to 86,400 seconds |
+| Private actions | 16 per policy |
+| Monitor alerts | 100 per answer |
 | Run and history retention | Ended runs and their history can be deleted 30 days after they end |
 
 ## Current limitations
 
 - **No code steps.** There is no script, formula or free-form template step. Use [expressions](language.md#expressions) for computed values.
 - **Fixed connector list.** Only the [connectors](actions.md#connectors) in the catalog are available. Other services are reached with [HTTP steps](actions.md#http-steps).
-- **Public HTTPS only.** HTTP steps reach public DNS names on port 443 with a valid certificate. No IP addresses, private networks, custom ports, proxies or redirects.
-- **Feedback is notification only.** `feedback.*` actions send to a `case` destination. A Feedback answer cannot resume a run; use an `approval` step for decisions.
+- **Public HTTPS only.** HTTP steps reach public DNS names on port 443 with a valid certificate. No IP addresses, private networks, custom ports, proxies or redirects. To read from a service inside your network, run a [private action](requests.md#private-actions) runner there. Nothing in LimaCharlie can connect into your network.
+- **Feedback is notification only.** `feedback.*` actions send to a `case` destination, and [request notifications](requests.md#notifications) only link to the console. A chat reply cannot resume a run or decide an approval. People answer in the console or through the API.
 - **Signals need a LimaCharlie credential.** An outside system cannot signal a run with a webhook signature.
-- **Tables are not a database.** Records are small, expire within 30 days, and can only be reached by key from the workflow that wrote them. There is no list or search.
+- **Tables are not a database.** Records are small and expire within 30 days. A workflow's own tables can only be reached by key. [Shared tables](data.md#shared-tables) can be listed page by page, but have no query language.
 - **Subflows do not nest.** A child workflow cannot itself contain a `subflow` step.
 - **Scoped Hive records are refused.** Store sources and policies in the organization, not in a scoped record.
 

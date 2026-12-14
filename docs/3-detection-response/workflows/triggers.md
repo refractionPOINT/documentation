@@ -39,6 +39,40 @@ For example, suppose the approved version takes a `host` and a newer draft takes
 
 If you cannot read the policy, the console cannot identify the approved version. When stored versions have different input fields, enter a JSON object matching the approved version. Ask a policy reviewer to confirm the fields if you are unsure.
 
+## Start from a selected item
+
+A source can declare how to fill its inputs from an item someone selected, such as a detection or a sensor. Add a root `launch` list. Each entry names a `kind` and maps declared input names to fields of the selected item:
+
+```json
+{
+  "schema": 1,
+  "inputs": {"detection_id": "string", "sid": "string", "reason": "string"},
+  "launch": [
+    {"kind": "detection", "bindings": {"detection_id": "detect_id", "sid": "sid"}},
+    {"kind": "sensor", "bindings": {"sid": "sid"}}
+  ],
+  "steps": [
+    {"id": "lookup", "use": "sensor.get", "with": {"sid": "$input.sid"}}
+  ]
+}
+```
+
+| `kind` | Fields a binding can name |
+| --- | --- |
+| `detection` | `detect_id`, `cat`, `sid` (strings), `detection` (object) |
+| `sensor` | `sid`, `hostname` (strings), `sensor` (object) |
+| `sensors` | `sids` (array) |
+| `case` | `case_number` (number), `case_id` (string), `case` (object) |
+| `event` | `event` (object), `sid`, `event_type` (strings) |
+| `artifact` | `artifact_id`, `sid`, `path` (strings), `artifact` (object) |
+
+- `launch` holds 1 to 6 entries, each with a different `kind` and at least one binding.
+- The bound input must be declared with exactly the field's type. A `number` input cannot take a string field, and a `string` input cannot take an object.
+- Inputs without a binding, such as `reason` above, are entered by the person who starts the run.
+- Selecting an item never starts a run by itself. The person reviews the inputs and starts the run, which needs `allow_manual: true` and `workflow.exec` as any manual start does. The start call is the same `POST /runs`.
+- The inputs come from the source the policy approves, including an approved earlier revision. A draft's `launch` list has no effect on starts until a policy approves it. A test of a draft can take its inputs from a selected item the same way, and a test calls nothing.
+- When a source has no `launch` list, the console can suggest bindings for inputs with exact well-known names: `detection_id` or `detect_id`, `sid`, `sids`, `case_number`, `case_id` and `artifact_id`. A suggestion is never applied without the person confirming it.
+
 ## From a D&R rule
 
 The `start workflow` response action starts one run. It needs no `report` and works on every rule target.

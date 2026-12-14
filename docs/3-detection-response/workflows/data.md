@@ -1,0 +1,171 @@
+---
+description: See selected Workflows run values with opt-in inspection, preview one approved read, and keep typed records in shared tables that workflows and people can list and change.
+---
+
+# Run data and shared tables
+
+!!! warning "Experimental"
+    Workflows is experimental and not available in every region. See [Workflows](index.md).
+
+Run history, traces, replays and the operations summary never contain inputs or outputs. When people need to see some values, a policy writer chooses them explicitly. This page covers the three ways to do that: inspecting named fields of a run, previewing one read before a run, and shared tables of typed records.
+
+API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/{oid}` and take a JWT in `Authorization: Bearer`. None of these calls is retried for you, and their answers are never cached.
+
+## Inspect run fields
+
+Inspection is off by default. To turn it on for a workflow, its policy names the exact fields people may see and for how long:
+
+```json
+{
+  "inspect_seconds": 86400,
+  "inspect_fields": ["input.sid", "lookup.info.hostname", "lookup.info.plat", "user.status", "tickets.items.0.id"]
+}
+```
+
+- `inspect_seconds` is 60 to 604,800 (7 days), counted from each run's creation. Set both fields or neither.
+- `inspect_fields` holds 1 to 64 dotted paths. Each starts with `input` or a step ID, followed by field names (slugs) or zero-based array positions, with up to 16 parts of up to 64 bytes each.
+- Only a value that is a string, number, boolean or `null` is shown. A path that ends at an object or array, or that does not exist in the run, is left out.
+- Paths whose names suggest credentials or raw transport data, such as `token`, `secret`, `password`, `authorization`, `cookie`, `session`, `body`, `headers` or `raw`, are never shown. Neither are strings that look like credentials or URLs, or strings over 2 KiB.
+
+Read the fields of one run:
+
+```http
+POST /runs/{run_id}/inspect
+{}
+```
+
+```json
+{
+  "run_id": "<run_id>",
+  "workflow": "inventory",
+  "sha256": "<approved digest>",
+  "expires_at": "2026-01-16T17:42:10Z",
+  "fields": {"input.sid": "<sensor id>", "lookup.info.hostname": "web-01", "lookup.info.plat": "linux"}
+}
+```
+
+- It needs `workflow.run.get`, `workflow.get`, `workflow_policy.get` and `workflow_policy.set`.
+- `fields` maps each path to its value. Any field can be missing, so never assume all are present.
+- The policy the run started with decides what can be seen, and the current policy must still match it. After any policy change, such as a new approved digest or a removed field, earlier runs can no longer be inspected. Pausing the workflow or changing its start limits does not count as a change.
+- After `expires_at`, the run's fields cannot be read, even if the run is still kept.
+- This is the only call that returns values from a run. History, traces, the operations summary and replays still hold none.
+
+## Preview one read
+
+A preview runs one read step of the approved source once, with inputs you supply, and returns its inspection fields. Use it to check that a lookup returns what you expect before you rely on it. No run is created and nothing is stored.
+
+```http
+POST /preview
+{"workflow": "inventory", "sha256": "<approved digest>", "step": "lookup",
+ "inputs": {"sid": "<sensor id>"}, "environment": "live"}
+```
+
+```json
+{"workflow": "inventory", "step": "lookup", "sha256": "<approved digest>",
+ "fields": {"lookup.info.hostname": "web-01"}}
+```
+
+| Field | Rules |
+| --- | --- |
+| `workflow`, `sha256` | The workflow and the digest its policy approves now. Another digest is refused. |
+| `step` | A top-level `sensor.get`, read-only `lc` or read-only `connector` step |
+| `inputs` | All of the workflow's declared inputs, up to 64 KiB |
+| `environment` | `live` uses the connection's credential. `test` uses the separate `test_secret` of a [shared connection](governance.md#shared-connections). |
+
+- It needs `workflow.get`, `workflow.set`, `workflow_policy.get`, `workflow_policy.set`, `workflow.exec` and `secret.get`. It counts against the same rate limit as run starts.
+- The policy must allow manual starts, have [inspection](#inspect-run-fields) turned on and name at least one field of that step. Only those fields come back.
+- The step and every step before it must be an unconditional read or `transform` without `on_error`. The step's arguments can use only inputs and literals, not other steps' outputs.
+- HTTP steps, writes, tables, `parallel`, `foreach`, `subflow` and AI steps cannot be previewed. A paused workflow, or one whose [release gates](governance.md#release-gates) are not met, cannot be previewed either.
+- `test` works only on a `connector` step whose connection is a shared connection with a `test_secret`. The test credential must differ from the live one and is sent to the same host.
+- A preview really calls the service or vendor. Use `test` when the vendor offers a test tenant.
+
+## Shared tables
+
+A shared table holds typed records that several workflows and people can use, for example a list of hosts already handled or analyst-approved exceptions. Each table is a `workflow_table` record that declares its columns and how long records live:
+
+```json
+{"columns": {"host": "string", "first_seen": "timestamp", "count": "number",
+             "case": "case", "handled": "boolean"},
+ "ttl_seconds": 604800}
+```
+
+| Column type | Value |
+| --- | --- |
+| `string` | Printable text up to 2 KiB. URLs and strings that look like credentials are refused. |
+| `number`, `boolean` | A JSON number or boolean |
+| `timestamp` | An RFC 3339 time as a string, such as `2026-01-15T17:42:10Z` |
+| `detection`, `case` | A detection or case ID as a string |
+| `run` | A workflow run ID: 64 lowercase hex characters |
+
+- A table has 1 to 32 columns. Column names are slugs, and names that suggest credentials are refused.
+- `ttl_seconds` is 60 to 2,592,000 (30 days). Each record expires at most this long after it is written.
+- Every record holds every column, with no other field.
+- Writing a `workflow_table` record needs `workflow_policy.set`. Rows are stored in your organization's region.
+
+A policy grants a workflow access to a table:
+
+```json
+{"tables": {"handled-hosts": "write", "exceptions": "read"}}
+```
+
+`write` includes `read`. A policy has up to 16 grants.
+
+### Use a shared table in a step
+
+Name the table as `shared.<name>` in a [`table` step](language.md#tables). Shared tables take `get`, `put` and `delete`:
+
+```json
+{"id": "seen", "use": "table", "action": "get",
+ "with": {"table": "shared.handled-hosts", "key": "$input.hostname"}},
+{"id": "remember", "use": "table", "action": "put",
+ "with": {"table": "shared.handled-hosts", "key": "$input.hostname", "ttl_seconds": 86400,
+          "value": {"host": "$input.hostname", "first_seen": "$input.time", "count": 1,
+                    "case": "$open.case_id", "handled": true}}}
+```
+
+- `get` returns `{"found": false}` or `{"found": true, "value": {...}}`. `put` returns `{"stored": true}`, and `delete` returns `{"deleted": true}` or `false`.
+- A `put` value must match the table's columns. Its `ttl_seconds` must not exceed the table's. A value that does not match fails the run with reason `invalid_table_value`, and nothing is written.
+- A start is refused when the policy does not grant the table, or grants only `read` to a source that writes it.
+- A workflow's own tables (names without `shared.`) are unchanged and stay private to that workflow.
+
+### List records
+
+```http
+POST /records/search
+{"table": "handled-hosts"}
+```
+
+```json
+{
+  "rows": [
+    {"key": "web-01", "value": {"host": "web-01", "first_seen": "2026-01-15T17:42:10Z", "count": 1,
+                                "case": "<case id>", "handled": true},
+     "expires_at": "2026-01-16T17:42:10Z", "etag": "<etag>"}
+  ],
+  "cursor": "<cursor>"
+}
+```
+
+- It needs `workflow.run.get`, `workflow_policy.get` and `workflow_policy.set`.
+- A page holds up to 50 records, in an order that is stable but not meaningful. When `cursor` is present, send it back for the next page. Expired records are never returned.
+- There is no filter or sort on the server. To filter, sort, count or export, read every page first. A filter over one page covers only that page.
+
+### Change a record
+
+```http
+POST /records/change
+{"table": "handled-hosts", "key": "web-01", "action": "put",
+ "value": {"host": "web-01", "first_seen": "2026-01-15T17:42:10Z", "count": 2,
+           "case": "<case id>", "handled": true},
+ "etag": "<etag from the search>"}
+```
+
+```json
+{"changed": true}
+```
+
+- It needs `workflow.run.get`, `workflow_policy.get`, `workflow_policy.set` and `workflow.exec`, and has its own rate limit.
+- `key` is printable text of 1 to 512 bytes. Keys that look like credentials or URLs are refused.
+- `put` without `etag` creates a record and fails if one exists. With `etag`, it replaces exactly that version. A record written by people lives for the table's full `ttl_seconds`.
+- `delete` needs the record's `etag` and takes no `value`.
+- A wrong or stale `etag` is a conflict (`409`). Search again and retry with the new `etag`.

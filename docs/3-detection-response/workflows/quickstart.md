@@ -109,3 +109,5 @@ For a periodic run, use a [schedule event](../../8-reference/schedule-events.md)
 - Call Cases, Slack, Jira or your own API: [Actions and connectors](actions.md).
 - Start runs from another system: [Signed webhooks](triggers.md#signed-webhooks).
 - Approve, cancel, replay and roll back: [Runs and operations](operations.md).
+- Ask people or your AI agents, or read from your own network: [People, AI and private actions](requests.md).
+- Gate releases on reviews and tests, and limit starts: [Governance and team libraries](governance.md).

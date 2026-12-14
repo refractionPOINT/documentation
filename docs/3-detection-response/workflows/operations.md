@@ -1,5 +1,5 @@
 ---
-description: Operating Workflows runs - states, approvals, signals, recovery, cancellation, search, the operations summary, sample impact, offline replay, reviews, revisions, rollback and story import.
+description: Operating Workflows runs - states, approvals, signals, recovery, reconciling unknown writes, cancellation, search, the operations summary, sample impact, history simulation, offline replay, reviews, revisions, rollback and story import.
 ---
 
 # Runs and operations
@@ -15,7 +15,7 @@ API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/
 | --- | --- |
 | `ready`, `preparing`, `running` | Queued, about to send an action, or running a step |
 | `retry` | A transient failure; the step will be tried again |
-| `waiting` | In a `wait` step, or waiting for a `signal` |
+| `waiting` | In a `wait` step, or waiting for a `signal` or an [AI answer](requests.md#ai-answers) |
 | `approval` | Waiting for approval or denial |
 | `completed` | Every selected step finished |
 | `failed` | A step failed and had no [error route](language.md#error-routes) |
@@ -31,7 +31,7 @@ A run changes state, records history and accepts its next step in one atomic upd
 
 - **Reads** get up to four attempts with backoff for transient failures such as timeouts, `429` and `5xx`.
 - **Writes** are sent once. A `429` is retried because the service rejected it before acting. A refusal such as `400`, `404`, `409` or `422` fails the step. Any other answer, a lost connection or a timeout after sending ends the run `unknown`.
-- **`unknown` is never retried automatically.** Check the target system to see whether the action happened before starting another run. Each external request carries the run's operation ID in `X-LC-Workflow-Operation` to help you find it.
+- **`unknown` is never retried automatically.** Check the target system to see whether the action happened before starting another run. Each external request carries the run's operation ID in `X-LC-Workflow-Operation` to help you find it. Then [record what you found](#reconcile-an-unknown-write).
 - `401` and `403` end the run `blocked`. So does a disabled source or policy, a changed policy that no longer allows the step, or an identity key that lost a permission. Policies and secrets are read again before each effect.
 
 ## Approvals
@@ -64,6 +64,7 @@ POST /runs/{run_id}/signal
 - It needs `workflow.run.get` and `workflow.exec`. The sender needs a LimaCharlie credential; a [signed webhook](triggers.md#signed-webhooks) starts runs and cannot signal one.
 - `data` is a JSON object of up to 64 KiB. Do not put secrets in it.
 - Each `signal_id` is accepted once. A wrong step or ID, a repeat or a late signal is a conflict (`409`).
+- A step with a [`responder`](requests.md#private-actions) accepts a signal only from that API key (`403` for anyone else).
 - The request is not retried for you. If the answer is lost, read the run: if it no longer shows that `signal_id`, do not send it again.
 
 ## Recover a failed run
@@ -84,6 +85,25 @@ The answer is a receipt with `run_id`, `state` and `sha256`.
 - Only a read that the service refused or that ran out of retries, or a `transform` that could not build its output, can be recovered. A read is an HTTP `GET`, a sensor or connector read, a read-only `lc` action, a read-only `parallel` step or a `transform`. A `transform` sees the same values again, so it normally fails the same way.
 - Writes are never sent again. `unknown`, `expired`, `denied`, `blocked`, `cancelled` and `completed` runs cannot be recovered.
 - The policy must still allow the run. A stale `seq`, another step or a run that cannot be recovered is refused.
+- The request is not retried for you. If the answer is lost, read the run before trying again.
+
+## Reconcile an unknown write
+
+After you check the target system, record whether a write whose outcome was `unknown` happened. Reconciling sends nothing and starts nothing. It keeps the run's `unknown` state and adds one event to its history that nobody can change.
+
+1. `GET /runs/{run_id}` and note `seq`.
+2. Send it back with what you found:
+
+    ```http
+    POST /runs/{run_id}/reconcile
+    {"expected_seq": "9", "outcome": "not_applied"}
+    ```
+
+The answer is a receipt with `run_id`, `state` and `sha256`. The history shows reason `reconciled_applied` or `reconciled_not_applied`.
+
+- `outcome` is `applied` or `not_applied`.
+- It needs `workflow.run.get`, `workflow.exec` and `workflow.approve`, and counts against the same rate limit as run starts.
+- Only a run that ended `unknown` because of a write can be reconciled, and only once. A stale `seq` or a second reconcile is a conflict (`409`).
 - The request is not retried for you. If the answer is lost, read the run before trying again.
 
 ## Cancel
@@ -188,6 +208,70 @@ POST /impact
 - It needs `workflow.set`, takes a body of up to 1 MiB and counts against the same rate limit as run starts. It is not retried for you.
 
 The service does not collect samples. To test with real detections, read those you have access to with the Detections API, map each to the workflow's inputs yourself, and remove anything the workflow does not need. A set of samples shows only how those inputs behave, not how often a path will occur in production.
+
+## Test a change against past detections
+
+A history simulation shows what a changed source would have done for the detections a D&R rule matched in the past. It runs the [Replay](../../5-integrations/services/replay.md) service over your stored events. Each time the rule's `start workflow` action names the workflow, the inputs it renders are simulated through a `candidate` source and, optionally, a `baseline` source such as the approved one. Nothing is started, no action is called and no table is read or written.
+
+In the console, the workflow's **Test** tab shows a history panel where Replay supports it. The panel uses the rules in the policy's `dr_rules` and always shows the Replay cost estimate first.
+
+Through the API, add a `workflow_simulation` block to a [Replay request](../../5-integrations/services/replay.md#rest-api) sent to your organization's `replay` URL:
+
+```json
+{
+  "oid": "<oid>",
+  "rule_source": {"rule_name": "register-device"},
+  "event_source": {"stream": "detect",
+                   "sensor_events": {"start_time": 1765065600, "end_time": 1765670400}},
+  "is_dry_run": true,
+  "workflow_simulation": {
+    "workflow": "inventory",
+    "candidate": {"source": "<draft source>", "mocks": {"lookup": {"info": {"hostname": "test-host"}}, "send": {}}},
+    "baseline": {"source": "<approved source>", "mocks": {"lookup": {"info": {"hostname": "test-host"}}, "send": {}}},
+    "max_simulations": 20000,
+    "samples": 2
+  }
+}
+```
+
+| Field | Rules |
+| --- | --- |
+| `workflow` | Only `start workflow` actions that name this workflow are simulated. Other workflows are only counted. |
+| `candidate` | Required. The exact source and its [mocks](#mock-steps-in-a-simulation), at most 128 KiB of source |
+| `baseline` | Optional, same shape. Normally the approved source. |
+| `max_simulations` | Distinct inputs simulated per Replay shard, 1 to 100,000 (default 20,000). Repeated inputs are not simulated again. |
+| `samples` | 0 to 3 references to past events per result bucket |
+
+- Send it first with `is_dry_run: true` to get the cost estimate. The scan is billed as any Replay request. The answer to a dry run holds both digests and zero counts.
+- It needs `workflow.set` on top of what Replay needs (`insight.evt.get` for stored events). `query` (LCQL) and `trace` are refused, and so are sources with errors. A source error answers `400` with its `sha256` and issues, and nothing is scanned.
+- Mocks are static. Each read returns the same mocked output for every detection, so a branch on a read's output always takes the same way. Policy checks, start limits and endpoint load are not simulated.
+
+This excerpt shows the aggregate results in the response’s `workflow_simulation` block.
+
+```json
+{
+  "version": 1, "workflow": "inventory",
+  "triggers": 1234, "simulated": 1234, "not_simulated": 0, "distinct_inputs": 310,
+  "refused": {"inputs_missing": 3, "acl_restricted": 2},
+  "other_workflows": 17,
+  "candidate": {"sha256": "<digest>", "outcomes": {"completed": 1134, "blocked:missing_mock": 100},
+                "steps": [{"step": "send", "use": "http.post", "kind": "write", "visited": 410, "mocked": 310, "blocked": {"missing_mock": 100}}]},
+  "baseline": {"sha256": "<digest>", "outcomes": {"completed": 1234}, "steps": []},
+  "comparison": {"same": 1134, "changed": 100,
+                 "transitions": [{"from": "completed", "to": "blocked:missing_mock", "count": 100}],
+                 "first_divergence": {"route": 70, "lookup": 30}},
+  "samples": {"transition:completed>blocked:missing_mock": [{"detect_id": "<id>", "ts": 1765100000000}]},
+  "partial": false
+}
+```
+
+- `triggers` counts the rule's starts of this workflow that rendered their inputs. `refused` counts those that would have failed before any run, by reason: `inputs_missing`, `inputs_ambiguous`, `inputs_too_large`, `inputs_too_complex`, `inputs_unsupported`, `inputs_render`, `inputs_unencodable` and `acl_restricted`.
+- `outcomes` keys are a state or a state with its reason, such as `blocked:missing_mock`. The `blocked` counts on individual steps also give the reasons. For each source they add up to `simulated`. `visited` on a write step counts the detections that would have attempted it.
+- `comparison` counts inputs whose outcome or step path differs between the sources. `first_divergence` names the first step where they differ. Up to 256 transitions are listed, and the rest are summed in one `other` row.
+- `samples` are references to past events (a detection ID or event ID and a time), never their content. The block holds no inputs, outputs, mocks or event values.
+- `partial: true` means the counts are floors: some inputs were over `max_simulations`, or Replay stopped early. Narrow the window or the sensors and run it again.
+- Check the source digests before comparing results. The same set of inputs can count once on each worker, so `distinct_inputs` is an upper bound.
+- When Replay does not support history simulation, the answer has no `workflow_simulation` block. Do not read that as zero matches.
 
 ## Replay a run offline
 

@@ -33,6 +33,15 @@ Every action is allowed by the workflow's policy, never by the source. The polic
 | `extensions` | `extension/action` pairs that `extension` and extension-backed `lc` steps may call |
 | `connections` | Named credentials for HTTP and connector steps. See [Connections](#connections). |
 | `webhook_secret`, `allow_schedule`, `allow_subflow` | See [Triggers](triggers.md) and [subflow](language.md#subflow) |
+| `shared_connections` | Aliases for [shared connections](governance.md#shared-connections) |
+| `tables` | Read or write access to [shared tables](data.md#shared-tables) |
+| `inspect_seconds`, `inspect_fields` | [Inspection](data.md#inspect-run-fields) of named run fields |
+| `require_review`, `require_tests`, `paused`, `max_active`, `max_starts_per_hour`, `owner` | [Release gates and start limits](governance.md#release-gates) |
+| `monitor` | [Monitors](governance.md#monitors) |
+| `ai_agents`, `ai_max_budget_usd`, `ai_max_steps` | [AI answers](requests.md#ai-answers) |
+| `private_actions` | [Private actions](requests.md#private-actions) |
+
+These fields belong only in the policy. A source that holds any of them at its top level is refused. Every field is optional, and a policy without them behaves as before. A policy change that adds a grant is checked again before it is saved.
 
 Steps run with exactly the permissions of the identity key. Give that key only the permissions its steps need. A step that changes something (a "write") is sent once and is never retried automatically when its outcome is uncertain. See [Outcomes](operations.md#outcomes).
 
@@ -131,7 +140,7 @@ A connection gives an HTTP or connector step a credential without putting it in 
 | `api_key` | The raw header value | `<header>: <value>` | `header` (required) |
 | `oauth2` | JSON `{"client_id", "client_secret", "refresh_token"}`, optional `"scope"` | `Authorization: Bearer <access token>` | `token_url` (required, absolute `https`) |
 
-- A connection's name is a slug; a policy has at most 16.
+- A connection's name is a slug; a policy has at most 16, counting [shared connections](governance.md#shared-connections).
 - `host` and the host of `token_url` must both be in `http_hosts`. The credential is only ever sent to `host`.
 - `oauth2` exchanges the refresh token at `token_url` with HTTP Basic client authentication on each attempt. A rotated refresh token is not saved back, so use a provider setting that keeps the stored refresh token valid, and replace the secret before it expires.
 - A step header cannot have the same name as the connection's `header`.

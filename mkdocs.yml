@@ -413,6 +413,9 @@ nav:
           - Connector Catalog: 3-detection-response/workflows/connectors.md
           - Triggers: 3-detection-response/workflows/triggers.md
           - Runs & Operations: 3-detection-response/workflows/operations.md
+          - People, AI & Private Actions: 3-detection-response/workflows/requests.md
+          - Run Data & Shared Tables: 3-detection-response/workflows/data.md
+          - Governance & Team Libraries: 3-detection-response/workflows/governance.md
       - Managed Rulesets:
           - Community Rules: 3-detection-response/managed-rulesets/community-rules.md
           - Sigma Converter: 3-detection-response/managed-rulesets/sigma-converter.md

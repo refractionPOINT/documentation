@@ -27,6 +27,8 @@ A workflow source is a JSON document. The service stores it byte for byte and th
 - `steps` holds 1 to 64 steps, run in order unless a step routes elsewhere. Each step has a unique `id` (a slug) and a `use`.
 - Duplicate JSON keys are refused.
 - An optional root `triggers` object enables [webhook starts](triggers.md#signed-webhooks) and [schedules](triggers.md#schedules).
+- An optional root `launch` list lets people [start the workflow from a selected item](triggers.md#start-from-a-selected-item), such as a detection or a sensor.
+- Policy fields such as `tables` or `inspect_fields` are refused at the top level of a source.
 
 Get the current list of step types, connector actions, input types and limits from the catalog: `limacharlie workflow catalog`, or **Step catalog** on the console's Workflows page.
 
@@ -102,11 +104,12 @@ Compute a value with a single-key object `{"$expr": "..."}` anywhere in `with`. 
 | `foreach` | `items`, `do` | Runs one action per element of up to 64, in order. Output `items` (one output per element) and `count`. |
 | `subflow` | `workflow`, `sha256`, `with` | Runs another workflow pinned by digest, then continues. |
 | `wait` | `timeout_seconds` | Resumes after 1 to 86,400 seconds |
-| `approval` | `timeout_seconds`, optional `with` and `required_approvals` | Waits for approval or denial, until the timeout. See [Approvals](operations.md#approvals). |
+| `approval` | `timeout_seconds`, optional `with`, `required_approvals` and `prompt` | Waits for approval or denial, until the timeout. See [Approvals](operations.md#approvals). |
+| `ai.ask` | `timeout_seconds`, `with` | Asks one of your AI agents a question and waits for an answer in a declared shape. See [AI answers](requests.md#ai-answers). |
 
 Routing destinations must be later steps, so a workflow cannot loop. Steps not on the route taken show as `skipped` with reason `not_selected`.
 
-`table`, `signal`, `parallel` `join` and `required_approvals` are available only where the [catalog capabilities](index.md#capabilities) list them.
+`table`, `signal`, `parallel` `join` and `required_approvals` are available only where the [catalog capabilities](index.md#capabilities) list them. So are a step's `prompt` (`requests`), `ai.ask` (`ai_answers`), a signal's `private_action` (`private_actions`), shared tables (`records`) and a root `launch` list (`contextual_launch`).
 
 ### approval quorum
 
@@ -137,6 +140,7 @@ A `signal` step pauses the run until an authenticated caller [sends it an object
 - The object is not checked against a schema. A later reference to a field it lacks fails that step.
 - A signal never satisfies an `approval` step.
 - In a simulation, supply the object as the step's mock: `{"callback": {"verdict": "benign"}}`.
+- To ask a person for the answer, add a [`prompt`](requests.md#questions-to-people) with typed `fields`. To have a runner inside your network answer it, add a [`private_action`](requests.md#private-actions).
 
 ### Tables
 
@@ -177,6 +181,7 @@ This source drops repeats of an alert for a day, then counts the alerts of each 
 - Records survive edits and deletion of the workflow until they expire. A new workflow with the same name can read them.
 - A table step takes no `on_error` and cannot be a `parallel` branch or a `foreach` child. It needs no policy entry beyond approval of the source.
 - A simulation never reads or writes a table. Supply each step's output as its mock, for example `{"seen": {"claimed": true}, "count": {"count": 1}}`.
+- To share typed records between workflows and people, name a [shared table](data.md#shared-tables) as `"table": "shared.<name>"`. Shared tables take only `get`, `put` and `delete`, and need a grant in the policy.
 
 ### parallel
 
