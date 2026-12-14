@@ -50,7 +50,9 @@ The `--version` flag requires sensor version **4.33.28 or later**.
 
 ## Upgrade Using a Downloaded Sensor Binary
 
-If you have already downloaded a sensor binary, you can upgrade the installed service directly by running it with the `-u` flag. This performs the same in-place upgrade without needing the shell installer.
+If you have already downloaded a sensor binary, you can upgrade the installed service by running it with the `-u` flag, without needing the shell installer. The binary first reads the release information from `downloads.limacharlie.io`, so the host needs HTTPS access to it even though the binary is local. When a release newer than the binary itself is published, the binary downloads and installs that release instead of itself. Otherwise it installs itself over the installed service, unless the installed service already is the latest release. The version installed on the host is not compared with the binary's. A binary older than the latest release therefore installs the latest release, not its own version: to install a specific version, use `--version` as described above.
+
+The `LC_UPGRADE_SKIP_VERSION_CHECK` environment variable, which older sensors accepted to skip the version comparison, is ignored by sensor 5.3.3 and later.
 
 !!! note
 The `-u` flag requires sensor version **4.33.28 or later**.
@@ -97,10 +99,3 @@ limacharlie sensor task <SID> repair_core_config
 ```
 
 The command requires sensor version **5.3.10 or later**. See the [endpoint commands reference](../../8-reference/endpoint-commands.md#repair_core_config) for the settings it covers and how to read its reply.
-
-## Advanced: Forcing an Upgrade
-
-By default an in-place upgrade (`-u`) only replaces the installed service when the supplied binary is newer than what is installed. To re-apply or move to a build that is not strictly newer (for example to re-deploy a known-good version), set the `LC_UPGRADE_SKIP_VERSION_CHECK` environment variable to `1` (or `true`) on the upgrade process. This bypasses the version comparison and replaces the installed service unconditionally.
-
-!!! warning
-Use this only when you intend to override the version check. The automatic rollback on a failed start still applies, but skipping the check makes it possible to deliberately downgrade the on-disk agent.

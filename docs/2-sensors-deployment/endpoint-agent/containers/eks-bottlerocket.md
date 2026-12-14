@@ -85,7 +85,7 @@ EKS nodes use containerd, which creates pod network namespaces under `/var/run/n
 
 Build the image from the [glibc-based Dockerfile](clusters.md#building-the-container-image) on the Container Clusters page and push it to a registry your nodes can pull from. On EKS that is usually an ECR repository. The standard EKS node IAM role can already pull from ECR in the same account.
 
-The manifest below targets x64 nodes (`kubernetes.io/arch: amd64`), matching the eBPF requirement described on the Container Clusters page. If your cluster also has Graviton (arm64) node groups, contact LimaCharlie support before rolling the sensor out to them.
+The manifest below targets x64 nodes (`kubernetes.io/arch: amd64`), matching the sample Dockerfile, which downloads the x64 sensor. This is not an eBPF limit: the glibc arm64 sensor has the eBPF component too. If your cluster also has Graviton (arm64) node groups, contact LimaCharlie support before rolling the sensor out to them.
 
 ### 2. Create the namespace and the installation key secret
 

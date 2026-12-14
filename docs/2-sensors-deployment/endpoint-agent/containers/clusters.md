@@ -26,7 +26,7 @@ The sensor looks up running containers locally through containerd or CRI-O. If t
 Build your own sensor image and push it to a registry your cluster nodes can pull from. Building the image yourself guarantees you get the latest sensor version and lets you control the base distribution.
 
 !!! warning "eBPF requires a glibc-based image"
-    Kernel-level telemetry on Linux is delivered by an eBPF component that is only available for **glibc-based x64 sensors**. The `alpine64` (musl) sensor build does **not** receive the eBPF component and will always operate in usermode acquisition. If you want kernel-level visibility (real-time process, file, network and DNS events from eBPF), your container must use a glibc-based distribution (Debian, Ubuntu, RHEL/Rocky, etc.) with the `linux/64` sensor binary — do not use Alpine.
+    Kernel-level telemetry on Linux is delivered by an eBPF component that is only available for **glibc-based sensors**, on arm64 as well as x64. The `alpine64` (musl) sensor build does **not** receive the eBPF component and will always operate in usermode acquisition. If you want kernel-level visibility (real-time process, file, network and DNS events from eBPF), your container must use a glibc-based distribution (Debian, Ubuntu, RHEL/Rocky, etc.) with a glibc sensor binary, such as the `linux/64` (x64) one the sample below downloads — do not use Alpine.
 
 This is a sample `Dockerfile` for a glibc-based sensor container:
 
@@ -73,7 +73,7 @@ Note that `/var/run/docker/netns` is specific to dockerd. On hosts using contain
 
 ## Kubernetes DaemonSet (eBPF)
 
-The recommended deployment on Kubernetes is a `DaemonSet` so that one sensor runs on every node. The manifest below is suitable for clusters with modern kernels (5.8+) supporting eBPF, and has been validated on GKE.
+The recommended deployment on Kubernetes is a `DaemonSet` so that one sensor runs on every node. The manifest below is suitable for clusters whose node kernels support eBPF and expose BTF (the sensor checks for BTF, not for a kernel version), and has been validated on GKE.
 
 Requirements for the eBPF path, all handled by the manifest below:
 
@@ -272,7 +272,9 @@ On nodes whose own root file system is read-only by design (Amazon Bottlerocket,
 
 ## Kubernetes DaemonSet (no eBPF)
 
-For clusters with older kernels (before 5.8) or where the eBPF prerequisites cannot be met, deploy the same DaemonSet without the `/sys/kernel/debug`, `/sys/kernel/btf` and `/lib/modules` mounts. The sensor will automatically operate in usermode acquisition (process events via the kernel's process-events netlink connector, plus periodic state snapshots); `privileged`, `hostPID`, `hostNetwork` and the `HOST_FS` / `NET_NS` mounts are still required for host-level visibility.
+For clusters whose node kernels do not expose BTF (no `/sys/kernel/btf/vmlinux` on the node) or where the other eBPF prerequisites cannot be met, deploy the same DaemonSet without the `/sys/kernel/debug`, `/sys/kernel/btf` and `/lib/modules` mounts. The sensor will automatically operate in usermode acquisition (process events via the kernel's process-events netlink connector, plus periodic state snapshots); `privileged`, `hostPID`, `hostNetwork` and the `HOST_FS` / `NET_NS` mounts are still required for host-level visibility.
+
+An older kernel version alone is not a reason to remove the mounts: the sensor checks for BTF, not for a kernel version, and uses eBPF on older kernels that expose it, such as Ubuntu's 5.4 and RHEL 8's 4.18.
 
 ## SELinux
 

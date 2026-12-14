@@ -22,7 +22,7 @@ The on-disk agent is the executable that the installer places on the host and re
 
 | Platform | Binary | Service |
 | --- | --- | --- |
-| Windows | `C:\Program Files\limacharlie\rphcp.exe` (`C:\Windows\System32\rphcp.exe` on sensors older than 5.2.1) | `rphcpsvc` |
+| Windows | `C:\Program Files\limacharlie\rphcp.exe` for an EXE installation, and for any installation after a service upgrade. `C:\Windows\System32\rphcp.exe` for an MSI installation until its first service upgrade, and on sensors older than 5.2.1. | `rphcpsvc` |
 | macOS | `/usr/local/bin/rphcp` | launchd daemon `com.refractionpoint.rphcp` |
 | Linux | `/bin/rphcp` | `limacharlie` |
 

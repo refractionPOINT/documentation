@@ -47,13 +47,13 @@ The Linux agent is one binary. At startup it picks the most capable collection m
 
 | Kernel | Collection mode | What you get |
 |---|---|---|
-| 5.7 and later recommended | eBPF | Full in-kernel telemetry: process execution with command lines, file I/O, TCP and UDP connections, and DNS queries |
+| Any kernel that exposes BTF (`/sys/kernel/btf/vmlinux`); 5.7 and later recommended | eBPF | Full in-kernel telemetry: process execution with command lines, file I/O, TCP and UDP connections, and DNS queries |
 | 2.6.15 and later | netlink process connector | Live process create and exit events. Command lines and paths are read from `/proc` after the event, so very short-lived processes can be missed. |
 | Any | User mode only | Process inventory, host metadata, live response, file integrity monitoring, USB monitoring and YARA scans. No real-time kernel events. |
 
 The agent does not need eBPF tooling, kernel headers or `bpftool` on the host. The eBPF programs are compiled into the binary. See [Kernel Feature Tiers](endpoint-agent/linux/installation.md#kernel-feature-tiers) for the details of each mode.
 
-In containers, kernel-level telemetry needs a glibc-based x64 image. An Alpine-based image runs the sensor in user mode.
+In containers, kernel-level telemetry needs a glibc-based image, x64 or ARM64. An Alpine-based image runs the sensor in user mode.
 
 ## Beyond the endpoint agent
 
