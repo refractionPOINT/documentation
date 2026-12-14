@@ -47,6 +47,10 @@ A message larger than `max_message_size` is discarded, and the Adapter logs a wa
 WRN <date>: connection from 192.0.2.10:24812: discarded a message of 2097152 bytes (max_message_size is 1048576 bytes)
 ```
 
+Each connection logs at most one such warning a minute, with a count of the other messages discarded in between. A sender whose stream never contains a line break, and that the Adapter does not recognize as octet-counted, keeps getting a `still discarding` warning for each `max_message_size` of data. Check that sender's framing setting. A length larger than 64 times `max_message_size` is not treated as octet counting, so such a line is read as text.
+
+Empty lines, including a line break between octet-counted messages, are ignored.
+
 Octet-counted framing and `max_message_size` require Adapter version 1.32.71 or later. Older versions only split messages on line breaks, so they ship nothing from a sender that uses octet counting, and log no error.
 
 UDP is not affected: each datagram is one message.
