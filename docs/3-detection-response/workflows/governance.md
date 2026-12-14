@@ -83,6 +83,35 @@ A tests record keeps the cases a workflow must pass. With `require_tests`, every
 - With `require_tests`, a missing tests record, an empty or invalid one, or any failing case refuses the start. After a source changes, update the cases before approving the new digest.
 - The optional `canvas` field keeps the editor layout with the tests.
 
+## Monthly run limits
+
+Set an organization limit for the total number of live runs you want to allow each month. Give a noisy workflow a smaller limit to keep it from consuming the whole allowance. For example, with 10,000 runs for the organization and 500 for a triage workflow, triage stops at 500 or when the organization reaches 10,000, whichever comes first. The 500 runs are part of the 10,000. They are never reserved.
+
+One new live run counts once when accepted, whether it starts manually, from a console item, from a D&R rule, on a schedule or through a signed webhook. Steps, child workflows, waits, decisions, retries, duplicate deliveries, recovery and reconciliation add no units. A new start with a different idempotency key counts again. A cancellation, a wait that expires or an action that fails after acceptance still counts. A confirmed platform failure returns one unit to the original month.
+
+Testing a draft, previewing a read, simulating and replaying use no live run units. AI providers, historical searches and third-party services may have their own costs. Monthly run limits do not control those costs. Hourly quotas and concurrent run limits apply separately.
+
+Limits recur each calendar month at midnight UTC on the first day. The default is unlimited. A limit of zero stops new starts. A limit below current usage takes effect immediately. Existing runs continue, and skipped schedule slots do not queue up. Deleting and recreating a workflow under the same name keeps its limit and usage.
+
+### Read usage
+
+With `workflow.run.get`, send `POST /usage` with `{}` for this month. Use `month` in `YYYY-MM` format for the current month or one of the previous 12. Add `workflow` to look up one name, including a workflow with no starts yet.
+
+The response gives `organization`, up to 100 `workflows`, the reported `month` and `resets_at`. Each row has `started`, `credited`, net `units`, counts by source (`manual`, `dr`, `schedule`, `webhook`) and the current `limit` and `version`. Even a report for an earlier month shows the limit in effect today. For another page, send the response's `month` and pass `next` as `after`. Omit `workflow` when paging.
+
+### Change a limit
+
+You also need `workflow_policy.get` and `workflow_policy.set`. Read usage first. To set a first limit on `triage`, send the following request.
+
+```text
+POST /budgets/set
+{"workflow":"triage","limit":"500","expected_version":"0"}
+```
+
+Omit `workflow` to change the organization limit. Send the limit as a string from `"0"` to `"1000000000"` or use `"-1"` for unlimited. Use the row's current `version` as `expected_version`. A stale version returns a conflict. If a reply is lost or the version has changed, read the limit again before deciding whether to change it.
+
+A refused start returns HTTP 409 with `run_budget_exceeded`. No run was created. Check both limits before trying again. If you manage multiple organizations, each organization enforces its own limit.
+
 ## Monitors
 
 A monitor raises an alert when a workflow fails or behaves unlike its usual pattern:

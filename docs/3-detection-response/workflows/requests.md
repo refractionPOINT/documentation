@@ -43,7 +43,7 @@ Add a `prompt` to an `approval` or `signal` step to tell people what you need an
 | `remind_seconds` | Sends a reminder to `channel` this many seconds after the request opens |
 | `escalate_seconds`, `escalate_channel` | Sends an escalation to `escalate_channel` this many seconds after the request opens |
 
-In the editor's **Requests** tab, choose assignees by email when you can list the organization's users. You can also enter a user ID with the `user:` prefix. The workflow stores each person's ID.
+Select the request step in the graph and choose assignees by email when you can list the organization's users. You can also enter a user ID with the `user:` prefix. The workflow stores each person's ID.
 
 Only signed-in users can answer a prompt, even if you omit `assignees`. If you list assignees, only those users can answer. A reminder requires a channel. An escalation requires its own channel and must come after any reminder. Both times are measured from the start of the wait and must fall before the step timeout.
 

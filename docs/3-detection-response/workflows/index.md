@@ -55,6 +55,7 @@ Regions can run different versions of this experimental service. `GET /catalog` 
 | `preview_read` | [Preview one read](data.md#preview-one-read) |
 | `records` | [Shared tables](data.md#shared-tables) |
 | `governance` | [Release gates and start limits](governance.md#release-gates) |
+| `run_budgets` | [Monthly run limits](governance.md#monthly-run-limits) |
 | `monitoring` | [Monitors](governance.md#monitors) |
 | `shared_connections` | [Shared connections](governance.md#shared-connections) |
 | `team_library` | [Team tests and templates](governance.md#team-library) |
@@ -93,6 +94,8 @@ The shared Hives reuse these permissions: `workflow_connection` and `workflow_ta
 | [List shared table records](data.md#list-records) | `workflow.run.get`, `workflow_policy.get`, `workflow_policy.set` |
 | [Change a shared table record](data.md#change-a-record) | The same, plus `workflow.exec` |
 | [Reconcile an unknown write](operations.md#reconcile-an-unknown-write) | `workflow.run.get`, `workflow.exec`, `workflow.approve` |
+| [Read monthly usage](governance.md#read-usage) | `workflow.run.get` |
+| [Change a monthly limit](governance.md#change-a-limit) | `workflow.run.get`, `workflow_policy.get`, `workflow_policy.set` |
 | [List monitor alerts](governance.md#monitors) | `workflow.run.get` |
 
 A policy writer who adds a grant to a shared connection, a shared table or an AI agent must be able to read that record, and for a shared connection each secret it names. Removing a grant needs no such access.
