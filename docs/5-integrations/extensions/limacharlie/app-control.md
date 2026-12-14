@@ -137,6 +137,15 @@ With endpoint agent later than **5.5.2**, a running program that the sensor [can
 !!! warning "Terminate stops programs"
     With `terminate` in an `enforcing` policy, saving the policy stops the running programs it refuses as soon as sensors receive it, and again whenever a sensor restarts. Read the `APP_CONTROL_RESIDENT` events from a `report` first, and only then switch to `terminate`.
 
+## Telling users about blocks
+
+Two policy settings, both off by default and independent of each other and of the mode, show blocks to the people at the computer on Windows and macOS:
+
+- `notify_users: true` shows each block the sensor enforces as a desktop notification to the user who started the program. Permissive modes never notify, because nothing is blocked.
+- `show_tray_icon: true` shows the sensor's tray icon, which opens the history of the notifications shown.
+
+Neither has any effect on Linux, and a sensor too old to know them ignores them. See the [policy fields](../../../7-administration/config-hive/app-control-policy.md#format).
+
 ## Rolling out
 
 Start in a mode that cannot block and move forward only once the reports are quiet. Tags make this easy because a policy can target a tag, and moving a sensor between stages is a tag change. The [policy page](../../../7-administration/config-hive/app-control-policy.md#staged-rollout-by-tag) has the three policies for this flow.
@@ -331,6 +340,33 @@ A path rule is only offered in locations that ordinary users cannot write to by 
 
 A program that has not been reported for 30 days leaves the list. The status and note you gave it are kept, and apply again if it comes back. Unsubscribing from the extension deletes the organization's observations.
 
+### Observations from the API
+
+The Observations tab sends these requests to the `ext-app-control` extension. Each runs with the caller's own permissions, so send them impersonated (`--impersonate` with `limacharlie extension request`). Every request also needs `ext.request`.
+
+| Request | Needs | Parameters |
+| --- | --- | --- |
+| `list_observations` | `app_control.get` | `filters` (`status`, `disposition`, `platform` (`windows`, `macos`, `linux`), `policy`, `signer`, `signature_status`, `vendor_trusted`, `denied_by_rule`, `first_seen_from`/`first_seen_to`, `last_seen_from`/`last_seen_to` in epoch milliseconds, `search`), `sort_by` (`last_seen`, the default, `first_seen`, `hosts`, `executions`, `name`), `sort_asc`, `limit` (default 50, at most 200), `cursor`. |
+| `get_observation` | `app_control.get` | `app_id` (required). Identity, totals per policy, triage status and the most recent hosts. |
+| `list_observation_hosts` | `app_control.get` | `app_id` (required), `policy`, `hostname_prefix`, `limit` (default 50, at most 200), `cursor`. |
+| `get_observation_summary` | `app_control.get` | none. Counts by status and disposition (`would_block`, `enforced`, `resident`, `terminated`), when data last arrived, and whether the rules are installed. |
+| `get_readiness` | `app_control.get` | `policy` (omit for every policy). If you enforce the policy now: the programs that need attention, their hosts, and an estimated lower bound of blocks per day. |
+| `list_signers` | `app_control.get` | `prefix`, `limit` (default 50, at most 200), `cursor`. |
+| `set_observation_status` | `app_control.set` | `selection` and `status` (`new`, `ignored` or `pending`) required, `note`, `cursor`. Call again with `next_cursor` until done. |
+| `allow_observations` | `app_control.set` | `selection` (required), `scope` (`{"mode": "observed"}`, the default, `"all"`, or `"policies"` with `policies`), `dry_run`, `confirm_broad` (needed for rules that trust a whole signer or certificate root, and for every installer rule), `installers` (`app_id` to an installer kind), `overrides` (`app_id` to a rule kind), `plan_digest` (the apply is refused when the plan changed since the dry run). |
+
+A `selection` is either `{"app_ids": [...]}`, at most 500, or `{"filter": {...}, "exclude_ids": [...]}` with the filters of `list_observations`.
+
+```bash
+limacharlie extension request --name ext-app-control --action get_observation_summary --impersonate --oid "$OID"
+limacharlie extension request --name ext-app-control --action list_observations \
+  --data '{"filters": {"platform": ["linux"]}, "sort_by": "hosts"}' --impersonate --oid "$OID"
+limacharlie extension request --name ext-app-control --action allow_observations \
+  --data '{"selection": {"app_ids": ["<app_id>"]}, "dry_run": true}' --impersonate --oid "$OID"
+```
+
+The extension also answers `get_status`, which says whether the organization's [Event collection](exfil.md) rules make sensors send the Application Control events that Observations, the alerts and the policy reply depend on. It runs with the extension's own key, so it needs only `ext.request`.
+
 ## Blocking a file from the console
 
 Wherever the web console shows a SHA-256 hash, you can block that exact file with one action, without writing a rule by hand. **Block with Application Control** is offered on:
@@ -402,20 +438,21 @@ The rules request access to the Resource ACL scopes the extension's API key belo
 
 ## Managing from the CLI
 
-The two hives work with the generic hive commands.
+`limacharlie app-control policy` and `limacharlie app-control rule` manage the two hives, with the verbs `list`, `get`, `set`, `enable`, `disable`, `delete` and `tag`.
 
 ```bash
 # List the policies and rules.
-limacharlie hive list --hive-name app_control_policy
-limacharlie hive list --hive-name app_control_rule
+limacharlie app-control policy list --oid "$OID"
+limacharlie app-control rule list --oid "$OID"
 
-# Create or update a rule.
-limacharlie hive set \
-  --hive-name app_control_rule \
-  --key allow-program-files \
-  --input-file rule.json \
-  --enabled
+# Create or update a rule, enabled.
+limacharlie app-control rule set --key allow-program-files --input-file rule.json --enabled --oid "$OID"
+
+# Turn a policy off without deleting it.
+limacharlie app-control policy disable --key workstations --oid "$OID"
 ```
+
+The generic `limacharlie hive` commands work too, with `--hive-name app_control_policy` and `--hive-name app_control_rule`.
 
 Examples of both record types are on the [policy](../../../7-administration/config-hive/app-control-policy.md#examples) and [rule](../../../7-administration/config-hive/app-control-rule.md#examples) pages.
 
@@ -423,8 +460,8 @@ Examples of both record types are on the [policy](../../../7-administration/conf
 
 | Permission | Allows |
 | --- | --- |
-| `app_control.get` | Read policies and rules. |
-| `app_control.set` | Create, edit and delete policies and rules, and their metadata. |
+| `app_control.get` | Read policies and rules, and read [Observations](#observations). |
+| `app_control.set` | Create, edit and delete policies and rules, and their metadata, and set the status of observations or allow them. |
 
 By default the Owner, Administrator and Operator roles have both. The Viewer role has `app_control.get`.
 
