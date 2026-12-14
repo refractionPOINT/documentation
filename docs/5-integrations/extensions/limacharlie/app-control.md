@@ -28,6 +28,12 @@ Subscribing installs a managed D&R rule named `ext-app-control-sync`. That rule 
 !!! note
     Subscribing changes nothing on its own. A sensor is left untouched until a policy matches it.
 
+## Finding Application Control in the console
+
+Go to **Sensors > Endpoint Control**. The **Applications** view opens by default. After you create a policy, use **Policies**, **Rules**, **Observations**, and **Fleet** to manage and review application enforcement. In earlier console versions, open **Sensors > Application Control**.
+
+Where [Network Control](network-control.md) is available, select **Network** to manage connections. The two views share a subscription and policy permissions. Each has its own policies, rules, and enforcement modes.
+
 ## How it works
 
 Two hives hold the configuration. Both are partitioned by organization.
@@ -148,6 +154,14 @@ To step back at any point, set the policy to `permissive` or `off`, or remove th
 
 !!! note
     An `enforcing` allowlist with `trust_os_vendor: false` is refused on save, because a sensor cannot apply it.
+
+## Check one sensor
+
+Where the console offers **Endpoint controls**, open the sensor's **Overview**. On Windows, macOS and Linux, the Application Control card shows the saved policy that matches the host's platform and tags, its mode and its allowlist or blocklist setting. **View matching rules** opens the organization's rules filtered to that policy. Changes to a shared rule can affect other hosts.
+
+The saved policy is visible even when the sensor is offline. A host with no match may still hold its previous policy. For an online host, choose **Check sensor status** to compare the saved configuration with the policy that the sensor loaded and the mode its enforcement point reports. If [Network Control](network-control.md#check-what-a-sensor-is-running) is available, the same check reports both. Missing status cannot confirm that a control is off.
+
+Operators with the [required permissions](#permissions) can also start or end [install mode](#install-mode) or [lockdown](#lockdown) from this card.
 
 ## Install mode
 
@@ -301,7 +315,7 @@ Watch `APP_CONTROL_UNRESOLVED` during the `permissive_sync` soak. Each one is an
 
 ## Observations
 
-The **Observations** tab of the Application Control page lists what your Windows, macOS and Linux sensors reported as blocked, would-be blocked, or already running when a policy arrived. Each row is one program across the organization, with the hosts it was seen on, the policies that hit it and when it was first and last seen. You can filter by platform, policy, signer, status and more, and search by name, path or hash.
+The **Observations** tab under **Sensors > Endpoint Control > Applications** lists what your Windows, macOS and Linux sensors reported as blocked, would-be blocked, or already running when a policy arrived. Each row is one program across the organization, with the hosts it was seen on, the policies that hit it and when it was first and last seen. You can filter by platform, policy, signer, status and more, and search by name, path or hash.
 
 Select programs and choose **Allow** to turn them into rules. The dialog shows every rule it would create, what each one covers and which programs it skips, with the reason. Nothing is written until you apply it.
 
@@ -414,7 +428,9 @@ Examples of both record types are on the [policy](../../../7-administration/conf
 
 By default the Owner, Administrator and Operator roles have both. The Viewer role has `app_control.get`.
 
-Three console actions need more than the App Control permissions alone. [Install mode](#install-mode) and [lockdown](#lockdown) also need `sensor.tag`, because they tag the host. [Blocking a file from the console](#blocking-a-file-from-the-console) needs both `app_control.get` and `app_control.set`.
+On a sensor's Overview, viewing the matching policy requires `sensor.get` and `app_control.get`. A live check also requires `sensor.task` and either `live_stream.ctrl` or `output.set`.
+
+[Install mode](#install-mode) and [lockdown](#lockdown) also need `sensor.tag`, because they tag the host. [Blocking a file from the console](#blocking-a-file-from-the-console) needs both `app_control.get` and `app_control.set`.
 
 ## Limits
 
@@ -424,7 +440,7 @@ Three console actions need more than the App Control permissions alone. [Install
 
 ## Exporting compliance evidence
 
-Open **Application Control**, select **Export compliance evidence**, and choose a
+Open **Sensors > Endpoint Control > Applications**, select **Export compliance evidence**, and choose a
 start and end time in UTC. Select **Collect evidence**. The dialog shows collection
 progress, including the number of sensors read, and lets you cancel. Once the
 files are ready, select **Download evidence bundle** to save a ZIP archive.

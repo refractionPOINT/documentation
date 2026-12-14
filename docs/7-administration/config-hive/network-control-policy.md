@@ -55,7 +55,7 @@ The rules for a policy are the enabled, unexpired rules in [`network_control_rul
 | --- | --- |
 | `off` | The sensor judges nothing. |
 | `permissive` | The sensor judges every new flow and reports each one it would deny. It blocks nothing. |
-| `permissive_sync` | Behaves like `permissive`. It exists so the mode names match Application Control's. |
+| `permissive_sync` | Behaves like `permissive`. The [console](../../5-integrations/extensions/limacharlie/network-control.md#modes) shows both as **Audit** and preserves the stored value when you edit other fields. |
 | `enforcing` | The sensor blocks the flows the policy denies. |
 
 A would-be denial is a `NETWORK_CONTROL_DENIED` event with `NETWORK_CONTROL_IS_ENFORCED` set to `0`. See the [overview](../../5-integrations/extensions/limacharlie/network-control.md#reading-would-be-denials).
@@ -82,7 +82,9 @@ A `monitor` default lets you enforce the rules you already trust while you watch
 
 ## Maximum age
 
-`max_age_sec` bounds how long a host keeps enforcing a policy it cannot refresh. It is the author's choice: a policy with `0` never ages.
+In the network policy editor, **Advanced settings > Offline enforcement timeout** sets `max_age_sec`. Choose **Never** (the default, `0`), a preset, or **Custom** for a duration between 2 hours and 365 days.
+
+This timeout applies to the signed copy on the sensor. It leaves the Hive record in place. Hive expiry (`usr_mtd.expiry`) removes the cloud record and cannot directly stop enforcement on a disconnected sensor.
 
 - The age runs from the moment the cloud signed the policy.
 - Past the age, the sensor demotes the policy to `permissive` and the status says `POLICY_STALE`.

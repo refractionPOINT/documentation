@@ -1,5 +1,13 @@
 # Reference: Endpoint Agent Commands
 
+## What a successful task means
+
+Sending a task succeeds once LimaCharlie has written the command to the sensor's live connection. It does not mean the sensor received the command or ran it. For commands that have one, the reply event listed in the table below is what confirms that the command ran. For commands the table lists with `N/A`, no reply event confirms it.
+
+A sensor's network path can fail without the connection closing, for example when a Wi-Fi link drops or a firewall or NAT device forgets the connection. Until LimaCharlie notices that the connection is dead, a task sent to that sensor can be reported as sent and never arrive. Once LimaCharlie has noticed, tasks fail with a `SENSOR_NOT_CONNECTED` error until the sensor reconnects.
+
+When a command must reach the sensor, send it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md). Until the task's TTL expires, it keeps the task until the sensor confirms receipt, and sends it again each time the sensor reconnects. The `restart` and `upgrade_core` commands send no receipt, so they count as delivered once sent (see the note on that page).
+
 ## Supported Commands by OS
 
 For commands which emit a report/reply event type from the agent, the corresponding event type is provided.
@@ -1889,6 +1897,8 @@ Restart the sensor process. The sensor shuts down exactly as it would for an adm
 
 The sensor refuses the command when nothing would bring it back, such as a sensor running in the foreground rather than as a service, so it cannot take a host offline permanently.
 
+**During network isolation**, avoid restarting the sensor on Linux and Windows. Stopping the service can briefly restore network access. Sensors with the isolation check refuse `restart_core` unless the kernel component confirms that isolation is off. Older sensors may accept the command. On macOS, the network filter stays active across a sensor process restart.
+
 **Platforms:** macOS | Windows | Linux
 
 **Parameters:**
@@ -1897,14 +1907,23 @@ The sensor refuses the command when nothing would bring it back, such as a senso
 
 **Response Event:** SERVICE_RESTART_REP
 
-A refusal always produces a reply, with `ERROR` set to `50` and `ERROR_MESSAGE` giving the reason. `170` means another lifecycle command is already in progress. On success the reply is best-effort, because the sensor may exit before sending it. Treat the sensor reconnecting as the confirmation that it restarted.
+A refusal includes `ERROR` and an explanation in `ERROR_MESSAGE`.
+
+| ERROR | What it means |
+| --- | --- |
+| `5` | Network isolation is active. Keep the sensor running while containment is required. |
+| `50` | The sensor cannot rely on a service manager to restart it. |
+| `110` | The kernel component cannot report isolation status. This can happen when the driver is missing or unavailable. The sensor cannot confirm whether the host is isolated. |
+| `170` | The sensor is busy. Check the reason and retry when the operation has finished. |
+
+On success the sensor may exit before sending its reply. Check that it reconnects and has a new process ID to confirm the restart.
 
 > **Note:** Requires sensor version 5.3.10 or later. Older sensors silently drop the request.
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> restart_core --is-confirmed
+limacharlie task send --sid <SID> --task 'restart_core --is-confirmed'
 ```
 
 ---
@@ -2139,28 +2158,52 @@ limacharlie sensor task <SID> upgrade_core --beta --version 5.3.3
 
 ### yara_scan
 
-Scan files or process memory with YARA rules.
+Scan a file, a directory, or process memory with YARA rules.
 
 **Platforms:** macOS | Windows | Linux
 
-**Parameters:**
+**Syntax:** `yara_scan <rule> [<rule> ...] <target>`
 
-- `rule` (required): YARA rule content
-- `file_path` (optional): Specific file to scan
-- `pid` (optional): Specific process to scan
-- `process_expr` (optional): Process name pattern to scan
+**Rules (positional, at least one):** every argument that is not a flag is a rule. A rule can be:
 
-**Response Event:** YARA_DETECTION
+- `hive://yara/<name>`: a rule stored in the `yara` Hive, such as the rule sets the [YARA Manager](../5-integrations/extensions/limacharlie/yara-manager.md) syncs
+- `https://...` or an [Authenticated Resource Locator](authentication-resource-locator.md) like `[github,owner/repo/path]`: a rule fetched from a URL
+- the literal rule text, or the rule text encoded in base64
+
+Several rules are combined into one rule set. A file or directory path is never a rule: pass it with `-f` or `-r`.
+
+**Target (pick one):**
+
+- `--pid <pid>` / `-p`: scan the memory of one process
+- `--processExpr <expr>` / `-e`: scan every process whose full path matches the expression
+- `--filePath <path>` / `-f`: scan one file
+- `--root-dir <dir>` / `-r`: scan the files in a directory, with:
+  - `--file-exp <pattern>` / `-x` (optional): only scan file names matching this pattern, with `*` and `?` wildcards (default `*`)
+  - `--depth <n>` / `-d` (optional): how many directory levels to go down (default: only the directory itself)
+
+**Other options:**
+
+- `--is-no-validation` (optional): skip the backend check that the rules compile before the task is sent
+
+**Response Event:** [YARA_DETECTION](edr-events.md#yara_detection) for each match
 
 **Usage Example:**
 
 ```bash
-# Scan a file
-limacharlie sensor task <SID> yara_scan --file_path "C:\\suspicious.exe" --rule "rule test { strings: $a = \"malware\" condition: $a }"
+# Scan a process's memory with a rule from the yara Hive
+limacharlie task send --sid <SID> --task 'yara_scan hive://yara/malware-rule --pid 1234'
 
-# Scan process memory
-limacharlie sensor task <SID> yara_scan --pid 1234 --rule "rule test { strings: $a = \"malware\" condition: $a }"
+# Scan one file
+limacharlie task send --sid <SID> --task 'yara_scan hive://yara/malware-rule -f "C:\\suspicious.exe"'
+
+# Scan the PHP files in /var/www, three levels deep
+limacharlie task send --sid <SID> --task 'yara_scan hive://yara/yara-webshells -r /var/www -x "*.php" -d 3'
+
+# Scan with a literal rule
+limacharlie task send --sid <SID> --task 'yara_scan "rule test { strings: $a = \"malware\" condition: $a }" --pid 1234'
 ```
+
+If a rule does not compile, the task is not sent and the error names the rule argument that failed. A path passed without `-f` or `-r` (for example `yara_scan hive://yara/my-rules /tmp`) is rejected with a message saying to use `-r /tmp` or `-f /tmp`.
 
 ---
 

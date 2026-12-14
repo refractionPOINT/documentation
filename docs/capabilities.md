@@ -121,6 +121,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: Decide the policy and which hosts it covers.
 - Onboarding: `optional`
 - Set up: [Application Control](5-integrations/extensions/limacharlie/app-control.md)
+- Console: **Sensors > Endpoint Control > Applications**. For one host, open **Sensors**, select the host, then **Overview** and **Endpoint controls** where available.
 - CLI: `limacharlie app-control`
 - Pricing: `app_control`
 
@@ -132,6 +133,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: Decide the policy and the hosts it covers. On cloud VMs, allow the metadata service and DNS before enforcing.
 - Onboarding: `advanced`
 - Set up: [Network Control](5-integrations/extensions/limacharlie/network-control.md)
+- Console: **Sensors > Endpoint Control > Network**, then **Check sensor status** where available to compare a saved policy with one online sensor.
 - CLI: `limacharlie hive list --hive-name network_control_policy`
 - Pricing: pricing page (no product key in the Pricing API yet)
 
@@ -187,7 +189,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - Onboarding: `optional`
 - Set up: [Deception](5-integrations/extensions/limacharlie/deception.md)
 - CLI: `limacharlie deception`
-- Pricing: marketplace listing for `ext-deception`
+- Pricing: marketplace listing for `ext-deception` and [free tier limits](5-integrations/extensions/limacharlie/deception.md#free-tier-limits)
 
 ### Malware scanning on endpoints (Varist) {#varist}
 
@@ -217,7 +219,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: Approve each proposed mitigation, unless your policy approves low-risk ones automatically.
 - Onboarding: `advanced`
 - Set up: [Mitigations](5-integrations/extensions/limacharlie/mitigations.md)
-- Pricing: marketplace listing for `ext-mitigation`
+- Pricing: marketplace listing for `ext-mitigation` and [free tier limits](5-integrations/extensions/limacharlie/mitigations.md#free-tier-limits)
 
 ## Identity and SaaS
 

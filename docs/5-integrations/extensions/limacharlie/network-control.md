@@ -23,7 +23,7 @@ Network Control is part of the Application Control extension (`ext-app-control`)
 - On Windows, a kernel driver that includes Network Control as well. The driver ships separately from the agent (see [Platform support](#platform-support)).
 - A [supported platform](#platform-support).
 - The three Network Control events in the organization's event collection, or nothing is reported. See [Collect the events](#2-collect-the-events).
-- The `app_control.get` and `app_control.set` [permissions](../../../8-reference/permissions.md#application-control) to read and write policies and rules. Rules that reference a Lookup also need `lookup.get` on it. See [Lookups in rules](../../../7-administration/config-hive/network-control-rule.md#lookups-in-rules).
+- The `app_control.get` and `app_control.set` [permissions](../../../8-reference/permissions.md#application-control) to read and write policies and rules. Rules that reference a Lookup also need `lookup.get` on it. See [Lookups in rules](../../../7-administration/config-hive/network-control-rule.md#lookups-in-rules). See [Permissions](#permissions) for the additional access needed to check live status.
 - For rules that reference a Lookup, the extension's own key must hold `lookup.get` as well. See [Let the extension read Lookups](#3-let-the-extension-read-lookups).
 
 Network Control has no product key in the [Pricing API](../../../7-administration/billing/pricing-api.md) yet, and no price is published for it here.
@@ -42,7 +42,9 @@ limacharlie hive list --hive-name network_control_policy --oid <oid> --output ya
 
 A list, even an empty one, means the hive exists and you can go on. An `UNKNOWN_HIVE` error means Network Control is not on in this organization's region yet. Nothing in these steps turns it on: wait until LimaCharlie enables it there.
 
-The console's **Network Control** page appears only where LimaCharlie has turned it on for the organization, and it is not shown everywhere the hives exist. Everything on this page can be done with the CLI and the API.
+In the console, go to **Sensors > Endpoint Control** and select **Network**. In earlier console versions, open **Sensors > Network Control**. The option appears only when LimaCharlie has enabled the console feature for your organization and the hives exist in your region. Network Control shares the [Application Control](app-control.md) subscription and policy permissions. Its **Policies** and **Rules** are independent.
+
+Select **Denied connections** to search the last 24 hours of enforced and would-be denies if you have permission to search events. Everything on this page can be done with the CLI and the API.
 
 ### 2. Collect the events
 
@@ -117,12 +119,13 @@ A rule matches only when every condition it names matches. A condition the rule 
 
 ### Modes
 
-| Mode | What the sensor does |
-| --- | --- |
-| `off` | Nothing is judged. |
-| `permissive` | Judges every new flow and reports each one it would have denied. Blocks nothing. |
-| `permissive_sync` | Behaves like `permissive` in Network Control. It exists so the mode names match Application Control's. |
-| `enforcing` | Blocks the flows the policy denies. |
+| Console mode | Policy value | What the sensor does |
+| --- | --- | --- |
+| **Off** | `off` | Skips policy evaluation. |
+| **Audit** | `permissive` | Evaluates each new connection and reports what the policy would deny. Blocks nothing. |
+| **Enforcing** | `enforcing` | Blocks the connections the policy denies. |
+
+The API also accepts `permissive_sync`. Earlier consoles called it **Rehearsal**. For network connections it behaves exactly like **Audit**, so the console shows it as **Audit** and preserves the stored value when you edit other fields.
 
 A would-be denial in a permissive mode is a `NETWORK_CONTROL_DENIED` event with `NETWORK_CONTROL_IS_ENFORCED` set to `0`. See [Events](#events).
 
@@ -181,7 +184,7 @@ When a policy that is `enforcing` is installed, the sensor lists the connections
 ### Lease and aging
 
 - **Lease.** The sensor holds a policy under a 10 minute lease that it renews itself while it runs. If the lease lapses, the enforcement component (the driver, the extension or the eBPF programs) demotes itself to permissive and the status says `LEASE_LAPSED`. A sensor upgrade or restart therefore does not open the firewall, but a sensor that stays stopped does, within 10 minutes.
-- **Maximum age.** A policy's `max_age_sec` is optional. When it is set, a policy older than that is demoted to permissive, and the sensor asks the cloud for a fresh signature once it is half that old. See [Policies](../../../7-administration/config-hive/network-control-policy.md#format).
+- **Offline enforcement timeout.** Open **Advanced settings** in the network policy editor. The default, **Never**, lets the sensor keep enforcing without a policy refresh. Choose a duration to have the sensor switch to **Audit** and stop blocking connections if it cannot refresh the policy in time. The timer starts when the cloud signs the policy. The sensor requests a new signature halfway through the period. See [Maximum age](../../../7-administration/config-hive/network-control-policy.md#maximum-age).
 
 ### What fails open and what fails closed
 
@@ -258,6 +261,23 @@ A sensor that matches no policy at all keeps the last policy it received, so kee
 !!! warning "Inbound deny can lock you out"
     A `default_inbound: deny`, or an inbound `deny` rule, blocks every new inbound flow that no rule allows: ssh, RDP, WinRM, monitoring probes and, on cloud VMs, the platform's load balancer and health-check traffic. Before you enforce one, allow your management ports from your admin ranges, and the health-check sources of the cloud. The sensor's own traffic is exempt, so the sensor keeps syncing, and the way back is `mode: off`.
 
+### Check what a sensor is running
+
+Saving a policy or rule updates the cloud configuration. A sensor can keep using the previous policy until it syncs and applies the change.
+
+Where the console offers **Check sensor status**, you can start in either place.
+
+- On the sensor's **Overview**, look under **Endpoint controls**. The Network Control card shows the saved policy that matches the host's platform and tags, including its inbound and outbound defaults. **View matching rules** opens the organization’s rules filtered to that policy. Choose **Check sensor status** to request a report for both Network Control and [Application Control](app-control.md#check-one-sensor) on that host.
+- Under **Sensors > Endpoint Control > Network**, choose **Check sensor status** from either tab. Select an online sensor and choose **Check now**. This view also shows the rule counts.
+
+Each check requests one report. Use **Check again** for a fresh reading. In the **Network** view, read the three rows together.
+
+- **Saved configuration** shows the enabled policy with the name the sensor reported. If you expected a different policy, check its priority, platforms and tags.
+- **Sensor** shows what the agent loaded. Compare the mode, rule count and monitor count with the saved configuration.
+- **Enforcement point** shows what the host's network filter reports. If the agent reports **Off** but the filter still reports **Enforcing**, the host may still block connections. An unknown state or a missing reply cannot confirm a rollback.
+
+If the values differ, check again after the next sync. A sensor that demoted its policy reports **Audit** even if the saved mode is **Enforcing**. If the difference persists, check `NETWORK_CONTROL_DEGRADED` and `NETWORK_CONTROL_REFUSED` under [Status and degraded bits](#status-and-degraded-bits). Matching modes and counts alone cannot confirm an edit to a rule. For example, changing a port leaves the rule count unchanged. Test a connection on that port and [check the events](#events).
+
 ### Rolling back
 
 The way back is an explicit `mode: off` that reaches the sensors. Deleting or disabling a policy is not a rollback (see the warning above): a sensor that matches no policy keeps enforcing the one it holds.
@@ -275,7 +295,7 @@ The way back is an explicit `mode: off` that reaches the sensors. Deleting or di
 
 Network Control does not exempt it, by design: what a host may reach is the policy's. Nothing is inserted for you either. Add the rules for the cloud the VM runs on, with an `order` ahead of everything else.
 
-The records below are the same ones the console writes. Where your console version has it, the Network Control page's **Rules** tab has an **Add cloud metadata rules** picker: choose the cloud and it saves that cloud's records as ordinary rules, placed ahead of your existing rules when the order numbers leave room, which you can then edit or delete. Otherwise save the records below yourself. The records use the rule ids shown under each example, so you can write the same ones in infrastructure as code. Confirm them on one VM of each image before you roll them out widely, because a cloud can add addresses and guest agents, OS login and cloud monitoring agents can need other destinations as well. All are `allow` rules, given as `network_control_rule` records. The record name is the rule id.
+The records below are the same ones the console writes. Where your console version has it, the **Rules** tab under **Sensors > Endpoint Control > Network** has an **Add cloud metadata rules** picker: choose the cloud and it saves that cloud's records as ordinary rules, placed ahead of your existing rules when the order numbers leave room, which you can then edit or delete. Otherwise save the records below yourself. The records use the rule ids shown under each example, so you can write the same ones in infrastructure as code. Confirm them on one VM of each image before you roll them out widely, because a cloud can add addresses and guest agents, OS login and cloud monitoring agents can need other destinations as well. All are `allow` rules, given as `network_control_rule` records. The record name is the rule id.
 
 ### Google Cloud
 
@@ -583,10 +603,11 @@ Examples of both record types, and the same records written for infrastructure a
 | Permission | Allows |
 | --- | --- |
 | `app_control.get` | Read Network Control policies and rules. |
+| `sensor.task` and either `live_stream.ctrl` or `output.set` | Check live status in addition to reading policies. The Network Control picker requires `sensor.list`. The sensor's Overview requires `sensor.get`. |
 | `app_control.set` | Create, edit and delete policies and rules, and their metadata. |
 | `lookup.get` or `lookup.get.<name>` | Save a rule that references that Lookup. |
 
-Network Control reuses the Application Control permissions. By default the Owner, Administrator and Operator roles have both. The Viewer role has `app_control.get`.
+Network Control reuses the Application Control permissions. By default, Owner, Administrator and Operator have `app_control.get` and `app_control.set` and can run live checks. Viewer can read the saved configuration but cannot run live checks.
 
 ## Limits
 

@@ -5,6 +5,69 @@ Release notes for the LimaCharlie web application. For the latest releases of ev
 !!! tip "Subscribe"
     Get each release as it ships with the [Web App RSS feed](https://docs.limacharlie.io/10-release-notes/web-app.xml).
 
+## 2026-12-14
+
+### Web App 6.7.2
+
+Running containers on Linux Sensor Overview, an Application Control card on Sensor Overview, OCI resource names in Cloud Security, Crypto Readiness band tabs, and a Host Posture notice for new rules.
+
+#### New Features
+
+- **Sensor Overview**:
+  - Linux sensors show their running containers, with a Refresh button. Kubernetes containers show their namespace and pod.
+  - A new controls card shows the Application Control policy that applies to the host, and can run a live check on the sensor.
+- **Host Posture**:
+  - The Rules tab says when the default rule pack has new or updated rules, with a button to review and install them.
+  - Hosts restricted by an access scope now explain which API keys an organization administrator adds to the scope so the host can be scanned.
+- **Cloud Security**: OCI resources show their names and compartment paths.
+- **Crypto Readiness**: each priority band has its own tab and link.
+
+#### Bug Fixes
+
+- Clicking AI in the sidebar opens the organization's AI Agents page again, instead of leaving the organization for SOC Bots.
+- The Sensor live feed shows a replayed event once.
+- Sensor Overview no longer loads the full sensor list before it shows the page.
+- The OCI policy report shows its tables.
+- Application Control on Linux: the policy toggle and row menu wait for a running change to finish, so a second click does not start another one.
+
+---
+
+## 2026-12-11
+
+### Web App 6.7.1
+
+Application Control on Linux, clearer Host Posture scan status, a notice for detections over the Cases limit, and Cloud Security and Crypto Readiness improvements.
+
+#### New Features
+
+- **Application Control on Linux**: Linux is now a policy platform. Choose it in the policy editor, and see it in the policies table and the compliance report. A policy with no platforms still means Windows and macOS, and the console now says so. Lockdown, install mode, and Observations also work on Linux hosts. The console asks before a change that moves Linux hosts into lockdown.
+- **Host Posture**:
+  - Each host shows where it stands with its scans: scanned, waiting for the sensor to come online, waiting for its answer, or needing a sensor update (5.4.4 or later). The reason and the next step are shown in the Hosts list and the host panel.
+  - The Overview has a scanning panel. It shows a running sweep's progress, or the last and next sweep, and counts hosts by scan status. Each count opens the filtered Hosts list.
+  - Hosts that an access scope keeps out of scans are marked "Can't scan: restricted by an access scope". The host panel names the scopes.
+- **Cases**: when an organization sends more detections than its Cases limit, a notice above the tabs shows how many did not become cases, with the limit and a link to the docs. The Overview and the exported report show the count for the period.
+- **Cloud Security**:
+  - The Risks worklist has a Resource type filter.
+  - AWS and Entra / Microsoft 365 connections accept an optional name that shows in your cloud audit logs.
+  - The finding's evidence chain folds stages that don't apply into one line, names the gaps in plain words, and lists each next step once.
+  - Misconfiguration findings list their members as affected resources.
+  - Compute instances are labeled "Virtual machine" everywhere.
+  - The "no fix" tooltip now covers scanners that report no fixed version published yet.
+- **Crypto Readiness**:
+  - Findings show one row per fix, with the full fix steps and commands.
+  - Cloud fixes name the provider, account, and region they were written for, and how many resources they cover.
+- **Routines**: owners can repair routines that are missing weekdays.
+
+#### Bug Fixes
+
+- The Assign cases field shows the full user list on focus, instead of after three typed letters.
+- The Cloud Security Findings to Cases recipe now creates cases. Rules installed by the earlier recipe show as Out of date, with an Update action.
+- OCI keyless sign-in accepts identity domain URLs that include a region.
+- The Host Posture "Install default rule pack" button works when there are no rules.
+- The Cloud Security Risks filters stay available when their counts fail to load.
+
+---
+
 ## 2026-12-07
 
 ### Web App 6.7.0

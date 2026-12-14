@@ -149,6 +149,22 @@ The function must return a dictionary with the following optional keys:
 
 This allows your playbook to return information about its execution, return data, errors or generate a detection. The python `print()` statement is not currently being returned to the caller or otherwise accessible, so you will want to use the `data` in order to return information about the execution of your playbook.
 
+### Run events
+
+Besides answering the caller, each run posts events to the Organization's `ext-playbook` adapter sensor, where they show in its Timeline and D&R rules can act on them. Every event has `event` (the event type) and `name` (the playbook that ran):
+
+| Event | Sent when | Other fields |
+|---|---|---|
+| `playbook_detection` | the playbook returned a `detection` | `detection`, `cat`, `duration` |
+| `run_success` | the playbook returned `data` | `data`, `duration` |
+| `run_error` | the playbook returned an `error`, raised an exception, or one of the events above could not be posted | `error`, and `duration` when the playbook returned the error |
+
+`duration` is the run time in seconds.
+
+If posting an event fails because the connection dropped, it is sent once more. In rare cases that can deliver the same event twice.
+
+A `run_error` whose `error` starts with `failed send detection call`, `failed send data call` or `failed send error call` means the playbook ran to the end, and only that event could not be delivered. Running the playbook again repeats everything it did, such as creating a ticket or sending a message.
+
 ### Python SDK version
 
 The optional `sdk_version` field of the playbook record selects the Python SDK the playbook runs on:

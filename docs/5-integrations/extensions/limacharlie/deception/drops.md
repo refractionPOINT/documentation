@@ -86,7 +86,7 @@ The list holds at most 10,000 entries; the record's 1 MB size limit is usually r
 
 | Limit | Value | Refusal code |
 | --- | --- | --- |
-| Tokens per organization (active and disabled) | 100,000 | `drop_cap` |
+| Tokens per organization (active and disabled) | 10 on the [free tier](../deception.md#free-tier-limits), otherwise 100,000 | `drop_cap` |
 | Token creations per organization per hour | 10,000 | `drop_rate` |
 | Unexpired values per token (the current one and rotated ones) | 4 | `drop_rotations` |
 | Redirect target checks per organization | 10,000 an hour, 1,000 a minute | `target_check_rate_hour`, `target_check_rate_minute` |
