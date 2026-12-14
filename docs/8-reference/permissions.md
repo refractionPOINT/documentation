@@ -297,7 +297,7 @@ approval; they do not grant organization API permissions. See
 | host_posture.get | Read Host Posture rules and their metadata |
 | host_posture.set | Create, modify, enable, disable and delete Host Posture rules, and their metadata |
 
-Saving a rule, and enabling, disabling or setting the expiry of one, also requires `sensor.task`, because a rule runs on your sensors. Deleting a rule requires only `host_posture.set`. These are checked when the rule is changed. Scanning hosts, sweeping, installing the default pack and reading results go through the extension and require `ext.request`.
+Saving a rule, and enabling, disabling or setting the expiry of one, also requires `sensor.task`, because a rule runs on your sensors. Deleting a rule requires only `host_posture.set`. These are checked when the rule is changed. Scanning hosts, sweeping, installing the default pack and reading results go through the extension and require `ext.request`. The extension's own key holds `host_posture.set` and `sensor.task` so that it can [keep the default pack up to date](../5-integrations/extensions/limacharlie/host-posture.md#keeping-the-pack-up-to-date).
 
 ### Mitigations
 
