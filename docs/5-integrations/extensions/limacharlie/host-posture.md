@@ -109,6 +109,8 @@ LimaCharlie keeps each pack rule's check current. You decide whether the rule ru
 
 An update replaces only the rule's check and its pack tag. The rule's enabled state, scope, other tags, comment and expiry are kept.
 
+Disable a pack rule from the console, or with a tool that keeps its tags. An API update that writes only the enabled flag drops the pack tag, and the extension then treats the rule as your own and no longer updates it.
+
 If you delete a rule in the same instant the extension updates it, the rule can come back once. Delete it again and it stays deleted.
 
 The extension never deletes a rule. A rule LimaCharlie removes from the pack stays in your hive and keeps running until you delete it.
@@ -137,17 +139,17 @@ If you turn it on again, pack rules you have not changed are brought up to date,
 | `pack_sync.state` | Meaning |
 | --- | --- |
 | `current` | Your pack rules are up to date with the pack. |
-| `pending` | The first check has not run yet, or changes are being written. A large pack change is written over several 30-minute cycles. |
+| `pending` | Not synced yet, or changes are left for the next cycle. A large pack change is written over several 30-minute cycles. A conflict that keeps coming back is retried later, at `next_retry_at`. |
 | `off` | The setting is `false`. |
 | `no_pack` | The organization holds no pack rule, so there is nothing to keep current. |
 | `older_install` | The organization installed Host Posture before this feature, so automatic updates are off. `pack_sync.note` says so. An Owner can [turn them on](#if-you-installed-host-posture-before-this-feature). |
-| `error` | The last attempt failed. `pack_sync.error` says why. The extension tries again on its own. |
+| `error` | The last attempt failed. `pack_sync.error` says why. The extension tries again on its own, waiting longer each time, up to once a day (`next_retry_at` says when). |
 
-`pack_sync` also has `last_sync_at`, `added` and `updated` (rules the extension added and updated), `left_alone` (pack rules it does not touch because you deleted, left out or changed them, or because yours has a higher version), `parked` (the number of pack rules your organization's rule store refused to save), `parked_rules` (which rules, why they were refused, and when each is tried again: once a day and with the next pack release), `next_retry_at` (when the extension tries again after a failure), `note` (a plain explanation, for example on `older_install`), `generation` (the pack release your organization is up to date with, a number that goes up with each pack release) and `pack_generation` (the pack release the extension serves now). When `generation` is lower than `pack_generation`, your organization has not caught up yet.
+`pack_sync` also has `last_sync_at`, `added` and `updated` (rules the extension added and updated), `left_alone` (pack rules it does not touch because you deleted, left out or changed them, or because yours has a higher version), `parked` (the number of pack rules your organization's rule store refused to save), `parked_rules` (which rules, why they were refused, and when each is tried again: once a day and with the next pack release), `next_retry_at` (when the extension tries again after an error or a repeated conflict), `note` (a plain explanation, for example on `older_install`), `generation` (the pack release your organization is up to date with, a number that goes up with each pack release) and `pack_generation` (the pack release the extension serves now). When `generation` is lower than `pack_generation`, your organization has not caught up yet.
 
 #### If you installed Host Posture before this feature
 
-In an organization that installed Host Posture before automatic updates existed, automatic updates are off. The extension checks its own permissions once a day, so within about a day of the setting being on, `pack_sync.state` shows `older_install`. Until that first check it reads `pending`. This is expected: the extension's key in that organization was made before the extension could write rules, so the extension keeps working as before and leaves your rules to you.
+In an organization that installed Host Posture before automatic updates existed, automatic updates are off. The extension checks its own permissions once a day, and right after the setting is turned on, so within a day of the setting being on, `pack_sync.state` shows `older_install`, with a `note` that says how to turn automatic updates on. This is expected, not an error, and nothing is logged for it: the extension's key in that organization was made before the extension could write rules, so the extension keeps working as before and leaves your rules to you.
 
 To turn automatic updates on, an Owner of the organization refreshes the extension's key once (the call needs `billing.ctrl` and `user.ctrl`):
 
@@ -155,7 +157,7 @@ To turn automatic updates on, an Owner of the organization refreshes the extensi
 limacharlie extension rekey --name ext-host-posture
 ```
 
-This replaces the extension's key with one that holds `host_posture.set`. It changes no setting, rule or result. Within about a day, `pack_sync.state` moves to `current`, and the extension starts keeping the pack up to date. The `auto_deploy_new_rules` setting still decides from then on.
+This replaces the extension's key with one that holds `host_posture.set`. It changes no setting, rule or result. Within a day, `pack_sync.state` reads `current` again, and the extension starts keeping the pack up to date. If the permission check gets an unexpected answer, the state is `error`, and the check is retried after about an hour, then with longer waits. The `auto_deploy_new_rules` setting still decides from then on.
 
 Do not unsubscribe and subscribe again to get a new key. Unsubscribing deletes the organization's stored results, and after subscribing again the rules released since you installed the pack count as already offered, so they are never added for you.
 
