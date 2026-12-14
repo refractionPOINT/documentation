@@ -43,6 +43,8 @@ Add a `prompt` to an `approval` or `signal` step to tell people what you need an
 | `remind_seconds` | Sends a reminder to `channel` this many seconds after the request opens |
 | `escalate_seconds`, `escalate_channel` | Sends an escalation to `escalate_channel` this many seconds after the request opens |
 
+In the editor's **Requests** tab, choose assignees by email when you can list the organization's users. You can also enter a user ID with the `user:` prefix. The workflow stores each person's ID.
+
 Only signed-in users can answer a prompt, even if you omit `assignees`. If you list assignees, only those users can answer. A reminder requires a channel. An escalation requires its own channel and must come after any reminder. Both times are measured from the start of the wait and must fall before the step timeout.
 
 While the step waits, `GET /runs/{run_id}` returns the request.
@@ -192,7 +194,8 @@ The runner is part of the `limacharlie` CLI. Install it on a host that can reach
        "fields": {"owner": "data.owner", "open_tickets": "data.tickets.0.count"}}]}
     ```
 
-4. The private runner requires a CLI build with private action support. Check the configuration locally before starting the runner. The check reads the configuration and certificate files without contacting the service.
+4. Save the configuration as `/etc/lc-private/runner.json`. Under **workflow private**, use **check** with `--config /etc/lc-private/runner.json` to read the configuration and certificates locally. This check does not contact the service.
+5. After the check passes, use **run** with the same `--config` argument to poll. Add `--once` if a scheduler starts each poll.
 
 The runner acts on a run only when its workflow, approved digest, step and private action all match one configured action. It then:
 

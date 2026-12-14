@@ -13,7 +13,7 @@ API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/
 
 ## Inspect run fields
 
-In the editor, open **Governance** to choose the fields and inspection window. Use **Preview** to try one eligible read from the approved version. To see actual values from a run, open it from **Runs** and request the fields before the window closes. **Save as test case** copies selected data into this browser. Check the data first and supply any missing inputs before testing.
+In the editor, open **Governance** to choose the fields and inspection window. Use **Preview** to try one eligible read from the approved version. To see actual values from a run, open it from **Runs** and request the fields before the window closes. **Save as test case** copies selected data into this browser. Never save personal data or secrets. The copy stays in local storage for this site after the inspection window closes. To remove it, open **Test**, find the case in its suite and choose **Delete case**. Clearing site data also removes other local suites. Fill in any missing inputs before testing.
 
 Inspection is off by default. To turn it on for a workflow, its policy names the exact fields people may see and for how long:
 
@@ -131,6 +131,9 @@ Name the table as `shared.<name>` in a [`table` step](language.md#tables). Share
 - A workflow's own tables (names without `shared.`) are unchanged and stay private to that workflow.
 
 ### List records
+
+!!! warning "Check duplicate handling before changing columns"
+    A workflow that uses a table to remember handled hosts can treat an incompatible row as a new host and repeat a write, such as opening a ticket. Pause dependent workflows, let active runs finish and prepare the replacement values before changing columns. Replace the rows and verify the duplicate check before resuming.
 
 Open **Workflows** → **Tools** → **Tables** and choose a table. If you add, remove or retype a column, some existing rows may no longer match. The console labels those rows **Previous schema**. Their key, expiration and `etag` remain available, with an empty `value` object. A workflow reading such a row gets `found: false`. Replace it with a complete row using the current columns, delete it with the current `etag`, or let it expire.
 

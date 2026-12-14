@@ -64,6 +64,7 @@ POST /runs/{run_id}/signal
 - It needs `workflow.run.get` and `workflow.exec`. The sender needs a LimaCharlie credential; a [signed webhook](triggers.md#signed-webhooks) starts runs and cannot signal one.
 - `data` is a JSON object of up to 64 KiB. Do not put secrets in it.
 - Each `signal_id` is accepted once. A wrong step or ID, a repeat or a late signal is a conflict (`409`).
+- A signal with a [prompt](requests.md) requires a signed-in user. If the prompt lists assignees, only a listed user can answer.
 - A step with a [`responder`](requests.md#private-actions) accepts a signal only from that API key (`403` for anyone else).
 - The request is not retried for you. If the answer is lost, read the run: if it no longer shows that `signal_id`, do not send it again.
 
@@ -86,6 +87,12 @@ The answer is a receipt with `run_id`, `state` and `sha256`.
 - Writes are never sent again. `unknown`, `expired`, `denied`, `blocked`, `cancelled` and `completed` runs cannot be recovered.
 - The policy must still allow the run. A stale `seq`, another step or a run that cannot be recovered is refused.
 - The request is not retried for you. If the answer is lost, read the run before trying again.
+
+### Recover several runs
+
+In the failed runs queue, select up to ten runs and choose **Recover**. Review each failed step. The console skips steps it cannot identify as safe to retry in bulk. For a connector or a native action, open the individual run to check whether the action is a read.
+
+Confirm the eligible runs. The console checks each run again and skips any that moved. Each accepted request counts toward the run quota. Open the run to check how it ended. If a request lost its reply, check that run before trying again.
 
 ## Reconcile an unknown write
 
@@ -121,6 +128,8 @@ The answer is a receipt with `run_id`, `state` and `sha256`. The history shows r
 `step` finds runs that visited that step after step indexing became available. Use `invoke.report` for a child step named `report` under a subflow step named `invoke`. Older runs remain available by ID. `limacharlie workflow run list --state approval` lists runs waiting for an approval.
 
 `GET /runs/{run_id}` returns the run state, its ordered history (`events`) and a `trace`: one row per step reached, with `step`, `use`, `state`, `reason` and `duration_ms`. History and traces never contain inputs or outputs. In the console, open a run from the **Runs** tab to see the same history.
+
+Select two runs in the run list and choose **Compare** to see their states, reasons, step outcomes and durations side by side. Choose **Only steps that differ** to focus on differences. This comparison uses traces and never reads output values.
 
 In **History**, **By** shows a person's email when you can resolve it. For API key events, the console shows the key name recorded at the time of the action. Anyone who can read the run can see that name, which can include the owner's email. Use the copy button to get the stable actor ID, especially when a replacement key has the same name. If a name is unavailable, including on older key events, the console shows a short ID. The API keeps the ID in `actor` and returns the key name in `actor_name` when available.
 
@@ -171,6 +180,12 @@ For example, this part of a request supplies a result for the `user` branch of `
 
 The key `fetch.user` is a single string. For an approval, supply only `decision`, with the value `approve` or `deny`. If the simulation reaches a step without a required mock, it stops with state `blocked` and reason `missing_mock`. A skipped step needs no mock.
 
+## Turn a failed test into a regression test
+
+After testing a draft, open **AI assistant** and select your AI Sessions profile. Review what you want to share. To use **Explain this failure** or **Suggest regression tests**, allow the assistant to see the last test's problems and step states. This option excludes input values, mocks and outputs. Sharing the draft is a separate choice.
+
+Choose **Validate and test** to check the suggested cases. You can save a case when it has an expectation, passes against the current draft and can run again in the Test tab. If you change the draft, check the cases again. Choose a suite and confirm to append the selected cases. The console keeps existing cases, gives duplicate names a number and stores the step states as a baseline. These cases stay in the browser until you share them.
+
 ## Try sample inputs before a change
 
 `POST /impact` simulates one source against 1 to 32 sample inputs and reports which paths they take. Use it to see the effect of a changed condition before you ask for approval. Nothing is saved or run, no external service is called and no table is read or written.
@@ -211,7 +226,7 @@ The service does not collect samples. To test with real detections, read those y
 
 ## Test a change against past detections
 
-In the workflow editor, open **Test** and find **Test on past events**. Choose the rule, stream and time range. Add mocks for any calls the rule might reach. Turn on **Compare with the approved version** to see which outcomes change and where the two paths first diverge.
+In the workflow editor, open **Test** and find **Test on past events**. Choose the rule, stream and time range. The rule supplies the inputs. [Add mocks](#mock-steps-in-a-simulation) for the workflow steps that need them. Turn on **Compare with the approved version** to see which outcomes change and where the two paths first diverge.
 
 Choose **Estimate cost** and check the event count and price before choosing **Run simulation**. Changing the source, mocks or scope requires another estimate. A partial result covers only the matches processed so far. The simulation does not trigger the actions, but scanning stored events can incur Replay charges.
 

@@ -144,10 +144,12 @@ A policy names it under an alias, which steps use like any connection name:
 
 Open **Staged fleet rollout** on a saved workflow. The source for promotion is the version approved in the organization you are viewing. Check its digest before you continue. If you have an unapproved draft, save and approve it separately before promoting it.
 
-1. Select the previous digest and list the organization IDs for each stage. Keep each organization in one stage. The console accepts up to 1,000 organizations. Use the exported rollout and source files with the Go SDK for larger fleets.
+1. Select the previous digest and list the organization IDs for each stage. Keep each organization in one stage. The console accepts up to 1,000 organizations. Use the exported rollout and source files with the [Go SDK rollout example](https://github.com/refractionPOINT/go-limacharlie#workflows-experimental) for larger fleets.
 2. Run the plan. Check permissions and compare each organization's stored source and policy digests. Resolve unexpected changes before promoting. The workflow and policy must already exist in each target.
 3. Run a dry run for the first stage. Check the proposed changes, then confirm promotion. The console checks the current versions again before writing. Each organization keeps its own grants.
 4. Check the stage's health before proceeding. If you configured a health window, allow a full window after the policy change. The totals cover the workflow, so a shorter wait could include runs of the previous version.
+
+In every target, promotion requires `workflow.get`, `workflow.get.mtd`, `workflow.set`, `workflow.set.mtd`, `workflow_policy.get`, `workflow_policy.get.mtd`, `workflow_policy.set` and `workflow_policy.set.mtd`. Rollback needs the same permissions except `workflow.set` and `workflow.set.mtd`. Policies that bind secrets also need `secret.get` and access to each secret. Health checks need `workflow.run.get`.
 
 The stage is checked before any writes. Each organization has its own write operations. If a policy changes after its source was updated, the old approved version remains in the revisions. Run the plan again to see which organizations still need promotion. If a request loses its reply, check that organization's actual digest before trying again.
 
