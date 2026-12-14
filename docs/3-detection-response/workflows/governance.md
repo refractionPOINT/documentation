@@ -93,6 +93,14 @@ Testing a draft, previewing a read, simulating and replaying use no live run uni
 
 Limits recur each calendar month at midnight UTC on the first day. The default is unlimited. A limit of zero stops new starts. A limit below current usage takes effect immediately. Existing runs continue, and skipped schedule slots do not queue up. Deleting and recreating a workflow under the same name keeps its limit and usage.
 
+### Check limits in the console
+
+Open **Workflows → Run usage and limits** to see how many runs started manually, by rule, by schedule or by webhook. The page warns at 80% of a limit. The month-end estimate assumes your usage continues at the same pace. It does not reserve any runs.
+
+Choose **Change limit** for the organization or a workflow. Review how the new limit affects starts before saving. If someone else changes it first, review the current limit and confirm your change again.
+
+A refused start creates no entry in **Runs** and does not trigger a run failure alert. For unattended workflows, check both limits regularly with the usage API. If you expect a rule to start runs regularly, a `silence_seconds` monitor can also tell you when runs stop. Silence alone does not tell you why.
+
 ### Read usage
 
 With `workflow.run.get`, send `POST /usage` with `{}` for this month. Use `month` in `YYYY-MM` format for the current month or one of the previous 12. Add `workflow` to look up one name, including a workflow with no starts yet.
