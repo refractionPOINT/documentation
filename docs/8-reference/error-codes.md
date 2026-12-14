@@ -11,6 +11,9 @@ The follow error codes are found within various Report (`*_REP`) events found wi
 | ERROR\_ACCESS\_DENIED | 5 |
 | ERROR\_INVALID\_HANDLE | 6 |
 | ERROR\_NOT\_ENOUGH\_MEMORY | 8 |
+| ERROR\_NOT\_INITIALIZED | 9 |
+| ERROR\_ALREADY\_INITIALIZED | 10 |
+| ERROR\_INVALID\_DATA | 13 |
 | ERROR\_INVALID\_DRIVE | 15 |
 | ERROR\_CURRENT\_DIRECTORY | 16 |
 | ERROR\_WRITE\_PROTECT | 19 |
@@ -18,6 +21,7 @@ The follow error codes are found within various Report (`*_REP`) events found wi
 | ERROR\_SEEK | 25 |
 | ERROR\_WRITE\_FAULT | 29 |
 | ERROR\_READ\_FAULT | 30 |
+| ERROR\_GEN\_FAILURE | 31 |
 | ERROR\_SHARING\_VIOLATION | 32 |
 | ERROR\_LOCK\_VIOLATION | 33 |
 | ERROR\_HANDLE\_EOF | 38 |
@@ -34,6 +38,7 @@ The follow error codes are found within various Report (`*_REP`) events found wi
 | ERROR\_OPEN\_FAILED | 110 |
 | ERROR\_BUFFER\_OVERFLOW | 111 |
 | ERROR\_DISK\_FULL | 112 |
+| ERROR\_CALL\_NOT\_IMPLEMENTED | 120 |
 | ERROR\_INVALID\_NAME | 123 |
 | ERROR\_NEGATIVE\_SEEK | 131 |
 | ERROR\_DIR\_NOT\_EMPTY | 145 |
@@ -42,8 +47,15 @@ The follow error codes are found within various Report (`*_REP`) events found wi
 | ERROR\_FILENAME\_EXCED\_RANGE | 206 |
 | ERROR\_FILE\_TOO\_LARGE | 223 |
 | ERROR\_DIRECTORY | 267 |
+| ERROR\_DISABLED | 270 |
+| ERROR\_IPC\_FAILURE | 276 |
 | ERROR\_INVALID\_ADDRESS | 487 |
+| ERROR\_NOT\_FOUND | 1168 |
+| ERROR\_CONNECTION\_ABORTED | 1236 |
 | ERROR\_TIMEOUT | 1460 |
+| ERROR\_EMPTY | 4306 |
+
+`ERROR_GEN_FAILURE` (31) is the default: a command returns it when it failed and no more specific code applies. `ERROR_NOT_INITIALIZED` (9) means the feature the command needs is not running on the sensor, and `ERROR_CALL_NOT_IMPLEMENTED` (120) that the operation does not exist on the sensor's platform. `ERROR_IPC_FAILURE` (276) means the sensor's kernel component did not carry out the request; a failed USB DLP command returns it. `ERROR_EMPTY` (4306) means there was nothing to return or nothing to act on.
 
 ## Payload Specific
 

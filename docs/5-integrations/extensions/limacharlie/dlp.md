@@ -15,8 +15,8 @@ Only USB mass storage is in scope. Other USB peripherals — keyboards, mice, ca
 
 - The DLP extension enabled on the Organization — see [Enabling the DLP extension](#enabling-the-dlp-extension). The endpoint commands further down this page are part of the agent and work without it, but centrally managed policy does not: nothing is reconciled onto an endpoint until the extension is subscribed.
 - Endpoint agent **5.3.1** or higher. USB DLP itself has been available since agent 5.0, but only 5.3.1 and above accept centrally managed policy. [Upgrade](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md) if necessary.
-- Windows, macOS, or Linux.
-- The agent's kernel component must be installed and running. Blocking happens below user space — a filter driver on Windows, a system extension on macOS, a kernel module on Linux — so an agent deployed in user-mode-only cannot enforce a USB policy.
+- Windows or macOS. USB DLP is not available on Linux: a policy is never applied there, and the `dlp_*` commands reply with an error and change nothing. On a Linux endpoint only [`usb_list_keys`](#finding-usb-serial-numbers) works.
+- The agent's kernel component must be installed and running. Blocking happens below user space — a filter driver on Windows, a system extension on macOS — so an agent deployed in user-mode-only cannot enforce a USB policy.
 
 ## Enabling the DLP extension
 
@@ -33,7 +33,7 @@ Open the extension's **Configuration** view. The configuration is one ordered li
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `platforms` | list of platform (`windows`, `macos`, `linux`) | The endpoint must run **one of** these platforms. Empty matches any platform. |
+| `platforms` | list of platform (`windows`, `macos`) | The endpoint must run **one of** these platforms. Empty matches any platform. `linux` is also accepted, but a policy has no effect on a Linux endpoint. |
 | `tags` | list of sensor tag | The endpoint must carry **all** of these tags. Empty matches any endpoint. |
 | `mode` | `permissive` or `enforcing` | The USB DLP mode to apply. Leave unset to match endpoints and deliberately leave them unmanaged. |
 | `usb_allowlist` | list of USB serial numbers | Devices allowed while in `enforcing` mode. |
@@ -137,10 +137,10 @@ An allowlist is built from device serial numbers. To collect them, task an endpo
 | `USB_SERIAL_NUMBER` | Device serial number — the value to put in `usb_allowlist` |
 | `USB_VENDOR_ID` / `USB_VENDOR_NAME` | Vendor ID, and the vendor name resolved from it |
 | `USB_PRODUCT_ID` / `USB_PRODUCT_NAME` | Product ID, and the product name resolved from it |
-| `USB_DEVICE_CLASS` / `USB_DEVICE_SUBCLASS` | USB device class and subclass |
-| `USB_USB_VERSION` | USB version the device reports |
-| `USB_ACTION` | Whether the entry reflects a device being added or removed |
-| `TIMESTAMP` | When the endpoint observed the device |
+| `USB_DEVICE_CLASS` / `USB_DEVICE_SUBCLASS` | USB device class and subclass. Always `0` on Windows |
+| `USB_USB_VERSION` | USB version the device reports, encoded differently on each platform: in hundredths on Linux (`210` for USB 2.10), as the device's raw `bcdUSB` value on macOS (`528`, hexadecimal `0x0210`, for the same device), and always `0` on Windows |
+| `USB_ACTION` | Always `0` in a `usb_list_keys` reply: a listing does not say whether a device was added or removed |
+| `TIMESTAMP` | When the endpoint built the listing, not when the device was plugged in |
 
 `usb_list_keys` runs in user space, so it works on an endpoint whose kernel component is absent — useful for surveying devices before you deploy a policy.
 
@@ -174,7 +174,7 @@ The same controls are available as endpoint commands, for investigation and emer
 
 ## Event collection
 
-The USB and DLP reply events are part of the default event collection set on Windows, macOS, and Linux, so no action is needed in a default Organization. If you have customized event collection under **Sensors** / **Event Collection**, or manage it as Infrastructure-as-Code, add whichever of these you want retained:
+The USB and DLP reply events are part of the default event collection set on Windows, macOS, and Linux (where only `USB_KEY_LIST_REP` is of use, since USB DLP is not available on Linux), so no action is needed in a default Organization. If you have customized event collection under **Sensors** / **Event Collection**, or manage it as Infrastructure-as-Code, add whichever of these you want retained:
 
 ```text
 USB_KEY_LIST_REP,DLP_STATUS_REP,DLP_SET_ENFORCING_REP,DLP_SET_PERMISSIVE_REP,

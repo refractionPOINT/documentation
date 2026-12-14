@@ -78,9 +78,9 @@ All events follow a canonical two-level structure:
 | `plat` | integer | Platform (Windows=268435456, Linux=...) |
 | `arch` | integer | Architecture (x86, x64, ARM) |
 | `moduleid` | integer | Sensor module that generated the event |
-| `this` | string (hash) | Hash of current process/object |
-| `parent` | string (hash) | Hash of parent process |
-| `target` | string (hash) | Hash of target object (optional) |
+| `this` | string | Identifier of the event itself, unique to each event. Only a process's own `NEW_PROCESS` or `EXISTING_PROCESS` event carries the identifier of that process here |
+| `parent` | string | Identifier of the process that produced the event, when one is known. On a `NEW_PROCESS` or `EXISTING_PROCESS` event, the identifier of the parent process |
+| `target` | string | Identifier of the process acted on, in events where one process acts on another (optional) |
 | `tags` | array[string] | Sensor tags at event time |
 | `replayed` | boolean (optional) | `true` only on an event a sensor sent again under [durable telemetry delivery](../../2-sensors-deployment/endpoint-agent/durable-delivery.md); absent otherwise |
 
@@ -91,7 +91,7 @@ The `event` object varies by `event_type`. Common event types include:
 - **NEW_PROCESS**: `FILE_PATH`, `COMMAND_LINE`, `PROCESS_ID`, `USER_NAME`, `PARENT`
 - **DNS_REQUEST**: `DOMAIN_NAME`, `IP_ADDRESS`, `DNS_TYPE`, `DNS_FLAGS`
 - **NETWORK_CONNECTIONS**: `NETWORK_ACTIVITY` (array of connections)
-- **FILE_MODIFIED**: `FILE_PATH`, `ACTION`, `HASH`
+- **FILE_MODIFIED**: `FILE_PATH`, `PROCESS_ID`, `PARENT`
 - **WEL** (Windows Event Logs): `EVENT` (nested Windows event structure)
 
 [See complete Event Structure Reference](../../8-reference/event-schemas.md#event-structure-reference)
