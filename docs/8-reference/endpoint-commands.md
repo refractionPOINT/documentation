@@ -1,5 +1,13 @@
 # Reference: Endpoint Agent Commands
 
+## What a successful task means
+
+Sending a task succeeds once LimaCharlie has written the command to the sensor's live connection. It does not mean the sensor received the command or ran it. The command's reply event, listed per command in the table below, is what confirms that it ran.
+
+A sensor's network path can fail without the connection closing, for example when a Wi-Fi link drops or a firewall or NAT device forgets the connection. Until LimaCharlie notices that the connection is dead, a task sent to that sensor can be reported as sent and never arrive. Once LimaCharlie has noticed, tasks fail with an error saying the sensor is not connected, until the sensor reconnects.
+
+When a command must reach the sensor, send it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md). It keeps the task until the sensor confirms receipt, and sends it again each time the sensor reconnects.
+
 ## Supported Commands by OS
 
 For commands which emit a report/reply event type from the agent, the corresponding event type is provided.

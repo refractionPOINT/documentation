@@ -320,6 +320,8 @@ The `metadata` parameter, if set, can include any data. It will be added to the 
 
 Sends a task in the `command` parameter to the sensor that the event under evaluation is from.
 
+The action succeeds once the command is written to the sensor's connection, not once the sensor has run it (see [What a successful task means](endpoint-commands.md#what-a-successful-task-means)). When the command must reach the sensor, use [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) instead.
+
 An optional `investigation` parameter can be given to create a unique identifier for the task and any events emitted from the sensor as a result of the task.
 
 The `command` parameter supports [string templates](../4-data-queries/template-transforms.md) like `artifact_get {{ .event.FILE_PATH }}`.
