@@ -96,7 +96,7 @@ These answer **"what happened and when?"**
 |-------|------|-------------|
 | `event_type` | string | The type of event, e.g. `NEW_PROCESS`, `DNS_REQUEST`, `NETWORK_CONNECTIONS`. This is what determines the shape of the `event` payload. |
 | `event_time` | integer | Timestamp the event occurred, as reported by the endpoint. **Unix time in milliseconds** (13 digits). |
-| `event_id` | string (UUID) | A globally unique identifier for this specific event. An event a sensor sends again under [durable telemetry delivery](../2-sensors-deployment/endpoint-agent/durable-delivery.md) keeps the `event_id` of the first copy, so two records with the same `event_id` are the same event (see [`replayed`](#other-fields)). |
+| `event_id` | string (UUID) | A globally unique identifier for this specific event. An event a sensor sends again under [durable telemetry delivery](../2-sensors-deployment/endpoint-agent/durable-delivery.md) keeps the `event_id` of the first copy (in rare cases a reply the sensor resent on its own gets a new one), so two records with the same `event_id` are the same event (see [`replayed`](#other-fields)). |
 
 ### Network / Location Fields
 

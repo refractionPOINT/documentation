@@ -16,7 +16,11 @@ crashes or its machine is lost, the telemetry it had not yet stored is lost.
 
 Durable delivery removes that loss window: the sensor keeps what it sent until
 LimaCharlie confirms that the telemetry is stored, and sends it again if the
-confirmation does not come. It does this within the limits listed under
+confirmation does not come. LimaCharlie confirms telemetry only once its events
+are stored and the detections your rules reported from them are stored too, so
+a detection is not lost either when a server is lost before storing it: the
+sensor sends the events again and the rules make the detection again. It does
+this within the limits listed under
 [What It Does Not Cover](#what-it-does-not-cover).
 
 ## Availability
@@ -47,7 +51,10 @@ LimaCharlie asks the sensor to send its unconfirmed telemetry again each time
 the sensor starts a new session with it. To make this visible, an event that
 the sensor sent again at that request carries `routing.replayed` set to `true`,
 and it keeps the `routing.event_id` of the first copy. Events that were not
-sent again do not carry the field at all. A replayed event is either a repeat
+sent again do not carry the field at all. In rare cases an event that the
+sensor itself had to resend in a new batch before LimaCharlie asked for it,
+such as a reply to a command, comes back with a new `routing.event_id`; a
+system that drops duplicates by event ID then keeps both copies. A replayed event is either a repeat
 of an event you already have or the only copy, if the original was lost.
 
 ```json
@@ -99,7 +106,8 @@ A replayed event is processed like any other event:
 - **Outputs** (webhook, S3, and so on) receive the replayed event as well, so
   the receiving system can see the same activity twice.
 - **Event IDs**: a replayed event keeps the `routing.event_id` of the first
-  copy, so the receiving system can drop duplicate events by event ID. A
+  copy (with the rare exception above), so the receiving system can drop
+  duplicate events by event ID. A
   detection carries the `routing.event_id` of the event it was made from, and
   one event can match several rules, so compare detections on the event ID
   together with the rule that made them (`source`, `source_rule`) and the
