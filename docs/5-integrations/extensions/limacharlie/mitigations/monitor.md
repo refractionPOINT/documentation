@@ -60,17 +60,27 @@ Two attempts are the same cause when they share the kind of attempt, the process
 
 ## What can be monitored
 
-Not every action has a monitor mode. A request for monitor mode on one that has none is answered `monitor_unsupported` and nothing is written.
+Not every action has a monitor mode. A request for monitor mode on one that has none is answered `monitor_unsupported` and nothing is written. [Action types](../mitigations.md#action-types) describes each type.
 
 | Action | Monitor mode |
 | --- | --- |
+| [File write blocking](file-write-deny.md) (`file_write_deny`) | Yes, on Linux, macOS and Windows. Would-blocks are `file_write`. |
 | [File read blocking](file-read-deny.md) (`file_read_deny`) | Yes, on Linux, macOS and Windows. Would-blocks are `file_read`. |
 | [Kernel feature blocking](kernel-feature-deny.md) (`kernel_feature_deny`) | Yes. Would-blocks are `kernel_feature`. |
 | [Defender ASR rules](asr-rule-set.md) (`asr_rule_set`) | Yes, through Defender's audit mode. Would-blocks are `asr`. |
 | [URL scheme disabling](url-scheme-disable.md) (`url_scheme_disable`) | Only where the scheme's handler is a program started with the address; any other scheme is answered `unsupported` with `monitor_unavailable`. Would-blocks are `url_scheme`. |
+| [Blocking children by location](exec-deny-by-location.md) and the other forms of `windows_exec_deny` | Yes. Would-blocks are `exec`. |
+| `net_port_deny` | Yes, on Linux and Windows. |
+| `socket_family_deny`, `module_block`, `service_disable` (Linux) | Yes. |
+| `windows_service_disable`, `scheduled_task_disable`, `driver_disable` (Windows) | Yes. |
+| `file_mode` | On Linux, for a record that removes only execute, setuid or setgid bits. A record that sets `owner` or `group` is answered `monitor_unsupported`, and one that removes a read or write permission is answered `unsupported` with `monitor_unavailable`. |
 | [RPC interface blocking](rpc-interface-deny.md) (`rpc_interface_deny`) | No: an RPC call is reported only by a host-wide audit policy the sensor does not change. |
 | [Service sandboxing](service-sandbox.md) (`service_sandbox`) | No: systemd has no audit mode for a sandbox. |
 | [Web path blocking](web-path.md) with header conditions | No: access logs carry no request headers. Path rules without headers can be monitored. |
+| macOS `exec_deny` | No. |
+| `registry_set`, `sysctl_set`, `config_set`, `net_service_deny`, `unit_environment`, `launchd_disable`, `preference_set` | No. |
+
+On macOS, `file_write_deny` and `file_read_deny` are the only types that can be monitored. A Mac answers a monitor request for `net_port_deny` or `file_mode` as `unsupported` with `monitor_unavailable`.
 
 ## The monitor window
 
