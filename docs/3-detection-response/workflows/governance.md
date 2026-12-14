@@ -37,7 +37,8 @@ These policy fields and shared records help a team run many workflows the same w
 - A start refused by `paused`, `require_review` or `require_tests` answers `403`. A start over `max_active` or `max_starts_per_hour` answers `409`. A refused start creates no run.
 - Repeating a start with the same idempotency key or webhook delivery ID returns the same run and does not count again.
 - A withdrawn review or a request for changes resets the review gate. A new digest has its own reviews.
-- Pausing or changing the start limits does not interrupt running workflows. Any other policy change blocks running workflows at their next step, as before.
+- Pausing, changing start limits, editing the owner, adjusting monitors or changing the review and test requirements leaves existing runs in progress. A different approved digest or a change to permissions can still block a run at its next step.
+- Failure and duration alerts use the monitor settings at the start of the run. The service discards a pending notification if the full policy has changed before delivery.
 
 ## Team library
 
@@ -138,3 +139,16 @@ A policy names it under an alias, which steps use like any connection name:
 - An alias cannot reuse an inline connection's name. Inline and shared connections together are at most 16 per policy.
 - The record is read again before each effect. If it is removed, disabled or changed, running workflows that use it stop `blocked` at their next step.
 - To rotate the credential, replace the secret's value in the secrets manager. Policies do not change.
+
+## Promote across organizations
+
+Open **Staged fleet rollout** on a saved workflow. The source for promotion is the version approved in the organization you are viewing. Check its digest before you continue. If you have an unapproved draft, save and approve it separately before promoting it.
+
+1. Select the previous digest and list the organization IDs for each stage. Keep each organization in one stage. The console accepts up to 1,000 organizations. Use the exported rollout and source files with the Go SDK for larger fleets.
+2. Run the plan. Check permissions and compare each organization's stored source and policy digests. Resolve unexpected changes before promoting. The workflow and policy must already exist in each target.
+3. Run a dry run for the first stage. Check the proposed changes, then confirm promotion. The console checks the current versions again before writing. Each organization keeps its own grants.
+4. Check the stage's health before proceeding. If you configured a health window, allow a full window after the policy change. The totals cover the workflow, so a shorter wait could include runs of the previous version.
+
+The stage is checked before any writes. Each organization has its own write operations. If a policy changes after its source was updated, the old approved version remains in the revisions. Run the plan again to see which organizations still need promotion. If a request loses its reply, check that organization's actual digest before trying again.
+
+To roll back, select the affected organizations and run the rollback dry run. Confirm only after checking the target digest. Rollback changes which stored version the policy approves. It leaves the draft and history intact.

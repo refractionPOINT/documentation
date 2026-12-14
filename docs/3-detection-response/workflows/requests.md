@@ -56,6 +56,7 @@ While the step waits, `GET /runs/{run_id}` returns the request.
 
 - On an `approval` step, people decide as with any [approval](operations.md#approvals). The question is shown next to the decision.
 - On a `signal` step with `fields`, the console shows a form with those fields and sends the answer as the signal's `data`. Through the API, [send a signal](operations.md#send-a-signal) whose `data` holds the declared fields.
+- Only a signed-in user can answer a prompt, even when it has no assignees. If it lists assignees, the user must be one of them.
 - A prompt never replaces permissions. Deciding an approval still needs `workflow.approve` and `workflow.run.get`, and answering a signal still needs `workflow.run.get` and `workflow.exec`. Naming an assignee grants nothing.
 - The question is part of the source. Do not put secrets or personal data in it.
 
@@ -173,7 +174,7 @@ A private action is a `signal` step with a `private_action` name and the runner'
 
 ### Run the runner
 
-The runner is part of the `limacharlie` CLI. Install it on a host that can reach your service.
+The runner is part of the `limacharlie` CLI. Install it on a host that can reach your service. Check that the installed CLI lists the **private** command group under **workflow**, with **check** and **run**. If those commands are missing, that version cannot act as the runner.
 
 1. Create an API key with exactly `workflow.run.get` and `workflow.exec`. The runner refuses to start with any other permission, another organization's key or a user's credential. Its key ID is the `responder` in the source.
 2. Store the key and your service's credential in files only the runner's user can read.

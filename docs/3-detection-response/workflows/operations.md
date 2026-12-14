@@ -46,7 +46,7 @@ An `approval` step pauses the run until it is decided or `timeout_seconds` passe
 
 When an approval precedes `sensor.isolate`, the console names the sensor to be isolated. If a decision's answer is lost, read the run before deciding again.
 
-With [`required_approvals`](language.md#approval-quorum) above 1, `GET /runs/{run_id}` also shows `approvals_required` and `approvals_received`, and the run stays in `approval` until enough different users approve with the same `approval_id`. For these multi-person approvals, an API key cannot approve (`403`) and a second approval by the same user is a conflict (`409`). When only one approval is required, an authorized API key can approve. One authorized deny, from a user or an API key, ends the run `denied`.
+With [`required_approvals`](language.md#approval-quorum) above 1, `GET /runs/{run_id}` also shows `approvals_required` and `approvals_received`, and the run stays in `approval` until enough different users approve with the same `approval_id`. For these multi-person approvals, an API key cannot approve (`403`) and a second approval by the same user is a conflict (`409`). An authorized API key can approve at a quorum of one, or deny at any quorum, except when the step has a [prompt](requests.md) or the run needs a human decision after an AI step. In either case only a signed-in user can decide. An identity that submitted an AI answer cannot decide an approval in the same run. One authorized denial ends the run `denied`.
 
 ## Send a signal
 
@@ -210,6 +210,10 @@ POST /impact
 The service does not collect samples. To test with real detections, read those you have access to with the Detections API, map each to the workflow's inputs yourself, and remove anything the workflow does not need. A set of samples shows only how those inputs behave, not how often a path will occur in production.
 
 ## Test a change against past detections
+
+In the workflow editor, open **Test** and find **Test on past events**. Choose the rule, stream and time range. Add mocks for any calls the rule might reach. Turn on **Compare with the approved version** to see which outcomes change and where the two paths first diverge.
+
+Choose **Estimate cost** and check the event count and price before choosing **Run simulation**. Changing the source, mocks or scope requires another estimate. A partial result covers only the matches processed so far. The simulation does not trigger the actions, but scanning stored events can incur Replay charges.
 
 A history simulation shows what a changed source would have done for the detections a D&R rule matched in the past. It runs the [Replay](../../5-integrations/services/replay.md) service over your stored events. Each time the rule's `start workflow` action names the workflow, the inputs it renders are simulated through a `candidate` source and, optionally, a `baseline` source such as the approved one. Nothing is started, no action is called and no table is read or written.
 

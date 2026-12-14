@@ -13,6 +13,8 @@ API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/
 
 ## Inspect run fields
 
+In the editor, open **Governance** to choose the fields and inspection window. Use **Preview** to try one eligible read from the approved version. To see actual values from a run, open it from **Runs** and request the fields before the window closes. **Save as test case** copies selected data into this browser. Check the data first and supply any missing inputs before testing.
+
 Inspection is off by default. To turn it on for a workflow, its policy names the exact fields people may see and for how long:
 
 ```json
@@ -46,7 +48,7 @@ POST /runs/{run_id}/inspect
 
 - It needs `workflow.run.get`, `workflow.get`, `workflow_policy.get` and `workflow_policy.set`.
 - `fields` maps each path to its value. Any field can be missing, so never assume all are present.
-- The policy the run started with decides what can be seen, and the current policy must still match it. After any policy change, such as a new approved digest or a removed field, earlier runs can no longer be inspected. Pausing the workflow or changing its start limits does not count as a change.
+- Inspection requires the same approved digest, inspection settings and permissions as at the start of the run. Changes to the owner, monitor, review or test requirements, pause setting and start limits do not end inspection.
 - After `expires_at`, the run's fields cannot be read, even if the run is still kept.
 - This is the only call that returns values from a run. History, traces, the operations summary and replays still hold none.
 
@@ -129,6 +131,8 @@ Name the table as `shared.<name>` in a [`table` step](language.md#tables). Share
 - A workflow's own tables (names without `shared.`) are unchanged and stay private to that workflow.
 
 ### List records
+
+Open **Workflows** → **Tools** → **Tables** and choose a table. If you add, remove or retype a column, some existing rows may no longer match. The console labels those rows **Previous schema**. Their key, expiration and `etag` remain available, with an empty `value` object. A workflow reading such a row gets `found: false`. Replace it with a complete row using the current columns, delete it with the current `etag`, or let it expire.
 
 ```http
 POST /records/search
