@@ -20,7 +20,7 @@ Read this page before you rely on Deception. It lists what Deception does not co
 - **How file reads are reported.** On Windows a read is reported once per file each time a different process reads it, and never for the process that created the file. On macOS every open counts as a read, including opens for writing. On Linux an open for read-write is reported as a modification, which also alerts.
 - **Busy Linux servers.** The Linux file collector can drop records under load, so a decoy read on a very busy server can be missed.
 - **DNS lookups.** Windows sensors report failed lookups. Linux and macOS sensors report a lookup only if the name resolves.
-- **Command lines** are truncated at 511 bytes on Linux eBPF sensors.
+- **Command lines** can be cut at 511 bytes on older Linux eBPF sensors. Sensors with extended capture can report longer commands. Deception can miss a decoy value in the part of the command that the sensor could not capture. See [Linux command-line capture in NEW_PROCESS](../../../../8-reference/edr-events.md#new_process).
 - **Watch rules.** A sensor keeps at most 100 Exfil watch rules, shared with everything else you collect on it. See [Watch-rule budget](decoys.md#watch-rule-budget).
 - **Sensor tags.** The platform keeps 256 tags per sensor. On a sensor already at that limit, decoys are placed but their read, modify and delete alerts do not reach it.
 
