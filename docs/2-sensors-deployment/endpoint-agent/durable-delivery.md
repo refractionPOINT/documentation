@@ -79,36 +79,39 @@ The field is documented with the other fields in
 
 A replayed event is processed like any other event:
 
-- **Detection and Response rules** run on it. When a rule already responded
-  to the original event and its detection was stored, LimaCharlie does not
-  carry the response out again for the replay: no second detection, no second
-  task. This holds for replays that arrive within 20 minutes of the original,
-  which covers the reconnects and server losses that cause replays. A replay
-  can also be the only copy that reaches LimaCharlie, or the original's
-  detection may not have been stored before a server was lost; in both cases
-  the rule responds to the replay, which produces a detection that would
+- **Detection and Response rules** run on it. For a rule whose response only
+  reports detections (`report` actions, optionally with `wait`), LimaCharlie
+  usually does not report again a detection it already stored for the
+  original event. This is best effort, and the rule can still report a second
+  time, for example when the replay arrives before the original detection was
+  stored, or more than about 20 minutes after it was. A rule whose response
+  does anything else (adds a tag, sends a task, calls an extension, sends the
+  event to an output, and so on) responds to the replay again, all of its
+  actions included, so that nothing it was doing when a server was lost is
+  dropped. A replay can also be the only copy that reaches LimaCharlie, in
+  which case the rule responds to it and produces a detection that would
   otherwise have been missed. The detection created from a replayed event
   carries `routing.replayed` too, so you can tell it apart.
-- **Detection outputs** can still receive a detection twice when a server was
-  lost after it sent the detection to your outputs but before the detection
-  was stored: the replay makes the detection again. Both copies carry the same
-  source `routing.event_id`.
+- **Detection outputs** can receive a detection twice, for the reasons above
+  or when a server was lost after it sent the detection to your outputs but
+  before the detection was stored. Both copies carry the same source
+  `routing.event_id`.
 - **Outputs** (webhook, S3, and so on) receive the replayed event as well, so
   the receiving system can see the same activity twice.
 - **Event IDs**: a replayed event keeps the `routing.event_id` of the first
   copy, so the receiving system can drop duplicate events by event ID. A
   detection carries the `routing.event_id` of the event it was made from, and
   one event can match several rules, so compare detections on the event ID
-  together with the detection name (`cat`).
+  together with the rule that made them (`source`, `source_rule`) and the
+  detection name (`cat`).
 
 ### Excluding Replayed Events in a D&R Rule
 
 A replayed event has `routing/replayed` set to `true`. Events that are not
 replays do not have the field, so an `is` check on it does not match them.
 
-LimaCharlie already keeps a rule from responding twice to the same event (see
-above). To keep a rule from matching replayed events at all, add a negated
-`is` check on `routing/replayed`:
+To keep a rule from matching replayed events at all, for example a rule whose
+actions should not run twice, add a negated `is` check on `routing/replayed`:
 
 ```yaml
 detect:
@@ -158,9 +161,9 @@ category (see
 [Filtering and Transforming Streams](../../5-integrations/outputs/stream-structures.md#filtering-and-transforming-streams)).
 There is no output filter on a field such as `routing.replayed`. If the
 system that receives the data should not keep duplicates, drop an event whose
-`routing.event_id` it already has (for detections, the same event ID and
-detection name): a replayed event keeps the `event_id` of the first copy, so
-this removes repeats and keeps a replay that is the only copy.
+`routing.event_id` it already has (for detections, the same event ID, rule
+and detection name): a replayed event keeps the `event_id` of the first copy,
+so this removes repeats and keeps a replay that is the only copy.
 Dropping every record with `"replayed": true` instead trades duplicates for
 possible loss, since a replay may be the only copy if the original was lost.
 Events without the field were not sent again.
