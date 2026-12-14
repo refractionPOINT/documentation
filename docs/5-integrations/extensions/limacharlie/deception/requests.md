@@ -190,7 +190,7 @@ A code's meaning never changes; new codes may be added.
 | `drop_ref_required` | Get_drop takes a drop_id or a name, exactly one of them. |
 | `unknown_managed_by` | A managed_by filter is neither config nor api. |
 | `unknown_drop_sort` | A `list_drops` `sort` is neither `created` nor `last_hit`. |
-| `invalid_last_hit_filter` | A `list_drops` `last_hit` is not `never`, `since` or `not_since`, its `last_hit_since` is missing or not an RFC 3339 time, `last_hit_since` is given without `since` or `not_since`, or `since` or `not_since` is combined with `sort: created`. |
+| `invalid_last_hit_filter` | A `list_drops` `last_hit` is not `never`, `since` or `not_since`, its `last_hit_since` is missing or not an RFC 3339 time, `last_hit_since` is given without `since` or `not_since`, or `since` or `not_since` is combined with an explicit `sort: created` (left out, they list by last hit). |
 | `last_hit_of_deleted` | Deleted tokens are not listed by last hit: leave `deleted` out of `states`. |
 | `drop_sync_backlog` | The configuration's `drops` are not all applied within one sync pass; the request is retried to continue. |
 

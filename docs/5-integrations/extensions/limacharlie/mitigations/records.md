@@ -41,7 +41,7 @@ status: draft
 | `remove_when_patched` | No | Default `true`: the mitigation is removed once the host is patched. |
 | `when_in_use` | No | `skip` (default) or `apply`. See [When the target is in use](#when-the-target-is-in-use). |
 | `enforcement` | No | `enforce` or `monitor`. Left out, the record monitors when its action can be monitored, and is refused (`enforcement_required`) when it cannot. `monitor` on an action that cannot be monitored is refused (`monitor_unsupported`). On macOS, write `enforcement: enforce` for `net_port_deny` and `file_mode`: a record without it is accepted, but macOS sensors cannot monitor and answer `monitor_unavailable`. See [Monitor mode](monitor.md). |
-| `monitor_for` | No | The monitor window, `<n>m`, `<n>h` or `<n>d`, from `10m` to `30d` and at most `expires_after`. Left out, the window is the shorter of `24h` and `expires_after`. Only for an action that can be monitored. See [the window](monitor.md#the-monitor-window). |
+| `monitor_for` | No | The monitor window, `<n>m`, `<n>h` or `<n>d`, from `10m` to `30d` and at most `expires_after`. A window set on the proposal wins over it. Left out, the organization's `monitor.default_window` applies, else `24h`, and the window always ends before the expiry. Only for an action that can be monitored. See [the window](monitor.md#the-monitor-window). |
 | `status` | Yes | `draft` or `active`. Nothing is proposed or applied from a draft. |
 
 Rules for the whole record:
