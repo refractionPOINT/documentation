@@ -2,11 +2,11 @@
 
 ## What a successful task means
 
-Sending a task succeeds once LimaCharlie has written the command to the sensor's live connection. It does not mean the sensor received the command or ran it. For commands that have one, the reply event listed in the table below is what confirms that the command ran. Commands listed with `N/A` send no reply, so nothing confirms that they ran.
+Sending a task succeeds once LimaCharlie has written the command to the sensor's live connection. It does not mean the sensor received the command or ran it. For commands that have one, the reply event listed in the table below is what confirms that the command ran. For commands the table lists with `N/A`, no reply event confirms it.
 
 A sensor's network path can fail without the connection closing, for example when a Wi-Fi link drops or a firewall or NAT device forgets the connection. Until LimaCharlie notices that the connection is dead, a task sent to that sensor can be reported as sent and never arrive. Once LimaCharlie has noticed, tasks fail with a `SENSOR_NOT_CONNECTED` error until the sensor reconnects.
 
-When a command must reach the sensor, send it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md). Until the task's TTL expires, it keeps the task until the sensor confirms receipt, and sends it again each time the sensor reconnects. Commands that send no receipt, such as `restart` and `upgrade_core`, count as delivered once sent (see the note on that page).
+When a command must reach the sensor, send it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md). Until the task's TTL expires, it keeps the task until the sensor confirms receipt, and sends it again each time the sensor reconnects. The `restart` and `upgrade_core` commands send no receipt, so they count as delivered once sent (see the note on that page).
 
 ## Supported Commands by OS
 
