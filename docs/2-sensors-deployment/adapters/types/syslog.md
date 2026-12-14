@@ -23,9 +23,33 @@ All Adapters share the [common client configuration options](../usage.md). A sys
 - `ssl_key`: path to a file with the SSL key to use to receive logs over TCP.
 - `mutual_tls_cert`: path to a CA certificate file for mutual TLS client authentication.
 - `write_timeout_sec`: number of seconds before a write to LimaCharlie times out (default: 600).
+- `max_message_size`: largest TCP or TLS syslog message accepted, in bytes (default: 1048576, 1 MiB). See [Message framing over TCP and TLS](#message-framing-over-tcp-and-tls).
 - `allowed_sources`: list of IP addresses or CIDR ranges. When set, only these senders are accepted. See [Filtering before data is sent](#filtering-before-data-is-sent).
 - `denied_sources`: list of IP addresses or CIDR ranges whose data is always dropped, even if they are also in `allowed_sources`.
 - `drop_patterns`: list of regular expressions matched against each raw syslog line. A line matching any of them is dropped.
+
+### Message framing over TCP and TLS
+
+Over TCP and TLS, the Adapter accepts both framings defined in [RFC 6587](https://www.rfc-editor.org/rfc/rfc6587), and works out which one each message uses:
+
+- **Newline-delimited**: each message ends with a line break. Most syslog daemons send this by default over plain TCP.
+- **Octet counting**: each message is sent as its length in bytes, a space and the message (`123 <189>date=...`), with no line break between messages. [RFC 5425](https://www.rfc-editor.org/rfc/rfc5425) requires this framing for syslog over TLS. Network devices commonly use it in their reliable or TLS syslog modes, such as FortiGate with `set mode reliable`.
+
+A message is read as octet-counted when it starts with a length, a space and `<`, the start of a syslog priority such as `<189>`. Anything else is read as a line, so plain text lines that start with a number are not affected. When a connection uses octet counting, the Adapter logs it once at debug level:
+
+```text
+DBG <date>: connection from 192.0.2.10:24812 uses octet-counted framing (RFC 6587)
+```
+
+A message larger than `max_message_size` is discarded, and the Adapter logs a warning naming the sender, for example:
+
+```text
+WRN <date>: connection from 192.0.2.10:24812: discarded a message of 2097152 bytes (max_message_size is 1048576 bytes)
+```
+
+Octet-counted framing and `max_message_size` require Adapter version 1.32.71 or later. Older versions only split messages on line breaks, so they ship nothing from a sender that uses octet counting, and log no error.
+
+UDP is not affected: each datagram is one message.
 
 ### Filtering before data is sent
 
