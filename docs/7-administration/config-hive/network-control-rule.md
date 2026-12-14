@@ -95,13 +95,14 @@ Inbound, the remote address is the peer's. Outbound, it is the destination's.
 - `example.com` matches exactly that name.
 - `*.example.com` matches that name and everything below it.
 - Case is ignored. A name may have one trailing dot and is at most 253 bytes. Labels are 1 to 63 bytes of letters, digits, `_` and `-`. `*` is allowed only as a leading `*.`.
+- The name that is matched is the one the application asked for, and any alias (CNAME) in the answer that points on to another name. The name a chain of aliases ends at is not matched. When `www.example.com` is an alias of `d1.cdn.example.net`, a rule on `www.example.com` or `*.example.com` matches the address and a rule on `*.cdn.example.net` does not. Write the names your applications ask for, not a provider's canonical names. Only the addresses in A and AAAA records are learned.
 
 `remote_domains.lookups` holds up to 16 Lookup names whose keys are domains in the same form.
 
 A domain rule matches the addresses the name **resolved to**, learned from the host's DNS answers. It has limits you need to know before relying on it. Read [Domain rules and their limits](../../5-integrations/extensions/limacharlie/network-control.md#domain-rules-and-their-limits).
 
 !!! warning "A domain deny is best effort"
-    On a host that learns no domains (a Mac with a local or VPN-client resolver, a Windows domain controller resolving through itself, a Linux host without a privileged stub, kernel 5.8, any application using DNS over HTTPS), a domain rule matches nothing, so a domain `deny` lets the traffic through. Use `remote_nets` for anything that must be blocked, and check `NO_RESOLVERS` and `NO_DOMAINS` in the status.
+    On a host that learns no domains (a Mac with a local or VPN-client resolver, a Windows domain controller resolving through itself, a Linux host without a privileged stub, a Linux container or pod with a network namespace of its own, kernel 5.8, any application using DNS over HTTPS), a domain rule matches nothing, so a domain `deny` lets the traffic through. Use `remote_nets` for anything that must be blocked, and check `NO_RESOLVERS` and `NO_DOMAINS` in the status.
 
 ## Applications
 
@@ -121,9 +122,11 @@ A value is at most 1,024 bytes with no leading or trailing whitespace. Digests a
 
 A program the sensor has not identified yet is held for up to 1.5 seconds when that could change the answer: its TCP connections on Windows, and any flow on macOS when the policy is enforcing. After that it is judged as unidentified, which `apps` and `users` rules do not match. On Linux, and for UDP and ICMP on Windows, nothing is held: the flow is decided at once as an unidentified program. Such a decision has the reason `PENDING_CLASS` in the event. A `deny` rule scoped by `apps` or `users` does not match an unidentified flow, so under a default allow that flow passes.
 
+On Linux every program is unidentified when it starts, until the sensor has identified its process shortly after. Only an `apps` selector that is an exact `path` is known from a program's first connection. A `path` that names a directory, a `sha256` and every `users` entry apply once the process is identified, so a rule that depends on one of them does not match the connections a program opens as soon as it starts, such as those of a command run from a shell. Under a deny default, an `allow` scoped that way leaves those first connections blocked, with reason `PENDING_CLASS`. A process that has been running for a while is matched normally.
+
 ## Users
 
-Each entry is non-empty, with no padding or control characters. The case of names is ignored.
+Each entry is non-empty, with no padding or control characters. The case of ASCII letters in names is ignored.
 
 | Entry | Matches |
 | --- | --- |
@@ -132,9 +135,11 @@ Each entry is non-empty, with no padding or control characters. The case of name
 | `1000` | The POSIX user id. A number must fit in 32 bits. |
 | `group:27` | The POSIX group id. |
 | `bob` | The account name. `bob` matches `DOM\bob`, and `DOM\bob` matches only itself. |
-| `group:wheel` | The group name. |
+| `group:wheel` | The group name, on macOS and Linux. On Windows a `group:` name never matches: name a Windows group by its SID. |
 
 A POSIX group entry matches the effective group **and every supplementary group**, as a Windows group SID matches any group in the token. On POSIX, names are turned into ids when the policy is installed, so a name that does not exist on a host never matches there.
+
+On Linux a `users` entry applies to a process once the sensor has identified it, shortly after it starts, so it does not match the connections a program opens as soon as it starts. See [Applications](#applications).
 
 ## Schedules
 

@@ -1,7 +1,7 @@
 # Network Control
 
 !!! warning "Preview"
-    Network Control is a preview feature and is not generally available. LimaCharlie turns it on one region at a time. Where it is not on yet, the two hive types do not exist and the console does not show the page. No released endpoint agent includes it yet, and Windows also needs a kernel driver that includes it (see [Platform support](#platform-support)). Details can change before release. See [Turning it on in an organization](#turning-it-on-in-an-organization).
+    Network Control is a preview feature and is not generally available. LimaCharlie turns it on one region at a time. Where it is not on yet, the two hive types do not exist and the console does not show the page. It needs endpoint agent 5.6.0 or later, and Windows also needs kernel driver 5.6.0 or later (see [Platform support](#platform-support)). Details can change before release. See [Turning it on in an organization](#turning-it-on-in-an-organization).
 
 ## Overview
 
@@ -11,7 +11,7 @@ Network Control is a host firewall that the LimaCharlie sensor enforces on Windo
 - The common deployment is default-deny outbound with explicit allows. Rules are evaluated in order and the first match wins.
 - A `monitor` rule never decides. It reports what it would have denied and judging carries on, so you can find out what a rule would break before you enforce it. Whether the traffic then passes is up to the later rules and the default (see [Actions and defaults](#actions-and-defaults)).
 - The policy is declarative. You describe it in two [Config Hive](../../../7-administration/config-hive/index.md) types, and the cloud signs each policy before it reaches a sensor. The sensor verifies the signature.
-- Every denial, and every would-be denial, is an event on the sensor's timeline.
+- Denials and would-be denials are events on the sensor's timeline, up to a rate limit on a busy host (see [Events](#events)).
 
 Network Control is part of the Application Control extension (`ext-app-control`). It has its own hives and its own signed policy, separate from Application Control's. It uses the same [permissions](#permissions).
 
@@ -19,8 +19,8 @@ Network Control is part of the Application Control extension (`ext-app-control`)
 
 - The `ext-app-control` extension subscribed in the organization. See [Enabling the extension](app-control.md#enabling-the-extension).
 - Network Control turned on in the organization's region. Until it is, saving to `network_control_policy` or `network_control_rule` fails because the hive does not exist.
-- An endpoint agent that includes Network Control. This is a preview: no released agent version includes it yet, and an older agent ignores the policy. [Upgrade](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md) sensors first.
-- On Windows, a kernel driver that includes Network Control as well. The driver ships separately from the agent (see [Platform support](#platform-support)).
+- Endpoint agent 5.6.0 or later. An older agent ignores the policy. [Upgrade](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md) sensors first.
+- On Windows, kernel driver 5.6.0 or later as well. The driver is versioned separately from the agent (see [Platform support](#platform-support)).
 - A [supported platform](#platform-support).
 - The three Network Control events in the organization's event collection, or nothing is reported. See [Collect the events](#2-collect-the-events).
 - The `app_control.get` and `app_control.set` [permissions](../../../8-reference/permissions.md#application-control) to read and write policies and rules. Rules that reference a Lookup also need `lookup.get` on it. See [Lookups in rules](../../../7-administration/config-hive/network-control-rule.md#lookups-in-rules). See [Permissions](#permissions) for the additional access needed to check live status.
@@ -169,8 +169,8 @@ How `monitor` behaves:
 Before the rules, the sensor allows:
 
 - the sensor's own traffic, identified by the sensor process itself;
-- loopback;
-- the DHCPv4 and DHCPv6 client;
+- loopback, and a flow whose local and remote addresses are the same (the host talking to one of its own addresses);
+- DHCPv4 and DHCPv6 client traffic, recognized by its UDP ports and not by the program that sends it;
 - IPv6 neighbour discovery and router solicitation and advertisement.
 
 Everything else is the policy's. In particular, nothing exempts a cloud VM's [metadata service](#cloud-vm-metadata-service) or your DNS servers: allow them yourself.
@@ -183,16 +183,17 @@ When a policy that is `enforcing` is installed, the sensor lists the connections
 
 ### Lease and aging
 
-- **Lease.** The sensor holds a policy under a 10 minute lease that it renews itself while it runs. If the lease lapses, the enforcement component (the driver, the extension or the eBPF programs) demotes itself to permissive and the status says `LEASE_LAPSED`. A sensor upgrade or restart therefore does not open the firewall, but a sensor that stays stopped does, within 10 minutes.
+- **Lease.** The sensor holds a policy under a 10 minute lease that it renews itself while it runs. If the lease lapses, the enforcement component (the driver, the extension or the eBPF programs) demotes itself to permissive and the status says `LEASE_LAPSED`. On Windows and macOS, a sensor upgrade or restart therefore does not open the firewall, but a sensor that stays stopped does, within 10 minutes. On Linux the eBPF programs belong to the running sensor and are removed with it: when the sensor stops, restarts, is upgraded or is killed, nothing is judged from that moment until the sensor is running again and has installed its policy again.
 - **Offline enforcement timeout.** Open **Advanced settings** in the network policy editor. The default, **Never**, lets the sensor keep enforcing without a policy refresh. Choose a duration to have the sensor switch to **Audit** and stop blocking connections if it cannot refresh the policy in time. The timer starts when the cloud signs the policy. The sensor requests a new signature halfway through the period. See [Maximum age](../../../7-administration/config-hive/network-control-policy.md#maximum-age).
 
 ### What fails open and what fails closed
 
-Network Control is a host firewall, not a tamper-proof one. Stopping or killing the sensor lets the firewall lapse to permissive within 10 minutes. Read this table before you rely on a deny.
+Network Control is a host firewall, not a tamper-proof one. Stopping or killing the sensor lets the firewall lapse to permissive within 10 minutes on Windows and macOS, and stops it at once on Linux. Read this table before you rely on a deny.
 
 | Situation | Result | What you see |
 | --- | --- | --- |
-| The sensor stops or is killed, and the 10 minute lease lapses | **Fails open.** The enforcement component demotes itself to permissive. | `LEASE_LAPSED` |
+| Windows and macOS: the sensor stops or is killed, and the 10 minute lease lapses | **Fails open.** The enforcement component demotes itself to permissive. | `LEASE_LAPSED` |
+| Linux: the sensor stops, restarts, is upgraded or is killed | **Fails open at once.** The eBPF programs are removed with the sensor, so nothing is judged until the sensor is running again and has installed its policy again. | No status while the sensor is down |
 | A policy's `max_age_sec` expires and the sensor cannot get a fresh signature | **Fails open.** Demoted to permissive. | `POLICY_STALE` |
 | Unsupported kernel or platform | **Fails open.** Nothing is applied. | `UNSUPPORTED` |
 | Linux: an eBPF program is no longer attached | **Fails open** for the flows that program judges. | `DETACHED` |
@@ -227,12 +228,13 @@ Notes on Linux:
 - Domain learning needs kernel 5.9 or later, or RHEL 8's `4.18.0-553`. On kernel 5.8 the sensor learns no domains, so `remote_domains` rules match nothing and the status says `NO_DOMAINS`. Address, port, application and user rules are not affected.
 - It has been exercised on RHEL 8 family (Rocky Linux 8), Ubuntu 20.04, 22.04 and 24.04, Debian 12 and Fedora 45.
 - A rule with `apps` or `users` never matches ICMP on Linux.
+- A program is unidentified when it starts, until the sensor has identified its process shortly after, and nothing is held meanwhile. A rule with `users`, or with `apps` other than an exact `path`, does not match the connections a program opens as soon as it starts: they are decided as an unidentified program, with reason `PENDING_CLASS`. See [Applications](../../../7-administration/config-hive/network-control-rule.md#applications).
 - Sockets bound before the first policy are named by a sweep that runs when a policy is installed and every 60 seconds after. The status shows `OWNERS_UNKNOWN` until the first sweep completes.
 - A service started by its first incoming connection holds no socket when that connection is judged. An inbound rule scoped by `apps` for such a service needs a `ports` condition beside it.
 
 Notes on Windows:
 
-- Enforcement is in the sensor's kernel driver, which is versioned and released separately from the agent. A sensor package can carry an agent that knows Network Control with a driver that does not. Such a host reports `UNSUPPORTED` and applies nothing, while macOS and Linux hosts on the same agent enforce. Check the status of a few Windows hosts before you rely on a Windows policy.
+- Enforcement is in the sensor's kernel driver, which is versioned and released separately from the agent. Driver 5.6.0 is the first that includes Network Control. A host that runs an agent that knows Network Control with an older driver reports `UNSUPPORTED` and applies nothing, while macOS and Linux hosts on the same agent enforce. Check the status of a few Windows hosts before you rely on a Windows policy.
 
 Notes on macOS:
 
@@ -283,7 +285,7 @@ If the values differ, check again after the next sync. A sensor that demoted its
 The way back is an explicit `mode: off` that reaches the sensors. Deleting or disabling a policy is not a rollback (see the warning above): a sensor that matches no policy keeps enforcing the one it holds.
 
 1. **Set `mode: off`.** For one group of hosts, change the policy that covers them to `"mode": "off"` and save it (see [Standing down](../../../7-administration/config-hive/network-control-policy.md#standing-down)). To stand down every sensor at once, save one more policy that matches everything and is checked first: no `platforms`, no `tags`, the lowest `priority` in the organization (for example `-2147483648`) and `"mode": "off"`. Its defaults are required but have no effect while the mode is `off`.
-2. **Let the sensors sync.** An online sensor picks up the change at its next sync, usually within a minute or two. In `off` nothing is judged, so connections that were blocked work again.
+2. **Let the sensors sync.** An online sensor picks up the change at its next sync. Sensors sync every 5 minutes, so it can take that long, and up to about 6 minutes when a sync comes within a minute of the save. In `off` nothing is judged, so connections that were blocked work again.
 3. **Check.** In each sensor's next `SYNC`, `NETWORK_CONTROL_STATUS/NETWORK_CONTROL_MODE` is `0` and `NETWORK_CONTROL_GENERATION` is the new policy's. A sensor that is offline keeps enforcing until it comes back and syncs.
 4. **Only then remove anything.** Delete or disable the old policies and rules, unsubscribe, or remove the event collection rule once every sensor you care about reports mode `0`. Keep the `off` policy in place while sensors that have not synced yet may still come back.
 
@@ -426,16 +428,16 @@ To limit the records to the policies of one cloud, add a `policies` list. Leavin
 
 A `remote_domains` rule allows or denies a name. The sensor has no way to see the name in a connection, so it learns which addresses a name resolved to by reading the DNS answers the host receives, before the application sees them. Address, port, application and user rules are not affected by anything in this section.
 
-1. **A host that resolves names through itself learns no domains.** The sensor learns only from queries to, and answers from, the host's configured resolvers, over the network, to a query the host sent. Queries to any other DNS server count for nothing; they are only counted (`N_DNS_UNTRUSTED`). A Windows domain controller resolving through its own DNS service, a Mac whose resolver is a local stub (`127.0.0.1`, a VPN client's local proxy), and a Linux host whose local stub does not hold a privileged port 53 have no resolver the sensor may learn from. Their domain rules match nothing, and the status says `NO_RESOLVERS`. A host whose resolver is on the network learns normally, and so does a Linux host on systemd-resolved. An application that asks its own DNS server, or uses DNS over HTTPS, gets no domain allows.
+1. **A host that resolves names through itself learns no domains.** The sensor learns only from queries to, and answers from, the host's configured resolvers, over the network, to a query the host sent. Queries to any other DNS server count for nothing; they are only counted (`N_DNS_UNTRUSTED`). A Windows domain controller resolving through its own DNS service, a Mac whose resolver is a local stub (`127.0.0.1`, a VPN client's local proxy), and a Linux host whose local stub does not hold a privileged port 53 have no resolver the sensor may learn from. Their domain rules match nothing, and the status says `NO_RESOLVERS`. A host whose resolver is on the network learns normally, and so does a Linux host on systemd-resolved. An application that asks its own DNS server, or uses DNS over HTTPS, gets no domain allows. On Linux, only lookups made in the host's own network namespace are learned. A container or pod with a network namespace of its own teaches nothing, so a domain rule matches its traffic only for the names the host itself has resolved, and no status bit says so.
 2. **A domain rule is a rule on the addresses the domain resolved to.** Once the host resolves a name, that address stands for the domain on the whole host, for every program, for the record's TTL but at least 5 minutes and at most 24 hours. Where many sites share addresses (a CDN, a cloud load balancer, virtual hosting), allowing one domain lets the host reach every other site on the same address, and denying one blocks its neighbours too. Naming an application in the rule narrows which programs it applies to, not which sites. Only an address range (`remote_nets`) narrows the sites.
 3. **A flood of DNS queries is paid for by the flooder.** The sensor remembers each query the host sent to a configured resolver until its answer arrives (up to 15 seconds), and when its table is full it makes room from whoever holds the most. The unit that pays differs by platform:
-    - **Windows:** a process. One program flooding queries loses its own, and a slow real answer in the middle of it is still learned. Only many senders together, each holding no more than the victim, can push a query out.
+    - **Windows:** a user account, however many programs it runs. An account flooding queries loses its own, and a slow real answer to another account in the middle of it is still learned. Lookups that go through the Windows DNS Client service are sent by that service, so they all count as one account, whichever user or program asked. Only many accounts together, each holding no more than the victim, can push a query out.
     - **macOS:** a local port, because the packet filter is not told which process sent a packet. Only a full table of queries from many ports and connections can push a query out, and then the oldest goes only once it is more than 5 seconds old, else the newest.
     - **Linux:** a user account, however many programs and sockets it uses. An account is refused new queries only once the table is half full and it already holds 64, so pushing someone else's query out takes hundreds of accounts flooding at once, which takes root.
 
     A lost query's answer teaches nothing, so a default-deny host may refuse that domain's next connection until the application resolves it again. Each loss is counted (`N_QUERIES_EVICTED`) and raises `QUERIES_EVICTED` for a minute.
 
-**A domain `deny` rule is best effort.** On any host in the cases above (a Mac with a local stub or a VPN client, a Windows domain controller resolving through itself, a Linux host without a privileged stub, kernel 5.8, an application using DNS over HTTPS or its own resolver, an answer not yet seen, or an address whose learned entry has expired) a domain rule matches nothing, so a `deny` lets the traffic through. The status only says `NO_RESOLVERS` or `NO_DOMAINS`. Domain **allows** fail the other way: under a deny default they simply do not match and the traffic is blocked. Use `remote_nets` for anything that must be blocked, and check `NO_RESOLVERS` and `NO_DOMAINS` on the hosts that rely on domain rules.
+**A domain `deny` rule is best effort.** On any host in the cases above (a Mac with a local stub or a VPN client, a Windows domain controller resolving through itself, a Linux host without a privileged stub, a Linux container or pod with a network namespace of its own, kernel 5.8, an application using DNS over HTTPS or its own resolver, an answer not yet seen, or an address whose learned entry has expired) a domain rule matches nothing, so a `deny` lets the traffic through. The status only says `NO_RESOLVERS` or `NO_DOMAINS`. Domain **allows** fail the other way: under a deny default they simply do not match and the traffic is blocked. Use `remote_nets` for anything that must be blocked, and check `NO_RESOLVERS` and `NO_DOMAINS` on the hosts that rely on domain rules.
 
 Practical guidance:
 
@@ -446,7 +448,7 @@ Practical guidance:
 
 ## Reading would-be denials
 
-Every denial and every would-be denial is an event. The [EDR events reference](../../../8-reference/edr-events.md#network_control_denied) lists the fields. To list and count what a policy would block, write a D&R rule that reports it:
+Denials and would-be denials are events, up to the rate limit described under [Events](#events). The [EDR events reference](../../../8-reference/edr-events.md#network_control_denied) lists the fields. To list and count what a policy would block, write a D&R rule that reports it:
 
 ```yaml
 detect:
@@ -472,6 +474,8 @@ Group the detections by `DESTINATION/IP_ADDRESS`, `DESTINATION/PORT` and `FILE_P
 | `NETWORK_CONTROL_RESIDENT` | A connection that was already open when an `enforcing` policy arrived is one the policy would deny. Only reported. |
 
 A summary has its own name, so a rule written against `NETWORK_CONTROL_DENIED` does not fire again for repeats it already knows about.
+
+Reporting is rate limited. The enforcement point reports at most 8 denials a second for each rule, and 8 a second for each direction's default. The rest are not events. They are only counted, in `NETWORK_CONTROL_ENFORCED` as `NETWORK_CONTROL_N_SUPPRESSED`, and `NETWORK_CONTROL_N_LOST` counts the reports dropped because the point's queue was full. All the would-be denials of a default share its allowance, whatever their destinations. On a busy host, a soak with a `monitor` default or a permissive default-deny therefore does not list every destination at once: let it run until no new destination appears, and read those two counters.
 
 See the [EDR events reference](../../../8-reference/edr-events.md#network_control_denied) for the fields, and the reasons table.
 
@@ -570,9 +574,9 @@ The refusal reasons are:
 | `4` | rolled back | A generation older than the one held. Acknowledged. |
 | `5` | host clock skew | Retried. Fix the host's clock. |
 | `6` | refused | Acknowledged. The sensor cannot apply the policy. |
-| `7` | generation not newer | Acknowledged. |
+| `7` | generation not newer | Never reported. The sensor already holds that generation, acknowledges it as applied and records no refusal. |
 
-A refusal report describes the refused generation, which can differ from the policy the sensor still holds.
+A refusal report describes the refused generation, which can differ from the policy the sensor still holds. The sensor reports the generation, the reason code and the time, with no detail text, so `detail` is empty.
 
 ## Managing from the CLI
 
@@ -634,6 +638,14 @@ Other limits:
 - An organization's enabled rules may reference at most 64 distinct Lookups. Past that, Network Control stops rendering policies for the organization and sensors keep what they hold.
 - A policy that goes over a limit is not pushed, an organization error says which, and sensors keep their current policy, so a new urgent deny never arrives. Other policies still render. Watch the organization errors after you change rules.
 - An invalid enabled record voids Network Control for the whole organization, so sensors keep what they hold. Application Control is not affected, and the reverse holds too.
+
+Capacities on each host, whatever the policy:
+
+- Addresses learned for domain rules: 65,536. Past that, the least recently used address is forgotten.
+- Domain entries one learned address can stand for: 4. Past that, the oldest is forgotten.
+- DNS queries waiting for an answer: 4,096 on Windows, and 65,536 on macOS and Linux.
+- Flows held while a program is identified: 256 on Windows and 1,024 on macOS. Past that, a new flow is decided at once as an unidentified program.
+- Distinct denials whose repeats are being folded into summaries: 256 at a time. Past that, each further denial is reported as its own `NETWORK_CONTROL_DENIED` event.
 
 ## See Also
 

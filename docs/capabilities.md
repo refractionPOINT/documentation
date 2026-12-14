@@ -127,9 +127,9 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 ### Network Control {#network-control}
 
-- What it does: A host firewall the sensor enforces on Windows, macOS and Linux. Ordered allow, deny and monitor rules by protocol, port, address, domain, program, user and time, with a default for each direction. Start in audit mode, soak rules with monitor, then enforce. Preview: not generally available, turned on region by region, and on Windows it also needs a sensor kernel driver that includes it.
+- What it does: A host firewall the sensor enforces on Windows, macOS and Linux. Ordered allow, deny and monitor rules by protocol, port, address, domain, program, user and time, with a default for each direction. Start in audit mode, soak rules with monitor, then enforce. Preview: not generally available, turned on region by region, and on Windows it also needs sensor kernel driver 5.6.0 or later.
 - Good fit for: Servers and workstations that should only reach known destinations, such as a default-deny outbound policy for a managed fleet, and teams ready to maintain the allow list.
-- Requires: [EDR sensor](#edr) of a version that includes Network Control (not released yet), and [Application Control](#app-control)'s extension, which carries it
+- Requires: [EDR sensor](#edr) 5.6.0 or later, and [Application Control](#app-control)'s extension, which carries it
 - You provide: Decide the policy and the hosts it covers. On cloud VMs, allow the metadata service and DNS before enforcing.
 - Onboarding: `advanced`
 - Set up: [Network Control](5-integrations/extensions/limacharlie/network-control.md)
@@ -160,9 +160,9 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 ### USB device control (DLP) {#dlp}
 
-- What it does: Blocks or allows USB storage devices across the fleet from one central policy.
+- What it does: Blocks or allows USB storage devices on Windows and macOS hosts from one central policy.
 - Good fit for: Organizations that must stop data leaving on USB drives.
-- Requires: [EDR sensor](#edr) 5.3.1 or later, with its kernel component running
+- Requires: [EDR sensor](#edr) 5.3.1 or later, with its kernel component running. Not available on Linux
 - You provide: Decide which devices are allowed.
 - Onboarding: `optional`
 - Set up: [DLP](5-integrations/extensions/limacharlie/dlp.md)
