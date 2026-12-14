@@ -2,6 +2,8 @@
 
 The Reliable Tasking Extension enables you to task Sensor(s) that are currently offline. The extension queues the task in the cloud and automatically delivers it when the Sensor(s) come online.
 
+Use it whenever a command must reach the sensor. A plain task only confirms that the command was written to the sensor's connection, and a connection whose network path failed silently can accept a task that never arrives (see [What a successful task means](../../../8-reference/endpoint-commands.md#what-a-successful-task-means)). Reliable Tasking keeps the task until the sensor confirms receipt or the task's TTL expires (see the note below for `restart` and `upgrade_core`, which send no receipt).
+
 ## How It Works
 
 When you create a reliable task, the extension:
