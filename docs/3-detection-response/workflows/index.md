@@ -72,8 +72,10 @@ No role preset includes Workflows permissions. Grant them explicitly to users an
 | Permission | Allows |
 | --- | --- |
 | `workflow.get`, `workflow.set`, `workflow.del` | Read, write and delete sources. `workflow.get` reads reviews, and with `workflow.set` comments on them. `workflow.set` also allows the catalog, validate, simulate, impact, import and replay calls. |
+| `workflow.get.mtd` | List workflows and team library entries |
 | `workflow.set.mtd` | Enable or disable a source record |
 | `workflow_policy.get`, `workflow_policy.set`, `workflow_policy.del` | Read, write and delete policies |
+| `workflow_policy.get.mtd` | List policies, shared connections and table schemas |
 | `workflow_policy.set.mtd` | Enable or disable a policy record |
 | `workflow.exec` | Start runs through the API or console. A D&R rule that starts a workflow also needs its writer to hold it. With `workflow.run.get`, send signals. |
 | `workflow.run.get` | List and read runs, and read the operations summary |

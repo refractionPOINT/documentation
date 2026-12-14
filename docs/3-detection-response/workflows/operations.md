@@ -284,7 +284,8 @@ This excerpt shows the aggregate results in the response’s `workflow_simulatio
 }
 ```
 
-- `triggers` counts the rule's starts of this workflow that rendered their inputs. `refused` counts those that would have failed before any run, by reason: `inputs_missing`, `inputs_ambiguous`, `inputs_too_large`, `inputs_too_complex`, `inputs_unsupported`, `inputs_render`, `inputs_unencodable` and `acl_restricted`.
+- `triggers` counts the rule's starts of this workflow whose inputs Replay could render and encode. `refused` counts those that would have failed before any run, by reason: `inputs_missing`, `inputs_ambiguous`, `inputs_too_large`, `inputs_too_complex`, `inputs_unsupported`, `inputs_render`, `inputs_unencodable` and `acl_restricted`.
+- Use `workflow_simulation.refused` for the selected workflow. The general Replay counter `stats.n_workflow_refused` counts refusals across workflows while a rule renders inputs or checks access. The simulation also checks whether it can encode the inputs for a live start, so the two totals can differ. Both kinds of replay keep scanning after a refusal.
 - `outcomes` keys are a state or a state with its reason, such as `blocked:missing_mock`. The `blocked` counts on individual steps also give the reasons. For each source they add up to `simulated`. `visited` on a write step counts the detections that would have attempted it.
 - `comparison` counts inputs whose outcome or step path differs between the sources. `first_divergence` names the first step where they differ. Up to 256 transitions are listed, and the rest are summed in one `other` row.
 - `samples` are references to past events (a detection ID or event ID and a time), never their content. The block holds no inputs, outputs, mocks or event values.
