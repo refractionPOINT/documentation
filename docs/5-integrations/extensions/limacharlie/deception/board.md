@@ -4,7 +4,7 @@ Deception is built for MSSPs and teams that run many tenants through infrastruct
 
 ## The Deception board
 
-The board shows one row per organization, across every organization you can see, with its protection state and what needs attention. Open it from **Deception** in the web app's top navigation.
+Open **Deception** in the web app's top navigation. Review each organization's protection status or group issues across organizations.
 
 ### Scope and permission
 
@@ -16,6 +16,16 @@ The board shows one row per organization, across every organization you can see,
 The sort and the filters apply to every organization in scope, so a filter is always complete; more rows load as you scroll.
 
 **Order.** The board is sorted by live hits in the last 24 hours, most first, then by the worst status, then by hits in 7 days, so an organization that is being hit comes before one whose housekeeping is late. Click a column to sort by it. The sort and the filters are kept in the page's address, so a view can be shared.
+
+### Review issues across organizations
+
+Use **Issues** to find a problem that affects several customers. Choose all your organizations or a group. Each row counts the organizations with that issue and, where available, the affected hosts, rules or alert paths. The counts cover the whole selected group, including organizations beyond the first page.
+
+For example, to investigate missing or disabled rules, open that issue to see the affected organizations. Open **Health** in an organization to identify the rule and review the proposed fix. If you manage rules as code, check the shared configuration before changing individual organizations.
+
+An organization counts once per issue and may appear in several rows. A missing rule can also break an alert path. Adding the rows would count that organization twice. A lower bound means there may be more affected items. If a datacenter is unavailable, check the partial results again when it recovers.
+
+The board uses each organization's [latest summary](#columns-and-freshness). Open [Health](../deception.md#investigate-an-issue) for details from that organization's deployment plan, including placement problems that the summary does not report separately.
 
 ### Statuses
 

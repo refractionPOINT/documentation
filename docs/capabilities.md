@@ -188,6 +188,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: Decide where decoys and tokens go.
 - Onboarding: `optional`
 - Set up: [Deception](5-integrations/extensions/limacharlie/deception.md)
+- Console: **Deception** > **Health** for one organization, or the [Deception board](5-integrations/extensions/limacharlie/deception/board.md) for issues across organizations.
 - CLI: `limacharlie deception`
 - Pricing: marketplace listing for `ext-deception` and [free tier limits](5-integrations/extensions/limacharlie/deception.md#free-tier-limits)
 

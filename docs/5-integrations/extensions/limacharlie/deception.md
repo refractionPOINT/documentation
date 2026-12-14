@@ -37,7 +37,8 @@ The **Deception** page of your organization in the web app is the way to manage 
 
 | Tab | What it does |
 | --- | --- |
-| Overview | Led by what needs you now: a banner with the live hits of the last 7 days, and one with the alert paths that cannot alert. Then the numbers (active alert paths, **Hosts protected: N of M targeted**, enabled policies, live hits and observe records in 7 days), the latest hits, and what needs attention (such as failed decoys). The setup checklist (subscribe what the decoys rely on, choose templates and a policy, place decoys) comes first while nothing is placed, and last once decoys are in place. |
+| Overview | Check recent hits, alert paths, protected hosts and enabled policies. The health summary links to issues that need attention. The setup checklist comes first until you place decoys. |
+| Health | See [what needs attention](#investigate-an-issue) in one table. Expand an issue for the evidence and next steps. |
 | Hits | Every hit the extension recorded, newest first, over the last 24 hours, 7 days, 30 days or 90 days. Filter by layer, template, host, class, coverage warnings, and decoys on hosts or tokens. A hit shows what happened, the evidence and the case it opened. |
 | Host decoys | Every decoy, with filters for state, policy, template, kind and host, and **Verify**, **Rotate** and **Remove** on selected decoys or, through **All decoys of …**, on every live decoy of a policy, template or host. For example, **Verify all** checks every live decoy in that scope. Failed decoys are grouped by cause, and list what is not protected now: one row per host, template and path, with earlier attempts that were replaced hidden (see [Failed decoys](deception/decoys.md#failed-decoys)). **View: Hosts** lists every host your policies target, with or without a decoy, with its status (Protected, Partial, Pending, Failed, No decoy yet), the last rollout visit and **Place on this host now** (see [Host status](deception/decoys.md#host-status)). Test decoys are hidden unless you ask. |
 | Tokens | Your [tokens](deception/drops.md): **Create token**, the link, QR code or document to put in place, **Send a test hit**, edit, disable, rotate and delete. |
@@ -52,9 +53,17 @@ The **Overview** page of each sensor in the web app also has a **Deception** sec
 
 A policy's **Mode** (Live or Observe) is in the policy editor. The reader allowlists and link previews are on the **Settings** tab. Link previews are added from a token's hit (**Add as link preview**) and listed and removed on **Settings**. Tokens declared as code (`drops`) are edited in your configuration as code. Every save from the web app writes the whole record on the version you were shown and keeps every field the page does not show.
 
-The **Deception** board, in the web app's top navigation, shows every organization you can see in one table: see [Managing many organizations](deception/board.md).
+To find the same issue across customers, open **Deception** in the top navigation and [review issues across organizations](deception/board.md#review-issues-across-organizations).
 
 **Deploy** in the page header shows a preview of what a deploy would do (hosts targeted, decoys to place and retire, shipped rules that are missing or differ) and starts it when you confirm. **Uninstall Deception** in the menu next to it runs the [uninstall](deception/operations.md#uninstalling-before-you-unsubscribe) and shows its status. If your configuration record is disabled, the page says so and offers **Enable configuration**.
+
+### Investigate an issue
+
+Open **Deception** > **Health** in the organization. Expand a row to see which check found the problem, how it affects protection and what to do next. Use **Coverage** to inspect individual alert paths and **Host decoys** > **View: Hosts** to check the last rollout result for a particular host.
+
+For example, if a sensor cannot report file activity, you may see both a gap in read alerts and a plan that paused placement. Health groups related evidence. The plan counts sensors it evaluated, while coverage counts hosts whose policies need those events. The same host can also appear under a separate placement issue. Check the affected hosts before adding counts or changing a policy.
+
+A host that was offline at rollout gets its decoys when it reconnects. A missing inventory can delay the plan until deployment collects it. Neither condition on its own calls for a policy change.
 
 ## Threat model
 

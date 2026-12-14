@@ -191,6 +191,7 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `template_plan_failed` | The template could not be planned on the sensor; the text says why. |
 | `placement_skipped` | A planned decoy was not placed on the sensor this time; the text says why. |
 | `host_cloud_sensor` | The sensor is an adapter or cloud sensor: no decoy is ever placed on it. |
+| `sensor_container_kernel_unsupported` | The host kernel cannot support decoy placement from a container. Check [sensor requirements for placement](decoys.md#sensor-requirements-for-placement) before changing the sensor version. |
 | `sensor_too_old`, `sensor_core_too_old`, `sensor_no_host_fs`, `sensor_host_fs_read_only`, `sensor_state_unwritable`, `sensor_clock_off`, `file_events_unavailable` | The sensor cannot place files right now: nothing is planned for the host. See [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement). |
 | `sensor_version_unread` | The sensor's version was not read yet: decoys are placed once it is. |
 | `host_sleeper_mode` | The sensor is in lc:sleeper mode: no decoy can be placed. |
