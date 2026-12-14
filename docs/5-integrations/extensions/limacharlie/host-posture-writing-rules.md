@@ -1,6 +1,6 @@
 # Host Posture: Writing Rules
 
-A [Host Posture](host-posture.md) rule is a YAML document in the `lc-posture/v1` language. It says what to read on a host (the **probes**), when the host has the problem (the **violation**), what to report (the **evidence**), and how to check the rule itself (the **tests**). The sensor runs the reads and evaluates the rule on the host. A rule only reads: it cannot run a command or change anything.
+A [Host Posture](host-posture.md) rule is a YAML document in the `lc-posture/v1` language. It says what to read on a host (the **probes**), when the host has the problem (the **violation**), what to report (the **evidence**), and how to check the rule itself (the **tests**). The sensor runs the reads and evaluates the rule on the host. A rule only reads: it cannot name or choose a command to run, and it cannot change anything. The sensor does start processes of its own for a scan: its evaluator, `posture_eval`, as a separate process, and, where a rule needs them, fixed system tools (`rpm` for a `packages` probe on a host with an RPM database, and `fdesetup`, `socketfilterfw` and `profiles` for the macOS FileVault, firewall and MDM enrollment [catalog items](host-posture-rule-reference.md#macos)).
 
 This page walks through writing one rule from start to finish. Two other pages go with it:
 
@@ -427,7 +427,7 @@ evidence:
 absent_is_pass: [gpo, mdm]   # one source not set: the other decides; neither set is the fail above
 ```
 
-**A per-user setting.** Some benchmark settings ("User Configuration") live in each user's `HKCU` hive. `user_registry` reads them for the users logged on at the scan, and only for them: it does not read a user who is logged off, so a host with nobody logged on is `absent` and the rule below is `not_applicable` by absence, which closes no finding. A rule needs evaluator `"1.6"` (sensors after 5.5.1), and an older sensor reports it `unsupported`:
+**A per-user setting.** Some benchmark settings ("User Configuration") live in each user's `HKCU` hive. `user_registry` reads them for the users logged on at the scan, and only for them: it does not read a user who is logged off, so a host with nobody logged on is `absent` and the rule below is `not_applicable` by absence, which closes no finding. A rule needs evaluator `"1.6"` (sensor 5.6.0 and later), and an older sensor reports it `unsupported`:
 
 ```yaml
 requires:

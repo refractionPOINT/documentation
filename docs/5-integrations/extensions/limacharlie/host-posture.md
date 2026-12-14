@@ -5,7 +5,8 @@
 Host Posture checks your Windows, macOS and Linux sensors for misconfigurations: a firewall that is off, an SSH server that allows root login, a kernel setting that leaves a known exploit open. It tells you which hosts fail which check, shows the evidence, and says how to fix it.
 
 - The checks are **rules** stored in your organization's [`host_posture_rule`](../../../7-administration/config-hive/host-posture-rule.md) hive. You install LimaCharlie's default pack, edit it, and add your own.
-- Rules run **on the host**, inside the sensor. They only read: no command is executed and nothing is changed. Only what a rule reports leaves the host: its evidence, its instance strings and the message of an expression error.
+- Rules run **on the host**, by the sensor. They only read: a rule cannot name or choose a command to run, and cannot change anything on the host. Only what a rule reports leaves the host: its evidence, its instance strings and the message of an expression error.
+- For each scan, the sensor starts its own evaluator, `posture_eval` (`posture_eval.exe` on Windows), as a separate process. Where a rule needs them, the sensor also runs fixed system tools: `rpm` on a Linux host with an RPM database, for rules that read installed packages, and `fdesetup`, `socketfilterfw` and `profiles` on macOS, for rules that read FileVault, firewall or MDM enrollment state. Expect these processes under the sensor when a scan runs.
 - Hosts are checked on a **schedule** and **on demand**. Results are kept **per host**.
 - If the organization is also subscribed to Cloud Security, each failing rule additionally becomes one rolled-up finding there. See [Cloud Security integration](#cloud-security-integration).
 
