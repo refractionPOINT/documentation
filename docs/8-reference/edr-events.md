@@ -2043,6 +2043,10 @@ This event is emitted when a new Named Pipe is created by a process.
 
 Generated when a new process starts.
 
+On Linux, endpoint agents with extended eBPF command-line capture can report up to 6 MiB of arguments in `COMMAND_LINE`, even if the process has already exited. The available length depends on the kernel and the space available during bursts of process starts.
+
+If the agent detects that it could not recover the entire command line, it sets `IS_TRUNCATED` to `1`. The event can still contain the beginning of the command. A missing argument in a truncated event does not mean the process ran without it. Older agents and other collection methods can omit this field even when the command line is incomplete.
+
 **Platforms:**
 
 ```json
