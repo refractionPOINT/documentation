@@ -71,11 +71,15 @@ A code's meaning never changes; new codes may be added.
 | Code | Meaning |
 | --- | --- |
 | `not_subscribed` | The organization is not subscribed to ext-deception, or is being unsubscribed. |
+| `subscribed_again` | The organization subscribed again while a cleanup of its earlier subscription ran; the cleanup was abandoned. |
+| `free_tier_limit` | The [Community Edition](../deception.md#free-tier-limits) places decoys on up to 2 endpoints, and that many already hold them. |
 | `config_disabled` | The ext-deception configuration record is disabled, so there are no policies. |
 | `config_unreadable` | The configuration record could not be read just now; try again. |
 | `invalid_config` | The configuration is invalid; the text names the fields. |
 | `responses_removed`, `observe_until_removed` | The configuration (or a token request) sets a key that is no longer accepted: `responses`, `isolation_cap_per_hour` or `observe_until`. Remove the key. A stored record that still has one keeps working with the key ignored, and `plan` notes it with the same code. |
 | `config_etag_mismatch` | The configuration record changed while it was being written. |
+| `config_change_pending` | The configuration record does not read as written yet, or changed while it was applied; the request is retried. |
+| `entry_not_owned` | The extension refused to change an entry it did not create. |
 | `request_timeout` | The request ran out of time before it finished; it is retried. |
 
 ### Codes: the platform refusing the extension
@@ -94,6 +98,8 @@ A code's meaning never changes; new codes may be added.
 | Code | Meaning |
 | --- | --- |
 | `bad_request_type` | The request's data does not have the shape of the action. |
+| `fleet_too_many_orgs` | A `fleet_summary` request names more than 1,000 organizations. |
+| `invalid_oid` | An organization id in a `fleet_summary` request is not a lowercase UUID. |
 | `unknown_policy` | The request names a policy that is not in the configuration. |
 | `unknown_state` | A state filter or value is not one the request accepts. |
 | `unknown_layer` | A layer filter is not a known alert layer. |
@@ -110,6 +116,12 @@ A code's meaning never changes; new codes may be added.
 | `unknown_failure_cause` | A cause filter is not a known failure cause. |
 | `failure_cause_state` | A cause filter is given with states other than failed. |
 | `unknown_host_status` | A status filter is not a known [host status](decoys.md#host-status). |
+| `unknown_host_sort` | A `list_hosts` `sort` is not `problems` or `sid`. |
+| `include_deleted_with_gone` | `list_hosts` `include_deleted` is given with `gone` among the states. |
+| `invalid_draft` | A draft plan names `policy` or `sid`, has `draft_templates` without `draft_policy` or too many of them, or the configuration with the draft cannot be read. |
+| `invalid_hit_group` | `group_id` is not a group id from a grouped hit listing, or is combined with `group`. |
+| `invalid_hit_id` | `hit_id` is not a hit id, or is combined with `group` or `group_id`. |
+| `invalid_case_group_key` | `case_group_key` is not the `case_group_key` of a hit. |
 | `test_fire_target_conflict` | Test_fire names a policy and a drop_id; it takes one. |
 | `rules_required` | Restore_rules names no rule. |
 | `unknown_pack_rule` | Restore_rules names a rule that is not a shipped detection rule. |
@@ -132,6 +144,7 @@ A code's meaning never changes; new codes may be added.
 | --- | --- |
 | `uninstalling` | An uninstall is in progress: nothing is placed or reinstalled. |
 | `uninstall_flags_conflict` | Uninstall was given force and cancel together. |
+| `uninstall_superseded` | The uninstall request belongs to an earlier subscription of the organization. |
 | `uninstall_moved` | The uninstall state changed while the request ran; run it again. |
 | `cleanup_running` | The final cleanup is running and cannot be cancelled now. |
 | `entries_left_unsubscribed` | Entries of the extension remain in the configuration of extensions the organization left, and the platform refuses their removal. |
@@ -141,6 +154,7 @@ A code's meaning never changes; new codes may be added.
 
 | Code | Meaning |
 | --- | --- |
+| `drops_unavailable` | Tokens are not available in this deployment. |
 | `drop_not_found` | The drop is not one of the organization's. |
 | `invalid_drop_id` | The drop_id does not have the shape of a drop id. |
 | `drop_cap` | The organization has reached its drop limit. |
@@ -158,11 +172,15 @@ A code's meaning never changes; new codes may be added.
 | `format_unavailable` | The document format is not available. |
 | `format_required` | A document drop needs a format. |
 | `unknown_format` | The document format is unknown. |
+| `invalid_document` | The document content breaks its rule (a field too long, a control character, a bad file name); the text names the field. |
+| `document_drop_only` | Document content is given for a drop that is not a document. |
 | `invalid_state_change` | Update_drop sets a state other than active or disabled. |
 | `drop_not_active` | The drop is disabled or deleted, so it cannot be tested. |
+| `drop_test_unavailable` | Tokens cannot be tested in this deployment. |
 | `drop_test_timed_out` | The request's earlier drop tests timed out without a detection; the next request tests again. |
 | `redirect_flagged` | Google Web Risk lists the redirect target as malware, social engineering or unwanted software. |
 | `redirect_check_unavailable` | The redirect target could not be checked against Google Web Risk right now; try again later. |
+| `redirect_unavailable` | Redirect targets are not available in this deployment. |
 | `redirect_form` | A redirect applies to url and qr drops only. |
 | `redirect_invalid` | The redirect_url is not an acceptable public https URL; the text says why. |
 | `target_check_rate_hour` | Too many redirect target checks for the organization in the last hour. |
@@ -171,6 +189,10 @@ A code's meaning never changes; new codes may be added.
 | `drop_config_immutable` | A drops entry changes its drop's form, format or domain, which cannot change: give the entry a new name. |
 | `drop_ref_required` | Get_drop takes a drop_id or a name, exactly one of them. |
 | `unknown_managed_by` | A managed_by filter is neither config nor api. |
+| `unknown_drop_sort` | A `list_drops` `sort` is neither `created` nor `last_hit`. |
+| `invalid_last_hit_filter` | A `list_drops` `last_hit` is not `never`, `since` or `not_since`, its `last_hit_since` is missing or not an RFC 3339 time, `last_hit_since` is given without `since` or `not_since`, or `since` or `not_since` is combined with an explicit `sort: created` (left out, they list by last hit). |
+| `last_hit_of_deleted` | Deleted tokens are not listed by last hit: leave `deleted` out of `states`. |
+| `drop_sync_backlog` | The configuration's `drops` are not all applied within one sync pass; the request is retried to continue. |
 
 ### Codes: notes
 
@@ -191,7 +213,7 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `template_plan_failed` | The template could not be planned on the sensor; the text says why. |
 | `placement_skipped` | A planned decoy was not placed on the sensor this time; the text says why. |
 | `host_cloud_sensor` | The sensor is an adapter or cloud sensor: no decoy is ever placed on it. |
-| `sensor_too_old`, `sensor_core_too_old`, `sensor_no_host_fs`, `sensor_host_fs_read_only`, `sensor_state_unwritable`, `sensor_clock_off`, `file_events_unavailable` | The sensor cannot place files right now: nothing is planned for the host. See [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement). |
+| `sensor_too_old`, `sensor_core_too_old`, `sensor_driver_too_old`, `sensor_container_kernel_unsupported`, `sensor_no_host_fs`, `sensor_host_fs_read_only`, `sensor_state_unwritable`, `sensor_clock_off`, `file_events_unavailable` | The sensor cannot place files right now: nothing is planned for the host. See [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement). |
 | `sensor_version_unread` | The sensor's version was not read yet: decoys are placed once it is. |
 | `host_sleeper_mode` | The sensor is in lc:sleeper mode: no decoy can be placed. |
 | `host_epp_mode` | The sensor is in lc:epp mode: its file forensics collector is off, so no decoy can be placed. |
@@ -274,6 +296,18 @@ It also reports:
 - `reader_lookups`: every Lookup the reader allowlists reference, read now, with its `status`, records, entries, where it is used and its invalid records (see [Lookups](configuration.md#share-one-list-across-organizations-lookups)).
 - `drops`: what the next sync of your declared tokens would do (see [Declare tokens in the configuration](drops.md#declare-tokens-in-the-configuration)).
 - `warnings` and `warning_details` (the same warnings, each with its `code` and subject fields): configuration records skipped on read, unsafe template matchers that were skipped, policies that observe, use-only policies, shipped observe rules that are missing or not current, and Lookups that approve nothing.
+
+**Plan a policy before you save it.** `draft_policy` takes a policy record as the configuration would store it, and plans it as if it were saved and enabled; nothing is written. `draft_templates` (only with `draft_policy`) lists template records the save would add, such as a library template; a template name the configuration already holds keeps the configuration's record. A draft plan takes neither `policy` nor `sid`, and the answer then has only `draft`:
+
+- `policy`, `hosts_matched` (from the targeting alone) with `hosts_matched_exact`, and `by_platform` (the matched hosts per platform; absent when the policy names `sids`).
+- `decoys_planned` (over at most 100 planned sensors) with `decoys_planned_exact`, and `decoys_planned_max`, an upper bound (each matched host times the most decoys the policy places on a host of its platform), absent when `hosts_matched` is a lower bound or nothing is planned. `hosts_not_counted` is the matched hosts with no inventory from today.
+- `unavailable`, `issues` (plan's notes about the draft) and `problems`: each with its `code` and `field` (`draft_policy.<field>` or `draft_templates[i].<field>`), what the save would refuse or skip.
+
+A malformed draft (with `policy` or `sid`, `draft_templates` without `draft_policy` or too many of them) is refused with `invalid_draft`. The web app's policy editor uses it to show what a policy would do before you save it.
+
+```bash
+limacharlie deception plan --draft-policy policy.yaml --draft-templates templates.yaml --oid "$OID"
+```
 
 ```bash
 limacharlie deception plan --policy linux-servers --oid "$OID"
@@ -377,6 +411,8 @@ Paginated by sensor id: every **targeted** sensor, with a decoy or not, with its
 | `include_superseded` | Judge the status over every failed attempt, not only the current ones. |
 | `summary` | Also return `summary`: `{hosts, by_status, capped}`, the number of hosts of each status, ignoring the `status` filter. |
 | `file_events_unavailable` | Only the targeted hosts whose sensor [can't report file activity](board.md#hosts-that-cant-report-file-activity). The answer then says `file_events_unavailable_exact`: false when the list may not hold all of them. |
+| `include_deleted` | Also list the sensors removed from the platform (`deleted`, status `none`) with their gone decoys. Not with `gone` in `states` (`include_deleted_with_gone`). |
+| `sort` | `sid` (default): by sensor id. `problems`: `failed`, `partial`, `restricted`, `no_decoy`, `not_reached`, `pending`, `none`, `skipped`, then `protected`, by sensor id within each. No effect with `status` or `sid`. A page token belongs to the order it came from. Another value is refused (`unknown_host_sort`). |
 | `page_token`, `page_size` | Paging. |
 
 Each row has the counts per state (`counts.failed` counts faults only, and `skipped` counts the skips), and up to 50 decoys in the same shape as `list` (`more` marks a cut list).
@@ -437,13 +473,22 @@ Read-only, paginated, newest first: the hits the extension recorded (kept for 90
 | `mode` | `live`, `observe` or `context` (the on-host touches a [use-only policy](configuration.md#alert-on-use-only) records without alerting). |
 | `event_type` | `deception_hit`, `deception_drop_hit` or `deception_coverage_warning`. Default: every type. `event_types` takes a list instead. |
 | `drop_id` | Only the hits of this token. |
-| `case_group_key` | Only the hits of one incident: a hit's `case_group_key` (`<sid>:<incident id>`). |
+| `case_group_key` | Only the hits of one incident: a hit's `case_group_key` (`<sid>:<incident id>`). With `group`, the incident's groups. A value that is not a hit's key is refused (`invalid_case_group_key`). |
+| `group` | List hit groups instead of hits: one row per incident on one decoy or token, by layer, event type, classification, mode and source, most recently seen first. The filters select whole groups; `since` and `until` keep the groups that overlap the window. |
+| `group_id` | Only the hits of this group (a `group_id` from a grouped listing), newest first. Not with `group` (`invalid_hit_group`). |
+| `hit_id` | Only this hit, whatever its type, a test hit included; the other filters are not applied. Not with `group` or `group_id` (`invalid_hit_id`). |
 | `include_test` | Include the synthetic hits of `test_fire` runs, which are left out by default. |
 | `page_token`, `page_size` | Paging. |
 
-`total` is exact up to 10,000 hits.
+On the first page, `total` counts the matches across every page. It reads at most the newest 10,000 hits (or groups) of the window: `total_capped: true` means it is a lower bound.
 
-A row is the [`deception_hit` event](detections.md#the-deception_hit-event) (or the [token hit](drops.md#what-a-hit-looks-like)): `hit_id`, `event_type`, `time`, `decoy_id`, `kind`, `template`, `policy`, `layer`, `sid`, `hostname`, `on_host`, `classification`, `classification_basis`, `mode`, `platform`, `reader_key`, `synthetic`, `case_group_key`, `source_ip`, `user_agent`, `process` and `details`, plus `drop_id` and `label` on token hits. Approved reads are not hits and are not listed: they are [`deception_read_allowed`](configuration.md#every-approved-read-is-recorded) events in your telemetry.
+With `group`, the answer has `groups` instead of `hits`: each with `group_id`, `count`, `first_seen`, `last_seen`, `latest` (the group's newest hit) and, for a collector group, `request` (the group's most telling request: `api`, `operation`, `model`, `service`, with its `hit_id` and `time`).
+
+A row is the [`deception_hit` event](detections.md#the-deception_hit-event) (or the [token hit](drops.md#what-a-hit-looks-like)): `hit_id`, `event_type`, `time`, `decoy_id`, `kind`, `template`, `policy`, `layer`, `sid`, `hostname`, `on_host`, `classification`, `classification_basis`, `mode`, `platform`, `reader_key`, `synthetic`, `case_group_key`, `source_ip`, `user_agent`, `process` and `details`, plus `drop_id` and `label` on token hits. A listed hit also has:
+
+- `matched`: which of the decoy's secrets was presented (`kind`: `api_key`, `access_key`, `token`, `link`, `hostname`, `username` or `password`, and `vendor` when its style names one, such as `aws` or `github`).
+- `request`: what a collector request asked for (`api` `anthropic`, `openai`, `aws` or `mcp`, `operation`, `model`, `service`).
+- `related`: up to 5 related hits of the same decoy. On a use, its reads, modifications and deletions in the 24 hours before (`relation: read_before_use`); on one of those, its uses in the 24 hours after (`used_after_read`). Each has `hit_id`, `event_type`, `time`, `relation`, `layer`, `mode`, `on_host`, `hostname`, `reporting_sid`, `source_ip` and `process` (`pid`, `image_path`). Open one with `hit_id`. Empty with `group`. Approved reads are not hits and are not listed: they are [`deception_read_allowed`](configuration.md#every-approved-read-is-recorded) events in your telemetry.
 
 ```bash
 limacharlie deception list-hits --layer read --mode observe --page-size 50 --oid "$OID"
@@ -539,4 +584,4 @@ When copying a complete entry from `library` into `templates`, omit `recommended
 
 ## uninstall_status
 
-Read-only view of the [uninstall](operations.md#uninstalling-before-you-unsubscribe): it never starts, advances or cancels anything, and takes no parameters. It answers with `state` (`not_started`, `removing_decoys`, `removing_rules`, `done` or `cancelled`), `safe_to_unsubscribe`, a `message`, the `decoys` counts, `rules_kept`, `leftovers`, `tags_left`, `started_at` and, once done, `finished_at`.
+Read-only view of the [uninstall](operations.md#uninstalling-before-you-unsubscribe): it never starts, advances or cancels anything, and takes no parameters. It answers with `state` (`not_started`, `removing_decoys`, `removing_rules`, `done`, `cancelled` or `engine_unavailable`), `safe_to_unsubscribe`, a `message`, the `decoys` counts, `rules_kept`, `leftovers`, `tags_left`, `started_at` and, once done, `finished_at`.

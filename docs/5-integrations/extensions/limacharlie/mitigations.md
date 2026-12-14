@@ -8,6 +8,8 @@ Mitigations does not make a host safe. It reduces what an attacker can reach unt
 
 This page covers the day-to-day flow. See also:
 
+- [Record format](mitigations/records.md): every field of a mitigation record, every action type with its platforms, and the limits.
+- [Requests and CLI](mitigations/requests.md): every request the extension takes, its parameters and permissions, and the `limacharlie mitigation` commands.
 - [Auto-propose](mitigations/auto-propose.md): how newly exposed hosts get a proposal without anyone asking.
 - [AI drafting](mitigations/ai-drafting.md): how an agent you choose drafts records for uncovered CVEs.
 - [AI review](mitigations/ai-review.md): how the same agent can read monitor hits, write down what it found and, if you allow it, move a mitigation along.
@@ -224,6 +226,10 @@ ai:
     may_advance: none          # none | canary | enforce
     min_interval: 1h           # 10m to 7d
     daily_reviews: 20          # 1 to 500
+  precheck:
+    enabled: false
+    may_approve: none          # none | monitor
+    daily_prechecks: 20        # 1 to 500
 ```
 
 | Key | Default | Meaning |
@@ -241,6 +247,7 @@ ai:
 | `ai.agent` | none | The `ai_agent` record the organization's AI features share. Naming it turns nothing on. |
 | `ai.drafting` | off | `ai.drafting.enabled: true` lets the agent draft records for uncovered CVEs. `ai.capability` and `ai.daily_drafts` apply to drafting only. See [AI drafting](mitigations/ai-drafting.md#configuration). |
 | `ai.review` | off | `ai.review.enabled: true` lets the agent read monitor hits, write down what it found and, if you allow it, move a mitigation along. Independent of drafting. See [AI review](mitigations/ai-review.md#configuration). |
+| `ai.precheck` | off | `ai.precheck.enabled: true` lets the agent check each proposal waiting for approval, and with `may_approve: monitor` approve it into monitor mode. `daily_prechecks` (`1` to `500`, default `20`) caps the checks per day. See [AI check before approval](mitigations/ai-precheck.md#configuration). |
 
 An organization that never saved a configuration runs with these defaults, which means `scope.include_tags` is empty and no host is in scope. Nothing is proposed until you choose which hosts the engine may act on.
 
@@ -254,15 +261,17 @@ Every request needs `ext.request`. Every request except `activate_own_draft` als
 
 | Request | Also needs |
 | --- | --- |
-| `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get` |
+| `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get`. The agent's health in `status` (`ai.agent_health`) reads the agent record and its secrets' metadata with `ai_agent.get` and `secret.get.mtd`; without them each check says `unknown`. |
 | `test_monitor` | `mitigation.get`. It runs with the caller's own access, so the caller also needs `sensor.task`. See [Run a test](mitigations/monitor.md#run-a-test). |
 | `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
-| `approve` | `mitigation.approve` and `mitigation.get` |
+| `approve` | `mitigation.approve` and `mitigation.get`. Where sensors carry `acl:` tags, `sensor.get` lets the engine check each host's tags before tasking it; without it the task goes out and Reliable Tasking checks the scopes (see [Sensors restricted by a resource ACL](#sensors-restricted-by-a-resource-acl)). |
 | `reject` | `mitigation.approve` |
 | `promote` | `mitigation.approve` and `mitigation.get`. Optional `expect_holds`: see [AI review](mitigations/ai-review.md#when-a-person-overrides-it). |
 | `remove` | `mitigation.set` |
-| `request_draft` | `mitigation.set` |
+| `tick` | `mitigation.set`, `mitigation.get` and `sensor.get`. Runs the scheduled passes now, at most once a minute per organization. |
+| `request_draft`, `request_precheck` | `mitigation.set` |
 | `draft_outcome` | `mitigation.draft` or `mitigation.set` |
+| `review_outcome`, `precheck_outcome` | `mitigation.get`. Only an AI session of the agent named in `ai.agent` may call them. |
 | `activate_own_draft` | `ext.request` only. The request must come from an AI session of the agent named in `ai.agent`, which the platform names, and `ai.drafting.enabled` must be `true` and `ai.capability` must be `draft_and_activate`. The engine activates the draft with its own credential. |
 | Any write to a record in the `mitigation` hive (create, change, enable, disable, delete, change its tags) | `mitigation.set` and `sensor.task` |
 | The same writes, but only on a record that is a draft before and after | `mitigation.draft` instead of the two above |
@@ -307,8 +316,20 @@ A sensor tagged `acl:<scope>` (see [Resource ACLs](../../../7-administration/acc
 
 The `status` request's `acl` block shows the scopes the extension's key holds as the extension last read them (`extension_scopes`, `scopes_since`) and whether any sensor of the organization carries an `acl:` tag (`restricts_sensors`).
 
+## CLI
+
+The `limacharlie mitigation` commands send the requests above. [Requests and CLI](mitigations/requests.md) maps each request to its command.
+
+```bash
+limacharlie mitigation exposure-summary --oid "$OID"
+limacharlie mitigation pipeline --oid "$OID"
+limacharlie mitigation propose --id copy-fail-algif-aead --all-exposed --dry-run --oid "$OID"
+limacharlie mitigation status --id copy-fail-algif-aead --oid "$OID"
+```
+
 ## Related pages
 
+- [Record format](mitigations/records.md) and [Requests and CLI](mitigations/requests.md)
 - [Auto-propose](mitigations/auto-propose.md)
 - [AI drafting](mitigations/ai-drafting.md)
 - [Web path blocking](mitigations/web-path.md)

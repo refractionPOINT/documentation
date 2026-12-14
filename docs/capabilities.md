@@ -219,6 +219,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: Approve each proposed mitigation, unless your policy approves low-risk ones automatically.
 - Onboarding: `advanced`
 - Set up: [Mitigations](5-integrations/extensions/limacharlie/mitigations.md)
+- CLI: `limacharlie mitigation`
 - Pricing: marketplace listing for `ext-mitigation` and [free tier limits](5-integrations/extensions/limacharlie/mitigations.md#free-tier-limits)
 
 ## Identity and SaaS
