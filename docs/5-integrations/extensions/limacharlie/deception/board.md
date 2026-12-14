@@ -19,9 +19,9 @@ The sort and the filters apply to every organization in scope, so a filter is al
 
 ### Review issues across organizations
 
-Use **Issues** to find a problem that affects several customers. Choose all your organizations or a group. Each row counts the organizations with that issue and, where available, the affected hosts, rules or alert paths. The counts cover the whole selected group, including organizations beyond the first page.
+Select **By issue** to find a problem that affects several customers. Choose all your organizations or a group. Each row counts the organizations with that issue and, where available, the affected hosts, rules or alert paths. The counts cover the whole selected group, including organizations beyond the first page.
 
-For example, to investigate missing or disabled rules, open that issue to see the affected organizations. Open **Health** in an organization to identify the rule and review the proposed fix. If you manage rules as code, check the shared configuration before changing individual organizations.
+For example, find **Missing or disabled rules** and select **View orgs**. Select an organization to open its **Health** page, identify the rule and review the proposed fix. If you manage rules as code, check the shared configuration before changing individual organizations.
 
 An organization counts once per issue and may appear in several rows. A missing rule can also break an alert path. Adding the rows would count that organization twice. A lower bound means there may be more affected items. If a datacenter is unavailable, check the partial results again when it recovers.
 

@@ -59,7 +59,7 @@ To find the same issue across customers, open **Deception** in the top navigatio
 
 ### Investigate an issue
 
-Open **Deception** > **Health** in the organization. Expand a row to see which check found the problem, how it affects protection and what to do next. Use **Coverage** to inspect individual alert paths and **Host decoys** > **View: Hosts** to check the last rollout result for a particular host.
+Open **Deception** > **Health** in the organization. Search for an issue or filter by source or policy. Expand a row to see which check found the problem, how it affects protection and what to do next. Use **Coverage** to inspect individual alert paths and **Host decoys** > **View: Hosts** to check the last rollout result for a particular host.
 
 For example, if a sensor cannot report file activity, you may see both a gap in read alerts and a plan that paused placement. Health groups related evidence. The plan counts sensors it evaluated, while coverage counts hosts whose policies need those events. The same host can also appear under a separate placement issue. Check the affected hosts before adding counts or changing a policy.
 
