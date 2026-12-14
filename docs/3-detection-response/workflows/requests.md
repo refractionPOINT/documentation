@@ -45,7 +45,7 @@ Add a `prompt` to an `approval` or `signal` step to tell people what you need an
 
 In the beta console, select the request step in the graph and choose assignees by email when you can list the organization's users. You can also enter a user ID with the `user:` prefix. The workflow stores each person's ID.
 
-Only signed-in users can answer a prompt, even if you omit `assignees`. If you list assignees, only those users can answer. A reminder requires a channel. An escalation requires its own channel and must come after any reminder. Both times are measured from the start of the wait and must fall before the step timeout.
+A reminder requires a channel. An escalation requires its own channel and must come after any reminder. Both times are measured from the start of the wait and must fall before the step timeout.
 
 While the step waits, `GET /runs/{run_id}` returns the request.
 

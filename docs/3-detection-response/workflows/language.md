@@ -46,6 +46,12 @@ A string that starts with `$` in `with`, `items`, `path` or `query` is a referen
 
 A reference can only point to an input or an earlier step. A missing field, an out-of-range index or a reference to a step that was skipped fails the step. Every other string is a literal; strings inside inputs or action outputs are never evaluated.
 
+### Choose a field in the editor
+
+In the beta console, select **Reference** for a value that should come from another step. Suppose a transform named `sample_rate_check` returns a field called `host`. Type `$sample_rate_check.h`, then use the arrow keys and Enter to select `$sample_rate_check.host`. You can also click a suggestion. The workflow copies that run's host value into the field.
+
+The canvas and builder suggest declared inputs, earlier outputs and fields seen in a test. The editor flags mistakes it can prove, such as a reference to a later step or a misspelled field in a fixed transform. A service can return different fields on each call, so you can type a path that did not appear in the sample. Use **Test** to check it against representative data.
+
 ## Transform output
 
 In a `transform` step, **Arguments** is the definition of the output object (`with` in the source). **Add an output field** starts blank because it adds a new entry to that object. Edit existing entries in **Arguments**.

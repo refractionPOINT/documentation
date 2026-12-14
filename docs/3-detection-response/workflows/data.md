@@ -95,7 +95,7 @@ A shared table holds typed records that several workflows and people can use, fo
  "ttl_seconds": 604800}
 ```
 
-Create the example schema with `limacharlie workflow table set handled --column host=string --column first_seen=timestamp --column count=number --column case=case --column handled=boolean --ttl-seconds 604800`.
+Create the example schema with `limacharlie workflow table set handled-hosts --column host=string --column first_seen=timestamp --column count=number --column case=case --column handled=boolean --ttl-seconds 604800`.
 
 | Column type | Value |
 | --- | --- |
@@ -165,7 +165,7 @@ POST /records/search
 
 ### Change a record
 
-Use `limacharlie workflow records search handled --all` to find records and their versions. Create a row with `limacharlie workflow records put handled --key example --value-file row.json`. To replace it, add `--etag` with the version you read. To delete that version, use `limacharlie workflow records delete handled --key example --etag ETAG --confirm`.
+Use `limacharlie workflow records search handled-hosts --all` to find records and their versions. Create a row with `limacharlie workflow records put handled-hosts --key example --value-file row.json`. To replace it, add `--etag` with the version you read. To delete that version, use `limacharlie workflow records delete handled-hosts --key example --etag ETAG --confirm`.
 
 ```http
 POST /records/change
