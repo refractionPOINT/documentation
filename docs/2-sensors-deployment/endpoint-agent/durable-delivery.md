@@ -16,7 +16,11 @@ crashes or its machine is lost, the telemetry it had not yet stored is lost.
 
 Durable delivery removes that loss window: the sensor keeps what it sent until
 LimaCharlie confirms that the telemetry is stored, and sends it again if the
-confirmation does not come. It does this within the limits listed under
+confirmation does not come. LimaCharlie confirms telemetry only once its events
+are stored and the detections your rules reported from them are stored too, so
+a detection is not lost either when a server is lost before storing it: the
+sensor sends the events again and the rules make the detection again. It does
+this within the limits listed under
 [What It Does Not Cover](#what-it-does-not-cover).
 
 ## Availability
@@ -46,9 +50,12 @@ already have been stored. In that case the same event is received twice.
 LimaCharlie asks the sensor to send its unconfirmed telemetry again each time
 the sensor starts a new session with it. To make this visible, an event that
 the sensor sent again at that request carries `routing.replayed` set to `true`,
-and it receives a new `routing.event_id`. Events that were not sent again do
-not carry the field at all. A replayed event is either a repeat of an event
-you already have or the only copy, if the original was lost.
+and it keeps the `routing.event_id` of the first copy. Events that were not
+sent again do not carry the field at all. In rare cases an event that the
+sensor itself had to resend in a new batch before LimaCharlie asked for it,
+such as a reply to a command, comes back with a new `routing.event_id`; a
+system that drops duplicates by event ID then keeps both copies. A replayed event is either a repeat
+of an event you already have or the only copy, if the original was lost.
 
 ```json
 {
@@ -79,26 +86,40 @@ The field is documented with the other fields in
 
 A replayed event is processed like any other event:
 
-- **Detection and Response rules** run on it. A rule that matched the original
-  event can match the replayed one, so the same detection can fire a second
-  time. This is most likely when a LimaCharlie endpoint server was lost
-  abruptly: it had already run the rules on the events it received, and the
-  rules run again on the replay. A replay can also be the only copy that
-  reaches LimaCharlie, in which case it produces a detection that would
+- **Detection and Response rules** run on it. For a rule whose response only
+  reports detections (`report` actions, optionally with `wait`), LimaCharlie
+  usually does not report again a detection it already stored for the
+  original event. This is best effort, and the rule can still report a second
+  time, for example when the replay arrives before the original detection was
+  stored, or more than about 20 minutes after it was. A rule whose response
+  does anything else (adds a tag, sends a task, calls an extension, sends the
+  event to an output, and so on) responds to the replay again, all of its
+  actions included, so that nothing it was doing when a server was lost is
+  dropped. A replay can also be the only copy that reaches LimaCharlie, in
+  which case the rule responds to it and produces a detection that would
   otherwise have been missed. The detection created from a replayed event
   carries `routing.replayed` too, so you can tell it apart.
+- **Detection outputs** can receive a detection twice, for the reasons above
+  or when a server was lost after it sent the detection to your outputs but
+  before the detection was stored. Both copies carry the same source
+  `routing.event_id`.
 - **Outputs** (webhook, S3, and so on) receive the replayed event as well, so
   the receiving system can see the same activity twice.
-- **Event IDs**: because a replayed event has a new `routing.event_id`, you
-  cannot detect duplicates by comparing event IDs.
+- **Event IDs**: a replayed event keeps the `routing.event_id` of the first
+  copy (with the rare exception above), so the receiving system can drop
+  duplicate events by event ID. A
+  detection carries the `routing.event_id` of the event it was made from, and
+  one event can match several rules, so compare detections on the event ID
+  together with the rule that made them (`source`, `source_rule`) and the
+  detection name (`cat`).
 
 ### Excluding Replayed Events in a D&R Rule
 
 A replayed event has `routing/replayed` set to `true`. Events that are not
 replays do not have the field, so an `is` check on it does not match them.
 
-To keep an existing rule from firing a second time on a replayed event, add a
-negated `is` check on `routing/replayed`:
+To keep a rule from matching replayed events at all, for example a rule whose
+actions should not run twice, add a negated `is` check on `routing/replayed`:
 
 ```yaml
 detect:
@@ -147,11 +168,13 @@ The documented output filters are by event type, sensor tag and detection
 category (see
 [Filtering and Transforming Streams](../../5-integrations/outputs/stream-structures.md#filtering-and-transforming-streams)).
 There is no output filter on a field such as `routing.replayed`. If the
-system that receives the data should ignore replays, filter on
-`routing.replayed` in that system. An event with `"replayed": true` may be a
-repeat of one you already received, or the only copy if the original was lost,
-so dropping replays trades duplicates for possible loss. Events without the
-field were not sent again.
+system that receives the data should not keep duplicates, drop an event whose
+`routing.event_id` it already has (for detections, the same event ID, rule
+and detection name): a replayed event keeps the `event_id` of the first copy,
+so this removes repeats and keeps a replay that is the only copy.
+Dropping every record with `"replayed": true` instead trades duplicates for
+possible loss, since a replay may be the only copy if the original was lost.
+Events without the field were not sent again.
 
 ## What It Does Not Cover
 
