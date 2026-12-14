@@ -87,7 +87,7 @@ Because the pack lives in your hive, you can disable a rule that does not suit y
 
 ### Keeping the pack up to date
 
-Once your organization holds the default pack, the extension keeps it current. This is the `auto_deploy_new_rules` setting of the [extension configuration](#extension-configuration). It is on unless you set it to `false`, and that includes organizations that subscribed before the setting existed.
+Once your organization holds the default pack, the extension keeps it current. This is the `auto_deploy_new_rules` setting of the [extension configuration](#extension-configuration). New installs have it on unless you set it to `false`. In an organization that installed Host Posture before this feature, automatic updates stay off until an Owner [refreshes the extension's key](#if-you-installed-host-posture-before-this-feature).
 
 While it is on:
 
@@ -113,7 +113,7 @@ If you delete a rule in the same instant the extension updates it, the rule can 
 
 The extension never deletes a rule. A rule LimaCharlie removes from the pack stays in your hive and keeps running until you delete it.
 
-Only rules that LimaCharlie adds to the pack after you subscribed are added for you, and only while the setting is on. A rule that was already in the pack when you subscribed, or that was released while the setting was off, is never added for you. It shows as `new` in the install dialog, and you decide whether to add it. So a rule you left out when you installed the pack stays out. An organization that subscribed before the setting existed starts from the newest pack rule it holds. Rules added to the pack after that one are added, including one you may have seen and left out in the install dialog since. If you do not want it, delete it, and it is not added again.
+Only rules that LimaCharlie adds to the pack after you subscribed are added for you, and only while the setting is on. A rule that was already in the pack when you subscribed, or that was released while the setting was off, is never added for you. It shows as `new` in the install dialog, and you decide whether to add it. So a rule you left out when you installed the pack stays out. An organization that installed Host Posture before this feature, once it turns automatic updates on, starts from the newest pack rule it holds. Rules added to the pack after that one are added, including one you may have seen and left out in the install dialog since. If you do not want it, delete it, and it is not added again.
 
 New rules arrive enabled, even if you installed the pack with **Install new rules disabled** ticked or with `--disabled`, because that choice is not stored. If you want to review each new rule before it runs, turn the setting off and add new rules yourself from the install dialog.
 
@@ -138,18 +138,22 @@ Set `auto_deploy_new_rules` to `false` in the [extension configuration](#extensi
 | `pending` | Changes are being written. A large pack change is written over several 30-minute cycles. |
 | `off` | The setting is `false`. |
 | `no_pack` | The organization holds no pack rule, so there is nothing to keep current. |
-| `needs_rekey` | The extension's key in your organization cannot write rules yet. See below. |
+| `older_install` | The organization installed Host Posture before this feature, so automatic updates are off. An Owner can [turn them on](#if-you-installed-host-posture-before-this-feature). |
 | `error` | The last attempt failed. `pack_sync.error` says why. The extension tries again on its own. |
 
 `pack_sync` also has `last_sync_at`, `added` and `updated` (rules the extension added and updated), `left_alone` (pack rules it does not touch because you deleted, left out or changed them, or because yours has a higher version), `parked` (pack rules your organization's rule store refused to save; the extension tries them again once a day) and `generation` (a number that goes up with each pack release).
 
-**`needs_rekey`.** An organization's extension key gets its permissions when the organization subscribes. To write rules, the extension's key needs `host_posture.set`. Organizations that subscribed before the extension had this permission need a new key, made once by an Owner of the organization (the call needs `billing.ctrl` and `user.ctrl`):
+#### If you installed Host Posture before this feature
+
+In an organization that installed Host Posture before automatic updates existed, automatic updates are off, and `pack_sync.state` is `older_install`. This is expected: the extension's key in that organization was made before the extension could write rules, so the extension keeps working as before and leaves your rules to you.
+
+To turn automatic updates on, an Owner of the organization refreshes the extension's key once (the call needs `billing.ctrl` and `user.ctrl`):
 
 ```bash
 limacharlie extension rekey --name ext-host-posture
 ```
 
-A rekey replaces the extension's key in that organization. It changes no setting, rule or result. The extension tries again within a day and on each pack release, and `pack_sync.state` then changes. Until then the extension works as before, without automatic updates.
+This replaces the extension's key with one that holds `host_posture.set`. It changes no setting, rule or result. The extension notices the new key within a day, or sooner when a new pack is released, and `pack_sync.state` then changes. The `auto_deploy_new_rules` setting still decides from then on.
 
 Do not unsubscribe and subscribe again to get a new key. Unsubscribing deletes the organization's stored results, and after subscribing again the rules released since you installed the pack count as already offered, so they are never added for you.
 
@@ -682,7 +686,7 @@ To store one, see [Host Posture rules](../../../7-administration/config-hive/hos
 
 Saving a rule, and enabling, disabling or setting the expiry of one, also needs `sensor.task`, because a rule runs on your sensors. Deleting a rule needs only `host_posture.set`. The permissions are checked when you change a rule, not at each sweep.
 
-The extension's own key in your organization holds `sensor.task` and `host_posture.set`, so that it can [keep the default pack up to date](#keeping-the-pack-up-to-date). It never deletes a rule. Organizations that subscribed before the extension had `host_posture.set` get it with a [rekey](#checking-that-it-works).
+The extension's own key in your organization holds `sensor.task` and `host_posture.set`, so that it can [keep the default pack up to date](#keeping-the-pack-up-to-date). It never deletes a rule. In organizations that installed Host Posture before this feature, the key lacks `host_posture.set` until an Owner [refreshes it](#if-you-installed-host-posture-before-this-feature).
 
 By default the Owner, Administrator and Operator roles have all of them, and the Viewer role has `host_posture.get`. See [Permissions](../../../8-reference/permissions.md#host-posture).
 
