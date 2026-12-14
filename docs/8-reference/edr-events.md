@@ -2045,7 +2045,9 @@ Generated when a new process starts.
 
 On Linux, endpoint agents with extended eBPF command-line capture can report up to 6 MiB of arguments in `COMMAND_LINE`, even if the process has already exited. The available length depends on the kernel and the space available during bursts of process starts.
 
-If the agent detects that it could not recover the entire command line, it sets `IS_TRUNCATED` to `1`. The event can still contain the beginning of the command. A missing argument in a truncated event does not mean the process ran without it. Older agents and other collection methods can omit this field even when the command line is incomplete.
+If the agent cannot recover the entire command line, it sets `IS_TRUNCATED` to `1` and reports the portion it captured. A missing argument in a truncated event does not mean the process ran without it. Older agents and other collection methods can omit this field even when the command line is incomplete.
+
+The flag applies only to the top-level `COMMAND_LINE`. The embedded `PARENT.COMMAND_LINE` can be shortened without a flag. To check the parent's arguments, look up the parent's own `NEW_PROCESS` event.
 
 **Platforms:**
 
