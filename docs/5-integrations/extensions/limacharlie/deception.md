@@ -91,6 +91,14 @@ Deception works with what your organization already sends. The extension checks 
 
 The extension never subscribes these for you. `deploy` and `coverage` name any that are missing.
 
+## Free tier limits
+
+Community Edition applies when your organization's **configured sensor quota is 2 or less**. Deception can place decoys on **2 distinct endpoints** across all policies. Each endpoint counts once, even if it has several decoys.
+
+You can also have **10 [tokens](deception/drops.md)** per organization. Active and disabled tokens both count. Delete a token to free a slot. Tokens work without an endpoint. The extension's internal test tokens and test decoys do not count.
+
+If you downgrade, existing protection stays in place. Each limit applies independently. For example, if you keep 12 tokens, you can create another once you have fewer than 10. You can still remove decoys, delete tokens and [uninstall](deception/operations.md#uninstalling-before-you-unsubscribe). Raising the sensor quota above 2 lifts both Community Edition limits.
+
 ## Enabling the extension
 
 Subscribe to `ext-deception` from the Add-ons marketplace, selecting the organization.

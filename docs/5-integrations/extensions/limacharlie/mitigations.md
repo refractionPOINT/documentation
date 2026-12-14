@@ -43,6 +43,12 @@ Include the host's tag in [the configuration](#configuration) under `scope.inclu
 
 A proposal that nobody decides within 7 days expires.
 
+## Free tier limits
+
+Community Edition applies when your organization's **configured sensor quota is 2 or less**. You can monitor or enforce mitigations on **2 distinct endpoints** in total. An endpoint with several mitigations counts once. For example, monitoring one host and enforcing on another uses both slots. Audits are unlimited.
+
+If you downgrade, existing mitigations stay in place. You can add a new endpoint once fewer than two endpoints are in use. Removal and rollback remain available. Raising the sensor quota above 2 lifts the Community Edition limit.
+
 ## Modes
 
 The organization's `mode`, set in the extension configuration, decides what happens after a proposal exists.
