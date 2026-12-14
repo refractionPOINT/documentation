@@ -402,7 +402,7 @@ came_online = sensor.wait_online(timeout=300)  # 5 minutes
 sensor.task('os_processes')
 
 # Send multiple tasks
-sensor.task(['os_info', 'os_processes', 'os_services'])
+sensor.task(['os_version', 'os_processes', 'os_services'])
 
 # Task with investigation ID
 sensor.task('os_processes', inv_id='investigation-123')
@@ -890,7 +890,7 @@ try:
     client = Client(oid='ORG_ID', api_key='API_KEY')
     org = Organization(client)
     sensor = Sensor(org, 'SENSOR_ID')
-    sensor.task('os_info')
+    sensor.task('os_version')
 except AuthenticationError as e:
     print(f"Auth failed: {e}")
     # Suggestion: Run 'limacharlie auth login' to configure credentials

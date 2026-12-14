@@ -14,16 +14,16 @@ For commands which emit a report/reply event type from the agent, the correspond
 
 | Command | Report/Reply Event | macOS | Windows | Linux | Chrome | Edge |
 | --- | --- | --- | --- | --- | --- | --- |
-| [app\_control\_policy](#app_control_policy) | [APP\_CONTROL\_POLICY\_REP](edr-events.md#app_control_policy_rep) | ☑️ | ☑️ |  |  |  |
+| [app\_control\_policy](#app_control_policy) | [APP\_CONTROL\_POLICY\_REP](edr-events.md#app_control_policy_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [artifact\_get](#artifact_get) | [LOG\_GET\_REP](edr-events.md#log_get_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [cert\_store\_list](#cert_store_list) | [CERT\_STORE\_LIST\_REP](edr-events.md#cert_store_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [container\_list](#container_list) | [CONTAINER\_LIST\_REP](edr-events.md#container_list_rep) |  |  | ☑️ |  |  |
 | [crash\_dump\_info](#crash_dump_info) | [CRASH\_DUMP\_INFO\_REP](edr-events.md#crash_dump_info_rep) |  | ☑️ |  |  |  |
 | deny\_tree | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [dir\_find](#dir_find) | [DIR\_FIND\_REP](edr-events.md#dir_find_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [dir\_find\_hash](#dir_findhash) | [DIR\_FINDHASH\_REP](edr-events.md#dir_findhash_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [dir\_find\_hash](#dir_find_hash) | [DIR\_FINDHASH\_REP](edr-events.md#dir_findhash_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [dir\_list](#dir_list) | [DIR\_LIST\_REP](edr-events.md#dir_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [dns\_resolve](#dns_resolve) | [DNS\_REQUEST](edr-events.md#dns_request) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
+| [dns\_resolve](#dns_resolve) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [doc\_cache\_get](#doc_cache_get) | [GET\_DOCUMENT\_REP](edr-events.md#get_document_rep) | ☑️ | ☑️ |  |  |  |
 | [get\_debug\_data](#get_debug_data) | [DEBUG\_DATA\_REP](edr-events.md#debug_data_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [exfil\_add](#exfil_add) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
@@ -38,15 +38,15 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [file\_place](#file_place) | [FILE\_PLACE\_REP](edr-events.md#file_place_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [file\_remove](#file_remove) | [FILE\_REMOVE\_REP](edr-events.md#file_remove_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [file\_verify](#file_verify) | [FILE\_VERIFY\_REP](edr-events.md#file_verify_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [fim\_add](#fim_add) | [FIM\_ADD](edr-events.md#fim_add) | ☑️ | ☑️ | ☑️ |  |  |
-| [fim\_del](#fim_del) | [FIM\_REMOVE](edr-events.md#fim_remove) | ☑️ | ☑️ | ☑️ |  |  |
+| [fim\_add](#fim_add) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
+| [fim\_del](#fim_del) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [fim\_get](#fim_get) | [FIM\_LIST\_REP](edr-events.md#fim_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [force\_sync](#force_sync) | FORCE\_SYNC\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [hidden\_module\_scan](#hidden_module_scan) | [HIDDEN\_MODULE\_DETECTED](edr-events.md#hidden_module_detected) |  | ☑️ | ☑️ |  |  |
 | [history\_dump](#history_dump) | [HISTORY\_DUMP\_REP](edr-events.md#history_dump_rep) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [log\_get](#log_get) | [LOG\_GET\_REP](edr-events.md#log_get_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | logoff | N/A | ☑️ | ☑️ | ☑️ |  |  |
-| [mem\_find\_handle](#mem_find_handle) | [MEM\_FIND\_HANDLES\_REP](edr-events.md#mem_find_handles_rep) |  | ☑️ |  |  |  |
+| [mem\_find\_handle](#mem_find_handle) | [MEM\_FIND\_HANDLE\_REP](edr-events.md#mem_find_handle_rep) |  | ☑️ |  |  |  |
 | [mem\_find\_string](#mem_find_string) | [MEM\_FIND\_STRING\_REP](edr-events.md#mem_find_string_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | mem\_handles | [MEM\_HANDLES\_REP](edr-events.md#mem_handles_rep) |  | ☑️ |  |  |  |
 | [mem\_map](#mem_map) | [MEM\_MAP\_REP](edr-events.md#mem_map_rep) | ☑️ | ☑️ | ☑️ |  |  |
@@ -54,39 +54,38 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [mem\_strings](#mem_strings) | [MEM\_STRINGS\_REP](edr-events.md#mem_strings_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [netstat](#netstat) | [NETSTAT\_REP](edr-events.md#netstat_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [os\_autoruns](#os_autoruns) | [OS\_AUTORUNS\_REP](edr-events.md#os_autoruns_rep) | ☑️ | ☑️ |  |  |  |
-| [os\_drivers](#os_drivers) | N/A |  | ☑️ |  |  |  |
+| [os\_drivers](#os_drivers) | [OS\_DRIVERS\_REP](edr-events.md#os_drivers_rep) |  | ☑️ | ☑️ |  |  |
 | [os\_kill\_process](#os_kill_process) | [OS\_KILL\_PROCESS\_REP](edr-events.md#os_kill_process_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [os\_packages](#os_packages) | [OS\_PACKAGES\_REP](edr-events.md#os_packages_rep) |  | ☑️ | ☑️ | ☑️ | ☑️ |
+| [os\_packages](#os_packages) | [OS\_PACKAGES\_REP](edr-events.md#os_packages_rep) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [os\_processes](#os_processes) | [OS\_PROCESSES\_REP](edr-events.md#os_processes_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [os\_resume](#os_resume) | [OS\_RESUME\_REP](edr-events.md#os_resume_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [os\_security\_state](#os_security_state) | [OS\_SECURITY\_STATE\_REP](edr-events.md#os_security_state_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [os\_services](#os_services) | [OS\_SERVICES\_REP](edr-events.md#os_services_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [os\_suspend](#os_suspend) | [OS\_SUSPEND\_REP](edr-events.md#os_suspend_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | os\_users | [OS\_USERS\_REP](edr-events.md#os_users_rep) |  | ☑️ |  |  |  |
 | [os\_version](#os_version) | [OS\_VERSION\_REP](edr-events.md#os_version_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | put | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
-| [rejoin\_network](#rejoin_network) | [REJOIN\_NETWORK](edr-events.md#rejoin_network) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
+| [rejoin\_network](#rejoin_network) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [repair\_core\_config](#repair_core_config) | SERVICE\_CONFIG\_REPAIR\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [repo\_list](#repo_list) | [REPO\_LIST\_REP](edr-events.md#repo_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | restart | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [restart\_core](#restart_core) | SERVICE\_RESTART\_REP | ☑️ | ☑️ | ☑️ |  |  |
-| [run](#run) | N/A | ☑️ | ☑️ | ☑️ |  |  |
-| [seal](#seal) | N/A | ☑️ | ☑️ | ☑️ |  |  |
-| [segregate\_network](#segregate_network) | [SEGREGATE\_NETWORK](edr-events.md#segregate_network) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
-| set\_performance\_mode | N/A | ☑️ | ☑️ | ☑️ |  |  |
+| [run](#run) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
+| [seal](#seal) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
+| [segregate\_network](#segregate_network) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
+| set\_performance\_mode | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | shutdown |  | ☑️ | ☑️ | ☑️ |  |  |
 | [toaster\_notify](#toaster_notify) | [TOASTER\_NOTIFY\_REP](edr-events.md#toaster_notify_rep) | ☑️ | ☑️ |  |  |  |
-| [uninstall](#uninstall) | N/A | ☑️ | ☑️ | ☑️ |  |  |
+| [uninstall](#uninstall) | SERVICE\_UNINSTALL\_REP (with `--native`) | ☑️ | ☑️ | ☑️ |  |  |
 | [usb\_list\_devices](#usb_list_devices) | [USB\_DEVICE\_LIST\_REP](edr-events.md#usb_device_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [upgrade\_core](#upgrade_core) | N/A | ☑️ | ☑️ | ☑️ |  |  |
+| [upgrade\_core](#upgrade_core) | SERVICE\_UPGRADE\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [yara\_scan](#yara_scan) | [YARA\_DETECTION](edr-events.md#yara_detection) | ☑️ | ☑️ | ☑️ |  |  |
 | yara\_update | N/A | ☑️ | ☑️ | ☑️ |  |  |
-| epp\_status | [EPP\_STATUS\_REP] | ☑️ |  |  |  |  |
-| [epp\_scan](#epp_scan) | [EPP\_SCAN\_REP] | ☑️ |  |  |  |  |
-| [epp\_list\_exclusions](#epp_list_exclusions) | [EPP\_LIST\_EXCLUSIONS\_REP] | ☑️ |  |  |  |  |
-| [epp\_add\_exclusion](#epp_add_exclusion) | [EPP\_ADD\_EXCLUSION\_REP] | ☑️ |  |  |  |  |
-| [epp\_rem\_exclusion](#epp_rem_exclusion) | [EPP\_REM\_EXCLUSION\_REP] | ☑️ |  |  |  |  |
-| [epp\_list\_quarantine](#epp_list_quarantine) | [EPP\_LIST\_QUARANTINE\_REP] | ☑️ |  |  |  |  |
+| epp\_status | [EPP\_STATUS\_REP] | ☑️ | ☑️ |  |  |  |
+| [epp\_scan](#epp_scan) | [EPP\_SCAN\_REP] |  | ☑️ |  |  |  |
+| [epp\_list\_exclusions](#epp_list_exclusions) | [EPP\_LIST\_EXCLUSIONS\_REP] |  | ☑️ |  |  |  |
+| [epp\_add\_exclusion](#epp_add_exclusion) | [EPP\_ADD\_EXCLUSION\_REP] |  | ☑️ |  |  |  |
+| [epp\_rem\_exclusion](#epp_rem_exclusion) | [EPP\_REM\_EXCLUSION\_REP] |  | ☑️ |  |  |  |
+| [epp\_list\_quarantine](#epp_list_quarantine) | [EPP\_LIST\_QUARANTINE\_REP] |  | ☑️ |  |  |  |
 
 ## Command Descriptions
 
@@ -479,7 +478,7 @@ limacharlie task send --sid <SID> --task 'dir_list "C:\\Windows\\System32" "*.ex
       {
         "FILE_PATH": "C:\\Windows\\System32\\cmd.exe",
         "FILE_SIZE": 289792,
-        "LAST_MODIFIED": 1579000000
+        "MODIFICATION_TIME": 1579000000000
       }
     ]
   }
@@ -492,7 +491,7 @@ limacharlie task send --sid <SID> --task 'dir_list "C:\\Windows\\System32" "*.ex
 
 Search a directory tree for files matching metadata criteria, and optionally
 return their hashes. This is the general form of
-[dir\_findhash](#dir_findhash): it can filter on size, modification time and
+[dir\_find\_hash](#dir_find_hash): it can filter on size, modification time and
 hash at once, and it is bounded by explicit time, entry and byte budgets so a
 search cannot run away on a large filesystem.
 
@@ -551,24 +550,25 @@ limacharlie task send --sid <SID> --task 'dir_find "C:\\Users" -x "*.exe" -X "Ap
 
 ---
 
-### dir_findhash
+### dir_find_hash
 
-Search for files matching a specific hash across a directory tree.
+Search for files matching a specific SHA-256 hash across a directory tree. To match an MD5 or SHA-1 hash, use [dir\_find](#dir_find) with `--hash`.
 
 **Platforms:** macOS | Windows | Linux
 
 **Parameters:**
 
-- `dir_path` (required): Root directory to search
-- `hash` (required): Hash value to search for (MD5, SHA1, or SHA256)
-- `depth` (optional): Maximum recursion depth
+- `rootDir` (positional, required): Root directory to search
+- `fileExp` (positional, required): File name expression supporting basic wildcards like `*` and `?` (e.g., "*.exe")
+- `hash` (positional, required): SHA-256 hash to search for, repeatable
+- `-d, --depth` (optional): Maximum recursion depth, defaults to a single level
 
 **Response Event:** DIR_FINDHASH_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> dir_findhash --dir_path "/var" --hash <HASH_VALUE>
+limacharlie sensor task <SID> dir_find_hash "/var" "*" <SHA256_VALUE>
 ```
 
 ---
@@ -581,14 +581,14 @@ Perform DNS resolution on the endpoint to determine what DNS server responds.
 
 **Parameters:**
 
-- `hostname` (required): Hostname to resolve
+- `domain` (positional, required): Domain name to resolve
 
-**Response Event:** DNS_REQUEST
+**Response Event:** [RECEIPT](edr-events.md#receipt). `ERROR` is `0` when the name resolved and `4294967295` when it did not. The reply does not hold the addresses. A regular [DNS_REQUEST](edr-events.md#dns_request) event may follow from the lookup, but it is not tied to the task.
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> dns_resolve --hostname "example.com"
+limacharlie sensor task <SID> dns_resolve "example.com"
 ```
 
 ---
@@ -714,14 +714,14 @@ Delete a file from the endpoint filesystem.
 
 **Parameters:**
 
-- `file_path` (required): Path to the file to delete
+- `file` (positional, required): Path to the file to delete
 
 **Response Event:** FILE_DEL_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_del --file_path "/tmp/suspicious_file"
+limacharlie sensor task <SID> file_del "/tmp/suspicious_file"
 ```
 
 ---
@@ -734,7 +734,7 @@ Retrieve a file from the endpoint and upload it to LimaCharlie cloud storage.
 
 **Parameters:**
 
-- `file_path` (required): Path to the file to retrieve
+- `file` (positional, required): Path to the file to retrieve
 
 **Response Event:** [FILE_GET_REP](edr-events.md#file_get_rep)
 
@@ -750,15 +750,17 @@ these files.
 Sensors from version 5.4.2 also add `IS_TRUNCATED` to the reply. It is `1`
 when the file continues past what was returned, because of the size limit or
 because the read failed partway. Use it, rather than comparing `FILE_SIZE` with
-the size of the content, to tell whether you received the whole file. Other
-things that report a size of 0, such as an empty file, a device or a named
-pipe, come back empty and are never read, since reading one could wait
-forever.
+the size of the content, to tell whether you received the whole file. Of the
+other things that report a size of 0, only an ordinary empty file comes back
+empty. A device, a named pipe, `/proc/kmsg` and anything under tracefs,
+debugfs or configfs is refused and never read, since reading one could wait
+forever: the reply has `ERROR` `50` and no `FILE_SIZE`. A directory on Windows
+is refused with `ERROR` `267`.
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_get --file_path "C:\\Windows\\System32\\calc.exe"
+limacharlie sensor task <SID> file_get "C:\\Windows\\System32\\calc.exe"
 ```
 
 Reading a Linux kernel setting:
@@ -839,20 +841,20 @@ absent when `--no-content` is used.
 
 ### file_hash
 
-Calculate cryptographic hashes (MD5, SHA1, SHA256) for a file.
+Calculate the SHA-256 hash of a file. For the MD5 and SHA-1 of a file, use [dir\_find](#dir_find) with `--with-hashes`.
 
 **Platforms:** macOS | Windows | Linux
 
 **Parameters:**
 
-- `file_path` (required): Path to the file to hash
+- `file` (positional, required): Path to the file to hash
 
 **Response Event:** FILE_HASH_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_hash --file_path "/etc/passwd"
+limacharlie sensor task <SID> file_hash "/etc/passwd"
 ```
 
 **Sample Response:**
@@ -861,10 +863,7 @@ limacharlie sensor task <SID> file_hash --file_path "/etc/passwd"
 {
   "event": {
     "FILE_PATH": "/etc/passwd",
-    "HASH": "abc123...",
-    "MD5": "def456...",
-    "SHA1": "ghi789...",
-    "SHA256": "jkl012..."
+    "HASH": "abc123..."
   }
 }
 ```
@@ -879,14 +878,14 @@ Get detailed metadata about a file without retrieving its contents.
 
 **Parameters:**
 
-- `file_path` (required): Path to the file
+- `file` (positional, required): Path to the file
 
 **Response Event:** FILE_INFO_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_info --file_path "C:\\Program Files\\app.exe"
+limacharlie sensor task <SID> file_info "C:\\Program Files\\app.exe"
 ```
 
 **Sample Response:**
@@ -896,9 +895,9 @@ limacharlie sensor task <SID> file_info --file_path "C:\\Program Files\\app.exe"
   "event": {
     "FILE_PATH": "C:\\Program Files\\app.exe",
     "FILE_SIZE": 1048576,
-    "CREATED": 1579000000,
-    "MODIFIED": 1580000000,
-    "ACCESSED": 1581000000
+    "CREATION_TIME": 1579000000000,
+    "MODIFICATION_TIME": 1580000000000,
+    "ACCESS_TIME": 1581000000000
   }
 }
 ```
@@ -913,15 +912,15 @@ Move or rename a file on the endpoint filesystem.
 
 **Parameters:**
 
-- `src_path` (required): Source file path
-- `dst_path` (required): Destination file path
+- `srcFile` (positional, required): Source file path
+- `dstFile` (positional, required): Destination file path
 
 **Response Event:** FILE_MOV_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_mov --src_path "/tmp/file.txt" --dst_path "/tmp/renamed.txt"
+limacharlie sensor task <SID> file_mov "/tmp/file.txt" "/tmp/renamed.txt"
 ```
 
 ---
@@ -1090,14 +1089,14 @@ Add a File Integrity Monitoring (FIM) watch for a specific path or pattern.
 
 **Parameters:**
 
-- `file_path` (required): Path or pattern to monitor (supports wildcards)
+- `--pattern` (required): Path or pattern to monitor (supports wildcards), repeatable
 
-**Response Event:** FIM_ADD_REP
+**Response Event:** [RECEIPT](edr-events.md#receipt), with `ERROR` `0` on success
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> fim_add --file_path "C:\\Windows\\System32\\*.dll"
+limacharlie sensor task <SID> fim_add --pattern "C:\\Windows\\System32\\*.dll"
 ```
 
 ---
@@ -1110,14 +1109,14 @@ Remove a File Integrity Monitoring watch.
 
 **Parameters:**
 
-- `file_path` (required): Path pattern to stop monitoring
+- `--pattern` (required): Path pattern to stop monitoring, repeatable
 
-**Response Event:** FIM_REMOVE (note: event name is FIM_REMOVE, not FIM_DEL_REP)
+**Response Event:** [RECEIPT](edr-events.md#receipt), with `ERROR` `0` on success and `3` when the pattern was not being monitored
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> fim_del --file_path "C:\\Windows\\System32\\*.dll"
+limacharlie sensor task <SID> fim_del --pattern "C:\\Windows\\System32\\*.dll"
 ```
 
 ---
@@ -1171,7 +1170,7 @@ limacharlie sensor task <SID> force_sync
 
 Retrieve internal sensor debug data for troubleshooting.
 
-**Platforms:** Windows
+**Platforms:** macOS | Windows | Linux
 
 **Parameters:** None
 
@@ -1191,18 +1190,18 @@ Sensors running version 5.3.6 or later include a `LOSS_ACCOUNTING` sequence in t
 
 Scan for hidden or stealthy modules loaded in process memory that may not appear in normal module lists.
 
-**Platforms:** Windows
+**Platforms:** Windows | Linux
 
 **Parameters:**
 
-- `pid` (optional): Specific process ID to scan (default: all processes)
+- `pid` (positional, optional): Specific process ID to scan (default: all processes)
 
 **Response Event:** HIDDEN_MODULE_DETECTED
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> hidden_module_scan --pid 1234
+limacharlie sensor task <SID> hidden_module_scan 1234
 ```
 
 ---
@@ -1213,9 +1212,15 @@ Export a dump of recent events from the sensor's local event cache.
 
 **Platforms:** macOS | Windows | Linux | Chrome | Edge
 
-**Parameters:** None
+**Parameters:**
 
-**Response Event:** HISTORY_DUMP_REP
+- `-r, --rootatom` (optional): Only dump the events in the tree rooted at this atom
+- `-a, --atom` (optional): Only dump the event with this atom
+- `-e, --event` (optional): Only dump events of this type (e.g., `NEW_PROCESS`)
+
+Without a filter, the whole cache is dumped.
+
+**Response Event:** HISTORY_DUMP_REP. Each dumped event arrives as an event of its own type, and `HISTORY_DUMP_REP` marks the end of the dump. A dumped event leaves the cache, so a second dump does not return it again.
 
 **Usage Example:**
 
@@ -1260,15 +1265,17 @@ Search process memory for specific string patterns.
 
 **Parameters:**
 
-- `pid` (required): Process ID to scan
-- `strings` (required): String or list of strings to search for
+- `-p, --pid` (required): Process ID to scan
+- `-s, --string` (required): String to search for, repeatable
+
+A search string is matched, case sensitive, against each whole string found in memory: `password` only finds a string that is exactly `password`. Use wildcards to match part of a string, as in `*password*`.
 
 **Response Event:** MEM_FIND_STRING_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> mem_find_string --pid 1234 --strings "password"
+limacharlie sensor task <SID> mem_find_string --pid 1234 --string "*password*"
 ```
 
 ---
@@ -1281,15 +1288,16 @@ Find handles (file, registry, process) held by a process on Windows.
 
 **Parameters:**
 
-- `pid` (optional): Specific process ID (default: all processes)
-- `needle` (optional): Handle name pattern to search for
+- `handle` (positional, required): Substring of the handle names to search for
+
+Every process is searched. To list the handles of one process, use `mem_handles --pid <PID>`.
 
 **Response Event:** MEM_FIND_HANDLE_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> mem_find_handle --pid 1234 --needle "malware.exe"
+limacharlie sensor task <SID> mem_find_handle "malware.exe"
 ```
 
 ---
@@ -1302,7 +1310,8 @@ Get memory map of a process showing loaded modules and memory regions.
 
 **Parameters:**
 
-- `pid` (required): Process ID to map
+- `-p, --pid` (required unless `--processatom` is given): Process ID to map
+- `-a, --processatom` (optional): Atom of the process to map, in place of `--pid`
 
 **Response Event:** MEM_MAP_REP
 
@@ -1322,16 +1331,18 @@ Read raw memory from a process at a specific address.
 
 **Parameters:**
 
-- `pid` (required): Process ID
-- `base_address` (required): Memory address to read from (hex format)
-- `size` (required): Number of bytes to read
+- `-p, --pid` (required unless `--processatom` is given): Process ID
+- `-a, --processatom` (optional): Atom of the process to read from, in place of `--pid`
+- `base_address` (positional, required): Memory address to read from (hex format)
+- `size` (positional, required): Number of bytes to read, also in hex format (`400` is 1024 bytes)
+- `-f, --local-file` (optional): Write the memory to this file on the host instead of returning it. A read of more than 10 MB is refused without it
 
 **Response Event:** MEM_READ_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> mem_read --pid 1234 --base_address 0x00400000 --size 1024
+limacharlie sensor task <SID> mem_read --pid 1234 0x00400000 400
 ```
 
 ---
@@ -1344,7 +1355,8 @@ Extract all readable strings from a process's memory.
 
 **Parameters:**
 
-- `pid` (required): Process ID to scan
+- `-p, --pid` (required unless `--processatom` is given): Process ID to scan
+- `-a, --processatom` (optional): Atom of the process to scan, in place of `--pid`
 
 **Response Event:** MEM_STRINGS_REP
 
@@ -1364,7 +1376,7 @@ Get current network connections on the endpoint (similar to netstat command).
 
 **Parameters:** None
 
-**Response Event:** NETWORK_CONNECTIONS
+**Response Event:** [NETSTAT_REP](edr-events.md#netstat_rep)
 
 **Usage Example:**
 
@@ -1379,35 +1391,21 @@ limacharlie sensor task <SID> netstat
   "event": {
     "NETWORK_ACTIVITY": [
       {
-        "STATE": "ESTABLISHED",
-        "LOCAL_ADDRESS": "192.168.1.100",
-        "LOCAL_PORT": 50234,
-        "REMOTE_ADDRESS": "93.184.216.34",
-        "REMOTE_PORT": 443,
-        "PID": 1234,
-        "PROCESS": "chrome.exe"
+        "PROTOCOL": "tcp4",
+        "SOURCE": {
+          "IP_ADDRESS": "192.168.1.100",
+          "PORT": 50234
+        },
+        "DESTINATION": {
+          "IP_ADDRESS": "93.184.216.34",
+          "PORT": 443
+        },
+        "STATE": 5,
+        "PROCESS_ID": 1234
       }
     ]
   }
 }
-```
-
----
-
-### network_summary
-
-Get aggregated network statistics and active connections summary.
-
-**Platforms:** macOS | Windows | Linux
-
-**Parameters:** None
-
-**Response Event:** NETWORK_SUMMARY
-
-**Usage Example:**
-
-```bash
-limacharlie sensor task <SID> network_summary
 ```
 
 ---
@@ -1420,7 +1418,8 @@ Terminate a running process.
 
 **Parameters:**
 
-- `pid` (required): Process ID to terminate
+- `-p, --pid` (required unless `--processatom` is given): Process ID to terminate
+- `-a, --processatom` (optional): Atom of the process to terminate, in place of `--pid`
 
 **Response Event:** OS_KILL_PROCESS_REP
 
@@ -1436,11 +1435,15 @@ limacharlie sensor task <SID> os_kill_process --pid 1234
 
 List installed software packages on the endpoint.
 
-**Platforms:** Windows (via registry) | macOS (future) | Linux (future)
+**Platforms:** macOS | Windows | Linux
 
 **Response Event:** [OS_PACKAGES_REP](edr-events.md#os_packages_rep)
 
-Package entries may include `OS_PACKAGE_PUBLISHER`, `OS_PACKAGE_UNINSTALL_STRING`, and `OS_PACKAGE_INSTALL_LOCATION` on newer Windows sensors. These Windows-only fields are optional and omitted when their registry values are empty; see the response event reference for field descriptions and RPCM tags.
+A package entry names where it was found in `OS_PACKAGE_SOURCE`: `msi` and `hotfix` on Windows, `dpkg`, `rpm`, `flatpak` and `snap` on Linux, `app` and `homebrew` on macOS. Sensors from version 5.6.0 also report `appx` packages on Windows and, on every platform, software found on disk that no package manager knows about: `pypi`, `npm`, `maven`, `jar` and `app-catalogue`.
+
+Package entries may include `OS_PACKAGE_PUBLISHER`, `OS_PACKAGE_UNINSTALL_STRING`, and `OS_PACKAGE_INSTALL_LOCATION`. These fields are optional and omitted when the sensor has no value for them, and `OS_PACKAGE_UNINSTALL_STRING` is sent on Windows only; see the response event reference for field descriptions and RPCM tags.
+
+Sensors from version 5.6.0 add two fields to the top level of the reply: `OS_PACKAGE_SCAN_MS`, the time the search for software on disk took, in milliseconds, and `OS_PACKAGE_SCAN_INCOMPLETE` when a limit cut a source short. It lists those sources, separated by commas. A package of such a source that is missing from the reply was not seen, which does not mean it is not installed.
 
 **Usage Example:**
 
@@ -1472,9 +1475,12 @@ Get a list of all running processes with detailed information.
 
 **Platforms:** macOS | Windows | Linux
 
-**Parameters:** None
+**Parameters:**
 
-**Response Event:** EXISTING_PROCESS (multiple events, one per process)
+- `-p, --pid` (optional): Only report the process with this ID
+- `--is-no-modules` (optional): Do not report the modules loaded in each process
+
+**Response Event:** [OS_PROCESSES_REP](edr-events.md#os_processes_rep) (one event, with every process in its `PROCESSES` list)
 
 **Usage Example:**
 
@@ -1487,11 +1493,15 @@ limacharlie sensor task <SID> os_processes
 ```json
 {
   "event": {
-    "PROCESS_ID": 1234,
-    "PARENT_PROCESS_ID": 5678,
-    "COMMAND_LINE": "C:\\Windows\\System32\\notepad.exe",
-    "FILE_PATH": "C:\\Windows\\System32\\notepad.exe",
-    "USER_NAME": "DOMAIN\\user"
+    "PROCESSES": [
+      {
+        "PROCESS_ID": 1234,
+        "PARENT_PROCESS_ID": 5678,
+        "COMMAND_LINE": "C:\\Windows\\System32\\notepad.exe",
+        "FILE_PATH": "C:\\Windows\\System32\\notepad.exe",
+        "USER_NAME": "DOMAIN\\user"
+      }
+    ]
   }
 }
 ```
@@ -1506,7 +1516,8 @@ Resume a suspended process.
 
 **Parameters:**
 
-- `pid` (required): Process ID to resume
+- `-p, --pid` (required unless `--processatom` is given): Process ID to resume
+- `-a, --processatom` (optional): Atom of the process to resume, in place of `--pid`
 
 **Response Event:** OS_RESUME_REP
 
@@ -1514,139 +1525,6 @@ Resume a suspended process.
 
 ```bash
 limacharlie sensor task <SID> os_resume --pid 1234
-```
-
----
-
-### os_security_state
-
-Take a snapshot of the host's security posture: the kernel, firmware and
-operating system settings that decide whether common privilege-escalation and
-credential-theft techniques work on it. Examples are unprivileged user
-namespaces and eBPF on Linux, Secure Boot and Credential Guard on Windows, and
-System Integrity Protection on macOS.
-
-The command only reads. It changes no setting, and it starts no process on the
-host. Everything is read from files, the registry, WMI or system calls, so it
-does not depend on tools such as `sysctl`, `mokutil` or `csrutil` being
-installed or allowed to run.
-
-> **Note:** Requires sensor version 5.4.2 or later. Older sensors silently drop the request.
-
-**Platforms:** macOS | Windows | Linux
-
-**Parameters:** None.
-
-**How to read the reply.** The reply is a list of items, each with a stable
-dotted name such as `linux.sysctl.kernel.yama.ptrace_scope`, a status, the raw
-value and where it was read from. The status is what keeps an unknown setting
-from being mistaken for a disabled one:
-
-| Status | Meaning | Value |
-| --- | --- | --- |
-| `0` | Read | The raw value, exactly as the operating system reports it |
-| `1` | Absent: the setting does not exist on this host, such as an efivar on a BIOS machine or a registry value that was never set | None |
-| `2` | Unreadable: the setting exists, or should, but could not be read | None |
-| `3` | Invalid: the setting was read but is not in a known shape | None |
-
-A value is present only when the status is `0`. Interpret values against the
-operating system's own documentation: they are reported raw, not scored. A
-missing registry value, for example, means Windows applies its default, which is
-not always "off".
-
-**Items reported on Linux:**
-
-| Item | What it is |
-| --- | --- |
-| `linux.sysctl.kernel.unprivileged_userns_clone` | Whether unprivileged users may create user namespaces (Debian and Ubuntu) |
-| `linux.sysctl.user.max_user_namespaces` | The per-user limit on user namespaces; `0` disables them |
-| `linux.sysctl.kernel.yama.ptrace_scope` | Who may `ptrace` another process: `0` anyone with the same user, `1` only a parent, `2` only administrators, `3` nobody |
-| `linux.sysctl.kernel.unprivileged_bpf_disabled` | Whether unprivileged users may load eBPF programs |
-| `linux.sysctl.kernel.io_uring_disabled` | Whether `io_uring` is disabled for all (`2`), for unprivileged users (`1`) or for nobody (`0`) |
-| `linux.sysctl.fs.protected_hardlinks`, `linux.sysctl.fs.protected_symlinks` | Link-following protections |
-| `linux.sysctl.kernel.kptr_restrict` | Whether kernel addresses are hidden from unprivileged users |
-| `linux.sysctl.kernel.dmesg_restrict` | Whether the kernel log is restricted to administrators |
-| `linux.sysctl.kernel.modules_disabled` | Whether loading kernel modules has been disabled until the next boot |
-| `linux.sysctl.kernel.kexec_load_disabled` | Whether loading a new kernel with `kexec` has been disabled |
-| `linux.sysctl.kernel.perf_event_paranoid` | How much of `perf` unprivileged users may use |
-| `linux.sysctl.kernel.randomize_va_space` | Address space layout randomization: `2` is full |
-| `linux.kernel.cmdline` | The kernel's boot command line |
-| `linux.kernel.release` | The running kernel's release |
-| `linux.lsm.list` | The active Linux security modules |
-| `linux.lsm.lockdown` | The kernel lockdown mode, for example `none [integrity] confidentiality`, where the bracketed mode is active |
-| `linux.selinux.enforce` | `1` when SELinux is enforcing, `0` when permissive |
-| `linux.apparmor.enabled` | Whether AppArmor is enabled |
-| `linux.apparmor.profiles_enforce`, `linux.apparmor.profiles_complain` | How many AppArmor profiles are loaded in enforce and in complain mode |
-| `linux.efi.present` | `1` when the host booted through UEFI, `0` for BIOS |
-| `linux.efi.secure_boot` | `1` when Secure Boot is on |
-| `linux.efi.setup_mode` | `1` when the firmware is in setup mode, in which Secure Boot keys can be replaced |
-| `linux.efi.mok_sb_state` | Present when Secure Boot validation has been disabled through the shim's Machine Owner Key settings |
-| `linux.kvm.dev_mode`, `linux.kvm.dev_owner` | The permissions and owner of `/dev/kvm` |
-| `linux.modules.count` | How many kernel modules are loaded |
-
-On Linux the reply also lists every loaded kernel module, and every `blacklist`
-and `install` rule in the modprobe configuration (`/etc/modprobe.d`,
-`/run/modprobe.d`, `/usr/lib/modprobe.d`, `/lib/modprobe.d`), each with the file
-and line it came from. Together they show whether a vulnerable module, such as
-one an exploit relies on, is loaded or blocked from loading.
-
-**Items reported on Windows:**
-
-| Item | What it is |
-| --- | --- |
-| `windows.secureboot.enabled` | `1` when Secure Boot is on |
-| `windows.secureboot.uefica2023status` | Progress of the update to the 2023 Microsoft Secure Boot certificates, which replace the 2011 certificates expiring in 2026 |
-| `windows.secureboot.uefica2023error` | The error recorded by that update, when it failed |
-| `windows.secureboot.available_updates` | The Secure Boot updates pending on the host |
-| `windows.deviceguard.enable_vbs` | Whether virtualization-based security (VBS) is configured on |
-| `windows.deviceguard.require_platform_security_features` | Which hardware protections VBS is configured to require |
-| `windows.deviceguard.hvci_enabled` | Whether memory integrity (HVCI) is configured on |
-| `windows.deviceguard.credential_guard_enabled` | Whether Credential Guard is configured on |
-| `windows.vbs.status` | Whether VBS is actually running: `0` off, `1` configured but not running, `2` running |
-| `windows.vbs.services_running`, `windows.vbs.services_configured` | The VBS services running and configured, as a comma-separated list: `1` is Credential Guard, `2` is HVCI |
-| `windows.vbs.credential_guard_running`, `windows.vbs.hvci_running` | `1` when Credential Guard or HVCI is actually running, `0` when not |
-| `windows.ci.policy_enforcement_status`, `windows.ci.um_policy_enforcement_status` | Whether a kernel-mode and a user-mode code integrity policy are enforced |
-| `windows.ci.vulnerable_driver_blocklist` | Whether the Microsoft vulnerable driver blocklist is on |
-| `windows.ci.smart_app_control` | Smart App Control: `0` off, `1` enforcing, `2` evaluating |
-| `windows.lsa.runasppl` | Whether LSA runs as a protected process |
-| `windows.lsa.lsacfgflags` | The Credential Guard configuration flags |
-| `windows.wdigest.uselogoncredential` | `1` when WDigest keeps plaintext credentials in memory |
-| `windows.smb1.server` | Whether the SMBv1 server is enabled |
-| `windows.smb1.client_start` | The start type of the SMBv1 client driver; absent when the driver is not installed |
-| `windows.bitlocker.volumes` | How many volumes BitLocker knows of |
-| `windows.bitlocker.<drive>.protection_status` | For each lettered volume, such as `windows.bitlocker.c.protection_status`: `0` unprotected, `1` protected, `2` unknown |
-| `windows.bitlocker.<drive>.volume_type` | `0` operating system volume, `1` fixed data volume, `2` removable volume |
-
-The items that say whether VBS, HVCI and Credential Guard are *configured* come
-from the registry. The ones that say whether they are *running* come from the
-system itself. The two differ on a host whose hardware cannot run what its
-policy asks for.
-
-**Items reported on macOS:**
-
-| Item | What it is |
-| --- | --- |
-| `macos.sip.config` | The raw System Integrity Protection configuration, in hexadecimal |
-| `macos.sip.enabled` | `1` when System Integrity Protection is fully on |
-| `macos.gatekeeper.prefs_enabled` | Whether Gatekeeper is enabled |
-| `macos.gatekeeper.managed_enable_assessment` | The Gatekeeper setting enforced by a configuration profile, when there is one |
-| `macos.firewall.globalstate` | The application firewall state. Usually absent on macOS 15 and later, which no longer keep it where it can be read |
-| `macos.firewall.managed_enable` | The firewall setting enforced by a configuration profile, when there is one |
-| `macos.mdm.dep_activation_record` | Whether the Mac received an Automated Device Enrollment activation record |
-| `macos.mdm.profiles_installed` | Whether configuration profiles are installed |
-| `macos.filevault.enabled` | Always unreadable (status `2`): only the `fdesetup` tool can report it, and the command starts no process |
-| `macos.mdm.enrolled` | Always unreadable (status `2`), for the same reason |
-
-**Bounds.** The snapshot is bounded, including the module and rule lists. When a
-bound cuts it short, `IS_TRUNCATED` is `1` in the reply. The fields are
-described under [OS_SECURITY_STATE_REP](edr-events.md#os_security_state_rep).
-
-**Response Event:** [OS_SECURITY_STATE_REP](edr-events.md#os_security_state_rep)
-
-**Usage Example:**
-
-```bash
-limacharlie task send --sid <SID> --task 'os_security_state'
 ```
 
 ---
@@ -1677,7 +1555,8 @@ Suspend (pause) a running process.
 
 **Parameters:**
 
-- `pid` (required): Process ID to suspend
+- `-p, --pid` (required unless `--processatom` is given): Process ID to suspend
+- `-a, --processatom` (optional): Atom of the process to suspend, in place of `--pid`
 
 **Response Event:** OS_SUSPEND_REP
 
@@ -1693,7 +1572,7 @@ limacharlie sensor task <SID> os_suspend --pid 1234
 
 List programs configured to run automatically at system startup.
 
-**Platforms:** macOS | Windows | Linux
+**Platforms:** macOS | Windows
 
 **Parameters:** None
 
@@ -1711,7 +1590,7 @@ limacharlie sensor task <SID> os_autoruns
 
 List all loaded kernel drivers/modules.
 
-**Platforms:** macOS | Windows | Linux
+**Platforms:** Windows | Linux
 
 **Parameters:** None
 
@@ -1746,12 +1625,18 @@ limacharlie sensor task <SID> os_version
 ```json
 {
   "event": {
-    "OS_NAME": "Windows 11",
-    "OS_VERSION": "10.0.22631",
-    "ARCHITECTURE": "x64"
+    "VERSION_MAJOR": 11,
+    "VERSION_MINOR": 0,
+    "BUILD_NUMBER": 22631,
+    "FRIENDLY": {
+      "EDITION": "Professional",
+      "RELEASE": "23H2"
+    }
   }
 }
 ```
+
+The sample is from Windows 11. The fields differ by platform: on Linux, `VERSION_MAJOR` and `VERSION_MINOR` are the kernel's release and version as text, beside `DISTRIBUTION`. From sensor version 5.6.0, a Windows reply can also hold `DOTNET_FRAMEWORK` (the .NET Framework's patch level) and `DEFENDER` (Microsoft Defender's engine, platform and signature versions).
 
 ---
 
@@ -1763,7 +1648,7 @@ Re-enable network connectivity for a sensor that was previously isolated.
 
 **Parameters:** None
 
-**Response Event:** None (sensor reconnects)
+**Response Event:** [RECEIPT](edr-events.md#receipt). The isolation is lifted only when its `ERROR` is `0`.
 
 **Usage Example:**
 
@@ -1932,18 +1817,23 @@ limacharlie task send --sid <SID> --task 'restart_core --is-confirmed'
 
 Execute a command or script on the endpoint (out-of-band execution).
 
-**Platforms:** macOS | Linux
+**Platforms:** macOS | Windows | Linux
 
 **Parameters:**
 
-- `command` (required): Command line to execute
+- `--shell-command` (required unless `--payload-name` is given): Shell command to execute
+- `--payload-name` (optional): Name of the payload to run, in place of `--shell-command`
+- `--arguments` (optional): Arguments to run the payload with
+- `--interpreter` (optional): Interpreter to run the payload with
+- `--user` (optional): Run the command as this user instead of as the sensor
+- `--timeout` (optional): Number of seconds to wait for the command to end (default: 30)
 
-**Response Event:** EXEC_OOB
+**Response Event:** [RECEIPT](edr-events.md#receipt). Its `ERROR` is the exit status of the command, `FILE_PATH` is the command line that was run, and `STDOUT` and `STDERR` hold its output.
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> run --command "ps aux | grep chrome"
+limacharlie sensor task <SID> run --shell-command "ps aux | grep chrome"
 ```
 
 ---
@@ -1959,7 +1849,7 @@ Seal or unseal the sensor. A sealed sensor cannot be stopped, replaced or uninst
 - `--enable`: seal the sensor
 - `--disable`: remove the seal
 
-**Response Event:** None
+**Response Event:** [RECEIPT](edr-events.md#receipt), with `ERROR` `0` on success
 
 The sensor keeps its seal across restarts. The cloud, however, applies your organization's recorded setting every time the sensor connects, so a seal sent directly with this command can be undone at the next connection. To keep a sensor sealed, seal it from the web app, the CLI (`limacharlie endpoint-policy seal`) or the [`seal` response action](response-actions.md#seal). See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
 
@@ -1973,7 +1863,7 @@ Isolate a sensor from the network (except LimaCharlie cloud connectivity).
 
 **Parameters:** None
 
-**Response Event:** None (sensor becomes isolated)
+**Response Event:** [RECEIPT](edr-events.md#receipt). The sensor is isolated only when its `ERROR` is `0`.
 
 **Usage Example:**
 
@@ -2062,7 +1952,7 @@ By default, the sensor uninstalls itself by running a shell command that invokes
 
 `--msi` takes precedence over `--native`: the native procedure does not unregister the MSI product, so sensors installed via MSI should use `--msi`.
 
-**Response Event:** None (sensor uninstalls and disconnects)
+**Response Event:** SERVICE_UNINSTALL_REP with `--native`: a refusal or a failure is always reported, and on success the sensor may be gone before its reply is sent. Without `--native`, no reply is guaranteed (sensor uninstalls and disconnects).
 
 **Usage Example:**
 
@@ -2145,7 +2035,7 @@ Task the sensor to upgrade its own on-disk agent (the installed service) to a ne
 
 > **Note:** Requires sensor version 5.3.3 or later. Sensors running an older version silently drop the request and no upgrade takes place.
 
-**Response Event:** None
+**Response Event:** SERVICE_UPGRADE_REP. A refusal or a failure is always reported; on success the sensor may restart before its reply is sent.
 
 **Usage Example:**
 
@@ -2181,11 +2071,14 @@ Several rules are combined into one rule set. A file or directory path is never 
   - `--file-exp <pattern>` / `-x` (optional): only scan file names matching this pattern, with `*` and `?` wildcards (default `*`)
   - `--depth <n>` / `-d` (optional): how many directory levels to go down (default: only the directory itself)
 
+A target is not required: a scan sent with none scans process memory across the whole host.
+
 **Other options:**
 
 - `--is-no-validation` (optional): skip the backend check that the rules compile before the task is sent
+- `--is-memory-only` (optional, default `true`): a process scan reads the memory of the process only. With `--is-memory-only=false` it also scans the file of each module the process has loaded
 
-**Response Event:** [YARA_DETECTION](edr-events.md#yara_detection) for each match
+**Response Event:** [YARA_DETECTION](edr-events.md#yara_detection) for each match. Every scan, with or without a match, also ends with one more `YARA_DETECTION` that holds only `ERROR` and an `ERROR_MESSAGE` of `done`. A D&R rule on `YARA_DETECTION` should test `RULE_NAME`, or it fires at the end of every scan.
 
 **Usage Example:**
 
@@ -2211,57 +2104,16 @@ If a rule does not compile, the task is not sent and the error names the rule ar
 
 List available network interfaces for packet capture.
 
-**Platforms:** macOS | Windows | Linux
+**Platforms:** Linux
 
 **Parameters:** None
 
-**Response Event:** PCAP_INTERFACES_REP
+**Response Event:** [PCAP_LIST_INTERFACES_REP](edr-events.md#pcap_list_interfaces_rep)
 
 **Usage Example:**
 
 ```bash
 limacharlie sensor task <SID> pcap_ifaces
-```
-
----
-
-### pcap_start
-
-Start capturing network packets on a specified interface.
-
-**Platforms:** macOS | Windows | Linux
-
-**Parameters:**
-
-- `iface` (required): Network interface ID or name
-- `max_size` (optional): Maximum capture size in MB
-
-**Response Event:** PCAP_START_REP
-
-**Usage Example:**
-
-```bash
-limacharlie sensor task <SID> pcap_start --iface eth0 --max_size 100
-```
-
----
-
-### pcap_stop
-
-Stop an active packet capture and upload the PCAP file.
-
-**Platforms:** macOS | Windows | Linux
-
-**Parameters:**
-
-- `iface` (optional): Specific interface to stop (default: all)
-
-**Response Event:** PCAP_STOP_REP, followed by EXPORT_COMPLETE
-
-**Usage Example:**
-
-```bash
-limacharlie sensor task <SID> pcap_stop
 ```
 
 ---
@@ -2275,6 +2127,7 @@ List Windows registry keys and values.
 **Parameters:**
 
 - `reg` (required, positional): Registry path to list. Must start with one of `hkcr`, `hkcc`, `hkcu`, `hklm`, `hku` (e.g., `hklm\software`). Backslashes must be escaped.
+- `-d, --depth` (optional): Also list the subkeys and values this many levels below the key (max: 32). By default only the key's own values and subkey names are listed
 
 **Response Event:** REGISTRY_LIST_REP
 
@@ -2317,14 +2170,14 @@ Trigger an Endpoint Protection (EPP) scan on a file or directory.
 
 **Parameters:**
 
-- `file_path` (required): Path to scan
+- `path` (positional, required): File or directory to scan
 
 **Response Event:** EPP_SCAN_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> epp_scan --file_path "C:\\Users\\Public"
+limacharlie sensor task <SID> epp_scan "C:\\Users\\Public"
 ```
 
 ---
