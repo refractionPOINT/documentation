@@ -5,7 +5,7 @@ description: Operating Workflows runs - states, approvals, signals, recovery, re
 # Runs and operations
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
 API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/{oid}` and take a JWT in `Authorization: Bearer`. Bodies are JSON.
 
@@ -40,7 +40,7 @@ An `approval` step pauses the run until it is decided or `timeout_seconds` passe
 
 | Where | How | Permissions |
 | --- | --- | --- |
-| Console | **Workflows**, **Runs and approvals**, **Approvals** tab, then **Review**, **Approve** or **Deny** | `workflow.approve`, `workflow.run.get` |
+| Console | **Workflows**, **Approvals** tab, then **Review**, **Approve** or **Deny** | `workflow.approve`, `workflow.run.get` |
 | CLI | `limacharlie workflow run approve RUN_ID --step S --approval-id A` (or `run deny`) | same |
 | API | `POST /runs/{run_id}/decision` with `{"step": "review", "approval_id": "...", "decision": "approve"}` or `"deny"` | same |
 
@@ -49,6 +49,8 @@ When an approval precedes `sensor.isolate`, the console names the sensor to be i
 With [`required_approvals`](language.md#approval-quorum) above 1, `GET /runs/{run_id}` also shows `approvals_required` and `approvals_received`, and the run stays in `approval` until enough different users approve with the same `approval_id`. For these multi-person approvals, an API key cannot approve (`403`) and a second approval by the same user is a conflict (`409`). An authorized API key can approve at a quorum of one, or deny at any quorum, except when the step has a [prompt](requests.md) or the run needs a human decision after an AI step. In either case only a signed-in user can decide. An identity that submitted an AI answer cannot decide an approval in the same run. One authorized denial ends the run `denied`.
 
 ## Send a signal
+
+Read the run with `limacharlie workflow run get RUN_ID`. For the example below, save only the `data` object to `answer.json`, then run `limacharlie workflow run signal RUN_ID --step callback --signal-id SIGNAL_ID --data-file answer.json`.
 
 While a run waits on a [`signal` step](language.md#signal), `GET /runs/{run_id}` shows state `waiting`, the `step` and a `signal_id`. Send the object with both:
 
@@ -90,6 +92,8 @@ The answer is a receipt with `run_id`, `state` and `sha256`.
 
 ### Recover several runs
 
+The CLI recovers one run at a time. For the example above, use `limacharlie workflow run recover RUN_ID --step lookup --expected-seq 4` after checking that the failed step and sequence still match.
+
 In the failed runs queue, select up to ten runs and choose **Recover**. Review each failed step. The console skips steps it cannot identify as safe to retry in bulk. For a connector or a native action, open the individual run to check whether the action is a read.
 
 Confirm the eligible runs. The console checks each run again and skips any that moved. Each accepted request counts toward the run quota. Open the run to check how it ended. If a request lost its reply, check that run before trying again.
@@ -106,7 +110,7 @@ After you check the target system, record whether a write whose outcome was `unk
     {"expected_seq": "9", "outcome": "not_applied"}
     ```
 
-The answer is a receipt with `run_id`, `state` and `sha256`. The history shows reason `reconciled_applied` or `reconciled_not_applied`.
+The answer is a receipt with `run_id`, `state` and `sha256`. The history shows reason `reconciled_applied` or `reconciled_not_applied`. The equivalent CLI command for the verified outcome above is `limacharlie workflow run reconcile RUN_ID --expected-seq 9 --outcome not_applied`.
 
 - `outcome` is `applied` or `not_applied`.
 - It needs `workflow.run.get`, `workflow.exec` and `workflow.approve`, and counts against the same rate limit as run starts.
@@ -125,7 +129,7 @@ The answer is a receipt with `run_id`, `state` and `sha256`. The history shows r
 {"state": "failed", "workflow": "inventory", "step": "send", "cursor": "<from the previous page>"}
 ```
 
-`step` finds runs that visited that step after step indexing became available. Use `invoke.report` for a child step named `report` under a subflow step named `invoke`. Older runs remain available by ID. `limacharlie workflow run list --state approval` lists runs waiting for an approval.
+`step` finds runs that visited that step after step indexing became available. For example, `limacharlie workflow run list --step send --state completed` finds finished runs that reached `send` and completed successfully. Use `invoke.report` for a child step named `report` under a subflow step named `invoke`. Older runs remain available by ID. `limacharlie workflow run list --state approval` lists runs waiting for an approval.
 
 `GET /runs/{run_id}` returns the run state, its ordered history (`events`) and a `trace`: one row per step reached, with `step`, `use`, `state`, `reason` and `duration_ms`. History and traces never contain inputs or outputs. In the console, open a run from the **Runs** tab to see the same history.
 
@@ -136,6 +140,8 @@ In **History**, **By** shows a person's email when you can resolve it. For API k
 On the overview, expand **Breakdown of loaded runs** to see counts by workflow and state. Select a workflow or state to search all retained runs matching that filter. The search can include older runs that the overview hasn't loaded.
 
 ## Operations summary
+
+Run `limacharlie workflow operations --workflow inventory --window 24h` for the last day. Omit `--workflow` for all workflows.
 
 `POST /operations` (needs `workflow.run.get`) counts recent runs by workflow and state. Both fields are optional: `workflow` narrows to one name, and `window` is `1h`, `24h` (the default), `7d` or `30d`, by run creation time.
 
@@ -188,6 +194,8 @@ Choose **Validate and test** to check the suggested cases. You can save a case w
 
 ## Try sample inputs before a change
 
+Run `limacharlie workflow test --file wf.json --fixtures fixtures.json` to check expected outcomes. Use `limacharlie workflow impact --file wf.json --samples-file samples.json` for aggregate results. To sample detections locally instead, use `limacharlie workflow impact --file inventory.json --from-detections --since 7d --map sid=routing/sid`. This needs `insight.det.get` and samples up to 32 valid inputs. Use [historical simulation](#test-a-change-against-past-detections) to compare two versions over a scanned time range.
+
 `POST /impact` simulates one source against 1 to 32 sample inputs and reports which paths they take. Use it to see the effect of a changed condition before you ask for approval. Nothing is saved or run, no external service is called and no table is read or written.
 
 ```http
@@ -226,13 +234,11 @@ The service does not collect samples. To test with real detections, read those y
 
 ## Test a change against past detections
 
-In the workflow editor, open **Test** and find **Test on past events**. Choose the rule, stream and time range. The rule supplies the inputs. [Add mocks](#mock-steps-in-a-simulation) for the workflow steps that need them. Turn on **Compare with the approved version** to see which outcomes change and where the two paths first diverge.
+When the catalog lists `history`, open **Test** in the workflow editor and find **Test on past events**. Choose a rule by name or enter its YAML, then choose the stream and time range. The rule supplies the inputs. [Add mocks](#mock-steps-in-a-simulation) for the workflow steps that need them. Turn on **Compare with the approved version** to see which outcomes change and where the two paths first diverge.
 
 Choose **Estimate cost** and check the event count and price before choosing **Run simulation**. Changing the source, mocks or scope requires another estimate. A partial result covers only the matches processed so far. The simulation does not trigger the actions, but scanning stored events can incur Replay charges.
 
 A history simulation shows what a changed source would have done for the detections a D&R rule matched in the past. It runs the [Replay](../../5-integrations/services/replay.md) service over your stored events. Each time the rule's `start workflow` action names the workflow, the inputs it renders are simulated through a `candidate` source and, optionally, a `baseline` source such as the approved one. Nothing is started, no action is called and no table is read or written.
-
-In the console, the workflow's **Test** tab shows a history panel where Replay supports it. The panel uses the rules in the policy's `dr_rules` and always shows the Replay cost estimate first.
 
 Through the API, add a `workflow_simulation` block to a [Replay request](../../5-integrations/services/replay.md#rest-api) sent to your organization's `replay` URL:
 
@@ -295,6 +301,8 @@ This excerpt shows the aggregate results in the response’s `workflow_simulatio
 
 ## Replay a run offline
 
+With `limacharlie workflow run replay RUN_ID`, the service simulates the recorded run without calling its actions. Add `--file candidate.json` to try a different source.
+
 Replay shows the path recorded by a finished or running workflow. It uses the stored transitions and original plan. It does not evaluate expressions on private inputs, make calls, resolve secrets or start a new run. It needs `workflow.run.get` and `workflow.set`.
 
 ```http
@@ -307,6 +315,8 @@ POST /runs/{run_id}/replay
 - Replay refuses custom mocks. To explore a different outcome or a changed draft, use `POST /simulate` with sample inputs. For a simulated action failure, set the mock to `{"$error":"action_failed"}`.
 
 ## Review a source before approval
+
+Ask for review with `limacharlie workflow review request inventory --source-file inventory.json`. Use `limacharlie workflow review list inventory --source-file inventory.json` to read the discussion. The `review` commands also include `comment`, `resolve`, `withdraw`, `approve` and `changes`. Review the exact bytes before recording a decision.
 
 A review is a discussion attached to one workflow name and one source digest. It records who asked, what was said and what a reviewer concluded.
 
@@ -351,6 +361,8 @@ Each call returns the discussion:
 - Writes are not retried for you. If an answer is lost, read the discussion before sending again.
 
 ## Revisions and rollback
+
+Use `limacharlie workflow revisions inventory` to list saved digests. Running `limacharlie workflow rollback inventory --sha256 DIGEST` restores a draft. Check the policy separately to see which version is live.
 
 The `workflow` record can keep earlier sources next to the current one:
 

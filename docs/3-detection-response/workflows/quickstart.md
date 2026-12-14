@@ -5,9 +5,9 @@ description: Create, test, approve and run a first workflow from the console or 
 # Quickstart
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. If the steps below report that Workflows is not enabled, it is not available for your organization. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. If the steps below report that Workflows is not enabled, it is not available for your organization. See [Workflows](index.md).
 
-You need a user or API key with `workflow.get`, `workflow.set`, `workflow_policy.get`, `workflow_policy.set`, `workflow.exec` and `workflow.run.get`. No role grants them by default.
+You need a user or API key with `workflow.get`, `workflow.set`, `workflow_policy.get`, `workflow_policy.set`, `workflow.exec` and `workflow.run.get`. To list workflows and policies in the console, also grant `workflow.get.mtd` and `workflow_policy.get.mtd`. No role grants them by default.
 
 The D&R example also needs `dr.set` to save a general rule, `apikey.ctrl` to create a key and `secret.set` to store it. The policy reviewer needs `secret.get` or `secret.get.inventory-key` and access to the secret's scope. An administrator can prepare the key and secret separately.
 
@@ -21,14 +21,14 @@ This workflow only transforms its input, so it needs no identity, host or secret
 
 ### Console
 
-1. In the sidebar, under **Automation**, select **Workflows**. If the page is not there, Workflows is not enabled for your organization.
+1. In the beta console, select **Workflows** at the top of the organization sidebar. If you customized your menu, check the hidden items too.
 2. Select **New workflow** and enter the name `hello`.
 3. On the **Definition** tab, set **Edit as** to **Source** and paste the JSON above.
 4. Select **Validate**. It shows the step count and the digest.
-5. On the **Test** tab, enter `{"name": "world"}` as the inputs and select **Run test**. The result is **The test completed**, and the `greet` step's output shows the message. Nothing runs for real.
+5. On the **Test** tab, enter `world` in the `name` field and select **Run test**. The result is **The test completed**, and the `greet` step's output shows the message. Nothing runs for real.
 6. Select **Save draft**.
 7. On the **Policy** tab, select **Create policy**, check **People can start runs**, then select **Review**. Read what the policy allows, check **I reviewed what this workflow does and what this policy allows.** and select **Save policy**. The status changes to **Approved**.
-8. Select **Start run**, enter `world` as the `name` input, select **Generate a key** and then **Start run**. Select **Open the run** to see its state and history.
+8. Select **Start run**, enter `world` as the `name` input, keep the generated key and select **Start run**. Select **Open the run** to see its state and history.
 
 To change the output without editing JSON, return to **Definition** and select the `greet` step in the graph. Its `message` field calculates a value from the input. A text field would return the same text every time. Select **Reference** to copy a value, or use an expression to calculate one. **Advanced JSON** shows the underlying configuration.
 
@@ -36,13 +36,15 @@ Use **Test** to simulate your draft. **Start run** uses the approved version and
 
 ### CLI
 
+Use CLI 5.19.0 or later. Select the organization you intend to use before you save or start anything. The last command takes the run ID returned by `run start`.
+
 ```sh
 limacharlie workflow validate --file hello.json
 limacharlie workflow simulate --file hello.json --inputs-json '{"name": "world"}'
 limacharlie workflow save hello --file hello.json
 limacharlie workflow policy set hello --source-file hello.json --allow-manual
 limacharlie workflow run start hello --idempotency-key hello-1 --inputs-json '{"name": "world"}'
-limacharlie workflow run get <run_id>
+limacharlie workflow run get RUN_ID
 ```
 
 - `simulate` runs nothing: it returns each step's result using only the inputs and mocks you give.
@@ -105,7 +107,7 @@ This workflow reads a sensor and posts its hostname to an inventory service you 
     limacharlie workflow run list
     ```
 
-For a periodic run, use a [schedule event](../../8-reference/schedule-events.md) as the trigger: `target: schedule` with, for example, `event: 24h_per_org`. See [Triggers](triggers.md#from-a-dr-rule) for typed inputs with `$path`.
+For a periodic run, use a [workflow schedule](triggers.md#schedules) or use a [schedule event](../../8-reference/schedule-events.md) as the trigger: `target: schedule` with, for example, `event: 24h_per_org`. See [Triggers](triggers.md#from-a-dr-rule) for typed inputs with `$path`.
 
 ## Next steps
 

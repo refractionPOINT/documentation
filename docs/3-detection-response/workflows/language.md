@@ -5,7 +5,7 @@ description: The Workflows definition format (schema 1) - inputs, steps, referen
 # Write a workflow
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
 A workflow source is a JSON document. The service stores it byte for byte and the policy approves its exact SHA-256, so keep the file you review and the file you save identical.
 

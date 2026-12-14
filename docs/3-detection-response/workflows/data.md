@@ -5,13 +5,15 @@ description: See selected Workflows run values with opt-in inspection, preview o
 # Run data and shared tables
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
 Run history, traces, replays and the operations summary never contain inputs or outputs. When people need to see some values, a policy writer chooses them explicitly. This page covers the three ways to do that: inspecting named fields of a run, previewing one read before a run, and shared tables of typed records.
 
 API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/{oid}` and take a JWT in `Authorization: Bearer`. None of these calls is retried for you, and their answers are never cached.
 
 ## Inspect run fields
+
+Run `limacharlie workflow run inspect RUN_ID` during the inspection window. Handle the returned values as live data.
 
 In the editor, open **Governance** to choose the fields and inspection window. Use **Preview** to try one eligible read from the approved version. To see actual values from a run, open it from **Runs** and request the fields before the window closes. **Save as test case** copies selected data into this browser. Never save personal data or secrets. The copy stays in local storage for this site after the inspection window closes. To remove it, open **Test**, find the case in its suite and choose **Delete case**. Clearing site data also removes other local suites. Fill in any missing inputs before testing.
 
@@ -54,6 +56,8 @@ POST /runs/{run_id}/inspect
 
 ## Preview one read
 
+For the example below, `limacharlie workflow preview inventory --source-file inventory.json --step lookup --inputs-file inputs.json --environment live` contacts the live service. Use the exact approved file and supply the declared inputs in `inputs.json`.
+
 A preview runs one read step of the approved source once, with inputs you supply, and returns its inspection fields. Use it to check that a lookup returns what you expect before you rely on it. No run is created and nothing is stored.
 
 ```http
@@ -90,6 +94,8 @@ A shared table holds typed records that several workflows and people can use, fo
              "case": "case", "handled": "boolean"},
  "ttl_seconds": 604800}
 ```
+
+Create the example schema with `limacharlie workflow table set handled --column host=string --column first_seen=timestamp --column count=number --column case=case --column handled=boolean --ttl-seconds 604800`.
 
 | Column type | Value |
 | --- | --- |
@@ -158,6 +164,8 @@ POST /records/search
 - There is no filter or sort on the server. To filter, sort, count or export, read every page first. A filter over one page covers only that page.
 
 ### Change a record
+
+Use `limacharlie workflow records search handled --all` to find records and their versions. Create a row with `limacharlie workflow records put handled --key example --value-file row.json`. To replace it, add `--etag` with the version you read. To delete that version, use `limacharlie workflow records delete handled --key example --etag ETAG --confirm`.
 
 ```http
 POST /records/change

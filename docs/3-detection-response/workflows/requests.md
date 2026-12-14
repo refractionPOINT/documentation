@@ -5,7 +5,7 @@ description: Ask people questions inside a Workflows run, send notifications, ge
 # People, AI and private actions
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
 A run can pause for an answer from three kinds of party: a person, one of your AI agents, or a runner you host inside your own network. In each case the run waits in the `waiting` or `approval` state without holding a worker, and resumes only when the answer arrives through an authenticated LimaCharlie call.
 
@@ -43,7 +43,7 @@ Add a `prompt` to an `approval` or `signal` step to tell people what you need an
 | `remind_seconds` | Sends a reminder to `channel` this many seconds after the request opens |
 | `escalate_seconds`, `escalate_channel` | Sends an escalation to `escalate_channel` this many seconds after the request opens |
 
-Select the request step in the graph and choose assignees by email when you can list the organization's users. You can also enter a user ID with the `user:` prefix. The workflow stores each person's ID.
+In the beta console, select the request step in the graph and choose assignees by email when you can list the organization's users. You can also enter a user ID with the `user:` prefix. The workflow stores each person's ID.
 
 Only signed-in users can answer a prompt, even if you omit `assignees`. If you list assignees, only those users can answer. A reminder requires a channel. An escalation requires its own channel and must come after any reminder. Both times are measured from the start of the wait and must fall before the step timeout.
 
@@ -78,6 +78,9 @@ When a step names a `channel`, or a [monitor](governance.md#monitors) fires, the
 - A notification is sent once and is not retried. A run that waits on a request is always listed in the console, notification or not.
 
 ## AI answers
+
+!!! warning "Check the session runner first"
+    The agent needs `limacharlie workflow answer` in its **session environment**, available from CLI 5.19.0. Older runner images cannot submit an answer even when the catalog lists `ai_answers`. Upgrading your own workstation does not upgrade the session. Confirm runner support before depending on this step and provide a timeout path.
 
 An `ai.ask` step asks one of your AI agents a question about the run's data and waits for an answer in a shape you declare. The answer becomes the step's output, so later steps can branch on it.
 
@@ -176,7 +179,7 @@ A private action is a `signal` step with a `private_action` name and the runner'
 
 ### Run the runner
 
-The runner is part of the `limacharlie` CLI. Install it on a host that can reach your service. Check that the installed CLI lists the **private** command group under **workflow**, with **check** and **run**. If those commands are missing, that version cannot act as the runner.
+Install the LimaCharlie CLI, version 5.19.0 or later, on a host that can reach your service.
 
 1. Create an API key with exactly `workflow.run.get` and `workflow.exec`. The runner refuses to start with any other permission, another organization's key or a user's credential. Its key ID is the `responder` in the source.
 2. Store the key and your service's credential in files only the runner's user can read.
@@ -194,8 +197,8 @@ The runner is part of the `limacharlie` CLI. Install it on a host that can reach
        "fields": {"owner": "data.owner", "open_tickets": "data.tickets.0.count"}}]}
     ```
 
-4. Save the configuration as `/etc/lc-private/runner.json`. Under **workflow private**, use **check** with `--config /etc/lc-private/runner.json` to read the configuration and certificates locally. This check does not contact the service.
-5. After the check passes, use **run** with the same `--config` argument to poll. Add `--once` if a scheduler starts each poll.
+4. Save the configuration as `/etc/lc-private/runner.json`. Run `limacharlie workflow private check --config /etc/lc-private/runner.json` to read the configuration and certificates locally. This check does not contact the service.
+5. After the check passes, use `limacharlie workflow private run --config /etc/lc-private/runner.json` to poll. Add `--once` if a scheduler starts each poll.
 
 The runner acts on a run only when its workflow, approved digest, step and private action all match one configured action. It then:
 

@@ -5,7 +5,7 @@ description: The Workflows connector catalog - every connector action, its field
 # Connectors
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
 A `connector` step runs one fixed request to a vendor API. The source names the action and a [connection](actions.md#connections) and fills in typed fields. It never sets the URL, the method, headers or credentials.
 

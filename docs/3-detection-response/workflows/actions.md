@@ -5,7 +5,7 @@ description: What a Workflows step can call - native LimaCharlie actions, extens
 # Actions and connectors
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
 Every action is allowed by the workflow's policy, never by the source. The policy is a `workflow_policy` record with the same name as the workflow:
 
@@ -170,6 +170,8 @@ Workflows uses a credential that you create in the other product and store in yo
 Never put a credential in a source, run inputs, signal data, table values, simulation mocks or samples, or a review comment.
 
 ### Check a connection
+
+To check the approved connection in the following example, run `limacharlie workflow connection check notify --connection team --action slack.send_message`.
 
 A connection check asks the provider one fixed, read-only question with the stored credential, without starting a run. You choose only which approved connection and connector action to check, not a URL, header or credential.
 

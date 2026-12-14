@@ -405,23 +405,24 @@ nav:
       - Behavioral Detection: 3-detection-response/behavioral-detection.md
       - Unit Tests: 3-detection-response/unit-tests.md
       - Alternate Targets: 3-detection-response/alternate-targets.md
-      - Workflows (Experimental):
-          - Overview: 3-detection-response/workflows/index.md
-          - Quickstart: 3-detection-response/workflows/quickstart.md
-          - Write a Workflow: 3-detection-response/workflows/language.md
-          - Actions & Connectors: 3-detection-response/workflows/actions.md
-          - Connector Catalog: 3-detection-response/workflows/connectors.md
-          - Triggers: 3-detection-response/workflows/triggers.md
-          - Runs & Operations: 3-detection-response/workflows/operations.md
-          - People, AI & Private Actions: 3-detection-response/workflows/requests.md
-          - Run Data & Shared Tables: 3-detection-response/workflows/data.md
-          - Governance & Team Libraries: 3-detection-response/workflows/governance.md
       - Managed Rulesets:
           - Community Rules: 3-detection-response/managed-rulesets/community-rules.md
           - Sigma Converter: 3-detection-response/managed-rulesets/sigma-converter.md
           - Soteria EDR: 3-detection-response/managed-rulesets/soteria/edr.md
           - Soteria AWS: 3-detection-response/managed-rulesets/soteria/aws.md
           - Soteria M365: 3-detection-response/managed-rulesets/soteria/m365.md
+
+  - Workflows (Experimental):
+      - Overview: 3-detection-response/workflows/index.md
+      - Quickstart: 3-detection-response/workflows/quickstart.md
+      - Write a Workflow: 3-detection-response/workflows/language.md
+      - Actions & Connectors: 3-detection-response/workflows/actions.md
+      - Connector Catalog: 3-detection-response/workflows/connectors.md
+      - Triggers: 3-detection-response/workflows/triggers.md
+      - Runs & Operations: 3-detection-response/workflows/operations.md
+      - People, AI & Private Actions: 3-detection-response/workflows/requests.md
+      - Run Data & Shared Tables: 3-detection-response/workflows/data.md
+      - Governance & Team Libraries: 3-detection-response/workflows/governance.md
 
   - Data & Queries:
       - Overview: 4-data-queries/index.md

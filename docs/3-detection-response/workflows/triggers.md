@@ -5,7 +5,7 @@ description: How a Workflows run starts - manual and API starts, the D&R start w
 # Triggers
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
 Every start names a workflow and supplies inputs that match its declared `inputs`. The run uses the source whose digest the policy approves at that moment, and keeps that definition until it ends.
 
@@ -19,16 +19,18 @@ Every start names a workflow and supplies inputs that match its declared `inputs
 
 ## Manual and API starts
 
-All API paths are relative to `https://api.limacharlie.io/v1/workflows/{oid}` and take a JWT in `Authorization: Bearer`.
+API paths are relative to `https://api.limacharlie.io/v1/workflows/{oid}`. Use a JWT in `Authorization: Bearer` for API calls. [Signed webhooks](#signed-webhooks) use their own authentication.
+
+These examples assume the approved workflow takes a string `sid` and its policy allows manual starts. The [quickstart](quickstart.md#start-from-a-dr-rule) grants only a rule permission to start `inventory`. If you also need manual starts, have the policy reviewer enable `allow_manual` while preserving the rule and action grants.
 
 ```sh
 limacharlie workflow run start inventory --idempotency-key enrollment-42 \
-    --inputs-json '{"sid": "<sensor id>", "register": true}'
+    --inputs-json '{"sid": "<sensor id>"}'
 ```
 
 ```http
 POST /runs
-{"workflow": "inventory", "inputs": {"sid": "<sensor id>", "register": true}, "idempotency_key": "enrollment-42"}
+{"workflow": "inventory", "inputs": {"sid": "<sensor id>"}, "idempotency_key": "enrollment-42"}
 ```
 
 The answer is a receipt with the `run_id`, `state` and approved `sha256`. The idempotency key (1 to 128 bytes) is yours: if the answer is lost, send the same start again with the same key and inputs to get the same run. Reusing a key with other inputs or another workflow is a conflict (`409`). Keys are scoped to the organization and the caller for as long as the run is kept.
@@ -40,6 +42,8 @@ For example, suppose the approved version takes a `host` and a newer draft takes
 If you cannot read the policy, the console cannot identify the approved version. When stored versions have different input fields, enter a JSON object matching the approved version. Ask a policy reviewer to confirm the fields if you are unsure.
 
 ## Start from a selected item
+
+To check the mapping locally, use `limacharlie workflow launch suggest --file wf.json --kind detection`. Use `limacharlie workflow launch inputs --file wf.json --kind detection --item-file detection.json` to build inputs from a saved item. Neither command starts a run.
 
 A source can declare how to fill its inputs from an item someone selected, such as a detection or a sensor. Add a root `launch` list. Each entry names a `kind` and maps declared input names to fields of the selected item:
 
@@ -89,8 +93,9 @@ respond:
 
 - `workflow` is a literal workflow name.
 - A string holding `{{` is a [template](../../4-data-queries/template-strings.md) and always renders a string. Other strings are literals.
-- `{$path: <path>}` copies the value at that path with its own JSON type (number, boolean, object, list or null). Paths use `/` separators and `[N]` list indexes, as in detection operators. Use a single match with up to 32 segments and 512 bytes. A wildcard, missing value or ambiguous match prevents delivery. Before enabling the rule, use a test event and confirm the run receives the expected value type. If typed paths are unavailable in your region, use string templates and declare string inputs.
-- A missing field, `secret` or `pivot` templates, or rendered inputs over 64 KiB fail the action and send nothing.
+- `{$path: <path>}` copies the value at that path with its own JSON type (number, boolean, object, list or null). Paths use `/` separators and `[N]` list indexes, as in detection operators. Use a single match with up to 32 segments and 512 bytes. A missing value or ambiguous match prevents delivery. Before enabling the rule, use a test event and confirm the run receives the expected value type. If typed paths are unavailable in your region, use string templates and declare string inputs.
+- A wildcard in a `$path` or a template that uses `secret` or `pivot` prevents the rule from being saved.
+- A match on an event restricted by a resource ACL, a missing input field or rendered inputs over 64 KiB prevent the run from starting.
 - The policy's `dr_rules` must list the rule as `<hive>.<rule name>`, for example `general.register-device` for rule `register-device` in the `dr-general` hive.
 - Each match starts a separate run.
 
@@ -120,20 +125,13 @@ X-Workflow-Signature: <signature>
 | `X-Workflow-Id` | A unique ID for this delivery matching `^[A-Za-z0-9_-]{1,128}$`, such as a UUID |
 | `X-Workflow-Signature` | 64 lowercase hex characters: HMAC-SHA256, keyed with the secret, of `timestamp + "." + oid + "." + workflow + "." + id + "." + body` |
 
-The signature covers the body's exact bytes, so sign the same bytes you send:
+To send a live delivery from the CLI, store the secret in a file readable only by the sender. The file must contain exactly the secret bytes. Replace `send` with `sign` to print just the path and signed headers without delivering anything. Treat the signed headers as sensitive.
 
 ```sh
-OID="<your organization ID>"
-WORKFLOW="inventory"
-ID="$(uuidgen)"
-TS="$(date +%s)"
-SIG="$({ printf '%s.%s.%s.%s.' "$TS" "$OID" "$WORKFLOW" "$ID"; cat body.json; } \
-  | openssl dgst -sha256 -hmac "$HOOK_SECRET" -hex | sed 's/^.* //')"
-curl -sS -X POST "https://api.limacharlie.io/v1/workflows/$OID/hooks/$WORKFLOW" \
-  -H 'Content-Type: application/json' \
-  -H "X-Workflow-Timestamp: $TS" -H "X-Workflow-Id: $ID" -H "X-Workflow-Signature: $SIG" \
-  --data-binary @body.json
+limacharlie workflow webhook send inventory --body-file body.json --secret-file hook.key --id delivery-42
 ```
+
+If you implement a sender yourself, sign the exact bytes sent over the wire. Reformatting JSON or adding a newline changes the signature. Keep the secret out of command-line arguments and logs.
 
 - A valid request answers a run receipt. A delivery is sent once; the service never retries it.
 - `X-Workflow-Id` is the delivery's idempotency key. Resending the same ID with the same body returns the same run, so a sender can safely repeat an uncertain delivery with a new timestamp and signature. The same ID with a different body is refused with `409`.

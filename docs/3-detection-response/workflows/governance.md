@@ -5,7 +5,7 @@ description: Govern Workflows releases and load with review and test gates, paus
 # Governance and team libraries
 
 !!! warning "Experimental"
-    Workflows is experimental and not available in every region. See [Workflows](index.md).
+    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
 These policy fields and shared records help a team run many workflows the same way: declared in configuration, with no per-organization setup step. Every field is optional. A policy without them behaves as before.
 
@@ -41,6 +41,8 @@ These policy fields and shared records help a team run many workflows the same w
 - Failure and duration alerts use the monitor settings at the start of the run. The service discards a pending notification if the full policy has changed before delivery.
 
 ## Team library
+
+To share a test definition, use `limacharlie workflow library set inventory --kind tests --workflow inventory --content-file tests.json`. Supply just the JSON content in the file. Include the current `--etag` to replace an existing record. Check for an existing layout before replacing it.
 
 The `workflow_library` Hive holds authoring material that several people share. It is never run. Each record is:
 
@@ -87,7 +89,7 @@ A tests record keeps the cases a workflow must pass. With `require_tests`, every
 
 Set an organization limit for the total number of live runs you want to allow each month. Give a noisy workflow a smaller limit to keep it from consuming the whole allowance. For example, with 10,000 runs for the organization and 500 for a triage workflow, triage stops at 500 or when the organization reaches 10,000, whichever comes first. The 500 runs are part of the 10,000. They are never reserved.
 
-One new live run counts once when accepted, whether it starts manually, from a console item, from a D&R rule, on a schedule or through a signed webhook. Steps, child workflows, waits, decisions, retries, duplicate deliveries, recovery and reconciliation add no units. A new start with a different idempotency key counts again. A cancellation, a wait that expires or an action that fails after acceptance still counts. A confirmed platform failure returns one unit to the original month.
+Counting begins when metering is enabled for the organization. Earlier starts are excluded. One new live run counts once when accepted, whether it starts manually, from a console item, from a D&R rule, on a schedule or through a signed webhook. Steps, child workflows, waits, decisions, retries, duplicate deliveries, recovery and reconciliation add no units. A new start with a different idempotency key counts again. A cancellation, a wait that expires or an action that fails after acceptance still counts. A confirmed platform failure returns one unit to the original month.
 
 Testing a draft, previewing a read, simulating and replaying use no live run units. AI providers, historical searches and third-party services may have their own costs. Monthly run limits do not control those costs. Hourly quotas and concurrent run limits apply separately.
 
@@ -95,7 +97,7 @@ Limits recur each calendar month at midnight UTC on the first day. The default i
 
 ### Check limits in the console
 
-Open **Workflows → Run usage and limits** to see how many runs started manually, by rule, by schedule or by webhook. The page warns at 80% of a limit. The month-end estimate assumes your usage continues at the same pace. It does not reserve any runs.
+In the beta console, open **Workflows → Run usage and limits** to see how many runs started manually, by rule, by schedule or by webhook. The page warns at 80% of a limit. The month-end estimate assumes your usage continues at the same pace. It does not reserve any runs.
 
 Choose **Change limit** for the organization or a workflow. Review how the new limit affects starts before saving. If someone else changes it first, review the current limit and confirm your change again.
 
@@ -103,11 +105,15 @@ A refused start creates no entry in **Runs** and does not trigger a run failure 
 
 ### Read usage
 
+Use `limacharlie workflow usage --all` for all workflows or `limacharlie workflow usage --workflow triage` for one workflow and its organization. Check both rows because either limit can stop new starts.
+
 With `workflow.run.get`, send `POST /usage` with `{}` for this month. Use `month` in `YYYY-MM` format for the current month or one of the previous 12. Add `workflow` to look up one name, including a workflow with no starts yet.
 
 The response gives `organization`, up to 100 `workflows`, the reported `month` and `resets_at`. Each row has `started`, `credited`, net `units`, counts by source (`manual`, `dr`, `schedule`, `webhook`) and the current `limit` and `version`. Even a report for an earlier month shows the limit in effect today. For another page, send the response's `month` and pass `next` as `after`. Omit `workflow` when paging.
 
 ### Change a limit
+
+To set a first monthly limit of 500 runs, check that the workflow row has version `0` and run `limacharlie workflow budget set --workflow triage --limit 500 --expected-version 0`. For a later change, use the version you just read. Omit `--workflow` and use the organization row's version to change the organization limit. Use `--limit unlimited` to remove a limit.
 
 You also need `workflow_policy.get` and `workflow_policy.set`. Read usage first. To set a first limit on `triage`, send the following request.
 
@@ -120,7 +126,31 @@ Omit `workflow` to change the organization limit. Send the limit as a string fro
 
 A refused start returns HTTP 409 with `run_budget_exceeded`. No run was created. Check both limits before trying again. If you manage multiple organizations, each organization enforces its own limit.
 
+### Allocate runs across organizations
+
+An MSSP can plan changes from one allocation file. In this example, replace the two placeholders with different organization IDs. An optional `environment` selects a CLI credential profile for that organization. Otherwise the current credentials need access to each listed organization.
+
+```json
+{"total": 50000, "orgs": [
+  {"oid": "ORG_A", "limit": 20000, "workflows": {"triage": 5000}},
+  {"oid": "ORG_B", "limit": 30000}
+]}
+```
+
+Save this as `caps.json`. Review the plan before applying it, especially reductions below this month's usage. Only `apply` changes limits.
+
+```sh
+limacharlie workflow budget plan --allocations caps.json --out plan.json
+limacharlie workflow budget apply --allocations caps.json --plan plan.json
+limacharlie workflow budget verify --allocations caps.json
+limacharlie workflow budget report --allocations caps.json --workflows
+```
+
+The optional `total` requires finite organization limits whose sum fits within it. Each organization enforces its own limit independently. There is no shared pool. Omitted caps stay unchanged. If one write fails, earlier changes can remain in effect. Verify and plan again before retrying. Check `partial` on reports because unreadable organizations are excluded from the total. Exit code 4 indicates an incomplete read, a verification mismatch or an unapplied change. Use `--concurrency` to process 1 to 16 organizations at once.
+
 ## Monitors
+
+Use `limacharlie workflow monitors --workflow inventory` for recent alerts. Omit `--workflow` to see alerts across the organization.
 
 A monitor raises an alert when a workflow fails or behaves unlike its usual pattern:
 
@@ -163,6 +193,8 @@ A shared connection is one credential binding that several policies use, so you 
  "test_secret": "hive://secret/slack-bot-sandbox"}
 ```
 
+Create this connection with `limacharlie workflow connection set slack-alerts --host slack.com --secret hive://secret/slack-bot --kind bearer --test-secret hive://secret/slack-bot-sandbox`.
+
 A policy names it under an alias, which steps use like any connection name:
 
 ```json
@@ -177,7 +209,27 @@ A policy names it under an alias, which steps use like any connection name:
 - The record is read again before each effect. If it is removed, disabled or changed, running workflows that use it stop `blocked` at their next step.
 - To rotate the credential, replace the secret's value in the secrets manager. Policies do not change.
 
+## Manage workflows as code
+
+Select each Hive explicitly. Neither `--all` nor `--all-available` includes these records. Keep the exact source text and retained revisions, since the approved digest may refer to an older revision.
+
+```sh
+limacharlie sync pull --config-file workflows.yaml --hive-workflow --hive-workflow-policy --hive-workflow-connection --hive-workflow-table --hive-workflow-library
+```
+
+Review the file and select the target organization. Check that its referenced secrets exist. Preview the changes in dependency order. Remove `--dry-run` from each command only after review, applying that group before previewing the next. The final command can change which version runs and what it can access.
+
+```sh
+limacharlie sync push --config-file workflows.yaml --hive-workflow-connection --hive-workflow-table --dry-run
+limacharlie sync push --config-file workflows.yaml --hive-workflow --hive-workflow-library --dry-run
+limacharlie sync push --config-file workflows.yaml --hive-workflow-policy --dry-run
+```
+
+Sync covers table schemas only. Manage individual rows through [shared table records](data.md#list-records). Monthly caps have their own [allocation file](#allocate-runs-across-organizations).
+
 ## Promote across organizations
+
+Use `limacharlie workflow preflight inventory` to check the current organization. To check each stage without changing anything, use `limacharlie workflow stages check inventory --rollout-file rollout.json --expected-file inventory.json`. The CLI takes a JSON object with a `stages` array. Give each stage a `name`, an `orgs` array of organization IDs and the expected approved digest in `pin`. The console's rollout export uses YAML.
 
 Open **Staged fleet rollout** on a saved workflow. The source for promotion is the version approved in the organization you are viewing. Check its digest before you continue. If you have an unapproved draft, save and approve it separately before promoting it.
 

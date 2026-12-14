@@ -594,11 +594,12 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 ### Workflows (experimental) {#workflows}
 
 - What it does: Connects events, decisions, approvals, signals and actions in a versioned workflow. A rule can start one without creating a detection. Optional features ask people or your AI agents for structured answers, read from services inside your network through a runner you host, keep shared typed tables, show selected run values, and gate releases with reviews, tests, start limits and monitors.
-- Good fit for: Teams already in the experimental rollout that need repeatable automation across services.
+- Good fit for: Teams in the experimental rollout that need repeatable automation across services. Confirm access for the organization before proposing Workflows.
 - Requires: none
 - You provide: An enabled organization, explicit workflow permissions, a reviewed definition and an approval policy.
 - Onboarding: `advanced`
 - Set up: [Workflows quickstart](3-detection-response/workflows/quickstart.md)
+- Console: **Workflows** in the beta sidebar
 - CLI: `limacharlie workflow`
 - Pricing: pricing page
 

@@ -5,7 +5,7 @@ description: Workflows (experimental) run ordered, declarative automation steps 
 # Workflows (experimental)
 
 !!! warning "Experimental"
-    Workflows is an experimental feature. It is enabled per region and per organization, and is not available everywhere. Where it is off, the API answers `404`, the CLI reports that the feature is not enabled, and the console does not show the **Workflows** page. Behavior, limits and formats can change without notice and without backward compatibility. Do not depend on it for production response.
+    Workflows is available to selected organizations during the experimental rollout. If your organization has no access, the API returns `404`, the CLI reports that Workflows is disabled, and the console may hide the page or show an availability message. Saving a rule with `start workflow` fails where the action is disabled. Behavior, limits and formats can change without notice and without backward compatibility. Do not depend on it for production response.
 
 A workflow is a short, declarative list of steps: read data, transform it, wait for an approval or a signal, keep small records between runs, call a LimaCharlie action or an external HTTPS service, and branch on the results. No user code runs. Each run is durable: it survives restarts, waits and approvals without holding a worker, and records an ordered history.
 
@@ -33,9 +33,11 @@ The split is deliberate:
 - Everything the policy leaves out is denied: who can start it, which D&R rules, which HTTP hosts, which extension actions and which credentials.
 - Credentials never appear in a source. Steps name a policy **connection** or use the policy **identity**, both stored as `hive://secret/<name>` references.
 
-Read [Write a workflow](language.md) for the definition format, [Actions and connectors](actions.md) for what a step can call, the [connector catalog](connectors.md) for vendor actions, [Triggers](triggers.md) for the ways a run starts, and [Runs and operations](operations.md) for run states, approvals, signals, recovery, reviews and rollback. [People, AI and private actions](requests.md) covers questions to people, AI answers and reads from your own network. [Run data and shared tables](data.md) covers inspection, previews and shared records. [Governance and team libraries](governance.md) covers release gates, start limits, monitors, shared connections and team tests. Start with the [Quickstart](quickstart.md).
+Read [Write a workflow](language.md) for the definition format, [Actions and connectors](actions.md) for what a step can call, the [connector catalog](connectors.md) for vendor actions, [Triggers](triggers.md) for the ways a run starts, and [Runs and operations](operations.md) for run states, approvals, signals, recovery, reviews and rollback. [People, AI and private actions](requests.md) covers questions to people, AI answers and reads from your own network. [Run data and shared tables](data.md) covers inspection, previews and shared records. [Governance and team libraries](governance.md) covers release gates, start limits, monitors, shared connections and team tests. Start with the [Quickstart](quickstart.md) or [manage workflows as code](governance.md#manage-workflows-as-code).
 
 ## Capabilities
+
+This guide describes the beta console and [LimaCharlie CLI 5.19.0](https://pypi.org/project/limacharlie/). Console navigation and editor controls may differ in older releases. Use `limacharlie workflow --help` to explore commands or see the [CLI reference](https://github.com/refractionPOINT/python-limacharlie/blob/master/doc/cli/workflows.md) for examples and file formats.
 
 Regions can run different versions of this experimental service. `GET /catalog` returns a `capabilities` list; check it before using one of these features, and treat a feature it does not list as unavailable.
 
@@ -72,7 +74,7 @@ No role preset includes Workflows permissions. Grant them explicitly to users an
 
 | Permission | Allows |
 | --- | --- |
-| `workflow.get`, `workflow.set`, `workflow.del` | Read, write and delete sources. `workflow.get` reads reviews, and with `workflow.set` comments on them. `workflow.set` also allows the catalog, validate, simulate, impact, import and replay calls. |
+| `workflow.get`, `workflow.set`, `workflow.del` | Read, write and delete sources. `workflow.get` reads reviews, and with `workflow.set` comments on them. `workflow.set` also allows the catalog, validate, simulate, impact and import calls. Replaying a run requires both `workflow.set` and `workflow.run.get`. |
 | `workflow.get.mtd` | List workflows and team library entries |
 | `workflow.set.mtd` | Enable or disable a source record |
 | `workflow_policy.get`, `workflow_policy.set`, `workflow_policy.del` | Read, write and delete policies |
