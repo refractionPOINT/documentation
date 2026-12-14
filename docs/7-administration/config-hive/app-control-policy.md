@@ -25,7 +25,7 @@ Both hives are partitioned by organization, like the other Config Hive types. Ea
 | `tags` | No | List of sensor tags. A sensor matches only if it carries all of them. Empty or omitted matches any sensor. At most 64 tags, each at most 256 bytes, with no duplicates and no leading or trailing whitespace. |
 | `mode` | Yes | `off`, `permissive`, `permissive_sync` or `enforcing`. See [Modes](#modes). |
 | `stance` | Yes | `allowlist` or `blocklist`. There is no default, so you always choose one on purpose. See [Stance](#stance). |
-| `trust_os_vendor` | No | Boolean, default `true`. When `true`, binaries signed by the operating system vendor are implicitly allowed: Apple platform binaries on macOS, Microsoft-signed binaries on Windows and, on Linux, files installed by a package the distribution signed (see [package provenance](../../5-integrations/extensions/limacharlie/app-control/linux.md#os-vendor-trust-package-provenance)). Deny rules still win. On a Linux host whose package index lists no platform package, an `enforcing` `allowlist` with `trust_os_vendor: true` runs as `permissive_sync` until it does (see [When the host has no package information](../../5-integrations/extensions/limacharlie/app-control/linux.md#when-the-host-has-no-package-information)). |
+| `trust_os_vendor` | No | Boolean, default `true`. When `true`, binaries signed by the operating system vendor are implicitly allowed: Apple platform binaries on macOS, the binaries of Windows itself on Windows and, on Linux, files installed by a package the distribution signed (see [package provenance](../../5-integrations/extensions/limacharlie/app-control/linux.md#os-vendor-trust-package-provenance)). Other software that Microsoft signs is not covered and needs an allow rule of its own, such as a `signer` or `path` rule. Deny rules still win. On a Linux host whose package index lists no platform package, an `enforcing` `allowlist` with `trust_os_vendor: true` runs as `permissive_sync` until it does (see [When the host has no package information](../../5-integrations/extensions/limacharlie/app-control/linux.md#when-the-host-has-no-package-information)). |
 | `on_enable` | No | `leave`, `report` or `terminate`. What the sensor does about programs that are already running when the policy arrives. When omitted, the sensor reports them. A blank value is refused. See [Programs that are already running](#programs-that-are-already-running). |
 
 Keywords are case-sensitive and must be lowercase exactly as shown. Unknown fields are refused when you save the record.
@@ -75,7 +75,7 @@ The stance sets the answer for a program that no rule matches.
 
 The sensor works through the policy in a fixed order and stops at the first answer:
 
-1. Deny rules. A matching deny rule always blocks.
+1. Deny rules. A matching deny rule always blocks, with one exception: on Windows and macOS, the sensor allows its own binaries, recognized by their code signature, before it checks any rule.
 2. Allow rules.
 3. OS vendor trust, if `trust_os_vendor` is `true`.
 4. The stance.
@@ -114,7 +114,7 @@ All examples use the CLI generic hive commands. Pass `--oid <oid>` if your CLI i
 
 ### A Windows allowlist policy
 
-Save this as `windows-allowlist.json`. It covers every Windows sensor, evaluates but does not block, and trusts Microsoft-signed binaries.
+Save this as `windows-allowlist.json`. It covers every Windows sensor, evaluates but does not block, and trusts the binaries of Windows itself.
 
 ```json
 {
