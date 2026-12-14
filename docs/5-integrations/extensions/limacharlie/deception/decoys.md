@@ -139,6 +139,7 @@ A host that cannot take decoys right now shows one cause at a time: the first of
 | Host cause | What it means | What to do |
 | --- | --- | --- |
 | `sensor_core_too_old` | The sensor's core executable predates this feature, and a version change does not replace it. | Reinstall the sensor (or run its binary upgrade). |
+| `sensor_driver_too_old` | The sensor's file driver on this host is too old for decoy placement. | Upgrade the sensor. |
 | `sensor_container_kernel_unsupported` | A containerized sensor runs on a kernel that cannot identify the sensor's own file activity from inside a container. A sensor upgrade does not fix it. | Install the sensor on the host itself, or run the container on a newer kernel. |
 | `sensor_no_host_fs` | A Linux sensor in a container cannot see the host's files. | Give it the host file system (`HOST_FS`): see [Containers and Kubernetes](#containers-and-kubernetes). |
 | `sensor_host_fs_read_only` | A Linux sensor in a container sees all of the host's files read-only. | Mount the host file system writable: see [Containers and Kubernetes](#containers-and-kubernetes). |

@@ -355,7 +355,7 @@ The Observations tab sends these requests to the `ext-app-control` extension. Ea
 | `set_observation_status` | `app_control.set` | `selection` and `status` (`new`, `ignored` or `pending`) required, `note`, `cursor`. Call again with `next_cursor` until done. |
 | `allow_observations` | `app_control.set` | `selection` (required), `scope` (`{"mode": "observed"}`, the default, `"all"`, or `"policies"` with `policies`), `dry_run`, `confirm_broad` (needed for rules that trust a whole signer or certificate root, and for every installer rule), `installers` (`app_id` to an installer kind), `overrides` (`app_id` to a rule kind), `plan_digest` (the apply is refused when the plan changed since the dry run). |
 
-A `selection` is either `{"app_ids": [...]}`, at most 500, or `{"filter": {...}, "exclude_ids": [...]}` with the filters of `list_observations`.
+A `selection` is either `{"app_ids": [...]}`, at most 500, or `{"filter": {...}, "exclude_ids": [...]}` with the filters of `list_observations`. `allow_observations` takes at most 5,000 programs by filter in one call, and refuses a larger selection.
 
 ```bash
 limacharlie extension request --name ext-app-control --action get_observation_summary --impersonate --oid "$OID"

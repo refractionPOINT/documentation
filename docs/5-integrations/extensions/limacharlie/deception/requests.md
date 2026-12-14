@@ -98,6 +98,8 @@ A code's meaning never changes; new codes may be added.
 | Code | Meaning |
 | --- | --- |
 | `bad_request_type` | The request's data does not have the shape of the action. |
+| `fleet_too_many_orgs` | A `fleet_summary` request names more than 1,000 organizations. |
+| `invalid_oid` | An organization id in a `fleet_summary` request is not a lowercase UUID. |
 | `unknown_policy` | The request names a policy that is not in the configuration. |
 | `unknown_state` | A state filter or value is not one the request accepts. |
 | `unknown_layer` | A layer filter is not a known alert layer. |
@@ -188,7 +190,7 @@ A code's meaning never changes; new codes may be added.
 | `drop_ref_required` | Get_drop takes a drop_id or a name, exactly one of them. |
 | `unknown_managed_by` | A managed_by filter is neither config nor api. |
 | `unknown_drop_sort` | A `list_drops` `sort` is neither `created` nor `last_hit`. |
-| `invalid_last_hit_filter` | A `list_drops` `last_hit` is not `never`, `since` or `not_since`, its `last_hit_since` is missing or not an RFC 3339 time, or `last_hit_since` is given without `since` or `not_since`. |
+| `invalid_last_hit_filter` | A `list_drops` `last_hit` is not `never`, `since` or `not_since`, its `last_hit_since` is missing or not an RFC 3339 time, `last_hit_since` is given without `since` or `not_since`, or `since` or `not_since` is combined with `sort: created`. |
 | `last_hit_of_deleted` | Deleted tokens are not listed by last hit: leave `deleted` out of `states`. |
 | `drop_sync_backlog` | The configuration's `drops` are not all applied within one sync pass; the request is retried to continue. |
 
@@ -211,7 +213,7 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `template_plan_failed` | The template could not be planned on the sensor; the text says why. |
 | `placement_skipped` | A planned decoy was not placed on the sensor this time; the text says why. |
 | `host_cloud_sensor` | The sensor is an adapter or cloud sensor: no decoy is ever placed on it. |
-| `sensor_too_old`, `sensor_core_too_old`, `sensor_container_kernel_unsupported`, `sensor_no_host_fs`, `sensor_host_fs_read_only`, `sensor_state_unwritable`, `sensor_clock_off`, `file_events_unavailable` | The sensor cannot place files right now: nothing is planned for the host. See [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement). |
+| `sensor_too_old`, `sensor_core_too_old`, `sensor_driver_too_old`, `sensor_container_kernel_unsupported`, `sensor_no_host_fs`, `sensor_host_fs_read_only`, `sensor_state_unwritable`, `sensor_clock_off`, `file_events_unavailable` | The sensor cannot place files right now: nothing is planned for the host. See [Sensor requirements for placement](decoys.md#sensor-requirements-for-placement). |
 | `sensor_version_unread` | The sensor's version was not read yet: decoys are placed once it is. |
 | `host_sleeper_mode` | The sensor is in lc:sleeper mode: no decoy can be placed. |
 | `host_epp_mode` | The sensor is in lc:epp mode: its file forensics collector is off, so no decoy can be placed. |

@@ -37,11 +37,11 @@ status: draft
 | `action` | Yes | `type`, one of the [action types](#action-types), and `args`, its arguments. |
 | `breaks` | Yes | In plain words, what stops working while the mitigation is applied. |
 | `breakage` | Yes | `low`, `medium` or `high`. In `auto` [mode](../mitigations.md#modes), proposals above `max_auto_breakage` wait for an approval. |
-| `expires_after` | Yes | `<n>h` or `<n>d`, at most `365d`. The sensor removes the mitigation on its own at that time, even while offline. |
+| `expires_after` | Yes | `<n>h` or `<n>d`, from `1h` to `365d`. The sensor removes the mitigation on its own at that time, even while offline. |
 | `remove_when_patched` | No | Default `true`: the mitigation is removed once the host is patched. |
 | `when_in_use` | No | `skip` (default) or `apply`. See [When the target is in use](#when-the-target-is-in-use). |
-| `enforcement` | No | `enforce` or `monitor`. Left out, the record monitors when its action type can be monitored, and is refused (`enforcement_required`) when it cannot. `monitor` on a type that cannot be monitored is refused (`monitor_unsupported`). See [Monitor mode](monitor.md). |
-| `monitor_for` | No | The monitor window, `10m` to `30d` and at most `expires_after`. Only for a type that can be monitored. See [the window](monitor.md#the-monitor-window). |
+| `enforcement` | No | `enforce` or `monitor`. Left out, the record monitors when its action can be monitored, and is refused (`enforcement_required`) when it cannot. `monitor` on an action that cannot be monitored is refused (`monitor_unsupported`). On macOS, write `enforcement: enforce` for `net_port_deny` and `file_mode`: a record without it is accepted, but macOS sensors cannot monitor and answer `monitor_unavailable`. See [Monitor mode](monitor.md). |
+| `monitor_for` | No | The monitor window, `<n>m`, `<n>h` or `<n>d`, from `10m` to `30d` and at most `expires_after`. Left out, the window is the shorter of `24h` and `expires_after`. Only for an action that can be monitored. See [the window](monitor.md#the-monitor-window). |
 | `status` | Yes | `draft` or `active`. Nothing is proposed or applied from a draft. |
 
 Rules for the whole record:
@@ -63,7 +63,7 @@ limacharlie hive set --hive-name mitigation --key copy-fail-algif-aead --input-f
 Before it changes anything, the sensor looks at whether the thing the record changes is in use right now: a loaded module with users, a process holding the file, an established connection to the port, an account that would lose its only way in over ssh. It answers `yes`, `no` or `unknown`, with up to 10 examples.
 
 - **`skip` and `yes`:** nothing is written. The host shows `skipped_in_use` with what the sensor saw, and one `mitigation.skipped` [event](events.md) is raised for that host and version. The extension never tries that host again by itself: propose it again (the sensor looks again), or propose a new version.
-- **`apply`:** the change is applied anyway and the answer is kept. A record that says `apply` and that an audit found in use is never approved automatically.
+- **`apply`:** the change is applied anyway and the answer is kept. A record that says `apply` and that an audit found in use is never approved to enforce, or promoted to enforce, automatically.
 - **`unknown` never stops an apply.** Many changes have no probe. An applied host always shows its answer.
 - **`no`** means nothing was seen at that moment. It is not a promise that nothing will need it later: `breaks` says that.
 
@@ -75,29 +75,29 @@ Each type is served on the platforms listed. A record whose type is not served o
 
 | Type | Platforms | Monitor | What it does | Arguments (required in bold) |
 | --- | --- | --- | --- | --- |
-| `module_block` | Linux | Linux | Stops a kernel module from loading. A module already loaded stays until reboot (`pending_reboot`). | **`module`**, `also` (more modules) |
+| `module_block` | Linux | Linux | Stops a kernel module from loading. A module already loaded stays until reboot (`pending_reboot`). | **`module`**, `also` (up to 8) |
 | `sysctl_set` | Linux | none | Sets one kernel parameter. Host-wide: say in `breaks` what else reads it. | **`key`**, **`value`** |
-| `service_disable` | Linux | Linux | Stops and disables a systemd unit. | **`unit`**, `also`, `allow_remote_access_loss` |
+| `service_disable` | Linux | Linux | Stops and disables a systemd unit. | **`unit`**, `also` (up to 16), `allow_remote_access_loss` |
 | `file_mode` | Linux, macOS | Linux (mode changes that affect execution only) | Changes one file's mode, for example removes a setuid bit. `owner` and `group` cannot be monitored. | **`path`**, `mode`, `owner`, `group` |
-| `config_set` | Linux | none | Sets one key in a configuration file (`format` `keyvalue`, `ini` or `sshd`; `placement` `dropin`, `inline` or `include`), checks the file with `validate`, and can restart one unit. | **`file`**, **`format`**, **`key`**, **`value`**, `section`, **`placement`**, **`validate`**, `restart_unit`, `allow_remote_access_loss` |
+| `config_set` | Linux | none | Sets one key in a configuration file (`format` `keyvalue`, `ini` or `sshd`) by writing a drop-in file (`placement: dropin`; `include` only with `format: sshd`; sensors do not support `inline` yet and answer `config_inline_unsupported`), checks it with `validate` (`none`, `sshd`, `nginx` or `apache`; `sshd` edits need `validate: sshd` and `allow_remote_access_loss: true`), and can restart one unit. | **`file`**, **`format`**, **`key`**, **`value`**, `section`, **`placement`**, **`validate`**, `restart_unit`, `allow_remote_access_loss` |
 | `net_service_deny` | Linux | none | Cuts one systemd service's network access: `deny: all`, or a list of `{proto, port}`. | **`unit`**, **`deny`**, `allow_remote_access_loss` |
-| `net_port_deny` | Linux, macOS, Windows | Linux, Windows | Refuses a port. With `allow_from` (up to 32 CIDR prefixes, none shorter than `/8`), only those sources reach it; loopback is not exempt. A remote-access port (22, 135, 139, 445, 3389, 3283, 5900, 5985, 5986) needs `allow_remote_access_loss: true`. | **`proto`**, **`port`**, **`direction`**, `allow_from`, `allow_remote_access_loss` |
-| `socket_family_deny` | Linux | Linux | Refuses new sockets of one address family, such as `AF_ALG`. | **`family`** |
+| `net_port_deny` | Linux, macOS, Windows | Linux, Windows | Refuses a port. With `allow_from` (up to 32 CIDR prefixes, none shorter than `/8`), only those sources reach it; loopback is not exempt. A remote-access port (TCP 22, 135, 139, 445, 3283, 3389, 5900, 5985 and 5986, UDP 3283 and 3389) needs `allow_remote_access_loss: true`. | **`proto`**, **`port`**, **`direction`**, `allow_from`, `allow_remote_access_loss` |
+| `socket_family_deny` | Linux | Linux | Refuses new sockets of one address family: `alg` (`AF_ALG`), `rxrpc`, `tipc`, `rds` or `can`. | **`family`** |
 | `launchd_disable` | macOS | none | Disables a launchd system daemon and stops it. `com.apple.*` labels are refused, except Screen Sharing, file sharing (`smbd`), Remote Apple Events, `ftp-proxy` and `tftpd`. | **`label`**, `also` (up to 8), `allow_remote_access_loss` |
-| `preference_set` | macOS | none | Sets one preference key for every user of the Mac. Apple's domains are refused. | **`domain`**, **`key`** (1 to 4 names), **`value`**, `readers` |
+| `preference_set` | macOS | none | Sets one preference key for every user of the Mac. Apple's domains, `NSGlobalDomain` and `.GlobalPreferences` are refused. | **`domain`**, **`key`** (1 to 4 names), **`value`**, `readers` |
 | `exec_deny` | macOS | none | Refuses to run a program, by path, hash, app and version, signing identity, class or path prefix, optionally only when started by a given `parent`. See [Blocking children by location](exec-deny-by-location.md). | **`target`**, `parent` |
 | `registry_set` | Windows | none | Sets one machine-wide DWORD in an allowed key: a policy below `HKLM\SOFTWARE\Policies`, an Internet Explorer or Office kill bit, or a few named values. `effect` is `immediate`, `new_processes` (with `readers`) or `reboot`. | **`key`**, **`value`**, **`data`**, **`effect`**, `readers`, `also` (up to 7), `allow_remote_access_loss` |
 | `windows_service_disable` | Windows | Windows | Disables and stops a Win32 service. Core Windows services are refused. | **`service`**, `also` (up to 8), `allow_remote_access_loss` |
 | `driver_disable` | Windows | Windows | Sets a kernel driver's start type to Disabled. A loaded driver is never unloaded, so it stays until reboot. Core drivers (file system, network stack, Defender) are refused. | **`driver`**, `allow_remote_access_loss` |
 | `scheduled_task_disable` | Windows | Windows | Disables one scheduled task by its full path. Tasks in the Windows Update, Defender and other servicing folders are refused. | **`task`** |
 | `windows_exec_deny` | Windows | Windows | The sensor's driver refuses to start a program, by path, hash, class or path prefix, optionally only from a given `parent`. See [Blocking children by location](exec-deny-by-location.md). | **`target`**, `parent`, `allow_remote_access_loss` |
-| `web_path_deny` | Linux (nginx, Apache), Windows (IIS) | Linux, Windows | Refuses URL paths at the local web server. See [Web path blocking](web-path.md). | **`rules`**, `servers`, `status`, `allow_from`, `app_ports` |
+| `web_path_deny` | Linux (nginx, Apache), Windows (IIS) | Linux, Windows (not rules with `headers`) | Refuses URL paths at the local web server. See [Web path blocking](web-path.md). | **`rules`**, `servers`, `status`, `allow_from`, `app_ports` |
 | `unit_environment` | Linux | none | Sets environment variables of one systemd service, for example to switch a feature off. | **`unit`**, **`set`** (up to 8 `{name, value}`), `allow_remote_access_loss` |
 | `file_write_deny` | Linux, macOS, Windows | Linux, macOS, Windows | Stops one program writing under named directories. See [Blocking a program's writes](file-write-deny.md). | **`subject`**, **`directories`** |
 | `file_read_deny` | Linux, macOS, Windows | Linux, macOS, Windows | Stops one program reading credential stores and secret directories. See [File read blocking](file-read-deny.md). | **`subject`**, **`directories`**, `callers` |
 | `rpc_interface_deny` | Windows | none | Refuses one or more RPC interfaces. See [RPC interface blocking](rpc-interface-deny.md). | **`interfaces`**, `allow_sids`, `allow_remote_access_loss` |
 | `kernel_feature_deny` | Linux | Linux | Takes a kernel feature from non-root programs except the ones named. See [Kernel feature blocking](kernel-feature-deny.md). | **`feature`**, `callers`, `allow`, `only` |
-| `url_scheme_disable` | Windows | Windows | Makes a URL scheme open nothing. See [URL scheme disabling](url-scheme-disable.md). | **`scheme`**, `also` |
+| `url_scheme_disable` | Windows | Windows | Makes a URL scheme open nothing. See [URL scheme disabling](url-scheme-disable.md). | **`scheme`**, `also` (up to 7) |
 | `service_sandbox` | Linux | none | Tightens the systemd sandbox of one service and restarts it. See [Service sandboxing](service-sandbox.md). | **`unit`**, **`set`**, `read_write_paths`, `allow_remote_access_loss` |
 | `asr_rule_set` | Windows | Windows | Sets named Defender attack surface reduction rules to block. See [Defender ASR rules](asr-rule-set.md). | **`rules`**, `allow_remote_access_loss` |
 
@@ -116,5 +116,7 @@ Every argument's own rules (protected units, paths and keys, allowed values, siz
 | `net_port_deny` `allow_from` | 32 prefixes |
 | `web_path_deny` rules, `app_ports` | 16 rules, 8 ports |
 | `registry_set` `also` | 7 |
-| `windows_service_disable` and `launchd_disable` `also` | 8 |
+| `module_block` and `windows_service_disable` and `launchd_disable` `also` | 8 |
+| `service_disable` `also` | 16 |
+| `url_scheme_disable` `also` | 7 |
 | `unit_environment` `set` | 8 |

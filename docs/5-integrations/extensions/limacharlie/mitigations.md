@@ -264,7 +264,7 @@ Every request needs `ext.request`. Every request except `activate_own_draft` als
 | `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get`. The agent's health in `status` (`ai.agent_health`) reads the agent record and its secrets' metadata with `ai_agent.get` and `secret.get.mtd`; without them each check says `unknown`. |
 | `test_monitor` | `mitigation.get`. It runs with the caller's own access, so the caller also needs `sensor.task`. See [Run a test](mitigations/monitor.md#run-a-test). |
 | `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
-| `approve` | `mitigation.approve` and `mitigation.get`, and `sensor.get` when sensors carry `acl:` tags (see [Sensors restricted by a resource ACL](#sensors-restricted-by-a-resource-acl)). |
+| `approve` | `mitigation.approve` and `mitigation.get`. Where sensors carry `acl:` tags, `sensor.get` lets the engine check each host's tags before tasking it; without it the task goes out and Reliable Tasking checks the scopes (see [Sensors restricted by a resource ACL](#sensors-restricted-by-a-resource-acl)). |
 | `reject` | `mitigation.approve` |
 | `promote` | `mitigation.approve` and `mitigation.get`. Optional `expect_holds`: see [AI review](mitigations/ai-review.md#when-a-person-overrides-it). |
 | `remove` | `mitigation.set` |
@@ -323,7 +323,7 @@ The `limacharlie mitigation` commands send the requests above. [Requests and CLI
 ```bash
 limacharlie mitigation exposure-summary --oid "$OID"
 limacharlie mitigation pipeline --oid "$OID"
-limacharlie mitigation propose --id copy-fail-algif-aead --dry-run --oid "$OID"
+limacharlie mitigation propose --id copy-fail-algif-aead --all-exposed --dry-run --oid "$OID"
 limacharlie mitigation status --id copy-fail-algif-aead --oid "$OID"
 ```
 
