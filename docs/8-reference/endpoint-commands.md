@@ -2150,28 +2150,52 @@ limacharlie sensor task <SID> upgrade_core --beta --version 5.3.3
 
 ### yara_scan
 
-Scan files or process memory with YARA rules.
+Scan a file, a directory, or process memory with YARA rules.
 
 **Platforms:** macOS | Windows | Linux
 
-**Parameters:**
+**Syntax:** `yara_scan <rule> [<rule> ...] <target>`
 
-- `rule` (required): YARA rule content
-- `file_path` (optional): Specific file to scan
-- `pid` (optional): Specific process to scan
-- `process_expr` (optional): Process name pattern to scan
+**Rules (positional, at least one):** every argument that is not a flag is a rule. A rule can be:
 
-**Response Event:** YARA_DETECTION
+- `hive://yara/<name>`: a rule stored in the `yara` Hive, such as the rule sets the [YARA Manager](../5-integrations/extensions/limacharlie/yara-manager.md) syncs
+- `https://...` or an [Authenticated Resource Locator](authentication-resource-locator.md) like `[github,owner/repo/path]`: a rule fetched from a URL
+- the literal rule text, or the rule text encoded in base64
+
+Several rules are combined into one rule set. A file or directory path is never a rule: pass it with `-f` or `-r`.
+
+**Target (pick one):**
+
+- `--pid <pid>` / `-p`: scan the memory of one process
+- `--processExpr <expr>` / `-e`: scan every process whose full path matches the expression
+- `--filePath <path>` / `-f`: scan one file
+- `--root-dir <dir>` / `-r`: scan the files in a directory, with:
+  - `--file-exp <pattern>` / `-x` (optional): only scan file names matching this pattern, with `*` and `?` wildcards (default `*`)
+  - `--depth <n>` / `-d` (optional): how many directory levels to go down (default: only the directory itself)
+
+**Other options:**
+
+- `--is-no-validation` (optional): skip the backend check that the rules compile before the task is sent
+
+**Response Event:** [YARA_DETECTION](edr-events.md#yara_detection) for each match
 
 **Usage Example:**
 
 ```bash
-# Scan a file
-limacharlie sensor task <SID> yara_scan --file_path "C:\\suspicious.exe" --rule "rule test { strings: $a = \"malware\" condition: $a }"
+# Scan a process's memory with a rule from the yara Hive
+limacharlie task send --sid <SID> --task 'yara_scan hive://yara/malware-rule --pid 1234'
 
-# Scan process memory
-limacharlie sensor task <SID> yara_scan --pid 1234 --rule "rule test { strings: $a = \"malware\" condition: $a }"
+# Scan one file
+limacharlie task send --sid <SID> --task 'yara_scan hive://yara/malware-rule -f "C:\\suspicious.exe"'
+
+# Scan the PHP files in /var/www, three levels deep
+limacharlie task send --sid <SID> --task 'yara_scan hive://yara/yara-webshells -r /var/www -x "*.php" -d 3'
+
+# Scan with a literal rule
+limacharlie task send --sid <SID> --task 'yara_scan "rule test { strings: $a = \"malware\" condition: $a }" --pid 1234'
 ```
+
+If a rule does not compile, the task is not sent and the error names the rule argument that failed. A path passed without `-f` or `-r` (for example `yara_scan hive://yara/my-rules /tmp`) is rejected with a message saying to use `-r /tmp` or `-f /tmp`.
 
 ---
 
