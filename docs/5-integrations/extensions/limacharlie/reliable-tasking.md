@@ -204,8 +204,8 @@ The extension reports its activity as events in your organization through a webh
 
 When a sensor's link is still busy writing an earlier, large task (see [When the sensor's link is busy](../../../8-reference/endpoint-commands.md#when-the-sensors-link-is-busy)):
 
-- A task answered `SENSOR_BUSY` was not sent. It gets a `task_failure` event and stays queued. The extension stops the delivery pass for that sensor, since every task after it would get the same answer, and tries the tasks it did not send again after 30 seconds, then at growing intervals up to 5 minutes, about 18 minutes in all. After that they wait for the sensor's next reconnect.
-- A task answered `TASK_DELIVERY_IN_PROGRESS` is on its way. It gets a `task_sent` event and stays queued until its receipt, like any task sent. `restart` and `upgrade_core`, which send no receipt, get `task_done` and are removed from the queue, so they never run twice.
+- A task answered `SENSOR_BUSY` was not sent. It gets a `task_failure` event and stays queued. The extension stops the delivery pass for that sensor, since every task after it would get the same answer, and tries the tasks it did not send again after 30 seconds, then at growing intervals up to 5 minutes, about 18 minutes in all. These retries send no further `task_failure` events. After that they wait for the sensor's next reconnect.
+- A task answered `TASK_DELIVERY_IN_PROGRESS` is on its way. It gets a `task_sent` event and stays queued until its receipt, like any task sent. `restart` and `upgrade_core`, which send no receipt, get `task_done` and are removed from the queue, so they never run twice. If the link drops before such a command is fully written, it is not sent again: check the sensor's version or uptime when it must have run.
 
 These events can be used in D&R rules to track fleet-wide completion or alert on failures, for example:
 
