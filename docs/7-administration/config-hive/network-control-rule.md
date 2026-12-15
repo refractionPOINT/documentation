@@ -178,7 +178,7 @@ See [Permissions](../../8-reference/permissions.md#application-control).
 
 ## Examples
 
-The examples use the CLI generic hive commands. Pass `--oid <oid>` if your CLI is not already pointed at the organization. They build on the `servers-default-deny` policy from the [policy page](network-control-policy.md#a-default-deny-outbound-policy).
+The examples use the `limacharlie network-control` commands, which are in the CLI from version 5.20.0. With an older CLI, use `limacharlie hive` with `--hive-name network_control_rule`. Pass `--oid <oid>` if your CLI is not already pointed at the organization. They build on the `servers-default-deny` policy from the [policy page](network-control-policy.md#a-default-deny-outbound-policy).
 
 ### Default-deny outbound with DNS to the configured resolvers
 
@@ -213,8 +213,7 @@ The rule that allows DNS to them. DNS uses UDP and, for large answers, TCP:
 ```
 
 ```bash
-limacharlie hive set \
-  --hive-name network_control_rule \
+limacharlie network-control rule set \
   --key allow-dns-resolvers \
   --input-file dns.json \
   --enabled \
@@ -285,8 +284,7 @@ On a cloud VM, add the records for its cloud ahead of the others. The console's 
 ```
 
 ```bash
-limacharlie hive set \
-  --hive-name network_control_rule \
+limacharlie network-control rule set \
   --key cloud-metadata-gcp \
   --input-file gcp-metadata.json \
   --enabled \
@@ -327,8 +325,7 @@ Saved as the policy `smb-soak`. Then the rule:
 ```
 
 ```bash
-limacharlie hive set \
-  --hive-name network_control_rule \
+limacharlie network-control rule set \
   --key soak-smb-out \
   --input-file soak-smb.json \
   --enabled \
@@ -413,6 +410,8 @@ Give a vendor a time-limited allow. Set the expiry with the CLI `--expiry` flag,
 }
 ```
 
+`network-control rule set` has no `--expiry` flag, so this one uses `hive set`.
+
 ```bash
 limacharlie hive set \
   --hive-name network_control_rule \
@@ -430,8 +429,8 @@ The hive stores expiry in milliseconds, so `hive get` shows the value times 1000
 ### Listing and reading rules
 
 ```bash
-limacharlie hive list --hive-name network_control_rule
-limacharlie hive get --hive-name network_control_rule --key allow-dns-resolvers
+limacharlie network-control rule list
+limacharlie network-control rule get --key allow-dns-resolvers
 ```
 
 ## What is refused when you save

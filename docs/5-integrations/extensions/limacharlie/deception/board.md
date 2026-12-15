@@ -15,6 +15,15 @@ The board shows one row per organization, across every organization you can see,
 
 The sort and the filters apply to every organization in scope, so a filter is always complete; more rows load as you scroll.
 
+**From the CLI.** `limacharlie deception fleet`, in the CLI from version 5.20.0, reads the same board:
+
+```bash
+limacharlie deception fleet --sort status --status broken --status needs_attention
+limacharlie deception fleet --group "$GROUP_ID" --sort hits24h
+```
+
+`--status`, `--only`, `--site`, `--query` and `--include-no-deception` filter the whole scope, and a filter without `--sort` sorts by `hits24h`. Pass the answer's `next_cursor` as `--cursor` for the next page. The command fails rather than print an unfiltered board when a datacenter cannot apply a filter.
+
 **Order.** The board is sorted by live hits in the last 24 hours, most first, then by the worst status, then by hits in 7 days, so an organization that is being hit comes before one whose housekeeping is late. Click a column to sort by it. The sort and the filters are kept in the page's address, so a view can be shared.
 
 ### Statuses

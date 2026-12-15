@@ -108,7 +108,7 @@ Network Control reuses the Application Control permissions. See [Permissions](..
 
 ## Examples
 
-All examples use the CLI generic hive commands. Pass `--oid <oid>` if your CLI is not already pointed at the organization. Records created without metadata are enabled by default in this hive, and the examples pass `--enabled` anyway so the intent is visible. Setting any metadata on create, such as a comment, tags or an expiry, without also passing `--enabled` stores the record disabled.
+The examples use the `limacharlie network-control` commands, which are in the CLI from version 5.20.0. With an older CLI, use `limacharlie hive` with `--hive-name network_control_policy`. Pass `--oid <oid>` if your CLI is not already pointed at the organization. Records created without metadata are enabled by default in this hive, and the examples pass `--enabled` anyway so the intent is visible. Setting any metadata on create, such as a comment, tags or an expiry, without also passing `--enabled` stores the record disabled.
 
 ### A default-deny outbound policy
 
@@ -127,8 +127,7 @@ Save this as `servers-default-deny.json`. It covers every sensor that carries th
 ```
 
 ```bash
-limacharlie hive set \
-  --hive-name network_control_policy \
+limacharlie network-control policy set \
   --key servers-default-deny \
   --input-file servers-default-deny.json \
   --enabled
@@ -204,8 +203,7 @@ Priority 10 is checked first, so a sensor tagged both `netctl-enforce` and `netc
 Deleting a policy, or unsubscribing from the extension, does not disarm sensors that already hold a policy. To stand enforcement down, set the policy to `mode: off` and let sensors sync before you delete anything.
 
 ```bash
-limacharlie hive set \
-  --hive-name network_control_policy \
+limacharlie network-control policy set \
   --key servers-default-deny \
   --input-file servers-off.json \
   --enabled

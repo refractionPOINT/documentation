@@ -134,7 +134,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - Onboarding: `advanced`
 - Set up: [Network Control](5-integrations/extensions/limacharlie/network-control.md)
 - Console: **Sensors > Endpoint Control > Network**, then **Check sensor status** where available to compare a saved policy with one online sensor.
-- CLI: `limacharlie hive list --hive-name network_control_policy`
+- CLI: `limacharlie network-control`
 - Pricing: pricing page (no product key in the Pricing API yet)
 
 ### File and registry integrity monitoring {#integrity}

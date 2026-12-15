@@ -37,8 +37,10 @@ These steps apply to a new organization and to one that already uses Application
 Network Control is turned on region by region. List the policy hive:
 
 ```bash
-limacharlie hive list --hive-name network_control_policy --oid <oid> --output yaml
+limacharlie network-control policy list --oid <oid> --output yaml
 ```
+
+This command is in the LimaCharlie CLI from version 5.20.0; with an older CLI, use `limacharlie hive list --hive-name network_control_policy`.
 
 A list, even an empty one, means the hive exists and you can go on. An `UNKNOWN_HIVE` error means Network Control is not on in this organization's region yet. Nothing in these steps turns it on: wait until LimaCharlie enables it there.
 
@@ -576,12 +578,12 @@ A refusal report describes the refused generation, which can differ from the pol
 
 ## Managing from the CLI
 
-The two hives work with the generic hive commands.
+From version 5.20.0, `limacharlie network-control policy` and `limacharlie network-control rule` manage the two hives, with the verbs `list`, `get`, `set`, `enable`, `disable`, `delete` and `tag`.
 
 ```bash
 # List the policies and rules.
-limacharlie hive list --hive-name network_control_policy
-limacharlie hive list --hive-name network_control_rule
+limacharlie network-control policy list
+limacharlie network-control rule list
 
 # Validate, then create or update a rule.
 limacharlie hive validate \
@@ -589,12 +591,13 @@ limacharlie hive validate \
   --key cloud-metadata-gcp \
   --input-file rule.json
 
-limacharlie hive set \
-  --hive-name network_control_rule \
+limacharlie network-control rule set \
   --key cloud-metadata-gcp \
   --input-file rule.json \
   --enabled
 ```
+
+The generic `limacharlie hive` commands work too, with `--hive-name network_control_policy` and `--hive-name network_control_rule`, and are the ones to use with an older CLI. Validating a record without saving it is a `limacharlie hive validate` command.
 
 Examples of both record types, and the same records written for infrastructure as code, are on the [policy](../../../7-administration/config-hive/network-control-policy.md#examples) and [rule](../../../7-administration/config-hive/network-control-rule.md#examples) pages. Git Sync and `limacharlie sync` do not carry these two hives yet.
 
