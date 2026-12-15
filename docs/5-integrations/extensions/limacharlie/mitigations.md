@@ -26,6 +26,49 @@ This page covers the day-to-day flow. See also:
 - [Defender attack surface reduction rules](mitigations/asr-rule-set.md): set named ASR rules to block (`asr_rule_set`, Windows).
 - [Events](mitigations/events.md): every lifecycle event the extension emits, and how to automate on them with D&R rules.
 
+## Before you start: permissions {#before-you-start-permissions}
+
+Every person and API key that uses Mitigations needs the `mitigation.*` permissions. Subscribing the organization to the extension does not give them to anyone.
+
+**What each role gets.** In an organization created after Mitigations was added to the roles, and for anyone given a role since then:
+
+| Role | Mitigation permissions |
+| --- | --- |
+| Owner, Administrator | `mitigation.get`, `mitigation.set` and `mitigation.approve` |
+| Operator | `mitigation.get` and `mitigation.set`. Approving needs `mitigation.approve`, which only the Owner and Administrator roles include. |
+| Viewer | `mitigation.get`. A Viewer can read mitigation records, but has no `ext.request`, so it cannot send the extension's requests. |
+| Basic | None |
+
+No role gets `mitigation.draft` or `mitigation.activate`. They exist for a key that should do less, such as an [AI drafting agent's key](mitigations/ai-drafting.md#permissions-of-the-drafting-agent), and are granted to that key explicitly.
+
+**Organizations created earlier.** A role gives the permissions it holds at the moment it is given, and existing users keep the permissions they have. So in an organization created before Mitigations was added to the roles, nobody has these permissions, not even the Owner, until an admin grants them. To see which case you are in, open your own permissions (steps 1 to 3 below) and look for `mitigation.get`.
+
+In any organization, people who get their access from an [organization group](../../../7-administration/access/user-access.md#access-via-organization-groups) need the permissions on the group: a role never adds them to a group, and the steps below don't apply to someone who has access only through a group.
+
+Anyone with `user.ctrl` (an Owner or Administrator) can grant the permissions, to others or to themselves:
+
+1. In the web app, open the organization and go to **Access Management** > **Users & Roles**.
+2. Click the person's email address. This opens their permissions. Your own email works too.
+3. Type `mitigation` in the search box, and check `mitigation.get`, `mitigation.set` and `mitigation.approve`, or only the ones this person should have (see the table above).
+4. Click **Save**.
+5. The person reloads the web app page. Their next request carries the new permissions.
+
+With the CLI, grant each permission to each person:
+
+```bash
+limacharlie user permissions add --email analyst@example.com --permission mitigation.get --oid "$OID"
+limacharlie user permissions add --email analyst@example.com --permission mitigation.set --oid "$OID"
+limacharlie user permissions add --email analyst@example.com --permission mitigation.approve --oid "$OID"
+```
+
+The CLI keeps its sign-in for up to an hour, so a CLI user sees the new permissions once that sign-in expires. To use them right away, run the next command with `LC_NO_JWT_CACHE=1` set.
+
+Setting a person's role again (`limacharlie user permissions set-role`) also gives them that role's Mitigation permissions, but it replaces every permission they have with the role's list.
+
+A user API key follows its user's permissions. An organization API key keeps the permissions it was created with, so automation that uses one needs a new key created with the Mitigation permissions it uses.
+
+**The message you see without them.** A Mitigations request made without the `mitigation.*` permission it needs answers `forbidden: this action needs the mitigation.get permission`. The message names the missing permission (`mitigation.get`, `mitigation.set` or `mitigation.approve`). It means exactly that: ask an Owner or Administrator of the organization to grant it as above. If it was just granted, reload the page, or see the CLI note above. See [Permissions](#permissions) for what each request needs.
+
 ## Before your first audit or proposal
 
 Subscribe to [Vulnerability Reporting](vulnerability-reporting.md) (`ext-vulnerability-reporting`) and check that it has assessed the host. Mitigations checks for a matching exposure even when you select a sensor explicitly. If an audit or proposal reports a missing `extension_subscription` for `ext-vulnerability-reporting`, check that subscription first.
@@ -255,13 +298,13 @@ The configuration is checked when you save it, and an invalid value is refused w
 
 ## Permissions
 
-Mitigations uses the platform's standard [permissions](../../../8-reference/permissions.md#mitigations). A person, a user API key and an organization API key are treated the same: what a caller may do depends only on its permissions, and whether a proposal needs an approval at all depends on the organization's `mode`. A managed service provider can run every step, from writing an active record to approving a rollout, from infrastructure as code with keys that hold the permissions below.
+Mitigations uses the platform's standard [permissions](../../../8-reference/permissions.md#mitigations). Which roles hold them, and how to grant them in an organization created earlier, is under [Before you start: permissions](#before-you-start-permissions). A person, a user API key and an organization API key are treated the same: what a caller may do depends only on its permissions, and whether a proposal needs an approval at all depends on the organization's `mode`. A managed service provider can run every step, from writing an active record to approving a rollout, from infrastructure as code with keys that hold the permissions below.
 
-Every request needs `ext.request`. Every request except `activate_own_draft` also needs `ext.conf.get`, because the platform reads the extension's configuration with the caller's credential.
+Every request needs `ext.request`, plus the permissions in the table. No request needs `ext.conf.get`: the platform reads the extension's configuration with its own access, not the caller's.
 
 | Request | Also needs |
 | --- | --- |
-| `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get`. The agent's health in `status` (`ai.agent_health`) reads the agent record and its secrets' metadata with `ai_agent.get` and `secret.get.mtd`; without them each check says `unknown`. |
+| `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get`. The agent's health in `status` (`ai.agent_health`) reads the agent record and its secrets' metadata with `ai_agent.get` and `secret.get.mtd`; without them each check says `unknown`. The `config` and `exfil` blocks of `status` read the extension's configuration record's metadata with `ext.conf.get.mtd` and the `ext-exfil` configuration with `ext.conf.get`; without them that block says `unknown: true` and the rest of `status` answers. |
 | `test_monitor` | `mitigation.get`. It runs with the caller's own access, so the caller also needs `sensor.task`. See [Run a test](mitigations/monitor.md#run-a-test). |
 | `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
 | `approve` | `mitigation.approve` and `mitigation.get`. Where sensors carry `acl:` tags, `sensor.get` lets the engine check each host's tags before tasking it; without it the task goes out and Reliable Tasking checks the scopes (see [Sensors restricted by a resource ACL](#sensors-restricted-by-a-resource-acl)). |
@@ -280,7 +323,7 @@ Every request needs `ext.request`. Every request except `activate_own_draft` als
 
 `mitigation.draft` and `mitigation.activate` exist so a key can write drafts, or activate a draft, without being able to task any sensor. See [what each permission allows](#the-draft-and-activate-permissions).
 
-When the platform refuses a call, the answer starts with `permission_denied:` and names the missing permission. A check the engine makes itself, such as who may call `activate_own_draft`, answers `forbidden`.
+When the platform refuses a call, the answer starts with `permission_denied:` and names the missing permission. A check the engine makes itself answers `forbidden`: a missing `mitigation.*` permission (`forbidden: this action needs the mitigation.get permission`), or who may call `activate_own_draft`.
 
 ### The draft and activate permissions
 
