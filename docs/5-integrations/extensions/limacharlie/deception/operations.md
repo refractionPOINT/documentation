@@ -113,7 +113,7 @@ The status:
 
 | Field | Meaning |
 | --- | --- |
-| `state` | `removing_decoys`, `removing_rules`, `done` or `cancelled`. |
+| `state` | `removing_decoys`, `removing_rules`, `done` or `cancelled`. `engine_unavailable` means this deployment cannot remove decoys and nothing was uninstalled: run uninstall with `force=true` to remove only the rules, entries and adapter. |
 | `safe_to_unsubscribe` | True once it is `done`, and the message names any decoys left in place. |
 | `decoys` | Counts: `at_start`, `removed`, `in_progress` (online, removal sent), `pending_offline` (queued), `failed`, `sensor_gone`, with sensor ids. Lists are bounded. `more` marks a cut list, `counts_capped` a scan that hit its per-call bound. |
 | `rules_kept` | Detection rules you edited, left in place. |

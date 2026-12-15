@@ -412,6 +412,18 @@ nav:
           - Soteria AWS: 3-detection-response/managed-rulesets/soteria/aws.md
           - Soteria M365: 3-detection-response/managed-rulesets/soteria/m365.md
 
+  - Workflows (Experimental):
+      - Overview: 3-detection-response/workflows/index.md
+      - Quickstart: 3-detection-response/workflows/quickstart.md
+      - Write a Workflow: 3-detection-response/workflows/language.md
+      - Actions & Connectors: 3-detection-response/workflows/actions.md
+      - Connector Catalog: 3-detection-response/workflows/connectors.md
+      - Triggers: 3-detection-response/workflows/triggers.md
+      - Runs & Operations: 3-detection-response/workflows/operations.md
+      - People, AI & Private Actions: 3-detection-response/workflows/requests.md
+      - Run Data & Shared Tables: 3-detection-response/workflows/data.md
+      - Governance & Team Libraries: 3-detection-response/workflows/governance.md
+
   - Data & Queries:
       - Overview: 4-data-queries/index.md
       - LCQL Examples: 4-data-queries/lcql-examples.md
@@ -497,6 +509,8 @@ nav:
               - Lookup Manager: 5-integrations/extensions/limacharlie/lookup-manager.md
               - Mitigations:
                   - Overview: 5-integrations/extensions/limacharlie/mitigations.md
+                  - Record Format: 5-integrations/extensions/limacharlie/mitigations/records.md
+                  - Requests and CLI: 5-integrations/extensions/limacharlie/mitigations/requests.md
                   - Auto-propose: 5-integrations/extensions/limacharlie/mitigations/auto-propose.md
                   - Monitor Mode: 5-integrations/extensions/limacharlie/mitigations/monitor.md
                   - AI Drafting: 5-integrations/extensions/limacharlie/mitigations/ai-drafting.md
@@ -634,7 +648,6 @@ nav:
           - Secrets: 7-administration/config-hive/secrets.md
           - Lookups: 7-administration/config-hive/lookups.md
           - D&R Rules: 7-administration/config-hive/dr-rules.md
-          - Investigation Action Policies: 7-administration/config-hive/investigation-policy.md
           - YARA: 7-administration/config-hive/yara.md
           - Cloud Sensors: 7-administration/config-hive/cloud-sensors.md
           - Application Control Policies: 7-administration/config-hive/app-control-policy.md

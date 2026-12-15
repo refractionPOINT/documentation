@@ -321,6 +321,10 @@ Any write to a record (saving it, enabling or disabling it, changing its tags, d
 | externaladapter.get.mtd | View external adapter metadata only |
 | externaladapter.set.mtd | Modify external adapter metadata only |
 
+### Workflows (experimental)
+
+Grant [workflow and policy permissions](../3-detection-response/workflows/index.md#permissions) explicitly. Separate the ability to edit a definition from permission to approve its release or run it.
+
 ## Extensions & Services
 
 ### Extensions

@@ -134,7 +134,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - Onboarding: `advanced`
 - Set up: [Network Control](5-integrations/extensions/limacharlie/network-control.md)
 - Console: **Sensors > Endpoint Control > Network**, then **Check sensor status** where available to compare a saved policy with one online sensor.
-- CLI: `limacharlie hive list --hive-name network_control_policy`
+- CLI: `limacharlie network-control`
 - Pricing: pricing page (no product key in the Pricing API yet)
 
 ### File and registry integrity monitoring {#integrity}
@@ -219,6 +219,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 - You provide: Approve each proposed mitigation, unless your policy approves low-risk ones automatically.
 - Onboarding: `advanced`
 - Set up: [Mitigations](5-integrations/extensions/limacharlie/mitigations.md)
+- CLI: `limacharlie mitigation`
 - Pricing: marketplace listing for `ext-mitigation` and [free tier limits](5-integrations/extensions/limacharlie/mitigations.md#free-tier-limits)
 
 ## Identity and SaaS
@@ -590,6 +591,18 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - Onboarding: `optional`
 - Set up: [D&R-driven sessions](9-ai-sessions/dr-sessions.md), [Cost tracking](9-ai-sessions/cost-tracking.md)
 - Pricing: pricing page (session runtime; model usage is billed by your AI provider)
+
+### Workflows (experimental) {#workflows}
+
+- What it does: Connects events, decisions, approvals, signals and actions in a versioned workflow. A rule can start one without creating a detection. Optional features ask people or your AI agents for structured answers, read from services inside your network through a runner you host, keep shared typed tables, show selected run values, and gate releases with reviews, tests, start limits and monitors.
+- Good fit for: Teams in the experimental rollout that need repeatable automation across services. Confirm access for the organization before proposing Workflows.
+- Requires: none
+- You provide: An enabled organization, explicit workflow permissions, a reviewed definition and an approval policy.
+- Onboarding: `advanced`
+- Set up: [Workflows quickstart](3-detection-response/workflows/quickstart.md)
+- Console: **Workflows** in the beta sidebar
+- CLI: `limacharlie workflow`
+- Pricing: pricing page
 
 ### Python playbooks {#playbooks}
 

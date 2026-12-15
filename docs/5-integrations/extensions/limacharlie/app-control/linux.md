@@ -13,7 +13,7 @@ On Linux, [Application Control](../app-control.md) uses the same policies, rules
 - Endpoint agent **5.4.4** or later, installed as the service, so that it runs as root. See [Linux installation](../../../../2-sensors-deployment/endpoint-agent/linux/installation.md).
 - Kernel **5.0** or later, built with `CONFIG_FANOTIFY_ACCESS_PERMISSIONS`. Every mainstream distribution kernel released since 2019 has it. A host on an older kernel, such as the 3.10 kernel of RHEL and CentOS 7, reports why it cannot enforce and applies no policy.
 - `CAP_SYS_ADMIN` in the initial user namespace. The service install has it. A sensor running in a container, or under a service unit that drops capabilities, cannot take exec permission events.
-- `dpkg` (Debian, Ubuntu) or `rpm` (Red Hat Enterprise Linux, Fedora, CentOS, Rocky Linux, AlmaLinux, Amazon Linux, Oracle Linux, SUSE, openSUSE) for OS vendor trust. On a host with neither, nothing is vendor trusted. An enforcing allowlist with `trust_os_vendor: true` then [runs in Rehearsal](#when-the-host-has-no-package-information) instead of enforcing. To enforce on such a host, set `trust_os_vendor: false` and name everything that may run.
+- `dpkg` (Debian, Ubuntu) or `rpm` (Red Hat Enterprise Linux, Fedora, CentOS, Rocky Linux, AlmaLinux, Amazon Linux, Oracle Linux, SUSE, openSUSE) for OS vendor trust. On a host with neither, nothing is vendor trusted. An enforcing allowlist with `trust_os_vendor: true` then [runs in Rehearsal](#when-the-host-has-no-package-information) instead of enforcing, and an enforcing allowlist with `trust_os_vendor: false` is refused when you save it, because no sensor can apply it. To enforce on such a host, use a `blocklist`.
 - The extension, the permissions and the sensor version requirements of the [main page](../app-control.md#requirements), and a policy whose `platforms` names `linux`. An empty `platforms` list reaches Windows and macOS only, so a Linux host is never matched by a policy that does not name it. The console's `install-mode` and `lockdown` policies reach Linux hosts once they name `linux`, which new ones do, so [install mode](../app-control.md#install-mode) and [lockdown](../app-control.md#lockdown) work on Linux. Older ones with no platform list do not until you extend them to Linux from the console. Each host gets the first live policy it matches, by priority and then name: a Linux policy ordered before them still wins on the hosts carrying its tags.
 
 Linux Application Control has been exercised on Ubuntu 20.04, 24.04 and 26.04, Oracle Linux 9 and Fedora 45. On CentOS 7 the sensor reports but cannot enforce.
@@ -71,8 +71,7 @@ For example, saved as `installer-dpkg.json`:
 ```
 
 ```bash
-limacharlie hive set \
-  --hive-name app_control_rule \
+limacharlie app-control rule set \
   --key installer-dpkg \
   --input-file installer-dpkg.json \
   --enabled

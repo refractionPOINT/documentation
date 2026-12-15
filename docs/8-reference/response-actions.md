@@ -324,19 +324,6 @@ An optional `investigation` parameter can be given to create a unique identifier
 
 The `command` parameter supports [string templates](../4-data-queries/template-transforms.md) like `artifact_get {{ .event.FILE_PATH }}`.
 
-The action succeeds once the command is written to the sensor's connection, not once the sensor has run it (see [What a successful task means](endpoint-commands.md#what-a-successful-task-means)). When the command must reach the sensor, queue it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) through the [extension request](#extension-request) action instead:
-
-```yaml
-- action: extension request
-  extension name: ext-reliable-tasking
-  extension action: task
-  extension request:
-    sid: '{{ .routing.sid }}'
-    task: '{{ "history_dump" }}'
-    ttl: 3600
-    context: '{{ "susp-process-inv" }}' # appears in the investigation_id of the RECEIPT and _REP events
-```
-
 > To view all possible commands, see [Endpoint Agent Commands](endpoint-commands.md)
 
 ### undelete sensor
@@ -554,6 +541,20 @@ respond:
 
 For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-sessions/dr-sessions.md).
 
+### start workflow
+
+Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md) in the rule's organization. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL cannot start a workflow. Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
+
+```yaml
+- action: start workflow
+  workflow: inventory
+  inputs:
+    sid: "{{ .routing.sid }}"
+    pid: {$path: event/PROCESS_ID}
+```
+
+Strings holding `{{` are templates and render strings; `{$path: ...}` copies a value with its JSON type. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
+
 ---
 
 ## See Also
@@ -562,3 +563,4 @@ For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-session
 - [Detection Operators](detection-logic-operators.md)
 - [Endpoint Commands](endpoint-commands.md)
 - [AI Sessions](../9-ai-sessions/index.md)
+- [Workflows](../3-detection-response/workflows/index.md)
