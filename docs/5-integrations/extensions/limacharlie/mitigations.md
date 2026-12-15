@@ -43,6 +43,8 @@ Include the host's tag in [the configuration](#configuration) under `scope.inclu
 
 A proposal that nobody decides within 7 days expires.
 
+A sensor takes at most 30 applies in any one hour. An apply counts when it is going to change the host or start monitoring, and so does a promotion from monitor to enforce. An audit, a removal, an apply of a mitigation the host already holds, and an apply the host refuses for another reason (its target is in use, for example) do not count. An apply past the limit is refused with the reason `rate_limited` and changes nothing; a promotion past it leaves the host monitoring. A request to a sensor that is larger than 64 KiB is refused with `request_invalid`.
+
 ## Free tier limits
 
 Community Edition applies when your organization's **configured sensor quota is 2 or less**. You can monitor or enforce mitigations on **2 distinct endpoints** in total. An endpoint with several mitigations counts once. For example, monitoring one host and enforcing on another uses both slots. Audits are unlimited.
