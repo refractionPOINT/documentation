@@ -13,7 +13,7 @@ LimaCharlie writes tasks to a sensor one at a time, in order. On a slow link, a 
 | Code | `retry` | Meaning | What to do |
 | --- | --- | --- | --- |
 | `SENSOR_BUSY` | `true` | Earlier tasks to this sensor are still being written. This task was **not** sent. | Send it again later, once the earlier tasks have arrived. Back off for seconds to minutes rather than retrying at once, since every attempt counts against the sensor's [tasking rate limit](api-rate-limits.md). |
-| `TASK_DELIVERY_IN_PROGRESS` | `false` | This task was still being written when the call had to answer. It will most likely arrive. | Do **not** send it again: a second copy would run twice. Wait for its reply event, if the command has one. |
+| `TASK_DELIVERY_IN_PROGRESS` | `false` | This task was still being written when the call had to answer. It will most likely arrive. | Do **not** send it again: a second copy can run twice. Wait for its reply event, if the command has one. |
 
 For example:
 
