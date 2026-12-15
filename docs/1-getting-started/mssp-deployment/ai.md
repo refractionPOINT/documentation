@@ -88,12 +88,6 @@ Agents run on Claude with your Anthropic key by default, or on Claude through [A
 
 [Cost tracking](../../9-ai-sessions/cost-tracking.md) shows AI spend by model and trigger rule per tenant, and the **Fleet Billing → AI Spend** tab rolls savings up across your tenants.
 
-### Investigation Engine (coming soon)
-
-The Investigation Engine runs plan templates on detections and cases, with AI answering focused questions inside the plan and autonomy declared in policy. See [Detection and response](detection-response.md#investigation-engine-coming-soon).
-
-<!-- TODO(link): Investigation Engine -> ../../investigation-engine/index.md -->
-
 ## Turn repeated steps into playbooks
 
 The most useful thing to ask an AI is to make itself cheaper. When an agent runs the same steps on every alert of a kind (enrich an IP, check three lookups, look up the user, decide), those steps cost tokens every time and can come out slightly different each time.
