@@ -6,6 +6,25 @@ Sending a task succeeds once LimaCharlie has written the command to the sensor's
 
 A sensor's network path can fail without the connection closing, for example when a Wi-Fi link drops or a firewall or NAT device forgets the connection. Until LimaCharlie notices that the connection is dead, a task sent to that sensor can be reported as sent and never arrive. Once LimaCharlie has noticed, tasks fail with a `SENSOR_NOT_CONNECTED` error until the sensor reconnects.
 
+### When the sensor's link is busy
+
+LimaCharlie writes tasks to a sensor one at a time, in order. On a slow link, a large task (a big payload or policy, for example) can still be being written after its own call has been answered. Two answers cover that case. Both come back as HTTP `400` with the code inside the `error` field, after `TASK_SENDING_FAILED`:
+
+| Code | `retry` | Meaning | What to do |
+| --- | --- | --- | --- |
+| `SENSOR_BUSY` | `true` | Earlier tasks to this sensor are still being written. This task was **not** sent. | Send it again later, once the earlier tasks have arrived. Back off for seconds to minutes rather than retrying at once, since every attempt counts against the sensor's [tasking rate limit](api-rate-limits.md). |
+| `TASK_DELIVERY_IN_PROGRESS` | `false` | This task was still being written when the call had to answer. It will most likely arrive. | Do **not** send it again: a second copy would run twice. Wait for its reply event, if the command has one. |
+
+For example:
+
+```json
+{"error": "lc_error_code:TASK_SENDING_FAILED - lc_error_code:SENSOR_BUSY - 1 earlier tasks to this sensor are still being written after their call was answered, its link is slow; this task was not sent, send it again once they have arrived", "retry": true}
+```
+
+On Windows, macOS and Linux sensors, a task sent again with the same idempotent key (the `x-idempotent-key` header) while its first copy is still being written is also answered `TASK_DELIVERY_IN_PROGRESS`, not `SENSOR_BUSY`. A retry loop that reuses the key therefore stops there instead of sending the task twice.
+
+[Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) and the D&R [`task`](response-actions.md#task) action handle both answers for you.
+
 When a command must reach the sensor, send it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md). Until the task's TTL expires, it keeps the task until the sensor confirms receipt, and sends it again each time the sensor reconnects. The `restart` and `upgrade_core` commands send no receipt, so they count as delivered once sent (see the note on that page).
 
 ## Supported Commands by OS

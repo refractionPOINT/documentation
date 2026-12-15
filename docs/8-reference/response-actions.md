@@ -324,7 +324,7 @@ An optional `investigation` parameter can be given to create a unique identifier
 
 The `command` parameter supports [string templates](../4-data-queries/template-transforms.md) like `artifact_get {{ .event.FILE_PATH }}`.
 
-The action succeeds once the command is written to the sensor's connection, not once the sensor has run it (see [What a successful task means](endpoint-commands.md#what-a-successful-task-means)). When the command must reach the sensor, queue it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) through the [extension request](#extension-request) action instead:
+The action succeeds once the command is written to the sensor's connection, not once the sensor has run it (see [What a successful task means](endpoint-commands.md#what-a-successful-task-means)). If the sensor's link is still busy writing an earlier, large task (`SENSOR_BUSY`), the action waits and sends the task again, for up to about 3 minutes. If the task was still being written when the call answered (`TASK_DELIVERY_IN_PROGRESS`), it is not sent again, so it never runs twice (see [When the sensor's link is busy](endpoint-commands.md#when-the-sensors-link-is-busy)). When the command must reach the sensor, queue it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) through the [extension request](#extension-request) action instead:
 
 ```yaml
 - action: extension request
