@@ -16,5 +16,6 @@ Organization configuration and management.
 - [User Access](access/user-access.md)
 - [Designing Access for Multi-Org Deployments](access/designing-access.md)
 - [API Keys](access/api-keys.md)
-- [Billing](billing/options.md)
+- [Upgrade to a Paid Plan](billing/upgrade.md)
+- [Billing Options](billing/options.md)
 - [Extended Data Retention](extended-retention.md)

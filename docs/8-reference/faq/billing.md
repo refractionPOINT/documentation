@@ -10,10 +10,14 @@ Please note that our pricing is transparent, and is available via our [Pricing w
 
 When you sign up, new organizations start on the free tier: two sensors each, with all add-ons and additional services free. Separately, by default a user can create an organization only while they are a direct member of fewer than two. That limit belongs to the user, not to the tier, and support raises it on request. See [Organization limit](../../7-administration/org-lifecycle.md#organization-limit).
 
-To upgrade to paid tier, simply navigate to the Setup section of the Organization you are looking to upgrade and perform the following actions:
+To upgrade to the paid tier, open the Organization you want to upgrade and go to **Billing > Billing & Usage**:
 
-1. Ensure you have a payment method on file by clicking the **Billing & Usage** tab.
-2. In the **Billing & Usage** tab, set the quota number you would like and click **Update Quota**. Quota is the number of sensors concurrently online you would like to support.
+1. On the **Start paying for LimaCharlie** card, choose **Protect endpoints** and enter how many endpoints you want to cover. If you only ingest logs or connect a cloud service, choose that option instead.
+2. Select **Start paid plan**. The button shows the monthly price. If the Organization has no payment method yet, the app asks for a credit card and then applies the change.
+
+An Organization that is already on a paid plan changes its quota in the **Sensor Quota** section of the same page: enter the new number under **Endpoints to cover** and select **Update Quota**. Quota is the number of sensors that can be connected at the same time.
+
+There are no licenses to assign, and the two free sensors are not added on top of a paid quota: for 50 endpoints, set the quota to 50. See [Upgrade to a Paid Plan](../../7-administration/billing/upgrade.md) for pricing, what you pay and when, and how the quota works.
 
 ![billing 1](../../assets/images/billing-1.png)
 
