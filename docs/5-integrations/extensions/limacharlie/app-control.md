@@ -67,6 +67,9 @@ JSON retain the API values.
 | Rehearsal | `permissive_sync` | Runs the same blocking path as `enforcing`, then always allows. The recommended last step before enforcing. |
 | Enforcing | `enforcing` | Blocks executions the policy denies. |
 
+!!! warning "Fail-open"
+    Blocking depends on a running sensor. On Windows, the driver asks the sensor for each decision: when the sensor is not running, every execution is allowed, with no delay after the sensor stops, and an execution the sensor cannot answer in time, or that arrives while too many others are waiting, is allowed too. If the sensor keeps failing to answer in time, the driver stops asking and blocks nothing for at least five minutes. On macOS, the endpoint security extension holds the policy and keeps blocking for about two minutes after the sensor stops, then blocks nothing until the sensor runs again. For Linux, see [How it works on Linux](app-control/linux.md#how-it-works-on-linux).
+
 ### Programs the sensor cannot hash
 
 A `sha256` rule, and the record of what a [trusted installer](#self-updating-software-and-trusted-installers) wrote, match a program by the hash of its content. The sensor does not always have that hash: it hashes a program of up to 50 MiB to judge it, and a file can also be unreadable, or not be hashed before the decision is due. On Linux, files from distribution packages and trusted installers are hashed up to 1 GiB.
@@ -374,6 +377,8 @@ Application Control can install managed D&R rules that report detections for ope
 | `alert_enforced_blocks` | `APP_CONTROL_DENIED` with `APP_CONTROL_IS_ENFORCED` equal to `1`: an execution was actually blocked. | `app-control-enforced-block` | Once per sensor and application per 24 hours, identified by `HASH` when available, otherwise `FILE_PATH`. |
 | `alert_resident_terminated` | `APP_CONTROL_RESIDENT` with `APP_CONTROL_IS_ENFORCED` equal to `1`: a program already running was stopped when the policy landed. | `app-control-resident-terminated` | Each termination is reported. |
 
+Break glass exists on Windows only. The driver sets it when it loads, if Windows is starting in Safe Mode or if a local administrator has set the driver's override in the registry, and keeps it for as long as it stays loaded. While it is set the driver blocks nothing, whatever the policy says, and the enforcement point reports mode `0` with `APP_CONTROL_BREAK_GLASS` `1`.
+
 Would-be blocks, unresolved executions, summaries, and resident programs that were only reported do not trigger the enforcement alerts. Turning on the resident alert does not itself stop programs; the policy must specify `on_enable: terminate` and be enforcing.
 
 The detections have priority `3`. The original sensor event is in `detect`, and the following metadata is in `detect_mtd`. Values copied from the event are rendered as strings; an absent optional hash, policy label, or matched rule id is an empty string.
@@ -553,10 +558,10 @@ not implement allow-by-exception.
 
 | Requirement or application type | Capability coverage | Reason |
 | --- | --- | --- |
-| CIS Controls v8 2.5, Allowlist Authorized Software | Partially covered | Windows and macOS program execution can be allowlisted. Fleet scope, exceptions, and enforcement must be assessed; scripts and libraries are not controlled. |
-| CIS Controls v8 2.7, Allowlist Authorized Scripts | Not covered | Scripts are **not controlled**. Only program execution is controlled. Allowing an interpreter does not authorize or constrain the scripts it runs. |
+| CIS Controls v8 2.5, Allowlist Authorized Software | Partially covered | Windows, macOS and Linux program execution can be allowlisted. Fleet scope, exceptions, and enforcement must be assessed; scripts and libraries are not controlled. |
+| CIS Controls v8 2.7, Allowlist Authorized Scripts | Not covered | Scripts are **not controlled**. Only program execution is controlled, which on Linux includes a script file started directly through its `#!` line. Allowing an interpreter does not authorize or constrain the scripts it runs. |
 | Australian Essential Eight, Application control | Partially covered | Executables are supported; the other application types below are not covered. No maturity level is claimed. |
-| Executables | Covered capability | Process-start control on supported Windows/macOS sensors. Blocking requires an enforcing policy; allow-by-exception requires allowlist stance. |
+| Executables | Covered capability | Process-start control on supported Windows/macOS/Linux sensors. Blocking requires an enforcing policy; allow-by-exception requires allowlist stance. |
 | Software libraries / DLLs | Not covered | Library and DLL loading is not controlled. |
 | Scripts | Not covered | Script content and execution within an allowed interpreter are not controlled. |
 | Installers (MSI) | Not covered | MSI packages are not controlled. Trusted installer rules provide executable trust exceptions, not MSI allowlisting. |

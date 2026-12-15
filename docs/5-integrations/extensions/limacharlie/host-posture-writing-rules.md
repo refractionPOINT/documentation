@@ -7,7 +7,7 @@ This page walks through writing one rule from start to finish. Two other pages g
 - [Rule language reference](host-posture-rule-reference.md): every field, probe, result shape, function, error reason and limit.
 - [Rule examples](host-posture-rule-examples.md): seventeen complete, tested rules, one per probe type and pattern.
 
-Every rule is equally trusted. A rule you write can do everything a rule of LimaCharlie's default pack can do, and the same safety rules apply to both: reads only, bounded in time and memory, and a [deny list](host-posture-rule-reference.md#the-deny-list) that keeps secrets out of findings.
+Every rule is equally trusted. A rule you write can do everything a rule of LimaCharlie's default pack can do, and the same safety rules apply to both: reads only, bounded in time and, on Linux and Windows, in memory, and a [deny list](host-posture-rule-reference.md#the-deny-list) that keeps secrets out of findings.
 
 ## Before you start
 
@@ -348,10 +348,12 @@ Find `acme.linux.sshd.max-auth-tries` in the host's results. A `fail` shows the 
 | `expression:violation:no such key: valeu` | The condition read a field that is not in the result: a misspelled field, or `matches` of a file entry that is not `ok`. | Fix the field name or the guard, and add a test that reaches it. |
 | `expression:violation:no such overload: string < int` | A string compared with an integer. | Use `num()`. |
 | `evaluator_timeout` | The scan ran out of time before this rule. | Look for a rule that reads too much. |
+| `evaluator_protocol` | The sensor rejected what the evaluator returned, for this rule and the rules evaluated with it. A rule result over 64 KiB does this. | Look for a rule with large `evidence`, and make it smaller. |
+| `reply_truncated` | The scan's reply reached its 1 MB cap before this result. | Make the evidence of the failing rules smaller. |
 
 `unsupported` means the host cannot run the rule: a platform not in `platforms`, sensor 5.4.2, a `requires.evaluator` above the sensor's (`evaluator_version`), a probe type the platform or sensor lacks (`code_signature` on Linux, `yara` or Windows `packages` on a sensor older than 5.4.5), or a probe spec the sensor cannot parse. Sensors older than 5.4.2 send nothing and show as not assessed. On sensor 5.4.3, a rule whose `id` does not start with `lc.` can report `error` or `not_applicable` where 5.4.4 reports `pass`.
 
-Results arrive a few seconds after the scan. Scheduled sweeps then check every host the rule applies to on the extension's schedule, daily by default. Rule changes reach the next sweep within about a minute. If a change enables, disables or edits the `standards` of rules, the Standards view re-counts hosts as scans reply and every 30 minutes; the view says so while counts are updating. See [How fast counts converge](host-posture.md#how-fast-counts-converge).
+Results arrive when the sensor has finished the scan, in one reply for all the rules of a request. A scan is given at most five minutes, and the first one after a sensor is installed or upgraded may also wait for the evaluator to download. Scheduled sweeps then check every host the rule applies to on the extension's schedule, daily by default. Rule changes reach the next sweep within about a minute. If a change enables, disables or edits the `standards` of rules, the Standards view re-counts hosts as scans reply and every 30 minutes; the view says so while counts are updating. See [How fast counts converge](host-posture.md#how-fast-counts-converge).
 
 ### 8. Change it later
 
@@ -455,10 +457,10 @@ Use this list when you write a rule, or when you ask an AI assistant to write on
 7. Strings compared with strings: `p.value == "1"`, `num(p.value) >= 2`. Never `p.value == 1`.
 8. `has()` before a field that can be missing (`context`, `blocks`, `value` in `registry_values`), and a `null` check before `has()` on a helper's result (`innermost(m) != null && has(innermost(m).args)`). Never read `truncated` or `value_truncated`.
 9. Literals only for `matches()` patterns, `split()` separators, selectors in `found`/`first`/`last`/`global_first`, rule names in `yara_hit`/`yara_paths`, and probe indexes.
-10. Windows program versions checked with `p.version.matches("^[0-9]+(\\.[0-9]+)*$")` before `version_cmp`, which is an error on an empty or non-numeric version. On Windows, a signer is judged by an issuing authority in `chain`, not by `subject`.
+10. Windows program versions checked with `p.version.matches("^[0-9]+(\\.[0-9]+)*$")` before `version_cmp`, which is an error on an empty version or one with a space. Letters are not an error under `generic`: a letter component sorts after any number, so `v100` compares as newer than `131.0`. On Windows, a signer is judged by an issuing authority in `chain`, not by `subject`.
 11. `absent_is_pass` for each probe whose absence really means "not exposed", and nowhere else.
 12. Instances that stay the same across scans (paths, hashes), at most 64.
-13. Small evidence, never a secret.
+13. Small evidence, never a secret. A rule result over 64 KiB turns that result and those of the rules evaluated with it into `error` (`evaluator_protocol`).
 14. Tests: a `fail`, a `pass`, an `error` with a probe `unreadable`, a `not_applicable` when there is an `applies_when`, and an `instances` check when `violation` returns a list. Every probe mocked in every test, every value quoted.
 15. `hive validate` before saving.
 
