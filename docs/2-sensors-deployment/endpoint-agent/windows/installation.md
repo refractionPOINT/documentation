@@ -409,9 +409,11 @@ You can remotely uninstall the sensor from the LimaCharlie web application:
 
 1. Navigate to the sensor in the Sensors list
 2. Open the **Console** tab
-3. Run the command: `uninstall`
+3. Run the command: `uninstall --is-confirmed`
 
-For MSI installations, use: `uninstall --msi`
+For MSI installations, use: `uninstall --is-confirmed --msi`
+
+The `--is-confirmed` flag is required: without it the command is refused and nothing is sent to the sensor.
 
 For more uninstallation options, see [Endpoint Agent Uninstallation](../uninstallation.md).
 

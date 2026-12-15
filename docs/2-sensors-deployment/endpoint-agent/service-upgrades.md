@@ -9,7 +9,7 @@ The on-disk agent is also called HCP (the `rphcp` service) and the over-the-air 
 
 The procedures on this page upgrade the **on-disk agent** only. This is useful when a new service binary is needed for bug fixes, platform compatibility, or to gain support for new on-disk features. Over-the-air core updates happen separately through the LimaCharlie cloud and do not require a service upgrade.
 
-The upgrade process stops the running service, replaces the binary with the new version, and restarts the service. If the new version fails to start, an automatic rollback to the previous version occurs.
+The upgrade process stops the running service, replaces the binary with the new version, and restarts the service. If the service cannot be started on the new version, an automatic rollback to the previous version occurs. The rollback is best effort. It acts on a start that is reported as failed when the upgrade restarts the service, not on a new version that starts and then stops later. On Linux and macOS it also cannot run when restarting the service ends the process that performs the upgrade, which can happen when the upgrade was started by the running sensor.
 
 !!! note "Prerequisites" - The command must be run with **root** (Linux/macOS) or **Administrator** (Windows) privileges. - No installation key is required for upgrades.
 
@@ -71,7 +71,7 @@ The `-u` flag requires sensor version **4.33.28 or later**.
 
 ## Upgrade from the Cloud with the `upgrade_core` Command (Beta)
 
-Instead of running an installer on the host, you can task a sensor to upgrade its own on-disk agent with the `upgrade_core` sensor command. The sensor downloads, verifies, and installs the requested release itself — no local shell access or installer download is required. The automatic rollback on a failed start applies here as well.
+Instead of running an installer on the host, you can task a sensor to upgrade its own on-disk agent with the `upgrade_core` sensor command. The sensor downloads, verifies, and installs the requested release itself — no local shell access or installer download is required. The automatic rollback on a failed start applies here as well, with the limits given at the top of this page.
 
 The native upgrade procedure is currently in beta, so the `--beta` flag is required; the command is rejected without it.
 

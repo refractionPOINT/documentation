@@ -10,7 +10,7 @@ This page is the single reference for which operating systems, versions and CPU 
 |---|---|---|---|---|---|
 | Windows (desktop) | Windows 7 SP1, 8, 8.1, 10, 11 | Yes | Yes, on Windows 10 and 11 (native build, sensor 4.33.26 and later) | Yes | [Windows](endpoint-agent/windows/installation.md) |
 | Windows Server | 2008 R2 SP1, 2012, 2012 R2, 2016, 2019, 2022, 2025 | Yes | Not listed | Yes | [Windows](endpoint-agent/windows/installation.md) |
-| macOS | One guide per release range: macOS 15 Sequoia and newer, macOS 10.15 Catalina to 14 Sonoma, and macOS 10.14 and earlier | Yes (Intel) | Yes (Apple Silicon) | No | [macOS 15 and newer](endpoint-agent/macos/sequoia.md), [macOS 10.15 to 14](endpoint-agent/macos/installation.md), [macOS 10.14 and earlier](endpoint-agent/macos/installation-older.md) |
+| macOS | One guide per release range: macOS 15 Sequoia and newer, macOS 10.15 Catalina to 14 Sonoma, and macOS 10.14 Mojave | Yes (Intel) | Yes (Apple Silicon) | No | [macOS 15 and newer](endpoint-agent/macos/sequoia.md), [macOS 10.15 to 14](endpoint-agent/macos/installation.md), [macOS 10.14](endpoint-agent/macos/installation-older.md) |
 | Linux (glibc) | Any distribution with glibc 2.12 or later: RHEL, CentOS and Oracle Linux 6 and newer, Debian 7 and newer, Ubuntu 12.04 LTS and newer | Yes | Yes | Yes | [Linux](endpoint-agent/linux/installation.md) |
 | Linux (Alpine, musl) | Alpine, and hosts below the glibc baseline. The build is statically linked. | Yes (`alpine64` build) | Not listed | No | [Linux](endpoint-agent/linux/installation.md) |
 | ChromeOS and Chrome | Chrome browser and ChromeOS devices, through the LimaCharlie Sensor extension | Yes | Yes | Not applicable | [Chrome](endpoint-agent/chrome/installation.md) |
@@ -21,6 +21,7 @@ This page is the single reference for which operating systems, versions and CPU 
 Notes on the matrix:
 
 - **Windows 7 and Windows Server 2008 R2** need Microsoft's SHA-2 code signing updates, and some sensor versions do not load the kernel driver on them. See the [Windows installation guide](endpoint-agent/windows/installation.md#supported-windows-versions) before deploying. Windows Vista and Windows Server 2008 (not R2) are not supported.
+- **macOS** sensors, in current releases (5.4.4 and later), are built for macOS 10.14 Mojave and newer on Intel, and for macOS 11 Big Sur and newer on Apple Silicon. The application and system extension that the agent uses on macOS 10.15 and newer are built for macOS 12 Monterey and newer, so on macOS 10.15 Catalina and macOS 11 Big Sur, confirm on a test machine that the system extension activates before deploying.
 - **Linux** is tested regularly against current Debian, Ubuntu, CentOS, RHEL, Rocky, Alma, Amazon Linux and Alpine releases on x86_64 and ARM64. It usually runs unmodified on other distributions.
 - **Chrome and Edge** sensors are browser extensions, so they run wherever the browser runs.
 

@@ -46,7 +46,7 @@ client = Client()
 org = Organization(client)
 for sensor_info in org.list_sensors():
     sensor = Sensor(org, sensor_info["sid"])
-    sensor.task("uninstall")
+    sensor.task("uninstall --is-confirmed")
 ```
 
 ### Using a D&R Rule

@@ -4,7 +4,7 @@ The network connection required by the LimaCharlie Sensor is very simple. It req
 
 The specific domains are listed in the Sensor Downloads section of your Organization's dashboard. They will vary depending on the datacenter you chose to create your organization in. To find yours, see the screenshots below.
 
-Currently, web proxies are not supported, but since LimaCharlie requires a single connection to a single dedicated domain, it makes creating a single exception safe and easy.
+The sensor can connect through an unauthenticated HTTP CONNECT proxy, as described under [Proxy Tunneling](#proxy-tunneling). Proxies that require authentication or that intercept TLS are not supported, but since LimaCharlie requires a single connection to a single dedicated domain, it makes creating a single exception safe and easy.
 
 That single connection carries all of the sensor's telemetry and tasking. A few operations of the on-disk agent also download over HTTPS (port 443) from other hosts, and fail or are reduced on a network that allows only the dedicated domain:
 
@@ -17,7 +17,7 @@ The LimaCharlie sensor supports unauthenticated proxy tunneling through [HTTP CO
 
 This allows the LimaCharlie connection to go through the proxy in an opaque way (since the sensor does not support SSL interception).
 
-To activate this feature, set the `LC_PROXY` environment variable to the DNS or hostname of the proxy to use. For example you could use: `LC_PROXY=proxy.corp.com:8080`.
+To activate this feature, set the `LC_PROXY` environment variable to the DNS or hostname of the proxy to use, followed by its port, as `host:port`. For example you could use: `LC_PROXY=proxy.corp.com:8080`. The port is required: a value without one is ignored and the sensor connects directly, without the proxy.
 
 ### Windows
 

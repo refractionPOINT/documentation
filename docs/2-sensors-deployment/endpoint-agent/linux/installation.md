@@ -8,7 +8,7 @@ The agent is regularly tested against current Debian, Ubuntu, CentOS/RHEL/Rocky/
 
 ### Kernel Feature Tiers
 
-The agent picks the most capable acquisition mode supported by the host kernel and degrades gracefully when newer features are not available. All tiers run **the same binary** — selection happens at startup.
+The agent picks the most capable acquisition mode supported by the host kernel and degrades gracefully when newer features are not available. All tiers run **the same binary** — selection happens at startup. The one exception is the Alpine / musl build, a separate binary that does not include the eBPF programs: its highest tier is the netlink connector, whatever the kernel.
 
 | Tier | Minimum kernel | Acquisition path | What you get |
 |------|----------------|------------------|--------------|
@@ -38,7 +38,7 @@ The agent runs on glibc-based distributions back to **glibc 2.12** (released May
 - Debian **7** (wheezy) and newer (glibc 2.13)
 - Ubuntu **12.04 LTS** and newer (glibc 2.15)
 
-Anything below that baseline — RHEL / CentOS **5** (glibc 2.5), Debian 6 (2.11), Ubuntu 10.04 (2.11) — is not supported by the standard glibc build. For those hosts, or for non-glibc systems, use the **Alpine / musl** build, which is statically linked and has no host libc dependency.
+Anything below that baseline — RHEL / CentOS **5** (glibc 2.5), Debian 6 (2.11), Ubuntu 10.04 (2.11) — is not supported by the standard glibc build. For those hosts, or for non-glibc systems, use the **Alpine / musl** build, which is statically linked and has no host libc dependency. That build has no eBPF tier, on any kernel.
 
 On distributions this old, expect reduced kernel telemetry: RHEL / CentOS 6 ships kernel 2.6.32, which supports the netlink proc connector tier (real-time process create / exit) but not eBPF. Check the tier table above for what each kernel generation provides.
 
