@@ -104,7 +104,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 ### Vulnerability Reporting {#vulnerability-reporting}
 
-- What it does: Lists the software installed on each computer and matches it to known vulnerabilities (CVEs), ranked with CISA KEV, EPSS and your asset tags, so you patch what is being exploited first.
+- What it does: Lists the software installed on each computer and matches it to known vulnerabilities (CVEs), ranked with CISA KEV, EPSS and your asset tags, so you patch what is being exploited first. It also covers .NET Framework, Microsoft 365 Apps, SharePoint and Edge on Windows, and flags installed software that is past its vendor's end of life.
 - Good fit for: Organizations that want to know which computers need patching.
 - Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux)
 - You provide: Nothing beyond the sensors.
