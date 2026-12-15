@@ -12,7 +12,9 @@ These are the events emitted by the endpoint agent for each supported operating 
 
 | EDR Event Type | macOS | Windows | Linux | Chrome | Edge |
 | --- | --- | --- | --- | --- | --- |
+| [AMSI\_SCAN](#amsi_scan) |  | ☑️ |  |  |  |
 | [APP\_CONTROL\_DENIED](#app_control_denied) | ☑️ | ☑️ | ☑️ |  |  |
+| [APP\_CONTROL\_DENIED\_SUMMARY](#app_control_denied_summary) | ☑️ | ☑️ | ☑️ |  |  |
 | [APP\_CONTROL\_POLICY\_REP](#app_control_policy_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [APP\_CONTROL\_RESIDENT](#app_control_resident) | ☑️ | ☑️ | ☑️ |  |  |
 | [APP\_CONTROL\_UNRESOLVED](#app_control_unresolved) | ☑️ | ☑️ | ☑️ |  |  |
@@ -35,6 +37,7 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [EXISTING\_PROCESS](#existing_process) | ☑️ | ☑️ | ☑️ |  |  |
 | EXPORT\_COMPLETE | ☑️ | ☑️ | ☑️ |  |  |
 | [FIM\_HIT](#fim_hit) | ☑️ | ☑️ | ☑️ |  |  |
+| [FIM\_LIST\_REP](#fim_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_CREATE](#file_create) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_DEL\_REP](#file_del_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_DELETE](#file_delete) | ☑️ | ☑️ | ☑️ |  |  |
@@ -50,15 +53,15 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [FILE\_VERIFY\_REP](#file_verify_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_READ](#file_read) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_TYPE\_ACCESSED](#file_type_accessed) | ☑️ | ☑️ |  |  |  |
-| [GET\_DOCUMENT\_REP](#get_document_rep) | ☑️ | ☑️ |  |  |  |
+| [GET\_DOCUMENT\_REP](#get_document_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [GET\_EXFIL\_EVENT\_REP](#get_exfil_event_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [HIDDEN\_MODULE\_DETECTED](#hidden_module_detected) |  | ☑️ |  |  |  |
+| [HIDDEN\_MODULE\_DETECTED](#hidden_module_detected) | ☑️ | ☑️ | ☑️ |  |  |
 | [HISTORY\_DUMP\_REP](#history_dump_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [HTTP\_REQUEST](#http_request) |  |  |  | ☑️ | ☑️ |
 | [HTTP\_REQUEST\_HEADERS](#http_request_headers) |  |  |  | ☑️ |  |
 | [HTTP\_RESPONSE\_HEADERS](#http_response_headers) |  |  |  | ☑️ |  |
 | INGEST | ☑️ | ☑️ | ☑️ |  |  |
-| [LOG\_GET\_REP](#log_get_rep) |  |  |  |  |  |
+| [LOG\_GET\_REP](#log_get_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [LOG\_LIST\_REP](#log_list_rep) |  |  |  |  |  |
 | [MEM\_FIND\_HANDLE\_REP](#mem_find_handle_rep) |  | ☑️ |  |  |  |
 | [MEM\_FIND\_STRING\_REP](#mem_find_string_rep) | ☑️ | ☑️ | ☑️ |  |  |
@@ -66,15 +69,17 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [MEM\_MAP\_REP](#mem_map_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [MEM\_READ\_REP](#mem_read_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [MEM\_STRINGS\_REP](#mem_strings_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [MODULE\_LOAD](#module_load) |  | ☑️ | ☑️ |  |  |
+| [MODULE\_LOAD](#module_load) | ☑️ | ☑️ | ☑️ |  |  |
 | MODULE\_MEM\_DISK\_MISMATCH | ☑️ | ☑️ | ☑️ |  |  |
+| [MUL](#mul) | ☑️ |  |  |  |  |
 | [NETSTAT\_REP](#netstat_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [NETWORK\_CONNECTIONS](#network_connections) | ☑️ | ☑️ | ☑️ |  |  |
 | [NETWORK\_CONTROL\_DENIED](#network_control_denied) | ☑️ | ☑️ | ☑️ |  |  |
 | [NETWORK\_CONTROL\_DENIED\_SUMMARY](#network_control_denied_summary) | ☑️ | ☑️ | ☑️ |  |  |
 | [NETWORK\_CONTROL\_RESIDENT](#network_control_resident) | ☑️ | ☑️ | ☑️ |  |  |
 | [NETWORK\_CRYPTO](#network_crypto) | ☑️ |  | ☑️ |  |  |
-| [NEW\_DOCUMENT](#new_document) | ☑️ | ☑️ |  |  |  |
+| [NEW\_DOCUMENT](#new_document) | ☑️ | ☑️ | ☑️ |  |  |
+| [NEW\_KERNEL\_SOCKET](#new_kernel_socket) |  |  | ☑️ |  |  |
 | [NEW\_NAMED\_PIPE](#new_named_pipe) |  | ☑️ |  |  |  |
 | [NEW\_PROCESS](#new_process) | ☑️ | ☑️ | ☑️ |  |  |
 | [NEW\_REMOTE\_THREAD](#new_remote_thread) |  | ☑️ |  |  |  |
@@ -98,12 +103,15 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [RECEIPT](#receipt) | ☑️ | ☑️ | ☑️ | ☑️ |  |
 | [REGISTRY\_CREATE](#registry_create) |  | ☑️ |  |  |  |
 | [REGISTRY\_DELETE](#registry_delete) |  | ☑️ |  |  |  |
+| [REGISTRY\_GET\_REP](#registry_get_rep) |  | ☑️ |  |  |  |
 | [REGISTRY\_LIST\_REP](#registry_list_rep) |  | ☑️ |  |  |  |
 | [REGISTRY\_WRITE](#registry_write) |  | ☑️ |  |  |  |
-| [REJOIN\_NETWORK](#rejoin_network) | ☑️ | ☑️ | ☑️ | ☑️ |  |
+| [REJOIN\_NETWORK](#rejoin_network) |  |  |  | ☑️ |  |
 | [REMOTE\_PROCESS\_HANDLE](#remote_process_handle) |  | ☑️ |  |  |  |
 | [REPO\_LIST\_REP](#repo_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [SEGREGATE\_NETWORK](#segregate_network) | ☑️ | ☑️ | ☑️ | ☑️ |  |
+| [SEAL\_LOCAL\_UNSEAL](#seal_local_unseal) | ☑️ | ☑️ | ☑️ |  |  |
+| [SEAL\_TAMPER\_BLOCKED](#seal_tamper_blocked) | ☑️ | ☑️ | ☑️ |  |  |
+| [SEGREGATE\_NETWORK](#segregate_network) |  |  |  | ☑️ |  |
 | [SENSITIVE\_PROCESS\_ACCESS](#sensitive_process_access) |  | ☑️ |  |  |  |
 | [SERVICE\_CHANGE](#service_change) | ☑️ | ☑️ | ☑️ |  |  |
 | [SHUTTING\_DOWN](#shutting_down) | ☑️ | ☑️ | ☑️ |  |  |
@@ -127,6 +135,16 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [YARA\_DETECTION](#yara_detection) | ☑️ | ☑️ | ☑️ |  |  |
 
 ## Event Descriptions
+
+### AMSI\_SCAN
+
+Generated on Windows when an application submits content to the Antimalware Scan Interface (AMSI) for scanning, such as a PowerShell script block. An application submits what it is about to run, so obfuscated content arrives decoded. The same content submitted again by the same process, with the same result, within a short time is reported once.
+
+The event carries `PROCESS_ID` and `THREAD_ID` of the submitting process, `AMSI_APP_NAME` (the submitting application), `AMSI_CONTENT_NAME` (the content's name, such as a script's path, absent for content that was never on disk), `AMSI_SCAN_RESULT` when the scan returned one, `HASH` as Windows reports it, and `AMSI_CONTENT_SIZE`, the content's full size. The content itself is `AMSI_SCRIPT` when it is text and `AMSI_CONTENT` otherwise. `AMSI_IS_TRUNCATED` is `1` when the content was cut to the sensor's size limit.
+
+Script content can hold secrets. The event is sent to the cloud only when your [exfil rules](../5-integrations/extensions/limacharlie/exfil.md) include it.
+
+**Platforms:** Windows
 
 ### APP\_CONTROL\_DENIED
 
@@ -271,6 +289,9 @@ sensor command. Requires sensor version 5.4.0 or later, 5.4.4 on Linux.
   refused `APP_CONTROL_GENERATION`, the `APP_CONTROL_REASON` (listed under
   [Managed alerts](../5-integrations/extensions/limacharlie/app-control.md#managed-alerts))
   and the `TIMESTAMP` of the refusal
+- `APP_CONTROL_ENFORCED/APP_CONTROL_BREAK_GLASS`: `1` while the Windows
+  driver's break glass is set, so that it blocks nothing whatever the policy
+  says. See [Managed alerts](../5-integrations/extensions/limacharlie/app-control.md#managed-alerts)
 - `APP_CONTROL_DEGRADED`: why enforcement on this host is not whole, as a bit
   mask. `0` means nothing is wrong. A newer sensor can set bits not listed here.
 
@@ -451,6 +472,10 @@ This event is a receipt from the agent that it has received the task sent to it,
 
 Unique combinations of file hash and file path. This event is emitted the first time the combination is seen, typically when the binary is executed or loaded. Therefore it's a great event to look for hashes without being overwhelmed by process execution or module loads.
 
+The sensor keeps the combinations it reported in memory, so a combination is reported again after the sensor restarts. It is also reported again after about a week: on Windows and macOS, a week in which the binary was not seen; on Linux, a week after it was reported.
+
+Besides `FILE_PATH` and `HASH` (SHA-256), the event carries `HASH_MD5` and `HASH_SHA1` when the sensor hashed the file for this event, the file's `FILE_SIZE`, `ATTRIBUTES`, `CREATION_TIME`, `MODIFICATION_TIME` and `ACCESS_TIME`, and `ERROR`. `ERROR` is `0` when the file was hashed. Any other value says why it was not, for example `223` when the file is larger than the sensor hashes, and the event then has no hashes. On macOS and Linux the event also carries the file's `USER_ID`, `GROUP_ID`, `MODE`, `USER_NAME` and `GROUP_NAME`. On Windows it carries the file's version as `FILE_INFO` and its `ORIGINAL_FILE_NAME`. On Windows and macOS, `SIGNATURE` describes the code signature, including `FILE_IS_SIGNED` and `FILE_CERT_IS_VERIFIED_LOCAL`.
+
 On Windows and macOS, the `SIGNATURE` of a signed binary carries the same six
 [certificate cryptography fields](#certificate-and-signature-cryptography)
 for the signer's certificate, plus:
@@ -472,18 +497,20 @@ value: SHA-1
 
 ONGOING\_IDENTITY
 
-The `ONGOING_IDENTITY` event emits code signature information even if not newly seen, however this data can become duplicative and verbose.
+The `ONGOING_IDENTITY` event is emitted instead each time the sensor sees a combination it already reported. It carries only `HASH` and, on Windows and macOS, `FILE_IS_SIGNED`, and this data can become duplicative and verbose.
 
 **Platforms:**
 
+A Windows `CODE_IDENTITY`, with some fields left out:
+
 ```json
 {
-  "MEMORY_SIZE": 0,
   "FILE_PATH": "C:\\Users\\dev\\AppData\\Local\\Temp\\B1B207E5-300E-434F-B4FE-A4816E6551BE\\dismhost.exe",
-  "TIMESTAMP": 1456285265,
+  "ERROR": 0,
   "SIGNATURE": {
     "CERT_ISSUER": "C=US, S=Washington, L=Redmond, O=Microsoft Corporation, CN=Microsoft Code Signing PCA",
-    "CERT_CHAIN_STATUS": 124,
+    "FILE_IS_SIGNED": 1,
+    "FILE_CERT_IS_VERIFIED_LOCAL": 1,
     "FILE_PATH": "C:\\Users\\dev\\AppData\\Local\\Temp\\B1B207E5-300E-434F-B4FE-A4816E6551BE\\dismhost.exe",
     "CERT_SUBJECT": "C=US, S=Washington, L=Redmond, O=Microsoft Corporation, OU=MOPR, CN=Microsoft Corporation"
   },
@@ -676,6 +703,12 @@ It answers a different question than [DATA_DROPPED](platform-events.md#data_drop
 | `LOSS_MAX_EVENTS` | uint32 | The event-count bound the queue is enforcing. Defaults to `10000` before sensor version 5.4.5. From 5.4.5 the default follows the memory of the host, or the memory limit of the container the sensor runs in: `10000` up to about 2 GB, about `42000` at 8 GB, about `84000` at 16 GB, and `100000` from about 19 GB. `0` means no limit. |
 | `LOSS_MAX_BYTES` | uint32 | The byte bound the queue is enforcing. Defaults to `52428800` (50 MB); `0` means no limit. |
 
+Depending on the sensor version and the platform, `LOSS_ACCOUNTING` can carry more figures. A field that is absent was not counted on that host; its absence does not mean nothing was lost.
+
+- With endpoint agent 5.4.5 and later, once [durable delivery](../2-sensors-deployment/endpoint-agent/durable-delivery.md) has been on for the sensor: `LOSS_UNCONFIRMED_EVENTS` and `LOSS_UNCONFIRMED_BYTES` count the events that were sent but left the sensor's window of unconfirmed events before the cloud confirmed them, so they are not necessarily lost. `LOSS_WINDOW_EVENTS` and `LOSS_WINDOW_BYTES` are the window's current depth.
+- On Linux, with endpoint agent 5.4.5 and later: `LOSS_KERNEL_FILE_EVENTS`, `LOSS_KERNEL_FILE_PRIORITY_EVENTS` and `LOSS_KERNEL_FILE_FETCH_EVENTS` count file events the eBPF component lost before the sensor read them. `KERNEL_FILE_PRIORITY_EVENTS`, `KERNEL_FILE_PRIORITY_OVERFLOW_EVENTS` and `KERNEL_FILE_PRIORITY_NAMES` describe the separate path that keeps the events of watched file names, such as those of exfil watch rules and FIM. With 5.5.0 and later, and only where the kernel counts them, the sensor also reports `LOSS_KERNEL_FILE_SKIPPED_CALLS`, `LOSS_KERNEL_SOCKET_SKIPPED_CALLS`, `LOSS_KERNEL_SOCKET_EVENTS`, `LOSS_KERNEL_SOCK_FAMILY_SKIPPED_CALLS`, `KERNEL_SOCK_FAMILY_HOOK` and `KERNEL_KPROBES_DISARMED`.
+- On Windows and macOS, with endpoint agent 5.5.0 and later: the events the driver or the system extension dropped before the sensor read them, since it started, as `LOSS_KERNEL_PROCESS_EVENTS`, `LOSS_KERNEL_FILE_EVENTS`, `LOSS_KERNEL_MODULE_EVENTS`, `LOSS_KERNEL_CONNECTION_EVENTS`, `LOSS_KERNEL_TERMINATION_EVENTS` and `LOSS_KERNEL_DNS_PACKETS`, and on Windows also `LOSS_KERNEL_THREAD_EVENTS`, `LOSS_KERNEL_REGISTRY_EVENTS` and `LOSS_KERNEL_HANDLE_EVENTS`.
+
 **Sample `LOSS_ACCOUNTING` value** (the rest of the `DEBUG_DATA_REP` fields are omitted):
 
 ```json
@@ -720,7 +753,11 @@ never mistaken for an empty one:
 - `SCAN_BYTES_PROCESSED`: bytes read
 - `SCAN_IS_TRUNCATED`: `1` when a budget stopped the search early
 - `SCAN_STOPPED_REASON`: which budget stopped it, one of `complete`, `max_results`,
-  `max_entries`, `max_seconds` or `max_bytes`
+  `max_entries`, `max_seconds` or `max_bytes`, or a limit of the agent's own:
+  `max_pending_dirs` (too many directories waiting to be searched),
+  `max_directory_entries` (a single directory holding more entries than the
+  agent reads from one directory) or `max_output_bytes` (the reply reached its
+  size limit)
 
 **Sample Event:**
 
@@ -886,7 +923,13 @@ This event is similar to the NEW\_PROCESS event.  It gets emitted when a process
 
 ### FILE\_CREATE
 
-Generated when a file is created.
+Generated when a file is created:
+
+- **Windows:** an open that created a new file.
+- **macOS:** a new file created.
+- **Linux:** an open that asks for the file to be created (`O_CREAT`), reported when the call is made, so also when the file already existed or the call then failed.
+
+On every platform, a file that is renamed or moved is reported as a [`FILE_DELETE`](#file_delete) of its old path and a `FILE_CREATE` of its new one. There is no separate rename event.
 
 > Note:
 >
@@ -949,7 +992,13 @@ Response event for the `file_del` sensor command.
 
 ### FILE\_DELETE
 
-Generated when a file is deleted.
+Generated when a file is deleted:
+
+- **Windows:** a file the file system has deleted. A delete that is refused or cancelled is not reported.
+- **macOS:** a file removed.
+- **Linux:** a call that removes a file (`unlink` or `unlinkat`), reported when the call is made.
+
+On every platform, a file that is renamed or moved is also reported as a `FILE_DELETE` of its old path, followed by a [`FILE_CREATE`](#file_create) of its new one.
 
 > Note:
 >
@@ -1036,7 +1085,11 @@ never mistaken for an empty one:
 - `SCAN_BYTES_PROCESSED`: bytes read
 - `SCAN_IS_TRUNCATED`: `1` when a budget stopped the search early
 - `SCAN_STOPPED_REASON`: which budget stopped it, one of `complete`, `max_results`,
-  `max_entries`, `max_seconds` or `max_bytes`
+  `max_entries`, `max_seconds` or `max_bytes`, or a limit of the agent's own:
+  `max_pending_dirs` (too many directories waiting to be searched),
+  `max_directory_entries` (a single directory holding more entries than the
+  agent reads from one directory) or `max_output_bytes` (the reply reached its
+  size limit)
 
 **Sample Event:**
 
@@ -1106,7 +1159,11 @@ Response event for the `file_info` sensor command.
 
 ### FILE\_MODIFIED
 
-Generated when a file is modified.
+Generated when a file is modified:
+
+- **Windows:** a write to a file by a process other than the one that wrote to it last. Repeated writes by the same process are reported once.
+- **macOS:** a file closed after it was modified.
+- **Linux:** an open for writing without `O_CREAT`, reported when the call is made, whether or not anything is then written.
 
 > Note:
 >
@@ -1355,12 +1412,21 @@ An `ERROR: 3` response implies the provided path was not found in the list of FI
 
 ### FIM\_HIT
 
-A file, directory, or registry key being monitored by File & Registry Integrity Monitoring has been modified.
+A file, directory, or registry key being monitored by File & Registry Integrity Monitoring has been created, modified or deleted.
+
+The event is a copy of the [`FILE_CREATE`](#file_create), [`FILE_MODIFIED`](#file_modified), [`FILE_DELETE`](#file_delete), [`REGISTRY_CREATE`](#registry_create), [`REGISTRY_WRITE`](#registry_write) or [`REGISTRY_DELETE`](#registry_delete) event that matched, so it carries that event's `FILE_PATH` or `REGISTRY_KEY` and its `PROCESS_ID`, plus:
+
+- `ACTION`: what happened, `added`, `modified` or `removed`.
+- `HASH`: the file's SHA-256, when the file could be read.
+- `PROCESS`: the process that made the change, when the sensor knows it.
+
+On Linux without the eBPF component, the sensor watches the directories itself: a hit then carries only `FILE_PATH`, `ACTION` and `HASH`, with no process, and `ACTION` can also be `renamed_old` or `renamed_new`.
 
 **Platforms:**
 
 ```json
 {
+  "ACTION": "modified",
   "PROCESS": {
     "MEMORY_USAGE": 25808896,
     "TIMESTAMP": 1541348299886,
@@ -1410,9 +1476,9 @@ Response from an `exfil_get` sensor command.
 
 Generated when a `hidden_module_scan` command is issued.
 
-Note that the name of the event does not confirm the presence of a hidden module. Please check the output to
+Note that the name of the event does not confirm the presence of a hidden module. Please check the output to confirm whether a hidden module was detected.
 
-confirm whether a hidden module was detected.
+A detection carries `BASE_ADDRESS`, `MEMORY_SIZE`, `MEMORY_TYPE` and `MEMORY_ACCESS` of the memory region, and `PROCESS`, the process it was found in. Every scan ends with one event carrying `ERROR` and `ERROR_MESSAGE`, as in the sample below, which reports no detection.
 
 **Platforms:**
 
@@ -1673,6 +1739,8 @@ Response event for the `mem_strings` sensor command. The response will contain t
 
 Generated when a module (like DLL on Windows) is loaded in a process.
 
+On Linux, the default configuration does not record module loads. On every platform, the event is sent to the cloud only when your [exfil rules](../5-integrations/extensions/limacharlie/exfil.md) include it, usually through a watch rule, since it is a high-volume event.
+
 With endpoint agent 5.6.0 and later, a Linux event also carries `IS_CONTAINER`, `CONTAINER_ID` and `CONTAINER_POD_UID` when the process runs in a container.
 
 **Platforms:**
@@ -1687,6 +1755,14 @@ With endpoint agent 5.6.0 and later, a Linux event also carries `IS_CONTAINER`, 
   "BASE_ADDRESS": 140715814092800
 }
 ```
+
+### MUL
+
+Generated on macOS for each entry of the macOS Unified Log that matches a `mul://` pattern of an Artifact Collection rule, as described in [Ingesting MacOS Unified Logs](../2-sensors-deployment/tutorials/macos-unified-logs.md). The event's fields are those of the log entry, such as `message`, `process`, `subsystem`, `category`, `type` (`log`, `signpost` or `activity`) and `level`.
+
+The event is sent to the cloud only when your [exfil rules](../5-integrations/extensions/limacharlie/exfil.md) include it.
+
+**Platforms:** macOS
 
 ### NETSTAT\_REP
 
@@ -2000,7 +2076,9 @@ List of recent network connections performed by a process.
 
 ### NEW\_DOCUMENT
 
-Generated when a file is created that matches a set list of locations and extensions. It indicates the file has been cached in memory and can be retrieved using the `doc_cache_get` task.
+Generated when a file is created that matches a set list of locations and extensions. The event is the [`FILE_CREATE`](#file_create) that matched, so it carries its `FILE_PATH` and `PROCESS_ID`, plus the file's `HASH` (SHA-256), or `ERROR` when the file could not be read. A file that is in use or still empty is read again a few times, so the event can come some seconds after the file was created.
+
+A document small enough to be read whole is also cached in memory, where the `doc_cache_get` task can retrieve it. The cache has a fixed size, so older documents leave it as new ones arrive.
 
 The following file patterns are considered "documents":
 
@@ -2044,6 +2122,14 @@ The following file patterns are considered "documents":
 }
 ```
 
+### NEW\_KERNEL\_SOCKET
+
+Generated on Linux when a process creates a socket of one of three families watched for detection: netlink (`16`), RxRPC (`33`) or the kernel crypto API (`AF_ALG`, `38`). The event carries `PROCESS_ID`, `SOCKET_FAMILY`, `SOCKET_TYPE` and `SOCKET_PROTOCOL`, the values the process passed to `socket()`. It needs the eBPF component.
+
+The event is sent to the cloud only when your [exfil rules](../5-integrations/extensions/limacharlie/exfil.md) include it.
+
+**Platforms:** Linux
+
 ### NEW\_NAMED\_PIPE
 
 This event is emitted when a new Named Pipe is created by a process.
@@ -2068,6 +2154,10 @@ If the agent cannot recover the entire command line, it sets `IS_TRUNCATED` to `
 The flag applies only to the top-level `COMMAND_LINE`. The embedded `PARENT.COMMAND_LINE` can be shortened without a flag. To check the parent's arguments, look up the parent's own `NEW_PROCESS` event.
 
 On Linux, the event of a process that runs in a container carries `IS_CONTAINER` and, when known, `CONTAINER_ID`, `CONTAINER_POD_UID` (the Kubernetes pod), `CGROUP_NAMESPACE_ID` and `MOUNT_NAMESPACE_ID`. With endpoint agent 5.6.0 and later it also carries `CONTAINER_RUNTIME` and, when the host's container runtime answers, the container's name as `CONTAINER/NAME`, the Kubernetes pod's name and namespace as `CONTAINER_POD_NAME` and `CONTAINER_POD_NAMESPACE`, `CONTAINER_IMAGE_REF` and `CONTAINER_IMAGE_DIGEST`. The embedded `PARENT` does not repeat the names, the namespace and the image.
+
+The event names the user the process runs as: `USER_NAME` on Windows, and `USER_ID` plus, when the sensor can resolve it, `USER_NAME` on macOS and Linux. On macOS and Linux, `IS_SETUID_EXEC` is `1` when the program started is owned by root and has the setuid bit set. Only the eBPF component on Linux and the system extension on macOS report it, so an event from another source does not carry it.
+
+On macOS, the event can also carry `RESPONSIBLE`, the process macOS holds responsible for the launch, with its `PROCESS_ID`, `USER_ID`, `USER_NAME` and `GROUP_ID` when known. When it names a process, `routing/parent` links to that responsible process, and `PARENT` describes the direct parent as the sensor found it when the process started.
 
 **Platforms:**
 
@@ -2113,19 +2203,21 @@ In this case, the process id `492` created a thread (with id `9012`) in the proc
 
 Generated when a new TCPv4 connection is established, either inbound or outbound.
 
+The four `NEW_*_CONNECTION` events carry `PROCESS_ID`, `PROTOCOL` (`tcp4`, `tcp6`, `udp4` or `udp6`) and `IS_OUTGOING` (`1` for a connection the host opened, `0` for one it accepted). When the sensor's kernel component reports the connection, `SOURCE` and `DESTINATION` give the `IP_ADDRESS` and `PORT` of each end, for TCP and UDP alike. Without it, the sensor finds connections by reading the host's connection tables: a TCP event then also carries `STATE`, and a UDP event carries only the local `IP_ADDRESS` and `PORT`.
+
 With endpoint agent 5.6.0 and later, on Linux the four `NEW_*_CONNECTION` events also carry `IS_CONTAINER`, `CONTAINER_ID` and `CONTAINER_POD_UID` when the process runs in a container.
 
 **Platforms:**
 
 ```json
 {
+  "PROTOCOL": "tcp4",
   "PROCESS_ID": 6788,
+  "IS_OUTGOING": 1,
   "DESTINATION": {
     "IP_ADDRESS": "172.16.223.219",
     "PORT": 80
   },
-  "STATE": 5,
-  "TIMESTAMP": 1468335512047,
   "SOURCE": {
     "IP_ADDRESS": "172.16.223.163",
     "PORT": 63581
@@ -2147,10 +2239,17 @@ Generated when a new UDPv4 socket "connection" is established, either inbound or
 
 ```json
 {
-  "TIMESTAMP": 1468335452828,
+  "PROTOCOL": "udp4",
   "PROCESS_ID": 924,
-  "IP_ADDRESS": "172.16.223.163",
-  "PORT": 63057
+  "IS_OUTGOING": 1,
+  "DESTINATION": {
+    "IP_ADDRESS": "172.16.223.1",
+    "PORT": 53
+  },
+  "SOURCE": {
+    "IP_ADDRESS": "172.16.223.163",
+    "PORT": 63057
+  }
 }
 ```
 
@@ -2526,6 +2625,8 @@ Binary payload:
 
 Emitted after a sensor is allowed network connectivity again (after it was previously segregated). An error code of 0 indicates success.
 
+The endpoint agent on Windows, macOS and Linux answers the `rejoin_network` sensor command with a [`RECEIPT`](#receipt) event instead. It sends no event of type `REJOIN_NETWORK`, so a rule that waits for the result from one of these hosts must match `RECEIPT`. An `ERROR: 0` in that `RECEIPT` indicates success.
+
 **Platforms:**
 
 **Sample Event:**
@@ -2634,9 +2735,29 @@ repositories.
 }
 ```
 
+### SEAL\_LOCAL\_UNSEAL
+
+Generated when the installed sensor is run with an offline unseal code (`rphcp --unseal <code>`), as described in [Unsealing a host that cannot reach LimaCharlie](../2-sensors-deployment/endpoint-agent/tamper-resistance.md#unsealing-a-host-that-cannot-reach-limacharlie). `ERROR` is `0` when the code was accepted and the seal lifted; otherwise `ERROR_MESSAGE` gives the reason when there is one. When the code is genuine, `USER_NAME` names who requested it and `EXPIRY` is when it expires, in seconds since the epoch, even if it was refused.
+
+The event is sent whatever your exfil rules say. It requires endpoint agent 5.5.0 and later.
+
+**Platforms:** macOS | Windows | Linux
+
+### SEAL\_TAMPER\_BLOCKED
+
+Generated when a [sealed](../2-sensors-deployment/endpoint-agent/tamper-resistance.md) sensor refuses an attempt to stop, change or remove it. `SEAL_TAMPER_ACTION` names what was attempted (`signal`, `ptrace`, `unlink`, `rename`, `link`, `create`, `write`, `setattr`, `ioctl`, `bpf` or `service`), `SEAL_TAMPER_TARGET` the path it was aimed at, or `sensor` for the sensor's process or service, and `PROCESS_ID` and, when known, `FILE_PATH` the process that tried.
+
+Refusals of the same action on the same target that follow each other closely are sent as one event, which names the first process that tried; `SEAL_TAMPER_SUPPRESSED` counts the others. A `PROCESS_ID` of `0` with no `FILE_PATH` means the sensor found one of its own files or directories gone and put it back.
+
+The event is sent whatever your exfil rules say. It requires endpoint agent 5.5.0 and later.
+
+**Platforms:** macOS | Windows | Linux
+
 ### SEGREGATE\_NETWORK
 
 Emitted when a sensor is segregated (isolated) from the network using the `segregate_network` command. An error code of 0 indicates success.
+
+The endpoint agent on Windows, macOS and Linux answers the `segregate_network` sensor command with a [`RECEIPT`](#receipt) event instead. It sends no event of type `SEGREGATE_NETWORK`, so a rule that waits for the result from one of these hosts must match `RECEIPT`. An `ERROR: 0` in that `RECEIPT` indicates success.
 
 **Platforms:**
 
@@ -2721,22 +2842,14 @@ Internal event to manually request a power-on-self-test (POST) from the sensor.
 
 Event generated when the sensor shuts down. Note: this event may not be observed if the host shuts down abruptly or too quickly.
 
+The event carries no fields of its own: when it happened is the event's `routing/event_time`.
+
 **Platforms:**
-
-#### Event Data
-
-| Field | Type | Notes |
-| --- | --- | --- |
-| ts | Epoch timestamp |  |
 
 **Sample Event:**
 
 ```json
-{
-  "SHUTTING_DOWN": {
-    "ts": 1455674775
-  }
-}
+{}
 ```
 
 ### SSH\_LOGOUT
@@ -2760,22 +2873,14 @@ The event carries `LOGIN_SUCCESSFUL` (always `1`), `LOGIN_USER_ID` and, when kno
 
 Event generated when the sensor starts.
 
+The event carries no fields of its own: when it happened is the event's `routing/event_time`.
+
 **Platforms:**
-
-#### Event Data
-
-| Field | Type | Notes |
-| --- | --- | --- |
-| ts | Epoch timestamp |  |
 
 **Sample Event:**
 
 ```json
-{
-  "STARTING_UP": {
-    "ts": 1455674775
-  }
-}
+{}
 ```
 
 ### TERMINATE\_PROCESS
@@ -3094,6 +3199,8 @@ On Windows the event also carries `SECURITY_ID`, the user's SID, when the sensor
 ### VOLUME\_MOUNT
 
 This event is generated when a volume is mounted.
+
+The event carries `VOLUME_PATH`, where the volume is mounted (its drive on Windows), and `VOLUME_NAME`: the device or source mounted on macOS and Linux, the volume's label on Windows. On Windows it also carries `DEVICE_NAME` and `DEVICE_TYPE` (`1` removable, `2` fixed, `3` remote). `VOLUME_UNMOUNT` carries the same fields.
 
 **Platforms:**
 
