@@ -6,7 +6,7 @@ Sending a task succeeds once LimaCharlie has written the command to the sensor's
 
 A sensor's network path can fail without the connection closing, for example when a Wi-Fi link drops or a firewall or NAT device forgets the connection. Until LimaCharlie notices that the connection is dead, a task sent to that sensor can be reported as sent and never arrive. Once LimaCharlie has noticed, tasks fail with a `SENSOR_NOT_CONNECTED` error until the sensor reconnects.
 
-When a command must reach the sensor, send it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md). Until the task's TTL expires, it keeps the task until the sensor confirms receipt, and sends it again each time the sensor reconnects. The `restart` and `upgrade_core` commands send no receipt, so they count as delivered once sent (see the note on that page).
+When a command must reach the sensor, send it with [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md). Until the task's TTL expires, it keeps the task until the sensor confirms receipt, and sends it again each time the sensor reconnects. The `restart` command sends no receipt, so it counts as delivered once sent (see the note on that page).
 
 ## Supported Commands by OS
 
@@ -23,6 +23,11 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [dir\_find](#dir_find) | [DIR\_FIND\_REP](edr-events.md#dir_find_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [dir\_find\_hash](#dir_find_hash) | [DIR\_FINDHASH\_REP](edr-events.md#dir_findhash_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [dir\_list](#dir_list) | [DIR\_LIST\_REP](edr-events.md#dir_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [dlp\_status](#usb-dlp-commands) | DLP\_STATUS\_REP | ☑️ | ☑️ |  |  |  |
+| [dlp\_usb\_add](#usb-dlp-commands) | DLP\_USB\_ADD\_SERIAL\_REP | ☑️ | ☑️ |  |  |  |
+| [dlp\_usb\_enforcing](#usb-dlp-commands) | DLP\_SET\_ENFORCING\_REP | ☑️ | ☑️ |  |  |  |
+| [dlp\_usb\_permissive](#usb-dlp-commands) | DLP\_SET\_PERMISSIVE\_REP | ☑️ | ☑️ |  |  |  |
+| [dlp\_usb\_rem](#usb-dlp-commands) | DLP\_USB\_REM\_SERIAL\_REP | ☑️ | ☑️ |  |  |  |
 | [dns\_resolve](#dns_resolve) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [doc\_cache\_get](#doc_cache_get) | [GET\_DOCUMENT\_REP](edr-events.md#get_document_rep) | ☑️ | ☑️ |  |  |  |
 | [get\_debug\_data](#get_debug_data) | [DEBUG\_DATA\_REP](edr-events.md#debug_data_rep) | ☑️ | ☑️ | ☑️ |  |  |
@@ -42,10 +47,12 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [fim\_del](#fim_del) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [fim\_get](#fim_get) | [FIM\_LIST\_REP](edr-events.md#fim_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [force\_sync](#force_sync) | FORCE\_SYNC\_REP | ☑️ | ☑️ | ☑️ |  |  |
+| [heap\_walk](#heap_walk) | HEAP\_WALK\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [hidden\_module\_scan](#hidden_module_scan) | [HIDDEN\_MODULE\_DETECTED](edr-events.md#hidden_module_detected) |  | ☑️ | ☑️ |  |  |
 | [history\_dump](#history_dump) | [HISTORY\_DUMP\_REP](edr-events.md#history_dump_rep) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
+| [hollowed\_module\_scan](#hollowed_module_scan) | MODULE\_MEM\_DISK\_MISMATCH | ☑️ | ☑️ | ☑️ |  |  |
 | [log\_get](#log_get) | [LOG\_GET\_REP](edr-events.md#log_get_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| logoff | N/A | ☑️ | ☑️ | ☑️ |  |  |
+| logoff | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ |  |  |  |
 | [mem\_find\_handle](#mem_find_handle) | [MEM\_FIND\_HANDLE\_REP](edr-events.md#mem_find_handle_rep) |  | ☑️ |  |  |  |
 | [mem\_find\_string](#mem_find_string) | [MEM\_FIND\_STRING\_REP](edr-events.md#mem_find_string_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | mem\_handles | [MEM\_HANDLES\_REP](edr-events.md#mem_handles_rep) |  | ☑️ |  |  |  |
@@ -63,7 +70,11 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [os\_suspend](#os_suspend) | [OS\_SUSPEND\_REP](edr-events.md#os_suspend_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | os\_users | [OS\_USERS\_REP](edr-events.md#os_users_rep) |  | ☑️ |  |  |  |
 | [os\_version](#os_version) | [OS\_VERSION\_REP](edr-events.md#os_version_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [pcap\_ifaces](#pcap_ifaces) | [PCAP\_LIST\_INTERFACES\_REP](edr-events.md#pcap_list_interfaces_rep) |  |  | ☑️ |  |  |
 | put | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
+| [reboot](#reboot) | [RECEIPT](edr-events.md#receipt) (not guaranteed) | ☑️ | ☑️ |  |  |  |
+| [reg\_get](#reg_get) | [REGISTRY\_GET\_REP](edr-events.md#registry_get_rep) |  | ☑️ |  |  |  |
+| [reg\_list](#reg_list) | [REGISTRY\_LIST\_REP](edr-events.md#registry_list_rep) |  | ☑️ |  |  |  |
 | [rejoin\_network](#rejoin_network) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [repair\_core\_config](#repair_core_config) | SERVICE\_CONFIG\_REPAIR\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [repo\_list](#repo_list) | [REPO\_LIST\_REP](edr-events.md#repo_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
@@ -73,10 +84,11 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [seal](#seal) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [segregate\_network](#segregate_network) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | set\_performance\_mode | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
-| shutdown |  | ☑️ | ☑️ | ☑️ |  |  |
+| shutdown | [RECEIPT](edr-events.md#receipt) (not guaranteed) | ☑️ | ☑️ |  |  |  |
 | [toaster\_notify](#toaster_notify) | [TOASTER\_NOTIFY\_REP](edr-events.md#toaster_notify_rep) | ☑️ | ☑️ |  |  |  |
 | [uninstall](#uninstall) | SERVICE\_UNINSTALL\_REP (with `--native`) | ☑️ | ☑️ | ☑️ |  |  |
 | [usb\_list\_devices](#usb_list_devices) | [USB\_DEVICE\_LIST\_REP](edr-events.md#usb_device_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [usb\_list\_keys](#usb_list_keys) | USB\_KEY\_LIST\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [upgrade\_core](#upgrade_core) | SERVICE\_UPGRADE\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [yara\_scan](#yara_scan) | [YARA\_DETECTION](edr-events.md#yara_detection) | ☑️ | ☑️ | ☑️ |  |  |
 | yara\_update | N/A | ☑️ | ☑️ | ☑️ |  |  |
@@ -247,7 +259,9 @@ the command once without `--store` shows the exact labels on a host.
 | Linux | Every certificate file in the trust anchor directories, where an administrator places a root before the bundle is regenerated: `/usr/local/share/ca-certificates`, `/etc/pki/ca-trust/source/anchors`, `/usr/share/pki/trust/anchors`, `/etc/ca-certificates/trust-source/anchors` | The file's path |
 | Linux | Java keystores: `/etc/ssl/certs/java/cacerts`, `/etc/pki/ca-trust/extracted/java/cacerts`, and the `cacerts` of each JDK under `/usr/lib/jvm` | The file's path |
 | macOS | The system root certificates | `SystemRoots` |
-| macOS | The administrator and system trust settings | `TrustSettings.Admin`, `TrustSettings.System` |
+| macOS | The administrator and system trust settings: the certificates they trust as a root | `TrustSettings.Admin`, `TrustSettings.System` |
+| macOS | The certificates those trust settings explicitly distrust (sensor version 5.4.3 and later) | `TrustSettings.Admin.Deny`, `TrustSettings.System.Deny` |
+| macOS | The certificates whose trust setting could not be read, which are neither trusted nor distrusted by it (sensor version 5.4.3 and later) | `TrustSettings.Admin.Other`, `TrustSettings.System.Other` |
 | macOS | The System keychain | `System.keychain` |
 | macOS | Each user's login keychain | Its path, such as `/Users/jdoe/Library/Keychains/login.keychain-db` |
 
@@ -263,6 +277,8 @@ Because the match is on part of the label:
 | `ROOT` | `LocalMachine\ROOT`, `LocalMachineGroupPolicy\ROOT`, `LocalMachineEnterprise\ROOT`, and also `LocalMachine\AuthRoot` |
 | `LocalMachine\ROOT` | `LocalMachine\ROOT` only |
 | `Disallowed` | The Windows certificates explicitly distrusted on the host |
+| `TrustSettings.Admin` | `TrustSettings.Admin`, and also `TrustSettings.Admin.Deny` and `TrustSettings.Admin.Other`, whose certificates that trust setting does not trust |
+| `.Deny` | The macOS certificates explicitly distrusted on the host |
 | `ca-certificates.crt` | The Debian and Ubuntu system bundle |
 | `anchors` | Every file in the Red Hat, SUSE and Arch anchor directories |
 | `cacerts` | Every Java keystore |
@@ -573,6 +589,31 @@ limacharlie sensor task <SID> dir_find_hash "/var" "*" <SHA256_VALUE>
 
 ---
 
+### USB DLP commands
+
+`dlp_status`, `dlp_usb_enforcing`, `dlp_usb_permissive`, `dlp_usb_add` and `dlp_usb_rem` read and change the [USB Data Loss Prevention](../5-integrations/extensions/limacharlie/dlp.md) state of one endpoint: its mode, and its allowlist of USB serial numbers. A command changes the endpoint, not your policy, and the change lasts only until the policy is applied again; see [Live response commands](../5-integrations/extensions/limacharlie/dlp.md#live-response-commands).
+
+**Platforms:** macOS | Windows
+
+| Command | Parameters | Response Event |
+| --- | --- | --- |
+| `dlp_status` | None | DLP_STATUS_REP, with the mode (`DLP_USB_ENFORCING`) and the allowlist (`DLP_USB_SERIAL_NUMBERS`) |
+| `dlp_usb_enforcing` | None | DLP_SET_ENFORCING_REP |
+| `dlp_usb_permissive` | None | DLP_SET_PERMISSIVE_REP |
+| `dlp_usb_add` | `--usb <serial>` (required): USB serial number to add to the allowlist, repeatable | DLP_USB_ADD_SERIAL_REP |
+| `dlp_usb_rem` | `--usb <serial>` (required): USB serial number to remove from the allowlist, repeatable | DLP_USB_REM_SERIAL_REP |
+
+Each reply has an `ERROR`, which is `0` when the command worked.
+
+**Usage Example:**
+
+```bash
+limacharlie sensor task <SID> dlp_status
+limacharlie sensor task <SID> dlp_usb_add --usb <SERIAL_NUMBER>
+```
+
+---
+
 ### dns_resolve
 
 Perform DNS resolution on the endpoint to determine what DNS server responds.
@@ -728,20 +769,31 @@ limacharlie sensor task <SID> file_del "/tmp/suspicious_file"
 
 ### file_get
 
-Retrieve a file from the endpoint and upload it to LimaCharlie cloud storage.
+Retrieve the content of a file from the endpoint. The content comes back in the
+reply event itself, as `FILE_CONTENT`, at most 10 MB (10485760 bytes) per
+request. To upload a file to LimaCharlie's Artifact storage instead, use
+[artifact_get](#artifact_get).
 
 **Platforms:** macOS | Windows | Linux
 
 **Parameters:**
 
 - `file` (positional, required): Path to the file to retrieve
+- `-o, --offset` (optional): Offset in bytes, in base 10, to begin reading the file at
+- `-s, --size` (optional): Maximum number of bytes to read, in base 10. At most 10 MB, which is also what is read when it is omitted
 
 **Response Event:** [FILE_GET_REP](edr-events.md#file_get_rep)
+
+**Files over 10 MB.** A request returns at most 10 MB of a file. When the file
+continues past what was returned, the reply has `IS_TRUNCATED` `1` (see below):
+read the rest with further requests, each with an `--offset` that starts where
+the previous content ended. An `--offset` at or past the end of an ordinary
+file is refused with `ERROR` `25`.
 
 **Linux kernel files.** On Linux, most files under `/proc`, and those under
 `/sys/kernel/security`, report a size of 0 even though they hold data. Files
 under `/sys` report 4096 whatever they hold. Sensors from version 5.4.2 read
-such a file to its end, up to the usual size limit, and report the size they
+such a file to its end, up to the 10 MB limit, and report the size they
 actually read. Kernel state such as `/proc/sys/kernel/yama/ptrace_scope`,
 `/proc/modules`, `/proc/cmdline` and `/sys/kernel/security/lockdown` can
 therefore be retrieved with `file_get`. Older sensors return no content for
@@ -1186,6 +1238,28 @@ Sensors running version 5.3.6 or later include a `LOSS_ACCOUNTING` sequence in t
 
 ---
 
+### heap_walk
+
+Have the sensor measure its own memory heaps by walking them. It is a diagnostic of the sensor itself, used to tell a fragmented heap from a memory leak in the sensor process. It reads nothing about other processes.
+
+> **Note:** A walk holds up every sensor thread that allocates memory for as long as it lasts, a fraction of a second on a healthy sensor. On a sensor whose heap is damaged, a walk can hang the sensor. Send it only to diagnose the sensor's own memory use.
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:** None
+
+**Response Event:** HEAP_WALK_REP, with the measurements in `HEAP_SUMMARY`. The sensor refuses a walk while another one is running, or less than 30 seconds after the last one ended: the reply then has `ERROR` `170` and no `HEAP_SUMMARY`.
+
+> **Note:** Requires sensor version 5.4.5 or later. Older sensors silently drop the request.
+
+**Usage Example:**
+
+```bash
+limacharlie sensor task <SID> heap_walk
+```
+
+---
+
 ### hidden_module_scan
 
 Scan for hidden or stealthy modules loaded in process memory that may not appear in normal module lists.
@@ -1196,7 +1270,7 @@ Scan for hidden or stealthy modules loaded in process memory that may not appear
 
 - `pid` (positional, optional): Specific process ID to scan (default: all processes)
 
-**Response Event:** HIDDEN_MODULE_DETECTED
+**Response Event:** [HIDDEN_MODULE_DETECTED](edr-events.md#hidden_module_detected). Every scan, with or without a finding, ends with one `HIDDEN_MODULE_DETECTED` that holds only `ERROR` `0` and an `ERROR_MESSAGE` of `done`. A hidden module is reported by a `HIDDEN_MODULE_DETECTED` of its own, which describes the memory region (`BASE_ADDRESS`, `MEMORY_SIZE`) and the `PROCESS` it was found in, and has no `ERROR_MESSAGE`. A D&R rule on `HIDDEN_MODULE_DETECTED` should test `BASE_ADDRESS`, or it fires at the end of every scan.
 
 **Usage Example:**
 
@@ -1226,6 +1300,26 @@ Without a filter, the whole cache is dumped.
 
 ```bash
 limacharlie sensor task <SID> history_dump
+```
+
+---
+
+### hollowed_module_scan
+
+Compare the modules loaded in a process with their files on disk, and report the modules whose content in memory does not match the file, a sign of process hollowing.
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:**
+
+- `pid` (positional, optional): Specific process ID to scan (default: all processes)
+
+**Response Event:** MODULE_MEM_DISK_MISMATCH. Each process with a mismatch is reported in a `MODULE_MEM_DISK_MISMATCH` of its own, which describes the process and lists the modules concerned in `MODULES`. Every scan, with or without a finding, also ends with one more `MODULE_MEM_DISK_MISMATCH` that holds only `ERROR` and an `ERROR_MESSAGE` of `done`. A D&R rule on `MODULE_MEM_DISK_MISMATCH` should test `MODULES`, or it fires at the end of every scan.
+
+**Usage Example:**
+
+```bash
+limacharlie sensor task <SID> hollowed_module_scan 1234
 ```
 
 ---
@@ -1640,6 +1734,26 @@ The sample is from Windows 11. The fields differ by platform: on Linux, `VERSION
 
 ---
 
+### reboot
+
+Reboot the host immediately. The sensor runs the operating system's own command (`shutdown /r /t 0` on Windows, `shutdown -r now` on macOS), the way [run](#run) does.
+
+**Platforms:** macOS | Windows
+
+**Parameters:**
+
+- `--is-confirmed` (required): Must be specified as a confirmation that you want to reboot the host
+
+**Response Event:** [RECEIPT](edr-events.md#receipt), as for `run`. No reply is guaranteed: the host may go down before the sensor sends it.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'reboot --is-confirmed'
+```
+
+---
+
 ### rejoin_network
 
 Re-enable network connectivity for a sensor that was previously isolated.
@@ -1648,7 +1762,7 @@ Re-enable network connectivity for a sensor that was previously isolated.
 
 **Parameters:** None
 
-**Response Event:** [RECEIPT](edr-events.md#receipt). The isolation is lifted only when its `ERROR` is `0`.
+**Response Event:** [RECEIPT](edr-events.md#receipt). The isolation is lifted only when its `ERROR` is `0`. On the endpoint agent (macOS, Windows, Linux), `ERROR` `50` means the sensor's kernel component could not lift the isolation, and `110` that the kernel component is not available.
 
 **Usage Example:**
 
@@ -1865,6 +1979,15 @@ Isolate a sensor from the network (except LimaCharlie cloud connectivity).
 
 **Response Event:** [RECEIPT](edr-events.md#receipt). The sensor is isolated only when its `ERROR` is `0`.
 
+On the endpoint agent (macOS, Windows, Linux), the `ERROR` says what happened:
+
+| `ERROR` | Meaning |
+| --- | --- |
+| `0` | The host is isolated |
+| `50` | The sensor's kernel component could not apply the isolation |
+| `110` | The sensor's kernel component is not available. The sensor waits up to 60 seconds for it before it answers |
+| `170` | A sensor restart or another isolation request is in progress; send the command again (sensor version 5.6.0 and later) |
+
 **Usage Example:**
 
 ```bash
@@ -1965,9 +2088,10 @@ limacharlie sensor task <SID> uninstall --is-confirmed --native
 
 ### usb_list_devices
 
-List every USB device currently attached to the host, whatever its class. This
-is the general form of `usb_list_keys`, which reports only mass-storage keys.
-The command takes no arguments.
+List every USB device currently attached to the host, whatever its class,
+except USB hubs, which are left out. This is the general form of
+[usb_list_keys](#usb_list_keys), which reports only mass-storage keys. The
+command takes no arguments.
 
 **Platforms:** macOS | Windows | Linux
 
@@ -2008,6 +2132,11 @@ limacharlie task send --sid <SID> --task 'usb_list_devices'
 }
 ```
 
+This is what a Linux or macOS sensor sends. `USB_USB_VERSION` is the USB
+revision in hundredths, so `300` is USB 3.0. A Windows sensor always reports
+`USB_USB_VERSION` `0` and never sends `USB_MANUFACTURER_STRING`. The fields are
+described under [USB_DEVICE_LIST_REP](edr-events.md#usb_device_list_rep).
+
 A host with no USB devices attached returns an empty list, not an error:
 
 ```json
@@ -2017,6 +2146,24 @@ A host with no USB devices attached returns an empty list, not an error:
     "ERROR": 0
   }
 }
+```
+
+---
+
+### usb_list_keys
+
+List the USB mass-storage devices currently attached to the host, with the serial number of each. The serial numbers are what a [USB Data Loss Prevention](../5-integrations/extensions/limacharlie/dlp.md) allowlist is built from. To list the USB devices of every class, use [usb_list_devices](#usb_list_devices).
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:** None
+
+**Response Event:** USB_KEY_LIST_REP, with one entry per device in `USB_KEYS`. A host with none attached is not an error: the reply has `ERROR` `0` and no device. The fields are described under [Finding USB serial numbers](../5-integrations/extensions/limacharlie/dlp.md#finding-usb-serial-numbers).
+
+**Usage Example:**
+
+```bash
+limacharlie sensor task <SID> usb_list_keys
 ```
 
 ---
@@ -2036,6 +2183,15 @@ Task the sensor to upgrade its own on-disk agent (the installed service) to a ne
 > **Note:** Requires sensor version 5.3.3 or later. Sensors running an older version silently drop the request and no upgrade takes place.
 
 **Response Event:** SERVICE_UPGRADE_REP. A refusal or a failure is always reported; on success the sensor may restart before its reply is sent.
+
+| `ERROR` | Meaning |
+| --- | --- |
+| `0` | The upgrade was started. Without `--force`, it is also the answer when the sensor already runs the requested release and nothing was installed |
+| `5` | A sealed sensor refused a release that does not enforce the seal (see [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md)) |
+| `170` | The sensor is busy, for example with another lifecycle command (`uninstall --native`, `restart_core`, `repair_core_config`); try again |
+| Any other value | The upgrade did not start, for example because the release could not be downloaded or verified |
+
+Since `0` does not always mean a new release was installed, confirm an upgrade by the version the sensor reports once it reconnects.
 
 **Usage Example:**
 
@@ -2289,9 +2445,10 @@ Response events typically include an `ERROR` field:
 
 - `ERROR: 0` indicates success
 - Non-zero ERROR values indicate specific error conditions
+- Three commands are exceptions: the `RECEIPT` of `put`, and the `LOG_GET_REP` of `artifact_get` and each file it lists, carry `200` on success, and the `ERROR` in the `RECEIPT` of `run` is the exit status of the command it ran
 
 **Permissions:**
 Some commands require elevated privileges (root/administrator) on the endpoint to execute successfully.
 
 **Timeouts:**
-Commands have default timeouts (typically 30-60 seconds). Long-running operations may timeout and can be made persistent using the Reliable Tasking extension.
+The sensor has no single timeout for commands: a command runs until it is done. A command that can run for a long time has a limit of its own, given in its section, such as `--timeout` on `run` (30 seconds by default) and `--max-seconds` on `dir_find`, `file_grep`, `repo_list` and `artifact_get` (120 seconds by default). A program that waits for a reply has a timeout of its own: `limacharlie task request` waits 30 seconds unless given another `--timeout`. When that wait ends first, the command still runs on the sensor and its reply event is still sent. [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md) makes sure a command reaches a sensor that is offline; it does not change how long a command may run.
