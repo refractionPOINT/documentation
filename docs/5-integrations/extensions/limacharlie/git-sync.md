@@ -325,12 +325,9 @@ limacharlie event list --sid "$SID" --event-type apply_failed --oid <OID> \
 
 ### Records the platform refuses
 
-A pull applies the records of the repository one by one, and the platform checks each one as it is written. When it refuses a hive record, for example an investigation template still in a format it no longer accepts, the pull reports that record and goes on with the rest of the repository. One bad record no longer holds back every record after it.
+A pull applies the records of the repository one by one, and the platform checks each one as it is written. When it refuses a hive record, for example a playbook it finds invalid, the pull reports that record and goes on with the rest of the repository. One bad record no longer holds back every record after it.
 
-A record that uses a refused one is not written either, so the organization never holds half of a change. It is listed as skipped, with the records it waits on. Git Sync knows these uses:
-
-- an investigation template that calls a check (`use: template:<name>` or `check: template:<name>`) or uses a pack (`use: <pack>`);
-- any hive record that names another one as `hive://<hive>/<record>`.
+A record that uses a refused one is not written either, so the organization never holds half of a change. It is listed as skipped, with the records it waits on. Git Sync sees a use when a hive record names another one as `hive://<hive>/<record>`.
 
 A refused record in the `secret`, `yara` or `lookup` hive still stops the pull where it is, as before: D&R rules, outputs and extensions use those records in ways Git Sync cannot see, so it does not go on without them.
 
@@ -338,11 +335,11 @@ A pull that refused records ends as a failure, never as a success: it records an
 
 | Field | What it holds |
 | --- | --- |
-| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, such as `legacy_template_format`, else a general one such as `INVALID`. |
+| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, else a general one such as `INVALID`. |
 | `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>` (at most 10, then an `and N more` entry). |
 | `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
 
-For example, a repository whose `old-check` template is in the old format, and whose `phishing` template calls it:
+For example, a repository whose `notify-chat` playbook is refused, and whose `triage-alert` playbook names it as `hive://playbook/notify-chat`:
 
 ```json
 {
@@ -350,13 +347,13 @@ For example, a repository whose `old-check` template is in the old format, and w
   "status": "partial",
   "oid": "a326700d-3cd7-49d1-ad08-20b396d8549d",
   "stage": "sync",
-  "error": "partial apply: 1 record(s) refused and 1 skipped: investigation_plan/old-check refused (legacy_template_format): ...; investigation_plan/phishing skipped (depends on investigation_plan/old-check)",
+  "error": "partial apply: 1 record(s) refused and 1 skipped: playbook/notify-chat refused (INVALID): ...; playbook/triage-alert skipped (depends on playbook/notify-chat)",
   "branch": "main",
-  "options": {"sync_hives": {"investigation_plan": true}, "continue_past_refused_records": true},
-  "changed": [{"type": "hives", "name": "investigation_plan/triage", "is_added": true, "is_removed": false}],
+  "options": {"sync_hives": {"playbook": true}, "continue_past_refused_records": true},
+  "changed": [{"type": "hives", "name": "playbook/enrich-ip", "is_added": true, "is_removed": false}],
   "unchanged": [],
-  "refused": [{"hive": "investigation_plan", "key": "old-check", "operation": "update", "code": "legacy_template_format", "error": "lc_error_code:INVALID - investigation_plan/old-check: [legacy_template_format] the template is in the old format (it has facts): ..."}],
-  "skipped": [{"hive": "investigation_plan", "key": "phishing", "operation": "update", "depends_on": ["investigation_plan/old-check"]}],
+  "refused": [{"hive": "playbook", "key": "notify-chat", "operation": "update", "code": "INVALID", "error": "lc_error_code:INVALID - ..."}],
+  "skipped": [{"hive": "playbook", "key": "triage-alert", "operation": "update", "depends_on": ["playbook/notify-chat"]}],
   "refused_count": 1,
   "skipped_count": 1
 }
@@ -450,60 +447,6 @@ limacharlie extension rekey --name ext-git-sync --oid <OID>
 ```
 
 A rekey replaces the extension's key in that organization. It changes nothing in the Git Sync configuration and needs no other step.
-
-## Investigation policies and plans
-
-On versions with investigation hive synchronization, select `investigation_policy` and `investigation_plan` under `sync_hives` for apply and `export_hives` for export. A policy's `autonomy` section controls actions; a plan defines the investigation. See [Investigation Action Policies](../../../7-administration/config-hive/investigation-policy.md) for modes, limits, emergency pause, engine performance stats and permissions.
-
-!!! note "Check version support"
-    These hive selections require a Git Sync version that includes them in its catalog. If absent, upgrade support is needed. SDK and CLI capabilities depend on their installed release; this YAML example does not imply that new CLI flags or SDK helpers are already released.
-
-For a fictional organization, add `hives/investigation_policy.yaml` to the existing `index.yaml` include list. This example creates a separate `review-sensitive-mail` policy scoped to the `mail-triage` template, leaving the existing `default` record intact. Use an unused record name when adding it. The file contains a native Hive record wrapper:
-
-```yaml
-version: 3
-hives:
-  investigation_policy:
-    review-sensitive-mail:
-      data:
-        match:
-          run: template == "mail-triage"
-        autonomy:
-          close.false_positive:
-            mode: suggest
-            min_confidence: 0.90
-            max_targets_per_run: 3
-            max_targets_per_hour: 50
-            lease: 2h
-            approval_timeout: 15m
-          eradicate.*:
-            mode: approve
-          tag.remove:
-            mode: approve
-      usr_mtd:
-        enabled: true
-        tags: [fictional-iac]
-```
-
-The named policy adds restrictions for matching investigations; it cannot loosen matching default restrictions. When editing an existing record, export it first and preserve its complete `data`, including identity, budgets, triggers, intake and other fields. Preserve `usr_mtd` such as tags, enabled state, expiry and comments. Do not commit `sys_mtd`, authentication tokens or resolved secret values. New records need `usr_mtd.enabled: true` to participate.
-
-Plans use `hives.investigation_plan.<record-name>` with the same `data` / `usr_mtd` wrapper. Export an existing valid plan into `hives/investigation_plan.yaml` and include it too. Empty `data: {}` is not a runnable plan. Selecting one hive does not select the other.
-
-### Review, apply and verify
-
-1. Export selected records and review the full diff, keeping unrelated fields and existing includes.
-2. Start new policies in `suggest`. Inspect the would-do proposals before changing a governing entry to `auto`. A named auto record cannot loosen a matching default restriction.
-3. Use credentials with native Hive grants, including `investigation_policy.get` and `investigation_policy.set` for policy management, and `investigation_policy.del` for deletion. Git Sync does not bypass permissions or grant product execution access.
-4. Apply, re-export and compare data and user metadata. Native versions are read at apply time for compare-and-swap; a version in git does not authorize an unconditional overwrite. On a conflict, reload, reconcile and retry.
-5. Read the record back through the Hive to confirm it saved, then watch the [engine performance report](../../../7-administration/config-hive/investigation-policy.md#engine-performance) to see what the engine does under it.
-
-Force deletion through configuration sync remains limited to selected hives and existing tag selection; unselected hives are untouched and existing ACL exclusions remain. The extension's ordinary pull still adds and updates without deleting. See [Removing things](#removing-things) before using a deletion-enabled sync workflow.
-
-### Preserve emergency pauses
-
-The emergency pause is an enabled `investigation_policy` record named `autonomy-manual-pause` with `data` equal to `autonomy: {"*": {mode: approve}}`. Records written by consoles before 2026-11-21 hold `mode: suggest` and still pause, with a stricter cap (see [Emergency pause and resume](../../../7-administration/config-hive/investigation-policy.md#emergency-pause-and-resume)). Keep it in the authoritative git configuration for as long as the pause is intended, or adjust sync selection so it is preserved. A force-deleting sync could remove a console-created pause absent from git.
-
-To resume, remove the pause from git and delete the record with normal Hive deletion permission. An ordinary extension pull will not delete it for you. If left in git, a later pull can recreate it. Other policy restrictions still apply, and previously held suggestions never automatically execute on resume.
 
 ## Setting up Git Sync
 

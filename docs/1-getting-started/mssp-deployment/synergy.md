@@ -129,10 +129,6 @@ Decoys are placed through the endpoint agent on sensors that a policy selects by
 
 When a tenant has both, each failing Host Posture rule shows up in Cloud Security as one finding that rolls up every failing host, next to the cloud misconfigurations. Host configuration and cloud configuration land in one worklist with one ranking. If Cases ingests the per-host detections, each one is filed under the host it is about, not under the Host Posture adapter.
 
-### Investigation Engine and everything (coming soon)
-
-The Investigation Engine reads mail, Entities, endpoint telemetry, identity sign-ins, cloud findings, App Control observations and vulnerabilities in one run. Its phishing templates check, for each recipient of a flagged message, whether the person's own laptops or signed-in Chrome profile looked up the link's landing domain after delivery, and label the answer clicked, possible, not clicked or unknown. That label is the engine's reading of the telemetry, not proof of a click. With no owner, no sensor or no telemetry, the answer is unknown, never "not clicked". Containment of the mail and the machine follows the tenant's investigation policy. Like Entities, it needs an ownership source.
-
 ### AI on top of all of it
 
 The public API and the `limacharlie` CLI reach every product in this guide, and the MCP server exposes a set of tools for agents, so one AI agent can read mail, findings, detections and telemetry in the same session. A D&R rule with `start ai agent` starts it from an event, a detection or a case event. The agent can call playbooks for the deterministic steps. See [AI as a main user](ai.md).
@@ -183,8 +179,8 @@ Adapter telemetry does not feed CAASM by itself. Push records with `limacharlie 
 
 Do not build a service on these. They are listed because each is a reasonable thing to expect.
 
-- **One D&R rule that follows a sequence across sensors.** "A phish was delivered, then that user's laptop ran a new binary" or "then that user signed in" cannot be one rule, because stateful logic is per sensor. Use the IOC search, Entities, pivots, global suppression counting, an AI agent, or the Investigation Engine once it launches.
-- **Mailbox to laptop without an ownership source.** Pivots and the Investigation Engine follow confirmed ownership only, and the endpoint agent alone does not provide it.
+- **One D&R rule that follows a sequence across sensors.** "A phish was delivered, then that user's laptop ran a new binary" or "then that user signed in" cannot be one rule, because stateful logic is per sensor. Use the IOC search, Entities, pivots, global suppression counting or an AI agent.
+- **Mailbox to laptop without an ownership source.** Pivots follow confirmed ownership only, and the endpoint agent alone does not provide it.
 - **Entities or pivots without Cloud Security.**
 - **A join between Vulnerability Reporting and BinLib.** They are separate inventories: installed packages and observed binaries. An analyst or agent can use both.
 - **Cloud Security custom posture rules that use lookups, tags or sensor context.** Their operator allowlist excludes them.
