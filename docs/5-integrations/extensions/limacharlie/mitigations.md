@@ -318,9 +318,11 @@ The `status` request's `acl` block shows the scopes the extension's key holds as
 
 ## CLI
 
-The `limacharlie mitigation` commands send the requests above. [Requests and CLI](mitigations/requests.md) maps each request to its command.
+The `limacharlie mitigation` commands send the requests above. [Requests and CLI](mitigations/requests.md) maps each request to its command. From version 5.20.0, `mitigation catalog-install` installs catalog records and `mitigation record` manages the records.
 
 ```bash
+limacharlie mitigation catalog-install --id copy-fail-algif-aead --oid "$OID"
+limacharlie mitigation record activate --key copy-fail-algif-aead --oid "$OID"
 limacharlie mitigation exposure-summary --oid "$OID"
 limacharlie mitigation pipeline --oid "$OID"
 limacharlie mitigation propose --id copy-fail-algif-aead --all-exposed --dry-run --oid "$OID"

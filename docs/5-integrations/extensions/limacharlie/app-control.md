@@ -357,15 +357,31 @@ The Observations tab sends these requests to the `ext-app-control` extension. Ea
 
 A `selection` is either `{"app_ids": [...]}`, at most 500, or `{"filter": {...}, "exclude_ids": [...]}` with the filters of `list_observations`. `allow_observations` takes at most 5,000 programs by filter in one call, and refuses a larger selection.
 
+The extension also answers `get_status`, which says whether the organization's [Event collection](exfil.md) rules make sensors send the Application Control events that Observations, the alerts and the policy reply depend on. It runs with the extension's own key, so it needs only `ext.request`.
+
+From version 5.20.0, the LimaCharlie CLI has a command for each of these requests:
+
+| Request | CLI |
+| --- | --- |
+| `get_status` | `limacharlie app-control status` |
+| `list_observations`, `get_observation`, `list_observation_hosts`, `get_observation_summary` | `limacharlie app-control observations list`, `get`, `hosts`, `summary` |
+| `set_observation_status`, `allow_observations` | `limacharlie app-control observations set-status`, `allow` |
+| `get_readiness` | `limacharlie app-control readiness` |
+| `list_signers` | `limacharlie app-control signers` |
+
 ```bash
-limacharlie extension request --name ext-app-control --action get_observation_summary --impersonate --oid "$OID"
-limacharlie extension request --name ext-app-control --action list_observations \
-  --data '{"filters": {"platform": ["linux"]}, "sort_by": "hosts"}' --impersonate --oid "$OID"
-limacharlie extension request --name ext-app-control --action allow_observations \
-  --data '{"selection": {"app_ids": ["<app_id>"]}, "dry_run": true}' --impersonate --oid "$OID"
+limacharlie app-control status --oid "$OID"
+limacharlie app-control observations summary --oid "$OID"
+limacharlie app-control observations list --platform linux --sort-by hosts --oid "$OID"
+limacharlie app-control readiness --policy workstations --oid "$OID"
+
+# Show the allow rules that would be written. Nothing is written.
+limacharlie app-control observations allow --app-id "$APP_ID" --dry-run --oid "$OID"
+# Write them: the plan_digest is the one the dry run returned.
+limacharlie app-control observations allow --app-id "$APP_ID" --plan-digest "$PLAN_DIGEST" --confirm --oid "$OID"
 ```
 
-The extension also answers `get_status`, which says whether the organization's [Event collection](exfil.md) rules make sensors send the Application Control events that Observations, the alerts and the policy reply depend on. It runs with the extension's own key, so it needs only `ext.request`.
+`set-status` continues until every selected program is done. With an older CLI, send the requests with `limacharlie extension request --name ext-app-control --action <request> --impersonate`.
 
 ## Blocking a file from the console
 

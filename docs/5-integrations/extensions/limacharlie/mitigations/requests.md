@@ -70,9 +70,16 @@ limacharlie mitigation status --proposal-id "$PID" --oid "$OID"
 limacharlie mitigation remove --id copy-fail-algif-aead --sid "$SID1" --sid "$SID2" --confirm --oid "$OID"
 ```
 
-Records themselves are written with the hive commands:
+Records themselves live in the `mitigation` hive. From version 5.20.0, the CLI has commands for them:
 
 ```bash
-limacharlie hive set --hive-name mitigation --key copy-fail-algif-aead --input-file record.yaml --oid "$OID"
-limacharlie hive list --hive-name mitigation --oid "$OID"
+# Install a catalog record as a draft (or update it), then activate it
+limacharlie mitigation catalog-install --id copy-fail-algif-aead --oid "$OID"
+limacharlie mitigation record activate --key copy-fail-algif-aead --oid "$OID"
+
+# List records, and write your own
+limacharlie mitigation record list --oid "$OID"
+limacharlie mitigation record set --key my-record --input-file record.yaml --enabled --oid "$OID"
 ```
+
+`catalog-install` takes `--id` more than once and reports one result per id. It replaces a record you edited only with `--replace-edited`. `record activate` and `record deactivate` change only the record's `status`, and `activate` leaves a disabled record alone. With an older CLI, use `limacharlie hive` with `--hive-name mitigation`.

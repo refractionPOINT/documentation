@@ -55,8 +55,10 @@ Check a record before you write it with `validate`. It returns whether it is val
 
 ```bash
 limacharlie mitigation validate --input-file record.yaml --id copy-fail-algif-aead --oid "$OID"
-limacharlie hive set --hive-name mitigation --key copy-fail-algif-aead --input-file record.yaml --oid "$OID"
+limacharlie mitigation record set --key copy-fail-algif-aead --input-file record.yaml --enabled --oid "$OID"
 ```
+
+`mitigation record` is in the CLI from version 5.20.0. With an older CLI, write the record with `limacharlie hive set --hive-name mitigation`.
 
 ## When the target is in use
 

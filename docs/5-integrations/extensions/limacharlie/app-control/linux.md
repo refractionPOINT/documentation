@@ -71,8 +71,7 @@ For example, saved as `installer-dpkg.json`:
 ```
 
 ```bash
-limacharlie hive set \
-  --hive-name app_control_rule \
+limacharlie app-control rule set \
   --key installer-dpkg \
   --input-file installer-dpkg.json \
   --enabled
