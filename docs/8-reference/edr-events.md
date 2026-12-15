@@ -69,6 +69,14 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [MEM\_MAP\_REP](#mem_map_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [MEM\_READ\_REP](#mem_read_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [MEM\_STRINGS\_REP](#mem_strings_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [MITIGATION\_APPLY\_REP](#mitigation_apply_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [MITIGATION\_BLOCKED](#mitigation_blocked) | ☑️ | ☑️ | ☑️ |  |  |
+| [MITIGATION\_DRIFT](#mitigation_drift) | ☑️ | ☑️ | ☑️ |  |  |
+| [MITIGATION\_EXPIRED](#mitigation_expired) | ☑️ | ☑️ | ☑️ |  |  |
+| [MITIGATION\_LIST\_REP](#mitigation_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [MITIGATION\_REMOVE\_REP](#mitigation_remove_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [MITIGATION\_TEST\_REP](#mitigation_test_rep) | ☑️ | ☑️ | ☑️ |  |  |
+| [MITIGATION\_WOULD\_BLOCK](#mitigation_would_block) | ☑️ | ☑️ | ☑️ |  |  |
 | [MODULE\_LOAD](#module_load) | ☑️ | ☑️ | ☑️ |  |  |
 | MODULE\_MEM\_DISK\_MISMATCH | ☑️ | ☑️ | ☑️ |  |  |
 | [MUL](#mul) | ☑️ |  |  |  |  |
@@ -330,8 +338,7 @@ Generated when an Autorun is changed.
 
 ```json
 {
-  "REGISTRY_KEY": "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-  "TIMESTAMP": 1627497894000
+  "REGISTRY_KEY": "HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 }
 ```
 
@@ -893,8 +900,7 @@ With endpoint agent 5.6.0 and later, a Linux event also carries `IS_CONTAINER`, 
   "DNS_TYPE": 1,
   "MESSAGE_ID": 48311,
   "IP_ADDRESS": "192.0.2.10",
-  "PROCESS_ID": 2812,
-  "TIMESTAMP": 1765717204512
+  "PROCESS_ID": 2812
 }
 ```
 
@@ -910,8 +916,7 @@ Generated when a driver is changed.
   "SVC_DISPLAY_NAME": "HbsAcq",
   "SVC_NAME": "HbsAcq",
   "SVC_STATE": 1,
-  "SVC_TYPE": 1,
-  "TIMESTAMP": 1517377895873
+  "SVC_TYPE": 1
 }
 ```
 
@@ -947,8 +952,7 @@ On every platform, a file that is renamed or moved is reported as a [`FILE_DELET
     "USER_NAME": "DESKTOP-1\\dev",
     "PROCESS_ID": 4412,
     "PARENT_PROCESS_ID": 1288
-  },
-  "TIMESTAMP": 1468335271948
+  }
 }
 ```
 
@@ -1031,8 +1035,7 @@ history_dump -e FILE_DELETE
     "USER_NAME": "NT AUTHORITY\\SYSTEM",
     "PROCESS_ID": 7720,
     "PARENT_PROCESS_ID": 812
-  },
-  "TIMESTAMP": 1468335611906
+  }
 }
 ```
 
@@ -1196,8 +1199,7 @@ history_dump -e FILE_MODIFIED
     "USER_NAME": "DESKTOP-1\\dev",
     "PROCESS_ID": 4412,
     "PARENT_PROCESS_ID": 1288
-  },
-  "TIMESTAMP": 1468335272949
+  }
 }
 ```
 
@@ -1348,8 +1350,7 @@ Generated when a process reads a file:
     "USER_NAME": "DESKTOP-1\\dev",
     "PROCESS_ID": 9184,
     "PARENT_PROCESS_ID": 6020
-  },
-  "TIMESTAMP": 1795527574944
+  }
 }
 ```
 
@@ -1453,9 +1454,9 @@ Response event for the `fim_get` sensor command. The response will be a JSON lis
 ```json
 {
   "PATTERNS": [
-    0: "/home/*",
-    1: "/home/*/.ssh/*",
-    2: "/root/.ssh/authorized_keys"
+    "/home/*",
+    "/home/*/.ssh/*",
+    "/root/.ssh/authorized_keys"
   ]
 }
 ```
@@ -1719,7 +1720,7 @@ Response event for the `mem_read` sensor command.
 
 Response event for the `mem_strings` sensor command. The response will contain two arrays of arrays, `STRINGSA` and `STRINGSW`.
 
-**Platforms:**
+**Platforms:** macOS | Windows | Linux
 
 **Sample Event:**
 
@@ -1728,12 +1729,88 @@ Response event for the `mem_strings` sensor command. The response will contain t
     "PROCESS_ID" : 745,
     "STRINGSA" : [
         [
-            0 : "/lib64/ld-linux-x86-64.so.2",
-            1 : "__gmon_start__"
+            "/lib64/ld-linux-x86-64.so.2",
+            "__gmon_start__"
         ]
     ]
 }
 ```
+
+### MITIGATION\_APPLY\_REP
+
+The sensor's answer to a request of the [Mitigations](../5-integrations/extensions/limacharlie/mitigations.md) extension to apply a mitigation, or to audit one (say what an apply would do without changing anything). The extension sends these requests; you do not send them yourself.
+
+Every `MITIGATION_*` event carries the sensor's whole answer or report as a JSON document in the string `MITIGATION_REPLY`, and all but `MITIGATION_LIST_REP` copy three of its values into fields of their own, so a rule can match on them without parsing the JSON:
+
+- `MITIGATION_ID`: the mitigation the event is about.
+- `MITIGATION_ACTION`: its action type, such as `module_block` or `registry_set`.
+- `MITIGATION_STATE`: in an answer, its result, such as `applied`, `pending_reboot`, `monitoring`, `audit`, `refused`, `unsupported` or `failed`. The JSON gives the `reason` and the details.
+
+`MITIGATION_APPLY_REP`, `MITIGATION_REMOVE_REP`, `MITIGATION_LIST_REP`, `MITIGATION_TEST_REP`, `MITIGATION_EXPIRED` and `MITIGATION_DRIFT` are what the extension relies on to know each host's state, so the sensor sends them whatever your exfil rules say, and an exfil rule that names one does not send it twice. `MITIGATION_BLOCKED` and `MITIGATION_WOULD_BLOCK` are ordinary telemetry, sent only when your [exfil rules](../5-integrations/extensions/limacharlie/exfil.md) include them.
+
+The extension turns these events into its own `mitigation.*` events, described on [Mitigation events](../5-integrations/extensions/limacharlie/mitigations/events.md).
+
+**Platforms:** macOS | Windows | Linux
+
+### MITIGATION\_BLOCKED
+
+Generated when a mitigation the sensor enforces blocks something: a connection, an execution, a file write, a web request, a file read, a kernel feature call, a socket, a kernel module load or a Defender rule. `MITIGATION_STATE` is the state of the mitigation, such as `verified`, and `MITIGATION_REPLY` holds the report: its `kind` and that kind's fields, as listed for `mitigation.blocked` on [Mitigation events](../5-integrations/extensions/limacharlie/mitigations/events.md#per-host), which also says which mitigations report no blocks.
+
+Repeated denials of one mitigation that differ only in when they came are folded into one event, sent about a minute after the first with how many there were (`count`, `first_seen_ms`, `last_seen_ms`). A mitigation sends at most 10 of these events a minute; the next one sent says how many were held back (`suppressed`).
+
+The event is sent to the cloud only when your [exfil rules](../5-integrations/extensions/limacharlie/exfil.md) include it.
+
+**Platforms:** macOS | Windows | Linux
+
+### MITIGATION\_DRIFT
+
+Generated when the sensor finds that a mitigation it applied no longer holds on the host, for example a value someone set back or a unit someone unmasked. `MITIGATION_STATE` is `drift`, and `MITIGATION_REPLY` gives the reason `host_changed` and what the sensor read back. The sensor does not change the host back. It reports the drift once and looks again every hour, and once the host holds the mitigation again it is back in force, with no new event.
+
+`MITIGATION_STATE` is `failed` instead when the mitigation could not hold, such as a kernel module or driver block whose module or driver loaded at boot anyway, or a change the sensor rolled back because it broke something that started after it. `MITIGATION_REPLY` gives the `reason`.
+
+The sensor checks each mitigation when it starts and then once an hour. The rules it holds in its own kernel components, such as port, socket family and write blocks, it puts back every minute when they go missing. The event is sent whatever your exfil rules say.
+
+**Platforms:** macOS | Windows | Linux
+
+### MITIGATION\_EXPIRED
+
+Generated when the sensor removes a mitigation on its own because its expiry passed, which it does without LimaCharlie, so even on a host that cannot reach it. `MITIGATION_STATE` is the result of the removal, `removed` when the host is back as it was before the mitigation, and `MITIGATION_REPLY` is the removal's answer.
+
+The sensor removes a mitigation at its expiry or later, never before. A sensor that was stopped at the expiry removes it when it starts again. The event is sent whatever your exfil rules say.
+
+**Platforms:** macOS | Windows | Linux
+
+### MITIGATION\_LIST\_REP
+
+The sensor's answer to a request of the [Mitigations](../5-integrations/extensions/limacharlie/mitigations.md) extension to list the mitigations the sensor holds, with each one's state and what the sensor read back from the host. It answers for every mitigation at once, so it has no `MITIGATION_ID`, `MITIGATION_ACTION` or `MITIGATION_STATE`: the list is in `MITIGATION_REPLY`.
+
+The event is sent whatever your exfil rules say.
+
+**Platforms:** macOS | Windows | Linux
+
+### MITIGATION\_REMOVE\_REP
+
+The sensor's answer to a request of the [Mitigations](../5-integrations/extensions/limacharlie/mitigations.md) extension to remove a mitigation. `MITIGATION_STATE` is the result, `removed` when the host is back as it was. When the sensor could not finish a removal at the time, it answers `failed`, finishes it later, and then sends a `MITIGATION_REMOVE_REP` of its own.
+
+The event is sent whatever your exfil rules say.
+
+**Platforms:** macOS | Windows | Linux
+
+### MITIGATION\_TEST\_REP
+
+The sensor's answer to a [test of a monitored mitigation](../5-integrations/extensions/limacharlie/mitigations/monitor.md#run-a-test). `MITIGATION_STATE` is `sent` when the sensor made its harmless attempt, which the monitor then reports as a `MITIGATION_WOULD_BLOCK` that says `test: true`; `unavailable` when no test can run, with the reason in `MITIGATION_REPLY`; or `refused`. Only kernel module blocks and TCP port blocks without allowed sources can be tested, and only on Linux.
+
+The event is sent whatever your exfil rules say.
+
+**Platforms:** macOS | Windows | Linux
+
+### MITIGATION\_WOULD\_BLOCK
+
+Generated when a mitigation in [monitor mode](../5-integrations/extensions/limacharlie/mitigations/monitor.md) would have blocked or changed something, and let it through. `MITIGATION_STATE` is `monitoring`, and `MITIGATION_REPLY` holds the report of a `MITIGATION_BLOCKED` of the same kind, with `enforcement: monitor`. Some kinds exist only here, such as a service, unit, scheduled task or driver that would have been stopped; [Monitor mode](../5-integrations/extensions/limacharlie/mitigations/monitor.md#what-can-be-monitored) lists them by action type.
+
+The event is sent to the cloud only when your [exfil rules](../5-integrations/extensions/limacharlie/exfil.md) include it. A test of a monitored mitigation reports its result through this event, so an organization that runs tests collects it.
+
+**Platforms:** macOS | Windows | Linux
 
 ### MODULE\_LOAD
 
@@ -1751,7 +1828,6 @@ With endpoint agent 5.6.0 and later, a Linux event also carries `IS_CONTAINER`, 
   "PROCESS_ID": 2904,
   "FILE_PATH": "C:\\Windows\\System32\\imm32.dll",
   "MODULE_NAME": "imm32.dll",
-  "TIMESTAMP": 1468335264989,
   "BASE_ADDRESS": 140715814092800
 }
 ```
@@ -2117,7 +2193,6 @@ The following file patterns are considered "documents":
 ```json
 {
   "FILE_PATH": "C:\\Users\\dev\\Desktop\\evil.exe",
-  "TIMESTAMP": 1468335816308,
   "HASH": "aeb6310a1ac57c1beb98d74361c58b056522780c1b4d60e7a6c605ecaed47e01"
 }
 ```
@@ -2178,7 +2253,6 @@ On macOS, the event can also carry `RESPONSIBLE`, the process macOS holds respon
   "PROCESS_ID": 1080,
   "THREADS": 9,
   "MEMORY_USAGE": 8282112,
-  "TIMESTAMP": 1456285660,
   "BASE_ADDRESS": 4194304
 }
 ```
@@ -2282,7 +2356,6 @@ Response from an `os_autoruns` request.
 
 ```json
 {
-  "TIMESTAMP": 1456194620,
   "AUTORUNS": [
     {
       "REGISTRY_KEY": "Software\\Microsoft\\Windows\\CurrentVersion\\Run\\VMware User Process",
@@ -2606,7 +2679,7 @@ Valid string payload:
   "REGISTRY_KEY":"\\REGISTRY\\MACHINE\\SOFTWARE\\Microsoft\\Windows Defender\\Diagnostics\\LastKnownGoodPlatformLocation",
   "REGISTRY_VALUE":"C:\\Progr",
   "SIZE":1,
-  "TYPE":1,
+  "TYPE":1
 }
 ```
 
@@ -2811,7 +2884,6 @@ Generated when a Service is changed.
   "SVC_STATE": 1,
   "HASH": "b37199495115ed423ba99b7317377ce865bb482d4e847861e871480ac49d4a84",
   "SVC_DISPLAY_NAME": "Microsoft Account Sign-in Assistant",
-  "TIMESTAMP": 1467942600540,
   "EXECUTABLE": "%SystemRoot%\\system32\\svchost.exe -k netsvcs"
 }
 ```
@@ -2829,8 +2901,7 @@ The event carries `LOGIN_SUCCESSFUL` (`1` or `0`) and, when known, `LOGIN_USERNA
   "LOGIN_SUCCESSFUL": 1,
   "LOGIN_USERNAME": "root",
   "LOGIN_USER_ID": 0,
-  "LOGIN_SOURCE_ADDRESS": "192.0.2.25",
-  "TIMESTAMP": 1468335816308
+  "LOGIN_SOURCE_ADDRESS": "192.0.2.25"
 }
 ```
 
@@ -2864,8 +2935,7 @@ The event carries `LOGIN_SUCCESSFUL` (always `1`), `LOGIN_USER_ID` and, when kno
 {
   "LOGIN_SUCCESSFUL": 1,
   "LOGIN_USER_ID": 0,
-  "LOGIN_SOURCE_ADDRESS": "192.0.2.25",
-  "TIMESTAMP": 1468335916308
+  "LOGIN_SOURCE_ADDRESS": "192.0.2.25"
 }
 ```
 
@@ -2894,7 +2964,6 @@ With endpoint agent 5.6.0 and later, a Linux event also carries `IS_CONTAINER`, 
 ```json
 {
   "PARENT_PROCESS_ID": 5820,
-  "TIMESTAMP": 1456285661,
   "PROCESS_ID": 6072
 }
 ```
@@ -3056,7 +3125,7 @@ This event is generated when the sensor detects what looks like a thread injecti
         }
       }
     ]
-  }
+  },
   "ts": "2024-01-10 18:43:39"
 }
 ```
@@ -3191,7 +3260,6 @@ On Windows the event also carries `SECURITY_ID`, the user's SID, when the sensor
 
 ```json
 {
-  "TIMESTAMP": 1479241363009,
   "USER_NAME": "root"
 }
 ```
