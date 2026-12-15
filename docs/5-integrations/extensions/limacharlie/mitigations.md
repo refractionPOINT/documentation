@@ -300,11 +300,11 @@ The configuration is checked when you save it, and an invalid value is refused w
 
 Mitigations uses the platform's standard [permissions](../../../8-reference/permissions.md#mitigations). Which roles hold them, and how to grant them in an organization created earlier, is under [Before you start: permissions](#before-you-start-permissions). A person, a user API key and an organization API key are treated the same: what a caller may do depends only on its permissions, and whether a proposal needs an approval at all depends on the organization's `mode`. A managed service provider can run every step, from writing an active record to approving a rollout, from infrastructure as code with keys that hold the permissions below.
 
-Every request needs `ext.request`. Every request except `activate_own_draft` also needs `ext.conf.get`, because the platform reads the extension's configuration with the caller's credential.
+Every request needs `ext.request`, plus the permissions in the table. No request needs `ext.conf.get`: the platform reads the extension's configuration with its own access, not the caller's.
 
 | Request | Also needs |
 | --- | --- |
-| `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get`. The agent's health in `status` (`ai.agent_health`) reads the agent record and its secrets' metadata with `ai_agent.get` and `secret.get.mtd`; without them each check says `unknown`. |
+| `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get`. The agent's health in `status` (`ai.agent_health`) reads the agent record and its secrets' metadata with `ai_agent.get` and `secret.get.mtd`; without them each check says `unknown`. The `config` and `exfil` blocks of `status` read the extension's configuration record's metadata with `ext.conf.get.mtd` and the `ext-exfil` configuration with `ext.conf.get`; without them that block says `unknown: true` and the rest of `status` answers. |
 | `test_monitor` | `mitigation.get`. It runs with the caller's own access, so the caller also needs `sensor.task`. See [Run a test](mitigations/monitor.md#run-a-test). |
 | `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
 | `approve` | `mitigation.approve` and `mitigation.get`. Where sensors carry `acl:` tags, `sensor.get` lets the engine check each host's tags before tasking it; without it the task goes out and Reliable Tasking checks the scopes (see [Sensors restricted by a resource ACL](#sensors-restricted-by-a-resource-acl)). |

@@ -2,7 +2,7 @@
 
 Every action of the Mitigations extension is an extension request to `ext-mitigation`. The web app, the `limacharlie mitigation` CLI and the API all send the same requests. They run with the caller's own credential, so a D&R response action cannot send them. This page lists each request, its parameters, the permissions it needs and the CLI command that sends it.
 
-Every request needs `ext.request`. Every request except `activate_own_draft` also needs `ext.conf.get`. The permissions below are the caller's. See [Permissions](../mitigations.md#permissions). In an organization created before Mitigations was added to the roles, an admin grants the `mitigation.*` permissions first: see [Before you start: permissions](../mitigations.md#before-you-start-permissions).
+Every request needs `ext.request`; no request needs `ext.conf.get`. The permissions below are the caller's. See [Permissions](../mitigations.md#permissions). In an organization created before Mitigations was added to the roles, an admin grants the `mitigation.*` permissions first: see [Before you start: permissions](../mitigations.md#before-you-start-permissions).
 
 Run `limacharlie mitigation <command> --help` for every flag. Every command takes `--oid`.
 
