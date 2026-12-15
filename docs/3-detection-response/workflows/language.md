@@ -123,7 +123,7 @@ Routing destinations must be later steps, so a workflow cannot loop. Steps not o
 {"id": "review", "use": "approval", "timeout_seconds": 3600, "required_approvals": 2}
 ```
 
-`required_approvals` is 1 to 5 and defaults to 1. For an ordinary approval with a quorum of one, an authorized API key can approve. A step with a prompt requires a signed-in user. The first approval after an AI answer or timeout also requires a signed-in user. If the step requires two or more approvals, each must come from a different user and API keys cannot approve. At any quorum, one authorized denial ends the run. See [Approvals](operations.md#approvals).
+`required_approvals` is 1 to 5 and defaults to 1. For an ordinary approval with a quorum of one, an authorized API key can approve. A step with a prompt requires a signed-in user, and so does the approval before a [protected action](actions.md#actions-that-need-approval). The first approval after an AI answer or timeout also requires a signed-in user. If the step requires two or more approvals, each must come from a different user and API keys cannot approve. At any quorum, one authorized denial ends the run. See [Approvals](operations.md#approvals).
 
 ### signal
 
