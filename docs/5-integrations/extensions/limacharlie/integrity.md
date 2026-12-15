@@ -26,7 +26,7 @@ Selecting **Add Monitoring Rule** will allow you to create a FIM or RIM rule, sp
 
 ### Rule Patterns
 
-Patterns are file or registry patterns and support wildcards (\*, ?, +). Windows directory separators (backslash, `"\"`) must be escape with a double-slash `"\\"`.
+Patterns are file or registry patterns and support wildcards (\*, ?, +). Windows directory separators (backslash, `"\"`) must be escape with a double-slash `"\\"`. A pattern is matched against the whole path, on every platform, so a pattern that names a directory needs a final `*` to cover what is inside it.
 
 When a FIM or RIM rule is tripped, you will see a `FIM_HIT` event in the Sensor(s) timeline.
 
@@ -38,8 +38,8 @@ When a FIM or RIM rule is tripped, you will see a `FIM_HIT` event in the Sensor(
 
 | **Monitor a specific directory on all drives** | **Monitor a specific file on a specific drive** |
 | --- | --- |
-| ?:\\Windows\\System32\\drivers | C:\\Windows\\System32\\specialfile.exe |
-| ?:\\inetpub\\wwwroot |  |
+| ?:\\Windows\\System32\\drivers\\\* | C:\\Windows\\System32\\specialfile.exe |
+| ?:\\inetpub\\wwwroot\\\* |  |
 
 #### Windows Registry Monitoring
 
@@ -60,7 +60,7 @@ When a FIM or RIM rule is tripped, you will see a `FIM_HIT` event in the Sensor(
 
 | Monitor for changes to user keychains | Monitor for changes to system keychains |
 | --- | --- |
-| /Users/\*/Library/Keychains/\* | /Library/Keychains |
+| /Users/\*/Library/Keychains/\* | /Library/Keychains/\* |
 
 ### Linux Support
 

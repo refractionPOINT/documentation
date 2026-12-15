@@ -14,7 +14,7 @@ Only USB mass storage is in scope. Other USB peripherals — keyboards, mice, ca
 ## Requirements
 
 - The DLP extension enabled on the Organization — see [Enabling the DLP extension](#enabling-the-dlp-extension). The endpoint commands further down this page are part of the agent and work without it, but centrally managed policy does not: nothing is reconciled onto an endpoint until the extension is subscribed.
-- Endpoint agent **5.3.1** or higher. USB DLP itself has been available since agent 5.0, but only 5.3.1 and above accept centrally managed policy. [Upgrade](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md) if necessary.
+- Endpoint agent **5.3.1** or higher. USB DLP itself has been available since agent 5.0, but only 5.3.1 and above accept centrally managed policy. On Windows, use **5.4.3** or higher: earlier versions report a serial number in a [`usb_list_keys`](#finding-usb-serial-numbers) reply in lower case while the allowlist is matched with exact case, so an entry copied from a reply can fail to match and the device stays blocked. [Upgrade](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md) if necessary.
 - Windows or macOS. USB DLP is not available on Linux: a policy is never applied there, and the `dlp_*` commands reply with an error and change nothing. On a Linux endpoint only [`usb_list_keys`](#finding-usb-serial-numbers) works.
 - The agent's kernel component must be installed and running. Blocking happens below user space — a filter driver on Windows, a system extension on macOS — so an agent deployed in user-mode-only cannot enforce a USB policy.
 

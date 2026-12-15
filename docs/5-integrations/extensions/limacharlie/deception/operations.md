@@ -85,7 +85,7 @@ In other extensions' configurations it changes only entries whose name starts wi
 | `dr-general` | The `deception-*` [default detection rules](detections.md#default-detection-rules). Yours once installed. |
 | `ext-exfil` | Watch rules, one per file-name pattern of each template, filtered by the template's tag, so they reach only the sensors holding a decoy of it. See [Per-host watch rules](decoys.md#per-host-watch-rules) and the [watch-rule budget](decoys.md#watch-rule-budget). |
 | `ext-integrity` | One FIM rule per template, on the generated file name (never per-host paths), filtered the same way. |
-| Sensors | The decoy files, the folders it made for templates with a generated folder name (removed again with the last decoy in them), and one `deception-t-*` tag per template the sensor holds a decoy of. |
+| Sensors | The decoy files, the folders it made for templates with a generated folder name (removed again with the last decoy in them), and one `deception-t-*` tag per template the sensor holds a decoy of. Uninstalling the sensor from a host does not remove the decoy files or those folders: remove a host's decoys while its sensor is still running. |
 | Adapters | One webhook adapter, `ext-deception`, with its installation key. |
 
 These rules contain no secret, token or per-host value. They do carry the generated file and folder names your templates use, because the rules watch for them. Those names are the same on every host of the organization.

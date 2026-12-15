@@ -2,7 +2,7 @@
 
 The Reliable Tasking Extension enables you to task Sensor(s) that are currently offline. The extension queues the task in the cloud and automatically delivers it when the Sensor(s) come online.
 
-Use it whenever a command must reach the sensor. A plain task only confirms that the command was written to the sensor's connection, and a connection whose network path failed silently can accept a task that never arrives (see [What a successful task means](../../../8-reference/endpoint-commands.md#what-a-successful-task-means)). Reliable Tasking keeps the task until the sensor confirms receipt or the task's TTL expires (see the note below for `restart` and `upgrade_core`, which send no receipt).
+Use it whenever a command must reach the sensor. A plain task only confirms that the command was written to the sensor's connection, and a connection whose network path failed silently can accept a task that never arrives (see [What a successful task means](../../../8-reference/endpoint-commands.md#what-a-successful-task-means)). Reliable Tasking keeps the task until the sensor confirms receipt or the task's TTL expires (see the note below for `restart`, which sends no receipt).
 
 ## How It Works
 
@@ -13,12 +13,13 @@ When you create a reliable task, the extension:
 3. Retries delivery every time a targeted sensor reconnects to the cloud (on its `CONNECTED` event).
 4. Removes the queued task for a sensor once that sensor confirms receipt of the command.
 
-Two properties follow from this design that are worth understanding:
+Three properties follow from this design that are worth understanding:
 
 - **Delivery only happens while a sensor is connected.** Tasks are never pre-staged on an offline sensor; a task queued for an offline sensor exists only in the extension's queue until the sensor reconnects.
 - **The TTL is evaluated at delivery time.** At every delivery attempt, expired tasks are skipped. If a sensor is offline for the entire TTL and reconnects afterwards, the task is *not* delivered — the extension has given up on it.
+- **A command can run more than once.** A task is sent again at each reconnection until its receipt reaches the cloud, so a sensor that ran the command and lost its connection before the receipt arrived is sent the same task again. The sensor recognizes a task it has already received and does not run it again, but it keeps only the 10 most recent of them in memory and forgets them all when it restarts. Queue commands that are safe to run twice.
 
-> **Note:** The sensor commands `restart` and `upgrade_core` do not produce a receipt from the sensor, so they are considered confirmed (and removed from the queue) as soon as they are successfully sent to a connected sensor.
+> **Note:** The sensor command `restart` does not produce a receipt from the sensor, so it is considered confirmed (and removed from the queue) as soon as it is successfully sent to a connected sensor. `upgrade_core` is different: the command is accepted only with `--beta`, and `upgrade_core --beta` produces a receipt like any other command and stays queued until the sensor confirms it.
 
 ## Enabling the Reliable Tasking Extension
 

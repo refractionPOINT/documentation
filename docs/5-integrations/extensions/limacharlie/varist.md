@@ -299,7 +299,7 @@ Returns `dispatched` (how many sensors accepted the task), `failed` (the sensor 
 | `varist_stop` | Stop the engine. |
 | `varist_status` | Report the scanner's port, pid, uptime and scan counters. |
 
-`varist_start` and `varist_stop` act on the running sensor only — they change nothing in the cloud, and the next configuration reconciliation puts the sensor back in the state the extension's license implies. Use the extension configuration to turn Varist on or off for real; use these for troubleshooting.
+`varist_start` and `varist_stop` act on the running sensor only — they change nothing in the cloud, and the configuration reconciliation does not undo them: the extension pushes its configuration only when it differs from what the sensor last received, and a command does not change that. The sensor goes back to the state the extension's license implies when that license changes or after the sensor restarts; until then an engine stopped with `varist_stop` stays stopped. Use the extension configuration to turn Varist on or off for real; use these for troubleshooting.
 
 ### varist_scan
 
