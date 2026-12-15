@@ -68,7 +68,7 @@ These variables must be configured appropriately to ensure the agent functions a
 To run the LimaCharlie agent in a Docker container, use the following command:
 
 ```bash
-docker run --privileged --net=host \
+docker run --privileged --net=host --pid=host \
   -v /:/rootfs:ro \
   -v /var/run/docker/netns:/netns:ro \
   -v /sys/kernel/debug:/sys/kernel/debug:ro \

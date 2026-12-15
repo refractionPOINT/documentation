@@ -60,7 +60,7 @@ Rebuild this image regularly (or on a schedule in your CI) so new deployments pi
 On a host running dockerd, start the container like:
 
 ```bash
-docker run --privileged --net=host \
+docker run --privileged --net=host --pid=host \
   -v /:/rootfs:ro \
   -v /var/run/docker/netns:/netns:ro \
   --env HOST_FS=/rootfs \
@@ -278,4 +278,4 @@ An older kernel version alone is not a reason to remove the mounts: the sensor c
 
 ## SELinux
 
-On some hardened versions of Linux, certain file paths are prevented from loading `.so` (Shared Object) files. LimaCharlie requires a location where it can write `.so` files and load them. To enable this on hardened versions of Linux, you can specify a `LC_MOD_LOAD_LOC` environment variable containing a path to a valid directory for loading, like `/lc` for example. This environment variable needs to be set for the sensor executable (`rphcp`) at runtime.
+On some hardened versions of Linux, certain file paths are prevented from loading `.so` (Shared Object) files. LimaCharlie requires a location where it can write `.so` files and load them. The sensor first uses its data directory (`/opt/limacharlie`, or the directory named by `LC_DATA_DIRECTORY`). If a module cannot be loaded from there, it tries again from `/tmp`. To enable this on hardened versions of Linux where neither location allows it, you can specify a `LC_MOD_LOAD_LOC` environment variable containing a path to a valid directory for loading, like `/lc` for example: it is used in place of `/tmp`. This environment variable needs to be set for the sensor executable (`rphcp`) at runtime.
