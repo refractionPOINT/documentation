@@ -6,6 +6,9 @@
     "MD041": false,
     "MD046": false,
     "MD024": { "siblings_only": true },
+    // A front-matter `title:` is page metadata (the HTML <title>), not a
+    // heading, so it does not count against the single-H1 rule.
+    "MD025": { "front_matter_title": "" },
     // New in markdownlint v0.40.0. MD060 (table-column-style) still has
     // ~1,400 violations across the docs and is deferred for a dedicated
     // cleanup PR. MD059 (descriptive-link-text) was cleared in PR #207
