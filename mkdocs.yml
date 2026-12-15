@@ -511,6 +511,21 @@ nav:
                   - URL Scheme Disabling: 5-integrations/extensions/limacharlie/mitigations/url-scheme-disable.md
                   - Service Sandboxing: 5-integrations/extensions/limacharlie/mitigations/service-sandbox.md
                   - Defender ASR Rules: 5-integrations/extensions/limacharlie/mitigations/asr-rule-set.md
+                  - Port Blocking: 5-integrations/extensions/limacharlie/mitigations/net-port-deny.md
+                  - Socket Family Blocking: 5-integrations/extensions/limacharlie/mitigations/socket-family-deny.md
+                  - Service Network Blocking: 5-integrations/extensions/limacharlie/mitigations/net-service-deny.md
+                  - Kernel Module Blocking: 5-integrations/extensions/limacharlie/mitigations/module-block.md
+                  - Kernel Parameter Setting: 5-integrations/extensions/limacharlie/mitigations/sysctl-set.md
+                  - Linux Service Disabling: 5-integrations/extensions/limacharlie/mitigations/service-disable.md
+                  - Service Environment Setting: 5-integrations/extensions/limacharlie/mitigations/unit-environment.md
+                  - Configuration Setting: 5-integrations/extensions/limacharlie/mitigations/config-set.md
+                  - File Permission Tightening: 5-integrations/extensions/limacharlie/mitigations/file-mode.md
+                  - Windows Service Disabling: 5-integrations/extensions/limacharlie/mitigations/windows-service-disable.md
+                  - Scheduled Task Disabling: 5-integrations/extensions/limacharlie/mitigations/scheduled-task-disable.md
+                  - Kernel Driver Disabling: 5-integrations/extensions/limacharlie/mitigations/driver-disable.md
+                  - Registry Value Setting: 5-integrations/extensions/limacharlie/mitigations/registry-set.md
+                  - launchd Daemon Disabling: 5-integrations/extensions/limacharlie/mitigations/launchd-disable.md
+                  - macOS Preference Setting: 5-integrations/extensions/limacharlie/mitigations/preference-set.md
                   - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
               - Network Control: 5-integrations/extensions/limacharlie/network-control.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md

@@ -194,34 +194,34 @@ The numbers can be low until the Vulnerability Reporting extension has finished 
 
 ## Action types
 
-A record's `action.type` is one of the types below. A type whose name is a link has a page of its own. A monitor request for a type marked **No** is refused with `monitor_unsupported`: the type can only be enforced. On macOS, `file_write_deny` and `file_read_deny` are the only types that can be monitored. See [What can be monitored](mitigations/monitor.md#what-can-be-monitored).
+A record's `action.type` is one of the types below. Each type has a page of its own. A monitor request for a type marked **No** is refused with `monitor_unsupported`: the type can only be enforced. On macOS, `file_write_deny` and `file_read_deny` are the only types that can be monitored. See [What can be monitored](mitigations/monitor.md#what-can-be-monitored).
 
 | Type | Platforms | What it changes | Monitor mode |
 | --- | --- | --- | --- |
 | [`file_write_deny`](mitigations/file-write-deny.md) | Linux, macOS, Windows | Stops one program writing into the directories named. | Yes, on all three platforms |
 | [`file_read_deny`](mitigations/file-read-deny.md) | Linux, macOS, Windows | Stops one program reading files under the directories named. | Yes, on all three platforms |
-| `net_port_deny` | Linux, macOS, Windows | Denies an inbound TCP or UDP port for the whole host, optionally except from the sources the record allows. | Yes, on Linux and Windows |
-| `file_mode` | Linux, macOS | Takes access away from a file or directory: removes permission bits, or sets the owner or group to `root`. | On Linux, when the record sets no `owner` or `group` and removes only execute, setuid or setgid bits |
+| [`net_port_deny`](mitigations/net-port-deny.md) | Linux, macOS, Windows | Denies an inbound TCP or UDP port for the whole host, optionally except from the sources the record allows. | Yes, on Linux and Windows |
+| [`file_mode`](mitigations/file-mode.md) | Linux, macOS | Takes access away from a file or directory: removes permission bits, or sets the owner or group to `root`. | On Linux, when the record sets no `owner` or `group` and removes only execute, setuid or setgid bits |
 | [`web_path_deny`](mitigations/web-path.md) | Linux, Windows | Makes the web server on the host refuse requests for a URL path. | Yes, except a rule with header conditions |
-| `module_block` | Linux | Blocks a kernel module, and the others the record names with it, from loading. | Yes |
-| `sysctl_set` | Linux | Sets one kernel parameter (a `sysctl` key), now and at every boot. | No |
-| `service_disable` | Linux | Stops and masks a systemd unit, with the socket, path and timer units the record names with it. | Yes |
-| `config_set` | Linux | Writes one setting into a new configuration file that the sensor creates, and can check the configuration and restart the service that reads it. | No |
-| `net_service_deny` | Linux | Takes all network access, or listening on the ports named, from one systemd service. Restarts the service when it is running. | No |
-| `socket_family_deny` | Linux | Refuses new sockets of one address family for the whole host. | Yes |
-| `unit_environment` | Linux | Sets environment variables of one systemd service. Restarts the service when it is running. | No |
+| [`module_block`](mitigations/module-block.md) | Linux | Blocks a kernel module, and the others the record names with it, from loading. | Yes |
+| [`sysctl_set`](mitigations/sysctl-set.md) | Linux | Sets one kernel parameter (a `sysctl` key), now and at every boot. | No |
+| [`service_disable`](mitigations/service-disable.md) | Linux | Stops and masks a systemd unit, with the other units the record names with it, such as the socket, path and timer units that would start it again. | Yes |
+| [`config_set`](mitigations/config-set.md) | Linux | Writes one setting into a new configuration file that the sensor creates (for sshd it can also add two lines to `sshd_config` so that the file is read), and can check the configuration and reload or restart the service that reads it. | No |
+| [`net_service_deny`](mitigations/net-service-deny.md) | Linux | Takes all network access, or binding the ports named (TCP and UDP), from one systemd service. Restarts the service when it is running. | No |
+| [`socket_family_deny`](mitigations/socket-family-deny.md) | Linux | Refuses new sockets of one address family for the whole host. | Yes |
+| [`unit_environment`](mitigations/unit-environment.md) | Linux | Sets environment variables of one systemd service. Restarts the service when it is running. | No |
 | [`kernel_feature_deny`](mitigations/kernel-feature-deny.md) | Linux | Takes a kernel feature, such as user namespaces or `io_uring`, from non-root programs except the ones named, or from named programs only. | Yes |
 | [`service_sandbox`](mitigations/service-sandbox.md) | Linux | Tightens the systemd sandbox of one service. Restarts the service. | No |
-| `registry_set` | Windows | Sets machine-wide registry values (`REG_DWORD`, under `HKLM`). | No |
-| `windows_service_disable` | Windows | Disables Windows services and stops them. | Yes |
-| `driver_disable` | Windows | Disables a kernel driver so that it can no longer be loaded. A driver that is already loaded stays loaded until the host restarts. | Yes |
-| `scheduled_task_disable` | Windows | Disables one scheduled task. | Yes |
+| [`registry_set`](mitigations/registry-set.md) | Windows | Sets machine-wide registry values (`REG_DWORD`, under `HKLM`). | No |
+| [`windows_service_disable`](mitigations/windows-service-disable.md) | Windows | Disables Windows services and stops them. | Yes |
+| [`driver_disable`](mitigations/driver-disable.md) | Windows | Disables a kernel driver so that it can no longer be loaded. A driver that is already loaded stays loaded until the host restarts. | Yes |
+| [`scheduled_task_disable`](mitigations/scheduled-task-disable.md) | Windows | Disables one scheduled task. | Yes |
 | [`windows_exec_deny`](mitigations/exec-deny-by-location.md) | Windows | Refuses to start a program, whoever starts it or only when a named parent starts it. | Yes |
 | [`rpc_interface_deny`](mitigations/rpc-interface-deny.md) | Windows | Refuses Windows RPC interfaces to network callers. | No |
 | [`url_scheme_disable`](mitigations/url-scheme-disable.md) | Windows | Makes a URL scheme open nothing. | Only where the scheme's handler is a program started with the address |
 | [`asr_rule_set`](mitigations/asr-rule-set.md) | Windows | Sets Defender attack surface reduction rules to block. | Yes, through Defender's audit mode |
-| `launchd_disable` | macOS | Turns launchd system daemons off. | No |
-| `preference_set` | macOS | Sets one key of a preference domain, for every user of the host. | No |
+| [`launchd_disable`](mitigations/launchd-disable.md) | macOS | Turns launchd system daemons off. | No |
+| [`preference_set`](mitigations/preference-set.md) | macOS | Sets one key of a preference domain, for every user of the host. | No |
 | [`exec_deny`](mitigations/exec-deny-by-location.md) | macOS | Refuses to run a program, whoever starts it or only when a named parent starts it. | No |
 
 ## Configuration

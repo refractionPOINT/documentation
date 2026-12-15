@@ -46,7 +46,7 @@ When a host would-block, the sensor says what triggered it. The host panel lists
 | Command line | Its command line, when the sensor reports one. |
 | User | A Windows account SID, else the account name the Linux sensor reads for the user id, or `uid:<n>` when only the numeric id is known. |
 | Parent process | The program that started it. |
-| Target | What was hit: a kernel module, a port, a service, a scheduled task, a file, a web path, a file read, a kernel feature, a Defender rule or a URL scheme. For a write that would have been refused it is the file written, and the process is the program that wrote it. |
+| Target | What was hit: a kernel module, a port, a socket family, a service, a scheduled task, a driver, a file, a web path, a file read, a kernel feature, a Defender rule or a URL scheme. For a write that would have been refused it is the file written, and the process is the program that wrote it. |
 | First source address | For a blocked inbound connection or web request, where it came from. |
 | Count, first and last time | How many times and when. |
 
@@ -70,15 +70,19 @@ Not every action has a monitor mode. A request for monitor mode on one that has 
 | [Defender ASR rules](asr-rule-set.md) (`asr_rule_set`) | Yes, through Defender's audit mode. Would-blocks are `asr`. |
 | [URL scheme disabling](url-scheme-disable.md) (`url_scheme_disable`) | Only where the scheme's handler is a program started with the address; any other scheme is answered `unsupported` with `monitor_unavailable`. Would-blocks are `url_scheme`. |
 | [Blocking children by location](exec-deny-by-location.md) and the other forms of `windows_exec_deny` | Yes. Would-blocks are `exec`. |
-| `net_port_deny` | Yes, on Linux and Windows. |
-| `socket_family_deny`, `module_block`, `service_disable` (Linux) | Yes. |
-| `windows_service_disable`, `scheduled_task_disable`, `driver_disable` (Windows) | Yes. |
-| `file_mode` | On Linux, for a record that removes only execute, setuid or setgid bits. A record that sets `owner` or `group` is answered `monitor_unsupported`, and one that removes a read or write permission is answered `unsupported` with `monitor_unavailable`. |
+| [Port blocking](net-port-deny.md) (`net_port_deny`) | Yes, on Linux and Windows. Would-blocks are `ingress`, and on Linux `bind`. |
+| [Socket family blocking](socket-family-deny.md) (`socket_family_deny`) | Yes. Would-blocks are `socket_family`. |
+| [Kernel module blocking](module-block.md) (`module_block`) | Yes. Would-blocks are `module_request` or `modprobe_exec`, and `modprobe_user` for a user's `modprobe` command. |
+| [Linux service disabling](service-disable.md) (`service_disable`) | Yes. Would-blocks are `unit_running` and `unit_start`. |
+| [Windows service disabling](windows-service-disable.md) (`windows_service_disable`) | Yes. Would-blocks are `service_running` and `service_start`. |
+| [Scheduled task disabling](scheduled-task-disable.md) (`scheduled_task_disable`) | Yes. Would-blocks are `task_running` and `task_run`. |
+| [Kernel driver disabling](driver-disable.md) (`driver_disable`) | Yes, with the sensor's kernel driver loaded. Would-blocks are `driver_loaded` and `driver_load`. |
+| [File permission tightening](file-mode.md) (`file_mode`) | On Linux, for a record that removes only execute, setuid or setgid bits. Would-blocks are `file_exec`. A record that sets `owner` or `group` is answered `monitor_unsupported`, and one that removes a read or write permission, or a host without process events, is answered `unsupported` with `monitor_unavailable`. |
 | [RPC interface blocking](rpc-interface-deny.md) (`rpc_interface_deny`) | No: an RPC call is reported only by a host-wide audit policy the sensor does not change. |
 | [Service sandboxing](service-sandbox.md) (`service_sandbox`) | No: systemd has no audit mode for a sandbox. |
 | [Web path blocking](web-path.md) with header conditions | No: access logs carry no request headers. Path rules without headers can be monitored. |
 | macOS `exec_deny` | No. |
-| `registry_set`, `sysctl_set`, `config_set`, `net_service_deny`, `unit_environment`, `launchd_disable`, `preference_set` | No. |
+| [`registry_set`](registry-set.md), [`sysctl_set`](sysctl-set.md), [`config_set`](config-set.md), [`net_service_deny`](net-service-deny.md), [`unit_environment`](unit-environment.md), [`launchd_disable`](launchd-disable.md), [`preference_set`](preference-set.md) | No. |
 
 On macOS, `file_write_deny` and `file_read_deny` are the only types that can be monitored. A Mac answers a monitor request for `net_port_deny` or `file_mode` as `unsupported` with `monitor_unavailable`.
 
