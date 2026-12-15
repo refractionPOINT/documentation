@@ -819,6 +819,7 @@ top-level fixed string: `verdict`, `disposition`, `note` and `reason`.
 | `verdict` | Required on `revise_verdict`. `benign`, `graymail`, `suspicious`, `malicious` or `unknown`. `unknown` is an honest abstention that escalates to a human queue. `error` is not accepted, because it means the engine failed to judge |
 | `rationale` | Required on `revise_verdict`. A list of short strings, at least one non-blank. A person gets up to 10 bullets of 280 characters, and more is refused. A rule gets 9 of its own, because the rule name takes the first of the 10. A rule that goes over is not refused: extra bullets and extra characters are clipped, and the revision is marked `rationale_truncated` |
 | `score` | Optional integer from 0 to 100. Leave it out to keep the engine's score beside the new verdict |
+| `expected_revision_seq` | Optional on `revise_verdict`. A whole number, 0 or more: the revision you decided from. If the message was revised since, by a link detonation, a person or another rule, the request is refused and nothing is written. In a rule on `EMAIL_VERDICT`, write the path with no braces, `expected_revision_seq: event.revision.seq`, so the number is sent as a number; `'{{ .event.revision.seq }}'` becomes text and is refused. If the path matches nothing in the event, the field is left out and the write is unconditional, so check the rule with a real `EMAIL_VERDICT` and look at the revision history. See [Only if nothing changed](api-reference.md#only-if-nothing-changed) |
 | `disposition` | `malicious`, `spam`, `graymail`, `benign` or `simulation`. Leave it out when clearing |
 | `clear` | `true` removes the current disposition. Send it instead of `disposition`, never with it |
 | `note` | Text, at most 1024 characters including the rule prefix. A person who goes over is refused. A rule's note is clipped and ends in `[truncated]` |
@@ -902,6 +903,7 @@ rules:
   extension action: revise_verdict
   extension request:
     msg_uuid: '{{ .event.msg_uuid }}'
+    expected_revision_seq: event.revision.seq
     verdict: '{{ "malicious" }}'
     rationale:
       - Engine rated the message suspicious
@@ -910,6 +912,9 @@ rules:
 
 The revision is recorded with mode `api`, names the rule in its first rationale
 bullet, and emits an `EMAIL_VERDICT` at the next `revision/seq`.
+`expected_revision_seq: event.revision.seq` makes the escalation apply only if
+nobody revised the message after the verdict that triggered the rule, so it
+never replaces an analyst's or a link detonation's later decision.
 
 Record a disposition on mail from a sender you know is your own phishing
 simulation:
