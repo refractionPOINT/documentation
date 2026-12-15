@@ -138,7 +138,9 @@ These checks start as soon as the organization has at least one sensor or Hive r
 A playbook is a normal python script. The only required component is a top level function called `playbook` which takes 2 arguments:
 
 - `sdk`: an instance of the LC Python SDK, pre-authenticated to the relevant Organization based on the credentials provided, if any, `None` otherwise. With SDK v4 (the default) it is a `limacharlie.Manager`; with SDK v5 it is a `limacharlie.sdk.organization.Organization`. See [Python SDK version](#python-sdk-version).
-- `data`: the extension request that started the playbook. The optional JSON dictionary provided as context is in `data["data"]`; the other keys, such as `name` and `credentials`, come from the request itself.
+- `data`: the extension request that started the playbook. The optional JSON dictionary provided as context is in `data["data"]`; the other keys, such as `name` and `credentials`, come from the request itself. When the request has `credentials`, `data["credentials"]` holds the short-lived token exchanged from that API key (the same one `sdk` uses), so a playbook can call the LimaCharlie API directly with it as a `Bearer` token.
+
+The token is never published by the run: wherever it appears in what the playbook returns, raises or prints, it is replaced with `[REDACTED]`. That covers the `run_success`, `run_error` and `playbook_detection` events, the response to the caller, error messages and the playbook's output. Only the exact token is replaced, and only in what the Playbook extension publishes: anything the playbook itself sends elsewhere, such as a webhook, is sent as written.
 
 The function must return a dictionary with the following optional keys:
 
