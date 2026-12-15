@@ -35,13 +35,17 @@ Every person and API key that uses Mitigations needs the `mitigation.*` permissi
 | Role | Mitigation permissions |
 | --- | --- |
 | Owner, Administrator | `mitigation.get`, `mitigation.set` and `mitigation.approve` |
-| Operator | `mitigation.get` and `mitigation.set`. Approving needs an Owner or Administrator. |
+| Operator | `mitigation.get` and `mitigation.set`. Approving needs `mitigation.approve`, which only the Owner and Administrator roles include. |
 | Viewer | `mitigation.get`. A Viewer can read mitigation records, but has no `ext.request`, so it cannot send the extension's requests. |
 | Basic | None |
 
 No role gets `mitigation.draft` or `mitigation.activate`. They exist for a key that should do less, such as an [AI drafting agent's key](mitigations/ai-drafting.md#permissions-of-the-drafting-agent), and are granted to that key explicitly.
 
-**Organizations created earlier.** A role gives the permissions it holds at the moment it is given, and existing users keep the permissions they have. So in an organization created before Mitigations was added to the roles, nobody has these permissions, not even the Owner, until an admin grants them. Anyone with `user.ctrl` (an Owner or Administrator) can grant them, to others or to themselves:
+**Organizations created earlier.** A role gives the permissions it holds at the moment it is given, and existing users keep the permissions they have. So in an organization created before Mitigations was added to the roles, nobody has these permissions, not even the Owner, until an admin grants them. To see which case you are in, open your own permissions (steps 1 to 3 below) and look for `mitigation.get`.
+
+In any organization, people who get their access from an [organization group](../../../7-administration/access/user-access.md#access-via-organization-groups) need the permissions on the group: a role never adds them to a group, and the steps below don't apply to someone who has access only through a group.
+
+Anyone with `user.ctrl` (an Owner or Administrator) can grant the permissions, to others or to themselves:
 
 1. In the web app, open the organization and go to **Access Management** > **Users & Roles**.
 2. Click the person's email address. This opens their permissions. Your own email works too.
@@ -57,11 +61,13 @@ limacharlie user permissions add --email analyst@example.com --permission mitiga
 limacharlie user permissions add --email analyst@example.com --permission mitigation.approve --oid "$OID"
 ```
 
+The CLI keeps its sign-in for up to an hour, so a CLI user sees the new permissions once that sign-in expires. To use them right away, run the next command with `LC_NO_JWT_CACHE=1` set.
+
 Setting a person's role again (`limacharlie user permissions set-role`) also gives them that role's Mitigation permissions, but it replaces every permission they have with the role's list.
 
-People who get their access from an [organization group](../../../7-administration/access/user-access.md#access-via-organization-groups) need the permissions on the group. An API key keeps the permissions it was created with, so automation needs a key created with the Mitigation permissions it uses.
+A user API key follows its user's permissions. An organization API key keeps the permissions it was created with, so automation that uses one needs a new key created with the Mitigation permissions it uses.
 
-**The message you see without them.** A request that needs a permission you lack answers `forbidden: this action needs the mitigation.get permission`. The message names the missing permission (`mitigation.get`, `mitigation.set` or `mitigation.approve`). It means exactly that: ask an Owner or Administrator of the organization to grant it as above. See [Permissions](#permissions) for what each request needs.
+**The message you see without them.** A Mitigations request made without the `mitigation.*` permission it needs answers `forbidden: this action needs the mitigation.get permission`. The message names the missing permission (`mitigation.get`, `mitigation.set` or `mitigation.approve`). It means exactly that: ask an Owner or Administrator of the organization to grant it as above. If it was just granted, reload the page, or see the CLI note above. See [Permissions](#permissions) for what each request needs.
 
 ## Before your first audit or proposal
 
