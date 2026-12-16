@@ -82,9 +82,9 @@ See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rol
 
 **Billed.** [[price:app_control]] per endpoint per month.
 
-## Network Control (preview)
+## Network Control
 
-**What it is.** A host firewall the sensor enforces on Windows, macOS and Linux, part of the Application Control extension. Ordered allow, deny and monitor rules, and a default for each direction. In preview, and available in every region. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Network Control](../../5-integrations/extensions/limacharlie/network-control.md).
+**What it is.** A host firewall the sensor enforces on Windows, macOS and Linux, part of the Application Control extension. Ordered allow, deny and monitor rules, and a default for each direction. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Network Control](../../5-integrations/extensions/limacharlie/network-control.md).
 
 **When.** After Application Control, for customers who want default-deny outbound on servers. Cloud VMs need the metadata service and DNS allowed first: the page has ready-to-save records for Google Cloud, AWS and Azure.
 
@@ -128,11 +128,9 @@ Host Posture is not generally available yet, and its documentation is not publis
 
 **What it produces.** `config_finding` events for failures and `config_finding_closed` when one clears, and a shipped D&R rule that reports each finding as a detection. If the tenant also has Cloud Security, each failing rule shows up there as one rolled-up finding across its hosts. Cases for these detections are filed under the host the finding is about, not under the Host Posture adapter.
 
-## Deception (coming soon)
+## Deception
 
-Deception is in early access. See [Deception](../../5-integrations/extensions/limacharlie/deception.md) for how it works and how to set it up.
-
-**What it is.** Two kinds of traps that no user has a reason to touch, so a hit is a strong signal. Backup jobs, indexers and link-preview scanners can still touch them, which is what observe mode is for.
+**What it is.** Two kinds of traps that no user has a reason to touch, so a hit is a strong signal. Backup jobs, indexers and link-preview scanners can still touch them, which is what observe mode is for. See [Deception](../../5-integrations/extensions/limacharlie/deception.md) for how it works and how to set it up.
 
 - **Decoys** are placed on endpoints by the sensor: credential files, service and MCP configurations, documents, notes that name decoy hosts. A policy chooses where by platform, tag or sensor ID, and can place them on new sensors as they enroll.
 - **Tokens** are links, QR codes, hostnames and documents that you place yourself: in a wiki, a ticket queue, a file share. They need no sensor.
@@ -147,7 +145,7 @@ Recommended order for a new customer:
 
 1. Integrity rules where needed, YARA sources, EPP if you manage Defender.
 2. Cloud Security connections and the Cases toggle; Email Security in alert-only mode with the Cases pack; Vulnerability Reporting with asset tags on the keys; Host Posture default pack when available.
-3. Deception in observe mode when available. Email Security actions once verdicts are trusted.
+3. Deception in observe mode. Email Security actions once verdicts are trusted.
 4. Application Control: audit everywhere, rehearsal on a pilot tag, then enforce by tag.
 
 Each step is a set of records in the customer's folder, or a shared file it includes, so the second customer takes the same commits as the first.

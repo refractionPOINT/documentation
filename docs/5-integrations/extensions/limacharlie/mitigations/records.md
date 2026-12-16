@@ -38,7 +38,7 @@ status: draft
 | `breaks` | Yes | In plain words, what stops working while the mitigation is applied. |
 | `breakage` | Yes | `low`, `medium` or `high`. In `auto` [mode](../mitigations.md#modes), proposals above `max_auto_breakage` wait for an approval. |
 | `expires_after` | Yes | `<n>h` or `<n>d`, from `1h` to `365d`. The sensor removes the mitigation on its own at that time, even while offline. |
-| `remove_when_patched` | No | Default `true`: the mitigation is removed once the host is patched. |
+| `remove_when_patched` | No | Default `true`: the mitigation is removed once the host is patched. This needs scan results from Vulnerability Reporting. Without them the mitigation stays until `expires_after` or until someone removes it. |
 | `when_in_use` | No | `skip` (default) or `apply`. See [When the target is in use](#when-the-target-is-in-use). |
 | `enforcement` | No | `enforce` or `monitor`. Left out, the record monitors when its action can be monitored, and is refused (`enforcement_required`) when it cannot. `monitor` on an action that cannot be monitored is refused (`monitor_unsupported`). On macOS, write `enforcement: enforce` for `net_port_deny` and `file_mode`: a record without it is accepted, but macOS sensors cannot monitor and answer `monitor_unavailable`. See [Monitor mode](monitor.md). |
 | `monitor_for` | No | The monitor window, `<n>m`, `<n>h` or `<n>d`, from `10m` to `30d` and at most `expires_after`. A window set on the proposal wins over it. Left out, the organization's `monitor.default_window` applies, else `24h`, and the window always ends before the expiry. Only for an action that can be monitored. See [the window](monitor.md#the-monitor-window). |

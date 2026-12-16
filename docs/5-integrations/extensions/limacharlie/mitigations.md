@@ -73,24 +73,52 @@ A user API key follows its user's permissions. An organization API key keeps the
 
 ## Before your first audit or proposal
 
-Subscribe to [Vulnerability Reporting](vulnerability-reporting.md) (`ext-vulnerability-reporting`) and check that it has assessed the host. Mitigations checks for a matching exposure even when you select a sensor explicitly. If an audit or proposal reports a missing `extension_subscription` for `ext-vulnerability-reporting`, check that subscription first.
+We recommend that you subscribe to [Vulnerability Reporting](vulnerability-reporting.md) (`ext-vulnerability-reporting`) and check that it has assessed the host. Mitigations then checks for a matching exposure even when you select a sensor explicitly. You can also use Mitigations without it, with less automation: see [Without Vulnerability Reporting](#without-vulnerability-reporting).
 
-Subscribe to [Reliable Tasking](reliable-tasking.md) (`ext-reliable-tasking`) too. Mitigations sends its changes and removals to sensors through it, so that a host that is offline gets them when it reconnects. Subscribing to Mitigations does not add either extension for you.
+Subscribe to [Reliable Tasking](reliable-tasking.md) (`ext-reliable-tasking`). It is required. Mitigations sends its changes and removals to sensors through it, so that a host that is offline gets them when it reconnects. Subscribing to Mitigations does not add either extension for you.
 
 Sensors send an event when a mitigation blocks an attempt (`MITIGATION_BLOCKED`) and, in monitor mode, when it would have blocked one (`MITIGATION_WOULD_BLOCK`). These two events reach LimaCharlie only when event collection names them. **Subscribe to [Exfil](exfil.md) (`ext-exfil`) before you use monitor mode or rely on these events.** Mitigations then adds three rules to the Exfil configuration on its regular pass: `ext-mitigation-linux`, `ext-mitigation-macos` and `ext-mitigation-windows`. Check that they are there before you start monitoring: without them, a monitor window can look clean because its hits never arrive. Without Exfil, mitigations are still applied, verified and removed, but you do not see what they block, and `status` shows `exfil.rule_installed: false` with a warning. If you manage that configuration with Git Sync, keep the three rules in your files. Unsubscribing from Mitigations removes them.
 
 Include the host's tag in [the configuration](#configuration) under `scope.include_tags`. An empty list selects no hosts. A proposal with `dry_run: true` shows which hosts qualify without changing them. A host excluded as `not_exposed` has no matching exposure in the current results.
 
+### Without Vulnerability Reporting
+
+An organization that is not subscribed to Vulnerability Reporting can still write, propose, approve and remove mitigations. What changes is everything that needs exposure data:
+
+| | With Vulnerability Reporting | Without it |
+| --- | --- | --- |
+| Choosing hosts | Mitigations finds the exposed hosts. | You name the hosts (`sids`), or ask for every host in scope (`in_scope`). |
+| [Automatic proposals](mitigations/auto-propose.md) and [AI drafting](mitigations/ai-drafting.md) | Start from each new exposure. | Do not run. |
+| Exposure, Pipeline and audit answers | Complete. | Show no exposed hosts, and carry a `problem` block with the code `vuln_not_subscribed`. An audit still answers for the hosts you name. |
+| Removal when the host is patched | By itself, see [`remove_when_patched`](mitigations/records.md). | Does not happen. The mitigation stays until `expires_after` passes or someone removes it. |
+
+Modes, approvals, canaries, monitor mode and the Community Edition limit work the same.
+
+To propose a record for every host in scope, use `--in-scope` (`in_scope: true` on the `propose` request). It selects the hosts on the record's platform that carry one of `scope.include_tags` and none of `scope.exclude_tags`. Run it with `--dry-run` first:
+
+```bash
+limacharlie mitigation propose --id copy-fail-algif-aead --in-scope --dry-run --oid "$OID"
+limacharlie mitigation propose --id copy-fail-algif-aead --in-scope --confirm --oid "$OID"
+```
+
+The option is in the CLI from version 5.23.0. Upgrade an older CLI first.
+
+One proposal holds at most 360 hosts. The rest are listed as `over_capacity`: send the request again for the next ones. The request needs `sensor.list` as well as the permissions `propose` always needs, and it is refused when more than 20,000 hosts match. `limacharlie mitigation propose --sid <sid>` proposes hosts by name, as usual.
+
+A request that names no hosts and does not set `in_scope` is refused with `vuln_not_subscribed`. It never widens to every host by itself. One caller cannot choose hosts here: the agent named in `ai.agent` in your [configuration](#configuration). Its `sids` and `in_scope` are refused with `forbidden`. Other callers with the permissions can, including another AI agent you gave `mitigation.set`.
+
+When you subscribe later, the patch check starts on its own. A host that was proposed without exposure data keeps its mitigation when a scan finds nothing on it, because it was never seen exposed. It loses the mitigation when a vulnerability finding for one of the record's CVEs closes on that host, when the mitigation expires, or when someone removes it.
+
 ## How a mitigation reaches a host
 
 1. **A record exists and is active.** A record starts as a `draft`. Setting its `status` to `active` is the decision that it may be used. The catalog installs records as drafts, so nothing applies until a person (or an API key with the right permissions) activates one.
-2. **A host is exposed.** The [Vulnerability Reporting](vulnerability-reporting.md) extension finds a known-exploited CVE on a host, and an active record lists that CVE for the host's platform.
+2. **A host is exposed.** The [Vulnerability Reporting](vulnerability-reporting.md) extension finds a known-exploited CVE on a host, and an active record lists that CVE for the host's platform. Without that extension, a person chooses the hosts: see [Without Vulnerability Reporting](#without-vulnerability-reporting).
 3. **A proposal is made.** A proposal says "apply this record version to these hosts". Auto-propose makes proposals for newly exposed hosts. Someone can also make one by hand. See [Who proposes](#who-proposes).
 4. **Hosts can be audited first.** An audit asks each sensor what an apply would do without changing anything: whether the change would stay until a reboot even after removal, whether the thing it blocks is in use right now, and whether the host can run it at all. The proposal shows what the audit found.
 5. **The proposal is decided.** Your organization's mode decides who decides. See [Modes](#modes).
 6. **Canaries go first.** The hosts tagged as canaries, or a 5% sample, get the change. In an enforce rollout the rest follow after every canary has applied and verified, and the rollout wait has passed. A monitor rollout does not wait: the rest follow as soon as every canary is confirmed monitoring. A proposal whose hosts are all canaries has no rest wave: it applies right away. See [Canaries](#canaries).
 7. **Each host is verified.** The sensor reads the change back. A host counts as protected only once that read confirms it.
-8. **The mitigation is removed.** When the host is patched, when `expires_after` passes, or when a person removes it. The sensor also removes it on its own at expiry, including while offline.
+8. **The mitigation is removed.** When the host is patched (this needs Vulnerability Reporting), when `expires_after` passes, or when a person removes it. The sensor also removes it on its own at expiry, including while offline.
 
 A proposal that nobody decides within 7 days expires.
 
@@ -125,7 +153,7 @@ A proposal comes from one of three places, and it carries which one in its `trig
 | Source | `trigger` | When |
 | --- | --- | --- |
 | [Auto-propose](mitigations/auto-propose.md) | `exposure`, `activation` or `reconcile` | On by default. A newly exposed host in scope gets a proposal about 15 minutes after the vulnerability scan sees it. Activating a record, and a daily sweep, propose every host that is already exposed. |
-| A person or an API key | `request` | Someone chooses a record and hosts in the web app, or calls the `propose` request. This also proposes a host that auto-propose left out on purpose, such as one whose earlier proposal was rejected. |
+| A person or an API key | `request`, or `request_noscan` | Someone chooses a record and hosts in the web app, or calls the `propose` request. This also proposes a host that auto-propose left out on purpose, such as one whose earlier proposal was rejected. `request_noscan` is a request whose hosts were chosen without exposure data, in an organization [without Vulnerability Reporting](#without-vulnerability-reporting). |
 | An AI agent | `request` | An agent you gave `mitigation.set` can call `propose` like any other caller. The proposal says it came from an AI session. The drafting agent the web app installs cannot propose: its key does not allow it. It only writes drafts, and activating a draft is what makes auto-propose propose it. See [AI drafting](mitigations/ai-drafting.md). |
 
 The `trigger` and the `created_by_kind` fields tell an automatic proposal from a manual one. An automatic one has `created_by_kind: engine`. Every approval, rejection and promotion carries who did it and what kind of caller they were: `user`, `api_key`, `ai_agent`, `dr_rule` or `engine`. The kind comes from how the request was authenticated, never from a name.
@@ -227,7 +255,7 @@ The buttons reuse the flows described above: a button opens the proposal or the 
 
 ## The CVE exposure overview
 
-The **Exposure** tab answers "what is exposed, and what covers it" for the whole organization. It lists every known-exploited CVE that at least one host has, with:
+The **Exposure** tab answers "what is exposed, and what covers it" for the whole organization. It needs [Vulnerability Reporting](vulnerability-reporting.md): without that subscription it has nothing to list. It lists every known-exploited CVE that at least one host has, with:
 
 - the CVE's name from the CISA Known Exploited Vulnerabilities catalog, its severity, and how many distinct hosts are exposed. The catalog's vendor and product are there too (`vendor` and `product` in the request), each left out when the catalog gives none. They name what the catalog lists, not what the hosts run: a CVE listed under `OpenBSD` / `OpenSSH` is OpenSSH on Linux hosts as well;
 - the mitigations that name it: your own records, and catalog records you have not installed yet;
@@ -361,7 +389,7 @@ Every request needs `ext.request`, plus the permissions in the table. No request
 | --- | --- |
 | `exposure`, `exposure_summary`, `pipeline`, `status`, `proposals`, `catalog`, `catalog_status`, `authoring_kit`, `validate` | `mitigation.get`. The agent's health in `status` (`ai.agent_health`) reads the agent record and its secrets' metadata with `ai_agent.get` and `secret.get.mtd`; without them each check says `unknown`. The `config` and `exfil` blocks of `status` read the extension's configuration record's metadata with `ext.conf.get.mtd` and the `ext-exfil` configuration with `ext.conf.get`; without them that block says `unknown: true` and the rest of `status` answers. |
 | `test_monitor` | `mitigation.get`. It runs with the caller's own access, so the caller also needs `sensor.task`. See [Run a test](mitigations/monitor.md#run-a-test). |
-| `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
+| `audit`, `propose` | `mitigation.set`, `mitigation.get` and `sensor.get`. `propose` with `in_scope` also needs `sensor.list`. `propose` also takes an optional `monitor_for` (`<n>m`, `<n>h` or `<n>d`, `10m` to `30d`) for a monitor proposal. |
 | `approve` | `mitigation.approve` and `mitigation.get`. Where sensors carry `acl:` tags, `sensor.get` lets the engine check each host's tags before tasking it; without it the task goes out and Reliable Tasking checks the scopes (see [Sensors restricted by a resource ACL](#sensors-restricted-by-a-resource-acl)). |
 | `reject` | `mitigation.approve` |
 | `promote` | `mitigation.approve` and `mitigation.get`. Optional `expect_holds`: see [AI review](mitigations/ai-review.md#when-a-person-overrides-it). |

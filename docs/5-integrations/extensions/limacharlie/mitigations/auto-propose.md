@@ -1,6 +1,6 @@
 # Auto-propose
 
-Auto-propose makes a [Mitigations](../mitigations.md) proposal for you when a host in scope becomes exposed to a known-exploited CVE that an active record covers. Nobody has to call `propose`. It is on by default.
+Auto-propose makes a [Mitigations](../mitigations.md) proposal for you when a host in scope becomes exposed to a known-exploited CVE that an active record covers. Nobody has to call `propose`. It is on by default. It needs the [Vulnerability Reporting](../vulnerability-reporting.md) extension, which is what says that a host is exposed. In an organization without it, nothing is proposed automatically: see [Without Vulnerability Reporting](../mitigations.md#without-vulnerability-reporting).
 
 The organization's [mode](../mitigations.md#modes) decides what happens next, exactly as it does for a proposal someone made by hand. In `audit` mode the proposal is planned and nothing is applied. In `approve` mode it waits for an approval. In `auto` mode the engine approves it when its breakage is at or below `max_auto_breakage`, and withholds it, as for any proposal, when the record needs a reboot, or when an earlier audit found that it would keep the change until reboot or apply over something in use. See [Modes](../mitigations.md#modes).
 
@@ -47,8 +47,8 @@ An automatic proposal is created through the same code as a manual one. It appli
 | --- | --- |
 | `created_by` | `ext-mitigation:auto-propose` |
 | `created_by_kind` | `engine` |
-| `trigger` | `exposure`, `activation` or `reconcile`. A `propose` request is `request`. |
-| `auto_batch_id` | One id for all proposals made from one record version in one pass. Empty for `request`. |
+| `trigger` | `exposure`, `activation` or `reconcile`. A `propose` request is `request`, or `request_noscan` when its hosts were chosen without exposure data. |
+| `auto_batch_id` | One id for all proposals made from one record version in one pass. Empty for `request` and `request_noscan`. |
 | `follows` | The leader proposal's id, on a follower. Empty otherwise. |
 
 If a pass finds no eligible host, nothing is created and no event is emitted. The hosts it left out are kept for status. If you configured [`notify`](../mitigations.md#configuration), each automatic proposal is announced like a manual one.
@@ -138,6 +138,7 @@ To stop a record being chosen for a CVE, set it back to draft. A CVE that only d
 | `unknown_sensor`, `sensor_deleted` | The sensor could not be read, or was deleted. |
 | `not_exposed` | The finding closed before the proposal was made. |
 | `record_not_proposable` | The record cannot be proposed as written. `detail` says why. |
+| `query_condition_paused` | The record has a web rule with a `query` condition, and those are [paused](web-path.md#query-conditions-are-paused). Another record for the same CVE can still be proposed. |
 
 Hosts on an older version of a record that changed are not moved by auto-propose. A record change never moves every host at once. `status` counts those hosts as `other_version_present`.
 

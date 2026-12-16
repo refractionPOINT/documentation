@@ -35,7 +35,7 @@ The telemetry and finding sources in this guide write into the tenant as ordinar
 | Vulnerability Reporting | `vuln_finding.created`, `.closed`, `.kev_match`, `.state_changed` on its adapter |
 | Application Control | `APP_CONTROL_DENIED` and related events on the endpoint |
 | Host Posture (coming soon) | `config_finding` events on its adapter |
-| Deception (coming soon) | `deception_hit` (decoys) and `deception_drop_hit` (tokens) events on its adapter |
+| Deception | `deception_hit` (decoys) and `deception_drop_hit` (tokens) events on its adapter |
 
 So one D&R language detects on all of it, and your Outputs can carry any of it to your SIEM. In the default `all` ingestion mode, the detections your rules raise land in one Cases queue.
 
@@ -88,13 +88,13 @@ A detection from any product can become a case. Several products ship the rules 
 - **Cloud Security**: one toggle installs rules that open a case on each high or critical finding the feed emits, resolve it when the finding closes, and reopen it if it was closed while the finding is still open. See [Findings and Cases automation](../../cloud-security/automation.md#findings-cases-automation).
 - **Email Security**: the [Cases detection pack](../../email-security/groups.md#opt-in-cases-detection-pack) keys its detections to the message group, so the flagged copies of one phish share a case.
 - **Application Control**: four managed alert rules, off by default. See [Managed alerts](../../5-integrations/extensions/limacharlie/app-control.md#managed-alerts).
-- **Deception** and **Host Posture** (coming soon) ship rules too.
+- **Deception** ships rules too, and so will **Host Posture** (coming soon).
 
 Case events go to the organization's webhook adapter once you add one, so a D&R rule on a new case can start an AI agent or a playbook. See [Cases](../../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
 
 ### Endpoint tags and every endpoint product: one targeting key
 
-The same sensor tags select the App Control policy, the Vulnerability Reporting risk weight (`lc:asset:*`), Exfil and Integrity rules, and, once launched, Host Posture rule scope and Deception policy targeting. Tags come from the installation key, the API, or a D&R `add tag` action with an optional time to live.
+The same sensor tags select the App Control policy, the Vulnerability Reporting risk weight (`lc:asset:*`), Exfil and Integrity rules, Deception policy targeting, and, once launched, Host Posture rule scope. Tags come from the installation key, the API, or a D&R `add tag` action with an optional time to live.
 
 ```mermaid
 flowchart LR
@@ -104,7 +104,8 @@ flowchart LR
     TAG --> AC["App Control policy<br/>(lockdown: appctl-lockdown)"]
     TAG --> VR["Vulnerability Reporting<br/>risk weight (lc:asset:*)"]
     TAG --> EI["Exfil and Integrity rules"]
-    TAG --> LATER["Host Posture, Deception<br/>(coming soon)"]
+    TAG --> DEC["Deception policies"]
+    TAG --> LATER["Host Posture<br/>(coming soon)"]
 ```
 
 The strongest example: once the reserved lockdown policy exists in the organization, a D&R rule on an endpoint event adds `appctl-lockdown`, and App Control locks the host down on its next sync (Windows, macOS, and Linux when the policy names it), while it stays reachable for your investigation. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr). The trigger has to be an event from the endpoint itself, so the tag lands on the right sensor.
@@ -121,7 +122,7 @@ In audit mode, every program a policy would block is an `APP_CONTROL_DENIED` eve
 
 The first time the sensor sees a binary at a path, [BinLib](../../5-integrations/extensions/limacharlie/binlib.md) records it. `find_hosts` lists the sensors where matching binaries were seen, and a D&R rule can send acquired files to a BinLib YARA scan with rules from YARA Manager. `find_hosts` runs as the person or agent asking, so a D&R rule cannot call it.
 
-### Deception, endpoints and Cases (coming soon)
+### Deception, endpoints and Cases
 
 Decoys are placed through the endpoint agent on sensors that a policy selects by tag. Read and modify alerts ride on Exfil and Integrity rules that Deception writes for you, only on hosts that hold a decoy. A qualifying live decoy hit becomes a priority-10 detection. If Cases ingests it, it is a critical case under the endpoint that held the decoy, not under the Deception adapter. To isolate that endpoint, write your own rule on the hit's host copy, which lands on the endpoint's own sensor: the Deception docs give a ready-to-copy rule that leaves out scanners and observe-mode hits and caps isolations per hour with `suppression` ([Respond to a hit](../../5-integrations/extensions/limacharlie/deception/detections.md#respond-to-a-hit)).
 

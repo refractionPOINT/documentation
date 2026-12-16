@@ -1,7 +1,7 @@
 # Config Hive: Network Control Rules
 
-!!! warning "Preview"
-    Network Control is a preview feature. This hive exists in every region. Enforcement needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization).
+!!! note "Sensor version"
+    This hive exists in every region. Enforcement needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization).
 
 The `network_control_rule` hive holds the allow, deny and monitor rules of [Network Control](../../5-integrations/extensions/limacharlie/network-control.md). Each rule is one record. The record name is the **rule id**, which is what events report in `NETWORK_CONTROL_MATCHED_RULE_ID`. A rule says what traffic to match and what to do with it, and it can be limited to specific [policies](network-control-policy.md).
 

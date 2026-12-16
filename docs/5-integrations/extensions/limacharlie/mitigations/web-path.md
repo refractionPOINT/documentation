@@ -20,7 +20,7 @@ action:
     app_ports: [{proto: tcp, port: 4000}]   # optional: the application's own port
 ```
 
-A rule matches the path as the server decoded it, without regard to case. A rule can also name request methods and, with `query`, fields of the query string. The server answers with the record's status and the text `LimaCharlie mitigation <id>: blocked`.
+A rule matches the path as the server decoded it, without regard to case. A rule can also name request methods. It can name fields of the query string with `query`, but [those conditions are paused](#query-conditions-are-paused). The server answers with the record's status and the text `LimaCharlie mitigation <id>: blocked`.
 
 Before the sensor reports the mitigation as applied, it sends a request for each rule to every listener of the server and checks for that answer. If the answer is different, it undoes the change and reports `web_path_not_denied`. These requests have no body and carry the user agent `LimaCharlie-mitigation-verify`. If the rule did not hold, the application receives the request, so check a record's `breaks` text before you approve it.
 
@@ -33,6 +33,15 @@ The limits for nginx and Apache:
 - A `regex` starts with `/` and may end with `$`. It may use character classes that are not negated, up to 8 groups that are not nested, and up to 16 of the quantifiers `?`, `*` and `+`, none of them after a group or a `/`. It takes no escapes, and it needs a `probe`.
 - `methods` is any of `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`.
 - `app_ports` is up to 8 ports. `allow_from` is up to 32 networks, and none may contain `127.0.0.2` or `::1`, which the sensor sends its own test requests from.
+
+## Query conditions are paused
+
+Query conditions exist only in records for Linux. LimaCharlie does not currently apply a record that has one in any of its rules, in enforce or in monitor mode. Use a rule on the path instead, narrowed with `methods` or `headers` if needed, or patch the application.
+
+- `propose`, `approve` and `promote` refuse the record with the code `query_condition_paused`. Automatic proposals leave its hosts out with the same reason.
+- The record stays valid: `validate` accepts it and returns a `query_condition_paused` warning. Audits still work, because they change nothing on the host.
+- A host that already has such a mitigation keeps it until it expires, the host is patched or someone removes it. A host that was monitoring one keeps monitoring.
+- The catalog no longer includes the four records that used a query condition: `wordpress-batch-web-deny-cve-2026-60137`, `wordpress-batch-web-deny-cve-2026-63030`, `joomla-jce-profiles-import-web-deny` and `owncloud-presigned-url-web-deny`. A copy you installed stays in your organization, and proposing it is refused.
 
 ## Header conditions (Linux)
 
