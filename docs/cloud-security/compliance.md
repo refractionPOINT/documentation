@@ -17,10 +17,12 @@ limacharlie cloudsec compliance report --framework cis-gcp
 limacharlie cloudsec compliance frameworks
 ```
 
-Fifteen frameworks ship today: `cis-aws`, `cis-azure`, `cis-gcp` (the
-default), `cis-gcp-v5`, `cis-m365`, `cis-m365-v7`, `soc2`, `pci-dss`, `hipaa`,
-`iso-27001`, `nist-csf`, `nist-ai-rmf`, `owasp-llm`, `owasp-top10`, and
-`cis-supply-chain`. `nist-ai-rmf`
+Twenty frameworks ship today: `cis-aws`, `cis-azure`, `cis-oci-v3-1`,
+`cis-gcp` (the default), `cis-gcp-v5`, `cis-m365`, `cis-m365-v7`, `cis-eks-v1-8`,
+`cis-gke-v1-9`, `cis-aks-v1-8`, `soc2`, `pci-dss`, `hipaa`, `iso-27001`,
+`nist-csf`, `nist-ai-rmf`, `owasp-llm`, `owasp-top10`,
+`cis-supply-chain`, and `pqc-readiness` (the NSA's post-quantum readiness
+actions and CNSA 2.0; see [Post-Quantum Readiness](pqc-readiness.md#the-pqc-readiness-compliance-framework)). `nist-ai-rmf`
 and `owasp-llm` are AI frameworks: they assess the OpenAI and Anthropic estate
 connected through the [AI providers](providers.md#ai-security-aispm).
 `owasp-top10` (OWASP Top 10:2021, mapped by CWE) and `cis-supply-chain` (the CIS
@@ -82,6 +84,39 @@ text itself is published by CIS at
   meetings. The non-Graph reads need certificate mode as described above. This
   reuse does not assess every control in those admin centers or change an
   assignment to the v7 benchmark.
+
+### CIS Oracle Cloud Infrastructure benchmark
+
+| Framework | Benchmark | Connection | Controls |
+|---|---|---|---|
+| `cis-oci-v3-1` | CIS Oracle Cloud Infrastructure Foundations Benchmark v3.1.0 | `oci` | 54: 44 automated, 6 partly automated, 4 manual |
+
+It lists every recommendation of the benchmark, across identity, networking,
+compute, logging and monitoring, storage and asset management. Audit log
+retention and API Gateway route authentication cannot be read with a read-only
+policy, so they do not PASS without your attestation. CIS 1.16 (credentials
+unused for 45 days) needs the connection's optional audit statement to PASS;
+without it, it is NOT_ASSESSED unless a check FAILs it.
+OCI findings carry the compartment of their resource as their account, so a
+scoped assignment's `account_glob` names compartments (the tenancy OCID is the
+root compartment only). See
+[Oracle Cloud](provider-setup/oci.md#findings-are-scoped-per-compartment).
+
+### CIS Kubernetes benchmarks
+
+Three frameworks cover managed Kubernetes clusters. Each applies to the cloud
+connection that owns the cluster.
+
+| Framework | Benchmark | Connection | Controls |
+|---|---|---|---|
+| `cis-eks-v1-8` | CIS Amazon EKS Benchmark v1.8.0 | `aws` | 50: 4 partly automated, 46 manual |
+| `cis-gke-v1-9` | CIS Google Kubernetes Engine Benchmark v1.9.0 | `gcp` | 57: 19 automated, 4 partly automated, 34 manual |
+| `cis-aks-v1-8` | CIS Azure Kubernetes Service Benchmark v1.8 | `azure` | 51: 9 partly automated, 42 manual |
+
+They list every control of the benchmark. LimaCharlie grades the ones it can read
+from cluster configuration, such as audit logging, private endpoint, network
+policy and Secrets encryption. Controls that need a shell on a worker node, such as
+kubelet file ownership, are manual. They report NOT_ASSESSED until you attest.
 
 !!! note "Licence-gated Microsoft 365 controls"
     37 `cis-m365-v7` controls grade a feature that exists only with a specific
@@ -184,7 +219,9 @@ limacharlie hive set --hive-name cloudsec_policy --key prod-cis \
 Scope matchers support `account_contains`, `account_glob`, `name_contains`,
 and `name_glob` (globs use the shared dialect, including leading-`!`
 negation — see [Glob syntax](configuration.md#glob-syntax)); an empty scope
-means the whole estate.
+means the whole estate. A finding with no account passes every account scope:
+for example, an OCI finding about an external principal's access has no
+compartment, so every compartment-scoped assignment includes it.
 
 List assignments (each with its own scoped score) and evaluate one:
 

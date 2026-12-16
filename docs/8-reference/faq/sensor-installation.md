@@ -96,6 +96,7 @@ Via web browser, navigate to one of the below test URLs that corresponds to the 
 [Test URL - India Region](https://4d897015b0815621.lc.limacharlie.io/)
 [Test URL - Europe Region](https://b76093c3662d5b4f.lc.limacharlie.io/)
 [Test URL - Canada Region](https://aae67d7e76570ec1.lc.limacharlie.io/)
+[Test URL - Australia Region](https://abc32764762fce67.lc.limacharlie.io/)
 
 No website will open; you should get a "Your connection is not private" type of message instead.
 
@@ -119,11 +120,11 @@ If the SHA-1 and SHA-256 fingerprints you are seeing do not match what's listed 
 
 ## What happens if a host is offline?
 
-When the host is offline, the Sensor will keep collecting telemetry and store it locally in a "ring buffer" (which limits the total possible size). The buffer is ~60mb, so the amount of time it will cover will vary based on how much telemetry the individual endpoint generates. e.g. A domain controller will likely be generating many more events than a regular end user workstation.
+When the host is offline, the Sensor will keep collecting telemetry and hold the events it would have sent in a queue in memory (which limits the total possible size). The queue holds at most about 50 MB of events, and at most 10,000 to 100,000 events depending on the memory of the host, or the memory limit of the container the Sensor runs in: 10,000 up to about 2 GB, 100,000 from about 19 GB (always 10,000 before sensor version 5.4.5). Once the queue is full, the oldest events are dropped to make room for new ones, so the amount of time it will cover will vary based on how much telemetry the individual endpoint generates. e.g. A domain controller will likely be generating many more events than a regular end user workstation. The queue is not written to disk: events still waiting in it are lost if the Sensor restarts or the host reboots before it reconnects.
 
-When the host is back online, the content of this buffer will be flushed to the cloud where detection and response rules will apply as usual.
+When the host is back online, the content of this queue will be flushed to the cloud where detection and response rules will apply as usual. If events were dropped in the meantime, the Sensor reports it with a [`DATA_DROPPED`](../platform-events.md#data_dropped) event.
 
-The same ring buffer is used when the Sensor runs normally, even if data is not sent to the cloud in real-time. The cloud can then retroactively request the full or partial content of the ring buffer, bringing your telemetry current.
+Events that are not selected to be sent to the cloud are kept in a separate, smaller cache in memory (the most recent 5,000 events, 10 MB at most), whether the Sensor is online or not. The cloud can retroactively request the full or partial content of this cache with the [`history_dump`](../endpoint-commands.md#history_dump) command.
 
 ## How can I tell which Installation Key was used to enroll a sensor?
 

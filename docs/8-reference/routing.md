@@ -96,7 +96,7 @@ These answer **"what happened and when?"**
 |-------|------|-------------|
 | `event_type` | string | The type of event, e.g. `NEW_PROCESS`, `DNS_REQUEST`, `NETWORK_CONNECTIONS`. This is what determines the shape of the `event` payload. |
 | `event_time` | integer | Timestamp the event occurred, as reported by the endpoint. **Unix time in milliseconds** (13 digits). |
-| `event_id` | string (UUID) | A globally unique identifier for this specific event occurrence. |
+| `event_id` | string (UUID) | A globally unique identifier for this specific event occurrence. An event a sensor sends again under [durable telemetry delivery](../2-sensors-deployment/endpoint-agent/durable-delivery.md) gets a new `event_id`: it cannot be used to recognize that kind of duplicate (see [`replayed`](#other-fields)). |
 
 ### Network / Location Fields
 
@@ -111,7 +111,7 @@ These answer **"what happened and when?"**
 |-------|------|-------------|
 | `plat` | integer | Platform code as an integer (e.g. `268435456` = Windows, `536870912` = Linux). See [ID Schema](id-schema.md#platform) for the full table. |
 | `arch` | integer | Architecture code (e.g. `1` = x86, `2` = x64). See [ID Schema](id-schema.md#architecture). |
-| `ext_plat` | string | **Extended platform** (only on multi-platform adapters, e.g. Carbon Black / CrowdStrike). Indicates the OS the *reported* endpoint runs, while `plat` describes the adapter itself. |
+| `ext_plat` | integer (optional) | **Extended platform** ID, the OS an adapter-reported endpoint runs, while `plat` describes the adapter itself. Most events do not carry this field. When present, the value is a platform ID from the [ID Schema](id-schema.md#platform), the same numeric IDs as `plat`. In [sensor selectors](sensor-selector-expressions.md) the same property is `ext_plat` matched by platform name. |
 
 ### Correlation Fields
 
@@ -129,6 +129,7 @@ These let you connect events to each other — see [Event Correlation](#event-co
 | Field | Type | Description |
 |-------|------|-------------|
 | `tags` | array[string] | The sensor's tags at the moment the event was generated. Note: this reflects tags *at event time*, which may differ from the sensor's current tags. |
+| `replayed` | boolean (optional) | Present, and `true`, only on an event the sensor sent again because LimaCharlie had not yet confirmed it as stored. Only appears for sensors and organizations that use [durable telemetry delivery](../2-sensors-deployment/endpoint-agent/durable-delivery.md). A replayed event has a new `event_id`. Events that are not replays do not carry the field. |
 
 > **Note:** Cloud-adapter and SaaS-log events (Office 365, GCP, Okta, etc.) carry the identity, event-description, and platform fields, but typically do **not** carry endpoint-specific fields like `this`/`parent`/`target`, `int_ip`, or process hashes — those only make sense for EDR telemetry.
 

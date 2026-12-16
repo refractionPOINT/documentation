@@ -11,6 +11,8 @@ The LimaCharlie endpoint agent consists of two main components, each versioned i
 
 When updates occur, they impact the over-the-air component, as it's the easiest to modify, with the update size generally being around 3-5 MB.
 
+The on-disk agent is also called HCP (the `rphcp` service) and the over-the-air core is also called HBS. See [Endpoint Agent Components: HCP and HBS](components.md) for how the two relate. This page covers upgrades of the over-the-air core; to upgrade the on-disk agent, see [Service Upgrades](service-upgrades.md).
+
 ## Version Labels
 
 LimaCharlie provides three version labels to simplify version management:

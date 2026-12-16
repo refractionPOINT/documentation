@@ -9,12 +9,24 @@ This is accomplished by a combination of a few techniques:
 3. LC runs with the `NET_NS` environment variable pointing to the host's directory listing network namespaces.
 4. Running the container with the required flags and mounts to make sure it can have proper access.
 
+## View running containers
+
+Open **Sensors**, select an online Linux endpoint, and go to **Overview**. With `sensor.task` permission and an active live connection, **Running containers** requests a snapshot from the sensor when you open the page. Select **Refresh** to request another snapshot. This requires sensor version 5.3.9 or later with the [container_list command](../../../8-reference/endpoint-commands.md#container_list) available.
+
+The list covers the selected host. It shows each container's ID, runtime, state and process ID when available. Select the shortened ID to copy the full value. Docker and Podman can also supply names and image references.
+
+On Kubernetes nodes, sensors that support Kubernetes metadata can show **Namespace**, **Pod**, **Name** (the container within the pod) and **Image**. Use the namespace and pod to distinguish replicas, and the name to distinguish containers in the same pod. Columns appear only when at least one row has that information.
+
+A row named `POD` represents the pod sandbox, the infrastructure process that holds the pod's shared namespaces. A workload can show **Partial** even when its name and image are visible if the runtime did not supply a manifest digest.
+
+The sensor looks up running containers locally through containerd or CRI-O. If the runtime is unavailable, the sensor can still recover names from symlinks in the host's `/var/log/containers` directory. It reads only the filenames and needs no Kubernetes API credentials. These rows remain **Partial**. Older sensors and hosts without either source may show only IDs and process details. See the [response event](../../../8-reference/edr-events.md#container_list_rep) for field names and runtime limitations.
+
 ## Building the Container Image
 
 Build your own sensor image and push it to a registry your cluster nodes can pull from. Building the image yourself guarantees you get the latest sensor version and lets you control the base distribution.
 
 !!! warning "eBPF requires a glibc-based image"
-    Kernel-level telemetry on Linux is delivered by an eBPF component that is only available for **glibc-based x64 sensors**. The `alpine64` (musl) sensor build does **not** receive the eBPF component and will always operate in usermode acquisition. If you want kernel-level visibility (real-time process, file, network and DNS events from eBPF), your container must use a glibc-based distribution (Debian, Ubuntu, RHEL/Rocky, etc.) with the `linux/64` sensor binary — do not use Alpine.
+    Kernel-level telemetry on Linux is delivered by an eBPF component that is only available for **glibc-based sensors**, on arm64 as well as x64. The `alpine64` (musl) sensor build does **not** receive the eBPF component and will always operate in usermode acquisition. If you want kernel-level visibility (real-time process, file, network and DNS events from eBPF), your container must use a glibc-based distribution (Debian, Ubuntu, RHEL/Rocky, etc.) with a glibc sensor binary, such as the `linux/64` (x64) one the sample below downloads — do not use Alpine.
 
 This is a sample `Dockerfile` for a glibc-based sensor container:
 
@@ -48,7 +60,7 @@ Rebuild this image regularly (or on a schedule in your CI) so new deployments pi
 On a host running dockerd, start the container like:
 
 ```bash
-docker run --privileged --net=host \
+docker run --privileged --net=host --pid=host \
   -v /:/rootfs:ro \
   -v /var/run/docker/netns:/netns:ro \
   --env HOST_FS=/rootfs \
@@ -61,7 +73,7 @@ Note that `/var/run/docker/netns` is specific to dockerd. On hosts using contain
 
 ## Kubernetes DaemonSet (eBPF)
 
-The recommended deployment on Kubernetes is a `DaemonSet` so that one sensor runs on every node. The manifest below is suitable for clusters with modern kernels (5.8+) supporting eBPF, and has been validated on GKE.
+The recommended deployment on Kubernetes is a `DaemonSet` so that one sensor runs on every node. The manifest below is suitable for clusters whose node kernels support eBPF and expose BTF (the sensor checks for BTF, not for a kernel version), and has been validated on GKE.
 
 Requirements for the eBPF path, all handled by the manifest below:
 
@@ -212,6 +224,10 @@ The manifest above works as-is on **GKE Standard** clusters and has been validat
 
 Nodes running gVisor-sandboxed pods (GKE Sandbox) can run the sensor, but activity inside the sandboxed pods is executed by the gVisor user-space kernel and is largely invisible to host-level kernel telemetry.
 
+## Amazon EKS on Bottlerocket
+
+Bottlerocket nodes (read-only root filesystem, SELinux enforcing) need a slightly different manifest. See [Amazon EKS on Bottlerocket](eks-bottlerocket.md).
+
 ## Verifying eBPF is active
 
 After deployment, verify that sensors are using kernel-level (eBPF) acquisition and not the usermode fallback:
@@ -222,10 +238,44 @@ After deployment, verify that sensors are using kernel-level (eBPF) acquisition 
 
 If `is_kernel_available` is false on a Linux deployment, the usual causes are: an Alpine-based image (no eBPF support), a missing `/sys/kernel/debug` mount, a kernel without BTF, or a non-privileged container.
 
+## Decoys and writable host mounts
+
+The examples on this page and on the [Docker](../docker/installation.md) page mount the host's files read-only, which is all monitoring needs. [Deception](../../../5-integrations/extensions/limacharlie/deception.md) also places decoy files on the host, and a container sensor can do that only with a **writable** view of the host's files. This is an opt-in: without it the sensor still monitors the host, and Deception reports the host as not covered and says why. The trade-off, in one sentence: a writable host mount lets the sensor container change host files, as a sensor installed on the host can.
+
+To opt in on a node, change the host root mount of the sensor:
+
+- **Docker:** mount the host root writable with `rslave` propagation and keep `HOST_FS` pointing at it: `-v /:/rootfs:rw,rslave` and `--env HOST_FS=/rootfs`.
+- **Kubernetes:** in the DaemonSet manifest above, change only the host root mount (the `/` `hostPath` volume): set `readOnly: false` and add `mountPropagation: HostToContainer`, and keep `HOST_FS` set to its mount path. The rest of the manifest (`NET_NS`, the installation key, the other mounts) stays as it is:
+
+    ```yaml
+          env:
+            - name: HOST_FS
+              value: /rootfs
+          volumeMounts:
+            - mountPath: /rootfs
+              name: host-root
+              readOnly: false
+              mountPropagation: HostToContainer
+    ```
+
+- **Capabilities:** the container must also be privileged, or at least have the `SYS_CHROOT` and `SYS_PTRACE` capabilities with the host's process namespace. `SYS_PTRACE` is what lets the sensor prove that `HOST_FS` really is the host's root: it reads `<HOST_FS>/proc/1/root`, the host's init process, and the kernel refuses that read to a container without it. Without `SYS_PTRACE` the proof fails and the sensor reports the host's files as unavailable (the "cannot see the host's files" status below), even when the mount itself is writable and correct. The privileged examples on this page already have it, so nothing changes there. If you run the sensor without `privileged`, add the capabilities yourself, in addition to the capabilities the sensor already needs for monitoring. With Docker: `--pid=host --cap-add SYS_PTRACE --cap-add SYS_CHROOT`. With Kubernetes: `hostPID: true` on the pod and, in the sensor container's `securityContext`, `capabilities: { add: ["SYS_PTRACE", "SYS_CHROOT"] }`.
+
+What you see when it is not in place, on the sensor's host status in the Deception page:
+
+| Status | Meaning |
+| --- | --- |
+| The sensor's container cannot see the host's files | The sensor cannot prove that `HOST_FS` is the host's root. Check that `HOST_FS` is set and is a mount of the host's `/` (mounted recursively, so the host's `/proc` is visible), that the container is privileged or has `SYS_CHROOT` and `SYS_PTRACE` with the host PID namespace, and that it does not run in a remapped user namespace (rootless Docker, `userns-remap`), which is not supported. |
+| The sensor's container sees the host's files read-only | Every host mount the sensor sees is read-only (a disk image mounted through a loop device does not count as writable). Mount the host file system writable, as above. |
+| The decoy's folder is on a read-only file system | The sensor has a writable view of some host mounts, but the folder of this decoy is on a read-only one. Only that decoy is affected. |
+
+On nodes whose own root file system is read-only by design (Amazon Bottlerocket, Talos, Container-Optimized OS), decoys go only where the node has writable file systems, such as `/var` or data volumes. A decoy's path on a network or FUSE file system (NFS, SMB, sshfs), or under a disk image mounted through a loop device, is never used. A Kubernetes DaemonSet sensor follows the same rule: with a writable host view and kernel file events (eBPF) it is covered like any host. The DaemonSet without eBPF below has no kernel file events, so it gets no decoys.
+
 ## Kubernetes DaemonSet (no eBPF)
 
-For clusters with older kernels (before 5.8) or where the eBPF prerequisites cannot be met, deploy the same DaemonSet without the `/sys/kernel/debug`, `/sys/kernel/btf` and `/lib/modules` mounts. The sensor will automatically operate in usermode acquisition (process events via the kernel's process-events netlink connector, plus periodic state snapshots); `privileged`, `hostPID`, `hostNetwork` and the `HOST_FS` / `NET_NS` mounts are still required for host-level visibility.
+For clusters whose node kernels do not expose BTF (no `/sys/kernel/btf/vmlinux` on the node) or where the other eBPF prerequisites cannot be met, deploy the same DaemonSet without the `/sys/kernel/debug`, `/sys/kernel/btf` and `/lib/modules` mounts. The sensor will automatically operate in usermode acquisition (process events via the kernel's process-events netlink connector, plus periodic state snapshots); `privileged`, `hostPID`, `hostNetwork` and the `HOST_FS` / `NET_NS` mounts are still required for host-level visibility.
+
+An older kernel version alone is not a reason to remove the mounts: the sensor checks for BTF, not for a kernel version, and uses eBPF on older kernels that expose it, such as Ubuntu's 5.4 and RHEL 8's 4.18.
 
 ## SELinux
 
-On some hardened versions of Linux, certain file paths are prevented from loading `.so` (Shared Object) files. LimaCharlie requires a location where it can write `.so` files and load them. To enable this on hardened versions of Linux, you can specify a `LC_MOD_LOAD_LOC` environment variable containing a path to a valid directory for loading, like `/lc` for example. This environment variable needs to be set for the sensor executable (`rphcp`) at runtime.
+On some hardened versions of Linux, certain file paths are prevented from loading `.so` (Shared Object) files. LimaCharlie requires a location where it can write `.so` files and load them. The sensor first uses its data directory (`/opt/limacharlie`, or the directory named by `LC_DATA_DIRECTORY`). If a module cannot be loaded from there, it tries again from `/tmp`. To enable this on hardened versions of Linux where neither location allows it, you can specify a `LC_MOD_LOAD_LOC` environment variable containing a path to a valid directory for loading, like `/lc` for example: it is used in place of `/tmp`. This environment variable needs to be set for the sensor executable (`rphcp`) at runtime.

@@ -18,10 +18,10 @@ LimaCharlie uses a granular permission system that controls access to all platfo
 | Permission | Description |
 | --- | --- |
 | org.get | View organization information |
-| org.del | Delete organization |
-| org.set\_quota | Manage organization quotas |
 | org.conf.get | View organization configuration |
 | org.conf.set | Modify organization configuration |
+
+To delete an organization, use a user with `billing.ctrl` and `user.ctrl` on it. See [Organization Lifecycle](../7-administration/org-lifecycle.md#deleting-an-organization). Sensor quota changes need `billing.ctrl`. Changing the [data retention](../7-administration/extended-retention.md) period needs `billing.ctrl` and `org.conf.set`. Creating an organization needs no permission.
 
 ### User & Access Control
 
@@ -287,8 +287,29 @@ approval; they do not grant organization API permissions. See
 
 | Permission | Description |
 | --- | --- |
-| app_control.get | Read Application Control policies and rules |
-| app_control.set | Create, modify and delete Application Control policies and rules, and their metadata |
+| app_control.get | Read Application Control and Network Control policies and rules. Reading Observations also needs `ext.request` |
+| app_control.set | Create, modify and delete Application Control and Network Control policies and rules, and their metadata |
+
+### Host Posture
+
+| Permission | Description |
+| --- | --- |
+| host_posture.get | Read Host Posture rules and their metadata |
+| host_posture.set | Create, modify, enable, disable and delete Host Posture rules, and their metadata |
+
+Saving a rule, and enabling, disabling or setting the expiry of one, also requires `sensor.task`, because a rule runs on your sensors. Deleting a rule requires only `host_posture.set`. These are checked when the rule is changed. Scanning hosts, sweeping, installing the default pack and reading results go through the extension and require `ext.request`. The extension's own key holds `host_posture.set` and `sensor.task` so that it can [keep the default pack up to date](../5-integrations/extensions/limacharlie/host-posture.md#keeping-the-pack-up-to-date).
+
+### Mitigations
+
+| Permission | Description |
+| --- | --- |
+| mitigation.get | Read mitigation records, and the exposure, proposals and status of the [Mitigations](../5-integrations/extensions/limacharlie/mitigations.md) extension |
+| mitigation.set | Create, modify, enable, disable and delete mitigation records, propose mitigations, and remove them from hosts |
+| mitigation.approve | Approve and reject proposals, and promote hosts from monitor to enforce |
+| mitigation.draft | Create, modify and delete mitigation records whose status is `draft`, and nothing else |
+| mitigation.activate | Change a mitigation record's status from `draft` to `active`, with nothing else changed |
+
+Any write to a record (saving it, enabling or disabling it, changing its tags, deleting it) requires `mitigation.set` together with `sensor.task`, because an active record leads to commands on your sensors. `mitigation.draft` and `mitigation.activate` are the narrower alternatives and do not require `sensor.task`. Requests to the extension also require `ext.request`; none requires `ext.conf.get`. See [Mitigations permissions](../5-integrations/extensions/limacharlie/mitigations.md#permissions).
 
 ### External Adapters
 
@@ -299,6 +320,10 @@ approval; they do not grant organization API permissions. See
 | externaladapter.del | Delete external adapter configurations |
 | externaladapter.get.mtd | View external adapter metadata only |
 | externaladapter.set.mtd | Modify external adapter metadata only |
+
+### Workflows (experimental)
+
+Grant [workflow and policy permissions](../3-detection-response/workflows/index.md#permissions) explicitly. Separate the ability to edit a definition from permission to approve its release or run it.
 
 ## Extensions & Services
 

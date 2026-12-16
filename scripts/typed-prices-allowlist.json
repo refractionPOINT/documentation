@@ -1,0 +1,43 @@
+[
+  {
+    "path": "1-getting-started/use-cases/building-products.md",
+    "amounts": [
+      "$1000"
+    ],
+    "reason": "The $1,000 platform credit for qualified builders, not a list price."
+  },
+  {
+    "path": "6-developer-guide/grant-program.md",
+    "amounts": [
+      "$1,000"
+    ],
+    "reason": "The $1,000 Developer Grant credit, not a list price."
+  },
+  {
+    "path": "5-integrations/api-integrations/pangea.md",
+    "amounts": [
+      "$5"
+    ],
+    "reason": "Pangea's own development credit, a third-party price."
+  },
+  {
+    "path": "9-ai-sessions/cost-tracking.md",
+    "reason": "AI model token prices and example spend, billed by the AI provider."
+  },
+  {
+    "path": "9-ai-sessions/dr-sessions.md",
+    "reason": "AI model token prices used to size a token budget."
+  },
+  {
+    "path": "email-security/ai-triage.md",
+    "amounts": [
+      "$0.40",
+      "$1.20"
+    ],
+    "reason": "Example AI model spend per agent run, not a LimaCharlie price."
+  },
+  {
+    "path": "10-release-notes/",
+    "reason": "Release notes record what was true on the day they were written."
+  }
+]

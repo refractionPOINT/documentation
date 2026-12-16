@@ -1,6 +1,6 @@
 site_name: LimaCharlie Documentation
 site_url: https://docs.limacharlie.io/
-site_description: Official documentation for LimaCharlie Agentic SecOps Workspace
+site_description: "Official documentation for LimaCharlie: cloud-hosted security operations infrastructure that serves as an EDR, a SIEM, or both."
 site_author: refractionPOINT
 repo_url: https://github.com/refractionPOINT/documentation
 repo_name: refractionPOINT/documentation
@@ -62,6 +62,10 @@ plugins:
       lang: en
   - redirects:
       redirect_maps:
+        # Short link handed to Grok Bot users ("secure my Grok Bot")
+        'grok-bot.md': '2-sensors-deployment/tutorials/securing-grok-bot.md'
+        # Short link handed to users of local AI agents ("secure this computer")
+        'secure-my-agent.md': '2-sensors-deployment/tutorials/securing-ai-agents.md'
         # Extension landing pages (linked from emails)
         'docs/lc-extensions.md': '5-integrations/extensions/limacharlie/index.md'
         'docs/third-party-extensions.md': '5-integrations/extensions/third-party/index.md'
@@ -73,6 +77,8 @@ plugins:
         '9-ai-sessions/compliance/skills.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/case-reviewer-agent.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/gap-analysis.md': 'cloud-security/compliance.md'
+        # Retired SOC Prime legacy service page
+        '3-detection-response/managed-rulesets/soc-prime.md': '3-detection-response/managed-rulesets/community-rules.md'
         # Extension website fields (old Readme.io /docs/<slug> format)
         'docs/binlib.md': '5-integrations/extensions/limacharlie/binlib.md'
         'docs/ext-artifact.md': '5-integrations/extensions/limacharlie/artifact.md'
@@ -95,6 +101,7 @@ plugins:
         'docs/ext-renigma.md': '5-integrations/extensions/third-party/renigma.md'
         'docs/ext-secureannex.md': '5-integrations/extensions/third-party/secureannex.md'
         'docs/ext-sensor-cull.md': '5-integrations/extensions/limacharlie/sensor-cull.md'
+        'docs/ext-sentinelone.md': '5-integrations/extensions/third-party/sentinelone.md'
         'docs/ext-servicenow.md': '5-integrations/extensions/third-party/servicenow.md'
         'docs/ext-strelka.md': '5-integrations/extensions/third-party/strelka.md'
         'docs/ext-threatlocker.md': '5-integrations/extensions/third-party/threatlocker.md'
@@ -142,6 +149,7 @@ plugins:
         'docs/user-access.md': '7-administration/access/user-access.md'
         'docs/billing.md': '7-administration/billing/options.md'
         'docs/add-ons.md': '5-integrations/index.md'
+        'docs/release-notes.md': '10-release-notes/index.md'
         # 2026-04-28 integrations refactor
         '5-integrations/add-ons/index.md': '5-integrations/index.md'
         '5-integrations/extensions/labs/playbook.md': '5-integrations/extensions/limacharlie/playbook.md'
@@ -157,6 +165,7 @@ hooks:
   - hooks/llms_txt.py
   - hooks/lcql_lexer.py
   - hooks/release_feed.py
+  - hooks/pricing.py
 
 markdown_extensions:
   - abbr
@@ -229,14 +238,31 @@ nav:
   - Getting Started:
       - Overview: 1-getting-started/index.md
       - What is LimaCharlie?: 1-getting-started/what-is-limacharlie.md
+      - What LimaCharlie Can Do: capabilities.md
       - Quickstart: 1-getting-started/quickstart.md
+      - Set Up with an AI Assistant:
+          - Set Up with Claude or Codex: ai-setup.md
+          - LimaCharlie with Claude: claude.md
+          - LimaCharlie with Codex: codex.md
       - Core Concepts: 1-getting-started/core-concepts.md
+      - Starting an MSSP — Walkthrough: 1-getting-started/mssp-walkthrough.md
+      - MSSP Infrastructure as Code with Git Sync: 1-getting-started/mssp-iac-tutorial.md
+      - Recommended Deployment for MSSPs:
+          - Overview: 1-getting-started/mssp-deployment/index.md
+          - Telemetry and Routing: 1-getting-started/mssp-deployment/telemetry.md
+          - Protection and Posture: 1-getting-started/mssp-deployment/protection-posture.md
+          - Detection and Response: 1-getting-started/mssp-deployment/detection-response.md
+          - What the Products Do Together: 1-getting-started/mssp-deployment/synergy.md
+          - AI as a Main User: 1-getting-started/mssp-deployment/ai.md
+          - Operations: 1-getting-started/mssp-deployment/operations.md
+      - Post-Quantum Cryptography Readiness: 1-getting-started/post-quantum-readiness.md
       - Tutorials:
           - Overview: 1-getting-started/tutorials/index.md
 
   - Sensors:
       - Overview: 2-sensors-deployment/index.md
       - Installation Keys: 2-sensors-deployment/installation-keys.md
+      - Supported Platforms: 2-sensors-deployment/supported-platforms.md
       - Sensor Connectivity: 2-sensors-deployment/connectivity.md
       - Sensor Tags: 2-sensors-deployment/sensor-tags.md
       - Asset Tags (lc:asset:*): 2-sensors-deployment/asset-tags.md
@@ -259,20 +285,26 @@ nav:
           - Chrome: 2-sensors-deployment/endpoint-agent/chrome/installation.md
           - Edge: 2-sensors-deployment/endpoint-agent/edge/installation.md
           - Docker: 2-sensors-deployment/endpoint-agent/docker/installation.md
-          - Containers: 2-sensors-deployment/endpoint-agent/containers/clusters.md
+          - Containers:
+              - Container Clusters: 2-sensors-deployment/endpoint-agent/containers/clusters.md
+              - Amazon EKS on Bottlerocket: 2-sensors-deployment/endpoint-agent/containers/eks-bottlerocket.md
           - VDI Templates: 2-sensors-deployment/endpoint-agent/vdi/templates.md
           - Payloads: 2-sensors-deployment/endpoint-agent/payloads.md
+          - Agent Components (HCP & HBS): 2-sensors-deployment/endpoint-agent/components.md
           - Versioning & Upgrades: 2-sensors-deployment/endpoint-agent/versioning-upgrades.md
           - Service Upgrades: 2-sensors-deployment/endpoint-agent/service-upgrades.md
           - Uninstallation: 2-sensors-deployment/endpoint-agent/uninstallation.md
+          - Tamper Resistance: 2-sensors-deployment/endpoint-agent/tamper-resistance.md
           - Hostname Resolution: 2-sensors-deployment/endpoint-agent/hostname-resolution.md
           - Sleeper Mode: 2-sensors-deployment/endpoint-agent/sleeper.md
+          - Durable Telemetry Delivery: 2-sensors-deployment/endpoint-agent/durable-delivery.md
       - Enterprise Deployment:
           - Chrome Enterprise: 2-sensors-deployment/enterprise-deployment/chrome-enterprise.md
           - Intune: 2-sensors-deployment/enterprise-deployment/intune.md
       - Adapters:
           - Overview: 2-sensors-deployment/adapters/index.md
           - Deployment: 2-sensors-deployment/adapters/deployment.md
+          - Cloud-Managed: 2-sensors-deployment/adapters/cloud-managed.md
           - As a Service: 2-sensors-deployment/adapters/as-a-service.md
           - Usage: 2-sensors-deployment/adapters/usage.md
           - Cloud Providers:
@@ -294,15 +326,20 @@ nav:
               - Microsoft Entra ID: 2-sensors-deployment/adapters/types/microsoft-entra-id.md
               - Duo: 2-sensors-deployment/adapters/types/duo.md
               - 1Password: 2-sensors-deployment/adapters/types/1password.md
+              - Bitwarden: 2-sensors-deployment/adapters/types/bitwarden.md
           - Security Tools:
               - Check Point Harmony: 2-sensors-deployment/adapters/types/checkpoint-harmony.md
               - CrowdStrike: 2-sensors-deployment/adapters/types/crowdstrike.md
+              - Cylance: 2-sensors-deployment/adapters/types/cylance.md
               - Microsoft Defender: 2-sensors-deployment/adapters/types/microsoft-defender.md
+              - Proofpoint TAP: 2-sensors-deployment/adapters/types/proofpoint-tap.md
               - SentinelOne: 2-sensors-deployment/adapters/types/sentinelone.md
               - Sophos: 2-sensors-deployment/adapters/types/sophos.md
               - Carbon Black: 2-sensors-deployment/adapters/types/carbon-black.md
               - Sublime Security: 2-sensors-deployment/adapters/types/sublime-security.md
+              - Trend Micro Vision One: 2-sensors-deployment/adapters/types/trend-micro.md
               - ThreatLocker: 2-sensors-deployment/adapters/types/threatlocker.md
+              - Palo Alto SaaS Security (Prisma SaaS): 2-sensors-deployment/adapters/types/prisma-saas.md
           - Collaboration:
               - Microsoft 365: 2-sensors-deployment/adapters/types/microsoft-365.md
               - Slack Audit: 2-sensors-deployment/adapters/types/slack-audit-logs.md
@@ -314,6 +351,7 @@ nav:
               - ServiceNow: 2-sensors-deployment/adapters/types/servicenow.md
               - PandaDoc: 2-sensors-deployment/adapters/types/pandadoc.md
               - Mimecast: 2-sensors-deployment/adapters/types/mimecast.md
+              - Box: 2-sensors-deployment/adapters/types/box.md
           - Infrastructure:
               - Kubernetes Pods: 2-sensors-deployment/adapters/types/kubernetes-pods.md
               - IIS: 2-sensors-deployment/adapters/types/iis.md
@@ -337,11 +375,12 @@ nav:
               - Windows Event Logs: 2-sensors-deployment/adapters/examples/windows-event-logs.md
           - Tutorials:
               - Webhook Adapter: 2-sensors-deployment/adapters/tutorials/webhook-adapter.md
+              - Webhook Adapter Presets: 2-sensors-deployment/adapters/tutorials/webhook-adapter-presets.md
               - OpenTelemetry via Webhook: 2-sensors-deployment/adapters/tutorials/otel-webhook.md
               - Google Cloud Logs: 2-sensors-deployment/adapters/tutorials/google-cloud-logs.md
               - Cloud Telemetry: 2-sensors-deployment/adapters/tutorials/cloud-telemetry.md
       - Troubleshooting:
-          - Non-Responding Sensors: 2-sensors-deployment/troubleshooting/non-responding-sensors.md
+          - Sensors That Stop Sending Data: 2-sensors-deployment/troubleshooting/non-responding-sensors.md
       - Tutorials:
           - Windows Event Logs: 2-sensors-deployment/tutorials/windows-event-logs.md
           - Sysmon Logs: 2-sensors-deployment/tutorials/sysmon-logs.md
@@ -351,6 +390,8 @@ nav:
           - Test Sensor Version: 2-sensors-deployment/tutorials/test-sensor-version.md
           - Update Sensors: 2-sensors-deployment/tutorials/update-sensors.md
           - Viberails Deployment (MSSP): 2-sensors-deployment/tutorials/viberails-mssp-deployment.md
+          - Securing Grok Bot: 2-sensors-deployment/tutorials/securing-grok-bot.md
+          - Securing Your AI Agent's Computer: 2-sensors-deployment/tutorials/securing-ai-agents.md
 
   - Detection & Response:
       - Overview: 3-detection-response/index.md
@@ -367,10 +408,22 @@ nav:
       - Managed Rulesets:
           - Community Rules: 3-detection-response/managed-rulesets/community-rules.md
           - Sigma Converter: 3-detection-response/managed-rulesets/sigma-converter.md
-          - SOC Prime: 3-detection-response/managed-rulesets/soc-prime.md
           - Soteria EDR: 3-detection-response/managed-rulesets/soteria/edr.md
           - Soteria AWS: 3-detection-response/managed-rulesets/soteria/aws.md
           - Soteria M365: 3-detection-response/managed-rulesets/soteria/m365.md
+
+  - Workflows (Experimental):
+      - Overview: 3-detection-response/workflows/index.md
+      - Quickstart: 3-detection-response/workflows/quickstart.md
+      - Write a Workflow: 3-detection-response/workflows/language.md
+      - Actions & Connectors: 3-detection-response/workflows/actions.md
+      - Connector Catalog: 3-detection-response/workflows/connectors.md
+      - Triggers: 3-detection-response/workflows/triggers.md
+      - Runs & Operations: 3-detection-response/workflows/operations.md
+      - People, AI & Private Actions: 3-detection-response/workflows/requests.md
+      - Run Data & Shared Tables: 3-detection-response/workflows/data.md
+      - Governance & Team Libraries: 3-detection-response/workflows/governance.md
+      - Multiple Organizations: 3-detection-response/workflows/multi-org.md
 
   - Data & Queries:
       - Overview: 4-data-queries/index.md
@@ -378,6 +431,7 @@ nav:
       - Query Console UI: 4-data-queries/query-console-ui.md
       - Query CLI: 4-data-queries/query-cli.md
       - Query Limits & Performance: 4-data-queries/query-limits-and-performance.md
+      - Cross-Tenant IOC Search: 4-data-queries/ioc-search.md
       - Template Strings: 4-data-queries/template-strings.md
       - Template Transforms: 4-data-queries/template-transforms.md
       - Events:
@@ -391,6 +445,7 @@ nav:
       - Outputs:
           - Overview: 5-integrations/outputs/index.md
           - Stream Structures: 5-integrations/outputs/stream-structures.md
+          - Delivery Guarantees: 5-integrations/outputs/delivery.md
           - Testing: 5-integrations/outputs/testing.md
           - Allowlisting: 5-integrations/outputs/allowlisting.md
           - Billing: 5-integrations/outputs/billing.md
@@ -424,19 +479,70 @@ nav:
           - Using Extensions: 5-integrations/extensions/using-extensions.md
           - LimaCharlie:
               - Overview: 5-integrations/extensions/limacharlie/index.md
-              - Application Control: 5-integrations/extensions/limacharlie/app-control.md
+              - Application Control:
+                  - Overview: 5-integrations/extensions/limacharlie/app-control.md
+                  - Linux: 5-integrations/extensions/limacharlie/app-control/linux.md
               - Artifact: 5-integrations/extensions/limacharlie/artifact.md
               - BinLib: 5-integrations/extensions/limacharlie/binlib.md
               - Cases: 5-integrations/extensions/limacharlie/cases.md
+              - Deception:
+                  - Overview: 5-integrations/extensions/limacharlie/deception.md
+                  - Decoys and Coverage: 5-integrations/extensions/limacharlie/deception/decoys.md
+                  - Tokens (Drops): 5-integrations/extensions/limacharlie/deception/drops.md
+                  - Configuration: 5-integrations/extensions/limacharlie/deception/configuration.md
+                  - Requests: 5-integrations/extensions/limacharlie/deception/requests.md
+                  - Detections, Cases and Response: 5-integrations/extensions/limacharlie/deception/detections.md
+                  - Operations: 5-integrations/extensions/limacharlie/deception/operations.md
+                  - Managing Many Organizations: 5-integrations/extensions/limacharlie/deception/board.md
+                  - Known Limitations: 5-integrations/extensions/limacharlie/deception/limitations.md
               - DLP: 5-integrations/extensions/limacharlie/dlp.md
               - Dumper: 5-integrations/extensions/limacharlie/dumper.md
               - EPP: 5-integrations/extensions/limacharlie/epp.md
               - Exfil: 5-integrations/extensions/limacharlie/exfil.md
               - Feedback: 5-integrations/extensions/limacharlie/feedback.md
               - Git Sync: 5-integrations/extensions/limacharlie/git-sync.md
+              - Host Posture: 5-integrations/extensions/limacharlie/host-posture.md
+              - 'Host Posture: Writing Rules': 5-integrations/extensions/limacharlie/host-posture-writing-rules.md
+              - 'Host Posture: Rule Language Reference': 5-integrations/extensions/limacharlie/host-posture-rule-reference.md
+              - 'Host Posture: Rule Examples': 5-integrations/extensions/limacharlie/host-posture-rule-examples.md
               - Infrastructure: 5-integrations/extensions/limacharlie/infrastructure.md
               - Integrity: 5-integrations/extensions/limacharlie/integrity.md
               - Lookup Manager: 5-integrations/extensions/limacharlie/lookup-manager.md
+              - Mitigations:
+                  - Overview: 5-integrations/extensions/limacharlie/mitigations.md
+                  - Record Format: 5-integrations/extensions/limacharlie/mitigations/records.md
+                  - Requests and CLI: 5-integrations/extensions/limacharlie/mitigations/requests.md
+                  - Auto-propose: 5-integrations/extensions/limacharlie/mitigations/auto-propose.md
+                  - Monitor Mode: 5-integrations/extensions/limacharlie/mitigations/monitor.md
+                  - AI Drafting: 5-integrations/extensions/limacharlie/mitigations/ai-drafting.md
+                  - AI Review: 5-integrations/extensions/limacharlie/mitigations/ai-review.md
+                  - AI Check Before Approval: 5-integrations/extensions/limacharlie/mitigations/ai-precheck.md
+                  - Blocking a Program's Writes: 5-integrations/extensions/limacharlie/mitigations/file-write-deny.md
+                  - Blocking a Program's Children by Location: 5-integrations/extensions/limacharlie/mitigations/exec-deny-by-location.md
+                  - Web Path Blocking: 5-integrations/extensions/limacharlie/mitigations/web-path.md
+                  - File Read Blocking: 5-integrations/extensions/limacharlie/mitigations/file-read-deny.md
+                  - RPC Interface Blocking: 5-integrations/extensions/limacharlie/mitigations/rpc-interface-deny.md
+                  - Kernel Feature Blocking: 5-integrations/extensions/limacharlie/mitigations/kernel-feature-deny.md
+                  - URL Scheme Disabling: 5-integrations/extensions/limacharlie/mitigations/url-scheme-disable.md
+                  - Service Sandboxing: 5-integrations/extensions/limacharlie/mitigations/service-sandbox.md
+                  - Defender ASR Rules: 5-integrations/extensions/limacharlie/mitigations/asr-rule-set.md
+                  - Port Blocking: 5-integrations/extensions/limacharlie/mitigations/net-port-deny.md
+                  - Socket Family Blocking: 5-integrations/extensions/limacharlie/mitigations/socket-family-deny.md
+                  - Service Network Blocking: 5-integrations/extensions/limacharlie/mitigations/net-service-deny.md
+                  - Kernel Module Blocking: 5-integrations/extensions/limacharlie/mitigations/module-block.md
+                  - Kernel Parameter Setting: 5-integrations/extensions/limacharlie/mitigations/sysctl-set.md
+                  - Linux Service Disabling: 5-integrations/extensions/limacharlie/mitigations/service-disable.md
+                  - Service Environment Setting: 5-integrations/extensions/limacharlie/mitigations/unit-environment.md
+                  - Configuration Setting: 5-integrations/extensions/limacharlie/mitigations/config-set.md
+                  - File Permission Tightening: 5-integrations/extensions/limacharlie/mitigations/file-mode.md
+                  - Windows Service Disabling: 5-integrations/extensions/limacharlie/mitigations/windows-service-disable.md
+                  - Scheduled Task Disabling: 5-integrations/extensions/limacharlie/mitigations/scheduled-task-disable.md
+                  - Kernel Driver Disabling: 5-integrations/extensions/limacharlie/mitigations/driver-disable.md
+                  - Registry Value Setting: 5-integrations/extensions/limacharlie/mitigations/registry-set.md
+                  - launchd Daemon Disabling: 5-integrations/extensions/limacharlie/mitigations/launchd-disable.md
+                  - macOS Preference Setting: 5-integrations/extensions/limacharlie/mitigations/preference-set.md
+                  - Events: 5-integrations/extensions/limacharlie/mitigations/events.md
+              - Network Control: 5-integrations/extensions/limacharlie/network-control.md
               - Payload Manager: 5-integrations/extensions/limacharlie/payload-manager.md
               - Playbook (LABS): 5-integrations/extensions/limacharlie/playbook.md
               - Reliable Tasking: 5-integrations/extensions/limacharlie/reliable-tasking.md
@@ -512,6 +618,9 @@ nav:
       - Using the CLI with other Frontier Models: 6-developer-guide/frontier-models.md
       - Building Extensions:
           - Getting Started: 6-developer-guide/extensions/building-extensions.md
+          - Step-by-Step Walkthrough: 6-developer-guide/extensions/walkthrough.md
+          - Common Patterns: 6-developer-guide/extensions/patterns.md
+          - Design Considerations & Gotchas: 6-developer-guide/extensions/design-considerations.md
           - Schema & Data Types: 6-developer-guide/extensions/schema-data-types.md
           - User Interface: 6-developer-guide/extensions/building-ui.md
           - Testing Extensions: 6-developer-guide/extensions/testing.md
@@ -520,15 +629,19 @@ nav:
 
   - Administration:
       - Overview: 7-administration/index.md
+      - Organization Lifecycle: 7-administration/org-lifecycle.md
+      - Extended Data Retention: 7-administration/extended-retention.md
       - Access:
           - API Keys: 7-administration/access/api-keys.md
           - User Access: 7-administration/access/user-access.md
           - Designing Access: 7-administration/access/designing-access.md
           - Resource ACLs: 7-administration/access/resource-acls.md
           - SSO: 7-administration/access/sso.md
+          - Session Lifetime Enforcement: 7-administration/access/session-lifetime.md
       - Billing:
           - Options: 7-administration/billing/options.md
           - Security Products: 7-administration/billing/security-products.md
+          - Pricing API: 7-administration/billing/pricing-api.md
           - Custom Plans: 7-administration/billing/custom-plans.md
           - Estimating Data Ingestion: 7-administration/billing/data-estimation.md
       - Config Hive:
@@ -540,6 +653,9 @@ nav:
           - Cloud Sensors: 7-administration/config-hive/cloud-sensors.md
           - Application Control Policies: 7-administration/config-hive/app-control-policy.md
           - Application Control Rules: 7-administration/config-hive/app-control-rule.md
+          - Network Control Policies: 7-administration/config-hive/network-control-policy.md
+          - Network Control Rules: 7-administration/config-hive/network-control-rule.md
+          - Host Posture Rules: 7-administration/config-hive/host-posture-rule.md
           - Apps: 7-administration/config-hive/apps.md
 
   - Reference:
@@ -558,6 +674,7 @@ nav:
       - Permissions: 8-reference/permissions.md
       - Cloud Security API & IaC: 8-reference/cloud-security-api-iac.md
       - Error Codes: 8-reference/error-codes.md
+      - API Rate Limits: 8-reference/api-rate-limits.md
       - Auth Resource Locator: 8-reference/authentication-resource-locator.md
       - YARA Modules: 8-reference/yara-modules.md
       - Latency: 8-reference/latency.md
@@ -570,15 +687,20 @@ nav:
           - Sensor Installation: 8-reference/faq/sensor-installation.md
           - Privacy: 8-reference/faq/privacy.md
           - Troubleshooting: 8-reference/faq/troubleshooting.md
+          - Adapter Troubleshooting: 8-reference/faq/adapter-troubleshooting.md
+          - Large and Incomplete Results: 8-reference/faq/large-and-incomplete-results.md
           - Invoices: 8-reference/faq/invoices.md
           - Sensor Removal: 8-reference/faq/sensor-removal.md
 
   - AI Sessions:
       - Overview: 9-ai-sessions/index.md
       - Grid - Your AI Field Engineer: 9-ai-sessions/grid.md
+      - SOC Bots: 9-ai-sessions/soc-bots.md
       - Architecture: 9-ai-sessions/architecture.md
       - D&R-Driven Sessions: 9-ai-sessions/dr-sessions.md
       - User Sessions: 9-ai-sessions/user-sessions.md
+      - Session History and Retention: 9-ai-sessions/session-history.md
+      - Session Ended Event: 9-ai-sessions/session-ended-event.md
       - AI Providers: 9-ai-sessions/providers.md
       - Cost Tracking & Savings: 9-ai-sessions/cost-tracking.md
       - Tool Permissions & Profiles: 9-ai-sessions/tool-permissions.md
@@ -588,8 +710,10 @@ nav:
       - AI Memory: 9-ai-sessions/memory.md
       - SOPs: 9-ai-sessions/sops.md
       - Organization Notes: 9-ai-sessions/org-notes.md
+      - Profile Memory Bank: 9-ai-sessions/profile-memory.md
       - Command Line Interface: 9-ai-sessions/cli.md
       - Alternative Providers: 9-ai-sessions/alternative-providers.md
+      - Anthropic Workload Identity Federation: 9-ai-sessions/workload-identity-federation.md
       - API Reference: 9-ai-sessions/api-reference.md
 
   - Email Security:
@@ -597,11 +721,13 @@ nav:
       - How a Message Is Processed: email-security/pipeline.md
       - Getting Started: email-security/getting-started.md
       - Setup with the CLI: email-security/setup-cli.md
+      - Controlling Access to Mail Content: email-security/access-control.md
       - Connecting Providers: email-security/providers.md
       - Internal Domains: email-security/internal-domains.md
       - Provider Setup:
           - Microsoft 365: email-security/provider-setup/microsoft-365.md
           - Google Workspace: email-security/provider-setup/google-workspace.md
+          - IMAP Mailboxes: email-security/provider-setup/imap.md
       - Messages & Triage: email-security/messages.md
       - Message Groups & Cases: email-security/groups.md
       - Bulk Remediation: email-security/remediation.md
@@ -620,12 +746,14 @@ nav:
       - AI Assistants (MCP): email-security/mcp.md
       - API Reference: email-security/api-reference.md
       - AI Triage: email-security/ai-triage.md
+      - AI Triage with ask ai: email-security/ask-ai-triage.md
       - Data Residency & Encryption: email-security/data-residency.md
       - Troubleshooting: email-security/troubleshooting.md
 
   - Cloud Security:
       - Overview: cloud-security/index.md
       - Getting Started: cloud-security/getting-started.md
+      - Free Tier and Limits: cloud-security/free-tier.md
       - Setup with the CLI: cloud-security/setup-cli.md
       - Connecting Providers: cloud-security/providers.md
       - Code Security:
@@ -650,7 +778,9 @@ nav:
           - Google Cloud: cloud-security/provider-setup/gcp.md
           - Amazon Web Services: cloud-security/provider-setup/aws.md
           - Microsoft Azure: cloud-security/provider-setup/azure.md
+          - Oracle Cloud (OCI): cloud-security/provider-setup/oci.md
           - Microsoft Entra ID / Microsoft 365: cloud-security/provider-setup/entra.md
+          - Microsoft US Government clouds: cloud-security/provider-setup/microsoft-government-clouds.md
           - Okta: cloud-security/provider-setup/okta.md
           - Google Workspace: cloud-security/provider-setup/google-workspace.md
           - 1Password: cloud-security/provider-setup/onepassword.md
@@ -666,6 +796,7 @@ nav:
       - Remediation SLAs: cloud-security/remediation-sla.md
       - Security Graph & Queries: cloud-security/graph.md
       - Compliance: cloud-security/compliance.md
+      - Post-Quantum Readiness: cloud-security/pqc-readiness.md
       - CAASM: cloud-security/caasm.md
       - Entities: cloud-security/entity-pivot.md
       - Entities API Reference: cloud-security/entities-api.md
@@ -686,3 +817,8 @@ nav:
 
   - Release Notes:
       - Overview: 10-release-notes/index.md
+      - Endpoint Agent: 10-release-notes/endpoint-agent.md
+      - Web App: 10-release-notes/web-app.md
+      - Adapters: 10-release-notes/adapters.md
+      - Extensions: 10-release-notes/extensions.md
+      - Platform, CLI & SDKs: 10-release-notes/platform.md

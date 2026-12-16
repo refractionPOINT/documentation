@@ -7,7 +7,7 @@ With Sysmon deployed, you can utilize LimaCharlie's native Windows Event Log (WE
 1. Install [Sysmon](https://docs.microsoft.com/en-us/sysinternals/downloads/sysmon) on the endpoint.
 
    - This can easily be done via LimaCharlie's Payload functionality, with a  rule, or manually.
-   - Please note that the LimaCharlie agent must be restarted in order for Sysmon data to show up in the timeline.
+   - On sensor version 5.4.5 and later (and 5.3.21 and later in the 5.3 series), a sensor that already has the Artifact Collection rule below starts collecting within about a minute of Sysmon being installed, without a restart. On older sensor versions, please note that the LimaCharlie agent must be restarted after Sysmon is installed in order for Sysmon data to show up in the timeline: the `restart` task that ends the example rule is there for them.
    - Example rule to deploy Sysmon via payloads on Windows systems tagged with `deploy-sysmon`:
 
      ```powershell
@@ -61,11 +61,11 @@ With Sysmon deployed, you can utilize LimaCharlie's native Windows Event Log (WE
 
 Event Filtering
 
-You can filter events by event ID to import select events. For example:
+You can filter events by event ID to import select events. The part of the path after the colon is given to Windows as the query of the event log subscription, so write the filter as a Windows Event Log XPath query (`*` selects every event). For example:
 
-`wel://Microsoft-Windows-Sysmon/Operational:16`
+`wel://Microsoft-Windows-Sysmon/Operational:*[System[(EventID=16)]]`
 
-`wel://Microsoft-Windows-Sysmon/Operational:25`
+`wel://Microsoft-Windows-Sysmon/Operational:*[System[(EventID=25)]]`
 
 1. Allow up to 10 minutes for data to come into LimaCharlie after setting up a new Artifact Collection rule. Data will flow in real-time after that point.
 2. Navigate to the Timeline view of a Sensor to confirm that Sysmon logs are present. You can search for Event Type `WEL` and Search for `Microsoft-Windows-Sysmon` to validate the telemetry.

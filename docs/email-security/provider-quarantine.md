@@ -24,6 +24,7 @@ are configured in [Microsoft 365 setup](provider-setup/microsoft-365.md).
 | `ok` | The last bounded provider window was fully stored and the polling result is current |
 | `pending` | A walk is still in progress; there may be more provider pages |
 | `not_granted` | The optional permission is absent or the provider refused access |
+| `unsupported` | The provider does not offer this feed for the tenant's environment, for example message trace in Microsoft 365 GCC. No permission fixes it |
 | `not_evaluated` | This connection/feed has not produced a polling result yet |
 | `error` | The provider read or durable write failed; this is not evidence of zero blocked mail |
 | `stale` | The last complete poll is older than ten minutes |
@@ -102,9 +103,11 @@ Only an unrestricted tenant connection can include recipient-less audit history.
 Catch-up across historical polling windows stays pending until it reaches the current
 polling interval; a finished old window does not claim current coverage.
 
-Visibility requires a resolved mailbox scope. An unresolved `include_groups` scope
-reports `error` instead of claiming coverage from the organization-wide mailbox index.
-Use explicit `include_addresses` until group membership has been resolved. Ambiguous
+Visibility follows the connection's resolved mailbox scope. A group member's
+messages are visible exactly when that member is covered. While the groups in
+`include_groups` cannot be read, so it is not known which recipients are
+covered, visibility reports `error` instead of claiming coverage from the
+organization-wide mailbox index. Ambiguous
 provider handles preserve the recipient observation without inventing a mailbox ID.
 
 ## Optional Microsoft quarantine target (beta)

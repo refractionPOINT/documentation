@@ -38,7 +38,7 @@ click **Save**
 
 Want more logs?
 
-Want more than just the most recent `auth.log`? Specify a regular expression to capture all archived copies of the log files. However, be careful on retention and make sure you're not unnecessarily duplicating data!
+Want more than just the most recent `auth.log`? Specify a wildcard pattern in the file name, such as `/var/log/auth.log*`, to capture all archived copies of the log files: `*` matches any run of characters, `?` exactly one and `+` one or more. The pattern is not a regular expression. However, be careful on retention and make sure you're not unnecessarily duplicating data!
 
 ## File Adapter Ingestion
 

@@ -26,7 +26,7 @@ Selecting **Add Monitoring Rule** will allow you to create a FIM or RIM rule, sp
 
 ### Rule Patterns
 
-Patterns are file or registry patterns and support wildcards (\*, ?, +). Windows directory separators (backslash, `"\"`) must be escape with a double-slash `"\\"`.
+Patterns are file or registry patterns and support wildcards (\*, ?, +). Windows directory separators (backslash, `"\"`) must be escape with a double-slash `"\\"`. A pattern is matched against the whole path, on every platform, so a pattern that names a directory needs a final `*` to cover what is inside it.
 
 When a FIM or RIM rule is tripped, you will see a `FIM_HIT` event in the Sensor(s) timeline.
 
@@ -38,8 +38,8 @@ When a FIM or RIM rule is tripped, you will see a `FIM_HIT` event in the Sensor(
 
 | **Monitor a specific directory on all drives** | **Monitor a specific file on a specific drive** |
 | --- | --- |
-| ?:\\Windows\\System32\\drivers | C:\\Windows\\System32\\specialfile.exe |
-| ?:\\inetpub\\wwwroot |  |
+| ?:\\Windows\\System32\\drivers\\\* | C:\\Windows\\System32\\specialfile.exe |
+| ?:\\inetpub\\wwwroot\\\* |  |
 
 #### Windows Registry Monitoring
 
@@ -60,7 +60,7 @@ When a FIM or RIM rule is tripped, you will see a `FIM_HIT` event in the Sensor(
 
 | Monitor for changes to user keychains | Monitor for changes to system keychains |
 | --- | --- |
-| /Users/\*/Library/Keychains/\* | /Library/Keychains |
+| /Users/\*/Library/Keychains/\* | /Library/Keychains/\* |
 
 ### Linux Support
 
@@ -72,7 +72,7 @@ Linux hosts capable of running with [eBPF](https://ebpf.io/) have file notificat
 
 #### Legacy Support
 
-FIM is partially supported on systems without eBPF. Specified file expressions are actively monitored via `inotify` (as opposed to macOS and Windows, which utilize passive kernel monitoring). Due to [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) limitations, paths with wildcards are less efficient and only support monitoring up to 20 sub-directories covered by the wildcard. In addition to this, the path expressions should specify a final wildcard of *when all files under a directory need to be monitored. Omitting the final* `*` will result in only the top-level directory being monitoring.
+FIM is partially supported on systems without eBPF. Specified file expressions are actively monitored via `inotify` (as opposed to macOS and Windows, which utilize passive kernel monitoring). Due to [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) limitations, paths with wildcards are less efficient. The sensor sets no limit on the number of sub-directories a wildcard covers, but the kernel's limit on inotify watches (`fs.inotify.max_user_watches`) applies, and a directory whose path is 255 characters or longer is not monitored. In addition to this, the path expressions should specify a final wildcard of *when all files under a directory need to be monitored. Omitting the final* `*` will result in only the top-level directory being monitoring.
 
 ## Actions via REST API
 

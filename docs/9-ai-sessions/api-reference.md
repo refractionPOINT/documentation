@@ -129,12 +129,18 @@ POST /v1/sessions
     "org_api_key": "xxxxxxxx"
   },
   "provider": "openai",
+  "effort": "high",
   "allowed_tools": ["Bash", "Read", "Write"],
-  "denied_tools": ["WebFetch"]
+  "denied_tools": ["WebFetch"],
+  "system_prompt_suffix": "For this session, only investigate hosts tagged prod-web."
 }
 ```
 
+`system_prompt_suffix` is optional text appended to the system prompt for this session only. When the profile also has a suffix, the profile suffix comes first, then a blank line, then this value. Maximum 65536 bytes; a longer value returns `400 system_prompt_suffix_too_long`.
+
 `provider` is optional: one of `anthropic`, `openai`, `google`, `openrouter`. It overrides the profile's provider for this session; when both are omitted the session runs on Claude. See [AI Providers](providers.md).
+
+`effort` is optional: the reasoning effort, one of `low`, `medium`, `high`, `xhigh`, `max`. It overrides the level of the session's profile. The session uses a profile when the request names one with `profile_id`, or, when the request sets no other session options, your default profile. When neither the request nor the profile sets a level, the model uses its own default. Any other value returns `400`. Higher levels use more tokens on your AI provider's bill. See [Reasoning effort](providers.md#reasoning-effort).
 
 ##### Response: 201 Created
 
@@ -175,11 +181,30 @@ GET /v1/sessions/{sessionId}
     "end_reason": null,
     "exit_code": null,
     "error_message": null,
+    "model": "claude-sonnet-4-6",
+    "effort": "high",
+    "resolved_model": "claude-sonnet-4-6",
+    "applied_effort": "high",
+    "input_tokens": 18420,
+    "cache_read_input_tokens": 152300,
+    "cache_creation_input_tokens": 13480,
+    "cache_creation_5m_input_tokens": 0,
+    "cache_creation_1h_input_tokens": 13480,
+    "output_tokens": 9120,
+    "total_cost_usd": 0.29,
     "allowed_tools": ["Bash", "Read"],
     "denied_tools": ["Write"]
   }
 }
 ```
+
+`effort` is the reasoning effort the session was created with. It is absent when the session uses the model's default.
+
+`resolved_model` and `applied_effort` are the model and reasoning effort that actually ran. Both are absent until they are known, and `applied_effort` is absent when no level was sent: for a model with no effort setting, or when no level was set and the model has no known default. See [List Organization Sessions](#list-organization-sessions).
+
+`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` split the cache writes between the 5-minute and the 1-hour cache, and are absent when the split is not known. See [Token counts](session-ended-event.md#token-counts) and [Cache writes by cache lifetime](session-ended-event.md#cache-writes-by-cache-lifetime). Token and cost totals are saved when the session hibernates or ends.
+
+`limit_reached` is present on an ended session that its `max_turns` or `max_budget_usd` limit stopped, with the value `max_turns` or `max_budget_usd`. `end_reason` does not change for such a session. See [Sessions stopped by a limit](session-ended-event.md#sessions-stopped-by-a-limit).
 
 #### Rename Session
 
@@ -243,7 +268,7 @@ DELETE /v1/sessions/{sessionId}
 DELETE /v1/sessions/{sessionId}/record
 ```
 
-Delete a terminated session from history. Only sessions in the `ended` state can be deleted.
+Delete a terminated session from history. Only sessions in the `ended` state can be deleted. This also deletes its stored conversation, including the full transcript. Without this call, ended sessions are deleted 90 days after they end (see [Session History and Retention](session-history.md)).
 
 ##### Response: 200 OK
 
@@ -295,7 +320,7 @@ Forking your own session needs no special permission. Forking a session owned by
 POST /v1/sessions/{sessionId}/fork
 ```
 
-Create a new session forked from the given source. The fork inherits the source's conversation context but starts with the forker's profile. The source must be in a forkable state (dormant or ended, within its retention window).
+Create a new session forked from the given source. The fork inherits the source's conversation context but starts with the forker's profile. Its reasoning effort comes from the same place as its model: the fork profile for Claude sessions, the source session for other providers. The source must be in a forkable state (dormant or ended, within its retention window).
 
 All fields are optional:
 
@@ -331,6 +356,143 @@ Returns the new session object, the same shape as [Create Session](#create-sessi
 
 ---
 
+### Organization Sessions
+
+These endpoints cover sessions owned by your organization: sessions started by D&R rules, the API, the CLI or another LimaCharlie feature. They use the same base URL as the rest of the API. Send the organization ID in the `X-LC-OID` header, and the credential in the `Authorization` header:
+
+```text
+Authorization: Bearer <LC-JWT or API key>
+X-LC-OID: <organization ID>
+```
+
+The credential can be a JWT for that organization or a LimaCharlie API key. For a user API key, also send the user ID in `X-LC-UID`. Reads need the `ai_agent.get` permission. Terminating needs `ai_agent.set` and a JWT. Terminating with an API key returns `401`.
+
+Ended sessions stay available for 90 days after they end. See [Session History and Retention](session-history.md).
+
+#### List Organization Sessions
+
+```text
+GET /v1/org/sessions
+```
+
+**Query Parameters:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `status` | string | Filter by status: `starting`, `running`, `hibernating`, `dormant`, `resuming`, `ended` |
+| `limit` | integer | Max results (default 50, max 200) |
+| `cursor` | string | Pagination cursor from the previous response |
+
+##### Response: 200 OK
+
+```json
+{
+  "sessions": [
+    {
+      "id": "abc123",
+      "status": "ended",
+      "name": "investigate-ws-042",
+      "agent_name": "detection-investigator",
+      "created_at": "2026-12-01T10:30:00Z",
+      "trigger_source": "dr_rule",
+      "trigger_rule": "encoded-powershell-command",
+      "model": "claude-sonnet-4-6",
+      "resolved_model": "claude-sonnet-4-6",
+      "applied_effort": "high",
+      "input_tokens": 18420,
+      "cache_read_input_tokens": 152300,
+      "cache_creation_input_tokens": 13480,
+      "cache_creation_5m_input_tokens": 0,
+      "cache_creation_1h_input_tokens": 13480,
+      "output_tokens": 9120,
+      "total_cost_usd": 0.29,
+      "end_reason": "completed",
+      "limit_reached": "max_turns",
+      "is_forkable": true
+    }
+  ],
+  "next_cursor": "xyz789"
+}
+```
+
+`input_tokens` counts input not served from the prompt cache. `cache_read_input_tokens` and `cache_creation_input_tokens` count input read from and written to the provider's prompt cache, so the total input is the sum of the three. `cache_creation_5m_input_tokens` and `cache_creation_1h_input_tokens` split the cache writes by cache lifetime, and are left out when the split is not known. `limit_reached` names the limit that stopped the session, and is left out when no limit did. Token and cost fields are left out while they are `0`. See [Token counts](session-ended-event.md#token-counts) for which providers report cache tokens. [Get Session](#get-session) returns the same fields for your own sessions, always present, except `cache_creation_5m_input_tokens`, `cache_creation_1h_input_tokens`, `limit_reached`, `resolved_model` and `applied_effort`, which follow the rules above and below. Get Organization Session returns the same fields as the list.
+
+`model` is the model the session was configured with, which can be an alias such as `sonnet`. `resolved_model` is the model that actually ran the session, as the AI provider reported it. `applied_effort` is the reasoning effort the session sent, whether you chose it or the model's default applied. Both are left out until they are known and when none applies: `applied_effort` is left out for a model that takes no effort setting. They match `model` and `effort` in the [`ai_session_ended` event](session-ended-event.md#model-and-effort).
+
+`next_cursor` is empty when there are no more results. The list is paginated and ordered from newest to oldest, so it stays fast for organizations with many sessions. The `initial_prompt` field is cut in the list. Use [Get Organization Session](#get-organization-session) for the full session.
+
+#### Get Organization Session
+
+```text
+GET /v1/org/sessions/{sessionId}
+```
+
+Returns one session in the same shape as an entry of the list. Returns `404` when the session does not exist or is past retention.
+
+#### Terminate Organization Session
+
+```text
+DELETE /v1/org/sessions/{sessionId}
+```
+
+Terminates a running session. Returns `{"terminated": true}`. Returns `409` when the session has already ended.
+
+#### Get Organization Session History
+
+```text
+GET /v1/org/sessions/{sessionId}/history
+```
+
+Returns the most recent part of the conversation, up to about 2 MiB compressed. It works for running and ended sessions.
+
+##### Response: 200 OK
+
+```json
+{
+  "messages": [ { "type": "user", "timestamp": "2026-12-01T10:30:00Z", "payload": { "text": "..." } } ],
+  "truncated": false,
+  "full_history_available": true
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `messages` | The messages, oldest first. |
+| `truncated` | `true` when older messages exist that are not in this response. |
+| `full_history_available` | `true` when [Download Full History](#download-full-history) works for this session. |
+
+The same `truncated` and `full_history_available` fields are returned by `GET /v1/sessions/{sessionId}/history` for your own sessions.
+
+#### Download Full History
+
+```text
+GET /v1/org/sessions/{sessionId}/history/full
+GET /v1/sessions/{sessionId}/history/full
+```
+
+Returns a link to the complete transcript of an **ended** session. The first form needs `ai_agent.get`. The second form is for sessions you own.
+
+##### Response: 200 OK
+
+```json
+{
+  "url": "https://storage.googleapis.com/...",
+  "expires_at": "2026-12-01T18:15:00Z",
+  "size_bytes": 482113,
+  "content_type": "application/gzip",
+  "filename": "ai-session-abc123.json.gz"
+}
+```
+
+The link is valid for 15 minutes. The file is gzip-compressed JSON of the form `{"session_id": "...", "messages": [...]}`.
+
+**Error Responses:**
+
+- `404`: No such session, the session is past the 90 day retention, or it has no history
+- `409 session_running`: The session has not ended yet (it is running or waiting)
+
+---
+
 ### Profiles
 
 #### List Profiles
@@ -353,7 +515,8 @@ GET /v1/profiles
       "denied_tools": ["Write"],
       "permission_mode": "acceptEdits",
       "provider": "anthropic",
-      "model": "claude-sonnet-4-20250514",
+      "model": "claude-sonnet-4-6",
+      "effort": "high",
       "max_turns": 100,
       "max_budget_usd": 10.0,
       "created_at": "2025-01-15T10:30:00Z",
@@ -379,9 +542,12 @@ POST /v1/profiles
   "denied_tools": ["Write", "Edit"],
   "permission_mode": "acceptEdits",
   "provider": "anthropic",
-  "model": "claude-sonnet-4-20250514",
+  "model": "claude-sonnet-4-6",
+  "effort": "high",
   "max_turns": 100,
   "max_budget_usd": 10.0,
+  "task_budget_tokens": 200000,
+  "system_prompt_suffix": "You are assisting the SOC team. Always cite sensor IDs in findings.",
   "mcp_servers": {
     "virustotal": {
       "type": "http",
@@ -394,6 +560,14 @@ POST /v1/profiles
   "is_default": false
 }
 ```
+
+`max_budget_usd` is the hard spending cap. `task_budget_tokens` is the token budget the model sees (`0` shows none; otherwise at least `20000`). If it is omitted, the budget is derived from `max_budget_usd`. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works).
+
+The `system_prompt_suffix` is free-form text appended to the agent's system prompt for sessions launched from this profile (max 65536 bytes). It is copied onto the session when the session is created, so editing the profile later does not change sessions already running. To add text for a single session, pass `system_prompt_suffix` on `POST /v1/sessions`; it is appended after the profile suffix, separated by a blank line, and has the same 65536-byte cap.
+
+**Profile-specific Error Responses:**
+
+- `400 system_prompt_suffix_too_long`: the supplied suffix exceeds 65536 bytes (also returned by `PUT /v1/profiles/{profileId}` and `POST /v1/sessions`)
 
 ##### Response: 201 Created
 
@@ -408,6 +582,8 @@ POST /v1/profiles
 ```
 
 `provider` is optional: one of `anthropic`, `openai`, `google`, `openrouter` (default `anthropic`). `model` must be valid for the chosen provider; when omitted, the provider's default model is used. See [AI Providers](providers.md).
+
+`effort` is optional: the reasoning effort for sessions launched from this profile, one of `low`, `medium`, `high`, `xhigh`, `max`. Omit it to let the model choose. Any other value returns `400`. `PUT /v1/profiles/{profileId}` takes the same field. See [Reasoning effort](providers.md#reasoning-effort).
 
 **Error Responses:**
 
@@ -454,6 +630,87 @@ POST /v1/sessions/{sessionId}/capture-profile
   "description": "Captured from session abc123"
 }
 ```
+
+---
+
+### Profile Memory Bank
+
+Each profile can carry a small set of markdown files that get mounted into the runner's `/workspace/.memory/` whenever a session is launched from the profile. See [Profile Memory Bank](profile-memory.md) for an overview and limits.
+
+#### List memory entries
+
+```text
+GET /v1/profiles/{profileId}/memories
+```
+
+Returns metadata only. Bodies are excluded, so the response stays small for profiles with many entries.
+
+```json
+{
+  "memories": [
+    {
+      "path": "preferences.md",
+      "size": 412,
+      "content_hash": "9b2f…",
+      "created_at": "2026-05-01T10:14:32Z",
+      "updated_at": "2026-05-04T08:02:11Z"
+    }
+  ]
+}
+```
+
+#### Read a memory entry
+
+```text
+GET /v1/profiles/{profileId}/memories/content?path=<memory-path>
+```
+
+The `path` is URL-encoded; it must satisfy the [naming rules](profile-memory.md#layout-and-limits).
+
+#### Create or update a memory entry
+
+```text
+PUT /v1/profiles/{profileId}/memories/content?path=<memory-path>
+```
+
+**Request Body:**
+
+```json
+{
+  "content": "## Acme Corp\n- single-tenant deployment\n- compliance: SOC2"
+}
+```
+
+Returns `201` on insert, `200` on update or no-op (when the supplied content matches the existing body byte-for-byte).
+
+```json
+{
+  "path": "projects/acme.md",
+  "size": 63,
+  "content_hash": "9b2f…",
+  "created": true,
+  "changed": true,
+  "created_at": "2026-05-01T10:14:32Z",
+  "updated_at": "2026-05-01T10:14:32Z"
+}
+```
+
+`created` is `true` on first insert. `changed` is `false` when the content matched the stored entry and nothing was written.
+
+| Failure | Response |
+|---|---|
+| Invalid path | `400 invalid_memory_path` |
+| Body exceeds 64 KiB | `413 memory_content_too_large` |
+| Profile already holds 100 entries | `409 max_memories_reached` |
+| Profile aggregate would exceed 5 MiB | `409 memory_quota_exceeded` |
+
+#### Delete a memory entry
+
+```text
+DELETE /v1/profiles/{profileId}/memories/content?path=<memory-path>
+```
+
+Deleting a profile also deletes every entry in its bank.
 
 ---
 
@@ -548,6 +805,77 @@ POST /v1/auth/claude/apikey
 }
 ```
 
+#### Store Bedrock Credentials
+
+```text
+POST /v1/auth/claude/bedrock
+```
+
+Routes Claude through AWS Bedrock for this user. The body matches the `BedrockConfig` struct used by the org-side `SessionRequest`. Supply either `(access_key_id + secret_access_key)` (with optional `session_token` for STS / SSO temporary credentials) or `bearer_token`. `region` is always required.
+
+**Request Body:**
+
+```json
+{
+  "region": "us-east-1",
+  "access_key_id": "AKIA...",
+  "secret_access_key": "...",
+  "session_token": "..."
+}
+```
+
+`session_token` is optional. To authenticate with a Bedrock API key instead, replace the three credential fields with `"bearer_token": "..."`.
+
+##### Response: 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Bedrock config stored successfully"
+}
+```
+
+**Error Responses:**
+
+- `400 invalid_bedrock_config`: missing `region`, missing both credential pair and bearer token, mismatched access-key pair, or `session_token` without the access-key pair
+- `403 not_registered`: user has not called `POST /v1/register` yet
+
+> Storing Bedrock credentials replaces any previously stored API key, OAuth token, or Vertex config. A user holds one Claude credential at a time. See [Alternative AI Providers](alternative-providers.md#amazon-bedrock) for IAM, region, and model ID details.
+
+#### Store Vertex Credentials
+
+```text
+POST /v1/auth/claude/vertex
+```
+
+Routes Claude through Google Cloud Vertex AI for this user. `service_account_json` is the literal contents of the service-account JSON key, meaning the entire downloaded file as a JSON string.
+
+**Request Body:**
+
+```json
+{
+  "project_id": "my-gcp-project",
+  "region": "us-east5",
+  "service_account_json": "{\"type\":\"service_account\",\"project_id\":\"...\",\"private_key\":\"...\"}"
+}
+```
+
+##### Response: 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Vertex config stored successfully"
+}
+```
+
+**Error Responses:**
+
+- `400 invalid_vertex_config`: missing `project_id`, `region`, or `service_account_json`
+- `403 not_registered`: user has not called `POST /v1/register` yet
+
+> Storing Vertex credentials replaces any previously stored API key, OAuth token, or Bedrock config. The service-account JSON is encrypted at rest and is never returned by the status endpoint. See [Alternative AI Providers](alternative-providers.md#google-cloud-vertex-ai) for GCP-side setup, region selection, and model ID format.
+
 #### Get Credential Status
 
 ```text
@@ -564,11 +892,22 @@ GET /v1/auth/claude/status
 }
 ```
 
+`credential_type` is one of `api_key`, `oauth_token`, `bedrock`, `vertex`, or `federation`, whichever was stored most recently. Secrets themselves (API keys, OAuth tokens, AWS keys, service-account JSON) are never returned.
+
 #### Delete Credentials
 
 ```text
 DELETE /v1/auth/claude
 ```
+
+#### Workload Identity Federation
+
+```text
+GET  /v1/federation/issuer[?oid=<oid>]   # Issuer URL, audience and subject to register in the Claude Console
+POST /v1/credentials/federation          # Store Anthropic federation IDs as your Claude credential
+```
+
+`GET /v1/federation/issuer` without `oid` returns the values for your own user sessions; with `oid` it returns them for that organization's agents and requires the `ai_agent.get` permission on it. `POST /v1/credentials/federation` takes `organization_id`, `federation_rule_id`, `service_account_id` and an optional `workspace_id`, and replaces your current Claude credential. Remove it with `DELETE /v1/auth/claude`. See [Anthropic Workload Identity Federation](workload-identity-federation.md).
 
 ---
 
@@ -902,6 +1241,25 @@ System messages from Claude.
 }
 ```
 
+When the session has a reasoning effort, the runner reports what it applied with one `system` message whose `subtype` is `effort_set`, `effort_default`, `effort_adjusted` or `effort_skipped`. `effort_default` reports the model's default level when no effort was requested. A session that requests no effort on a model with no effort setting sends none of them. See [What the session reports](providers.md#what-the-session-reports).
+
+```json
+{
+  "type": "system",
+  "timestamp": "2025-01-15T10:30:01Z",
+  "payload": {
+    "subtype": "effort_adjusted",
+    "data": {
+      "requested": "xhigh",
+      "effort": "high",
+      "model": "claude-sonnet-4-6",
+      "reason": "model does not support this level"
+    },
+    "message": "Extra high reasoning effort isn't available on this model; using High."
+  }
+}
+```
+
 #### result
 
 Final result of a Claude operation.
@@ -956,6 +1314,7 @@ Session has ended.
 - `max_duration_exceeded`: Session exceeded its maximum duration
 - `startup_timeout`: Session failed to start within the allowed time
 - `heartbeat_stale`: Lost connection to the session runner
+- `idle_not_resumable`: A session started through the API or by a D&R rule went idle and ended, because its credentials are not kept and it cannot resume
 
 #### session_error
 

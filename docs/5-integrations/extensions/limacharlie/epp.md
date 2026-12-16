@@ -68,6 +68,8 @@ Click on File System. Select the folder, and click on the scan icon  `Scan with 
 
 Select a Windows Sensor. Open the Sensor Console As you type "epp" you'll see the available commands. Try `epp_status`  - it will return the status.
 
+`epp_status` is not limited to Microsoft Defender. On a Windows host where Defender's status cannot be read, it lists the antivirus products registered with Windows Security Center instead (client editions of Windows only; Windows Server has no Security Center). A macOS sensor also answers `epp_status`, with the version of XProtect and whether it is running. The other `epp_` commands work with Microsoft Defender on Windows only.
+
 > Events required in Exfil config
 >
 > The EPP solution relies on some new events. They are now defaults, and the extension adds them to existing orgs. In rare case you may need to add them manually to Sensor / Event Collection / Event Collection or your Infra As Code. Here is the list:

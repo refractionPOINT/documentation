@@ -10,7 +10,7 @@ When a D&R rule matches, the `start ai agent` response action launches a Claude 
 - The auto-installed `limacharlie` CLI for LimaCharlie operations (authenticated via `lc_api_key_secret`), plus any built-in tools and external MCP servers you configure
 - Optional event data extracted and included automatically
 
-The session runs autonomously, performing the investigation or analysis you've defined, and the results can be captured via outputs or stored for later review.
+The session runs autonomously, performing the investigation or analysis you've defined, and the outcome is available in two ways. When a session ends, LimaCharlie writes an [`ai_session_ended` event](session-ended-event.md) into your organization's event stream, with the status, cost and final message, so you can forward it with an Output or match it in a D&R rule. The full conversation stays available for [90 days](session-history.md#retention).
 
 ## The `start ai agent` Action
 
@@ -33,7 +33,7 @@ respond:
 | Parameter | Description |
 |-----------|-------------|
 | `prompt` | The instructions for Claude. Supports [template strings](../4-data-queries/template-transforms.md), but pass event fields through `data` so they are [marked as untrusted](#untrusted-event-data). |
-| `anthropic_secret` | Your Anthropic API key. Use `hive://secret/<name>` to reference a [Hive Secret](../7-administration/config-hive/secrets.md). To route Claude through AWS Bedrock or Google Cloud Vertex AI instead, use a `bedrock:` or `vertex:` block in place of this field — see [Alternative AI Providers](alternative-providers.md). |
+| `anthropic_secret` | Your Anthropic API key. Use `hive://secret/<name>` to reference a [Hive Secret](../7-administration/config-hive/secrets.md). To route Claude through AWS Bedrock or Google Cloud Vertex AI instead, use a `bedrock:` or `vertex:` block in place of this field — see [Alternative AI Providers](alternative-providers.md). To use short-lived tokens instead of an API key, use `provider: anthropic` with a `credentials:` block — see [Anthropic Workload Identity Federation](workload-identity-federation.md). |
 | `lc_api_key_secret` | LimaCharlie API key for org-level API access. Use `hive://secret/<name>`. The session does not start without it: the action fails with `lc_api_key is required for AI Sessions API authentication`. |
 
 #### Optional Parameters (Inline Mode)
@@ -68,6 +68,8 @@ A rule using `definition:` can also supply its own `prompt:` and/or `data:` fiel
 
 - **`prompt`** — appended to the `ai_agent` record's prompt with a blank line separating them. The agent's prompt acts as the stable core; the rule's prompt adds rule-specific flavor.
 - **`data`** — extracted from the event rule-side (templates, `secret://` and gjson callbacks resolve as usual) and merged with the `ai_agent` record's own data extraction. The merged dictionary is appended to the prompt as a single JSON code block. **Rule keys override agent keys on collision**, so a rule can substitute or add specific fields for its trigger.
+
+Both go into the session's first message. A rule cannot set or change the record's `system_prompt_suffix`: every session of the record gets the same suffix, so the sessions can share the provider's prompt cache (see [Fixed Instructions and Prompt Caching](#fixed-instructions-and-prompt-caching)).
 
 ```yaml
 respond:
@@ -268,11 +270,114 @@ Profiles let you configure Claude's behavior, available tools, and resource limi
 | `permission_mode` | string | `acceptEdits` (default), `plan`, or `bypassPermissions`. See [Tool Permissions & Profiles](tool-permissions.md#permission_mode). |
 | `model` | string | Claude model to use (e.g., `claude-sonnet-4-20250514`) |
 | `max_turns` | integer | Maximum conversation turns before auto-termination |
-| `max_budget_usd` | float | Maximum spend limit in USD |
+| `max_budget_usd` | float | Maximum spend limit in USD. This is the hard spending cap. Unless you set `task_budget_tokens`, it also sets the token budget the model sees. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `task_budget_tokens` | integer | Token budget told to the model. `0` means no budget is shown. Otherwise the minimum is `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `effort` | string | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`. Omit it to keep the model's own default. See [Reasoning Effort](#reasoning-effort). |
 | `one_shot` | boolean | When `true`, session completes all work for the initial prompt (including tools, skills, and subagents) then terminates automatically. Default: `true` for D&R-triggered sessions. |
 | `ttl_seconds` | integer | Maximum session lifetime in seconds. Capped at 24 hours. |
 | `environment` | map | Environment variables. Values can use `hive://secret/` |
 | `mcp_servers` | map | External/third-party MCP server configurations (see below). Not needed for LimaCharlie access. |
+
+### How the Token Budget Works
+
+Besides the hard spending cap, the model is told a token budget: a countdown it can see as it works. Everything the model reads counts against it, starting with its starting context:
+
+- the system instructions and built-in tool definitions
+- the skill list
+- the LimaCharlie CLI reference and core rules
+- the agent's prompt
+
+For LimaCharlie agents this starting context is about 60,000 tokens.
+
+The budget comes from one of two places:
+
+- **`task_budget_tokens`**, if you set it. This value is used as is. `0` tells the model no budget at all. Any other value must be at least `20000`.
+- **`max_budget_usd`**, if you do not. The budget is `max_budget_usd` divided by the model's output price per token. For example, at $20 per million output tokens, $1 gives 50,000 tokens. The price depends on the model, so a pricier model gets fewer tokens for the same dollars. If this works out to fewer than 20,000 tokens (under about $0.40 at $20 per million), the model is told no budget at all, since 20,000 is the smallest budget the model accepts.
+
+A tight `max_budget_usd` can therefore leave the agent almost nothing after its starting context, or less than the starting context itself. The agent then skips tool calls and says it is out of tokens, even though it has spent very little money. `max_budget_usd` stays the hard spending cap in every case, whatever the token budget is.
+
+The token budget is a Claude feature. On other [providers](providers.md) it is not applied, and requesting `task_budget_tokens` there surfaces a notice.
+
+Related limits:
+
+- [`effort`](#reasoning-effort) is the other lever on what a run costs: a lower level makes the model think less, so it uses fewer tokens and finishes sooner.
+- `max_turns` is not shown to the model. It only ends the session when reached.
+- `max_tokens` applies to the [`ask ai`](../8-reference/detection-logic-operators.md#ask-ai) operator only, not to agent sessions.
+
+For a one-shot triage agent that makes about 10 tool calls, set `max_turns` to 16-20 and choose one of these:
+
+```yaml
+# Option 1: a spending cap well above a typical run. The token budget is derived from it.
+max_turns: 20
+max_budget_usd: 3.0
+```
+
+```yaml
+# Option 2: set the token budget explicitly. max_budget_usd stays the hard cap
+# and can be as low as you like, without shrinking what the model sees.
+max_turns: 20
+max_budget_usd: 0.50
+task_budget_tokens: 200000
+```
+
+### Reasoning Effort
+
+`effort` sets how long the model thinks before it answers: `low`, `medium`, `high`, `xhigh` or `max`. Leave it out and the model uses its own default. The default depends on the model:
+
+| Claude model | Default effort |
+|--------------|----------------|
+| Opus 5.5 (the `opus` alias), Sonnet 5.5 (the `sonnet` alias), Haiku 5.5 | `medium` |
+| Fable 5 and 5.1, Opus 5, Opus 4.8, Opus 4.6, Sonnet 5, Sonnet 4.6 | `high` |
+| Opus 4.7 | `xhigh` |
+| Haiku 4.5 (the `haiku` alias) | none, the model takes no effort setting |
+
+AI Sessions run Claude through the Claude CLI, so Claude Sonnet 5.5 runs at `medium` here, not the `high` the raw Claude API uses. Set `effort: high` for the same depth as a direct API call.
+
+It is also a cost lever. A lower level thinks less, which is faster and cheaper, and a D&R rule can start an agent on every match. A triage or enrichment agent that follows clear steps often does well on `low` or `medium`. Keep `high` and above for agents that must reason through ambiguous evidence. Thinking tokens are billed by your AI provider and count toward `max_budget_usd`.
+
+Not every model supports every level, and a level the model lacks never fails the session:
+
+- Claude models: the session uses the highest level the model lists at or below the one you set. `xhigh` runs as `high` on Claude Opus 4.6 and Claude Sonnet 4.6, for example. Models with no effort setting, such as Claude Haiku 4.5, and model IDs the runner does not recognize run at their default.
+- OpenAI and Azure OpenAI: the session sends the level and, if the model rejects it, steps down one level at a time. If every level is refused, the model runs at its default. Google Gemini 3 and later caps the level at `high`, Gemini 2.5 uses a thinking budget, and other Gemini models run at their default. OpenRouter passes the level on and maps or drops it for the upstream model.
+
+Each case shows in the session as an `effort_set`, `effort_default`, `effort_adjusted` or `effort_skipped` event. `effort_default` appears when you set no level and the model's default was sent. The level that ran is also in `effort` on the [`ai_session_ended` event](session-ended-event.md#model-and-effort), next to `model`, the model ID that ran the session. [Reasoning effort](providers.md#reasoning-effort) describes every provider in full.
+
+In the console's AI agent form, the **Effort** field sets it. In an inline profile or an `ai_agent` record:
+
+```yaml
+model: claude-opus-5-5
+effort: low
+max_budget_usd: 2.0
+```
+
+### Fixed Instructions and Prompt Caching
+
+A session sends the model two things: a system prompt and a first message. In definition mode, the first message holds the record's `prompt`, the rule's `prompt` and the event data. It is different for every event, so the provider bills all of it as new input in every session, even the part that never changes.
+
+`system_prompt_suffix` on an `ai_agent` record is added, unchanged, at the end of the system prompt. It is the same in every session of the record, so the provider's prompt cache can serve it to the next session. Cached input is billed at the cache-read rate, which costs much less than new input. For an agent that a rule starts many times a day with long fixed instructions (a triage checklist, an output format, house rules), moving them out of `prompt` lowers the input cost of every session.
+
+- Put instructions that are the same for every event in `system_prompt_suffix`.
+- Keep `prompt` for the task of this run, and put event fields in `data`, where they are [marked as untrusted](#untrusted-event-data).
+- Don't put anything that changes per event in the suffix. It is not templated: `{{ ... }}` stays as literal text. Any change to the suffix starts a new cache entry, so sessions with different suffixes don't share one.
+- The provider keeps cached text only for a short time after its last use. The saving applies to sessions that start close together, such as the sessions a busy rule starts. After you edit the suffix, the next session writes it to the cache again.
+- Sessions share the cache only when the rest of the system prompt matches too, so use the same record, model and settings.
+
+Check the effect in a session's `cache_read_input_tokens` and `cache_creation_input_tokens` (see [Token counts](session-ended-event.md#token-counts)). When the session starts, its history shows a `system_prompt_suffix_appended` event with the suffix length.
+
+```yaml
+prompt: Triage the detection in the event data and post your verdict.
+system_prompt_suffix: |
+  ## Triage procedure
+  1. Read the detection and the process tree of the sensor.
+  2. ...
+  ## Verdict format
+  Reply with JSON: {"verdict": "...", "confidence": 0-100, "reasons": [...]}
+data:
+  hostname: routing.hostname
+  detection_name: detect.cat
+```
+
+The `ask ai` operator ignores `system_prompt_suffix`. It already sends `prompt` as a system message.
 
 ### MCP Server Configuration
 
@@ -542,17 +647,18 @@ This approach keeps D&R rules clean and lets you update the agent's behavior (pr
 
 #### AI Agent Record Fields
 
-The same record can also supply a one-shot model call from the [`ask ai` detection operator](../8-reference/detection-logic-operators.md#ask-ai). That operator uses the provider credentials, `prompt`, `data` and `model`. For ordinary calls, `prompt` is a system message and `max_tokens` limits output. With [decision questions](../8-reference/detection-logic-operators.md#decision-questions), the prompt and event data form shared input; only OpenAI API-key agents are supported, the default model is `gpt-6-luna`, and the record model takes precedence, so use a separate record without `model` (or with a decision-capable model) for question rules. The decision API does not receive `max_tokens`. It ignores session names, LimaCharlie credentials, tool permissions, plugins, turns, budget, lifetime, debounce, environment and MCP servers. Configure those fields for `start ai agent` when the record serves both purposes.
+The same record can also supply a one-shot model call from the [`ask ai` detection operator](../8-reference/detection-logic-operators.md#ask-ai). That operator uses the provider credentials, `prompt`, `data` and `model`. Every credential form a session accepts works, including [Anthropic Workload Identity Federation](workload-identity-federation.md#use-wif-with-the-ask-ai-operator) (`auth: federation`), whose short-lived tokens LimaCharlie renews in the background so evaluations do not wait for them. For ordinary calls, `prompt` is a system message and `max_tokens` limits output. With [decision questions](../8-reference/detection-logic-operators.md#decision-questions), the prompt and event data form shared input; only OpenAI API-key agents are supported, the default model is `gpt-6-luna`, and the record model takes precedence, so use a separate record without `model` (or with a decision-capable model) for question rules. The decision API does not receive `max_tokens`. It ignores session names, LimaCharlie credentials, tool permissions, plugins, turns, budget, lifetime, debounce, environment, MCP servers and `system_prompt_suffix`. Configure those fields for `start ai agent` when the record serves both purposes.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `prompt` | string | Yes | Instructions for the configured model. |
+| `prompt` | string | Yes | Instructions for the configured model. Sent in the session's first message, together with the rule's `prompt` and the event data. |
+| `system_prompt_suffix` | string | No | Fixed instructions added, unchanged, to the end of the system prompt of every session started from the record. Sessions can share it through the provider's prompt cache, unlike `prompt`. Not templated. At most 65536 bytes; a longer value is refused when the record is saved. Ignored by the `ask ai` operator. See [Fixed Instructions and Prompt Caching](#fixed-instructions-and-prompt-caching). |
 | `anthropic_secret` | string | No | Anthropic API key or `hive://secret/` reference. Set exactly one credential source: `anthropic_secret`, `bedrock`, `vertex`, or `provider` + `credentials`. |
 | `provider` | string | No | `anthropic`, `openai`, `google` or `openrouter`; use with `credentials`, without legacy credential blocks. |
 | `credentials` | map | No | Provider credential envelope. Values may be literals or `hive://secret/` references; `auth` selects the authentication mode (default `api_key`). |
 | `bedrock` | object | No | AWS Bedrock provider block (`region`, `access_key_id_secret`, `secret_access_key_secret`, `session_token_secret`, `bearer_token_secret`). Applied on record-based launches — see [Alternative AI Providers](alternative-providers.md#amazon-bedrock). |
 | `vertex` | object | No | Google Cloud Vertex AI provider block (`project_id`, `region`, `service_account_json_secret`). Applied on record-based launches — see [Alternative AI Providers](alternative-providers.md#google-cloud-vertex-ai). |
-| `lc_api_key_secret` | string | Yes | LimaCharlie API key or `hive://secret/` reference. A D&R-started session does not start without it. |
+| `lc_api_key_secret` | string | Yes, for sessions | LimaCharlie API key or `hive://secret/` reference. A D&R-started session does not start without it. A record used only by the `ask ai` operator does not need it. |
 | `lc_uid_secret` | string | No | LimaCharlie User ID or `hive://secret/` reference. Required when `lc_api_key_secret` is a user API key. |
 | `name` | string | No | Session name. Supports template strings. |
 | `data` | map | No | Event data extraction mapping. |
@@ -562,9 +668,12 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `model` | string | No | Provider model identifier. When routing through Bedrock, use the Bedrock model ID format (see [Alternative AI Providers](alternative-providers.md)). |
 | `max_tokens` | integer | No | Output token limit for `ask ai`, 1–32768. Omit to use the service default (512). A rule-level `max_tokens` overrides this value. Not sent for decision questions. Ignored by `start ai agent`. |
 | `max_turns` | integer | No | Maximum conversation turns. |
-| `max_budget_usd` | float | No | Maximum spend limit in USD. |
+| `max_budget_usd` | float | No | Maximum spend limit in USD. Hard cap. Also sets the token budget the model sees unless `task_budget_tokens` is set. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `task_budget_tokens` | integer | No | Token budget told to the model. `0` means no budget is shown; otherwise at least `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
+| `effort` | string | No | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (lowercase). Omit it, or leave it empty, to keep the model's own default. Any other value is refused when the record is saved. Ignored by the `ask ai` operator. See [Reasoning Effort](#reasoning-effort). |
+| `plugins` | list | No | LimaCharlie skill packs to load: `lc-essentials`, `lc-advanced-skills` and `lc-fundamentals`. Other names are ignored, and the session records an `unknown_plugin` event for each one. To give the agent third-party tools, use `mcp_servers`. An empty list (`plugins: []`) is treated as unset, so the default plugins (`lc-essentials` and `lc-advanced-skills`) load. |
 | `ttl_seconds` | integer | No | Maximum session lifetime in seconds. |
-| `one_shot` | boolean | No | Auto-terminate after initial task. |
+| `one_shot` | boolean | No | Auto-terminate after initial task. The agent still takes as many turns and tool calls as the task needs, up to `max_turns`; the session ends when it returns its final answer. |
 | `environment` | map | No | Environment variables (values can use `hive://secret/`). |
 | `mcp_servers` | map | No | External/third-party MCP server configurations. Not needed for LimaCharlie access (handled by the auto-installed CLI). |
 
@@ -580,8 +689,10 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 ### Resource Limits
 
 - **Set max_turns**: Prevent runaway sessions that consume excessive resources
-- **Set max_budget_usd**: Cap costs for each session
+- **Set max_budget_usd**: Cap costs for each session. Keep it well above a typical run, or set `task_budget_tokens`, so the agent is not told it has almost no tokens left (see [How the Token Budget Works](#how-the-token-budget-works))
 - **Use ttl_seconds**: Automatically terminate long-running sessions
+- **Put fixed instructions in `system_prompt_suffix`**: Keep instructions that are the same for every event in the record's `system_prompt_suffix` and event data in `data`/`prompt`, so the provider's prompt cache serves the fixed part to later sessions (see [Fixed Instructions and Prompt Caching](#fixed-instructions-and-prompt-caching))
+- **Lower effort for routine agents**: Set `effort` to `low` or `medium` on agents that follow clear steps, to make them faster and cheaper (see [Reasoning Effort](#reasoning-effort))
 
 ### Security
 
@@ -608,6 +719,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 ### Session Failing
 
 - Check `max_turns` isn't too low for the task
+- If the agent skips tool calls and says it is out of tokens, raise `max_budget_usd` or set `task_budget_tokens` (see [How the Token Budget Works](#how-the-token-budget-works))
 - Verify MCP server URLs and authentication
 - Review session logs for error messages
 
@@ -620,5 +732,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 ## See Also
 
 - [Tool Permissions & Profiles](tool-permissions.md) -- Configure `allowed_tools` / `denied_tools` for D&R sessions.
+- [Session Ended Event](session-ended-event.md) -- Forward a summary of every session with an Output or react to it in a D&R rule.
+- [Session History and Retention](session-history.md) -- How long sessions are kept and how to download a full transcript.
 - [Runner Environment](runner-environment.md) -- What's pre-installed in the session container.
 - [Alternative AI Providers](alternative-providers.md) -- Route through AWS Bedrock or Google Cloud Vertex AI instead of Anthropic direct.

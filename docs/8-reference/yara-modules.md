@@ -14,8 +14,9 @@ The following standard YARA modules are compiled into the sensor on **all platfo
 | `math` | Mathematical and statistical functions — entropy, deviation, mean, serial correlation, Monte Carlo Pi estimation, and more. | [math module](https://yara.readthedocs.io/en/v4.2.3/modules/math.html) |
 | `time` | Access the current time. Provides `time.now()` which returns the current Unix timestamp. | [time module](https://yara.readthedocs.io/en/v4.2.3/modules/time.html) |
 | `console` | Print debug messages during rule evaluation via `console.log()`. Useful when developing and testing rules. | [console module](https://yara.readthedocs.io/en/v4.2.3/modules/console.html) |
+| `macho` | Parse and inspect Mach-O binaries (macOS executables and libraries) — headers, segments, sections, entry point, and the architectures of a universal binary. Sensor 5.3.5 and later. | — |
 
-> **Note:** Modules such as `dotnet`, `cuckoo`, `macho`, and `dex` are **not** enabled in the sensor build.
+> **Note:** Modules such as `dotnet`, `cuckoo`, and `dex` are **not** enabled in the sensor build.
 
 ## External Variables
 
@@ -25,7 +26,7 @@ The sensor defines the following **string** external variables that are automati
 |----------|------|-------------|----------------|
 | `filename` | string | Base name of the file being scanned (e.g. `suspicious.exe`). | All platforms |
 | `filepath` | string | Full path of the file being scanned (e.g. `/home/user/suspicious.exe`). | All platforms |
-| `extension` | string | File extension extracted from the file name (e.g. `exe`). | All platforms |
+| `extension` | string | File extension extracted from the file name, including the leading dot (e.g. `.exe`). | All platforms |
 | `filetype` | string | Reserved for future use. Currently always empty. | — |
 | `owner` | string | OS user name that owns the file. Resolved from the file's UID via `getpwuid`. | Linux, macOS only. Empty on Windows. |
 | `md5` | string | Reserved for future use. Currently always empty. | — |
@@ -36,7 +37,7 @@ The sensor defines the following **string** external variables that are automati
 rule SuspiciousScript
 {
     condition:
-        extension == "ps1" and
+        extension == ".ps1" and
         owner != "root"
 }
 

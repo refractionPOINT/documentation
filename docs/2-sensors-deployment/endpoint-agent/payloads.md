@@ -33,6 +33,12 @@ The STDOUT and STDERR data will be returned in a related `RECEIPT` event, up to 
 
 The payload is retrieved by the endpoint agent over HTTPS to the Ingestion API DNS endpoint. This DNS entry is available from the Sensor Download section of the web app if you need to allow it.
 
+The sensor receives the address to download from, and the credentials for it, from the cloud after it connects, along with its artifact collection configuration. It keeps them in memory only, so they have to arrive again after each sensor restart. A `put` or `run --payload-name` task that reaches the sensor before they do, for example from a rule that runs on `CONNECTED`, downloads nothing: on sensor version 5.3.5 and later, its `RECEIPT` carries `ERROR` `9` and the `ERROR_MESSAGE` `payload download is not configured yet (no artifact collection config received from the cloud)`. Send the task again a little later. If the error persists, check that the [Artifact](../../5-integrations/extensions/limacharlie/artifact.md) extension is enabled for the organization.
+
+## Billing
+
+Payload data is billed on the bytes sent to endpoints, counted once per endpoint the payload is sent to, at [[price:payloads]] per GB (the standard list price): a 1 GB payload run on 10 endpoints is 10 GB. The [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `payloads` product.
+
 ## Upload / Download via REST
 
 Creating and getting Payloads is done asynchronously. The relevant REST APIs will return specific signed URLs instead of the actual Payload. In the case of a retrieving an existing payload, simply doing an HTTP GET using the returned URL will download the payload content. When creating a Payload the returned URL should be used in an HTTP PUT using the URL like:

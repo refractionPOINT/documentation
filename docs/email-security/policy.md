@@ -9,7 +9,7 @@ fleet-wide policy are a script, not a UI workflow.
 | Hive | Records | Purpose |
 |---|---|---|
 | `mailsec_provider` | one per mail connection | which tenant to protect, with which credential — see [Connecting Providers](providers.md) |
-| `mailsec_policy` | many, discriminated by `policy_type` | automations, exclusions, VIPs, thresholds, banners, retention, reporter replies, sample submission, hunt defaults, clustering |
+| `mailsec_policy` | many, discriminated by `policy_type` | automations, exclusions, VIPs, thresholds, banners, retention, reporter replies, sample submission, hunt defaults, clustering, threat feeds |
 | `dr-mail` | one per rule | all mail rules, including installed defaults — see [Custom Rules](custom-rules.md) |
 
 <span id="managed_rules"></span>
@@ -37,7 +37,7 @@ How each type composes:
 |---|---|
 | `automations` | Concatenated in name order; evaluated as an ordered list |
 | `exclusions` | Concatenated — a set of independent suppressions |
-| `vips` | Union, deduplicated and sorted |
+| `vips`, `threat_feeds` | Union, deduplicated and sorted |
 | `thresholds` | Last writer wins per field, with the ordering invariant re-checked afterwards |
 | `banners`, `reporter_reply`, `sample_sharing`, `hunt_defaults`, `clustering` | Last writer wins per field |
 | `retention` | **Minimum** wins — the shortest horizon for each field; see [Retention](#retention) |
@@ -68,7 +68,10 @@ once a day while it stays disabled — see
 The console's **Policy** page edits every record type, and saves are
 **patch-preserving**: fields the form does not manage are written back exactly as
 they were. Editing a policy record in the UI never silently drops a field you set
-through the API or through git-sync.
+through the API or through
+[Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture).
+If Git Sync manages a record, a later pull puts the repository's version back, so
+make lasting changes in the repository.
 
 ### Defaults
 
@@ -664,19 +667,17 @@ server from your verified claims rather than taken from the request.
 | Event | When the data is deleted | What cancels it |
 |---|---|---|
 | The organization unsubscribes from Email Security | **30 days** later | Resubscribing at any point inside those 30 days |
-| The organization's free trial ends and it stays on the free tier | **30 days** later | Moving the organization off the free tier at any point inside those 30 days |
 | The organization itself is deleted | After a **7-day** grace period | The organization is found to exist again before the purge |
 
 Grace periods start when the cleanup process observes the condition. Deletion
 runs asynchronously after the grace period; normal retention policies still apply.
 
 None of them needs anyone to ask. The 30-day delay exists so that unsubscribing
-by mistake, letting a trial lapse over a holiday, or moving billing around is
-recoverable — and undoing the thing that started the clock is all the recovery
-takes. The two cancellations are **not interchangeable**: resubscribing does not
-cancel a deletion scheduled because a trial ended, and upgrading does not cancel
-one scheduled because the organization unsubscribed. Each undoes only what it
-contradicts.
+by mistake is recoverable, and undoing the thing that started the clock is all
+the recovery takes: resubscribing inside those 30 days cancels the deletion. The
+free tier never starts a deletion of its own, because it does not expire. A deletion that an
+older deployment scheduled because a trial ended is cancelled automatically once
+the organization resolves as free or paid, so it needs no action from you.
 
 ### You are told before it happens
 
@@ -696,75 +697,76 @@ watch, and a D&R rule or an output can act on either. Each notice is delivered
 exactly once per scheduled deletion; if the deadline moves, the notices are
 re-sent for the new date.
 
-## Plans, the free trial, and the mailbox cap
+## Plans, the free tier, and the mailbox cap
 
 Email Security is generally available. **Subscribing to the Email Security
-extension is the purchase**. Paid usage costs **$1 per protected mailbox per
-month**, billed daily at **$1/30 per mailbox-day** on that day's protected-mailbox
+extension is the purchase**. Paid usage costs **[[price:email_security]] per protected mailbox per
+month**, billed daily at **[[price:email_security]]/30 per mailbox-day** on that day's protected-mailbox
 count. See [security product billing](../7-administration/billing/security-products.md).
 
-An organization gets the trial when it is on the LimaCharlie free tier: its
-configured sensor quota is **2 or less**. Raising the quota above **2** moves the
-organization to a paid plan, lifts the trial limits, and starts usage billing.
+Email Security has a **perpetual free tier**, like the two free sensors of the
+LimaCharlie Community Edition. An organization is on the free tier when its
+configured sensor quota is **2 or less**. It protects up to **10 mailboxes**,
+with no trial period, no expiry, no pause and no deletion for running out of
+time. Raising the quota above **2** moves the organization to a paid plan, lifts
+the mailbox cap and starts usage billing.
 
-| | Trial | Paid |
+| | Free | Paid |
 |---|---|---|
-| Duration | **14 days** from the day Email Security was enabled | No trial duration limit |
-| Protected mailboxes | **25** | No plan-imposed mailbox cap |
+| Duration | **Perpetual**: no trial, no expiry | Billed per protected mailbox |
+| Protected mailboxes | **10** per organization | No plan-imposed mailbox cap |
 | Everything else — detections, remediation, retention, API, telemetry | Identical | Identical |
 
-Read `coverage.entitlement` for the trial countdown, mailbox coverage and any
-scheduled deletion.
+Read `coverage.entitlement` for the plan, mailbox coverage and any scheduled
+deletion.
 
-### The 14-day clock
+### The 10-mailbox cap
 
-The clock starts the day the organization first subscribes to
-`ext-email-security` and is recorded durably. **Unsubscribing and resubscribing
-does not restart it**: the clock survives an unsubscribe, so a trial is 14 days
-once rather than 14 days per subscription. Moving the organization off the free
-tier clears the limits immediately.
+A free organization protects up to **10 mailboxes**. The cap applies to the whole
+organization, across every connected mail tenant, not per connection.
 
-Read the remaining time from the `entitlement` block of
-[`GET /coverage`](api-reference.md#reads): `trial_ends_at` and
-`trial_days_remaining`.
-
-### What happens when the trial ends
-
-If the organization stays on the free tier at expiry, collection pauses and
-configuration is kept:
-
-- **Ingestion pauses.** No new mail is analyzed, and the mail connections are
-  not renewed, so the provider's own watches expire on their own schedule.
-- **Nothing is deleted, and nothing is changed.** The connections, the policy
-  records and every message already analyzed are intact and follow their normal
-  [retention](#data-retention-and-deletion).
-- **A 30-day purge grace period starts when expiry is observed**, with the
-  notices described above. Data is removed after that grace period unless the
-  organization upgrades.
-
-Raising the configured sensor quota above **2** lifts the trial limits, allows
-collection to resume, and cancels trial-expiry deletion if the upgrade happens
-before the purge. Usage is then billed.
-
-### The 25-mailbox cap
-
-A trial organization protects up to 25 mailboxes. The cap applies to the whole
-organization, across every connected mail tenant, and limits **new mailbox
-protection** only:
-
-- Discovery still finds every mailbox in the tenant — the ones past the cap are
-  reported as `discovered` rather than `protected`, so you can see exactly how
-  much of the estate is not covered.
-- A mailbox that is already protected is **never** dropped to fit a cap. If the
-  cap is reached, further mailboxes stop being protected; the ones already being
-  watched keep being watched.
+- Discovery still finds every mailbox in the tenant. The ones past the cap are
+  not protected, so you can see exactly how much of the estate is not covered.
+- **Mailboxes beyond 10 are not protected.** If a free organization has more than
+  10 protected mailboxes, for example after moving from a paid plan back to the
+  free tier, the extras are moved out of protection (they go back to `discovered`)
+  and **10 stay protected**.
+- **Already-analyzed mail is not deleted.** It follows its normal
+  [retention](#data-retention-and-deletion); only mailboxes moved out of
+  protection stop being protected.
 - Use [`exclusions`](#exclusions) and the connection's `scope` to choose *which*
-  25 mailboxes matter — the executives and finance addresses attacks aim at are
-  the ones worth spending a trial on.
+  10 mailboxes matter. The executives and finance addresses attacks aim at are
+  the ones worth keeping inside the cap.
 
-`GET /coverage`'s `entitlement` block reports `mailbox_cap`, `mailboxes_active`,
-`mailboxes_over_cap` and `mailbox_cap_reached`, so the shortfall is a number
-rather than a discovery.
+`GET /coverage`'s `entitlement` block reports `mailbox_cap`,
+`mailboxes_active`, `mailboxes_over_cap` and `mailbox_cap_reached` for a free
+organization. `mailboxes_over_cap` counts mailboxes that are still protected
+above the limit while the trim catches up. It returns to zero after the trim;
+zero does not mean every discovered mailbox is protected.
+
+`mailboxes_held_by_cap` counts discovered mailboxes awaiting protection while
+the enforced mailbox cap is full. For example, after a trim, the organization
+can have 10 protected mailboxes, 4 discovered mailboxes awaiting protection,
+and `mailboxes_over_cap: 0`. The console shows the waiting count on the Email
+Security overview and in Settings.
+
+This is a current capacity signal, not a record of which mailboxes were trimmed.
+It includes mailboxes that have never been protected. It is zero when the plan
+is resolved and the enforced cap is not full, and absent when the plan cannot
+be resolved. Older service versions may also omit it; an absent count is unknown,
+not zero. A waiting mailbox may have other setup or provider issues, so raising
+the cap alone does not guarantee it will become protected.
+
+### Protecting more than 10 mailboxes
+
+Raise the organization's configured sensor quota **above 2**, to at least 3, on
+the console's billing page. The organization is then on a paid plan: the cap is
+lifted and **every protected mailbox is billed at [[price:email_security]] per month**, including the
+first 10: the free allowance is not subtracted from the bill, the same as
+sensors.
+
+Lowering the sensor quota back to 2 or less returns the organization to the free
+tier, and the cap applies again as described above.
 
 ### Requesting a purge
 
@@ -903,6 +905,44 @@ body is normalized before it is hashed.
     immediately, rather than only for mail that arrives afterwards — and the
     digest an analyst is looking at is never a value the product quietly stopped
     maintaining.
+
+---
+
+## `threat_feeds`
+
+Names the lookups that hold the malicious URLs you want every message's links
+checked against. Nothing is configured by default.
+
+```yaml
+policy_type: threat_feeds
+malicious_url_refs:
+  - hive://lookup/abusech-urlhaus-domains
+```
+
+| Field | |
+|---|---|
+| `malicious_url_refs[]` | **Required**, at least one. Each entry must be `hive://lookup/<name>`. A lookup whose keys are malicious URLs or the domains of malicious URLs |
+
+Records of this type union, like `vips`: two records that each name a feed mean you
+want both.
+
+Every link in a message is tested against each lookup, after a mail gateway's
+rewrite has been unwrapped. A hit in any of them marks the link as known malicious
+(`enrichments/link_features/?/in_urlhaus`), and that fact drives the default rule
+`ms-link-known-malicious-url`. **Without a `threat_feeds` record that rule never
+fires**, and the field is false on every link. A false value therefore means "not
+listed in a feed you named", and never "checked and clean". Do not write a rule that
+reads it negatively.
+
+Each message is tested against at most 256 distinct URLs. The first URL of each
+domain goes first, and domains outside the top-1M ranking go before ranked ones. A
+link that missed the cut carries `feed_lookup_skipped`, and the default coverage
+rule `ms-coverage-link-feed-lookups-skipped` scores the gap.
+
+The lookups are the ones [Lookup Manager](../5-integrations/extensions/limacharlie/lookup-manager.md)
+maintains from a feed you chose, so the same record can serve your endpoint rules
+too. See [IOC & Reputation Feeds](ioc-feeds.md) for setting one up and for
+licensing.
 
 ---
 

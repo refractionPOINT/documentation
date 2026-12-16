@@ -9,6 +9,8 @@ The CLI is the recommended integration for agents that aren't Claude Code. Two t
 
 The [MCP server](mcp-server.md) can be added alongside the CLI when you want structured tools with typed results, or used on its own for clients that can't run shell commands.
 
+New to LimaCharlie? Paste one line into your assistant and let it [onboard you](../ai-setup.md).
+
 ## The CLI in 60 seconds
 
 ```bash
@@ -128,6 +130,8 @@ Regardless of tool, agents perform dramatically better with standing context abo
       `event/DOMAIN_NAME contains 'example'`, operators: `==`, `!=`,
       `contains`, `ends with`, `>`, `is`.
     - Projection: `event/X as Alias`, `COUNT()`, `COUNT_UNIQUE()`,
+      `SUM()` and `AVG()` (numeric fields only), `MIN()`, `MAX()`,
+      `SUM_UNIQUE()` and `AVG_UNIQUE()` (distinct numeric values only),
       `GROUP BY()`, `ORDER BY(x desc)`, `LIMIT n`.
 
     Examples:

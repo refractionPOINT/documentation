@@ -35,17 +35,18 @@ Only enabled records apply. Records created without metadata are enabled by defa
 
 | Kind | Matches | Platforms |
 | --- | --- | --- |
-| `path` | An exact file path. If the value ends with `\` or `/`, it matches every file under that directory instead. | Windows, macOS |
+| `path` | An exact file path. If the value ends with `\` or `/`, it matches every file under that directory instead. | Windows, macOS, Linux |
 | `signer` | The Authenticode subject of the signing certificate on Windows, or the Apple Team ID on macOS. | Windows, macOS |
 | `signing_id` | The macOS code-signing identifier. | macOS |
 | `signer_root` | The SHA-256 thumbprint of any certificate in the validated certificate chain. | Windows |
-| `sha256` | The SHA-256 hash of the file, as 64 hex characters. | Windows, macOS |
+| `sha256` | The SHA-256 hash of the file, as 64 hex characters. | Windows, macOS, Linux |
 
 Notes on each kind:
 
 - **`path`.** There are no wildcards. `*` and `?` are literal characters. Matching is case-insensitive for ASCII characters.
-- **`signer_root`.** Use the 64-character SHA-256 thumbprint. Windows shows the 40-character SHA-1 thumbprint by default, and that value does not match. The rule matches if any certificate in the chain, root or intermediate, has the thumbprint.
-- **`sha256`.** A hash rule pins one exact build of one file. It stops matching when the vendor ships an update, so it suits denying a known bad file better than allowing software that updates.
+- **`signer_root`.** Use the 64-character SHA-256 thumbprint. Windows shows the 40-character SHA-1 thumbprint by default. The hive refuses it when you save the rule. The rule matches if any certificate in the chain, root or intermediate, has the thumbprint.
+- **Linux.** Only `path` and `sha256` can match on a Linux host, because its files carry no signature. See [Rules on Linux](../../5-integrations/extensions/limacharlie/app-control/linux.md#rules-on-linux).
+- **`sha256`.** A hash rule pins one exact build of one file. It stops matching when the vendor ships an update, so it suits denying a known bad file better than allowing software that updates. It also needs the sensor to hash the file, which it may not do for a large one: see [Programs the sensor cannot hash](../../5-integrations/extensions/limacharlie/app-control.md#programs-the-sensor-cannot-hash).
 
 An `installer` rule takes every kind except `sha256`. The hive refuses it with `an installer cannot be named by sha256`.
 
@@ -62,6 +63,8 @@ The sensor evaluates the rules that apply to the sensor's policy in this order a
 5. The policy stance. An `allowlist` denies anything not allowed. A `blocklist` allows anything not denied.
 
 So a deny rule always wins over an allow rule, whatever their order or names. Under a `blocklist`, an allow rule never changes an outcome, and neither does an installer rule.
+
+One thing comes before the deny rules: on Windows and macOS, the sensor allows its own binaries, recognized by their code signature, without checking any rule. A deny rule that matches one has no effect.
 
 At most 10,000 rules may apply to a single policy. A rule with an empty `policies` list counts toward every policy.
 
@@ -132,7 +135,7 @@ This allows everything signed by a company. The `value` is the Authenticode subj
 }
 ```
 
-Take the exact string from a real execution rather than typing it. The `APP_CONTROL_SIGNER` field of an `APP_CONTROL_DENIED` event shows the signer the sensor saw. See [Reading would-be blocks](../../5-integrations/extensions/limacharlie/app-control.md#reading-would-be-blocks).
+Take the exact string from a real execution rather than typing it. The `APP_CONTROL_SIGNER` field of an `APP_CONTROL_DENIED` event shows the signer the sensor saw. A signer of 128 bytes or more is left out of these events in `permissive_sync` and `enforcing`. Take the string from an event of a host in `permissive`, where it is complete, or use `APP_CONTROL_ISSUER_THUMBPRINT` in a `signer_root` rule. A `signer_root` rule trusts everything issued under that certificate. See [Reading would-be blocks](../../5-integrations/extensions/limacharlie/app-control.md#reading-would-be-blocks).
 
 ### A deny rule that overrides allows
 
@@ -212,11 +215,11 @@ limacharlie hive set \
   --key temp-allow-vendor-setup \
   --input-file temp-rule.json \
   --enabled \
-  --expiry 1793491200 \
+  --expiry 1825027200 \
   --comment "Vendor installer, approved for the November maintenance window"
 ```
 
-`1793491200` is 2026-11-01 00:00:00 UTC. The hive stores expiry in milliseconds, so `hive get` shows `1793491200000`. If you write the record with a `usr_mtd` block instead of the flag, give the expiry in milliseconds there.
+`1825027200` is 2027-11-01 00:00:00 UTC. Replace it with your own date: a rule whose expiry has passed is ignored. The hive stores expiry in milliseconds, so `hive get` shows `1825027200000`. If you write the record with a `usr_mtd` block instead of the flag, give the expiry in milliseconds there.
 
 ### Listing and reading rules
 

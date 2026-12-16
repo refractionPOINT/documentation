@@ -15,12 +15,12 @@ the organization to be subscribed to the `ext-cloud-security` extension (a `403`
 tells you to subscribe).
 
 The read surface includes: `findings` (risk-ranked worklist with keyset pagination
-and server-side filters), `findings/facets`, `findings/classes` (the canonical
+and server-side filters, including the repeatable `rule_id`), `findings/facets`, `findings/rule-counts` (findings per status for each rule, by `rule_id` or a compliance `framework`), `findings/classes` (the canonical
 finding-class enum), `findings/causes` (findings grouped by the object whose single
 edit fixes them), `attack-paths` (with the same filter selectors), `chokepoints`
 (incl. the principal-exposure metrics), `ciem/public-access`, `ciem/facets`,
 `ciem/identities` (the filtered, paginated Access list), `ciem/identity` (the
-Identity 360 view of one principal, `?urn=`), `inventory` (+`inventory/facets`),
+rollup row of one principal, `?urn=`: counts and posture facets, not its grants), `inventory` (+`inventory/facets`),
 `data-security/facets` (+`data-security/stores`), `topology` (server-side estate
 aggregates), `compliance` (+`compliance/frameworks`,
 `compliance/assignments`), `policy/vocabulary` (the
@@ -61,15 +61,28 @@ multi-tenant policy management a script, not a UI workflow.
 
 | Hive | Record | Purpose |
 |---|---|---|
-| `cloudsec_provider` | one per connection | what to collect — one of thirteen connectors spanning cloud infra, identity/IdP, SaaS, AI, and LimaCharlie self-inventory (see [Providers](../cloud-security/providers.md) for the full list) |
+| `cloudsec_provider` | one per connection | what to collect — one of sixteen connectors spanning cloud infra, identity/IdP, SaaS, AI, and LimaCharlie self-inventory (see [Providers](../cloud-security/providers.md) for the full list) |
 | `cloudsec_policy` | many, typed by `policy_type` | `classification` (crown jewels), `coverage` (EDR expectation — accepted but not yet evaluated; see the [Configuration reference](../cloud-security/configuration.md)), `emission` (event feed), `exclusions` (resource escape hatch), `suppression` (finding disposition rules), `compliance` (scoped framework assignment), [`rules`](../cloud-security/custom-rules.md) (your own posture detections, plus overrides of the built-in ones), [`sla`](../cloud-security/remediation-sla.md) (remediation due dates) |
 | `cloudsec_query` | one per saved query | org-shared saved graph queries (the Query Console library) |
 | `cloudsec_code_rule` | one per rule file | the Semgrep/Opengrep static-analysis rules [Code Security](../cloud-security/code-security/code-rules.md) runs. LimaCharlie's defaults are seeded here at subscription and are yours to edit, disable or delete |
 
-!!! note "`limacharlie sync` does not cover these hives"
-    The `cloudsec_*` hives are outside the set `limacharlie sync` walks, so a
-    config pull/push will not round-trip them. Manage them with explicit
-    `limacharlie hive set` / `hive get` calls — the loops below are the pattern.
+!!! note "`limacharlie sync` and Git Sync"
+    The `limacharlie sync` command pulls and pushes these hives with
+    `--hive-cloudsec-policy`, `--hive-cloudsec-provider`, `--hive-cloudsec-query`
+    and `--hive-cloudsec-code-rule`. Put the records under `hives:` in the
+    config file, each with `data:` and `usr_mtd:` (set `usr_mtd: {enabled: true}`
+    or the record is created disabled), then run
+    `limacharlie sync push --config-file cloudsec.yaml --hive-cloudsec-policy`
+    with the flags for the hives the file holds. Add `--dry-run` first. Without
+    `--force`, a push adds and updates records and never deletes. These flags
+    need a CLI release that has them (check `limacharlie sync push --help`).
+    The [Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture)
+    extension carries all four hives: turn on their `sync_hives` switches and
+    list the files in each tenant's `index.yaml`, and every scheduled pull
+    applies them. Leave its `secret` switch off. Provider records hold only
+    `hive://secret/` references, so their credentials never go to Git. An
+    explicit `limacharlie hive set` call per record, as in the loops below,
+    works too.
 
 ### Onboarding a tenant (recipe)
 
@@ -104,6 +117,49 @@ EOF
 limacharlie hive set --hive-name cloudsec_policy --key classification \
   --oid $OID --input-file classification.json --enabled
 ```
+
+### Connecting an Oracle Cloud tenancy (recipe)
+
+An OCI connection is a provider record plus a secret that holds the PEM private
+key of the scanner user's API signing key. Create the secret from the key file,
+then the record. The record's secret reference is the only link to the key.
+
+```bash
+# 1. The secret: {"private_key": "<PEM>"} (add "passphrase" for an encrypted key).
+( set -o pipefail
+  jq -n --rawfile k lc-oci.pem '{private_key: $k}' \
+    | jq -Rs '{secret: .}' \
+    | limacharlie secret set --key oci-scanner --oid $OID --enabled ) \
+  && rm -f lc-oci.pem
+
+# 2. The provider record.
+cat > oci-provider.json <<EOF
+{
+  "provider_type": "oci",
+  "oci_tenancy_id": "ocid1.tenancy.oc1..<unique-id>",
+  "oci_user_id": "ocid1.user.oc1..<unique-id>",
+  "oci_fingerprint": "12:34:56:78:9a:bc:de:f0:12:34:56:78:9a:bc:de:f0",
+  "oci_region": "us-ashburn-1",
+  "credentials": "hive://secret/oci-scanner"
+}
+EOF
+limacharlie hive set --hive-name cloudsec_provider --key ${ORG_CODE}-oci \
+  --oid $OID --input-file oci-provider.json --enabled
+```
+
+`oci_region` is the tenancy's **home** region. Add `oci_regions` to limit the
+regions scanned and `oci_compartment_id` to collect one compartment and the
+compartments inside it. The free tier requires `oci_compartment_id` and collects
+that one compartment only. The `oci_*` fields are rejected on any other
+`provider_type`. The IAM policy and the key format are in
+[Oracle Cloud provider setup](../cloud-security/provider-setup/oci.md).
+
+A keyless connection has no API key: set `oci_auth_mode: keyless`,
+`oci_domain_url` and `oci_client_id` instead of `oci_user_id` and
+`oci_fingerprint`, and store `{"client_secret": "<secret>"}` as the secret. The
+identity domain's trust lists the organization ID of each LimaCharlie
+organization it admits. See
+[Keyless connection](../cloud-security/provider-setup/oci.md#keyless-connection).
 
 ### Multi-tenant policy push (recipe)
 
@@ -223,8 +279,14 @@ respond:
       detect_id: "{{ .event.finding.fingerprint }}"
       cat: "cloudsec:{{ .event.finding.rule_id }}"
       source: '{{ "cloudsec" }}'
-      detect: "{{ .event.finding }}"
+      detect: event.finding
 ```
+
+A value without `{{ }}` is a path into the event and keeps its type, so
+`detect: event.finding` hands Cases the finding as an object. A value with
+`{{ }}` is rendered to text, which is why `{{ .event.finding }}` would arrive as
+a string and be refused, and why fixed strings such as `source` are written
+`{{ "cloudsec" }}`: a bare `cloudsec` would be read as a path and dropped.
 
 **Resolve the case when the sweep confirms the fix:**
 

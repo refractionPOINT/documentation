@@ -392,7 +392,8 @@ indicating the event did NOT match like:
 ### Testing Historical Data
 
 The final test is to run the rule against historical data. If you are not using an
-organization on the free tier, note that the Replay API is billed on usage. In the
+organization on the free tier, note that the Replay API is billed on usage ([[price:replay]] per million events
+evaluated at list price). In the
 following step we will run against all historical data from the organization, so if
 your organization is not on the free tier and it is large, there may be non-trivial
 costs associated.

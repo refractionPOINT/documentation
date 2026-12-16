@@ -6,6 +6,8 @@ The LimaCharlie CLI is installed as part of the [Python SDK](sdks/python-sdk.md)
 pip install limacharlie
 ```
 
+On Python 3.10 to 3.13, install `'limacharlie[zstd]'` instead for smaller API responses (see [Compressed Responses](#compressed-responses)).
+
 The CLI uses a `limacharlie <noun> <verb>` command pattern. Every command supports `--help` for detailed usage and `--ai-help` for AI-optimized explanations. Run `limacharlie --help` to see all available commands.
 
 ## Authentication
@@ -37,6 +39,16 @@ You can also specify a `UID` (User ID) during login to use a *user* API key repr
 ### Option 2 - Environment Variables
 
 You can use the `LC_OID` and `LC_API_KEY` and `LC_UID` environment variables to replace the values used logging in. The environment variables will be used if no other credentials are specified.
+
+## Compressed Responses
+
+In `limacharlie` releases after 5.12.2, the CLI asks the API for compressed responses and decodes them transparently, so command output is unchanged. Large responses such as `limacharlie search run` result pages typically arrive several times to more than ten times smaller.
+
+- zstd gives the smallest responses. It is used on Python 3.14 and newer, and on Python 3.10 to 3.13 when installed with `pip install 'limacharlie[zstd]'` (or `pipx install 'limacharlie[zstd]'`). Otherwise gzip is used.
+- Set `LC_NO_RESPONSE_COMPRESSION=1` to turn compression off.
+- A compressed response may decode to at most 1 GiB. Set `LC_MAX_DECODED_RESPONSE_BYTES=<bytes>` to change the limit, or `0` to remove it.
+
+See [Compressed Responses](sdks/python-sdk.md#compressed-responses) in the Python SDK documentation for details.
 
 ## Docker Image
 
@@ -126,6 +138,8 @@ Search for Indicators of Compromise (domains, IPs, file hashes, etc.) across the
 limacharlie ioc --help
 ```
 
+See [Cross-Tenant IOC Search](../4-data-queries/ioc-search.md) for examples that search every organization you can access.
+
 ### Extensions
 
 Manage extension subscriptions.
@@ -186,20 +200,20 @@ limacharlie cloudsec entity --help
 
 ### Add Users
 
-Add single or multiple users to a LimaCharlie organization. Added users will be sent an email to confirm their address, enable the account and create a new password.
+Add one or more users to a LimaCharlie organization by email, with a role. If a person has no LimaCharlie account, `user invite` creates one and emails them a link to set a password, then gives them access with the role you choose. If their company enforces SSO sign-in, no account is created: they get an invitation email, sign in once with their company SSO, and you run the command again.
 
-Keep in mind that this action operates in the user context which means you need to use a user scoped API key. For more information on how to obtain one, see <https://api.limacharlie.io/static/swagger/#getting-a-jwt>
+Creating accounts needs user credentials: sign in with `limacharlie auth login` or use a user scoped API key. For more information on how to obtain one, see <https://api.limacharlie.io/static/swagger/#getting-a-jwt>. With an organization API key, a person who has no account gets an email asking them to sign up, and you run the command again after they have.
 
-Add a single user:
+Add a single user (the role defaults to Basic):
 
 ```bash
-limacharlie user add --email user1@example.com
+limacharlie user invite --email user1@example.com
 ```
 
-Add multiple users:
+Add multiple users with a role (Owner, Administrator, Operator, Viewer or Basic):
 
 ```bash
-limacharlie user add --email user1@example.com,user2@example.com,user3@example.com
+limacharlie user invite --email user1@example.com,user2@example.com,user3@example.com --role Viewer
 ```
 
 Add multiple users from new line delimited entries in a text file:
@@ -212,8 +226,10 @@ user3@example.com
 ```
 
 ```bash
-limacharlie user add --file users_to_add.txt
+limacharlie user invite --file users_to_add.txt --role Operator
 ```
+
+The command prints one result per email: `email`, `outcome` (`added`, `already_member` or `invite_sent`), `account_created`, `sso_required`, `role` and `note`. A user who already had access is reported as `already_member` and keeps the role they have. See [User Access](../7-administration/access/user-access.md#adding-users-with-the-cli) for what each field means.
 
 ### AI Sessions
 

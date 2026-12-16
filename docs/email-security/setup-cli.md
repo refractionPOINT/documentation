@@ -16,8 +16,8 @@ both are shown.
 Email Security is enabled per organization by subscribing to the
 `ext-email-security` extension. The subscription is the enable gate: without it
 every `/v1/mailsec/*` route is refused, and the console shows a subscribe screen
-instead of the product. **Subscribing is the purchase**. Paid usage is **$1 per
-protected mailbox per month**, billed daily at **$1/30 per mailbox-day** on that
+instead of the product. **Subscribing is the purchase**. Paid usage is **[[price:email_security]] per
+protected mailbox per month**, billed daily at **[[price:email_security]]/30 per mailbox-day** on that
 day's protected-mailbox count. See [security product billing](../7-administration/billing/security-products.md).
 
 ```bash
@@ -35,25 +35,20 @@ create automation policy records. With no automation policy, automatic actions
 are off; a new automation rule defaults to `alert_only`, so it records intent
 without moving mail. See [Policy Reference](policy.md).
 
-!!! info "Free trial: 14 days, 25 mailboxes"
-    An organization on the LimaCharlie free tier gets Email Security in full for
-    **14 days** and protects up to **25 mailboxes** while it does. Every feature
-    is the same as on a paid plan; only the duration and the mailbox count
-    differ. The clock starts the day you subscribe and **does not restart if you
-    unsubscribe and resubscribe**, so point the 25 at the mailboxes that matter
-    — start with the executives, finance and the abuse mailbox.
-
-    When the trial ends, ingestion pauses and nothing is deleted; the data is
-    removed after a **30-day purge grace period** unless the organization moves
-    off the free tier before the purge, and
-    you are told before that happens. The full rules, and the exact fields to
-    read the countdown from, are in
-    [Plans, the free trial, and the mailbox cap](policy.md#plans-the-free-trial-and-the-mailbox-cap).
+!!! info "Free tier: up to 10 mailboxes, forever"
+    An organization on the LimaCharlie free tier gets Email Security in full and
+    protects up to **10 mailboxes**, with no trial period and no expiry. Every
+    feature is the same as on a paid plan; only the mailbox count differs.
+    Mailboxes beyond 10 are not protected, so point the 10 at the mailboxes that
+    matter — start with the executives, finance and the abuse mailbox. The full
+    rules are in
+    [Plans, the free tier, and the mailbox cap](policy.md#plans-the-free-tier-and-the-mailbox-cap).
 
     The free tier means a configured sensor quota of **2 or less**. Raising it
-    above **2** moves the organization to a paid plan, lifts the trial limits,
-    and starts usage billing. Check `mailsec coverage` and its `entitlement`
-    block for the trial countdown and any scheduled deletion.
+    above **2** moves the organization to a paid plan, lifts the mailbox cap, and
+    bills **every** protected mailbox at [[price:email_security]] per month. Check `mailsec coverage`
+    and its `entitlement` block for the plan, the mailbox counts and any
+    scheduled deletion.
 
 ## 2. Grant the permissions
 
@@ -90,6 +85,7 @@ always referenced, never inlined into the connection record.
 |---|---|---|
 | Microsoft 365 | An Entra ID app registration with **application** permissions and a client secret | [Microsoft 365](provider-setup/microsoft-365.md) |
 | Google Workspace | A Google Cloud service account with **domain-wide delegation**, plus a Pub/Sub topic and subscription in the same project | [Google Workspace](provider-setup/google-workspace.md) |
+| IMAP (personal Gmail or any IMAP host) | A password or Gmail **app password** for each mailbox, stored as one secret per mailbox | [IMAP Mailboxes](provider-setup/imap.md) |
 
 !!! tip "The console renders your own setup guide"
     The setup steps, OAuth scopes and `gcloud` commands are served by the
@@ -104,6 +100,7 @@ always referenced, never inlined into the connection record.
     ```bash
     limacharlie mailsec onboarding --provider gworkspace --oid $OID
     limacharlie mailsec onboarding --provider m365 --oid $OID
+    limacharlie mailsec onboarding --provider imap --oid $OID
     ```
 
     Fill the Google commands in advance with your project details:
@@ -171,7 +168,11 @@ in this scope too; otherwise user reports cannot arrive. Omitting `scope`
 or leaving its include lists empty covers **every discovered mailbox**, subject
 to exclusions and any domain filter. `include_addresses` and `exclude_addresses`
 entries must contain `@`; `domains` entries must be bare domains containing a dot,
-with no `@` or slash. Exclusions win over inclusions.
+with no `@` or slash. Exclusions win over inclusions. To protect a group's
+members instead, list the groups under `include_groups`: on Microsoft 365, the
+group's object ID or mail address; on Google Workspace, its email address or ID.
+This needs one extra grant. See
+[Protecting a subset of mailboxes with groups](providers.md#protecting-a-subset-of-mailboxes-with-groups).
 
 `ingest.backfill_days` accepts **0–90**, default **14**. `0` disables the initial
 connection-setup history pass; it does not delete already indexed mail and is
@@ -194,6 +195,10 @@ limacharlie hive set --hive-name mailsec_provider --key m365-prod \
     disabled `mailsec_provider` record is not a connection — nothing is
     discovered, subscribed or ingested — so a first connection that appears to
     do nothing is usually this.
+
+IMAP is saved the same way, but as one record that lists every mailbox, each
+with its own secret and no top-level `credentials`; see
+[IMAP Mailboxes](provider-setup/imap.md#connect-the-mailboxes).
 
 The full field reference — scope, provider-specific delivery mode, features — is in
 [Connecting Providers](providers.md).
@@ -259,26 +264,27 @@ parse-degradation rate, backfill progress, the emission backlog, open reports,
 active campaigns, and the effective automation mode.
 
 It also carries an `entitlement` block: which plan the organization is on, when
-a trial ends, how many mailboxes it may protect against how many it is
-protecting, and — if one is scheduled — the date its Email Security data will be
-deleted and what cancels it. On a trial organization this is where you check
-that the 25 mailboxes are the 25 you meant:
+how many mailboxes it may protect against how many it is protecting, and — if
+one is scheduled — the date its Email Security data will be deleted and what
+cancels it. On a free organization this is where you check that the 10 mailboxes
+are the 10 you meant:
 
 ```yaml
 entitlement:
-  plan: trial
-  trial_ends_at: "2026-09-20T14:02:11Z"
-  trial_days_remaining: 12
-  mailbox_cap: 25
-  mailboxes_active: 25
-  mailboxes_over_cap: 118        # discovered, not protected
+  resolved: true
+  plan: free
+  mailbox_cap: 10
+  mailbox_cap_enforced: true
+  mailboxes_active: 10
+  mailboxes_over_cap: 118        # found, not protected
   mailbox_cap_reached: true
 ```
 
 `mailboxes_over_cap` is the number that matters: those mailboxes were found and
-are not being watched. Narrow the connection's `scope`, or move off the free
-tier. See
-[Plans, the free trial, and the mailbox cap](policy.md#plans-the-free-trial-and-the-mailbox-cap).
+are not being watched. Narrow the connection's `scope` (for example with
+`include_groups`), or raise the sensor quota
+above 2. See
+[Plans, the free tier, and the mailbox cap](policy.md#plans-the-free-tier-and-the-mailbox-cap).
 
 !!! note "Backfill is judged, and acts on nothing"
     On connection, the collector walks up to `ingest.backfill_days` (14 by

@@ -63,6 +63,9 @@ path: cat
 value: my-detect-name
 ```
 
+!!! warning "Keep detection names static"
+    `cat` is the `name` of the `report` action that created the detection. If that name contains a template, such as `name: "Reverse shell on {{ .routing.hostname }}"`, every host produces a different `cat`, and an FP rule matching one value misses the others. The same applies to D&R rules that match detections (`target: detection`) and to outputs filtered by category. Keep `report` names static and put per-event details in the action's `metadata`.
+
 ### Ignore Detections for Specific File Name
 
 Ignore any detection that relates to a file name in any path.
@@ -138,6 +141,9 @@ value: web-server-2
     ```bash
     limacharlie fp list
     ```
+
+!!! tip "Very large rule sets"
+    The REST API returns every rule in one response. A hive that is too large for that is refused with HTTP `413` (`HIVE_LISTING_TOO_LARGE`). Page through it with `limit` and `cursor`, or list names only with `mtd_only=true`. The Python and Go SDKs and `limacharlie fp list` do this automatically. See [Listing Records](../7-administration/config-hive/index.md#listing-records), and [Large and Incomplete Results](../8-reference/faq/large-and-incomplete-results.md#fp_listing_too_large) if the legacy `GET /v1/fp/{oid}` answers `FP_LISTING_TOO_LARGE`.
 
 ### Get an FP Rule
 

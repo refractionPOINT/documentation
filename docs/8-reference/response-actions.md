@@ -32,6 +32,20 @@ The above example means that the `evil-process-detected` detection will be gener
 
 The `is_global: true` means that the suppression should operate globally within the Org (tenant), if the value was `false`, the suppression would be scoped per-Sensor.
 
+A suppression descriptor has these fields:
+
+| Field | Required | Type | Description |
+|---|---|---|---|
+| `keys` | Yes | list of strings | The uniqueness key. Each string supports templating (see below). Must not be empty. |
+| `max_count` | One of `max_count` or `min_count` | integer | Maximum number of times the Action runs per key per period. |
+| `min_count` | One of `max_count` or `min_count` | integer | Number of activations per key per period before the Action runs (see [Threshold Activation](#threshold-activation)). |
+| `period` | Yes | duration string | Length of the suppression window, from `1s` to `720h` (30 days), such as `30m`, `1h` or `168h`. See the formats below. |
+| `is_global` | No | boolean | `true` for one counter per Org, `false` (default) for one counter per Sensor. |
+| `count_path` | No | string | Path to an integer in the event to increment the counter by, instead of `1` (see [Variable Count](#variable-count)). |
+
+!!! warning "`period` is a duration string, not a number"
+    Write `period: 1h`, not `period: 3600`. A number is rejected, even though the `ttl` of the `add tag` Action is an integer number of seconds. There is no `d` (day) unit: write 7 days as `168h` and 30 days as `720h`.
+
 The `keys` parameter is a list of strings that support [templating](../4-data-queries/template-transforms.md). Together, the unique combination of values of all those strings (ANDed) will be the uniqueness key this suppression rule uses. By adding to the keys the `{{ .event.FILE_PATH }}` template, we indicate that the `FILE_PATH` of the event generating this `report` is part of the key, while the constant string `evil process-detected` is just a convenient way for us to specify a value related to this specific detection. If the `evil process-detected` component of the key was not specified, then *all* actions that also just specify the `{{ .event.FILE_PATH }}` would be contained in this suppression. This means that using `is_global: true` and a complex key set, it is possible to suppress some actions across multiple Actions across multiple D&R rules.
 
 Key templates support three namespaces:
@@ -66,7 +80,7 @@ The metadata key name is derived from the resource name with special characters 
 
 > Supported Time Period Formats
 >
-> LimaCharlie supports the following formats for time periods: **ns**, **us** (or **µs**, both are accepted), **ms**, **s**, **m**, **h** (nanoseconds, microseconds, milliseconds, seconds, minutes, and hours, respectively)
+> LimaCharlie supports the following formats for time periods: **ns**, **us** (or **µs**, both are accepted), **ms**, **s**, **m**, **h** (nanoseconds, microseconds, milliseconds, seconds, minutes, and hours, respectively). Units can be combined, as in `1h30m`. There is no day unit; the longest period is `720h`.
 
 ### Threshold Activation
 
@@ -83,7 +97,7 @@ Here's an example of this:
     period: 24h
 ```
 
-The above example means the `high-alerts` detection will be generated once per hour but only after the rule the action belongs to has matched 3 times within that period.
+The above example means the `high-alerts` detection will be generated at most once per 24 hours, and only after the rule the action belongs to has matched 3 times within that period.
 
 This could be useful if you wanted to create higher order alerts that trigger a different type of detection, or send a page alert to a SOC, when more than X alerts occurred on a single host per period.
 
@@ -217,19 +231,17 @@ When the network isolation feature is used, LimaCharlie will block connections t
 
 ### seal
 
-Seals the sensor in a persistent fashion (if the sensor/host reboots, it will remain sealed). Only works on platforms supporting the `seal` [sensor command](endpoint-commands.md).
+Seals the sensor, turning on its tamper resistance: local users, administrators included, can no longer stop, replace or uninstall it. Works on Windows, macOS and Linux (macOS and Linux need sensor version 5.5.0 or later).
 
 ```text
 - action: seal
 ```
 
-Sealing a sensor enables tamper resistance, preventing direct modifications to the installed EDR.
-
-> The `seal` command is stateless, so if the endpoint reboots, it will not be in effect. The seal command in D&R rules is stateful, so it sets a flag in the cloud to make sure the endpoint remains sealed even after reboots.
+The sensor keeps the seal on the host, so it holds across restarts and reboots, including while the host is offline. It is also recorded in the cloud, which applies it again when a sensor connects without it. See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
 
 ### unseal
 
-Removes the seal status of a sensor that had it set using `seal`.
+Removes the seal from a sensor, so that it can be stopped or uninstalled locally again.
 
 ```text
 - action: unseal
@@ -276,7 +288,10 @@ Reports the match as a detection. Think of it as an alert. Detections go a few p
 - The organization's Detections page (if `insight` is enabled)
 - The D&R rule engine, for chaining detections
 
-The `name`, `metadata` and `detect_data` parameters support [string templates](../4-data-queries/template-transforms.md) like `detected {{ .cat }} on {{ .routing.hostname }}`, note that the context of the transform is the detection itself and not the original event, so you would refer to `.detect.event.USER_NAME` and not `.event.USER_NAME` for example.
+The `name`, `metadata` and `detect_data` parameters support [string templates](../4-data-queries/template-transforms.md). Their contexts differ:
+
+- `name` is templated against the original event, for example `suspicious login by {{ .event.USER_NAME }} on {{ .routing.hostname }}`.
+- `metadata` and `detect_data` are templated against the detection itself, so you refer to `.detect.event.USER_NAME` and not `.event.USER_NAME`, and to metadata from operators such as `lookup` or `ask ai` as `.mtd.<key>`.
 
 The `metadata` is generally used to populate information about the rule, its author, remediation etc.
 
@@ -313,7 +328,8 @@ The `command` parameter supports [string templates](../4-data-queries/template-t
 
 ### undelete sensor
 
-Un-deletes a sensor that was previously deleted.
+Un-deletes a sensor that was previously deleted. A sensor can be restored for
+30 days after it was deleted; see [Restore window](#restore-window) below.
 
 ```yaml
 detect:
@@ -343,6 +359,25 @@ Two things to know when relying on this:
   `event: DELETED_SENSOR` loads without error and never fires, because the
   `event:` selector is compared case-sensitively and is not affected by
   `case sensitive: false`.
+
+#### Restore window
+
+A deleted sensor can be restored for 30 days after its deletion, by this action
+or by the restore option of the web app and the API. Deleting a sensor that is
+already deleted does not restart the 30 days. A sensor that was already deleted
+when the restore window was introduced gets 30 days from that point.
+
+Once the 30 days have passed:
+
+- The sensor can no longer be restored. This action leaves it deleted, and the
+  sensor keeps being refused when it tries to connect.
+- The refusal is reported as an error on the organization, rate limited rather
+  than once per sensor. It does not count as a failure of the rule, so the rule keeps restoring
+  the sensors that are still inside their 30 days.
+- The sensor's tags are removed within hours, except tags in the reserved `acl:` namespace
+  used by [Resource ACLs](../7-administration/access/resource-acls.md).
+- To bring the endpoint back, enroll it again with an installation key. It
+  joins as a new sensor, with a new Sensor ID.
 
 ### wait
 
@@ -506,6 +541,20 @@ respond:
 
 For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-sessions/dr-sessions.md).
 
+### start workflow
+
+Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md) in the rule's organization. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL cannot start a workflow. Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
+
+```yaml
+- action: start workflow
+  workflow: inventory
+  inputs:
+    sid: "{{ .routing.sid }}"
+    pid: {$path: event/PROCESS_ID}
+```
+
+Strings holding `{{` are templates and render strings; `{$path: ...}` copies a value with its JSON type. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
+
 ---
 
 ## See Also
@@ -514,3 +563,4 @@ For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-session
 - [Detection Operators](detection-logic-operators.md)
 - [Endpoint Commands](endpoint-commands.md)
 - [AI Sessions](../9-ai-sessions/index.md)
+- [Workflows](../3-detection-response/workflows/index.md)

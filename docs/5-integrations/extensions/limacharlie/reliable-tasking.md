@@ -11,12 +11,13 @@ When you create a reliable task, the extension:
 3. Retries delivery every time a targeted sensor reconnects to the cloud (on its `CONNECTED` event).
 4. Removes the queued task for a sensor once that sensor confirms receipt of the command.
 
-Two properties follow from this design that are worth understanding:
+Three properties follow from this design that are worth understanding:
 
 - **Delivery only happens while a sensor is connected.** Tasks are never pre-staged on an offline sensor; a task queued for an offline sensor exists only in the extension's queue until the sensor reconnects.
 - **The TTL is evaluated at delivery time.** At every delivery attempt, expired tasks are skipped. If a sensor is offline for the entire TTL and reconnects afterwards, the task is *not* delivered — the extension has given up on it.
+- **A command can run more than once.** A task is sent again at each reconnection until its receipt reaches the cloud, so a sensor that ran the command and lost its connection before the receipt arrived is sent the same task again. The sensor recognizes a task it has already received and does not run it again, but it keeps only the 10 most recent of them in memory and forgets them all when it restarts. Queue commands that are safe to run twice.
 
-> **Note:** The sensor commands `restart` and `upgrade_core` do not produce a receipt from the sensor, so they are considered confirmed (and removed from the queue) as soon as they are successfully sent to a connected sensor.
+> **Note:** The sensor command `restart` does not produce a receipt from the sensor, so it is considered confirmed (and removed from the queue) as soon as it is successfully sent to a connected sensor. `upgrade_core` is different: the command is accepted only with `--beta`, and `upgrade_core --beta` produces a receipt like any other command and stays queued until the sensor confirms it.
 
 ## Enabling the Reliable Tasking Extension
 
@@ -243,7 +244,7 @@ value: version
 
 A single `task` request fans out server-side: the extension resolves the `tag` or `selector` to the full sensor list, queues one task per sensor, and paces the deliveries itself. To send one command to many sensors, make **one** API call with a `tag` or `selector` — do not loop over sensors making one call per `sid`.
 
-Like all LimaCharlie REST API calls, requests to the extension endpoint are subject to per-credential API rate limits, measured over a 60-second window. A client exceeding its quota receives an `HTTP 429` response that includes `X-RateLimit-Quota` (requests allowed per window) and `X-RateLimit-Period` (window length in seconds) headers; back off and retry after the window when you receive one. With server-side fan-out, even very large deployments should only need a handful of API calls, keeping you well below the limits.
+Requests to the extension endpoint count against the general API rate limit for the calling credential (500 requests per 60 seconds, 1,000 for a bulk key). See [API Rate Limits](../../../8-reference/api-rate-limits.md). A client exceeding its quota receives an `HTTP 429` response that includes `X-RateLimit-Quota` (requests allowed per window) and `X-RateLimit-Period` (window length in seconds) headers; back off and retry after the window when you receive one. With server-side fan-out, even very large deployments should only need a handful of API calls, keeping you well below the limits.
 
 ## Migrating Rule from legacy Service to new Extension
 

@@ -37,6 +37,7 @@ consent.
 | **ExchangeMessageTrace.Read.All** (Microsoft Graph) | Provider quarantine, spam filtering and delivery-failure visibility | Message-trace coverage reports `not_granted`; ingestion continues |
 | **SecurityAnalyzedMessage.ReadWrite.All** (Microsoft Graph, optional beta) | Hosted quarantine and move-to-Inbox restore; requires Defender for Office 365 Plan 2 | Microsoft target reports `not_granted` and quarantine records its LC-folder fallback |
 | **ActivityFeed.Read** (Office 365 Management APIs) | Hosted-quarantine release requests and release/denial history from Audit.General | Release-activity coverage reports `not_granted`; ingestion continues |
+| **GroupMember.Read.All** (or **Group.Read.All**) | Only for a connection scoped by `include_groups`: reading the groups' members, so only they are protected | A group-scoped connection reports an error naming the permission, and protects none of the groups' members. Check `group_scope` fails. Not needed without `include_groups` |
 | **Mail.Send** | Reporter auto-replies — the templated acknowledgement sent to a person who reported a message | Reporter replies are **refused by name**, reported as an explicitly unavailable capability rather than silently skipped. Everything else is unaffected. Check `mail_send` reports `skipped`. |
 
 !!! info "Why the consented set is readable at all"
@@ -51,10 +52,37 @@ consent.
     consent looks granted.
 
 Message trace additionally requires the tenant service principal for Microsoft's
-application `8bd644d1-64a1-4d4b-ae52-2e0cbf64e373`. An administrator can provision
-it with `New-MgServicePrincipal` as described in Microsoft's
-[message trace onboarding guide](https://learn.microsoft.com/en-us/exchange/monitoring/trace-an-email-message/graph-api-message-trace).
-Granting the app permission alone does not provision that prerequisite.
+application `8bd644d1-64a1-4d4b-ae52-2e0cbf64e373`. Granting the app permission
+alone does not provision that prerequisite, and it is the most common reason message
+trace stays `not_granted` after consent. An administrator creates it once per tenant
+with either of these:
+
+```powershell
+# Microsoft Graph PowerShell
+Connect-MgGraph -Scopes "Application.ReadWrite.All"
+New-MgServicePrincipal -AppId 8bd644d1-64a1-4d4b-ae52-2e0cbf64e373
+```
+
+```bash
+# Azure CLI (also available in Azure Cloud Shell)
+az ad sp show --id 8bd644d1-64a1-4d4b-ae52-2e0cbf64e373 >/dev/null 2>&1 \
+  || az ad sp create --id 8bd644d1-64a1-4d4b-ae52-2e0cbf64e373
+```
+
+Microsoft notes that provisioning can take several hours to take effect. Coverage
+recovers on its own at the next poll after that; nothing needs to change on the
+connection. Microsoft's
+[message trace onboarding guide](https://learn.microsoft.com/en-us/exchange/monitoring/trace-an-email-message/graph-api-message-trace)
+also shows a Graph Explorer alternative.
+
+!!! note "Microsoft 365 GCC tenants"
+    Microsoft does not currently offer the message trace Graph API to Microsoft 365
+    GCC (US government) tenants and refuses the call even with the permission and
+    service principal in place. Message-trace coverage then reports `unsupported`
+    rather than `not_granted`, and there is nothing to grant. Mail ingestion and
+    remediation are unaffected. Until the permission is granted the feed still
+    shows `not_granted`; it moves to `unsupported` after the first poll with the
+    grant in place.
 
 For release activity, select **Office 365 Management APIs → Application
 permissions → ActivityFeed.Read** separately from Microsoft Graph, grant admin
@@ -116,7 +144,8 @@ it can connect without using your personal password.
     GRAPH=00000003-0000-0000-c000-000000000000
 
     # Resolve each app-role id from Graph itself rather than pasting a GUID.
-    for PERM in Mail.ReadWrite User.Read.All Mail.Send; do   # Mail.Send is optional
+    # Mail.Send is optional; add GroupMember.Read.All only if you scope by include_groups.
+    for PERM in Mail.ReadWrite User.Read.All Mail.Send; do
       ROLE_ID=$(az ad sp show --id "$GRAPH" \
         --query "appRoles[?value=='$PERM'].id | [0]" -o tsv)
       az ad app permission add --id "$APP_ID" --api "$GRAPH" \
@@ -133,7 +162,12 @@ it can connect without using your personal password.
     enable unified audit logging for release activity. Admin consent is required.
 
     ```bash
-    # Run only after the message-trace service principal prerequisite above is provisioned.
+    GRAPH=00000003-0000-0000-c000-000000000000
+
+    # Message-trace prerequisite: Microsoft's own service principal (see above).
+    TRACE_SP=8bd644d1-64a1-4d4b-ae52-2e0cbf64e373
+    az ad sp show --id "$TRACE_SP" >/dev/null 2>&1 || az ad sp create --id "$TRACE_SP"
+
     TRACE_ROLE=$(az ad sp show --id "$GRAPH" \
       --query "appRoles[?value=='ExchangeMessageTrace.Read.All'].id | [0]" -o tsv)
     az ad app permission add --id "$APP_ID" --api "$GRAPH" \
@@ -218,7 +252,10 @@ in this scope too; otherwise user reports cannot arrive. Omitting `scope`
 or leaving its include lists empty covers **every discovered mailbox**, subject
 to exclusions and any domain filter. `include_addresses` and `exclude_addresses`
 entries must contain `@`; `domains` entries must be bare domains containing a dot,
-with no `@` or slash. Exclusions win over inclusions.
+with no `@` or slash. Exclusions win over inclusions. To protect a group's
+members instead of listing addresses, use `include_groups` with each group's
+object ID or mail address (this needs `GroupMember.Read.All`). See
+[Protecting a subset of mailboxes with groups](../providers.md#protecting-a-subset-of-mailboxes-with-groups).
 
 `ingest.backfill_days` accepts **0–90**, default **14**. `0` disables the initial
 connection-setup history pass; it does not delete already indexed mail and is
@@ -252,6 +289,13 @@ limacharlie mailsec connection test m365-prod --oid $OID --output yaml
 | `provider_quarantine` | — | Message trace permission missing; optional capability unavailable |
 | `release_requests` | — | Management Activity permission missing or not evaluated; optional capability unavailable |
 | `mail_send` | — | `Mail.Send` not consented; reporter replies unavailable. Reported as `skipped`, and `ok` stays true |
+| `group_scope` | ✅ (only with `include_groups`) | `GroupMember.Read.All` (or `Group.Read.All`) not consented, a group does not exist, or an entry is not a group object ID or mail address. Each failing group is named. Present only when the connection sets `include_groups` |
+
+!!! warning "A passing `provider_quarantine` check does not prove message trace works"
+    The connection test reads the permissions consented to the app. It cannot see
+    whether Microsoft's message-trace service principal exists or whether the tenant
+    is GCC. Those show up only after the first message-trace poll, as `not_granted`
+    or `unsupported` coverage on the connection.
 
 ## How ingestion works
 
@@ -288,6 +332,8 @@ limacharlie mailsec connection test m365-prod --oid $OID --output yaml
 | Some mailboxes never become `protected` | An Exchange application access policy denies the app for those mailboxes | Widen the policy, or exclude those mailboxes in the record's `scope` so coverage reflects a decision rather than a refusal |
 | Attachment analysis looks incomplete | Defender **Safe Attachments in Dynamic Delivery mode** detaches the attachment from the delivered message | Use Block mode if you want attachments analyzed post-delivery |
 | Everything fails at `credential` after months of working | Client secrets expire | Re-mint before expiry and update the secret record; nothing else changes |
+| Message trace stays `not_granted` although `ExchangeMessageTrace.Read.All` is consented and `provider_quarantine` passes | Microsoft's message-trace service principal (`8bd644d1-64a1-4d4b-ae52-2e0cbf64e373`) was never created in the tenant | Create it as shown in [Optional permissions](#optional-permissions), then allow a few hours for Microsoft to provision it. While provisioning, coverage can briefly show `error` |
+| Message trace shows `unsupported` | The tenant is Microsoft 365 GCC, where Microsoft does not offer the message trace API | Nothing to fix. Mail ingestion and remediation are unaffected |
 
 ### Optional hosted quarantine permission
 

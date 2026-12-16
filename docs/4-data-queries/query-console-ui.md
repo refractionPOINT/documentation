@@ -17,7 +17,7 @@ To view and operate the Query Console, the following permissions are required:
     1. *Sensor Selector -* precisely define the sensors that produced the desired events.
     2. *Event Type* - filter results to only return specific types of events.
     3. Filter - the actual query filter using individual fields and operations on top of them.
-    4. Projections (optional) - control output columns, sort results via `ORDER BY` and/or aggregate the data with `GROUP BY` , `COUNT`, `COUNT_UNIQUE`  and more. See LCQL reference and Examples for details.
+    4. Projections (optional) - control output columns, sort results via `ORDER BY` and/or aggregate the data with `GROUP BY` , `COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`  and more. See LCQL reference and Examples for details.
 
 3. **Time period:** Set the searchable time period using three options: last [time period],  around [time frame], and absolute "from start→to finish".
 
@@ -47,7 +47,7 @@ To view and operate the Query Console, the following permissions are required:
 
     As the query runs the status displays progress, query status, and a running total of the cost accrued.
 
-    *Query cost estimation:* Queries are charged by the amount of data churned, measured and billed per 200,000 events evaluated. This estimation shows the "at most" cost of a query for the selected time range. Only retrieved data is chargeable.
+    *Query cost estimation:* Queries are charged by the amount of data churned, measured and billed per 200,000 events evaluated, at [[price:replay]] per million events at list price (the `replay` product in the [Pricing API](../7-administration/billing/pricing-api.md)). This estimation shows the "at most" cost of a query for the selected time range. Only retrieved data is chargeable.
 
     *Performance tuning:* The better tuned the query, the faster the search and lower the cost. Using Sensor Selector and Event Type to precisely target the desired telemetry will increase search speeds and lower costs.
 

@@ -51,6 +51,12 @@ The LimaCharlie Python SDK provides a comprehensive interface for interacting wi
 pip install limacharlie
 ```
 
+On Python 3.10 to 3.13, install the optional `zstd` extra as well for smaller API responses (see [Compressed Responses](#compressed-responses)). Python 3.14 and newer need nothing extra.
+
+```bash
+pip install 'limacharlie[zstd]'
+```
+
 ### Install from source
 
 ```bash
@@ -182,7 +188,7 @@ limacharlie
 
 ### Client
 
-The `Client` handles HTTP communication, JWT generation/refresh, retry with exponential backoff, and rate limit awareness.
+The `Client` handles HTTP communication, JWT generation/refresh, and retry with exponential backoff. It retries HTTP 504 by default. Retrying HTTP 429 is off unless you pass `is_retry_quota_errors=True`.
 
 ```python
 from limacharlie.client import Client
@@ -194,6 +200,31 @@ client = Client(oid='ORG_ID', api_key='API_KEY')
 with Client(oid='ORG_ID', api_key='API_KEY') as client:
     data = client.request("GET", "sensors")
 ```
+
+### Compressed Responses
+
+!!! note
+    Compressed responses and the `zstd` extra are available in `limacharlie` releases after 5.12.2.
+
+The SDK and the CLI ask the API for compressed responses and decode them before returning, so return values, parsed JSON and error messages are the same as for an uncompressed response. Large responses such as search result pages typically arrive several times to more than ten times smaller, so they download faster.
+
+| Python version | Compression requested |
+|---|---|
+| 3.14 and newer | zstd (standard library), or gzip |
+| 3.10 to 3.13 with `pip install 'limacharlie[zstd]'` | zstd (`zstandard` package), or gzip |
+| 3.10 to 3.13 without the extra | gzip |
+
+zstd usually gives the smallest responses, so on Python 3.10 to 3.13 install the `zstd` extra. Without it the SDK works the same, using gzip.
+
+A truncated or corrupt compressed response raises `limacharlie.errors.ResponseDecodeError`, a subclass of `ApiError`. A partial body is never returned.
+
+To turn compression off, pass `compressed_responses=False` to `Client`, or set the `LC_NO_RESPONSE_COMPRESSION=1` environment variable, which also applies to the CLI:
+
+```python
+client = Client(oid='ORG_ID', api_key='API_KEY', compressed_responses=False)
+```
+
+A compressed response may decode to at most 1 GiB, far above the size of the largest API responses. A response that would decode to more raises `ResponseDecodeError` instead of filling memory. Uncompressed responses are not limited. To change the limit, set `LC_MAX_DECODED_RESPONSE_BYTES=<bytes>` (SDK and CLI) or pass `max_decoded_response_bytes=<bytes>` to `Client`, which overrides the environment variable. `0` or a negative value removes the limit.
 
 ## Organization
 
@@ -249,8 +280,27 @@ identity = org.who_am_i()
 users = org.get_users()
 # Returns: ['user1@example.com', 'user2@example.com', ...]
 
-# Add a user
-org.add_user('new_user@example.com')
+# Add a user who already has a LimaCharlie account, with a role
+# (Owner, Administrator, Operator, Viewer, Basic; the default is Basic).
+# The role applies only when the user is newly added.
+org.add_user('new_user@example.com', role='Viewer')
+
+# Add a user and send a sign-up email if they have no account. This never
+# creates the account itself.
+org.add_user('new_user@example.com', role='Viewer', invite_missing=True)
+
+# Add a person who may not have an account yet. Users.invite creates the
+# account if needed (the person gets an email with a link to set a password),
+# then adds them to the organization. Creating accounts needs user credentials
+# (a user API key or `limacharlie auth login`), not an organization API key.
+from limacharlie.sdk.users import Users
+
+result = Users(org).invite('new_user@example.com', role='Viewer')
+# {'email': ..., 'outcome': 'added' | 'already_member' | 'invite_sent',
+#  'account_created': bool, 'sso_required': bool, 'role': ..., 'note': ...}
+
+# Add a person to a group, creating their account if needed
+Users(org).invite_to_group('GROUP_ID', 'new_user@example.com')
 
 # Remove a user
 org.remove_user('user@example.com')
@@ -274,7 +324,7 @@ org.set_user_role('user@example.com', 'Operator')
 from limacharlie.client import Client
 from limacharlie.sdk.organization import Organization
 
-client = Client(uid='USER_ID', api_key='USER_API_KEY')
+client = Client(oid='-', uid='USER_ID', api_key='USER_API_KEY')
 org = Organization(client)
 
 # List accessible organizations
@@ -284,7 +334,7 @@ orgs = org.list_accessible_orgs()
 availability = Organization.check_name(client, 'my-new-org')
 
 # Create a new organization
-new_org = Organization.create_org(client, 'my-new-org', location='us')
+new_org = Organization.create_org(client, 'my-new-org', location='usa')
 ```
 
 ## Sensor Management
@@ -352,7 +402,7 @@ came_online = sensor.wait_online(timeout=300)  # 5 minutes
 sensor.task('os_processes')
 
 # Send multiple tasks
-sensor.task(['os_info', 'os_processes', 'os_services'])
+sensor.task(['os_version', 'os_processes', 'os_services'])
 
 # Task with investigation ID
 sensor.task('os_processes', inv_id='investigation-123')
@@ -407,7 +457,8 @@ overview = sensor.get_overview(start=start, end=end)
 ### Sensor Lifecycle
 
 ```python
-# Delete sensor permanently
+# Delete the sensor. It can be restored for 30 days; after that the
+# deletion is permanent and the sensor's tags are removed.
 sensor.delete()
 ```
 
@@ -602,10 +653,14 @@ from limacharlie.sdk.hive import Hive, HiveRecord
 # Access a hive (e.g., secrets)
 hive = Hive(org, "secret")
 
-# List all records
+# List all records, with their data
 records = hive.list()
 for name, record in records.items():
     print(name, record.data)
+
+# List names and metadata only (the data is never loaded)
+for name, record in hive.list_mtd().items():
+    print(name, record.tags)
 
 # Get a specific record
 record = hive.get("my-secret")
@@ -627,6 +682,43 @@ hive.set(new_record)
 # Delete a record
 hive.delete("old-record")
 ```
+
+### Large Hives
+
+A whole-hive listing has a size limit on the server (see [Large Hives](../../7-administration/config-hive/index.md#large-hives)). `Hive.list()` and `Hive.list_mtd()` handle this for you: when the API refuses the listing as too large (HTTP 413, `HIVE_LISTING_TOO_LARGE`), they read the hive page by page and return the combined result. To bound memory on a very large hive, walk it yourself.
+
+| Method | Description |
+|--------|-------------|
+| `list()` | All records, with data. Falls back to pages if the listing is too large. |
+| `list_mtd()` | All records without their data (`record.data` is `None`). Falls back to pages if needed. |
+| `list_page(limit=None, cursor=None, mtd_only=False, tag_prefix=None, max_bytes=None)` | One page. Returns `(records, next_cursor)`. An empty `next_cursor` means the last page. `limit` defaults to 50, maximum 500. |
+| `iter_pages(limit=None, mtd_only=False, tag_prefix=None, max_bytes=None, cursor=None)` | Iterator over pages, so only one page is in memory at a time. |
+
+```python
+--8<-- "snippets/python/hive_pages.py"
+```
+
+Names and metadata only:
+
+```python
+--8<-- "snippets/python/hive_names.py"
+```
+
+A page can hold fewer records than `limit`; `iter_pages()` continues until the last page. An invalid `cursor` raises `ApiError` (HTTP 400, `INVALID_CURSOR`). `list_page`, `iter_pages` and `list_mtd` require `python-limacharlie` 5.9.0 or later.
+
+The CLI exposes the same through `--metadata-only`, and page by page through `--limit` and `--cursor` (`--max-bytes` and `--tag-prefix` too, `python-limacharlie` 5.10.0 or later):
+
+```bash
+limacharlie hive list --hive-name lookup --metadata-only
+limacharlie lookup list --metadata-only
+limacharlie dr list --metadata-only
+limacharlie lookup list --limit 100 --output json            # {"records": ..., "next_cursor": ...}
+limacharlie lookup list --limit 100 --cursor "NEXT_CURSOR" --output json
+```
+
+All the hive shortcut `list` commands (`secret`, `lookup`, `playbook`, `fp`, `sop`, ...) accept them.
+
+When the API answers `HIVE_LISTING_TOO_LARGE`, `INVALID_CURSOR` or `INCOMPLETE_RESULT`, the `ApiError` has `status_code`, `error_code`, `response_body` and, for `INCOMPLETE_RESULT`, `skipped_hives`, and its `suggestion` names the fix and links to [Large and Incomplete Results](../../8-reference/faq/large-and-incomplete-results.md). The CLI prints it as a `Suggestion:` line.
 
 ## Search (LCQL)
 
@@ -798,14 +890,15 @@ try:
     client = Client(oid='ORG_ID', api_key='API_KEY')
     org = Organization(client)
     sensor = Sensor(org, 'SENSOR_ID')
-    sensor.task('os_info')
+    sensor.task('os_version')
 except AuthenticationError as e:
     print(f"Auth failed: {e}")
     # Suggestion: Run 'limacharlie auth login' to configure credentials
 except NotFoundError as e:
     print(f"Not found: {e}")
 except RateLimitError as e:
-    print(f"Rate limited, retry after: {e.retry_after}s")
+    # retry_after is None unless the response carried a Retry-After header
+    print(f"Rate limited, retry after: {e.retry_after}")
 except LimaCharlieError as e:
     print(f"Error: {e}")
     if e.suggestion:
@@ -814,7 +907,13 @@ except LimaCharlieError as e:
 
 ### Built-in Retry Logic
 
-The `Client` automatically retries on HTTP 429 (rate limit) and 504 (gateway timeout) with exponential backoff. No manual retry logic is needed for transient errors.
+The `Client` retries HTTP 504 (gateway timeout) with exponential backoff. It does not retry HTTP 429 (rate limit) by default, and raises `RateLimitError` instead. The API does not normally send a `Retry-After` header, so `retry_after` is usually `None`.
+
+To retry 429 responses automatically, create the client with `is_retry_quota_errors=True`. A request then gets 3 attempts in total. After consecutive 429 responses the client waits 10 seconds before the second attempt and 20 seconds before the third, then waits 40 seconds before raising `RateLimitError`.
+
+```python
+client = Client(oid='ORG_ID', api_key='API_KEY', is_retry_quota_errors=True)
+```
 
 ## Complete Examples
 

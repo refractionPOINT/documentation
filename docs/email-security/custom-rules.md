@@ -81,6 +81,9 @@ Pass `--enabled` when creating a rule that should run.
 `limacharlie sync pull` and `sync push` support `--hive-dr-mail` and
 `--hive-mailsec-policy`, and include both with `--all`. This lets version-controlled
 configuration own the exact same execution set visible in the console.
+[Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture)
+applies the same records from a repository to every organization on a schedule,
+with its `dr-mail` and `mailsec_policy` switches.
 
 ## Choose where the rule runs
 
@@ -148,11 +151,17 @@ limacharlie hive set --hive-name dr-mail --key vendor-bank-change \
 
 ### Severity and typed actions
 
-Severity is independent of score and verdict. A message carries the maximum
-severity of all matching, unsuppressed rules, including matches beyond the
-shortened top-signals display. Excluded rules contribute neither severity nor
-typed actions. All shipped defaults declare a severity; historical messages may
-have no stored value, which remains unknown.
+A rule's `severity` is its authored impact, independent of score and verdict.
+A message keeps the maximum authored impact of all matching, unsuppressed rules,
+including matches beyond the shortened top-signals display, as its
+`rule_severity`. Excluded rules contribute neither impact nor typed actions.
+
+The `severity` shown on a message is the threat severity of its current verdict:
+informational for benign, graymail, unknown and error verdicts. A suspicious
+verdict has a floor of `low` and a malicious one a floor of `high`, and
+`rule_severity` raises either above its floor when that is higher. A high-impact rule that matches benign mail therefore does not
+make the message a threat. All shipped defaults declare a severity; historical
+messages may have no stored value, which remains unknown.
 
 Typed actions are `quarantine_message`, `trash_message`, `move_to_spam`,
 `banner_message`, `submit_to_triage` and `crawl_link`. A rule can request up to
@@ -288,17 +297,18 @@ behind a message, and remediation goes through `extension request`.
 
 ## Matching one link, not any two links
 
-`dr-mail` rules use `scope` to walk arrays of objects. The Hive rejects paths
-containing `?` or `*`, even though those paths work in ordinary platform D&R
-rules. This restriction applies to every `dr-mail` record, including defaults.
+`dr-mail` rules can walk a list with a literal `?` path segment, such as
+`attachments/?/explode/yara_matches/?`, and use `scope` when several conditions must
+describe the same element. The Hive rejects `*` and other glob segments, even though
+they work in ordinary platform D&R rules. This applies to every `dr-mail` record,
+including defaults.
 
 ### `?` walks a list and compares values
 
-In `dr-general`, `?` is a path segment that matches any element. Two conditions
-using it may match two different elements. For example, a condition on
-`event/links/?/href_url/domain/root` and another on
-`event/links/?/mismatched` need not describe the same link. Use `scope` when the
-conditions must describe one element. In `dr-mail`, use `scope` for either case.
+`?` is a path segment that matches any element. Two conditions using it may match
+two different elements. For example, a condition on `links/?/href_url/domain/root`
+and another on `links/?/mismatched` need not describe the same link. Use `scope`
+when the conditions must describe one element.
 
 ### `scope` re-roots a whole sub-rule onto one element
 
@@ -465,7 +475,7 @@ examines at most 2,000 messages. Check `coverage_note`, skip counts, and
 | Resource | Only `hive://lookup/<name>` is accepted |
 | Count | At most four `lookup` operators per rule |
 | Existence | Checked on save and by `rule validate` when the API's Hive metadata access is configured |
-| Arrays | Use `scope` and an element-relative path; wildcard paths are rejected in `dr-mail` |
+| Arrays | Use `scope` and an element-relative path, or a literal `?` list segment. `*` and other glob segments are rejected in `dr-mail` |
 
 Create and populate the lookup before validating or saving the rule. A missing
 record is reported by name when the metadata lookup succeeds. If that lookup
@@ -473,6 +483,89 @@ fails, the existence check is skipped; a successful validation therefore does
 not prove that the lookup was resolved. Existence validation also does not prove
 that the lookup is enabled, populated, or fresh; inspect the record and test a known
 indicator. See [IOC & Reputation Feeds](ioc-feeds.md#changing-the-verdict-instead-of-raising-a-detection).
+
+## Scanning attachments with your own YARA rules
+
+Email Security scans attachments with the YARA rules in your organization's
+[`yara` hive](../7-administration/config-hive/yara.md). A record is used when it
+is enabled, has not expired, and either its key starts with `email-security` or it
+carries the tag `email-security`. Other `yara` records are ignored, so rules you
+keep for endpoint scans do not run on mail. A record can hold many rules, and a
+change normally applies within a few minutes.
+
+Rules run against each attachment and against every file extracted from it, at any
+depth. The rule names that matched are listed in `explode/yara_matches` on the
+attachment, which describes the whole tree of that attachment. A match is evidence
+on the message and nothing more. It changes a verdict only when a rule you wrote
+reads it, and no default rule does.
+
+Create a record from a rule file. The record's data has one key, `rule`:
+
+```yaml
+# rule.yaml
+rule: |
+  rule Invoice_Dropper
+  {
+      strings:
+          $a = "Please enable content to view this invoice" ascii wide
+      condition:
+          $a
+  }
+```
+
+```bash
+limacharlie hive set --hive-name yara --key email-security-invoice-dropper \
+  --input-file rule.yaml --enabled --oid $OID
+```
+
+If you have no mail YARA rules, the console offers a starter pack when you open
+Email Security. It adds a source named `email-security` to the
+[YARA Manager](../5-integrations/extensions/limacharlie/yara-manager.md)
+configuration, which writes one `yara` record with that key. The pack is a pinned
+copy of the `core` package of the public
+[YARA Forge](https://github.com/YARAHQ/yara-forge) project. If you add a source
+yourself, keep `split` set to `false`. Splitting writes one record per rule under
+other keys, and none of them match the selection rule above.
+
+To make a match count toward the verdict, write a `dr-mail` rule that reads it.
+`yara_matches` is a list of strings, so the path ends in `?`:
+
+```yaml
+# hive: dr-mail, record name: attachment-yara-invoice-dropper
+name: Attachment matches the Invoice_Dropper YARA rule
+phase: pre_verdict
+class: detection
+weight: 90
+confidence: 90
+severity: high
+tags: [malware, yara]
+fp_notes: >
+  Only as good as the YARA rule. A rule that matches a common library or
+  template fires on ordinary mail.
+detect:
+  op: is
+  path: attachments/?/explode/yara_matches/?
+  value: Invoice_Dropper
+```
+
+To match any rule in your set, test that an element exists instead:
+
+```yaml
+detect:
+  op: exists
+  path: attachments/?/explode/yara_matches/?
+```
+
+If your rules were not loaded yet when a message arrived, its attachments are
+rescanned once they load. The message is then judged again with your `dr-mail`
+rules, so a rule like the one above still counts, and a changed verdict is filed as
+a [revision](detections.md#revising-a-verdict). A platform D&R rule on the
+`EMAIL_MESSAGE` event does not see rescan results, because that event is emitted
+once at ingest and never rewritten. Use a `dr-mail` rule for YARA. See
+[Knowing when initial analysis has finished](pipeline.md#knowing-when-initial-analysis-has-finished).
+
+An attachment that was not scanned has no `explode/yara_matches`, and neither does
+one that was scanned without a match. Check `explode/scanners` to tell the two apart.
 
 ## Tuning rules
 
@@ -528,6 +621,7 @@ fields that distinguish them:
 
 | To match | Add |
 |---|---|
+| Only incoming mail, on the first verdict or a later update | `path: event/direction`, `value: inbound`. Older events may omit direction; empty or unfamiliar values do not establish incoming mail |
 | Only the rule pack's own decision | `path: event/revision/seq`, `value: 0` |
 | Only overrides | `op: is greater than`, `path: event/revision/seq`, `value: 0` |
 | Only what a signed-in person decided | `path: event/revision/mode`, `value: analyst` |

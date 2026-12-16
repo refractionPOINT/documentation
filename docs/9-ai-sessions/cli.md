@@ -44,8 +44,8 @@ Options:
 | Flag | Description |
 |---|---|
 | `--status` | Filter by status: `running`, `starting`, `ended`. |
-| `--limit` | Maximum results per page (1 – 200, default 50). |
-| `--cursor` | Pagination cursor from a previous response. |
+| `--limit` | Total cap on returned sessions. Without it, the CLI returns every matching session and follows pagination for you. With `--cursor`, it is the page size (1 – 200). |
+| `--cursor` | Fetch a single page starting at this cursor and return the raw `{sessions, next_cursor}` response. |
 
 The `initial_prompt` field is truncated in the list view. Use `ai session get --id <SESSION_ID> --full-prompt` to see the full prompt.
 
@@ -60,12 +60,27 @@ limacharlie ai session get --id <SESSION_ID> --full-prompt
 
 ## `limacharlie ai session history`
 
-Retrieve the full conversation log of a session (user prompts, assistant responses, tool calls, tool results).
+Retrieve the recent part of a session's conversation (user prompts, assistant responses, tool calls, tool results). The response holds at most about 2 MiB of compressed messages. A very long session can have more history than that. When it does, the CLI prints one line on stderr that tells you older messages were left out and points you to `--full`.
 
 ```bash
 limacharlie ai session history --id <SESSION_ID>
 limacharlie ai session history --id <SESSION_ID> --raw
 ```
+
+To get the complete transcript of an ended session, pass `--full`:
+
+```bash
+# Saves ai-session-<SESSION_ID>.json.gz in the current directory
+limacharlie ai session history --id <SESSION_ID> --full
+
+# Choose the file name
+limacharlie ai session history --id <SESSION_ID> --full --output transcript.json.gz
+
+# Write decompressed JSON to stdout
+limacharlie ai session history --id <SESSION_ID> --full --output - | jq '.messages | length'
+```
+
+`--full` works only after the session has ended. For a running session the CLI reports that the session is still running. Ended sessions are kept for 90 days. See [Session History and Retention](session-history.md).
 
 Internal system bootstrap messages (credential diagnostics, `claude_md_loaded`, MCP config debug, etc.) are filtered out by default — same set hidden from the live stream by [`ai session attach`](#default-noise-filter). Pass `--raw` to include them.
 
@@ -160,7 +175,7 @@ limacharlie ai session attach --id $SID --raw \
 The AI Sessions runner emits a number of housekeeping frames at the start of every session and between tool calls. Without filtering they overwhelm the live stream — the interesting assistant turns get buried between dozens of `system[credential_diagnostics]:` / `system[model_set]:` / `session_status: {...}` / empty `assistant:` headers. The pretty renderer therefore hides the following frames by default:
 
 - **Plumbing message types** — `session_status` (startup/status pings), `usage_delta` (per-API-call token tallies), `sdk_session_id`.
-- **Plumbing `system` subtypes** — every bootstrap event emitted by the bridge (`credential_diagnostics`, `init_received`, `claude_md_loaded`, `mcp_config_debug`, `mcp_servers_set`, `model_set`, `max_turns_set`, `max_budget_set`, `task_budget_set`, `one_shot_mode_set`, `permission_mode_set`, `tools_configured`, `system_prompt_set`, `oid_added_to_system_prompt`, `ttl_added_to_system_prompt`, `plugins_resolved`, `autoinit_loaded`, `autoinit_error`, `resuming_sdk_session`, `user_mcp_servers_loaded`, `mcp_servers_loaded`, `session_patterns_loaded`, `unknown_plugin`, `claude_md_error`, …) plus Claude SDK hook events (`hook_started`, `hook_response`, `hook_matched`).
+- **Plumbing `system` subtypes** — every bootstrap event emitted by the bridge (`credential_diagnostics`, `init_received`, `claude_md_loaded`, `mcp_config_debug`, `mcp_servers_set`, `model_set`, `effort_set`, `max_turns_set`, `max_budget_set`, `task_budget_set`, `one_shot_mode_set`, `permission_mode_set`, `tools_configured`, `system_prompt_set`, `oid_added_to_system_prompt`, `ttl_added_to_system_prompt`, `plugins_resolved`, `autoinit_loaded`, `autoinit_error`, `resuming_sdk_session`, `user_mcp_servers_loaded`, `mcp_servers_loaded`, `session_patterns_loaded`, `unknown_plugin`, `claude_md_error`, …) plus Claude SDK hook events (`hook_started`, `hook_response`, `hook_matched`). The `effort_adjusted` and `effort_skipped` notes stay visible, because they say the session is not running at the [reasoning effort](providers.md#reasoning-effort) you chose. `effort_default` stays visible too, so you can see the level the model default sent.
 - **Empty frames** — `assistant` turns that carry only a `tool_use` block (the accompanying `tool_use` message already renders the call), `user` frames that wrap a `tool_result` (same — the `tool_result` message already renders the output), and `result` pings with no human-readable summary.
 
 This filter applies to both the initial history block and the live stream. Pass `--verbose` / `-v` to disable it and see every frame; `--raw` bypasses the renderer entirely and prints untouched JSON. The same noise set is used by [`ai session history`](#limacharlie-ai-session-history) and [`ai chats history`](#limacharlie-ai-chats); `--raw` on those commands includes the filtered frames.
@@ -204,6 +219,12 @@ limacharlie ai start-session --definition my-agent \
   --max-budget-usd 2.50
 ```
 
+Give a hard investigation more thinking time for this run:
+
+```bash
+limacharlie ai start-session --definition my-agent --effort high
+```
+
 Add an env var (merged with the template's environment):
 
 ```bash
@@ -243,15 +264,17 @@ limacharlie ai session attach --id "$SID"
 | Flag | Maps to `ProfileContent` field |
 |---|---|
 | `--model` | `model` |
+| `--effort` | `effort`: reasoning effort, one of `low`, `medium`, `high`, `xhigh`, `max`. See [Reasoning effort](providers.md#reasoning-effort). |
 | `--max-turns` | `max_turns` |
 | `--max-budget-usd` | `max_budget_usd` |
-| `--task-budget-tokens` | `task_budget_tokens` |
+| `--task-budget-tokens` | `task_budget_tokens`: token budget told to the model (`0` disables it). See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `--ttl-seconds` | `ttl_seconds` |
 | `--one-shot` / `--no-one-shot` | `one_shot` |
 | `--permission-mode` | `permission_mode` (`acceptEdits`, `plan`, `bypassPermissions`) |
 | `--allowed-tools` | `allowed_tools` (comma-separated) |
 | `--denied-tools` | `denied_tools` (comma-separated) |
 | `--plugin` (repeatable) | `plugins` |
+| `--system-prompt-suffix` | `system_prompt_suffix`: fixed text added to the end of the system prompt. `""` clears the template's value. See [Fixed Instructions and Prompt Caching](dr-sessions.md#fixed-instructions-and-prompt-caching). |
 
 **Environment** — merged with the template's environment (override wins on key collisions):
 
@@ -327,6 +350,9 @@ limacharlie ai chat "What sensors pinged in the last hour?"
 # Start a chat with overrides — caps and a specific model.
 limacharlie ai chat --model claude-sonnet-4-6 --max-budget-usd 0.50
 
+# Give the model more time to think on a hard question.
+limacharlie ai chat --effort high "Investigate the last detection"
+
 # Start a chat with no opening prompt; first message comes from stdin in the
 # interactive loop that runs after attach.
 limacharlie ai chat
@@ -345,9 +371,10 @@ limacharlie ai chat
 | *(positional)* `PROMPT` | Optional opening prompt sent as the first message after attach. |
 | `--name` | Session name (display only). |
 | `--model` | Anthropic model (e.g. `claude-sonnet-4-6`). |
+| `--effort` | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`. Higher levels think longer. They do better on hard investigations, but they are slower and use more tokens on your AI provider's bill. Without it, the session takes the level from your default profile when you pass no other session options (`--model`, `--max-turns`, tools and so on), and otherwise lets the model choose. See [Reasoning effort](providers.md#reasoning-effort). |
 | `--max-turns` | Maximum agent turns before auto-stop. |
 | `--max-budget-usd` | Hard USD cost cap for the session. |
-| `--task-budget-tokens` | Per-task token budget. |
+| `--task-budget-tokens` | Token budget told to the model. `0` shows no budget; otherwise at least `20000`. Without it, the budget is derived from `--max-budget-usd`. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `--permission-mode` | `acceptEdits`, `plan`, or `bypassPermissions`. |
 | `--allowed-tools` | Comma-separated list of allowed tool names. |
 | `--denied-tools` | Comma-separated list of denied tool names. |
@@ -393,4 +420,6 @@ Sessions you create with `ai chat` will appear in `chats list`. Sessions you cre
 - [User Sessions](user-sessions.md) — concepts, session states, profiles, the web UI.
 - [D&R-Driven Sessions](dr-sessions.md) — triggering the same `ai_agent` records automatically from Detection & Response rules.
 - [Tool Permissions & Profiles](tool-permissions.md) — reference for `--allowed-tools`, `--denied-tools`, and `--permission-mode`.
+- [Session History and Retention](session-history.md) — 90 day retention and full transcript download.
+- [Session Ended Event](session-ended-event.md) — forward a summary of every session to your own storage.
 - [API Reference](api-reference.md) — the REST and WebSocket endpoints the CLI wraps.

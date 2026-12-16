@@ -27,11 +27,11 @@ ACLs are opt-in. An organization with no `acl:` tags behaves exactly as before.
 A few details:
 
 - A restricted hive record comes back with its metadata intact and `data` replaced by `{"acl_restricted": true}`. Its `etag` is computed over that redacted view. Writing the marker back as data, or a conditional write using the redacted `etag`, is rejected, so a sync from a restricted view cannot erase the real content.
-- Fetching a restricted record for execution, such as a playbook or AI agent, is refused instead of redacted. A `hive://secret/...` reference to a restricted secret is left unresolved for callers outside its scope.
+- Fetching a restricted record for execution, such as a playbook or AI agent, is refused instead of redacted. A `hive://secret/...` reference to a restricted secret is left unresolved for callers outside its scope. In an extension request parameter, such as the Playbook extension's `credentials`, the request is refused with `ACL_CONTENT_RESTRICTED`. The scopes checked are those of the user or key that made the request, or the `acl_scopes` of the D&R rule that sent it.
 - Tasking a restricted sensor is refused for every command.
 - A detection is hidden when its sensor, or any sensor that contributed to a stateful detection, is restricted for the caller.
 - Restricted records are dropped from results rather than reported as an error, so searches, timelines and detection lists return fewer rows. Two analysts running the same query can legitimately get different totals.
-- Enforcement on investigation expansion and on what an extension is told about a request only starts once the org has at least one sensor carrying an `acl:` tag. Direct reads of a restricted hive record are gated either way.
+- Enforcement on investigation expansion only starts once the org has at least one sensor carrying an `acl:` tag. What an extension is told about a request is enforced once the org has at least one sensor or Hive record carrying an `acl:` tag, so an organization that tags only Hive records, such as playbooks and secrets, is covered. Direct reads of a restricted hive record are gated either way.
 - Never tag a record that sensors or adapters fetch through the public (unauthenticated) endpoint, such as an external adapter config. That path has no caller to resolve, so it refuses the record and the affected adapters keep running on their last known-good configuration.
 
 ## Permissions
@@ -109,6 +109,14 @@ limacharlie api 'orgs/{oid}/acl/mailsec/resources'
 
 This returns metadata only, grouped by hive, and requires `acl.get`. Use `limacharlie tag find --tag acl:mailsec` for sensors.
 
+If some Hives cannot be read while the list is built, the list would be missing resources, so the call fails with the error code `INCOMPLETE_RESULT` and a `skipped_hives` map of Hive name to error code: HTTP `503` when a retry can help, HTTP `413` when the matching records of those Hives are too large to read in one answer. Pass `allow_partial=true` to get the partial list instead (HTTP `200`, with `"partial": true` and `skipped_hives` in the body). Hives you have no permission to read are never reported.
+
+```bash
+limacharlie api 'orgs/{oid}/acl/mailsec/resources?allow_partial=true'
+```
+
+See [Large and Incomplete Results](../../8-reference/faq/large-and-incomplete-results.md#incomplete_result) for what each answer means and what to do.
+
 ## Scope records
 
 | Field | Description |
@@ -171,7 +179,7 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 
 D&R rules cannot add or remove `acl:` tags. The `add tag`, `remove tag`, `add hive tag` and `remove hive tag` actions reject them, because rules run without a user identity to check `acl.set` against.
 
-Three response actions send event content outside the platform and are refused on events from restricted sensors: `service request`, `extension request` and `start ai agent`. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
+Three response actions send event content outside the platform and are refused on events from restricted sensors: `service request`, `extension request` and `start ai agent`. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
 
 ```yaml
 detect:
@@ -225,7 +233,7 @@ Many extensions install their own D&R rules, for example to receive a sensor's r
 
 Membership is matched on the key's name. If an extension's key name ever changes, add the new name to the scope again.
 
-- A playbook tagged with a scope can only be run by the Playbook extension once its key is a member.
+- The Playbook extension refuses to run a playbook tagged with a scope unless the user, key or D&R rule that requested the run holds that scope, and it can read a tagged playbook only once its own key (`_ext-playbook-<uuid>`) is a member. Tag a secret to limit who can use it as a playbook's `credentials`. See [Restricting who can run a playbook](../../5-integrations/extensions/limacharlie/playbook.md#restricting-who-can-run-a-playbook).
 - Extensions also receive the scopes held by the user or rule that made the request, and are expected to honor them.
 - Reliable Tasking checks both. A sensor is skipped with reason `creator_not_member` when the task's creator does not hold the sensor's scopes, and with `extension_not_member` when the extension's key does not. Skipped tasks are not retried; re-create them after fixing membership.
 
@@ -282,4 +290,5 @@ To un-restrict a resource, remove the `acl:` tag from it. Deleting or disabling 
 - [Sensor Tags](../../2-sensors-deployment/sensor-tags.md)
 - [Config Hive](../config-hive/index.md)
 - [Designing Access](designing-access.md)
+- [Email Security: Controlling Access to Mail Content](../../email-security/access-control.md)
 - [Reference: Permissions](../../8-reference/permissions.md)

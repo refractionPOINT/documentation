@@ -1010,7 +1010,7 @@ fmt.Printf("Quota set: %v\n", success)
 ```go
 // Create a new organization
 newOrg, err := org.CreateOrganization(
-    "us",                    // location
+    "usa",                   // location
     "New Organization Name", // name
 )
 if err != nil {
@@ -1029,7 +1029,7 @@ detection:
 `
 
 newOrg, err = org.CreateOrganization(
-    "us",
+    "usa",
     "Templated Org",
     templateYAML,
 )
@@ -1309,29 +1309,30 @@ if reqs, ok := authReqs.Requirements["methods"].([]interface{}); ok {
 
 ### LCQL Queries
 
-LCQL (LimaCharlie Query Language) allows querying historical events and detections.
+LCQL (LimaCharlie Query Language) queries historical events, detections and audit logs. `Query` and `QueryAll` take the full LCQL string, starting with its time range, and run it through the [Search API](../../4-data-queries/index.md). The SDK reads the time range from the query (`-1h`, `-1h30m`, a date, or `<start> to <end>`), so the query must start with one.
+
+Each row in `Results` holds the event under `data` and its identity under `mtd`. `Stats` holds the Search API's statistics for the page. `Partial` is set only when the results are known to be incomplete, for example when part of the data could not be read; check it before treating a missing match as "no such event".
 
 #### Basic Query
 
+With no `Cursor`, `Query` runs the whole search and returns every result in one response. Use `LIMIT` after the filter to cap the rows, or `QueryAll` for a large result set.
+
 ```go
-// Query last hour of process creation events
+// Executables seen in the last hour, at most 1000 rows
 response, err := org.Query(limacharlie.QueryRequest{
-    Query:      `-1h | * | * | event.FILE_PATH ends with ".exe"`,
-    Stream:     "event",    // "event", "detect", or "audit"
-    LimitEvent: 1000,
+    Query:  `-1h | * | * | event/FILE_PATH ends with ".exe" LIMIT 1000`,
+    Stream: "event", // "event", "detect", or "audit"
 })
 if err != nil {
     log.Fatal(err)
 }
 
+if response.Partial != nil {
+    fmt.Printf("Incomplete results: %v\n", response.Partial.Reasons)
+}
 fmt.Printf("Results: %d\n", len(response.Results))
 for i, result := range response.Results {
-    fmt.Printf("Result %d: %v\n", i, result)
-}
-
-// Print stats
-if response.Stats != nil {
-    fmt.Printf("Stats: %v\n", response.Stats)
+    fmt.Printf("Result %d: %v\n", i, result["data"])
 }
 ```
 
@@ -1344,34 +1345,34 @@ ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 defer cancel()
 
 response, err := org.QueryWithContext(ctx, limacharlie.QueryRequest{
-    Query:  `-24h | platform: windows | event | event.COMMAND_LINE contains "powershell"`,
+    Query:  `-24h | plat == windows | NEW_PROCESS | event/COMMAND_LINE contains "powershell"`,
     Stream: "event",
 })
 ```
 
 #### Paginated Query
 
+A `Cursor` of `"-"` returns the first page and, when there are more, a `Cursor` for the next one. A cursor can be stored and passed to a later call, even from another process, until the server expires the search.
+
 ```go
-// For large result sets, use pagination
 response, err := org.Query(limacharlie.QueryRequest{
-    Query:      `-7d | * | detect | *`,
-    Stream:     "detect",
-    Cursor:     "-",  // Start pagination
-    LimitEvent: 500,
+    Query:  `-168h | * | * | *`,
+    Stream: "detect",
+    Cursor: "-", // first page
 })
+if err != nil {
+    log.Fatal(err)
+}
 
-for response.Cursor != "" {
-    // Process current page
+for {
     for _, result := range response.Results {
-        fmt.Printf("Detection: %v\n", result)
+        fmt.Printf("Detection: %v\n", result["data"])
     }
-
-    // Get next page
-    response, err = org.Query(limacharlie.QueryRequest{
-        Query:  `-7d | * | detect | *`,
-        Stream: "detect",
-        Cursor: response.Cursor,
-    })
+    if response.Cursor == "" {
+        break
+    }
+    // The cursor names the search and the page; Query and Stream are not needed.
+    response, err = org.Query(limacharlie.QueryRequest{Cursor: response.Cursor})
     if err != nil {
         log.Fatal(err)
     }
@@ -1380,24 +1381,24 @@ for response.Cursor != "" {
 
 #### Query Iterator
 
+`QueryAll` returns an iterator that fetches one page per `Next`. Close it when you stop early: an unfinished search keeps running on the server until it completes or expires, and `Close` cancels it.
+
 ```go
-// Use iterator for automatic pagination
 iter, err := org.QueryAll(limacharlie.QueryRequest{
-    Query:      `-30d | tag: production | event | event.EVENT_TYPE = "NEW_PROCESS"`,
-    Stream:     "event",
-    LimitEvent: 1000,
+    Query:  `-720h | plat == windows | NEW_PROCESS | event/FILE_PATH ends with ".exe"`,
+    Stream: "event",
 })
 if err != nil {
     log.Fatal(err)
 }
+defer iter.Close()
 
 totalResults := 0
-for iter.HasMore() {
+for iter.HasMore() && totalResults < 10000 {
     response, err := iter.Next()
     if err != nil {
         log.Fatal(err)
     }
-
     if response == nil {
         break
     }
@@ -1416,25 +1417,44 @@ fmt.Printf("Total results: %d\n", totalResults)
 ```go
 // Multi-condition query
 response, err := org.Query(limacharlie.QueryRequest{
-    Query: `-1h | platform: windows AND tag: critical | event | ` +
-           `(event.FILE_PATH ends with ".exe" OR event.FILE_PATH ends with ".dll") ` +
-           `AND event.FILE_PATH contains "\\Temp\\"`,
-    Stream:     "event",
-    LimitEvent: 5000,
-    LimitEval:  10000,
+    Query: `-1h | plat == windows and "critical" in tags | NEW_PROCESS | ` +
+           `(event/FILE_PATH ends with ".exe" or event/FILE_PATH ends with ".dll") ` +
+           `and event/FILE_PATH contains "\\Temp\\" LIMIT 5000`,
+    Stream: "event",
 })
 
-// Detection query with category filter
+// Detections by name: on the detect stream the event type segment matches
+// the detection name (cat)
 response, err = org.Query(limacharlie.QueryRequest{
-    Query:  `-24h | * | detect | detect.cat = "malware" OR detect.cat = "ransomware"`,
+    Query:  `-24h | * | my-detection | *`,
     Stream: "detect",
 })
 
 // Audit log query
 response, err = org.Query(limacharlie.QueryRequest{
-    Query:  `-7d | * | audit | audit.action = "sensor.task"`,
+    Query:  `-168h | * | * | *`,
     Stream: "audit",
 })
+```
+
+#### Validate and Estimate
+
+`ValidateLCQLQuery` checks a query without running it, and `EstimateLCQLQueryBilling` returns the events it would bill. Both go through the Search API.
+
+```go
+validation, err := org.ValidateLCQLQuery(`-1h | * | * | event/FILE_PATH ends with ".exe"`)
+if err != nil {
+    log.Fatal(err)
+}
+if validation.Error != "" {
+    fmt.Printf("Invalid query: %s\n", validation.Error)
+}
+
+estimate, err := org.EstimateLCQLQueryBilling(`-1h | * | * | event/FILE_PATH ends with ".exe"`)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Printf("Billed events: %d, free events: %d\n", estimate.BilledEvents, estimate.FreeEvents)
 ```
 
 ### Hive Configuration Management
@@ -1469,6 +1489,34 @@ for key, record := range records {
     fmt.Printf("  ETag: %s\n", record.SysMtd.Etag)
 }
 ```
+
+`List` returns the whole hive. A whole-hive listing has a size limit on the server (see [Large Hives](../../7-administration/config-hive/index.md#large-hives)): when the API refuses it as too large (HTTP 413, `HIVE_LISTING_TOO_LARGE`), `List` reads the hive page by page and returns the combined result.
+
+For large hives, list metadata only, or walk the hive page by page so that only one page is in memory:
+
+| Method | Description |
+|--------|-------------|
+| `ListMtd(args)` | All records without their data. Falls back to pages if the listing is too large. |
+| `ListPage(args, opts)` | One page. Returns the records and the next cursor; an empty cursor means the last page. |
+| `ListPages(args, opts, fn)` | Calls `fn` with each page until the last one. Returning an error from `fn` stops the walk. |
+| `ListAllPages(args, opts)` | Walks every page and returns the combined map. |
+
+`ListPageOptions` has `Limit` (default 50, maximum 500), `Cursor`, `MtdOnly`, `TagPrefix` and `MaxBytes`. A page can hold fewer records than `Limit`.
+
+```go
+--8<-- "snippets/golang/hive_pages/main.go"
+```
+
+Names and metadata only:
+
+```go
+--8<-- "snippets/golang/hive_names/main.go"
+```
+
+`limacharlie.IsHiveListingTooLarge(err)` reports whether an error is a refused whole-hive listing. An invalid cursor is an HTTP 400 error (`INVALID_CURSOR`). See [Large and Incomplete Results](../../8-reference/faq/large-and-incomplete-results.md) for what each error means and what to do.
+
+!!! note "SDK version"
+    `ListMtd`, `ListPage`, `ListPages`, `ListAllPages` and the 413 fallback are on the `master` branch of `go-limacharlie` and are not in a tagged release yet. Use `go get github.com/refractionPOINT/go-limacharlie/limacharlie@master` to get them.
 
 #### Get Specific Hive Record
 
@@ -1621,17 +1669,18 @@ type InstallationKey struct {
 
 ```go
 type QueryRequest struct {
-    Query      string // LCQL query string
-    Stream     string // "event", "detect", or "audit"
-    LimitEvent int    // Max events to process
-    LimitEval  int    // Max rule evaluations
-    Cursor     string // Pagination cursor
+    Query      string // LCQL query string, starting with its time range
+    Stream     string // "event" (default), "detect", or "audit"
+    LimitEvent int    // Deprecated: ignored; use LIMIT in the query
+    LimitEval  int    // Deprecated: ignored
+    Cursor     string // "" for every result, "-" for the first page, or a cursor from a response
 }
 
 type QueryResponse struct {
-    Results []map[string]interface{} // Query results
-    Cursor  string                   // Next page cursor
-    Stats   map[string]interface{}   // Query statistics
+    Results []Dict             // Rows: the event under "data", its identity under "mtd"
+    Cursor  string             // Next page cursor, empty on the last page
+    Stats   Dict               // Search API statistics for the page
+    Partial *SearchPartialInfo // Set only when the results are known to be incomplete
 }
 ```
 
@@ -1664,7 +1713,7 @@ if sensor.LastError != nil {
 
 ### Retry Logic
 
-The SDK includes automatic retry for transient failures (401, 429, 504).
+The SDK retries a request automatically after a transient failure. A request gets 4 attempts in total. The SDK waits 10 seconds after a 429 and normally 5 seconds after a retryable 504. After an eligible 401 it can refresh the JWT once and retry, which uses an attempt from the same budget. See [API Rate Limits](../../8-reference/api-rate-limits.md) for the limits behind a 429.
 
 ## Best Practices
 

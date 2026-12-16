@@ -46,7 +46,12 @@ limacharlie hive set --hive-name cloudsec_policy --key classification \
 
 ## Multi-tenant policy push
 
-The same records applied to N organizations is the MSSP fleet-policy story:
+The same records applied to N organizations is the MSSP fleet-policy story. The
+way to run it at scale is
+[Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture):
+keep the `cloudsec_*` records in one repository, include the shared files from
+each tenant's `index.yaml`, and turn on the matching `sync_hives` switches. Every
+scheduled pull then applies them. For a one-off push, loop over the tenants:
 
 ```bash
 for OID in $(cat tenant-oids.txt); do
@@ -218,6 +223,8 @@ curl -H "Authorization: Bearer $JWT" \
   -o findings.csv
 ```
 
+The `inventory` CSV ends with cryptography columns (`crypto_use`, `crypto_algorithm`, `pq_status` and more), empty on rows that carry none. See [Post-Quantum Readiness](pqc-readiness.md#crypto-inventory).
+
 **`findings` and `inventory`** are multi-page sets, so the server pages through
 the whole filtered set for you, capped at 100,000 rows with a trailing
 `#`-comment row as the truncation notice. **`compliance` and `query`** are
@@ -248,7 +255,7 @@ Cases extension actions close the loop.
 !!! tip "You do not have to paste these by hand"
     All three rules below ship as an installable recipe: the Cases toggle in
     Cloud Security's settings writes them into your general D&R rule set for
-    you, byte-for-byte identical to what follows. Use the toggle for the
+    you, using the same rules as what follows. Use the toggle for the
     standard loop, and the YAML here when you want to review what it installs or
     fork it into something org-specific.
 
@@ -270,8 +277,14 @@ respond:
       detect_id: "{{ .event.finding.fingerprint }}"
       cat: "cloudsec:{{ .event.finding.rule_id }}"
       source: '{{ "cloudsec" }}'
-      detect: "{{ .event.finding }}"
+      detect: event.finding
 ```
+
+A value without `{{ }}` is a path into the event and keeps its type, so
+`detect: event.finding` hands Cases the finding as an object. A value with
+`{{ }}` is rendered to text, which is why `{{ .event.finding }}` would arrive as
+a string and be refused, and why fixed strings such as `source` are written
+`{{ "cloudsec" }}`: a bare `cloudsec` would be read as a path and dropped.
 
 **Resolve the case when the sweep confirms the fix:**
 
@@ -341,7 +354,9 @@ operator/policy disposition).
     - `cloud_resource.created` / `.updated` / `.deleted` — inventory-level
       change events, gated by the [`emission`
       policy](configuration.md#emission-the-event-feed)'s `resource_events`
-      flag (**off by default**).
+      flag (**off by default**). `.deleted` fires when a resource has been
+      missing from two consecutive sweeps (see
+      [When a deleted resource disappears](providers.md#when-a-deleted-resource-disappears)).
     - `cloud_query.match` / `.resolved` / `.overbudget` — the
       [scheduled-query](configuration.md#scheduled-queries-any-saved-query-as-a-detection-source)
       feed: a saved graph query becomes a detection source, emitting per anchor

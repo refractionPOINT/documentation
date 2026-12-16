@@ -31,6 +31,7 @@ impersonating a Workspace admin.
 |---|:--:|---|---|
 | `https://www.googleapis.com/auth/admin.directory.user.readonly` | ✅ | Read the list of users in your domain, so we know which mailboxes to protect | No mailbox can be discovered, so nothing is protected at all |
 | `https://www.googleapis.com/auth/gmail.modify` | ✅ | Read messages, change their labels, and move them to trash. It does **not** permit permanent deletion | No mail can be analyzed, quarantined or restored |
+| `https://www.googleapis.com/auth/admin.directory.group.member.readonly` | — | Only for a connection scoped by `include_groups`: read the groups' members, so only they are protected | A group-scoped connection reports an error naming the scope, and protects none of the groups' members. Not needed without `include_groups` |
 | `https://mail.google.com/` | — | Insert and delete messages, which is the only way to place a warning banner on delivered mail — Gmail has no API to edit a message in place. Also enables reporter auto-replies | Everything works except banners and reporter replies. Quarantine, trash, restore and move-to-spam are unaffected. Grant it only if you want those; it is broader access than the rest |
 
 !!! info "Mail *configuration* is a different product"
@@ -53,6 +54,134 @@ Keep these tabs open:
 A **Pub/Sub topic** receives Gmail's new-mail notifications. A **pull subscription**
 lets LimaCharlie retrieve those notifications. Both belong to your Google Cloud
 project; they do not replace or reroute email.
+
+## Fastest path: one setup script
+
+One script does the whole Google Cloud side, walks you through the single
+browser step Google requires, and can finish the LimaCharlie side too. It:
+
+1. Enables the Gmail, Admin SDK, Pub/Sub and IAM APIs.
+2. Creates the service account and its JSON key.
+3. Creates the notification topic, lets Gmail publish to it, creates the pull
+   subscription, and lets the service account read it.
+4. Prints a **pre-filled Google Admin link** for domain-wide delegation. A
+   Workspace Super Admin opens it and clicks **Authorize**; the script then
+   checks that the authorization works.
+5. Optionally stores the credential as a LimaCharlie secret, creates the
+   connection, and runs the connection test including notification delivery.
+
+It is safe to re-run: existing resources are reused, and a key file left by
+an earlier run is reused. When the script has to create a new key, it offers
+to delete the service account's older keys once the connection test passes
+with the new one, so stale keys with mail access do not pile up. When something is
+blocked, the script stops and says who needs to change what.
+
+When the connection already existed, or the test needed retries while Google applied
+permissions, the script restarts it after the test passes (a brief disable and enable,
+settings unchanged), so mailboxes that failed earlier are retried now instead of at the
+next full check up to 6 hours later. If the restart fails, the script says so; disable
+and enable the connection in the web app instead.
+
+**Organization policies.** Two common Google Cloud organization policies block
+setup: Domain Restricted Sharing (`iam.allowedPolicyMemberDomains` or
+`iam.managed.allowedPolicyMembers`), which rejects Gmail's Google-owned
+publisher account, and the ban on service account keys
+(`iam.disableServiceAccountKeyCreation` or
+`iam.managed.disableServiceAccountKeyCreation`). When one blocks a step, the
+script offers to apply a temporary exception **on this project only**. It does
+the blocked step, then restores the policy as it was, including when you stop
+it with Ctrl+C. If a restore cannot complete (for example the Cloud Shell
+session is lost), the script prints the command to put the policy back when
+it can; otherwise check the policy under **IAM & Admin → Organization
+Policies**. The publisher grant and the key keep working after the policy is
+restored. Accepting this needs the **Organization Policy Administrator** role
+(`roles/orgpolicy.policyAdmin`) on the organization. Without a terminal, pass
+`--allow-policy-exception` to accept. To read and change the policy, the script
+enables the Organization Policy API (`orgpolicy.googleapis.com`) on the project
+if it is not already on. Policy changes can take up to 15 minutes to apply, and
+the script waits for them.
+
+Organization policies are configured under **IAM & Admin → Organization
+Policies**. The legacy and managed Domain Restricted Sharing policies are
+separate entries. Changing one has no effect on the other, so check the
+constraint the error names.
+
+### Get gcloud
+
+The script needs the Google Cloud CLI (`gcloud`), signed in as someone who can
+create service accounts, keys and Pub/Sub resources in the project. The
+project **Owner** role covers everything; otherwise you need Service Usage
+Admin, Service Account Admin, Service Account Key Admin and Pub/Sub Admin.
+
+=== "Google Cloud Shell (no install)"
+
+    1. Open [Cloud Shell](https://shell.cloud.google.com/) in your browser and
+       sign in with your Google Cloud account. `gcloud`, `python3`, `openssl`
+       and `curl` are already installed and signed in.
+    2. If you have more than one project, select the one to use:
+       `gcloud config set project <YOUR_PROJECT_ID>`. List them with
+       `gcloud projects list`. A new, empty project is fine:
+       `gcloud projects create <NEW_PROJECT_ID>`.
+
+=== "Your own computer"
+
+    1. Install the Google Cloud CLI by following
+       [Google's install guide](https://cloud.google.com/sdk/docs/install)
+       for your operating system. `python3`, `openssl` and `curl` must also be
+       installed (they are on macOS and most Linux distributions).
+    2. Sign in: `gcloud auth login`. This opens a browser to authorize the CLI.
+    3. Select the project: `gcloud config set project <YOUR_PROJECT_ID>`.
+
+### Run it
+
+```bash
+curl -fsSLO https://docs.limacharlie.io/assets/files/limacharlie-gworkspace-setup.sh
+bash limacharlie-gworkspace-setup.sh
+```
+
+The script asks for the project, the Workspace administrator address the
+service account acts as, and whether to include the optional
+`https://mail.google.com/` scope. The administrator address is a **person's
+Workspace account with admin rights**, such as the one you sign in to Google
+Admin with. It is not a service account address. You can read it before running it; every
+step is commented. Run `bash limacharlie-gworkspace-setup.sh --help` for flags
+that answer the questions up front.
+
+**To finish in LimaCharlie from the same run**, have two values ready when the
+script asks:
+
+- Your organization ID (UUID), shown in the web app under **Organization
+  Settings → Access Management → REST API**.
+- An organization API key, created on that same page, with `secret.get`,
+  `secret.set`, `mailsec_provider.get`, `mailsec_provider.set` and
+  `mailsec.act`. `secret.get` lets the script check an existing secret before
+  replacing it, so a key for another service account is never overwritten
+  without asking. The key is read without being echoed and is not saved.
+  You can also pass it as the `LC_API_KEY` environment variable.
+
+The script then asks which mailboxes to protect (press Enter for every
+mailbox; billing is per protected mailbox), saves the credential as the
+`gws-mail` secret and the connection as `gworkspace`, and runs the
+connection test with notification delivery. When the test passes it deletes
+the local key file.
+
+If you skip the LimaCharlie part, the script prints what to paste into
+**Email Security → Settings → Add connection → Google Workspace**: the
+credential file it wrote (already including `admin_email`), the topic and
+the subscription. In Cloud Shell, `cloudshell download
+limacharlie-gworkspace-credential.json` downloads the file. Delete it once the
+connection test passes.
+
+!!! note "The delegation link"
+    The link opens **Google Admin → Security → Access and data control → API
+    controls → Manage Domain Wide Delegation** with the client ID and scopes
+    filled in. It replaces any scopes already authorized for that client ID,
+    which is what you want for a service account dedicated to LimaCharlie.
+    Google can take a few minutes, and occasionally up to 24 hours, to apply
+    the change; the script keeps checking for a couple of minutes and you can
+    re-run it later.
+
+The rest of this page describes the same steps done by hand.
 
 ## Setup steps
 
@@ -157,6 +286,13 @@ mail access:
 https://www.googleapis.com/auth/admin.directory.user.readonly,https://www.googleapis.com/auth/gmail.modify,https://mail.google.com/
 ```
 
+**Optional — group scope:** if you will scope the connection with
+`include_groups`, append
+`,https://www.googleapis.com/auth/admin.directory.group.member.readonly` to the
+line you paste (the setup script adds it with `--groups`). The administrator in
+`admin_email` must be able to see those groups. Authorizing a delegation link
+again replaces the client ID's scopes, so include this scope every time.
+
 The `https://mail.google.com/` scope is **not required** for mailbox discovery,
 analysis, quarantine, or restore. Leaving it out can produce an optional
 `mail_full` failure in the connection test; that alone does not block collection.
@@ -225,7 +361,9 @@ your organization; do not substitute your service account.
     publisher in `system.gserviceaccount.com`. Ask your organization policy
     administrator to make a temporary exception at this project, apply the
     publisher binding, then restore the restriction. Existing bindings survive
-    restoration, but later IAM edits may require another exception.
+    restoration, but later IAM edits may require another exception. The
+    [setup script](#fastest-path-one-setup-script) can apply and restore this
+    exception for you.
 
     For `iam.managed.allowedPolicyMembers` or a custom constraint, have the
     administrator allow this principal under the applicable policy. See
@@ -387,7 +525,10 @@ in this scope too; otherwise user reports cannot arrive. Omitting `scope`
 or leaving its include lists empty covers **every discovered mailbox**, subject
 to exclusions and any domain filter. `include_addresses` and `exclude_addresses`
 entries must contain `@`; `domains` entries must be bare domains containing a dot,
-with no `@` or slash. Exclusions win over inclusions.
+with no `@` or slash. Exclusions win over inclusions. To protect a group's
+members instead of listing addresses, use `include_groups` with each group's
+email address or ID. See
+[Protecting a subset of mailboxes with groups](../providers.md#protecting-a-subset-of-mailboxes-with-groups).
 
 `ingest.backfill_days` accepts **0–90**, default **14**. `0` disables the initial
 connection-setup history pass; it does not delete already indexed mail and is
@@ -424,6 +565,7 @@ limacharlie mailsec connection test gws-prod --include-watch --oid $OID --output
 | `mail_modify` | ✅ | `gmail.modify` is not delegated — no analysis or remediation |
 | `mail_full` | — | `https://mail.google.com/` not delegated; banners and reporter replies are unavailable. Reported as `skipped`, and `ok` stays true |
 | `mailbox_read` | ✅ | Delegation is in place but the directory returned nothing, or the impersonated admin cannot list users |
+| `group_members` / `group_scope` | ✅ (only with `include_groups`) | The group-member scope is not delegated, a group does not exist or the administrator cannot see it, or a group's member is the whole organization. Each failing group is named. Present only when the connection sets `include_groups` |
 | `pubsub_pull` | ✅ | The service account lacks `roles/pubsub.subscriber` on the subscription, or the subscription name is wrong |
 | `pubsub_watch` | ✅ (with `--include-watch`) | Gmail cannot publish to the topic — usually the missing publisher binding, or a topic outside the service account's project. Without the flag it is reported as `skipped` and is not required, because it is the one probe with a side effect |
 

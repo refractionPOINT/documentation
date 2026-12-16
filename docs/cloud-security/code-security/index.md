@@ -2,9 +2,10 @@
 
 Code Security is generally available through the **Cloud Security** extension.
 **Subscribing to the extension is the purchase**. Paid Code Security usage costs
-**$0.80 per protected repository per month**, billed daily at **$0.80/30 per
+**[[price:code_security]] per protected repository per month**, billed daily at **[[price:code_security]]/30 per
 repository-day** on that day's protected-repository count, plus the existing
-Cloud Security base fee. See [security product billing](../../7-administration/billing/security-products.md).
+Cloud Security base fee. See [security product billing](../../7-administration/billing/security-products.md);
+the [Pricing API](../../7-administration/billing/pricing-api.md) returns the current price for your organization.
 
 Code Security scans the source repositories behind your cloud estate and puts
 what it finds into the same risk-ranked worklist as your cloud findings. You
@@ -19,32 +20,30 @@ pull requests that upgrade vulnerable dependencies.
     [Get started](getting-started.md) takes about ten minutes on GitHub: the
     console creates the GitHub App for you and turns scanning on.
 
-## Free-tier trial
+## Free tier
 
-Organizations with a configured sensor quota of **2 or less** receive the
-Cloud Security **14-day trial**, with up to **2 provider connections**,
-**10 repositories per connection**, and **5 container images per organization**.
-The repository and image limits apply to hosted scans.
+Organizations with a configured sensor quota of **2 or less** use Cloud Security
+and Code Security for free, with no trial and no expiry. Hosted scanning covers
+up to **10 repositories** per connected source-control organization and **5
+container images** per organization. The other free-tier limits (user accounts,
+resources and connections) are described in
+[free tier and limits](../free-tier.md).
 
-At expiry, collection and hosted scanning pause. Provider configuration and
-policies are kept. Collected data becomes eligible for deletion after a
-**7-day purge grace period**, starting when expiry is observed. Raising the
-sensor quota above **2** moves the organization to a paid plan, lifts the trial
-limits and allows collection and scanning to resume. Upgrading before the purge
-cancels trial-expiry deletion; usage is then billed.
+Raising the sensor quota above **2** moves the organization to a paid plan, lifts
+the free-tier limits and starts usage billing.
 
 ## What it finds
 
-| Engine | What it looks at | Finding class |
+| Engine | What it finds | Finding class |
 |---|---|---|
-| **Dependencies (SCA)** | Lockfiles and manifests, matched against the vulnerability database | `vulnerability` |
-| **Malicious packages** | The same dependencies, matched against known malicious-package advisories | `malware` |
-| **Secrets** | Credentials in the current files and, if you turn it on, in the full git history | `secret` |
-| **Infrastructure as code** | Terraform, CloudFormation, Kubernetes manifests, Helm charts, Dockerfiles | `misconfig` |
-| **Static analysis (SAST)** | Source code, against your organization's [code rules](code-rules.md): LimaCharlie's CWE-mapped defaults plus your own | `code_weakness` |
-| **Container images** | Images your repositories build from, and optionally images your workloads run | `vulnerability` on the image |
-| **Licenses** | Dependency licenses with copyleft or unknown terms | `license_risk` |
-| **End-of-life runtimes** | Language runtimes and base images past their vendor support date | `eol_runtime` |
+| **Dependencies (SCA)** | Known vulnerabilities in packages from lockfiles and manifests, ranked by exploit data and by whether your code uses them. See [Dependencies](reference.md#dependencies-sca). | `vulnerability` |
+| **Malicious packages** | Dependencies that match known malicious-package advisories. See [Malicious packages](reference.md#malicious-packages). | `malware` |
+| **Secrets** | Hundreds of credential formats, such as cloud, source control, SaaS and AI provider keys, private keys and JWTs, in the current files and, if you turn it on, in the full git history. See [Secrets](reference.md#secrets). | `secret` |
+| **Infrastructure as code** | Misconfigurations in Terraform, CloudFormation, Kubernetes manifests, Helm charts and Dockerfiles: public exposure, missing encryption and logging, weak access settings, and container hardening. See [Infrastructure as code](reference.md#infrastructure-as-code). | `misconfig` |
+| **Static analysis (SAST)** | Weaknesses in source code, such as injection, unsafe file handling, XSS, deserialization and weak cryptography, found by your organization's [code rules](code-rules.md) (LimaCharlie's CWE-mapped defaults plus your own). See [what the defaults look for](code-rules.md#what-the-default-rules-look-for). | `code_weakness` |
+| **Container images** | Known vulnerabilities in the OS and application packages of images your repositories build from, and optionally images your workloads run, plus end-of-life base images. See [Container images](reference.md#container-images). | `vulnerability` on the image |
+| **Licenses** | Every dependency license, rated by risk. The evidence also gives the obligation class (copyleft, weak copyleft, permissive or unknown), to help you focus on copyleft and unknown licenses. See [Licenses](reference.md#licenses). | `license_risk` |
+| **End-of-life runtimes** | Language runtimes and base images past their vendor support date. See [End-of-life runtimes](reference.md#end-of-life-runtimes). | `eol_runtime` |
 
 See [Supported languages and ecosystems](reference.md#supported-languages-and-ecosystems)
 for the full coverage of each engine.

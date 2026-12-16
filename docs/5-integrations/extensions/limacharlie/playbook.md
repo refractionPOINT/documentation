@@ -105,12 +105,42 @@ print(response)
 
 The SDK used to *call* a playbook is independent of the SDK the playbook itself runs on.
 
+## Restricting who can run a playbook
+
+Without restrictions, anyone allowed to make extension requests can run every playbook in the organization, with any secret as `credentials`. Use [Resource ACLs](../../../7-administration/access/resource-acls.md) to limit both.
+
+- **Tag a playbook** `acl:<scope>` to limit who can run it. A run is refused unless the user, API key or D&R rule that requested it is a member of every scope on the playbook: `access denied: you are not a member of the ACL scope(s) of playbook "<name>"`. Untagged playbooks run as before.
+- **Tag a secret** `acl:<scope>` to limit who can use it as `credentials`. A `hive://secret/<name>` reference is resolved only for a caller that is a member of every scope on the secret. For anyone else the request is refused with `ACL_CONTENT_RESTRICTED`, and the secret never reaches the playbook. An API key passed directly as `credentials`, rather than as a `hive://secret/` reference, is not checked: the caller already holds it.
+- **Add the Playbook extension's key to the scope.** The extension reads playbooks with its own org API key, named `_ext-playbook-<uuid>`. Membership matches the key's exact name, so copy it from the organization's API keys list: some keys carry a suffix such as `[bulk]`. Until that key is a member of a tagged playbook's scopes, the playbook cannot run for anyone, and the error says to add the key.
+- **D&R rules** can run a tagged playbook, or use a tagged secret, only when the rule lists its scopes in `acl_scopes`. A rule written by an API key can list `*` to use that key's scopes. When the event comes from a restricted sensor, `acl_scopes` must also cover every scope on that sensor, as for any `extension request`. See [D&R rules](../../../7-administration/access/resource-acls.md#dr-rules).
+
+```yaml
+detect:
+  event: NEW_PROCESS
+  op: is
+  path: event/FILE_PATH
+  value: C:\Windows\System32\certutil.exe
+respond:
+  - action: extension request
+    extension name: ext-playbook
+    extension action: run_playbook
+    extension request:
+      name: '{{ "restricted-playbook" }}'
+      credentials: '{{ "hive://secret/restricted-api-key" }}'
+acl_scopes:
+  - soc
+```
+
+These checks start as soon as the organization has at least one sensor or Hive record with an `acl:` tag, so tagging the playbook or secret is enough to turn them on. Tag and membership changes apply within a few minutes.
+
 ## Playbook structure
 
 A playbook is a normal python script. The only required component is a top level function called `playbook` which takes 2 arguments:
 
 - `sdk`: an instance of the LC Python SDK, pre-authenticated to the relevant Organization based on the credentials provided, if any, `None` otherwise. With SDK v4 (the default) it is a `limacharlie.Manager`; with SDK v5 it is a `limacharlie.sdk.organization.Organization`. See [Python SDK version](#python-sdk-version).
-- `data`: the optional JSON dictionary provided as context to your playbook.
+- `data`: the extension request that started the playbook. The optional JSON dictionary provided as context is in `data["data"]`; the other keys, such as `name` and `credentials`, come from the request itself. When the request has `credentials`, `data["credentials"]` holds the short-lived token exchanged from that API key (the same one `sdk` uses), so a playbook can call the LimaCharlie API directly with it as a `Bearer` token.
+
+The token is never published by the run: wherever it appears in what the playbook returns, raises or prints, it is replaced with `[REDACTED]`. That covers the `run_success`, `run_error` and `playbook_detection` events, the response to the caller, error messages and the playbook's output. Only the exact token is replaced, and only in what the Playbook extension publishes: anything the playbook itself sends elsewhere, such as a webhook, is sent as written.
 
 The function must return a dictionary with the following optional keys:
 
@@ -120,6 +150,22 @@ The function must return a dictionary with the following optional keys:
 4. `cat`: a string to use as the category of the detection, if `detection` is specified.
 
 This allows your playbook to return information about its execution, return data, errors or generate a detection. The python `print()` statement is not currently being returned to the caller or otherwise accessible, so you will want to use the `data` in order to return information about the execution of your playbook.
+
+### Run events
+
+Besides answering the caller, each run posts events to the Organization's `ext-playbook` adapter sensor, where they show in its Timeline and D&R rules can act on them. Every event has `event` (the event type) and `name` (the playbook that ran):
+
+| Event | Sent when | Other fields |
+|---|---|---|
+| `playbook_detection` | the playbook returned a `detection` | `detection`, `cat`, `duration` |
+| `run_success` | the playbook returned `data` | `data`, `duration` |
+| `run_error` | the playbook returned an `error`, raised an exception, or one of the events above could not be posted | `error`, and `duration` when the playbook returned the error |
+
+`duration` is the run time in seconds.
+
+If posting an event fails because the connection dropped, it is sent once more. In rare cases that can deliver the same event twice.
+
+A `run_error` whose `error` starts with `failed send detection call`, `failed send data call` or `failed send error call` means the playbook ran to the end, and only that event could not be delivered. Running the playbook again repeats everything it did, such as creating a ticket or sending a message.
 
 ### Python SDK version
 
@@ -176,8 +222,9 @@ def playbook(sdk, data):
   # Get the secret we need from LimaCharlie.
   mySecret = limacharlie.Hive(sdk, "secret").get("my-secret-name").data["secret"]
 
-  # Send the Webhook.
-  request = urllib.request.Request("https://example.com/webhook", data=json.dumps(data).encode('utf-8'), headers={
+  # Send the Webhook with the context passed to the playbook (data["data"]),
+  # not the whole request, which also holds the credentials.
+  request = urllib.request.Request("https://example.com/webhook", data=json.dumps(data.get("data") or {}).encode('utf-8'), headers={
     "Content-Type": "application/json",
     "Authorization": f"Bearer {mySecret}"
   }, method="POST")
@@ -203,15 +250,16 @@ def playbook(sdk, data):
 
 When a playbook generates a detection, you can customize the detection category name that appears in the UI by setting the `cat` field at the top level of the return dictionary. This is particularly useful when you want detections from different playbooks to have descriptive names instead of the generic "playbook-detection".
 
-The following example checks if a server sensor has missed a check-in and creates a detection with a custom category name:
+The following example reports sensors that have not been seen online in the last hour and creates a detection with a custom category name. It uses the sensors' online status; to alert when a sensor stops sending data, see [Alerting on sensors that stop sending data](../../../2-sensors-deployment/troubleshooting/non-responding-sensors.md).
 
 ```python
+import time
+from datetime import datetime, timezone
+
 def playbook(sdk, data):
   if not sdk:
     return {"error": "LC API key required"}
 
-  # Check for sensors that haven't checked in recently
-  import time
   current_time = time.time()
   threshold = 3600  # 1 hour in seconds
 
@@ -219,7 +267,8 @@ def playbook(sdk, data):
   # Manager.sensors() is a v4 generator yielding Sensor objects.
   for sensor in sdk.sensors():
     info = sensor.getInfo()
-    last_seen = info.get('last_seen', 0)
+    # "alive" is the last time the sensor was seen online, in UTC.
+    last_seen = datetime.strptime(info["alive"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
     if (current_time - last_seen) > threshold:
       missing_sensors.append({
         "sid": sensor.sid,
@@ -261,7 +310,7 @@ The execution environment is provisioned on a per-Organization basis, meaning al
 
 Although you have access to the local environment, this environment is ephemeral and can be wiped at any moment in between executions so you should take care that your playbook is self contained and doesn't assume pre-existing conditions.
 
-A single execution of a playbook is limited to 10 minutes.
+A single execution of a playbook is hard-limited to 10 minutes. However, a caller that waits for the result (the API, the CLI or the web application) waits at most 2 minutes, like for every [extension call](../../../6-developer-guide/extensions/runtime-contract.md#timeouts-and-retries). If the playbook is still running at that point, the caller gets a timeout error and the call is not retried. Keep playbooks whose result matters to such a caller under 2 minutes. A D&R rule does not wait for the result at all, so a playbook started by a rule has to report its own output, for example by generating a detection or by writing to the organization with the SDK.
 
 The current execution environment is based on the default libraries provided by the `python:slim` Dockerhub official container plus the following packages:
 
@@ -334,4 +383,4 @@ hives:
 
 ## Billing
 
-Playbooks are billed per seconds of total execution time.
+Playbooks are billed per second of total execution time, with a minimum of 1 second per run, at [[price:playbook]] per hour of execution (the standard list price). The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `playbook` product.

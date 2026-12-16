@@ -13,15 +13,30 @@ Either way, run the [credential test](getting-started.md#test-the-credential-bef
 first — it probes every permission a sweep needs and reports exactly which are
 missing.
 
-## The fifteen connectors
+!!! note "Free tier: one scope per connection"
+    On the free tier, a connection covers a single AWS account, Google Cloud
+    project, Azure subscription or Oracle Cloud compartment, so a Google Cloud
+    connection uses `projects/{id}`, not a folder or organization, an AWS
+    connection does not use `aws_member_role_name`, and an Oracle Cloud connection
+    sets `oci_compartment_id` to one compartment. Fan-out across an AWS
+    Organization, a Google Cloud organization or folder, several Azure
+    subscriptions or a whole Oracle Cloud tenancy needs a paid plan.
+    A connection that names one Azure subscription, or an AWS role in a single
+    account, syncs just that scope even if the credential can see more; a
+    connection scoped to a Google Cloud organization or folder is refused.
+    The free tier also limits user accounts, resources and connections across the
+    organization. See [free tier and limits](free-tier.md).
+
+## The sixteen connectors
 
 | `provider_type` | Surface | Scope field(s) | Credential (JSON stored in the secret) |
 |---|---|---|---|
 | [`gcp`](provider-setup/gcp.md) | Cloud infra | `gcp_scope` (`projects/{id}`, `folders/{id}`, or `organizations/{id}`) | Service-account key JSON |
-| [`aws`](provider-setup/aws.md) | Cloud infra | `aws_role_arn` (+ `aws_external_id`, `aws_regions`, `aws_member_role_name`) | STS AssumeRole (secret optional) |
+| [`aws`](provider-setup/aws.md) | Cloud infra | `aws_role_arn` (+ `aws_external_id`, `aws_regions`, `aws_member_role_name`, `aws_role_session_name`) | STS AssumeRole (secret optional) |
 | [`azure`](provider-setup/azure.md) | Cloud infra | `azure_tenant_id` + `azure_subscription_id` (+ `azure_client_id`) | `{"client_secret": "...", "client_id": "..."}` |
+| [`oci`](provider-setup/oci.md) | Cloud infra | `oci_tenancy_id` + `oci_region` + (API key) `oci_user_id` + `oci_fingerprint` or (keyless) `oci_auth_mode` + `oci_domain_url` + `oci_client_id` (+ `oci_regions`, `oci_compartment_id`) | `{"private_key": "-----BEGIN...", "passphrase": "..."}` (API signing key), or keyless: `oci_auth_mode: keyless` + `oci_domain_url` + `oci_client_id` with `{"client_secret": "..."}` |
 | [`okta`](provider-setup/okta.md) | Identity | `okta_org_url` | `{"api_token": "..."}` (SSWS) or an API Services app |
-| [`entra`](provider-setup/entra.md) | Identity | `entra_tenant_id` (+ `entra_client_id`) | `{"client_secret": "..."}` (service principal) |
+| [`entra`](provider-setup/entra.md) | Identity | `entra_tenant_id` (+ `entra_client_id`, `entra_audit_name`) | `{"client_secret": "..."}` (service principal) |
 | [`google_workspace`](provider-setup/google-workspace.md) | Identity | `workspace_customer_id` | SA key with domain-wide delegation + `admin_email` |
 | [`1password`](provider-setup/onepassword.md) | Identity | `onepassword_scim_url` | `{"scim_url": "...", "scim_token": "..."}` |
 | [`auth0`](provider-setup/auth0.md) | Identity | `auth0_domain` | `{"client_id": "...", "client_secret": "..."}` (M2M) |
@@ -60,9 +75,18 @@ that is all that's needed. For an **AWS Organization**, the collector chains fro
 the management role into each member account, assuming the role *named* by
 `aws_member_role_name` in every member (defaults to the role name parsed from
 `aws_role_arn` — the common StackSet pattern, e.g.
-`OrganizationAccountAccessRole`). Restrict enumeration to specific regions with
-`aws_regions`. The secret may carry base credentials for the initial assume, or
-be omitted to use the collector's default chain.
+`OrganizationAccountAccessRole`). By default every enabled region is
+scanned; `aws_regions` is optional and limits scanning on purpose. For the
+core inventory collectors, regions and services that your organization's SCPs
+deny are skipped automatically and listed as blocked. Other collectors still
+try every region; set `aws_regions` to the allowed regions to avoid their
+refusals (see
+[Organization policies that block reads](provider-setup/aws.md#organization-policies-that-block-reads)).
+The secret may carry base credentials for the initial assume, or
+be omitted to use the collector's default chain. CloudTrail shows `lc-<your
+organization ID>` as the role session name on each assume; set the optional
+`aws_role_session_name` to use your own (see
+[Name shown in your CloudTrail logs](provider-setup/aws.md#name-shown-in-your-cloudtrail-logs)).
 
 ### Azure (`azure`)
 
@@ -72,6 +96,25 @@ Set `azure_tenant_id` and `azure_subscription_id`, and the app-registration
 (service-principal) client id in `azure_client_id`. The credential secret carries
 the client secret: `{"client_secret": "..."}`. For an Entra directory with **no**
 Azure infrastructure to enumerate, use the standalone `entra` provider instead.
+For a tenant in GCC High or DoD, also set `microsoft_cloud`; see
+[Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md).
+
+### Oracle Cloud (`oci`)
+
+**Setup guide:** [step-by-step onboarding](provider-setup/oci.md).
+
+Set `oci_tenancy_id`, the scanner user's `oci_user_id`, the API key's
+`oci_fingerprint` and the tenancy's **home** region in `oci_region`. The
+credential secret carries the private half of the API signing key:
+`{"private_key": "-----BEGIN...", "passphrase": "..."}`, with `passphrase` only
+for an encrypted key. By default the whole tenancy is collected in every
+subscribed region. `oci_regions` limits the regions and `oci_compartment_id`
+limits collection to one compartment. A free-tier connection must name one
+compartment. The policy is read-only and never grants secret values, object
+contents, database wallets or kubeconfigs. A keyless connection
+(`oci_auth_mode: keyless`) needs no API key: it sets `oci_domain_url` and
+`oci_client_id`, and its secret is `{"client_secret": "..."}`. See
+[Keyless connection](provider-setup/oci.md#keyless-connection).
 
 ## Identity providers
 
@@ -101,7 +144,12 @@ app-registration client id in `entra_client_id`; the client secret goes in the
 credential secret. It collects users, groups, service principals, and
 conditional-access posture. If you also run an `azure` connection for the same
 tenant, the Azure connection defers its directory collection to the standalone
-`entra` record so the directory is never collected twice.
+`entra` record so the directory is never collected twice. A GCC, GCC High or DoD
+tenant sets `microsoft_cloud`; see
+[Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md).
+The optional `entra_audit_name` sets the name the connection shows in your
+Microsoft 365 audit logs and on its certificate; see
+[Name shown in your audit logs](provider-setup/entra.md#name-shown-in-your-audit-logs).
 
 ### Google Workspace (`google_workspace`)
 
@@ -266,3 +314,51 @@ changes. For sub-sweep freshness on GCP, `feed_subscription` names a Pub/Sub
 subscription carrying a cloud change feed, so targeted re-sweeps reflect changes
 in seconds; the periodic sweep remains the safety net. See
 [Configuration](configuration.md#cloudsec_provider) for these shared fields.
+
+### When a deleted resource disappears
+
+This applies to every connector: cloud resources, identity-provider users and
+groups, SaaS, source-control and AI assets, and LimaCharlie resources alike.
+It does not apply to results that are pushed rather than listed: Code Security
+scan results, Host Posture checks and vulnerabilities reported by the
+LimaCharlie sensor are replaced as soon as a new result arrives, as before.
+Provider listings are sometimes briefly incomplete: an API page can omit a
+resource for a moment, or answer an empty list once. So that one such read does
+not remove a resource, close its findings and bring them back on the next
+sweep, a resource is removed only after it is missing from **two consecutive
+sweeps**:
+
+- The first sweep that no longer sees a resource keeps it and records the miss.
+  It emits no `cloud_resource.deleted`, and the resource's findings stay as
+  they are.
+- The next sweep that also misses it removes it from inventory and the graph,
+  emits `cloud_resource.deleted`, and closes its findings.
+- A sweep that sees the resource again in between cancels the recorded miss.
+  So does any read that sees it after the miss, even a partial one: the next
+  complete miss then records a fresh miss.
+- Only a complete read records a miss. A sweep that could not read a service,
+  region or account (a permission gap, a throttled or failed call, an
+  organization policy that blocks the read) leaves that part's resources as they
+  were: it records no miss for them.
+- Resources matched by a [`collection` exclusion](configuration.md#exclusions-the-escape-hatch)
+  are the exception: a partial or failed pass still counts toward their removal.
+- A sighting counts once the sweep has saved what it read for that part. If the
+  sweep fails later, before it finishes, the next sweep that misses the
+  resource still keeps it and records a fresh miss instead of removing it.
+
+In practice, a resource you delete in the cloud usually leaves Cloud Security
+inventory **one sweep later** than its deletion is first observed, and its
+findings close one sweep later. A targeted refresh (for example after a GCP change-feed event)
+counts as a sweep for the account it reads: it records the first miss, and the
+resource is removed by the next complete read of that account (the next
+targeted refresh of it, or the next periodic sweep).
+
+The two-sweep rule covers sweeps that run one at a time. Two connections that
+cover the same account, or two sweeps of the same account that run at the same
+time, may remove a resource on its first miss, as if the rule did not apply.
+They never remove a resource that a sweep did not miss.
+
+On a free-tier organization, AWS resources are removed on their first miss.
+The free tier counts the resources Cloud Security stores, and a resource kept
+for one more sweep would still count. Replacing a resource at the free-tier
+limit would then be refused on every sweep.

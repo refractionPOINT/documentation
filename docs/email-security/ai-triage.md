@@ -7,6 +7,12 @@ optional second pass: an agent that reads a message the way an analyst would, pi
 what else it can find, writes a conclusion with the evidence behind it, and — when you
 allow it — acts.
 
+!!! tip "Want a verdict on every flagged message, in seconds?"
+    This page builds an agent that investigates. For a single model call per message,
+    made inside a D&R rule with no agent session or LimaCharlie API key, see
+    [AI Triage with `ask ai`](ask-ai-triage.md). Many organizations run both: `ask ai`
+    on everything the engine flags, and an agent on user reports and hard cases.
+
 Triage is **not** a mailsec feature with a toggle. There is no `enable_triage` button and
 no triage "mode". It is an ordinary [AI Sessions](../9-ai-sessions/index.md) agent that
 watches Email Security events and works under a LimaCharlie API key. Email Security
@@ -173,6 +179,7 @@ data:
 
   max_turns: 20
   max_budget_usd: 0.50
+  task_budget_tokens: 200000
   ttl_seconds: 180
   one_shot: true
   permission_mode: bypassPermissions
@@ -194,7 +201,8 @@ What the non-obvious fields buy you:
 | `lc_api_key_secret` | The key from Step 2 — the agent's permission ceiling. Passive or active is decided here, not in the prompt. |
 | `anthropic_secret` | The provider key from Step 1. To run on a different provider, reference that provider's credential instead — see [AI Sessions providers](../9-ai-sessions/providers.md). |
 | `plugins: [lc-essentials]` | Puts the `limacharlie` CLI in the session. Without it the agent has no way to reach anything. |
-| `max_budget_usd` | A per-run ceiling enforced by AI Sessions. This is the real cost control — a run that reaches it stops. There is no separate Email Security budget to keep in sync. |
+| `max_budget_usd` | A per-run ceiling enforced by AI Sessions. This is the real cost control — a run that reaches it stops. There is no separate Email Security budget to keep in sync. It also sets the token budget the model sees, so a value that leaves little room after the agent's starting context (roughly $0.40 to $1.20 on the default model) can make it skip tool calls; see [How the Token Budget Works](../9-ai-sessions/dr-sessions.md#how-the-token-budget-works). |
+| `task_budget_tokens` | The token budget the model sees. Without it, a low `max_budget_usd` such as `0.50` becomes a budget smaller than the agent's own starting context, and the agent skips tool calls. Set it well above 60,000 and let `max_budget_usd` stay the hard spending cap. |
 | `max_turns`, `ttl_seconds` | Bound how long a single run can go round and how long it can live. |
 | `debounce_key` | One session per work item. A redelivered notification or a second rule firing on the same message queues behind the first instead of paying twice for the same conclusion. |
 | `one_shot` | The session ends when the task is done rather than idling. |
@@ -208,6 +216,15 @@ safe — it can only investigate.
 The agent does nothing until something starts it. The reference ships three trigger rules
 in `dr-general`, and they answer three different questions. Install them together with the
 agent: a trigger without its agent fires and fails.
+
+!!! note "Restricted mailboxes need `acl_scopes`"
+    If your mailbox sensors carry an `acl:` tag from
+    [Resource ACLs](../7-administration/access/resource-acls.md), the platform refuses
+    `start ai agent` on their events, and the rule stops starting sessions. The refusal
+    shows up only in `limacharlie org errors`. Add an `acl_scopes` list naming those
+    scopes to each trigger rule, next to `detect` and `respond`. See
+    [D&R rules](../7-administration/access/resource-acls.md#dr-rules) and
+    [Step 4 of the `ask ai` walkthrough](ask-ai-triage.md#step-4-allow-the-rule-to-read-restricted-mail).
 
 Each rule targets `edr` (the D&R target the `EMAIL_*` events arrive on), responds with
 `start ai agent` pointing at the record from Step 3, and shares **one** org-local
@@ -401,6 +418,7 @@ plugins:
 
 max_turns: 15
 max_budget_usd: 0.30
+task_budget_tokens: 200000
 ttl_seconds: 180
 one_shot: true
 permission_mode: bypassPermissions

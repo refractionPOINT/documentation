@@ -28,10 +28,16 @@ The main method of running a query as described above (in paged mode) is to use 
 
 Paged mode means that an initial subset of the results will be returned (usually in the 1000s of elements) and if you want to fetch more of the results, you can use the `n` (for "next") command to fetch the next page.
 
-Some queries cannot be done in paged mode, like queries that do aggregation or queries that use a stateful filter (like `with child`). In those cases, all results over the entire timeline are computed.
+Some queries cannot be done in paged mode, like queries that do aggregation (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, `GROUP BY`) or queries that use a stateful filter (like `with child`). In those cases, all results over the entire timeline are computed.
 
 For example:
 `q event/DOMAIN_NAME contains 'google' | event/DOMAIN_NAME as domain COUNT_UNIQUE(routing/sid) as count GROUP BY(domain)`
+
+`SUM` adds up a numeric field, for example the total size of the files requested from each host (with `set_events FILE_GET_REP`):
+`q * | routing/hostname as host SUM(event/FILE_SIZE) as bytes GROUP BY(host) ORDER BY(bytes desc)`
+
+`AVG`, `MIN` and `MAX` work the same way, for example the average and largest file size requested from each host:
+`q * | routing/hostname as host AVG(event/FILE_SIZE) as avg_size MAX(event/FILE_SIZE) as max_size GROUP BY(host) ORDER BY(max_size desc)`
 
 This command supports tab completion for elements of the query, like `event/DO` + "tab" will suggest `event/DOMAIN_NAME` or other relevant elements that exist as part of the schema.
 

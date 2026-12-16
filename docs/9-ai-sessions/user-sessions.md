@@ -30,7 +30,11 @@ curl -X POST https://ai.limacharlie.io/v1/register \
 
 ### Step 2: Store AI Provider Credentials
 
-AI Sessions uses a Bring Your Own Key (BYOK) model. Sessions run on Claude by default: you provide your Anthropic credentials—either an API key or via Claude Max OAuth. You can also connect OpenAI, Azure OpenAI, Google Gemini, or OpenRouter credentials and run sessions on those providers instead; see [AI Providers](providers.md). Credentials for every provider can be managed in the web application under **User Settings → AI Terminal**.
+AI Sessions uses a Bring Your Own Key (BYOK) model. Sessions run on Claude by default. You can supply your Anthropic credentials as an API key or through Claude Max OAuth, or route Claude through your own cloud account with Amazon Bedrock or Google Cloud Vertex AI. You can also connect OpenAI, Azure OpenAI, Google Gemini, or OpenRouter credentials and run sessions on those providers instead; see [AI Providers](providers.md). Credentials for every provider can be managed in the web application under **User Settings → AI Terminal**.
+
+A user holds one Claude credential at a time. Storing an API key, OAuth token, Bedrock config, Vertex config, or Workload Identity Federation config replaces whichever one was stored before. Credentials for the other vendors are stored separately and do not affect it.
+
+The `credential_type` field returned by `GET /v1/auth/claude/status` is one of `api_key`, `oauth_token`, `bedrock`, `vertex`, or `federation`.
 
 #### Option A: API Key
 
@@ -72,6 +76,60 @@ curl -X POST https://ai.limacharlie.io/v1/auth/claude/code \
   -H "Content-Type: application/json" \
   -d '{"session_id": "<oauth_session_id>", "code": "<authorization_code>"}'
 ```
+
+#### Option C: Amazon Bedrock
+
+Route Claude through your AWS account. The Bedrock model IDs differ from the standard Anthropic IDs (e.g. `us.anthropic.claude-sonnet-4-5-20250929-v1:0`); set the appropriate ID on your profile via the `model` field.
+
+You must supply **either** the access-key pair (`access_key_id` + `secret_access_key`, with optional `session_token` for STS / SSO) **or** a `bearer_token`. `region` is always required.
+
+```bash
+# Access-key pair
+curl -X POST https://ai.limacharlie.io/v1/auth/claude/bedrock \
+  -H "Authorization: Bearer $LC_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "region": "us-east-1",
+    "access_key_id": "AKIA...",
+    "secret_access_key": "..."
+  }'
+
+# Bearer token
+curl -X POST https://ai.limacharlie.io/v1/auth/claude/bedrock \
+  -H "Authorization: Bearer $LC_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "region": "us-east-1",
+    "bearer_token": "..."
+  }'
+```
+
+The runner sets `CLAUDE_CODE_USE_BEDROCK=1` and the appropriate `AWS_*` environment variables on the Claude subprocess automatically.
+
+See [Alternative AI Providers: Amazon Bedrock](alternative-providers.md#amazon-bedrock) for the IAM permissions, region selection, and model ID format. Those instructions apply to the user-side flow too; only the credential entry path differs (this endpoint instead of an `ai_agent` Hive record).
+
+#### Option D: Google Cloud Vertex AI
+
+Route Claude through your GCP project. Authentication is a service-account JSON key with the appropriate Vertex AI permissions; the runner materializes it on disk and points `GOOGLE_APPLICATION_CREDENTIALS` at it for each session. Set the Vertex-style model ID on your profile (e.g. `claude-sonnet-4-5@20250929`).
+
+```bash
+curl -X POST https://ai.limacharlie.io/v1/auth/claude/vertex \
+  -H "Authorization: Bearer $LC_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "project_id": "my-gcp-project",
+    "region": "us-east5",
+    "service_account_json": "{\"type\":\"service_account\",\"project_id\":\"...\",\"private_key\":\"...\"}"
+  }'
+```
+
+`service_account_json` is the **literal contents** of the service-account JSON key file, embedded as a JSON string. The credential is encrypted at rest; it is never returned by `GET /v1/auth/claude/status`.
+
+See [Alternative AI Providers: Google Cloud Vertex AI](alternative-providers.md#google-cloud-vertex-ai) for GCP-side setup, region selection, and model ID format.
+
+#### Option E: Workload Identity Federation
+
+Use short-lived identity tokens that LimaCharlie signs for each session instead of a long-lived Anthropic API key. You register LimaCharlie as a trusted OIDC issuer in your Claude Console, then store the non-secret Anthropic organization, federation rule, and service account IDs with `POST /v1/credentials/federation`. See [Anthropic Workload Identity Federation](workload-identity-federation.md) for the full setup.
 
 ### Step 3: Create a Session
 
@@ -143,12 +201,29 @@ curl -X POST https://ai.limacharlie.io/v1/profiles \
 | `permission_mode` | string | `acceptEdits`, `plan`, or `bypassPermissions`. See [Tool Permissions & Profiles](tool-permissions.md#permission_mode). |
 | `provider` | string | AI provider for the session: `anthropic` (default), `openai`, `google`, or `openrouter`. See [AI Providers](providers.md). |
 | `model` | string | Model to use, in the chosen provider's naming. Defaults to the provider's default model. |
+| `effort` | string | Reasoning effort: `low`, `medium`, `high`, `xhigh` (Extra high) or `max`. Higher levels think longer and use more tokens on your AI provider's bill. Omit it to let the model choose. See [Reasoning effort](providers.md#reasoning-effort). |
 | `max_turns` | integer | Maximum conversation turns |
-| `max_budget_usd` | float | Maximum spend limit in USD |
+| `max_budget_usd` | float | Maximum spend limit in USD. Also sets the token budget the model sees unless `task_budget_tokens` is set. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
+| `task_budget_tokens` | integer | Token budget told to the model. `0` means no budget is shown; otherwise at least `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `one_shot` | boolean | When `true`, session terminates after completing its initial work. Default: `false` for user sessions. |
 | `ttl_seconds` | integer | Maximum session lifetime in seconds |
 | `environment` | map | Environment variables passed to the session |
 | `mcp_servers` | map | External/third-party MCP server configurations. LimaCharlie access is handled by the auto-installed `limacharlie` CLI and does not need an entry here. |
+| `system_prompt_suffix` | string | Free-form text appended to the agent's system prompt for sessions launched from this profile. Use it for a persona, project context, or house rules. Maximum 65536 bytes (64 KiB). The suffix is copied onto the session when it is created, so editing the profile later does not change sessions already running. To add text for a single session, pass `system_prompt_suffix` on the create-session request instead (see [Per-session system prompt suffix](#per-session-system-prompt-suffix)). |
+
+### Per-session system prompt suffix
+
+`POST /v1/sessions` also accepts `system_prompt_suffix`, which adds text to the system prompt for that one session only. It does not replace the suffix on the profile. When both are set, the profile suffix comes first, then a blank line, then the per-session suffix. Each is capped at 65536 bytes on its own, and a longer value returns `400 system_prompt_suffix_too_long`.
+
+```bash
+curl -X POST https://ai.limacharlie.io/v1/sessions \
+  -H "Authorization: Bearer $LC_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "profile_id": "<profile_id>",
+    "system_prompt_suffix": "For this session, only investigate hosts tagged prod-web."
+  }'
+```
 
 ### Setting a Default Profile
 
@@ -167,6 +242,12 @@ curl -X POST https://ai.limacharlie.io/v1/sessions/{sessionId}/capture-profile \
   -H "Content-Type: application/json" \
   -d '{"name": "My Session Config"}'
 ```
+
+### Profile Memory Bank
+
+Each profile can carry a small set of markdown files that are mounted into the session's workspace at `/workspace/.memory/` whenever a session is launched from that profile. Edits Claude makes there during the session are synced back automatically. This is the user-side analog of the org-scoped [AI Memory hive](memory.md).
+
+See [Profile Memory Bank](profile-memory.md) for the full reference, including REST endpoints, naming rules, and limits.
 
 ## Session Lifecycle
 
@@ -194,6 +275,16 @@ send a new message, at which point it resumes transparently. To you it simply st
 "Waiting" the whole time and picks up where it left off — the conversation and
 working files are restored on resume.
 
+Sessions started through the API or by a D&R rule are different. The credentials
+they were started with, including a LimaCharlie API key, come with the request and
+are not kept, so such a session cannot resume. When it goes idle, its workspace is
+still archived, then it ends with `end_reason` `idle_not_resumable` instead of
+becoming dormant. Its `end_error` says why, for example "Ended when idle: this
+session's LimaCharlie API key is not kept, so it cannot be resumed; start a new
+session." This is a normal end, not a failure. Its history stays readable and it can
+still be forked. A D&R request waiting behind it on the same debounce key starts
+right away. Start a new session to continue the work.
+
 ### Forking
 
 A dormant or ended session can be **forked** into a new session within its retention
@@ -209,7 +300,10 @@ Several [Profile Options](#profile-options) act as automatic termination trigger
 cumulative AI cost exceeds the cap, `one_shot` after the initial task, and
 `ttl_seconds` sets the session lifetime (capped at 24 hours). A platform maximum
 session duration, set by your organization's tier, also applies. When one of these is
-reached the session moves to `ended` with the matching `end_reason` below.
+reached the session moves to `ended` with the matching `end_reason` below. A session
+stopped by `max_turns` or `max_budget_usd` keeps the `end_reason` it would otherwise
+have (`completed` for Claude sessions) and also carries `limit_reached` (`max_turns`
+or `max_budget_usd`), so you can tell it from a session that finished its work.
 
 ### End Reasons
 
@@ -225,6 +319,7 @@ When a session enters the `ended` state, the `end_reason` field indicates why:
 | `max_duration_exceeded` | Session exceeded its maximum duration |
 | `startup_timeout` | Session failed to start within the allowed time |
 | `heartbeat_stale` | Lost connection to the session runner |
+| `idle_not_resumable` | A session started through the API or by a D&R rule went idle. It cannot resume, because its credentials are not kept, so it ended. `end_error` says why. See [Hibernation](#hibernation) |
 
 ### Terminating a Session
 
@@ -233,9 +328,13 @@ curl -X DELETE https://ai.limacharlie.io/v1/sessions/{sessionId} \
   -H "Authorization: Bearer $LC_JWT"
 ```
 
+### Retention
+
+An ended session stays available for 90 days after it ends. You can read its history and download its full transcript during that time. After that the session and its stored conversation, full transcript included, are deleted. See [Session History and Retention](session-history.md).
+
 ### Deleting Session Records
 
-After a session is terminated, you can delete its record:
+After a session is terminated, you can delete its record before the 90 days are over. This also deletes its stored conversation, including the full transcript:
 
 ```bash
 curl -X DELETE https://ai.limacharlie.io/v1/sessions/{sessionId}/record \

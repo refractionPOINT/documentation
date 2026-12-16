@@ -23,7 +23,8 @@ Shared behaviors:
   the identity / Data Security / CAASM selectors listed per route below) are
   passed as repeated query keys: `?severity=CRITICAL&severity=HIGH`. OR within a
   key, AND across keys. A read filter takes at most 100 values per key and
-  quietly drops the rest; a *write* body over its own cap is rejected outright
+  quietly drops the rest (except `rule_id`, which is rejected over its cap; see
+  [Filtering by rule](#filtering-by-rule)); a *write* body over its own cap is rejected outright
   rather than truncated, so a partial write is never silently reported as a
   whole one. The `sid` and `urn` keys on the `/resolve/*` routes are not filters
   but bulk lookup keys, with their own 500-per-request cap.
@@ -42,19 +43,20 @@ Shared behaviors:
 
 | Route | Returns |
 |---|---|
-| `GET /findings` | `{findings, next_cursor}` — the risk-ranked worklist. Filters: `severity[]`, `finding_class[]`, `status[]`, `account[]`, `owner[]`, `sla[]`, `repo[]` (Code Security repositories, `<owner>/<name>`), `source` (`hosted` \| `ingest` \| `other` \| `none` \| `both`, the producer of a code finding), `reachable`, `kev`, `q`, `sort`, `order`, `cursor`, `limit`. `sort` is `lc_risk` (default), `severity`, `first_seen`, or `due_at`; `due_at` is the one key that defaults to **ascending** and sorts findings with no due date last. |
-| `GET /findings/facets` | `{facets}` — cross-filtered facet counts under the same selectors, including an `sla` dimension counting each state. |
+| `GET /findings` | `{findings, next_cursor}` — the risk-ranked worklist. Filters: `severity[]`, `finding_class[]`, `status[]`, `account[]`, `owner[]`, `sla[]`, `repo[]` (Code Security repositories, `<owner>/<name>`), `rule_id[]` (exact detector rule ids, [below](#filtering-by-rule)), `source` (`hosted` \| `ingest` \| `other` \| `none` \| `both`, the producer of a code finding), `reachable`, `kev`, `q`, `sort`, `order`, `cursor`, `limit`. `sort` is `lc_risk` (default), `severity`, `first_seen`, or `due_at`; `due_at` is the one key that defaults to **ascending** and sorts findings with no due date last. |
+| `GET /findings/facets` | `{facets}` — cross-filtered facet counts under the same selectors (including `rule_id`), including an `sla` dimension counting each state. |
+| `GET /findings/rule-counts` | `{rules, framework, controls}` — how many findings each rule holds, per status, in one call. See [Counting findings per rule](#counting-findings-per-rule). |
 | `GET /findings/classes` | `{classes}` — the canonical `finding_class` enum, for building selectors. |
-| `GET /findings/causes` | `{causes, distinct}` — findings grouped by their **cause**, the mutable object (a firewall rule, a role binding) whose single edit resolves all of them. Takes the full findings selectors, plus `cause` for the exact count of one cause and `limit` (default 20, max 200) for the top causes; `distinct` is the total number of causes matching the filter. |
+| `GET /findings/causes` | `{causes, distinct}` — findings grouped by their **cause**, the mutable object (a firewall rule, a role binding) whose single edit resolves all of them. Takes the full findings selectors (including `rule_id`), plus `cause` for the exact count of one cause and `limit` (default 20, max 200) for the top causes; `distinct` is the total number of causes matching the filter. |
 | `GET /findings/{finding_id}` | `{finding}` — one finding in full. |
 | `GET /attack-paths` | `{paths}` — marquee toxic-combination paths. Filters: `severity[]`, `account[]`, `status[]`, `q`. |
 | `GET /chokepoints` | `{chokepoints, total_paths}` — shared attack-path hops ranked by paths broken, including the principal-exposure metrics. |
 | `GET /ciem/public-access` | `{access, identity_kpis, principals}` — public/external access to sensitive resources, the identity-posture headline counts, and the risk-ranked per-principal effective-access rollup (top 500). The two extra blocks are best-effort: a read failure omits the key rather than failing the call. |
 | `GET /ciem/facets` | `{facets}` — identity facet counts. |
 | `GET /ciem/identities` | `{principals, next_cursor}` — the same per-principal effective-access rows `public-access` carries, but server-filtered and keyset-paginated instead of a top-N. Takes the same selectors as `/ciem/facets`, so the rail's counts always describe the population in the list. Ranked by risk score by default, so a walk that spans a projector rebuild can move a row across the cursor — use it for browsing, and `/inventory` with `type=Identity` and the default `urn` sort for an exact export. |
-| `GET /ciem/identity?urn=` | `{identity}` — the Identity 360 single-identity rollup for one principal URN: its grants, reachable sensitive resources, access levels, and escalation paths. |
+| `GET /ciem/identity?urn=` | `{identity}` for one principal URN, or `{"identity": null}` when the URN is unknown. `identity` is one rollup row, the same shape a `/ciem/identities` row carries, for any identity and not only the ranked top-N. It holds counts (`grant_count`, `privileged_count`, `resource_count`, `sensitive_target_count`, defined [below](#identity-rollup-counts)) and posture facets such as `risk_score` and `can_escalate`. It does **not** list the grants themselves. To list them, see [Listing an identity's grants](#listing-an-identitys-grants). |
 | `GET /code/repos`, `/code/status`, `/code/capabilities`, `/code/fixes`, `/code/sbom?repo=`, `/code/images`, `/code/image-repos` | Code Security reads: repositories, run status, GitHub capabilities, the dependency fix queue, SBOM links and container images. See [Code Security API routes](code-security/reference.md#api-routes). |
-| `GET /inventory` | `{resources, next_cursor}`. Filters: `type`, `provider`, `account`, `region`, `q`, `account_unscoped` (drop the account scoping and walk the whole estate), `sort` (`urn`, the default and the safe order for a full walk or export; `risk` with `type=Identity`; `last_seen` with `type=ThirdPartyAsset`), paging. With `type=Identity`, `provider`/`source`, `account`, and `region` become repeatable and the identity cross-filter applies: `kind`, `criticality`, `risk_band`, `mfa` (`on`/`off`/`unknown`), and the tri-state `admin`, `external`, `public`, `disabled`, `crown_jewel`, `can_escalate`, `dormant_90d`, `with_sensitive`. Pages served from the materialized view also carry `served_from` and `data_as_of` (the snapshot's build time) so a client can render "as of" instead of implying live. |
+| `GET /inventory` | `{resources, next_cursor}`. Filters: `type`, `provider`, `account`, `region`, `q`, `account_unscoped` (drop the account scoping and walk the whole estate), `sort` (`urn`, the default and the safe order for a full walk or export; `risk` with `type=Identity`; `last_seen` with `type=ThirdPartyAsset`), paging. With `type=Identity`, `provider`/`source`, `account`, and `region` become repeatable and the identity cross-filter applies: `kind`, `criticality`, `risk_band`, `mfa` (`on`/`off`/`unknown`), and the tri-state `admin`, `external`, `public`, `disabled`, `crown_jewel`, `can_escalate`, `dormant_90d`, `with_sensitive`. Pages served from the materialized view also carry `served_from` and `data_as_of` (the snapshot's build time) so a client can render "as of" instead of implying live. Relationship types such as `HasPermission`, `IsMemberOf` and `CanAssume` are also valid `type` values. `source_urn` matches a relationship row's source exactly: with `type=HasPermission`, only the grants that identity holds. It requires `type` to be `HasPermission`, `IsMemberOf` or `HasAppAccess`; anything else returns HTTP 400 with an `error` starting `invalid_selector:`. See [Listing an identity's grants](#listing-an-identitys-grants). |
 | `GET /inventory/facets` | Inventory facet counts by type/account/region. |
 | `GET /data-security/facets` | `{facets}` — DSPM data-store rollup. |
 | `GET /data-security/stores` | `{stores, next_cursor}` — the filtered, paginated data-store list, under the same selectors as `data-security/facets`: `provider`, `account`, `region`, `store_kind`, `tier`, and the tri-state `sensitivity` / `exposure`. Served from the materialized graph, so the list stays exact at any estate size. |
@@ -77,7 +79,7 @@ Shared behaviors:
 | `GET /caasm/assets` | `{resources, next_cursor}` — the merged third-party asset inventory. Params: `q`, `kind[]`, `source[]` (which observing tool reported the asset), the four repeatable device-posture filters `posture_encryption`, `posture_screen_lock`, `posture_compromised`, `posture_managed`, `sort` (`urn` default, or `last_seen`), paging. Pass an **empty** value to a posture filter to select the assets no source reported that fact for — unreported is not the same as compliant. Also carries `served_from` / `data_as_of` when the page came from the materialized merged view. |
 | `GET /caasm/coverage` | `{findings, next_cursor}` — coverage-gap findings. Params: `status[]`, `severity[]`, `q`, `sort`, `order`, paging. |
 | `GET /caasm/policy` | Resource-list shape: zero rows (no policy) or one row whose `props` is the policy. |
-| `GET /free-tier` | `{is_free_tier, sensor_quota, max_providers, enabled_providers}` — the org's free-tier standing and the limits that apply, for surfacing an upgrade prompt before a limit is hit. Descriptive only: it is not a gate, the collector enforces the limits, and reads keep working after a trial expires. |
+| `GET /free-tier` | `{is_free_tier, sensor_quota, max_providers, enabled_providers, max_users, users_used, max_resources, resources_used, entity_limited_connections}` — the org's free-tier standing. For a free-tier org it also reports the connection, user-account and resource limits, current usage, and the connections paused over a user or resource limit (with their counts and whether their last inventory is kept frozen). Usage fields are omitted, not zero, when they are not available, and a paid org gets only `is_free_tier` and `sensor_quota`. Use it to surface an upgrade prompt before a limit is hit. Descriptive only: it is not a gate, the collector enforces the [free-tier limits](free-tier.md), and reads keep working while a connection is paused over a limit. |
 
 !!! note "`ciem/*` and `providers/*` families"
     `ciem/*` has four members — `public-access`, `facets`, `identities`, and
@@ -85,6 +87,163 @@ Shared behaviors:
     and `m365/certificate` are `POST` routes, below, and `manifest` is a `GET`, above. Creating, editing, and
     deleting provider *records* is not a `/cloudsec` route: it goes through the
     `cloudsec_provider` Hive.
+
+### Identity rollup counts
+
+Each identity row from `/ciem/identity`, `/ciem/identities` and
+`/ciem/public-access` carries four counts. They describe what the identity can
+do, so they count only grants that confer access.
+
+| Field | Meaning |
+|---|---|
+| `grant_count` | The identity's **direct** grants that confer access. Excludes `effect: deny` entries, and excludes grants an organization-level policy layer positively blocks (AWS SCPs and RCPs, GCP deny and organization policies, Azure deny assignments; `authorization_decision` of `blocked` or `not_allowed`). A grant whose organization policy could not be read still counts, so a blind spot shows up as access and never as a missing grant. Counted once per target, role or policy, and grant mechanism, **not** once per policy statement: AWS inventory has one `HasPermission` row per policy statement, so several rows can share a target and a role, and they add one to the count. Access inherited through a group, and access gained by assuming a role, is not included. |
+| `privileged_count` | The subset of `grant_count` that is admin-level. |
+| `resource_count` | The number of distinct targets of those grants. |
+| `sensitive_target_count` | The number of distinct sensitive (crown-jewel) targets among them. A value above zero means the identity holds a conferring grant on a sensitive resource. |
+
+`mfa_enabled` is omitted from the row when MFA state is unknown, so test for
+the key's presence and not for `null`.
+
+### Listing an identity's grants
+
+`/ciem/identity` returns counts only. To list the grants behind them, read the
+identity's `HasPermission` rows from the inventory with `source_urn`:
+
+```text
+GET /cloudsec/{oid}/inventory?type=HasPermission&source_urn=<identity urn>&limit=1000
+```
+
+This is the same data the console's Identity 360 view uses to draw its grant
+list.
+
+- **`source_urn` is an exact match** on the grant's source, the identity that
+  holds it (`props.identity_urn`). It is case-sensitive: pass the identity URN
+  exactly as the API returned it, URL-encoded (URNs can contain `|` and `/`).
+  The response contains only that identity's own grants. Grants that target
+  the identity and grants of identities whose URN starts with the same text are
+  excluded.
+- **`q` is a substring search, not a filter by identity.** It is
+  case-insensitive and runs against the row's own URN, which has the form
+  `lcrn:…:lc:has_permission:<identity urn>|<target urn>|<qualifier>`. Searching
+  with `q=<identity urn>` also returns rows where the identity is the *target*,
+  and rows for other identities whose URN contains the same text. Use
+  `source_urn` to list one identity's grants. `q` still composes with it, for
+  example to narrow the grants to one target.
+- **Supported types.** `source_urn` works with `type=HasPermission` (the
+  grantee), `type=IsMemberOf` (the member) and `type=HasAppAccess` (the
+  assigned identity). Any other `type`, or no `type`, returns HTTP 400 with an
+  `error` that starts with `invalid_selector:`. So does an empty or repeated
+  `source_urn`. `CanAssume` is not supported: read those rows with
+  `type=CanAssume&q=<identity urn>` and keep the rows whose `props.src_urn`
+  equals the identity URN.
+- **Paging.** Pass `next_cursor` back as `cursor` until it comes back empty.
+  `limit` goes up to 1000. A page can hold fewer rows than `limit`, or none,
+  while `next_cursor` is still set, so follow the cursor instead of stopping at
+  a short page. The default `sort=urn` is stable, so a full walk returns each
+  row once. `format=csv` exports the same rows.
+- **Check that the filter was applied.** A JSON response that applied
+  `source_urn` includes `"applied_source_urn"` equal to the URN you sent. A
+  CSV export that applied it starts with a
+  `# lc_source_urn_v1=<unpadded base64url of the URN>` row. When the API
+  cannot apply the filter, it returns HTTP 503, never the unfiltered rows.
+  Still, if a 200 response lacks that field or row (for example, an older API
+  version that ignored the parameter), treat its rows as unfiltered and do
+  not use them as the identity's grants.
+- **Direct grants only.** The rows are the identity's own grants. For inherited
+  access, read the identity's `IsMemberOf` rows (and `HasAppAccess` for
+  application assignments) the same way, plus its `CanAssume` rows as described
+  above, then fetch the `HasPermission` rows of each group or role they name.
+  `GET /graph/neighbors?urn=` supplies display labels for the URNs.
+
+Properties worth reading on each row's `props`:
+
+| Property | Meaning |
+|---|---|
+| `identity_urn` | The grantee, the edge source. |
+| `resource_urn` | The target resource, the edge destination. |
+| `role` | The granting role (GCP) or policy name (AWS). |
+| `effect` | `allow` or `deny`. |
+| `granted_via` | How the grant was made: a base mechanism such as `direct`, `group`, `role`, `resource_policy` or `scp`, optionally with qualifiers such as `inherited`, joined with `+` (for example `resource_policy+inherited+group`). Treat it as provenance of the row, not a closed list. Access the identity gains through an `IsMemberOf` or `CanAssume` edge is a separate set of rows, described above. |
+| `privileged` | `true` for an admin-level grant. |
+| `conditional` | `true` when an IAM condition narrows the grant. |
+| `actions` | The effective action set. It can be a representative sample of a very large expanded role, not the full list. |
+
+A row can also carry `authorization_decision` when an organization-level policy
+layer was evaluated (AWS SCPs and RCPs, GCP deny and organization policies, Azure
+deny assignments). A `blocked` or `not_allowed` row is listed here but is not
+counted in `grant_count`.
+
+### Filtering by rule
+
+`GET /findings`, `/findings/facets` and `/findings/causes` accept a repeatable
+`rule_id` that restricts the read to findings raised by exactly those detector
+rules (the `rule_id` on each [finding](#finding-shape), and the key compliance
+controls join on). It combines with every other selector as an AND, and an
+unknown rule id simply matches nothing.
+
+Unlike other read filters, `rule_id` is never truncated: more than 100 values,
+an empty value, or a value over 64 characters is a `400` with an
+`invalid_selector:` error. Split larger lists into batches.
+
+Every successful rule-filtered read echoes the rules it applied back as
+`applied_rule_ids`, next to the usual payload:
+
+```bash
+curl -s -H "Authorization: Bearer $JWT" \
+  "https://api.limacharlie.io/v1/cloudsec/$OID/findings?rule_id=gcp-lb-weak-ssl-policy&rule_id=min-tls-below-1.2&status=open"
+```
+
+```json
+{
+  "findings": ["…"],
+  "next_cursor": "…",
+  "applied_rule_ids": ["gcp-lb-weak-ssl-policy", "min-tls-below-1.2"]
+}
+```
+
+If the server cannot apply the filter it answers `503` instead of returning an
+unfiltered result, so a rule-scoped answer is never silently the whole estate.
+
+### Counting findings per rule
+
+`GET /findings/rule-counts` returns how many findings each rule holds, per
+status, in one call. Use it instead of one `/findings/facets` call per rule.
+Name the rules with **exactly one** of:
+
+| Parameter | Meaning |
+|---|---|
+| `rule_id` | Repeatable, 1 to 500 rule ids (each 1 to 64 characters). |
+| `framework` | A compliance framework id from [`/compliance/frameworks`](#reads), for example `pqc-readiness`. Every rule the framework's controls name is counted. |
+
+A malformed or over-limit `rule_id` list, or a `framework` id over 128
+characters, is a `400`. Passing both parameters, neither, or an unknown
+`framework` is rejected with an error and no counts.
+
+```bash
+curl -s -H "Authorization: Bearer $JWT" \
+  "https://api.limacharlie.io/v1/cloudsec/$OID/findings/rule-counts?framework=pqc-readiness"
+```
+
+```json
+{
+  "rules": [
+    {"rule_id": "gcp-lb-weak-ssl-policy", "status": {"open": 5}},
+    {"rule_id": "min-tls-below-1.2", "status": {}}
+  ],
+  "framework": "pqc-readiness",
+  "controls": [
+    {"id": "pqc-2.2", "rule_ids": ["gcp-lb-weak-ssl-policy", "min-tls-below-1.2"]}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `rules` | One entry per requested rule, in request order, deduplicated. `status` maps each finding status to its count. A rule with no findings is still listed, with an empty `status`. |
+| `framework` | Echoed back when the request used `framework`. |
+| `controls` | Only with `framework`: each control that names rules, with its `rule_ids`, so you can group the counts by control. A control with `"partial": true` also matches findings by rule-id prefix or finding class, which this route does not count, so the control's total from these counts is a lower bound (each rule's own counts are exact). |
+
+Each count equals the number of findings `GET /findings?rule_id=<rule>&status=<status>` would list, and the `status` facet of `GET /findings/facets?rule_id=<rule>`.
 
 ## Fleet (multi-org)
 
@@ -113,7 +272,7 @@ ingest writes require `cloudsec.set`; Code Security AutoFix instead requires
 | `/code/scan`, `/code/autofix`, `/code/ingest`, `/code/pr_check` | Code Security writes: rescan a repository, open an AutoFix pull request, push scan results, check a pull request. See [Code Security API routes](code-security/reference.md#api-routes). | Rescan, AutoFix and pull-request checks are queued and answer `accepted`; the work runs afterwards. Ingest answers with what was recorded and `notes`. |
 | `/code/webhook` | `{connection, url, secret}` — point a GitHub connection's App webhook at this organization's `github-code-webhook-<connection>` adapter. `url` must be this organization's own hook URL, and the App must already have an active webhook (`webhook_not_active` otherwise). See [the webhook API](code-security/pull-requests.md#the-webhook-api) for the rules and refusal reasons. | The connection's re-checked webhook status: `{state, reason, missing_events, detail}`. |
 | `/providers/test` | `{provider: <cloudsec_provider record>}` — credential inline (ephemeral, never stored) or a `hive://secret/<name>` reference. | `{supported, report: {provider, ok, checks: [{id, name, required, ok, detail}]}}`. A provider type with no preflight implemented answers `{supported: false, report: null}` rather than an error — treat it as "cannot verify", not "credential bad". |
-| `/providers/m365/certificate` | `{connection, client_id?, replace?}`. Generates the certificate a Microsoft Entra / Microsoft 365 connection authenticates with (see [certificate mode](provider-setup/entra.md#certificate-mode-recommended)). Also requires `secret.set`: the key pair is written to the organization's secret store as `cloudsec-m365-<connection>`. A repeat call returns the existing certificate unless `replace` is `true`. | `{created, secret_name, credentials, common_name, certificate, certificate_pem, thumbprint, thumbprint_sha256, not_before, not_after}`. `certificate` is the base64 DER `.cer` to upload; the private key is never returned. |
+| `/providers/m365/certificate` | `{connection, client_id?, replace?, audit_name?}`. Generates the certificate a Microsoft Entra / Microsoft 365 connection authenticates with (see [certificate mode](provider-setup/entra.md#certificate-mode-recommended)). Also requires `secret.set`: the key pair is written to the organization's secret store as `cloudsec-m365-<connection>`. A repeat call returns the existing certificate unless `replace` is `true`. The optional `audit_name` (same rules as [`entra_audit_name`](provider-setup/entra.md#name-shown-in-your-audit-logs)) sets the new certificate's name; it does not rename an existing one. | `{created, secret_name, credentials, common_name, certificate, certificate_pem, thumbprint, thumbprint_sha256, not_before, not_after}`. `certificate` is the base64 DER `.cer` to upload; the private key is never returned. |
 
 Example — disposition a finding:
 
@@ -153,7 +312,7 @@ carry the same shape) — key fields:
 | Field | Meaning |
 |---|---|
 | `finding_id`, `fingerprint` | Stable identity of the condition (`fnd_` + fingerprint prefix). |
-| `rule_id`, `finding_class`, `classification` | What detected it and its class. The canonical enum is `toxic_combination`, `public_exposure`, `ciem_risk`, `privilege_escalation`, `vulnerability`, `misconfig`, `malware`, `secret`, `scan_finding`, `coverage_gap`, `device_posture` (`malware`, `secret`, and `scan_finding` are reserved for capabilities not yet enabled). `workload_coverage_gap`, the cloud-workload flavor of a coverage gap, can additionally appear on a finding even though it is not one of the 11 picker values. |
+| `rule_id`, `finding_class`, `classification` | What detected it and its class. The canonical enum is `toxic_combination`, `public_exposure`, `ciem_risk`, `privilege_escalation`, `vulnerability`, `misconfig`, `malware`, `secret`, `scan_finding`, `coverage_gap`, `workload_coverage_gap`, `vuln_coverage_gap`, `authz_coverage_gap`, `device_posture`, `code_weakness`, `license_risk`, `eol_runtime`, `iac_drift`, `operational` (`scan_finding` is reserved for a capability not yet enabled). See [Findings & Triage](findings.md#the-worklist) for what each class means. |
 | `severity`, `lc_risk`, `risk_breakdown` | `CRITICAL`–`INFO`, the 0–1000 composite, and its explanation. |
 | `title`, `resource_urn`, `resource_name`, `resource_type`, `account`, `region` | The affected resource. |
 | `related_urns`, `path`, `path_kind` | Related resources; the hop list for path findings and the kind of path it represents. |
@@ -164,6 +323,7 @@ carry the same shape) — key fields:
 | `evidence`, `remediation` | The offending configuration and the fix. |
 | `ciem_access` | For identity findings: role, identity kind, public/external/privileged flags, grant path, and the classified data-plane **access level** / capability (`data_admin` > `data_write` > `data_read` > `metadata` > `none`) the grant confers. A sixth value, `unknown`, is the unverified escape hatch: it ranks below `none` and deliberately fails every "at least" threshold, so handle it explicitly rather than by ordinal comparison. It still counts as potential data access for the "reaches sensitive data" gate, flagged `unverified` instead of silently dropped. |
 | `ciem_escalation` | For privilege-escalation findings, the escalation detail: `from_urn`, `admin_urn`, and the ordered identity `path`. |
+| `crypto` | Post-quantum readiness labels, on findings of `pqc-` rules, mail crypto rules and the rules the `pqc-readiness` framework grades, and on no others: `crypto_use` (`key_exchange` \| `signature` \| `certificate` \| `encryption`), `pq_status` (`legacy` \| `classical`) and `crypto_algorithm` (for example `TLS1.0`, `RSA-1024`, `RSASHA1`; absent when the rule's evidence names none). A rollup finding adds `crypto_algorithms` (the distinct algorithms, sorted, at most 10) and `crypto_algorithms_truncated`. See [Crypto labels on findings](pqc-readiness.md#crypto-labels-on-findings). |
 | `business_criticality`, `environment`, `tags` | Business context carried from the resource, for routing and prioritization. |
 | `runtime_sids` | Sensors resolved onto the affected asset. |
 | `status`, `resolution`, `resolved_by`, `resolution_expires_at`, `owner`, `ticket` | The triage overlay. |

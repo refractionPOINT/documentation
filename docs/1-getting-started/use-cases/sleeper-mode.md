@@ -12,7 +12,7 @@ Traditional IR relies on reactive deployment of sensors, leaving critical blind 
 
 ### LimaCharlie's solution
 
-Sleeper mode transforms your entire network into a pre-wired security grid. Sensors sit silently, consuming minimal resources while collecting basic system information and detecting critical events. This provides:
+Sleeper mode transforms your entire network into a pre-wired security grid. A sleeping sensor is billed only for its connected time, [[price:sleeper]] per sensor per 30 days at list price (see [Sleeper mode](../../2-sensors-deployment/endpoint-agent/sleeper.md)). Sensors sit silently, consuming minimal resources while collecting basic system information and detecting critical events. This provides:
 
 - **Instant Activation, Rapid Response:** Need deep process monitoring or memory forensic capabilities? Instantly activate sleepers within the affected area, gaining full-fledged EDR visibility for targeted investigation and containment. No more waiting for manual installation during critical moments.
 - **Surgical Precision:** Focus resources where they matter most. Activate sleepers only on specific endpoints or clusters suspected of involvement, reducing unnecessary data collection and analysis overload. This streamlines investigations and saves valuable time.

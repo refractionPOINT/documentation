@@ -27,6 +27,13 @@ them as PASS.
 
 There is no ARM or subscription setup.
 
+!!! info "GCC, GCC High and DoD tenants"
+    A tenant in one of Microsoft's US Government clouds needs
+    `microsoft_cloud` set to `gcc`, `gcc_high` or `dod` (the **Microsoft cloud**
+    select in the wizard). Setup uses the government portals and PowerShell
+    environments, and some Microsoft 365 services are not offered in every cloud.
+    See [Microsoft US Government clouds](microsoft-government-clouds.md).
+
 !!! tip "Already connecting Azure?"
     The [Azure](azure.md) provider collects this same directory as part of its
     sweep. You only need a standalone Entra record when there is no Azure
@@ -37,6 +44,37 @@ There is no ARM or subscription setup.
     supported and safe: the Azure connection detects the standalone record and
     defers its tenant-global directory collectors to it, so the directory is never
     collected twice.
+
+## What we check
+
+- **Conditional Access.** No policy requiring MFA for all users or for
+  administrators, legacy authentication not blocked, no sign-in or user risk
+  policy, no managed-device requirement, device code flow allowed, no token
+  protection. Security Defaults still on, so Conditional Access does not apply.
+- **Identities and roles.** Fewer than two or more than four Global
+  Administrators, administrators with productivity licences, permanent privileged
+  roles instead of PIM, PIM activation without approval, no access reviews for
+  guests or privileged roles, administrators synced from on-premises.
+- **Apps and consent.** Users who can consent to any application or register
+  applications, application secrets that never expire, guests invited from any
+  domain.
+- **Authentication methods.** SMS, voice and email one-time passcodes, no number
+  matching, no custom banned passwords, weak lockout settings, users who are not
+  MFA capable.
+- **Devices.** Any user can join devices, no LAPS, Intune that marks devices
+  without a policy as compliant, personal device enrollment.
+- **Exchange Online and Defender for Office 365.** Safe Links, Safe Attachments,
+  anti-phishing, anti-spam and anti-malware coverage, DKIM, SPF and DMARC, mailbox
+  and unified audit logging, DLP, external forwarding, SMTP authentication and
+  Direct Send.
+- **SharePoint, OneDrive, Teams, Power BI and Fabric.** Anyone links, external
+  sharing, guest access that does not expire, anonymous meeting join, public web
+  publishing, unrestricted service principal access.
+- **Mail posture.** External auto-forwarding, missing or monitor-only DMARC,
+  transport rules that bypass filtering, suspicious mailbox delegates.
+
+Settings that need a licence you do not hold, or a grant you did not give, report
+NOT_ASSESSED. They never report as passing.
 
 ## Authentication modes
 
@@ -300,6 +338,17 @@ an existing connection may stop authenticating until you upload the new public
 certificate to its Entra app registration. Use the rotation process above for
 ordinary renewal.
 
+To name the certificate yourself, add `audit_name` to the API call (the
+dedicated command has no option for it; see
+[Name shown in your audit logs](#name-shown-in-your-audit-logs)):
+
+```bash
+limacharlie api "/v1/cloudsec/$OID/providers/m365/certificate" \
+  --method POST --json --raw-field connection=entra-prod \
+  --raw-field audit_name="Acme Security Audit" --output json \
+  > certificate-response.json
+```
+
 `connection` is the name of the provider record you are about to create. The
 optional `client_id` records the app registration's ID, and `"replace": true`
 replaces an existing certificate. The response carries `credentials` (the
@@ -317,6 +366,7 @@ entra_auth_mode: certificate
 entra_cert_thumbprint: "<thumbprint from the response>"
 entra_cert_not_after: "<not_after from the response>"
 credentials: hive://secret/cloudsec-m365-entra-prod
+# entra_audit_name: "Acme Security Audit"   # optional; the name shown in your audit logs. See below.
 internal_domains: [example.com, example.onmicrosoft.com]
 refresh: 6h
 ```
@@ -324,6 +374,51 @@ refresh: 6h
 In certificate mode, `entra_client_id` is required on the record. LimaCharlie
 keeps `entra_cert_thumbprint` and `entra_cert_not_after` up to date after each
 rotation.
+
+## Name shown in your audit logs
+
+Microsoft records which client touched your tenant: the certificate's name on the
+app registration, the **user agent** on Microsoft 365 admin API requests, and the
+**application name** on SharePoint requests. By default these carry
+LimaCharlie's own names. If your security team, or an MSSP managing many tenants,
+wants a name it recognizes in those logs, set the optional `entra_audit_name` on
+the provider record:
+
+```yaml
+entra_audit_name: "Acme Security Audit"
+```
+
+| Where it appears | Default | With `entra_audit_name` |
+|---|---|---|
+| Generated certificate subject and issuer name (certificate mode) | `LimaCharlie <organization ID> <connection>` | your name |
+| User agent of Microsoft 365 admin API requests | `LimaCharlie-CloudSec-M365/1` | your name |
+| SharePoint application name | `LimaCharlie CloudSec` | your name |
+
+- **Where to set it.** In the web app, use the optional **Name shown in your tenant** field in
+  the provider's **Configuration** step. With the CLI or infrastructure as code,
+  add the field to the `cloudsec_provider` record and apply it with
+  `limacharlie hive set`. It is valid in both certificate and client-secret mode;
+  in client-secret mode there is no certificate to name, so the name only
+  appears on the requests the connection makes in that mode.
+- **Rules.** 2 to 64 characters: letters, digits, spaces and `_ + = , . @ -`,
+  with no leading or trailing space. An invalid value is never silently replaced by
+  the default: the connection reports a configuration error until you fix it.
+- **Leaving it unset** keeps the default names exactly, so existing connections
+  are unchanged.
+
+**Changing it later.** The user agent and the SharePoint application name follow
+the record from the next collection. The certificate is different: an existing
+certificate keeps its name, because renaming it would mean replacing it.
+The new name is applied to the certificate when you
+**Replace certificate**, or at the next [automatic rotation](#certificate-rotation),
+which mints the replacement with the new name. Generating a certificate that
+already exists (without replacing it) returns it unchanged, whatever name you
+pass.
+
+To choose the name at first generation, set it before you generate the
+certificate, or send it as the `audit_name` field of the
+[generate-certificate API call](../api-reference.md#writes)
+(the API example above). It follows the same rules as `entra_audit_name`.
 
 ## Client secret mode
 
@@ -436,6 +531,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
+| `microsoft_cloud` | ✅ | The tenant is in a different Microsoft cloud than the record's `microsoft_cloud` (a GCC High tenant saved as Commercial, for example). The message names the value to set. Required on a confirmed mismatch; if Microsoft's metadata cannot be read, it fails as optional and the test continues. See [Microsoft US Government clouds](microsoft-government-clouds.md#what-the-connection-test-says). |
 | `auth` | ✅ | The credential was rejected: wrong client ID, a secret that expired, or a certificate not uploaded to the app registration. |
 | `certificate` | ✅ (certificate mode) | The certificate expired or is not valid yet. Nothing can be read until it is replaced. It also warns when the expiry is near and rotation has not replaced it yet. |
 | `client_id` | — | The secret's `client_id` differs from the record's `entra_client_id`; the record's value is used. |
@@ -450,7 +546,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `signin_activity` | — | Last-sign-in and dormancy enrichment unavailable (usually a missing Entra ID P1/P2 licence). |
 | `m365_entra-ext` | — | Entra ID policies for `cis-m365-v7` (device registration, PIM settings, access reviews and others) are unreadable. |
 | `m365_intune` | — | Intune settings are unreadable (permission or licence). |
-| `m365_m365-org` | — | Microsoft 365 admin center settings are unreadable. |
+| `m365_m365-org` | — | Microsoft 365 admin center settings are unreadable. In GCC High and DoD this check always reports *not offered*: Microsoft has no such API there ([details](microsoft-government-clouds.md#checks-that-are-not-assessed-in-a-cloud)). |
 | `m365_sharepoint` | — | SharePoint and OneDrive sharing settings are unreadable. |
 | `m365_exo` | — | Exchange Online is unreadable: check `Exchange.ManageAsApp`, Global Reader, and certificate mode. |
 | `m365_scc` | — | Purview is unreadable: check `Exchange.ManageAsApp` on Microsoft Exchange Online Protection, Global Reader, and certificate mode. |

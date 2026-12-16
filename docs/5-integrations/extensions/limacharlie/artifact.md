@@ -4,7 +4,7 @@ The Artifact Extension provides low-level collection capabilities which can be c
 
 > Billing for Artifacts
 >
-> Note that while the Artifact extension is free to enable, ingested artifacts do incur a charge. Please refer to pricing details to confirm Artifact ingestion and retention costs.
+> Note that while the Artifact extension is free to enable, ingested artifacts do incur a charge. At list price, storing artifacts costs [[price:artifact_storage]] per GB-month, measured daily on the bytes stored, and downloading or exporting them costs [[price:artifact_export]] per GB. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the prices that apply to you as the `artifact_storage` and `artifact_export` products.
 
 ## Enabling the Artifact Extension
 

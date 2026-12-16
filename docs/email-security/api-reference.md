@@ -36,6 +36,9 @@ Shared behaviours:
   An empty `next_cursor` is the last page. A cursor is **bound to the filter set
   that minted it** — changing a filter mid-walk fails the next page rather than
   resuming at a position that means something else. Restart the walk.
+  Message pages with `flagged` or `inspection_incomplete` filters may be short or
+  empty with a cursor; continue until it is empty. These walks freeze one snapshot
+  for 50 minutes; restart after expiry.
 - **Times** are RFC3339 or unix seconds on input.
 - **A miss is not an error.** An unknown or expired message, campaign or report
   id returns a null object rather than a `404`: the index has a 35-day retention
@@ -45,8 +48,8 @@ Shared behaviours:
 
 | Route | Returns |
 |---|---|
-| `GET /coverage` | Mailboxes discovered / protected / excluded / in error, message volume and the verdict funnel over the window, the parse-degradation rate, backfill progress, the emission backlog, per-connection health, and the `overview` block (open reports, active campaigns, resolved automation mode, and `processing_latency_p95` — see [Time to verdict](pipeline.md#time-to-verdict)). Params: `since`, `until`, `window_days`. With no window at all the default period is served from a short-lived server-side memo; naming an explicit range or a `window_days` always computes that exact period. `window_days` is the whole-days shorthand the CLI's `--window-days` uses (1-35, counted back from now); it cannot be combined with `since`/`until`, and its ceiling is the platform's maximum message retention. A window reaching past the organization's own retention horizon returns `volume.truncated`: the counts are of what is really stored, and the flag says the period asked about is longer than the period kept. An explicit window (including `window_days`) is recomputed rather than memoized, so it is subject to the [read budget](#read-budgets); the default no-window call is not |
-| `GET /messages` | `{messages, next_cursor}` — the message index. Filters: `mailbox`, `sender_email`, `sender_root_domain`, `campaign_id`, `link_domain`, `attachment_sha256`, `verdict[]`, `state[]`, `direction[]`, `lane`, `user_reported`, `min_score`, `q`, `since`, `until`, `cursor`, `limit`. `q` is a free-text match evaluated row by row rather than looked up, so it must be accompanied by something that bounds the read — a `since`, or one of `mailbox` / `sender_email` / `campaign_id` / `link_domain` / `attachment_sha256`, or a **single** `verdict`. On its own it is refused; it is capped at 512 characters; and, unless it rides one of those index filters, it is subject to the [read budget](#read-budgets) |
+| `GET /coverage` | Mailboxes discovered / protected / excluded / in error, message volume and the verdict funnel over the window, the parse-degradation rate, an `inspection` block (`incomplete`, `unknown`, `total`, `window_start`, `window_end`: messages of every verdict, counted over the same window as `volume`, whatever the triage scope), backfill progress, the emission backlog, per-connection health, and the `overview` block (open reports, active campaigns, resolved automation mode, and `processing_latency_p95` — see [Time to verdict](pipeline.md#time-to-verdict)). Params: `since`, `until`, `window_days`. With no window at all the default period is served from a short-lived server-side memo; naming an explicit range or a `window_days` always computes that exact period. `window_days` is the whole-days shorthand the CLI's `--window-days` uses (1-35, counted back from now); it cannot be combined with `since`/`until`, and its ceiling is the platform's maximum message retention. A window reaching past the organization's own retention horizon returns `volume.truncated`: the counts are of what is really stored, and the flag says the period asked about is longer than the period kept. An explicit window (including `window_days`) is recomputed rather than memoized, so it is subject to the [read budget](#read-budgets); the default no-window call is not |
+| `GET /messages` | `{messages, next_cursor, flagged_filter_supported}` — the message index; `flagged_filter_supported: true` confirms the backend applied the `flagged` selector, so a client talking to an older backend can tell the selector was ignored. Each message row carries `severity`, a nullable `inspection_incomplete` and `coverage_signals`. Filters: `flagged`, `inspection_incomplete`, `mailbox`, `sender_email`, `sender_root_domain`, `campaign_id`, `group_id`, `link_domain`, `attachment_sha256`, `verdict[]`, `severity[]`, `disposition[]`, `state[]`, `exclude_state[]`, `direction[]`, `lane`, `user_reported`, `min_score`, `q`, `since`, `until`, `cursor`, `limit`. `q` is a free-text match evaluated row by row rather than looked up, so it must be accompanied by something that bounds the read — a `since`, or one of `mailbox` / `sender_email` / `campaign_id` / `link_domain` / `attachment_sha256`, or a **single** `verdict` (without `lane`) or a **single** `severity`, or a positive sparse queue (`flagged=true`, or `inspection_incomplete=true` with `flagged` absent). Searching within `flagged=false` or `inspection_incomplete=false` requires a time window or selective pivot. On its own it is refused; it is capped at 512 characters; and, unless it rides one of those index filters, it is subject to the [read budget](#read-budgets) |
 | `GET /messages/{msg_uuid}` | `{message, mdm, mdm_source}` — the index row, the full signal rationale, the action timeline, and the Message Data Model. `mdm_source` is `stored` (the model the collector judged with, enrichments included) or `eml_reparse` (a fresh parse of the original bytes, no enrichments). `mdm_unavailable_reason` replaces the model when neither is available. `message.judged_via` is `live` or `backfill` — a backfilled message is judged and deliberately emits nothing and acts on nothing, so it can carry a `malicious` verdict beside an empty action timeline (see [the historical backfill](pipeline.md#the-historical-backfill)); an **absent or null** value means the read did not carry the field and must not be read as `live` |
 | `GET /messages/{msg_uuid}/similar` | `{messages, since}` — recent messages sharing at least one clustering key, each with the `matched_keys` that matched, plus the lookback window that was searched. Candidates, not a cluster |
 | `GET /messages/{msg_uuid}/revisions` | `{revisions, revisions_truncated}` — one message's whole verdict-revision history, oldest first: who decided (`actor`, `mode`), when, the structured rationale, and the `prior` state each one displaced. The first revision's `prior` is the engine's own verdict and the pack version that produced it. Not paginated — revisions are few by nature — but an optional `limit` is accepted and `revisions_truncated` reports the pathological history that exceeded the backend's ceiling. Gated on `mailsec.get`: a revision is the product's structured record of a decision about a message you can already open |
@@ -60,7 +63,7 @@ Shared behaviours:
 | `GET /submissions` | `{enabled, available, submissions, next_cursor}` — the samples your organization copied to LimaCharlie. Filters: `category` (`missed_threat`, `false_positive`, `other`), `since`, `until` (RFC 3339), `limit` (1-200, default 50), `cursor`. `enabled` is whether the organization opted in and `available` is whether the datacenter has a submissions store; both are always present. See [Sample Submission](sample-submission.md). Requires `mailsec.get` |
 | `GET /submissions/{submission_id}` | `{submission, reviews, reviews_truncated}` — one submission and up to 200 review-access timestamps (never who); counts and latest-review time include all accesses. An unknown id is not an error: it returns `{"submission": null, "reviews": []}`. Requires `mailsec.get` |
 | `GET /actions/{action_id}` | `{action}` — one audit entry expanded, **including the JSON request payload the message timeline omits**. For a raw-message download that payload carries the access justification. Gated on `mailsec.get`: reading who did what to a message is part of reading the product |
-| `GET /onboarding` | `{scopes, steps, script}` — the setup steps, OAuth scopes and `gcloud` commands for connecting a tenant, for rendering in a setup flow. Each step carries a `console` and, where verifiable, a `verified_by` naming the connection-test check that proves it. Params: `provider` (`gworkspace` default, or `m365`), `project_id`, `sa_email`, `topic`, `subscription` — supply them and the commands come back ready to run rather than templated |
+| `GET /onboarding` | `{scopes, steps, script}` — the setup steps, OAuth scopes and `gcloud` commands for connecting a tenant, for rendering in a setup flow. Each step carries a `console` and, where verifiable, a `verified_by` naming the connection-test check that proves it. Params: `provider` (`gworkspace` default, `m365`, or `imap`; the `imap` guide has a Gmail app-password variant and a generic-host variant), `project_id`, `sa_email`, `topic`, `subscription` — supply them and the commands come back ready to run rather than templated |
 | `GET /tenant` | `{confirmation, expires_in_seconds, warning}` — the tenant-purge preview. Returns the warning describing exactly what a purge removes, and mints the single-use `confirmation` token that [`DELETE /tenant`](#delete-tenant) requires. **It changes nothing.** The token expires after `expires_in_seconds` (300). Requires Owner-level authority, not `mailsec.get` |
 
 **Numeric and boolean parameters are validated.** `limit` is 1-1000 (the backend serves 200 by default), except campaign member and sample submission pages (1–200, default 50); `min_score` is 0-100, `min_members` is 0 or more, and `user_reported` and `oldest_first` take `true`/`false`. A value that is unparseable, out of range, or given more than once is refused with **400** and a response body naming the parameter, for example `{"parameter": "limit", "error": "limit: \"all\" is not an integer"}`. It is not silently dropped, so a filter you sent is always a filter that was applied.
@@ -385,7 +388,7 @@ faster, which is worth doing for its own sake.
 | `POST /reports/{report_id}/resolve` | Record a triage outcome. Body: `disposition` — one of `malicious`, `spam`, `graymail`, `benign`, `simulation`. Resolving an already-resolved report succeeds and reports `already_resolved`, so two analysts clicking at once is not an error. Requires `mailsec.set` |
 | `POST /reports/{report_id}/reopen` | Put a resolved report back in the queue — see [`POST /reports/{report_id}/reopen`](#post-reportsreport_idreopen). Requires `mailsec.set` |
 | `POST /messages/{msg_uuid}/verdict` | Re-judge one message — see [`POST /messages/{msg_uuid}/verdict`](#post-messagesmsg_uuidverdict). Requires `mailsec.act` |
-| `POST /connections/{record}/test` | Probe a configured connection and report each requirement independently: the credential, each scope, a real directory read, and — for Google Workspace — the notification subscription and topic. Every check carries `id`, `name`, `required`, `status`, and on failure `detail` and `remediation`. A failed **optional** check leaves `ok` true. Body: `include_watch` (Workspace only; the one probe with a side effect — it establishes an idempotent, self-expiring push watch). Takes a **record name, not a credential**. Requires `mailsec.act` |
+| `POST /connections/{record}/test` | Probe a configured connection and report each requirement independently: the credential, each scope, a real directory read, and — for Google Workspace — the notification subscription and topic. For an `imap` record the test returns one block of checks per listed mailbox (network guard, TLS, login, Inbox, `UIDPLUS`, `MOVE`, `IDLE`, folders, `LC Quarantine`). Every check carries `id`, `name`, `required`, `status`, and on failure `detail` and `remediation`. A failed **optional** check leaves `ok` true. Body: `include_watch` (Workspace only; the one probe with a side effect — it establishes an idempotent, self-expiring push watch). Takes a **record name, not a credential**. Requires `mailsec.act` |
 
 ### `POST /messages/{msg_uuid}/verdict`
 
@@ -394,8 +397,24 @@ Record a re-judgement of one message, replacing the class the engine stamped.
 | Field | |
 |---|---|
 | `verdict` | **Required.** `malicious`, `suspicious`, `graymail`, `benign` or `unknown`. `unknown` is an honest abstention that escalates to a human queue. `error` is refused — it means judgement itself failed, which is an engine fact nobody decides |
-| `rationale` | **Required.** A non-empty list of short strings. A class with no reason is a naked verdict, and the same explainability contract applies to a revision as to the engine. Bounded: at most **10 bullets of 280 characters**, clipped on a character boundary with `rationale_truncated` set, rather than the verdict being refused over a long explanation |
+| `rationale` | **Required.** A list containing at least one non-blank reason. Up to **10 reasons** are retained, with **280 Unicode characters per reason**. Each longer reason is shortened independently; unused space in another reason does not increase its limit. Reasons beyond the first 10 are dropped. Either kind of shortening sets `rationale_truncated: true`; exceeding these limits does not reject the verdict |
 | `score` | Optional. Omitting it keeps the engine's score beside the new class |
+| `expected_revision_seq` | Optional. The message's `revision_count` you read before deciding, or the `revision/seq` of the `EMAIL_VERDICT` you are acting on. A message nobody revised is at `0`. If the message was revised since, nothing is written and the answer is `409`. See [Only if nothing changed](#only-if-nothing-changed) |
+
+Example request body:
+
+```json
+{
+  "verdict": "malicious",
+  "rationale": [
+    "The linked page requests credentials.",
+    "The reply-to domain differs from the sender domain."
+  ]
+}
+```
+
+Send separate findings as separate list entries. Putting several paragraphs in
+one entry still gives that entry a 280-character limit.
 
 **Who** revised, and the `mode`, are stamped from your authenticated identity and
 are never read from the body. A signed-in user is recorded as `analyst` and any
@@ -420,7 +439,9 @@ grant an operator revokes to stop an autonomous caller doing it.
 | `newly_flagged` | Whether the message entered the flagged set |
 | `flagged_mirrored` | Whether its 400-day evidence row was updated in the same transaction |
 | `event_emitted`, `retained` | Whether the `EMAIL_VERDICT` shipped, and whether the evidence reached the retained lane |
-| `rationale`, `rationale_truncated`, `actor`, `verdict`, `mode`, `decided_at` | The revision as recorded |
+| `rationale`, `rationale_truncated` | The retained reasons and whether any reason text or list entries were cut. Returned when `applied: true`; omitted on a no-op |
+| `decided_at` | The recorded decision time. Returned when `applied: true`; omitted on a no-op |
+| `actor`, `verdict`, `mode` | The revision as recorded |
 
 !!! note "A no-op is a success, not an error"
     Re-recording the class, score and mode a message already carries changes
@@ -436,6 +457,47 @@ discarded, and the event is never claimed when it did not ship. This route is no
 retried on your behalf: one billable verdict change must not become two because a
 response was lost — poll [`GET /messages/{msg_uuid}/revisions`](#reads) instead,
 or re-send it yourself.
+
+#### Only if nothing changed
+
+Another decision can land between the moment you read a message and the moment
+you write your verdict: a link detonation, another analyst, another automation, a
+release. Without `expected_revision_seq` the last write wins, so a verdict made
+from an older view replaces the newer one.
+
+Send `expected_revision_seq` to make the write conditional:
+
+1. Read the message (`GET /messages/{msg_uuid}` or its status) and note
+   `revision_count`. An automation reacting to an `EMAIL_VERDICT` can use that
+   event's `revision/seq` instead.
+2. Decide.
+3. Send the verdict with `expected_revision_seq` set to that number.
+
+If the message is still at that revision, the write behaves exactly as it would
+without the field. If it moved, nothing is written, no event is emitted, and the
+answer is `409 Conflict`:
+
+```json
+{
+  "error": "the message changed since revision 0: it is now at revision 1 (verdict malicious, decided by detonation); nothing was written, read the message again and decide again",
+  "error_code": "revision_conflict",
+  "applied": false,
+  "expected_revision_seq": 0,
+  "current": {"revision_seq": 1, "verdict": "malicious", "score": 97, "mode": "detonation"},
+  "retry": false
+}
+```
+
+Read the message again and decide again. Re-sending the same request meets the
+same newer revision, so it is not retried for you. The conflict also applies when
+your verdict would match the current one: you asked to write only if nothing had
+changed, and something did. Of several callers that name the same revision at
+the same time, exactly one succeeds and the others get the conflict.
+
+The check counts decisions recorded in the revision history. The engine's own
+first judgement is not one: a message that could not be judged at first, or a
+backfilled message judged again when it goes live, can change verdict while
+staying at revision `0`.
 
 ### `POST /reports/{report_id}/reopen`
 

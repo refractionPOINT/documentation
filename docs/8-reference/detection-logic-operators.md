@@ -205,6 +205,11 @@ Takes a `name` parameter for the platform name. The current platforms are:
 - `android`
 - `chrome`
 
+!!! note "Chrome sensors and Chromebooks"
+    The Chrome browser sensor reports the platform of the operating system it runs on, with the `chromium` architecture: `chrome` on ChromeOS, and `linux`, `macos` or `windows` on those systems. So `is platform` with `name: chrome` (and the `plat == chrome` selector) matches the browser sensor on ChromeOS only, while the `is chrome` operator checks the architecture and matches the browser sensor on every operating system.
+
+    A Linux sensor installed in a Chromebook's Linux development environment is a regular Linux sensor (platform `linux`), so `is linux` matches it. To keep a rule to a specific population, scope it with `is tagged` rather than a platform check.
+
 **Cloud & Service Platforms:**
 
 - `gcp` (Google Cloud Platform)
@@ -237,6 +242,7 @@ Takes a `name` parameter for the platform name. The current platforms are:
 - `falconcloud`
 - `harmony` (Check Point Harmony)
 - `msdefender` (Microsoft Defender)
+- `prisma_saas` (Palo Alto SaaS Security, formerly Prisma SaaS)
 - `sentinel_one`
 - `sophos`
 - `threatlocker`
@@ -363,11 +369,17 @@ respond:
 
 Create an enabled `ai_agent` record named `cmdline-triage` with a system `prompt`, a provider/model and credentials, for example an `anthropic_secret: hive://secret/llm-key` reference. Never put an API key in a detection rule. See [AI agent definitions](../9-ai-sessions/dr-sessions.md#ai-agent-record-fields).
 
+A record whose Anthropic credentials use [Workload Identity Federation](../9-ai-sessions/workload-identity-federation.md#use-wif-with-the-ask-ai-operator) (`auth: federation`) works too, with no API key at all. LimaCharlie exchanges the organization's identity for a short-lived Anthropic access token, keeps it, and renews it in the background before it expires, so an `ask ai` evaluation does not wait for a token exchange. Only the first evaluation after a record is first used (or after a long idle period) waits for one exchange, within the rule's `timeout`.
+
+When the record sets no `model`, `ask ai` uses a small default for the provider: `claude-haiku-4-5-20251001` for Anthropic, with an API key or federation (the Bedrock and Vertex equivalents when the record routes through them), `gpt-4.1-mini` for OpenAI, `gemini-3.5-flash-lite` for Google and `openai/gpt-4.1-mini` for OpenRouter. Decision questions have their own default, described below. The record does not need `lc_api_key_secret`, because `ask ai` makes no tool calls.
+
+For a complete walkthrough on email, see [AI Triage with `ask ai`](../email-security/ask-ai-triage.md).
+
 | Parameter | Required | Meaning |
 |-----------|----------|---------|
 | `definition` | Yes | Literal `hive://ai_agent/<name>` reference. The name uses ASCII letters, digits, underscores, hyphens or dots; paths, percent encoding, `..` and a standalone `.` are rejected. Inline credentials and templated definitions are unsupported. |
 | `prompt` | No | User prompt, evaluated as a template against the event. |
-| `data` | No | Dictionary of event extraction mappings, with the same semantics as `start ai agent`. Write each value as a `{{ }}` template. A plain string is read as a path into the event. Rule keys override the record's extracted keys. This is where event fields belong: the platform marks `data` as untrusted for the model and does not mark `prompt`. |
+| `data` | No | Dictionary of event extraction mappings, with the same semantics as `start ai agent`. A value with `{{ }}` is a template. A plain string is a [GJSON](https://github.com/tidwall/gjson/blob/master/SYNTAX.md) path into the event, which keeps lists and objects intact: `event.auth` passes an object, and `event.links.#.href_url.raw` passes one value per list element. Fields the event does not have are left out. Templates are less forgiving: a template on a missing field renders as the text `<no value>`, and a template that reaches through a list, such as `{{ .event.items.name }}` when `items` is a list, fails the whole mapping and the operator produces an error. Rule keys override the record's extracted keys. This is where event fields belong: the platform marks `data` as untrusted for the model and does not mark `prompt`. |
 | `questions` | No | List of typed decision questions. Mutually exclusive with `response_schema` and rule-level `max_tokens`; see [Decision questions](#decision-questions). |
 | `response_schema` | No | JSON Schema dictionary for structured output, passed through the provider's native structured-output API. Use a schema supported by your selected model/provider. |
 | `max_tokens` | No | Integer output token limit, 1–32768. Overrides the record's `max_tokens`; otherwise the record or service default (512) applies. |
@@ -377,19 +389,49 @@ Create an enabled `ai_agent` record named `cmdline-triage` with a system `prompt
 
 Schemas must be self-contained and are limited to 16 KiB, 256 JSON nodes and 16 levels of nesting. External references cannot fetch network or file resources. Responses are validated against the original schema even when provider-specific structured-output grammars need a transformed version. A schema outside these limits is not rejected when the rule is saved; it produces an operator error when `ask ai` is evaluated.
 
+The model writes a structured answer one field at a time, and the order of the fields affects the answer. Rule dictionaries do not keep key order, so the order you write `properties` in is ignored. Properties are sent in the order of the schema's `required` list, then any optional properties in alphabetical order. Nested objects follow their own `required` list the same way. List `required` in the order you want the fields written, for example a summary or explanation before a list of supporting details.
+
 For calls without `questions`, the record's `prompt` supplies the system message. The rule's rendered `prompt` and the merged extracted data supply the user message. The data is appended as a block marked as untrusted, with random BEGIN and END markers and an instruction not to follow what is inside. See [Untrusted event data](../9-ai-sessions/dr-sessions.md#untrusted-event-data). The model is instructed to return a single JSON object. The operator makes no tool calls and starts no agent session.
 
 For calls without `questions`, if the answer parses as a JSON object, that object is the metadata. Without `response_schema`, other answers become `{"text": "<answer>"}`, which you can inspect at `path: text`. With a schema, non-object or schema-invalid answers produce an operator error and no match. Metadata paths are relative to this object, so use `verdict`, rather than `event/verdict`. On a match, the answer is attached to the detection's `mtd` under `ai_agent_<name>`, like lookup metadata. Answers are bounded to 64 KiB; oversized replies produce an operator error. A reply that the provider cuts off at the output token limit, or that the model refuses, is treated as incomplete and also produces an operator error, so set `max_tokens` high enough for the complete answer. A nested metadata operator can contribute its own metadata using the same behavior as `lookup`.
 
 With `metadata_rules`, the operator matches only when the call succeeds **and** the metadata rule matches. Without it, any successful call matches; that does not itself establish whether an event is malicious. `not: true` reverses a successful match decision. A timeout, provider/authentication error, unavailable definition, saturation or resource ACL refusal produces an operator error and no match, including with `not: true`.
 
+Records that use federation add three errors. `ask ai: federation denied (HTTP 403)` (or 400/422) means LimaCharlie or Anthropic refused the token exchange: the organization is not eligible, or the Anthropic federation rule does not match (the Claude Console's authentication history shows why). `ask ai: federation unavailable` means the exchange could not be completed at that moment. `ask ai: federation pending` means the rule's `timeout` passed while the first exchange for the record was still running; the exchange finishes in the background and later evaluations use its token. A refusal is remembered for 60 seconds and an unavailability for 10 seconds, so a misconfigured record produces errors without an exchange per event. Three provider, authentication or federation failures in a row (refusals or unavailabilities included) pause that record's `ask ai` calls in the organization for 30 seconds, and those calls fail with `ask ai: circuit open` meanwhile; `federation pending` never counts toward that pause.
+
 Treat event fields as untrusted input: they can contain instructions designed to influence the model. Put them in `data`, which the platform marks as untrusted, and not in `prompt` with `{{ }}`, which it does not. This lowers the risk of prompt injection and does not remove it. Keep classification instructions in the system prompt, combine model decisions with deterministic predicates, and validate behavior before using AI verdicts to trigger automated response actions.
 
 **Latency and cost:** `and` evaluates rules in order and short-circuits. Put `ask ai` last, after event type, platform and literal-field filters. An uncached evaluation waits for the model and consumes provider tokens. Keep the output limit as small as the complete answer allows and extract only the data the model needs. Response caching is bounded and scoped to the organization and the effective request, including the agent definition; it is an optimization, so even within the TTL an evicted entry or another service instance can make a new call. Setting `cache_ttl: 0` increases calls and cost. In-flight limits fail fast instead of queueing excess calls.
 
-Event data is sent to the configured provider. The same resource ACL egress restrictions as `start ai agent` apply, including data in the prompt and extraction mappings. Keep API credentials in [Hive Secrets](../7-administration/config-hive/secrets.md).
+Event data is sent to the configured provider. The same resource ACL egress restrictions as `start ai agent` apply, including data in the prompt and extraction mappings. On an event from a sensor tagged `acl:<scope>`, the operator produces an error and no match unless the rule's `acl_scopes` lists every scope on the sensor; see [Resource ACLs: D&R rules](../7-administration/access/resource-acls.md#dr-rules). Keep API credentials in [Hive Secrets](../7-administration/config-hive/secrets.md).
 
 **Testing and supported contexts:** saving a valid rule does not call the model. Save-time `tests:` and historical replay have no AI callback; when evaluation reaches `ask ai`, they report `ask ai is not supported in this context`. A test that short-circuits before `ask ai` can still validate earlier filters. Test the AI verdict on live events in a controlled organization. Mail signal and cloud posture policy rules reject this operator when saved.
+
+#### Using the answer in the response
+
+The answer is attached to the detection under `mtd.ai_agent_<name>`. Response templates read it from there:
+
+- In a `report` action's `detect_data` and `metadata`, the template context is the detection, so write `{{ .mtd.ai_agent_<name>.<field> }}`. The original event is at `.detect.event`.
+- An `extension request` or `service request` is built from the event unless it sets `based on report: true`. With it, the request is built from the detection the preceding `report` made, so the same `.mtd.ai_agent_<name>.<field>` paths work.
+- The report's `name` is templated against the event, so it cannot include the answer.
+
+Name the `ai_agent` record with letters, digits and underscores. Go templates cannot read a field name that contains a hyphen, so `{{ .mtd.ai_agent_cmdline-triage.verdict }}` fails. A record named `cmdline_triage` gives `{{ .mtd.ai_agent_cmdline_triage.verdict }}`.
+
+```yaml
+respond:
+  - action: report
+    name: ai-classified-command
+    detect_data:
+      ai_verdict: '{{ .mtd.ai_agent_cmdline_triage.verdict }}'
+      ai_reason: '{{ .mtd.ai_agent_cmdline_triage.reason }}'
+  - action: extension request
+    based on report: true
+    extension name: ext-example
+    extension action: record_verdict
+    extension request:
+      sid: '{{ .detect.routing.sid }}'
+      verdict: '{{ .mtd.ai_agent_cmdline_triage.verdict }}'
+```
 
 #### Decision questions
 

@@ -22,6 +22,39 @@ licensed, Conditional Access and sign-in activity.
     enumerate, use the [Entra ID](entra.md) provider instead — same app
     registration, none of the ARM setup.
 
+!!! info "Azure Government, GCC High and DoD"
+    A tenant in Microsoft's US Government clouds needs `microsoft_cloud: gcc_high`
+    (or `dod`) on the record, and its subscriptions and app registration are
+    created in the [Azure Government portal](https://portal.azure.us). See
+    [Microsoft US Government clouds](microsoft-government-clouds.md).
+
+## What we check
+
+- **Governance.** Defender plans off, Defender alert emails off, no security
+  contact, User Access Administrator assignments, custom roles with wildcard
+  actions, more than three subscription owners, role assignments that point at
+  deleted principals, no Conditional Access on the management plane.
+- **Logging.** Activity log not exported, export missing categories, missing
+  activity log alerts, regions with network resources and no Network Watcher.
+- **Storage.** Shared-key access, access keys not rotated, firewall open to all
+  networks, public network access, no private endpoint, no SAS expiry policy, soft
+  delete and versioning off, weak SMB versions.
+- **Key Vault.** Public network access, keys and secrets without an expiry date, no
+  key rotation policy, certificates valid for more than 12 months.
+- **Databases.** SQL, PostgreSQL, MySQL, Cosmos DB and Redis: auditing off, no Entra
+  authentication, threat protection off, TDE with service-managed keys, firewalls
+  that admit every Azure tenant or every network.
+- **VMs.** Password SSH logins, no encryption at host, unmanaged disks, disks that
+  can be exported over the public network.
+- **AKS clusters.** Public API endpoint, private nodes, local accounts, Azure RBAC
+  and Entra integration, Defender for Containers, Azure Policy, audit logging,
+  Secrets encryption, network policy, workload identity, node encryption at
+  host, supported versions. See
+  [Kubernetes](../index.md#what-we-look-for).
+- **Entra ID.** The directory is checked too. See [Entra ID](entra.md#what-we-check).
+
+Not checked: workloads and RBAC inside AKS clusters.
+
 ## Prerequisites
 
 - Permission to create an app registration in the tenant (**Application
@@ -247,6 +280,7 @@ the Azure-specific checks follow.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
+| `microsoft_cloud` | ✅ | The tenant is in a different Microsoft cloud than the record's `microsoft_cloud` (a GCC High tenant saved as Commercial, for example). The message names the value to set. Required on a confirmed mismatch; if Microsoft's metadata cannot be read, it fails as optional and the test continues. See [Microsoft US Government clouds](microsoft-government-clouds.md#what-the-connection-test-says). |
 | `auth` | ✅ | The client ID/secret pair was rejected, or the secret expired. |
 | `arm_reader` | ✅ | Reader is not assigned on the configured subscription — no resource inventory. |
 | `graph_directory` | ✅ | `Directory.Read.All` not consented — no identity inventory. |

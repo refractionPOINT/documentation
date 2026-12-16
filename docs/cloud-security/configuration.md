@@ -31,7 +31,7 @@ Common fields (all provider types):
 
 | Field | Meaning |
 |---|---|
-| `provider_type` | `gcp` \| `aws` \| `azure` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
+| `provider_type` | `gcp` \| `aws` \| `azure` \| `oci` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
 | `credentials` | A `hive://secret/<name>` reference. The credential itself lives in the secret Hive — it is **not** stored inline. |
 | `compliance_credentials` | Optional second `hive://secret/<name>` reference for providers with a second credential plane (today: Anthropic's compliance/analytics key). |
 | `internal_domains` | Your own email domains (bare domains, no `@`) beyond the discoverable primary — human identities outside this set are classified external. |
@@ -44,10 +44,11 @@ Per-provider scope fields:
 | `provider_type` | Fields |
 |---|---|
 | `gcp` | `gcp_scope`: `projects/{id}`, `folders/{id}`, or `organizations/{id}` (optional `gcp_project`) |
-| `aws` | `aws_role_arn` (the read-only role to assume), `aws_external_id`, optional `aws_regions`, optional `aws_member_role_name` — the role *name* assumed in each member account of an AWS Organization (defaults to the name in `aws_role_arn`) |
-| `azure` | `azure_tenant_id`, `azure_client_id`, `azure_subscription_id` (service-principal auth) |
+| `aws` | `aws_role_arn` (the read-only role to assume), `aws_external_id`, optional `aws_regions` (limits scanning on purpose; with SCP region locks, the core inventory collectors work without it), optional `aws_member_role_name` — the role *name* assumed in each member account of an AWS Organization (defaults to the name in `aws_role_arn`), optional `aws_role_session_name` — the role session name used on every `AssumeRole` call, shown in your CloudTrail logs (2-64 characters: letters, digits and `_+=,.@-`; defaults to `lc-<organization ID>`). See [Name shown in your CloudTrail logs](provider-setup/aws.md#name-shown-in-your-cloudtrail-logs) |
+| `azure` | `azure_tenant_id`, `azure_client_id`, `azure_subscription_id` (service-principal auth); optional `microsoft_cloud` — `commercial` (the default, same as empty), `gcc`, `gcc_high` or `dod`, see [Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md) |
+| `oci` | `oci_tenancy_id` (`ocid1.tenancy.…`) and `oci_region` (the tenancy's **home** region identifier, like `us-ashburn-1`) are required, plus `oci_user_id` (`ocid1.user.…`) and `oci_fingerprint` (the API key's 16 colon-separated hex bytes) for an API key connection; optional `oci_regions` (region identifiers to scan, each subscribed; empty = every subscribed region) and `oci_compartment_id` (collect only this compartment's subtree; empty or the tenancy OCID = whole tenancy). The free tier requires a compartment OCID, not the tenancy. The credential is the API signing key's PEM private key, `{"private_key": "...", "passphrase": "..."}`. A keyless connection sets `oci_auth_mode: keyless`, `oci_domain_url` and `oci_client_id` instead of `oci_user_id` and `oci_fingerprint`, and its credential is `{"client_secret": "..."}`. See [Oracle Cloud](provider-setup/oci.md). Every `oci_*` field is rejected on another `provider_type` |
 | `okta` | `okta_org_url` — the org base URL; the credential is an SSWS API token or an API Services app (client credentials) |
-| `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth |
+| `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth; optional `microsoft_cloud`, same values as `azure`; optional `entra_audit_name` — the name LimaCharlie shows in your Microsoft 365 audit logs and on its certificate (2-64 characters: letters, digits, spaces and `_+=,.@-`, no leading or trailing space; defaults to LimaCharlie's own names). Works in both certificate and client-secret mode. See [Name shown in your audit logs](provider-setup/entra.md#name-shown-in-your-audit-logs) |
 | `google_workspace` | `workspace_customer_id` — `my_customer` or an explicit customer id; the credential is a service-account key with domain-wide delegation plus the admin subject to impersonate |
 | `1password` | `onepassword_scim_url` — the SCIM bridge URL; the credential is the SCIM bearer token |
 | `auth0` | `auth0_domain` — the canonical tenant domain (`*.auth0.com`); the credential is an M2M app authorized for the Management API |
@@ -267,10 +268,13 @@ has no effect on the others. At least one list must be non-empty:
 | `emission` | Matching events are dropped before delivery to the event stream. Only account/name/provider matchers are honored here — an emission rule constrained on labels or tags can never be satisfied by a lean event and so never drops one. |
 
 !!! warning "A collection exclusion deletes the inventory it excludes"
-    Collection exclusion is not just "stop collecting from here". On the next
+    Collection exclusion is not just "stop collecting from here". From the next
     sweep the excluded scope is reported as *covered with zero rows*, so the
-    authoritative diff **deletes the scope's existing inventory rows** (the
-    resulting delete storm is kept out of the event feed). This is deliberate —
+    authoritative diff **deletes the scope's existing inventory rows**, under
+    the same [two-sweep rule](providers.md#when-a-deleted-resource-disappears)
+    as any missing resource: the first sweep under the exclusion keeps them, the
+    second removes them (the resulting delete storm is kept out of the event
+    feed). This is deliberate —
     an excluded scope disappears instead of lingering as stale rows — but it
     means excluding a scope you still want recorded loses that inventory until
     you remove the exclusion and let a sweep repopulate it.
@@ -291,7 +295,8 @@ How a `collection` rule is judged:
   its relationships, so a bucket-name rule removes that bucket's access grants.
   Containers are the exception: a project-name rule does not remove grants made
   at the project level.
-- **A fully excluded type is removed even when the pass was partial or failed.**
+- **A fully excluded type is removed even when the pass was partial or failed**
+  (on the second sweep under the exclusion, as above).
 - **Only deletes the exclusion caused are kept out of the event feed.** A
   resource that is really deleted in the cloud still emits
   `cloud_resource.deleted`.
