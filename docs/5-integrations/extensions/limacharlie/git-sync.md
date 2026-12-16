@@ -440,6 +440,8 @@ Each hive has its own `sync_hives` and `export_hives` switch, off by default. Re
 
 **Host Posture rules.** Host Posture is not generally available yet. Saving or enabling a rule makes the extension run it on the organization's sensors. Hive therefore requires `sensor.task` as well as `host_posture.set` for that write, and Git Sync has both.
 
+The Host Posture extension also writes to this hive. While its `auto_deploy_new_rules` setting is on, it adds the rules LimaCharlie adds to the default pack and updates the pack rules it changes. If you manage an organization's rules in Git and push with `--force`, set `auto_deploy_new_rules` to `false` in the `ext-host-posture` record of `extension_config`. A forced push deletes the rules the extension added, and the extension does not add them again. An `extension_config` record for `ext-host-posture` without the field reads as on. See [Keeping the pack up to date](host-posture.md#keeping-the-pack-up-to-date).
+
 **Older subscriptions need a rekey.** An organization's Git Sync key gets its permissions when the organization subscribes. If a pull or push of these hives fails with `UNAUTHORIZED - access to <OID> requires mailsec.get` (or `mailsec_provider.get`, `host_posture.get`), the subscription predates them. Rekey it once, as an Owner of the organization (the call needs `billing.ctrl` and `user.ctrl`):
 
 ```bash

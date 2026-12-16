@@ -50,7 +50,7 @@ A failure stays open until a later check proves it gone. A check that errors, or
 
 LimaCharlie maintains a pack of rules for common misconfigurations and for recent local-exploit preconditions. It covers, among other things, Windows credential protection, SMB and RDP settings, Defender and firewall state, Linux kernel and filesystem hardening, SSH and nginx settings, container runtime exposure, and macOS protections such as SIP, FileVault and Gatekeeper.
 
-The pack is not applied for you. You install it into your own hive, and from then on its rules are ordinary records:
+The pack is not applied for you. You install it into your own hive, and from then on its rules are ordinary records. After that, the extension [keeps the pack up to date](#keeping-the-pack-up-to-date) unless you turn that off. To install it:
 
 - In the web app, open the Host Posture page and choose **Install default rule pack**.
 - With the CLI:
@@ -82,11 +82,94 @@ To decide what to do, the command asks the extension how each rule of your hive 
 
 Every installed rule carries a tag `lc:pack-sha256:<digest>`. The CLI also adds the tag `lc:default-pack` and a comment naming the pack version; the web app writes the digest tag only. The extension computes the digest of what it handed out, over the rule and its scope, and recognizes an edit by comparing it with the record as it is now. A rule without the digest tag, for example one you created yourself, counts as edited, and so does a pack rule whose scope you changed.
 
-Because the pack lives in your hive, you can disable a rule that does not suit your environment, change its [scope](../../../7-administration/config-hive/host-posture-rule.md#scope), or delete it. Disabling or deleting a rule you installed does not come back on its own: the pack is only written when you ask for it.
+A pack rule whose scope alone you changed reads `edited` in this table, but its check is still the pack's. The extension's `pack_status` response marks it with `check_matches_pack: true`, and [automatic updates](#keeping-the-pack-up-to-date) keep its check current while keeping your scope.
+
+Because the pack lives in your hive, you can disable a rule that does not suit your environment, change its [scope](../../../7-administration/config-hive/host-posture-rule.md#scope), or delete it. A rule you delete is not added back, and a rule you disable stays disabled, whether or not automatic updates are on.
+
+### Keeping the pack up to date
+
+Once your organization holds the default pack, the extension keeps it current. This is the `auto_deploy_new_rules` setting of the [extension configuration](#extension-configuration), shown in the web app as **Keep the default rules up to date automatically** on the Host Posture page's **Settings** tab. New installs have it on unless you set it to `false`. In an organization that installed Host Posture before this feature, automatic updates stay off until an Owner [refreshes the extension's key](#if-you-installed-host-posture-before-this-feature).
+
+While it is on:
+
+- A rule LimaCharlie adds to the pack is added to your hive, **enabled**.
+- A pack rule LimaCharlie changes (its `version` goes up) is updated in place.
+
+The extension checks every 30 minutes, so a pack change usually reaches your hive within half an hour of its release.
+
+LimaCharlie keeps each pack rule's check current. You decide whether the rule runs, which hosts it runs on, and whether it is there at all:
+
+| What you did | What the extension does |
+| --- | --- |
+| Never installed the pack (no rule carries an `lc:pack-sha256:` tag) | Nothing. The pack is never installed for you. |
+| Deleted a pack rule | Never adds it again. |
+| Left a rule out when you installed the pack | Does not add it. It stays listed as `new` in the install dialog, so you can add it yourself. |
+| Disabled a pack rule | Updates its check and leaves it disabled. If you enable it later, it runs the current check. |
+| Changed only a rule's [scope](../../../7-administration/config-hive/host-posture-rule.md#scope) | Updates its check and keeps your scope. |
+| Changed anything else in the rule, or gave it a higher `version` than the pack's | Never touches it again. To take the pack's version, use `install-defaults --update --force` for that rule. |
+
+An update replaces only the rule's check and its pack tag. The rule's enabled state, scope, other tags, comment and expiry are kept.
+
+Disable a pack rule from the console, or with a tool that keeps its tags. An API update that writes only the enabled flag drops the pack tag, and the extension then treats the rule as your own and no longer updates it.
+
+If you delete a rule in the same instant the extension updates it, the rule can come back once. Delete it again and it stays deleted.
+
+The extension never deletes a rule. A rule LimaCharlie removes from the pack stays in your hive and keeps running until you delete it.
+
+Only rules that LimaCharlie adds to the pack after you installed the pack are added for you, and only while the setting is on. A rule that was already in the pack when you installed it, or that was released while the setting was off, is never added for you. It shows as `new` in the install dialog, and you decide whether to add it. So a rule you left out when you installed the pack stays out. An organization that installed Host Posture before this feature, once it turns automatic updates on, starts from the newest pack rule it holds. Rules added to the pack after that one are added, including one you may have seen and left out in the install dialog since. If you do not want it, delete it, and it is not added again.
+
+New rules arrive enabled, even if you installed the pack with **Install new rules disabled** ticked or with `--disabled`, because that choice is not stored. If you want to review each new rule before it runs, turn the setting off and add new rules yourself from the install dialog.
+
+#### What you will see
+
+- Rules the extension adds or updates show the extension as their author (a name starting with `_ext-host-posture-`).
+- Rules it adds also carry the tag `lc:auto-deployed`, next to the pack's `lc:pack-sha256:` tag.
+- A new rule opens findings, and so `config_finding` detections, on the next sweep of the hosts it applies to.
+- An update moves a finding only when its result changes. An update that changes a rule's severity sends a new detection for each open finding of that rule. An update that changes how a rule names what it found closes the old findings and opens new ones.
+
+#### Turning it off
+
+Clear **Keep the default rules up to date automatically** on the Host Posture page's **Settings** tab, or set `auto_deploy_new_rules` to `false` in the [extension configuration](#extension-configuration). From then on nothing is added or updated, and nothing already added is removed.
+
+If you turn it on again, pack rules you have not changed are brought up to date, including updates released while it was off, and rules released after that are added. Only the new rules released while it was off stay out. They show as `new` in the install dialog.
+
+#### Checking that it works
+
+`limacharlie host-posture status` reports `auto_deploy_new_rules` (the value in effect) and `pack_sync`:
+
+| `pack_sync.state` | Meaning |
+| --- | --- |
+| `current` | Your pack rules are up to date with the pack. |
+| `pending` | Not synced yet, or changes are left for the next cycle. A large pack change is written over several 30-minute cycles. A conflict that keeps coming back is retried later, at `next_retry_at`. |
+| `off` | The setting is `false`. |
+| `no_pack` | The organization holds no pack rule, so there is nothing to keep current. |
+| `older_install` | The organization installed Host Posture before this feature, so automatic updates are off. `pack_sync.note` says so. An Owner can [turn them on](#if-you-installed-host-posture-before-this-feature). |
+| `error` | The last attempt failed. `pack_sync.error` says why. The extension tries again on its own, waiting longer each time, up to once a day (`next_retry_at` says when). |
+
+`pack_sync` also has `last_sync_at`, `added` and `updated` (rules the extension added and updated), `left_alone` (pack rules it does not touch because you deleted, left out or changed them, or because yours has a higher version), `parked` (the number of pack rules your organization's rule store refused to save), `parked_rules` (which rules, why they were refused, and when each is tried again: once a day and with the next pack release), `next_retry_at` (when the extension tries again after an error or a repeated conflict), `note` (a plain explanation, for example on `older_install`), `generation` (the pack release the extension last checked your organization against, a number that goes up with each pack release) and `pack_generation` (the pack release the extension serves now). When `generation` is lower than `pack_generation`, your organization has not caught up yet.
+
+#### If you installed Host Posture before this feature
+
+In an organization that installed Host Posture before automatic updates existed, automatic updates are off. While the organization holds a pack rule, the extension checks its own permissions once a day, and right after the setting is turned on, so within a day of the setting being on, `pack_sync.state` shows `older_install`, with a `note` that says how to turn automatic updates on. This is expected, not an error, and nothing is logged for it: the extension's key in that organization was made before the extension could write rules, so the extension keeps working as before and leaves your rules to you. An organization that holds no pack rule reads `no_pack` until it installs the pack.
+
+To turn automatic updates on, an Owner of the organization refreshes the extension's key once (the call needs `billing.ctrl` and `user.ctrl`):
+
+```bash
+limacharlie extension rekey --name ext-host-posture
+```
+
+This replaces the extension's key with one that holds `host_posture.set`. It changes no setting, rule or result. Within about a day, `pack_sync.state` leaves `older_install` and the extension starts keeping the pack up to date. It reads `pending` first when many rules are waiting to be written, then `current`. If the permission check gets an unexpected answer, the state is `error`, and the check is retried after about an hour, then with longer waits. The `auto_deploy_new_rules` setting still decides from then on.
+
+Do not unsubscribe and subscribe again to get a new key. Unsubscribing deletes the organization's stored results, and after subscribing again the rules released since you installed the pack count as already offered, so they are never added for you.
+
+#### Rules managed as code
+
+- `limacharlie extension config-set`, and any tool that writes the whole extension configuration, replaces it. Include `auto_deploy_new_rules` in what you write. A configuration without the field reads as on.
+- If your organization's rules are managed as code (for example with [Git Sync](git-sync.md) and `--force`), set `auto_deploy_new_rules` to `false` and add pack rules to your files yourself. With the setting on, a forced sync deletes the rules the extension added, because they are not in your files, and the extension does not add them again. A push of an older copy of a pack rule undoes the update until the next pack release.
 
 ## Linux root encryption and firewall
 
-In **Rules**, choose **Install default rule pack** and select the two Linux rules below. If you installed the pack earlier, reopen the same dialog and choose **Install selected** after checking the new rules. Both require evaluator 1.7. Older evaluators report `unsupported` for these rules and continue to run the other checks.
+In **Rules**, choose **Install default rule pack** and select the two Linux rules below. If you installed the pack earlier, reopen the same dialog and choose **Install selected** after checking the new rules, unless [automatic updates](#keeping-the-pack-up-to-date) already added them. Both require evaluator 1.7. Older evaluators report `unsupported` for these rules and continue to run the other checks.
 
 - **Root encryption** (`lc.linux.disk.root-without-dm-crypt`) follows the devices backing the mounted root filesystem. LVM on LUKS passes. An encrypted data disk or an entry in `/etc/crypttab` alone cannot make an unprotected root pass. The check measures dm-crypt coverage inside Linux. A cloud provider may also encrypt the underlying disk independently.
 - **Host firewall** (`lc.linux.network.firewall-inactive`) checks the live nftables and iptables rules, including rules loaded by UFW or firewalld. It looks for an inbound drop policy or a rule that can drop or reject traffic destined for the host. Enabling a service or adding container forwarding rules alone does not qualify. A pass means filtering is active on at least one IP family. It does not establish that a particular port is blocked.
@@ -129,7 +212,7 @@ Only three of the nine rules map to a [standards](#standards) control, all PCI D
 
 ### Getting the rules
 
-The rules are part of the default pack. `limacharlie host-posture install-defaults` creates the ones your organization does not have yet, whether or not it installed the pack before. To also replace an unedited `lc.app.nginx.legacy-tls` with the current version, add `--update`. See [The default rule pack](#the-default-rule-pack) for what is left alone. There is nothing else to configure.
+The rules are part of the default pack. If [automatic updates](#keeping-the-pack-up-to-date) are on, rules released after you installed the pack are added for you, and an unedited `lc.app.nginx.legacy-tls` is updated. Otherwise, `limacharlie host-posture install-defaults` creates the ones your organization does not have yet, whether or not it installed the pack before. To also replace an unedited `lc.app.nginx.legacy-tls` with the current version, add `--update`. See [The default rule pack](#the-default-rule-pack) for what is left alone. There is nothing else to configure.
 
 ### Limits to know about
 
@@ -250,7 +333,7 @@ For an `undetermined` host, `os_reason` says why. It is empty for any other stat
 
 New reasons may be added later. A tool that reads `os_reason` should show a generic sentence ("the OS could not be told from what the host reported") for a value it does not know.
 
-Check the extension's own health, including the number of rules and any record it could not read:
+Check the extension's own health, including the number of rules, any record it could not read, and whether the default pack is [kept up to date](#checking-that-it-works):
 
 ```bash
 limacharlie host-posture status
@@ -532,7 +615,8 @@ Organization-wide settings are the extension's configuration (the `extension_con
 ```json
 {
     "schedule": "daily",
-    "scope_tags": []
+    "scope_tags": [],
+    "auto_deploy_new_rules": true
 }
 ```
 
@@ -540,12 +624,15 @@ Organization-wide settings are the extension's configuration (the `extension_con
 | --- | --- | --- |
 | `schedule` | `daily` | `daily`, `weekly` or `off`. Scheduled sweeps use reliable tasking with jitter. |
 | `scope_tags` | `[]` | If not empty, sweeps cover only sensors that carry at least one of these tags. Empty means every supported sensor. A `sweep` given tags uses its own tags instead, and a scan of one sensor ignores `scope_tags`. |
+| `auto_deploy_new_rules` | `true` | Keep the default pack current: add rules LimaCharlie adds to the pack and update pack rules it changes. `false` stops it. A missing field means `true`. See [Keeping the pack up to date](#keeping-the-pack-up-to-date). |
 
 There are no other settings. Per-rule targeting is in each rule's [`scope`](../../../7-administration/config-hive/host-posture-rule.md#scope).
 
 ```bash
 limacharlie extension config-set --name ext-host-posture --input-file config.json
 ```
+
+`config-set` replaces the whole configuration, so put every field you want in the file. A file without `auto_deploy_new_rules` turns automatic updates on.
 
 ## Cloud Security integration
 
@@ -603,6 +690,8 @@ To store one, see [Host Posture rules](../../../7-administration/config-hive/hos
 | `ext.request` | Use the extension: scan, sweep, status, install the default pack, and read results. |
 
 Saving a rule, and enabling, disabling or setting the expiry of one, also needs `sensor.task`, because a rule runs on your sensors. Deleting a rule needs only `host_posture.set`. The permissions are checked when you change a rule, not at each sweep.
+
+The extension's own key in your organization holds `sensor.task` and `host_posture.set`, so that it can [keep the default pack up to date](#keeping-the-pack-up-to-date). It never deletes a rule. In organizations that installed Host Posture before this feature, the key lacks `host_posture.set` until an Owner [refreshes it](#if-you-installed-host-posture-before-this-feature).
 
 By default the Owner, Administrator and Operator roles have all of them, and the Viewer role has `host_posture.get`. See [Permissions](../../../8-reference/permissions.md#host-posture).
 
