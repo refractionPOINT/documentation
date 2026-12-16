@@ -5,6 +5,31 @@ Release notes for the LimaCharlie web application. For the latest releases of ev
 !!! tip "Subscribe"
     Get each release as it ships with the [Web App RSS feed](https://docs.limacharlie.io/10-release-notes/web-app.xml).
 
+## 2026-12-16
+
+### Web App 6.7.3
+
+A shared page header across the console, automatic default-rule updates in Host Posture, safer extension subscribes, and clearer Cloud Security remediation messages.
+
+#### New Features
+
+- **Page headers**: console pages share one header with breadcrumbs, a switcher for the other pages in the same sidebar group, the docs link and a one-line description.
+- **Extensions**: subscribing to an extension lists every extension it needs, through the whole chain, in install order. Unsubscribing lists the subscribed extensions that depend on it. Email Security onboarding now subscribes the YARA extensions it needs.
+- **Host Posture**: a new Settings option keeps the installed default rules up to date automatically. New LimaCharlie rules are added and improved ones are updated, while rules the organization deleted, turned off or changed stay as they are. The Rules tab says when the rules are kept up to date automatically.
+- **Sidebar**:
+  - Host Posture is always listed. An organization that is not subscribed sees the subscribe page.
+  - Pinned pages keep their NEW and BETA badges.
+- **Cloud Security**: a remediation run, request or approval refused because a sensor is outside the person's access scopes now says why and who can help, instead of a raw reason or "Try again".
+
+#### Bug Fixes
+
+- Saving Host Posture Settings no longer removes configuration fields set through the API or infrastructure as code.
+- The Host Posture "Run a scan" sensor list and other dropdowns with two-line rows show their rows in full. The Artifacts source filter is wider and no longer moves the other filters.
+- Clicking Update Now in the app update banner shows the unsaved-changes prompt once, instead of after every reload.
+- A failed extension subscribe no longer leaves its toggle spinning, and closing the "Missing required extensions" dialog no longer subscribes the extension. The service-to-extension migration card shows an error with Retry when it cannot read the organization's subscriptions.
+
+---
+
 ## 2026-12-14
 
 ### Web App 6.7.2
