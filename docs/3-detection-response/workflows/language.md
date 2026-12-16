@@ -44,6 +44,8 @@ Each request identifies the current draft and its exact version automatically. *
 
 When the assistant returns a change, the editor checks it against the draft you asked about and validates the proposed definition. If the checks pass and the draft is still current, the editor updates the **unsaved canvas** automatically. If you edit or rename the workflow while waiting, the old reply cannot overwrite your changes. Ask again from the updated draft.
 
+If the assistant asks a question, answer it in the panel to continue. Tool requests can be denied or stopped; the panel does not grant them access. After a reconnect, an older reply cannot update the canvas automatically. Review the conversation and send a new request from the current draft.
+
 Replies that contain only explanations or test suggestions leave the definition alone. A pasted proposal requires manual review. Missing [simulation mocks](operations.md#mock-steps-in-a-simulation) don't block a valid edit. Use **Test** to check the behavior. The assistant doesn't save, publish, change policy, perform live reads or start a run. Give the workflow a name before saving.
 
 ## References

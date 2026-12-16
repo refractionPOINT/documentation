@@ -125,7 +125,7 @@ The answer is a receipt with `run_id`, `state` and `sha256`. The history shows r
 
 ## Find and inspect runs
 
-With `workflow.run.get`, open **Runs** and filter by state, exact workflow name or a step ID the run visited. For example, to investigate failed deliveries in the [inventory workflow](quickstart.md#start-from-a-dr-rule), choose **Failed**, enter `inventory` for the workflow and `send` for the step, then select **Apply filters**. A run can fail at that step or later. Open a run and check the recorded reason to find where it failed.
+With `workflow.run.get`, open **Runs** and filter by state, exact workflow name or a step ID the run visited. For example, to investigate failed deliveries in the [inventory workflow](quickstart.md#start-from-a-dr-rule), choose **Failed**, enter `inventory` for the workflow and `send` for the step, then select **Apply filters**. The step filter matches a visit, not the failure location. Open a run and check the recorded reason to find where it failed. Step filtering only covers runs recorded after step indexing became available; older runs remain available by ID.
 
 Select two runs and choose **Compare** to see their states, reasons, step outcomes and durations side by side. Choose **Only steps that differ** to focus on differences. This comparison uses traces and never reads input or output values.
 
