@@ -228,9 +228,30 @@ The **Prepare** step produces one string. **Resolve identifiers** expects a list
 1. Run a normal test without a mock for `who`. **Waiting for mock data** means the simulator reached the lookup and needs a result. It has made no lookup yet.
 2. Select **Test with live reads**. Review the request and confirm the lookup.
 3. Check the live result for matches. An empty match list is a valid response. Check the address and the entities available in your organization.
-4. Select **Use result as mock** to copy the reviewed result into the current test. Run a normal test again to reuse the result without another lookup.
+4. To keep the result in the test itself, select **Use result as mock**. A normal test then uses it without another lookup.
 
-To check one step, select it on the canvas and choose **Run this node**. The console reads that step live, even when the step already has a mock. Earlier steps keep their mocks. The console performs any earlier supported reads that need results first. Nothing after the selected step is read.
+To check one step, select it on the canvas and choose **Run this node**. The console reads that step live again, even when it already has a mock or a pinned output. Earlier steps keep their mocks and pinned outputs. The console performs any earlier supported reads that have neither. Nothing after the selected step is read.
+
+To use the lookup's output in a later step, see [Use data from an earlier step](language.md#use-data-from-an-earlier-step-in-the-editor).
+
+### Live, mocked and simulated values
+
+In **Available data**, each step has a label showing where its values came from.
+
+| Label | The value came from |
+| --- | --- |
+| Live | A read made with your access |
+| Mocked | A mock in the test |
+| Test | The simulator, for example the output of a `transform` |
+| Fixed | Values written in a transform |
+| Declared | Fields from the workflow or action definition |
+| Replay | The selected replay |
+
+To avoid repeating a live read while you edit later steps, select **Pin for this session** on a current live result. **Run test** and **Test with live reads** send it to the simulator as a temporary mock. A mock you enter yourself takes precedence. Select **Unpin** to stop reusing it.
+
+Changing the step, an earlier step, an input or an earlier mock can mark a sample **Stale**. Stale samples no longer answer tests. Choose **Run this node** to refresh the live result. Leaving the editor or reloading clears the samples and pins.
+
+The editor excludes results that use pins from test baselines and assistant requests. **Use result as mock** explicitly copies a result into the test, where you can review and save it.
 
 ### What a live read does and does not do
 
@@ -239,7 +260,7 @@ To check one step, select it on the canvas and choose **Run this node**. The con
 - **It changes nothing.** Only the [supported reads](#supported-reads) below are made. Writes, approvals and every other step still use mocks or wait for one. No run is created, nothing is saved, and the draft is not saved for you.
 - **It is limited.** One selection makes at most 10 live reads. Each response is limited to 128 KiB. You can cancel a test in progress. If a read fails, the console shows the reason and does not retry it.
 - **It follows the real path.** The simulator decides which steps run, with the live results in place of mocks, so conditions and branches behave as they would on that data.
-- **It keeps results private.** The editor sends live results back to the simulator as temporary mocks so later steps can use them. Leaving or reloading clears them. They do not go into run history, saved tests or the [AI assistant](#turn-a-failed-test-into-a-regression-test). Only **Use result as mock** copies a result you have reviewed into the test, where it is handled like any mock you type. A result that looks like a credential is not shown or copied. Never keep personal data or secrets in a mock.
+- **It keeps results private.** The editor sends live results back to the simulator as temporary mocks so later steps can use them. Pinned outputs last only for your session, and leaving or reloading the editor clears them. They do not go into run history, saved tests or the [AI assistant](#turn-a-failed-test-into-a-regression-test). Only **Use result as mock** copies a result you have reviewed into the test, where it is handled like any mock you type. A result that looks like a credential is not shown or copied. Never keep personal data or secrets in a mock.
 
 ### Supported reads
 
