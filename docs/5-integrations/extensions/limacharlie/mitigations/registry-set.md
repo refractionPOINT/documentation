@@ -2,7 +2,7 @@
 
 The `registry_set` action sets machine-wide registry values on a Windows host: `REG_DWORD` values under `HKLM`, in keys from a fixed table. Use it where the workaround for a flaw is a policy value, an ActiveX or COM kill bit, or one of a few named hardening values: turning JavaScript off in a PDF reader, for example, or SMBv1 off on the server.
 
-It works on Windows only, on Windows 10 version 1607, Windows Server 2016 and later. An older Windows answers `unsupported` with `platform_unsupported`. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Windows only, on Windows 10 version 1607, Windows Server 2016 and later. An older Windows answers `unsupported` with `platform_unsupported`. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

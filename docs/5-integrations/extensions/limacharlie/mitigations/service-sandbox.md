@@ -2,7 +2,7 @@
 
 The `service_sandbox` action tightens the systemd sandbox of one service on a Linux host. It takes from the service what an exploit of it, or a kernel bug reached through it, needs and the service does not: new privileges, write access to the system, capabilities, namespaces, address families, system call groups.
 
-**The sensor restarts the service**, at apply and again at removal. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+**The sensor restarts the service**, at apply and again at removal. It needs sensor version 5.6.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 
@@ -55,6 +55,7 @@ When the unit sets neither its own `SystemCallFilter` nor `SystemCallErrorNumber
 - The sensor's own unit.
 - `systemd-*`, `dbus.service`, `dbus-broker.service`, `polkit.service`, `user@*.service`, `getty@*`, `serial-getty@*`, and the container and node runtimes `docker.service`, `containerd.service`, `podman.service`, `crio.service`, `kubelet.service` and `snapd.service`: sandboxing one breaks every workload it runs.
 - `ssh`, `sshd`, `sshd@*`, `dropbear` and the cloud guest agents many fleets are reached through (`google-guest-agent`, `amazon-ssm-agent`, `walinuxagent`, `waagent`) need `allow_remote_access_loss: true`.
+- The units that carry the host's network: `NetworkManager`, `networking`, `network`, `wpa_supplicant`, `connman`, `iwd`, `dhcpcd`, `dhclient`, `ifup`, `netplan-wpa`, `wicked` and `wickedd`. Without them the host could lose its link to LimaCharlie. They are refused with `unit_protected`.
 - A unit whose main process is a container runtime: `unsupported`.
 
 ## Only tightens

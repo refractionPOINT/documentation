@@ -131,6 +131,11 @@ The reply lists at most 256 rules. `APP_CONTROL_N_RULES` always gives the
 policy's true rule count, so a reply listing fewer rules than that was
 capped.
 
+The reply reaches you only if the organization collects
+`APP_CONTROL_POLICY_REP`. Application Control sets this up when the
+[`ext-exfil`](../5-integrations/extensions/limacharlie/exfil.md) extension is
+subscribed.
+
 **Response Event:** [APP_CONTROL_POLICY_REP](edr-events.md#app_control_policy_rep)
 
 **Usage Example:**

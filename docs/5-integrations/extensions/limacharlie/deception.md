@@ -37,7 +37,8 @@ The **Deception** page of your organization in the web app is the way to manage 
 
 | Tab | What it does |
 | --- | --- |
-| Overview | Led by what needs you now: a banner with the live hits of the last 7 days, and one with the alert paths that cannot alert. Then the numbers (active alert paths, **Hosts protected: N of M targeted**, enabled policies, live hits and observe records in 7 days), the latest hits, and what needs attention (such as failed decoys). The setup checklist (subscribe what the decoys rely on, choose templates and a policy, place decoys) comes first while nothing is placed, and last once decoys are in place. |
+| Overview | Recent hits, alert paths, protected hosts and enabled policies. The health summary links to the issues that need attention. The setup checklist (subscribe what the decoys rely on, choose templates and a policy, place decoys) comes first until decoys are in place. |
+| Health | [What needs attention](#investigate-an-issue), in one table. Expand an issue for the evidence and the next step. |
 | Hits | Every hit the extension recorded, newest first, over the last 24 hours, 7 days, 30 days or 90 days. Filter by layer, template, host, class, coverage warnings, and decoys on hosts or tokens. A hit shows what happened, the evidence and the case it opened. |
 | Host decoys | Every decoy, with filters for state, policy, template, kind and host, and **Verify**, **Rotate** and **Remove** on selected decoys or, through **All decoys of …**, on every live decoy of a policy, template or host. For example, **Verify all** checks every live decoy in that scope. Failed decoys are grouped by cause, and list what is not protected now: one row per host, template and path, with earlier attempts that were replaced hidden (see [Failed decoys](deception/decoys.md#failed-decoys)). **View: Hosts** lists every host your policies target, with or without a decoy, with its status (Protected, Partial, Pending, Failed, No decoy yet), the last rollout visit and **Place on this host now** (see [Host status](deception/decoys.md#host-status)). Test decoys are hidden unless you ask. |
 | Tokens | Your [tokens](deception/drops.md): **Create token**, the link, QR code or document to put in place, **Send a test hit**, edit, disable, rotate and delete. |
@@ -52,9 +53,17 @@ The **Overview** page of each sensor in the web app also has a **Deception** sec
 
 A policy's **Mode** (Live or Observe) is in the policy editor. The reader allowlists and link previews are on the **Settings** tab. Link previews are added from a token's hit (**Add as link preview**) and listed and removed on **Settings**. Tokens declared as code (`drops`) are edited in your configuration as code. Every save from the web app writes the whole record on the version you were shown and keeps every field the page does not show.
 
-The **Deception** board, in the web app's top navigation, shows every organization you can see in one table: see [Managing many organizations](deception/board.md).
+The **Deception** board, in the web app's top navigation, shows every organization you can see. Use it to [review issues across organizations](deception/board.md#review-issues-across-organizations).
 
 **Deploy** in the page header shows a preview of what a deploy would do (hosts targeted, decoys to place and retire, shipped rules that are missing or differ) and starts it when you confirm. **Uninstall Deception** in the menu next to it runs the [uninstall](deception/operations.md#uninstalling-before-you-unsubscribe) and shows its status. If your configuration record is disabled, the page says so and offers **Enable configuration**.
+
+### Investigate an issue
+
+Open **Deception** > **Health** in the organization. Search for an issue, or filter by source and, when you have more than one policy, by policy. Expand a row to see which check found the problem, how it affects protection and what to do next. Use **Coverage** to inspect individual alert paths, and **Host decoys** > **View: Hosts** to check the last rollout result for a particular host.
+
+Health groups related evidence, and the same host can appear in more than one row. For example, a sensor that cannot report file activity can appear both as a gap in read alerts and as a host where placement is paused. Do not add up the counts of different rows.
+
+A host that was offline at rollout gets its decoys when it reconnects. A host whose inventory has not been read yet gets them once it has. Neither needs a policy change.
 
 ## Threat model
 
@@ -95,13 +104,15 @@ The extension never subscribes these for you. `deploy` and `coverage` name any t
 
 Community Edition applies when your organization's **configured sensor quota is 2 or less**. Deception can place decoys on **2 distinct endpoints** across all policies. Each endpoint counts once, even if it has several decoys.
 
-You can also have **10 [tokens](deception/drops.md)** per organization. Active and disabled tokens both count. Delete a token to free a slot. Tokens work without an endpoint. The extension's internal test tokens and test decoys do not count.
+You can also have **10 [tokens](deception/drops.md)** per organization. Active and disabled tokens both count. Delete a token to free a slot. Tokens work without an endpoint. The extension's internal test tokens and test decoys do not count. On the free tier, test decoys go only on the endpoints that already have decoys.
 
 If you downgrade, existing protection stays in place. Each limit applies independently. For example, if you keep 12 tokens, you can create another once you have fewer than 10. You can still remove decoys, delete tokens and [uninstall](deception/operations.md#uninstalling-before-you-unsubscribe). Raising the sensor quota above 2 lifts both Community Edition limits.
 
 ## Enabling the extension
 
 Subscribe to `ext-deception` from the Add-ons marketplace, selecting the organization.
+
+Deception costs [[price:deception]] per endpoint per month, billed on the organization's sensor quota once subscribed. That is the standard list price; the [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `deception` product. See [Billing](deception/operations.md#billing).
 
 On subscribe, the extension:
 
@@ -182,4 +193,4 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
 
 6. Decide how to respond, and write it as your own D&R rule: for example, isolate the host on a live hit seen on that host, at most a few hosts an hour. Copy the example in [Respond to a hit](deception/detections.md#respond-to-a-hit).
 
-Before you unsubscribe, run [`uninstall`](deception/operations.md#uninstalling-before-you-unsubscribe), then check it with `limacharlie deception uninstall-status` until it reports `safe_to_unsubscribe`.
+Before you unsubscribe, run [`uninstall`](deception/operations.md#uninstalling-before-you-unsubscribe). Run it again every 30 minutes or so until the answer says `safe_to_unsubscribe: true`: each call moves the work along. `limacharlie deception uninstall-status` only shows where it stands.

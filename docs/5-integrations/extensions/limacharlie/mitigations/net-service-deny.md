@@ -2,7 +2,7 @@
 
 The `net_service_deny` action takes network access away from one systemd service: all of it, or the right to bind the ports a record names. Every other program on the host keeps its network. Use it when a flaw is reached through one service whose network access, or one of whose listeners, the host can do without until the fix is installed.
 
-It works on Linux hosts that run systemd. **The sensor restarts the service** when it is running, at apply and again at removal. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux hosts that run systemd. **The sensor restarts the service** when it is running, at apply and again at removal. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

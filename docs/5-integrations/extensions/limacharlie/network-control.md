@@ -1,7 +1,7 @@
 # Network Control
 
 !!! warning "Preview"
-    Network Control is a preview feature and is not generally available. LimaCharlie turns it on one region at a time. Where it is not on yet, the two hive types do not exist and the console does not show the page. It needs endpoint agent 5.6.0 or later, and Windows also needs kernel driver 5.6.0 or later (see [Platform support](#platform-support)). Details can change before release. See [Turning it on in an organization](#turning-it-on-in-an-organization).
+    Network Control is a preview feature. It is available in every region through the CLI and the API. The console view is enabled separately, so your organization may not show it yet. It needs endpoint agent 5.6.0 or later, and Windows also needs kernel driver 5.6.0 or later (see [Platform support](#platform-support)). Details can still change. See [Turning it on in an organization](#turning-it-on-in-an-organization).
 
 ## Overview
 
@@ -18,12 +18,12 @@ Network Control is part of the Application Control extension (`ext-app-control`)
 ## Requirements
 
 - The `ext-app-control` extension subscribed in the organization. See [Enabling the extension](app-control.md#enabling-the-extension).
-- Network Control turned on in the organization's region. Until it is, saving to `network_control_policy` or `network_control_rule` fails because the hive does not exist.
 - Endpoint agent 5.6.0 or later. An older agent ignores the policy. [Upgrade](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md) sensors first.
 - On Windows, kernel driver 5.6.0 or later as well. The driver is versioned separately from the agent (see [Platform support](#platform-support)).
 - A [supported platform](#platform-support).
 - The three Network Control events in the organization's event collection, or nothing is reported. See [Collect the events](#2-collect-the-events).
 - The `app_control.get` and `app_control.set` [permissions](../../../8-reference/permissions.md#application-control) to read and write policies and rules. Rules that reference a Lookup also need `lookup.get` on it. See [Lookups in rules](../../../7-administration/config-hive/network-control-rule.md#lookups-in-rules). See [Permissions](#permissions) for the additional access needed to check live status.
+- For sensors that carry an `acl:` scope tag, the extension's key (`_ext-app-control-<uuid>`) as a member of that scope. Until it is, those sensors receive no policy and no policy change, a rollback to `mode: off` included. See [Resource ACLs: Extensions](../../../7-administration/access/resource-acls.md#extensions).
 - For rules that reference a Lookup, the extension's own key must hold `lookup.get` as well. See [Let the extension read Lookups](#3-let-the-extension-read-lookups).
 
 Network Control has no product key in the [Pricing API](../../../7-administration/billing/pricing-api.md) yet, and no price is published for it here.
@@ -32,9 +32,9 @@ Network Control has no product key in the [Pricing API](../../../7-administratio
 
 These steps apply to a new organization and to one that already uses Application Control. Do them in order, and write no `enforcing` policy until step 5.
 
-### 1. Check that it is available
+### 1. Check your access
 
-Network Control is turned on region by region. List the policy hive:
+Check that you can read the organization's policies:
 
 ```bash
 limacharlie network-control policy list --oid <oid> --output yaml
@@ -42,9 +42,9 @@ limacharlie network-control policy list --oid <oid> --output yaml
 
 This command is in the LimaCharlie CLI from version 5.20.0; with an older CLI, use `limacharlie hive list --hive-name network_control_policy`.
 
-A list, even an empty one, means the hive exists and you can go on. An `UNKNOWN_HIVE` error means Network Control is not on in this organization's region yet. Nothing in these steps turns it on: wait until LimaCharlie enables it there.
+A list, even an empty one, means you can go on. A permission error means your user or API key lacks `app_control.get` (see [Permissions](#permissions)).
 
-In the console, go to **Sensors > Endpoint Control** and select **Network**. In earlier console versions, open **Sensors > Network Control**. The option appears only when LimaCharlie has enabled the console feature for your organization and the hives exist in your region. Network Control shares the [Application Control](app-control.md) subscription and policy permissions. Its **Policies** and **Rules** are independent.
+In the console, go to **Sensors > Endpoint Control** and select **Network**. In earlier console versions, open **Sensors > Network Control**. The option appears only when the console view is enabled for your organization, the organization is subscribed to `ext-app-control` and you have `app_control.get`. Without it, use the CLI or the API: policies, rules and enforcement work the same. Network Control shares the [Application Control](app-control.md) subscription and policy permissions. Its **Policies** and **Rules** are independent.
 
 Select **Denied connections** to search the last 24 hours of enforced and would-be denies if you have permission to search events. Everything on this page can be done with the CLI and the API.
 
@@ -52,7 +52,7 @@ Select **Denied connections** to search the last 24 hours of enforced and would-
 
 A sensor sends only the events its event collection list names. Network Control adds three: `NETWORK_CONTROL_DENIED`, `NETWORK_CONTROL_DENIED_SUMMARY` and `NETWORK_CONTROL_RESIDENT` (see [Events](#events)).
 
-Once Network Control is available, they are in the default lists for Windows, macOS and Linux. An organization gets the default lists only when it subscribes to the [Exfil extension](exfil.md). **An organization that subscribed earlier keeps the lists it has**, so it does not collect these events until you add them. Check under **Sensors > Event Collection** in the console, or in the `ext-exfil` record of the `extension_config` hive. If the events are missing, add an Event Collection rule like this one to the `ext-exfil` configuration (keep the rules already there):
+They are in the default lists for Windows, macOS and Linux. An organization that is not subscribed to the [Exfil extension](exfil.md) uses the default lists, so it already collects them. An organization that subscribes to Exfil now starts with them too. **An organization that subscribed to Exfil before the events were added to the default lists keeps the lists it has**, so it does not collect these events until you add them. Check under **Sensors > Event Collection** in the console, or in the `ext-exfil` record of the `extension_config` hive. If the events are missing, add an Event Collection rule like this one to the `ext-exfil` configuration (keep the rules already there):
 
 ```yaml
 exfil_rules:
@@ -89,7 +89,7 @@ If you are not sure whether your subscription predates the change, re-key anyway
 
 ### 4. Upgrade the sensors
 
-Upgrade the sensors that a policy will cover to an agent that includes Network Control, and on Windows check that the host also runs a kernel driver that includes it. A sensor that cannot enforce applies nothing. An older agent ignores the policy and reports no Network Control [status](#status-and-degraded-bits) at all. A Windows host whose driver does not include Network Control reports `UNSUPPORTED`.
+Upgrade the sensors that a policy will cover to endpoint agent 5.6.0 or later, and on Windows check that the host also runs kernel driver 5.6.0 or later. A sensor that cannot enforce applies nothing. An older agent ignores the policy and reports no Network Control [status](#status-and-degraded-bits) at all. A Windows host whose driver does not include Network Control reports `UNSUPPORTED`.
 
 ### 5. Observe, then enforce
 
@@ -175,6 +175,8 @@ Before the rules, the sensor allows:
 - DHCPv4 and DHCPv6 client traffic, recognized by its UDP ports and not by the program that sends it;
 - IPv6 neighbour discovery and router solicitation and advertisement.
 
+Network Control judges TCP, UDP and ICMP only. **Every other IP protocol, such as GRE, ESP (IPsec) or SCTP, always passes**, even under an enforcing `deny` default, and no event reports it. Use your network firewall to block those protocols.
+
 Everything else is the policy's. In particular, nothing exempts a cloud VM's [metadata service](#cloud-vm-metadata-service) or your DNS servers: allow them yourself.
 
 ### Flows that already exist
@@ -207,7 +209,7 @@ Network Control is a host firewall, not a tamper-proof one. Stopping or killing 
 | Domain rules on a host that learns no domains | **Fails open for deny, closed for allow.** A domain `deny` matches nothing and the traffic passes. A domain `allow` matches nothing, so under a deny default the traffic is blocked. | `NO_DOMAINS`, `NO_RESOLVERS` |
 | A sensor stops matching any policy | **The previous policy stays** on the sensor, enforcing. | The old `NETWORK_CONTROL_POLICY_LABEL` |
 | A new policy is refused by the sensor, goes over a limit, or has an invalid rule | **The previous policy stays.** A new urgent deny never arrives. | `POLICY_REFUSED`, an organization error |
-| A policy with a deny default and no allow rules | **Fails closed.** The host reaches nothing. | The flows are denied |
+| A policy with a deny default and no allow rules | **Fails closed.** The host opens no TCP, UDP or ICMP connection, apart from [traffic that is always allowed](#traffic-that-is-always-allowed). | The flows are denied |
 
 A malformed policy is refused as a whole and the sensor keeps the one it has. Network Control never applies half a policy.
 
@@ -220,8 +222,8 @@ Two consequences:
 
 | Platform | Support | How it enforces |
 | --- | --- | --- |
-| Windows | Supported with a kernel driver that includes Network Control | Windows Filtering Platform filters on connect and on accept, installed by the sensor's kernel driver. Blocks with an access-denied result. |
-| macOS | Supported | The sensor's network system extension judges each new flow. |
+| Windows | Supported with kernel driver 5.6.0 or later | Windows Filtering Platform filters on connect and on accept, installed by the sensor's kernel driver. Blocks with an access-denied result. |
+| macOS | Supported, with the sensor's system extension and content filter approved | The sensor's network system extension judges each new flow. |
 | Linux | Kernel 5.8 or later, and the RHEL 8 kernel `4.18.0-553` | eBPF programs on connect, send, bind, and on received packets. Domain rules need kernel 5.9 or later (or RHEL 8's `4.18.0-553`). |
 | Linux, kernel earlier than 5.8 (for example 5.4) | Not supported | The sensor reports `UNSUPPORTED` and applies nothing. |
 | Other platforms | Not supported | |
@@ -231,6 +233,8 @@ Notes on Linux:
 - Kernel 5.8 is the first with the process-identity helper the sensor needs to tell its own connections from yours. RHEL 8's `4.18.0-553` carries it as a backport, and is supported. Support is decided by whether the eBPF programs load on the host, never by the version string, so other 4.18 builds are untested rather than unsupported: the status tells you.
 - Domain learning needs kernel 5.9 or later, or RHEL 8's `4.18.0-553`. On kernel 5.8 the sensor learns no domains, so `remote_domains` rules match nothing and the status says `NO_DOMAINS`. Address, port, application and user rules are not affected.
 - It has been exercised on RHEL 8 family (Rocky Linux 8), Ubuntu 20.04, 22.04 and 24.04, Debian 12 and Fedora 45.
+- **Containers and pods are covered too.** A policy on a container host or a Kubernetes node also judges the connections of the containers that run on it. Before you enforce a `deny` default there, soak it with `monitor` and allow what the containers need, such as cluster DNS, the API server, the image registry and the applications' own destinations. Use `remote_nets` for them: domain rules match nothing for a container or pod with a network namespace of its own.
+- Only ICMP requests, such as ping, are judged. ICMP errors, redirects and other messages that are not requests always pass. An inbound ping is judged when the host answers it, so a denied one gets no reply.
 - A rule with `apps` or `users` never matches ICMP on Linux.
 - A program is unidentified when it starts, until the sensor has identified its process shortly after, and nothing is held meanwhile. A rule with `users`, or with `apps` other than an exact `path`, does not match the connections a program opens as soon as it starts: they are decided as an unidentified program, with reason `PENDING_CLASS`. See [Applications](../../../7-administration/config-hive/network-control-rule.md#applications).
 - Sockets bound before the first policy are named by a sweep that runs when a policy is installed and every 60 seconds after. The status shows `OWNERS_UNKNOWN` until the first sweep completes.
@@ -243,9 +247,12 @@ Notes on Windows:
 
 Notes on macOS:
 
+- Enforcement needs the sensor's system extension and its network content filter, both approved on the Mac. Until they are, or if the content filter is turned off, nothing is judged and no connection is blocked. Approve both across a fleet with the [MDM configuration profile](../../../2-sensors-deployment/endpoint-agent/macos/mdm-profiles.md), and check the [status](#check-what-a-sensor-is-running) of a few Macs before you rely on a policy.
 - ICMP from sockets (ping, raw sockets) is judged. ICMP that the kernel answers by itself, such as the echo reply to an incoming ping, is not seen. Do not rely on an inbound ICMP deny (or `default_inbound: deny`) to stop a Mac answering pings. The status says `NO_ICMP` when this applies.
 - A service that launchd starts on an incoming connection, such as Remote Login (`sshd`), has that connection accepted by launchd, so it is judged as launchd's. An inbound rule scoped by `apps` to the service does not match it. Under `default_inbound: deny`, allow such a service with a `ports` rule.
 - A denied inbound TCP connection completes its handshake and is then reset. The client sees a reset, not a timeout, and a port scan can show the denied port as open.
+
+Sensor modes: a sensor tagged `lc:response` or [`lc:sleeper`](../../../2-sensors-deployment/sensor-tags.md#lcsleeper) does not run Network Control, so no policy is applied to it. A sensor tagged `lc:epp` does.
 
 A sensor that cannot enforce never applies part of a policy. It reports why in the [status](#status-and-degraded-bits).
 
@@ -265,7 +272,7 @@ A sensor that matches no policy at all keeps the last policy it received, so kee
     Removing a policy, disabling it, or unsubscribing from the extension does not disarm sensors that already hold a policy. They keep enforcing it. To stand enforcement down, set the policy to `mode: off` and let the sensors sync before you remove anything.
 
 !!! warning "Default-deny outbound blocks DNS and the metadata service too"
-    An `enforcing` policy with `default_outbound: deny` and no outbound allow rule leaves the host able to reach nothing. Before you enforce it, add an allow rule for your DNS resolvers and, on cloud VMs, for the metadata service. The cloud logs a warning when it signs such a policy, but it never adds the rules for you.
+    An `enforcing` policy with `default_outbound: deny` and no outbound allow rule blocks every new outbound TCP, UDP and ICMP flow that is not [always allowed](#traffic-that-is-always-allowed). Before you enforce it, add an allow rule for your DNS resolvers and, on cloud VMs, for the metadata service. Nothing in the organization's errors warns you about such a policy, and the rules are never added for you. The console's policy editor shows a warning while you edit one. The CLI and the API do not.
 
 !!! warning "Inbound deny can lock you out"
     A `default_inbound: deny`, or an inbound `deny` rule, blocks every new inbound flow that no rule allows: ssh, RDP, WinRM, monitoring probes and, on cloud VMs, the platform's load balancer and health-check traffic. Before you enforce one, allow your management ports from your admin ranges, and the health-check sources of the cloud. The sensor's own traffic is exempt, so the sensor keeps syncing, and the way back is `mode: off`.
@@ -293,7 +300,7 @@ The way back is an explicit `mode: off` that reaches the sensors. Deleting or di
 
 1. **Set `mode: off`.** For one group of hosts, change the policy that covers them to `"mode": "off"` and save it (see [Standing down](../../../7-administration/config-hive/network-control-policy.md#standing-down)). To stand down every sensor at once, save one more policy that matches everything and is checked first: no `platforms`, no `tags`, the lowest `priority` in the organization (for example `-2147483648`) and `"mode": "off"`. Its defaults are required but have no effect while the mode is `off`.
 2. **Let the sensors sync.** An online sensor picks up the change at its next sync. Sensors sync every 5 minutes, so it can take that long, and up to about 6 minutes when a sync comes within a minute of the save. In `off` nothing is judged, so connections that were blocked work again.
-3. **Check.** In each sensor's next `SYNC`, `NETWORK_CONTROL_STATUS/NETWORK_CONTROL_MODE` is `0` and `NETWORK_CONTROL_GENERATION` is the new policy's. A sensor that is offline keeps enforcing until it comes back and syncs.
+3. **Check.** In each sensor's next `SYNC`, `NETWORK_CONTROL_STATUS/NETWORK_CONTROL_MODE` is `0` and `NETWORK_CONTROL_GENERATION` is the new policy's. A sensor that is offline keeps enforcing until it comes back and syncs. To check one online sensor without waiting, run `limacharlie task send --sid <sid> --task get_debug_data --oid <oid>` and read the same fields in its `DEBUG_DATA_REP` event.
 4. **Only then remove anything.** Delete or disable the old policies and rules, unsubscribe, or remove the event collection rule once every sensor you care about reports mode `0`. Keep the `off` policy in place while sensors that have not synced yet may still come back.
 
 `permissive` is a softer step back: nothing is blocked, but every would-be denial is still reported. Use `off` when you want Network Control to stop judging altogether.
@@ -575,19 +582,19 @@ The refusal reasons are:
 
 | `reason_code` | `reason` | What the sensor does |
 | --- | --- | --- |
-| `1` | invalid | The policy is acknowledged and not retried. Fix the policy. |
+| `1` | invalid policy | The policy is acknowledged and not retried. Fix the policy. |
 | `2` | unknown signing key | Retried on the next sync. |
 | `3` | foreign sensor or organization | Acknowledged. |
-| `4` | rolled back | A generation older than the one held. Acknowledged. |
+| `4` | policy rolled back | A generation older than the one held. Acknowledged. |
 | `5` | host clock skew | Retried. Fix the host's clock. |
-| `6` | refused | Acknowledged. The sensor cannot apply the policy. |
+| `6` | policy refused | Acknowledged. The sensor cannot apply the policy. |
 | `7` | generation not newer | Never reported. The sensor already holds that generation, acknowledges it as applied and records no refusal. |
 
 A refusal report describes the refused generation, which can differ from the policy the sensor still holds. The sensor reports the generation, the reason code and the time, with no detail text, so `detail` is empty.
 
 ## Managing from the CLI
 
-From version 5.20.0, `limacharlie network-control policy` and `limacharlie network-control rule` manage the two hives, with the verbs `list`, `get`, `set`, `enable`, `disable`, `delete` and `tag`.
+From version 5.20.0, `limacharlie network-control policy` and `limacharlie network-control rule` manage the two hives, with the verbs `list`, `get`, `set`, `enable`, `disable`, `delete` and `tag`. `delete` needs `--confirm`, and `tag` takes `add`, `rm` or `set`.
 
 ```bash
 # List the policies and rules.

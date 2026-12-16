@@ -2,7 +2,7 @@
 
 The `file_mode` action takes access away from one file or directory: it removes permission bits, or gives the file to `root`. It never grants anything. Use it when a flaw is reached by running a program the host can do without, or through the setuid or setgid privilege of one, until the fix is installed.
 
-It works on Linux and macOS. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux and macOS. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

@@ -48,6 +48,7 @@ Rules for the whole record:
 
 - The record key matches `^[a-z0-9][a-z0-9-]{2,62}$`.
 - Unknown fields are refused at every level. A record is at most 16 KiB, and an organization holds at most 2,000 records.
+- `title` is one line of at most 120 characters. `cves` holds 1 to 32 CVE ids with no duplicate. `references` holds at most 32 `https` addresses of up to 2,048 bytes each. `breaks` is at most 2,048 bytes and `description` at most 8,192.
 - A record's identity, its **hash**, is the SHA-256 of the canonical JSON (RFC 8785) of its data without `status`, `enforcement` and `monitor_for`. Changing any other field makes a new version: approved proposals of the old version are superseded, and hosts move to the new version only through a new proposal. Activating a draft, or changing its enforcement or window, never changes the hash. `when_in_use` is part of the hash: a record that leaves it out and one that writes `skip` are two versions.
 - Writing a record needs `mitigation.set` and `sensor.task`, or `mitigation.draft` for a draft, or `mitigation.activate` to turn a draft active. See [Permissions](../mitigations.md#permissions).
 

@@ -16,6 +16,7 @@ Application Control lets you decide which programs may run on your endpoints. Yo
 - For [trusted installers](#self-updating-software-and-trusted-installers) and for [`on_enable`](#programs-that-are-already-running), a sensor version that supports them. An older sensor applies the rest of the policy and ignores the installers. It does not act on `on_enable`.
 - Windows, macOS, or Linux on a kernel that delivers exec permission events. See [Requirements](app-control/linux.md#requirements) on the Linux page.
 - The `app_control.get` and `app_control.set` [permissions](../../../8-reference/permissions.md#application-control) to read and write policies.
+- The [`ext-exfil`](exfil.md) extension subscribed, with its configuration enabled, to see what Application Control does. Policies are enforced without it, but sensors then send no `APP_CONTROL_*` events: Observations stay empty, alerts on blocks do not fire, and the `app_control_policy` command gets no reply. `limacharlie app-control status` shows whether the events are collected.
 
 ## Enabling the extension
 
@@ -23,7 +24,7 @@ Open the Application Control page in the Add-Ons marketplace, choose the organiz
 
 Application Control costs [[price:app_control]] per endpoint per month, billed on the organization's sensor quota once subscribed. That is the standard list price; the [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `app_control` product.
 
-Subscribing installs a managed D&R rule named `ext-app-control-sync`. That rule reconciles policy onto each sensor every time it syncs. Leave it in place. The extension re-creates it if it drifts and removes it when you unsubscribe.
+Subscribing installs a managed D&R rule named `ext-app-control-sync`. That rule reconciles policy onto each sensor every time it syncs. Leave it in place. The extension re-creates it if it drifts and removes it when you unsubscribe. It also installs three managed rules whose names start with `ext-app-control-observe`. They feed [Observations](#observations). Leave them in place too.
 
 !!! note
     Subscribing changes nothing on its own. A sensor is left untouched until a policy matches it.
@@ -32,7 +33,7 @@ Subscribing installs a managed D&R rule named `ext-app-control-sync`. That rule 
 
 Go to **Sensors > Endpoint Control**. The **Applications** view opens by default. After you create a policy, use **Policies**, **Rules**, **Observations**, and **Fleet** to manage and review application enforcement. In earlier console versions, open **Sensors > Application Control**.
 
-Where [Network Control](network-control.md) is available, select **Network** to manage connections. The two views share a subscription and policy permissions. Each has its own policies, rules, and enforcement modes.
+If the console shows the [Network Control](network-control.md) view for your organization, select **Network** to manage connections. The two views share a subscription and policy permissions. Each has its own policies, rules, and enforcement modes.
 
 ## How it works
 
@@ -155,7 +156,7 @@ Neither has any effect on Linux, and a sensor too old to know them ignores them.
 
 Start in a mode that cannot block and move forward only once the reports are quiet. Tags make this easy because a policy can target a tag, and moving a sensor between stages is a tag change. The [policy page](../../../7-administration/config-hive/app-control-policy.md#staged-rollout-by-tag) has the three policies for this flow.
 
-1. **Observe in Audit (`permissive`).** Create an allowlist policy for the platform with no tag filter. Add the rules you already know you need (your software publishers, your standard install locations). Every execution that the policy would deny shows up as an `APP_CONTROL_DENIED` event with `APP_CONTROL_IS_ENFORCED` set to `0`. Nothing is blocked and process start is not slowed.
+1. **Observe in Audit (`permissive`).** Create an allowlist policy for the platform with no tag filter. Add the rules you already know you need (your software publishers, your standard install locations). An execution that the policy would deny is reported as an `APP_CONTROL_DENIED` event with `APP_CONTROL_IS_ENFORCED` set to `0`. Repeats within five minutes are counted in one `APP_CONTROL_DENIED_SUMMARY` event. A very busy host can drop some reports, and counts them in `APP_CONTROL_N_LOST` of its status. Nothing is blocked and process start is not slowed.
 2. **Fix the rules.** Read the would-be blocks (see [Reading would-be blocks](#reading-would-be-blocks)). For each legitimate program, add an allow rule. Prefer a `signer` rule for software that updates, and use a `path` rule only for locations ordinary users cannot write to. Repeat until the legitimate noise is gone. Use a [temporary exception](../../../7-administration/config-hive/app-control-rule.md#a-temporary-exception) for one-off cases.
 3. **Soak a pilot in Rehearsal (`permissive_sync`).** Add a policy that targets a pilot tag, such as `app-control-soak`, in `permissive_sync`. These sensors run the full blocking path but still allow everything. This is the last chance to find a problem before blocking.
 4. **Enforce the pilot.** Add a policy with a lower priority number than the other two that targets `app-control-enforce` in `enforcing`. Tag a small group of machines and watch them.
@@ -175,7 +176,7 @@ Where the console offers **Endpoint controls**, open the sensor's **Overview**. 
 
 The saved policy is visible even when the sensor is offline. A host with no match may still hold its previous policy. For an online host, choose **Check sensor status** to compare the saved configuration with the policy that the sensor loaded and the mode its enforcement point reports. If [Network Control](network-control.md#check-what-a-sensor-is-running) is available, the same check reports both. Missing status cannot confirm that a control is off.
 
-On Windows, Audit (`permissive`) does not use the driver: the sensor evaluates executions from its own process events. A healthy Windows sensor in Audit therefore reports mode `1` for itself and, for its enforcement point (`APP_CONTROL_ENFORCED`), mode `0`, `APP_CONTROL_IS_CONNECTED` `0` and, from about two minutes after the policy is installed, a lapsed lease (bit `0x040` of [`APP_CONTROL_DEGRADED`](../../../8-reference/edr-events.md#app_control_policy_rep)). This is expected and needs no action. On Linux and macOS, the enforcement point reports mode `1` in Audit.
+On Windows, Audit (`permissive`) does not use the driver: the sensor evaluates executions from its own process events. A healthy Windows sensor in Audit therefore reports mode `1` for itself and, for its enforcement point (`APP_CONTROL_ENFORCED`), mode `0` and `APP_CONTROL_IS_CONNECTED` `0`. This is expected and needs no action. Before endpoint agent 5.6.0, it also reports a lapsed lease (bit `0x040` of [`APP_CONTROL_DEGRADED`](../../../8-reference/edr-events.md#app_control_policy_rep)) from about two minutes after the policy is installed. On Linux and macOS, the enforcement point reports mode `1` in Audit.
 
 Operators with the [required permissions](#permissions) can also start or end [install mode](#install-mode) or [lockdown](#lockdown) from this card.
 
@@ -203,6 +204,8 @@ Install mode uses nothing beyond what this page already describes. It is a polic
 | The `appctl-install-mode-until-<epoch seconds>` tag | Added in the same call with the same time to live. It records when the window ends so the console can show the time left. It expires together with the tag that does the work. |
 
 Because the `install-mode` policy is `permissive`, executions that your normal policy would have denied are reported as `APP_CONTROL_DENIED` events with `APP_CONTROL_IS_ENFORCED` set to `0`. Read them as described in [Reading would-be blocks](#reading-would-be-blocks) to decide which software to allow afterwards.
+
+If you allow these programs from [Observations](#observations), set **Apply the rules to** to **Specific policies** and pick the host's normal policy (with the API, `scope` mode `policies`). The default applies rules to the policies a program was seen in, and it skips programs seen only under `install-mode`.
 
 ### The `install-mode` policy
 
@@ -286,7 +289,7 @@ Application Control keeps its own rule, `ext-app-control-events`, in the organiz
 
 `APP_CONTROL_DENIED` means the policy denied an execution. If `APP_CONTROL_IS_ENFORCED` is `1`, the sensor blocked it. If it is `0`, the sensor is in `permissive` or `permissive_sync` and only reports what it would have blocked.
 
-`APP_CONTROL_UNRESOLVED` means the sensor could not evaluate an execution and allowed it.
+`APP_CONTROL_UNRESOLVED` means the sensor could not evaluate an execution and allowed it. It is sent in `permissive_sync` and `enforcing`. In `permissive`, the sensor normally only counts these executions, in `APP_CONTROL_N_UNRESOLVED` of its [status](../../../8-reference/edr-events.md#app_control_policy_rep).
 
 `APP_CONTROL_RESIDENT` means a program was already running when the policy arrived and the policy refuses it. No execution was refused, so it is a separate event and a detection on `APP_CONTROL_DENIED` does not fire for it. `APP_CONTROL_IS_ENFORCED` is `1` if the sensor stopped the program. See [Programs that are already running](#programs-that-are-already-running).
 
@@ -300,13 +303,13 @@ Useful fields on `APP_CONTROL_DENIED`:
 | --- | --- |
 | `FILE_PATH` | The program that was denied. |
 | `HASH` | The file's SHA-256, when available. |
-| `APP_CONTROL_SIGNER` | The signer the sensor saw. |
+| `APP_CONTROL_SIGNER` | The signer the sensor saw. Absent in `permissive_sync` and `enforcing` when it is 128 bytes or longer. |
 | `APP_CONTROL_SIGNING_ID` | The macOS code-signing identifier the sensor saw. |
 | `APP_CONTROL_REASON` | Why the sensor reached the decision. |
 | `APP_CONTROL_MATCHED_RULE` | Optional. The rule that matched, when there is one. |
 | `APP_CONTROL_MATCHED_RULE_ID` | Optional. The id (record name) of the rule that matched. |
 | `APP_CONTROL_POLICY_LABEL` | The name of the policy that produced the event. |
-| `APP_CONTROL_SIGNATURE_STATUS` | What the signature check concluded: `0` not checked, `1` valid, `2` unsigned, `3` invalid, `4` untrusted, `5` expired. |
+| `APP_CONTROL_SIGNATURE_STATUS` | What the signature check concluded: `1` valid, `2` unsigned, `3` invalid, `4` untrusted, `5` expired. Absent when no check was made. |
 | `APP_CONTROL_MODE` | The mode of the policy in effect, as a number: `0` off, `1` permissive, `2` permissive_sync, `3` enforcing. |
 | `APP_CONTROL_GENERATION` | The generation of the policy the sensor was running. |
 
@@ -331,7 +334,9 @@ Watch `APP_CONTROL_UNRESOLVED` during the `permissive_sync` soak. Each one is an
 
 ## Observations
 
-The **Observations** tab under **Sensors > Endpoint Control > Applications** lists what your Windows, macOS and Linux sensors reported as blocked, would-be blocked, or already running when a policy arrived. Each row is one program across the organization, with the hosts it was seen on, the policies that hit it and when it was first and last seen. You can filter by platform, policy, signer, status and more, and search by name, path or hash.
+The **Observations** tab under **Sensors > Endpoint Control > Applications** lists what your Windows, macOS and Linux sensors reported as blocked, would-be blocked, or already running when a policy arrived. Each row is one program across the organization, with the hosts it was seen on, the policies that hit it and when it was first and last seen. You can filter by platform, policy, signer, status and more, and search by name, path or hash. Use the counts to rank programs, not as exact totals: repeated reports of the same program on the same host are sampled, so the real number of executions can be higher.
+
+Sensors that carry an `acl:<scope>` tag are not included, in Observations or in readiness, because their host and user names would be visible to anyone who can read Observations. Review those hosts through their `APP_CONTROL_DENIED` events before you enforce.
 
 Select programs and choose **Allow** to turn them into rules. The dialog shows every rule it would create, what each one covers and which programs it skips, with the reason. Nothing is written until you apply it.
 
@@ -339,7 +344,7 @@ How a program is allowed depends on the platform, and you can choose another kin
 
 | Platform | Default rule |
 | --- | --- |
-| Windows, macOS | `signer` when the program has a valid signature, then `signing_id` or `signer_root`, and `sha256` for an unsigned program. |
+| Windows, macOS | `signer` when the program has a valid signature, then `signing_id` or `signer_root`, and `sha256` for an unsigned program. With no signature and no hash, `path` when ordinary users cannot write to the location; otherwise the program is skipped. |
 | Linux | `path`, when only root can write to the program's location by default, and `sha256` otherwise. See [Observations on Linux](app-control/linux.md#observations-on-linux). |
 | Seen on Linux and another platform | `sha256`, the one identity that holds on all of them. |
 
@@ -364,7 +369,7 @@ The Observations tab sends these requests to the `ext-app-control` extension. Ea
 
 A `selection` is either `{"app_ids": [...]}`, at most 500, or `{"filter": {...}, "exclude_ids": [...]}` with the filters of `list_observations`. `allow_observations` takes at most 5,000 programs by filter in one call, and refuses a larger selection.
 
-The extension also answers `get_status`, which says whether the organization's [Event collection](exfil.md) rules make sensors send the Application Control events that Observations, the alerts and the policy reply depend on. It runs with the extension's own key, so it needs only `ext.request`.
+The extension also answers `get_status`, which says whether the organization's [Event collection](exfil.md) rules make sensors send the Application Control events that Observations, the alerts and the policy reply depend on. It runs with the extension's own key, so it needs only `ext.request`. The `event_collection` object in the reply has a `state`: `ok`; `rule_missing` or `rule_partial` (the extension's rule is missing or incomplete, and the extension repairs it); `no_exfil_config` (subscribe `ext-exfil`); `exfil_config_disabled` (enable the `ext-exfil` configuration record); or `unknown` (it could not be read).
 
 From version 5.20.0, the LimaCharlie CLI has a command for each of these requests:
 
@@ -421,6 +426,22 @@ The action is offered only when the organization is subscribed to the `ext-app-c
 ## Managed alerts
 
 Application Control can install managed D&R rules that report detections for operational and enforcement events. All four alerts are **off by default**, including for existing subscriptions. To enable them, open the Application Control extension's **Configuration** view in the console, turn on the alerts you want, and save. Each toggle applies within about 5 minutes of saving, on the next sensor SYNC. Each option is independent of the policy's mode and `on_enable` setting.
+
+To turn them on from a template, set the options in the `ext-app-control` record of the `extension_config` hive:
+
+```yaml
+version: 3
+hives:
+  extension_config:
+    ext-app-control:
+      data:
+        alert_policy_refused: true
+        alert_break_glass: true
+        alert_enforced_blocks: true
+        alert_resident_terminated: true
+      usr_mtd:
+        enabled: true
+```
 
 | Configuration option | Trigger | Detection name | Suppression |
 | --- | --- | --- | --- |
@@ -485,10 +506,10 @@ Examples of both record types are on the [policy](../../../7-administration/conf
 
 | Permission | Allows |
 | --- | --- |
-| `app_control.get` | Read policies and rules, and read [Observations](#observations). |
-| `app_control.set` | Create, edit and delete policies and rules, and their metadata, and set the status of observations or allow them. |
+| `app_control.get` | Read policies and rules. With `ext.request`, also read [Observations](#observations) and readiness. |
+| `app_control.set` | Create, edit and delete policies and rules, and their metadata. With `ext.request`, also set the status of observations or allow them. |
 
-By default the Owner, Administrator and Operator roles have both. The Viewer role has `app_control.get`.
+By default the Owner, Administrator and Operator roles have both, and `ext.request`. The Viewer role has `app_control.get` but not `ext.request`: it can read policies and rules, not Observations.
 
 On a sensor's Overview, viewing the matching policy requires `sensor.get` and `app_control.get`. A live check also requires `sensor.task` and either `live_stream.ctrl` or `output.set`.
 
@@ -496,7 +517,9 @@ On a sensor's Overview, viewing the matching policy requires `sensor.get` and `a
 
 ## Limits
 
-- 10,000 rules may apply to a single policy.
+- 10,000 rules may apply to a single policy. This counts allow, deny and installer rules, and rules with no `policies` list count toward every policy. It is not checked when you save a rule: a policy that goes over it is no longer delivered, and sensors keep the policy they have.
+- If the extension cannot read one enabled policy or rule, no policy is delivered in the organization until that is fixed. This happens when a [Resource ACL](../../../7-administration/access/resource-acls.md) scope hides a record from the extension's API key. Add that key to the scope, or disable the record.
+- A rule that names a policy that does not exist is accepted and applies to nothing. Check the spelling of the names in `policies`.
 - Policy record names are limited to 128 bytes and rule ids to 64 bytes.
 - A policy can list at most 64 tags.
 

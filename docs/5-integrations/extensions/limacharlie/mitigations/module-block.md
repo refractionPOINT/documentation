@@ -2,7 +2,7 @@
 
 The `module_block` action stops `modprobe` from loading a kernel module on a Linux host, and unloads the module when nothing uses it. Use it when a flaw is in a module the host does not need, such as a network protocol or a file system that the kernel loads the first time something asks for it.
 
-It works on Linux. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

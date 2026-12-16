@@ -2,7 +2,7 @@
 
 The `windows_service_disable` action sets Windows services to the start type Disabled and stops them. Use it for a flaw in a service the host does not need, where the workaround is to turn the service off until a patch is installed.
 
-It works on Windows only, on Windows 10 version 1607, Windows Server 2016 and later. An older Windows answers `unsupported` with `platform_unsupported`. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Windows only, on Windows 10 version 1607, Windows Server 2016 and later. An older Windows answers `unsupported` with `platform_unsupported`. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

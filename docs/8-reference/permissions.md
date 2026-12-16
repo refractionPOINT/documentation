@@ -287,7 +287,7 @@ approval; they do not grant organization API permissions. See
 
 | Permission | Description |
 | --- | --- |
-| app_control.get | Read Application Control and Network Control policies and rules |
+| app_control.get | Read Application Control and Network Control policies and rules. Reading Observations also needs `ext.request` |
 | app_control.set | Create, modify and delete Application Control and Network Control policies and rules, and their metadata |
 
 ### Host Posture

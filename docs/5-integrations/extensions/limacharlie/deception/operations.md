@@ -11,16 +11,18 @@ Once a day per organization, and on every configuration update, the extension re
 - applies your [declared tokens](drops.md#declare-tokens-in-the-configuration) again,
 - puts back missing [template tags](decoys.md#per-host-watch-rules) and removes the ones no decoy accounts for,
 - runs the [self-check](board.md#the-self-check) and recomputes coverage,
-- reports the covered-sensor numbers for [billing](#billing).
+- reports the [covered-sensor numbers](#billing).
 
-A failed step does not stop the others and is retried. Placing decoys on a large organization is not left to the daily run: a [rollout](#rollouts) reaches every targeted sensor within hours.
+A failed step does not stop the others and is retried. Placing decoys on a large organization is not left to the daily run: a [rollout](#rollouts) reaches every targeted sensor, at about 1,000 sensors an hour.
+
+Each step has a limit per day and continues the next day: up to 500 sensors with decoys checked, up to 50 decoys retired because their policy or template is gone, and failed placements retried on up to 10 sensors. On a large organization, use `verify`, `remove` or `deploy` when you do not want to wait.
 
 ## Rollouts
 
 A **rollout round** visits every sensor your enabled policies target, once, and deploys to it: it puts on the missing template tags, collects the day's inventory and places the decoys that are missing. A round runs to its end on its own, so nobody needs to click **Deploy** again, whatever the size of the organization.
 
-- **What starts a round**: a `deploy` (with or without a `policy`: the round covers every enabled policy), a change to your enabled policies or templates (a configuration push starts the first pass within seconds and restarts a running round from the first sensor), a change in what the organization sends (a newly subscribed extension or sign-in source), the organization's first deploy, and once a week the daily run's recheck.
-- **Pace**: about 120 sensors a minute per organization, 8 at a time, so a tenant of 20,000 sensors is covered in about three to four hours. Each organization's rollout runs on its own and never holds back another's.
+- **What starts a round**: a `deploy` (with or without a `policy`: the round covers every enabled policy), a change to your enabled policies or templates (a configuration push starts the first pass within seconds; if a round is already running, a new one goes on from where it stood and comes back around to the sensors before it, so every sensor is visited with the newest configuration), a change in what the organization sends (a newly subscribed extension or sign-in source), the organization's first deploy, and once a week the daily run's recheck.
+- **Pace**: about 17 sensors a minute per organization, 8 at a time. 1,000 sensors take about an hour, and 20,000 about a day. Each organization's rollout runs on its own and never holds back another's.
 - **Offline sensors** are not waited on, and they are not a problem: sensors come and go. They are counted `offline` and get their decoys as soon as they next connect, whatever `setup_on_new_sensors` says, without waiting for another round. The same goes for a sensor whose inventory got no answer within 30 minutes (it probably went offline before answering): its next connection starts it again. An offline host stays listed with when it was last seen; nothing is retired because a host has been away for a while.
 - **Failures**: a sensor whose deploy fails is counted `failed` and retried when it next connects, or by the next round. Between rounds, the daily run retries a failed placement on its own (see [Failed decoys](decoys.md#failed-decoys)). No sensor can hold a round open.
 - **What a round records.** For each sensor it visits, the round keeps what it did there (offline, blocked and why, inventory started, decoys planned, nothing could be placed, or the deploy failed), when, and when the platform last saw the sensor, for 30 days. Once a sensor's inventory answers, the record says what came of it (decoys planned, or blocked and why), not "inventory started". That is the **Last rollout visit** of the Hosts view and of `list_hosts`, which lists every targeted host, decoy or not (see [Host status](decoys.md#host-status)).
@@ -34,6 +36,7 @@ Progress is in `rollout_status` (`deploy.rollout`, cheap enough to poll), in `pl
 | `trigger` | What started the round: `deploy`, `config`, `sources`, `first` or `recheck`. |
 | `done`, `total`, `remaining` | Sensors handled so far, sensors targeted, and the difference. When the platform could not resolve the targets, the round walks the sensor list instead: `total` is then what it has seen (`total_exact` false) and `remaining` is `-1` (unknown). |
 | `started`, `offline`, `skipped`, `failed` | What happened to the sensors handled: work started, offline, nothing to do, failed. They need not add up to `done` when targeting changes mid-round. |
+| `restricted` | Sensors the extension may not access because of their `acl:` tags. They are not failures, and are in none of the counts above. The next round checks them again. |
 | `round_started`, `passes`, `last_pass`, `finished` | When the round began, how many passes it took, the latest pass, and when it finished. |
 | `next_pass_by` | When the next pass is expected. |
 
@@ -92,7 +95,7 @@ These rules contain no secret, token or per-host value. They do carry the genera
 
 ## Uninstalling before you unsubscribe
 
-Unsubscribing is best-effort cleanup only. The platform deletes the subscription, and every credential the extension holds for your organization, right after the unsubscribe event, whether or not each cleanup step worked, and never retries. Sensors that are offline cannot be reached inside that event. **Run `uninstall` first**, wait for `safe_to_unsubscribe`, then unsubscribe.
+Unsubscribing is best-effort cleanup only. The platform deletes the subscription, and every credential the extension holds for your organization, right after the unsubscribe event, whether or not each cleanup step worked, and never retries. Sensors that are offline cannot be reached inside that event. **Run `uninstall` first**, and run it again until `safe_to_unsubscribe` is true, then unsubscribe. Once every decoy is removed, the last check of their paths runs at the first `uninstall` call made at least 30 minutes after the last command to a host (the daily run also does it), so one call is not enough.
 
 ```bash
 limacharlie deception uninstall --confirm --oid "$OID"
@@ -100,7 +103,7 @@ limacharlie deception uninstall --confirm --oid "$OID"
 
 1. **The first call starts it.** From that moment nothing new is placed or reinstalled: `deploy`, `rotate` and `test_fire` are refused with a clear message, a new sensor's first connection places nothing, and configuration updates and the daily run do not reconcile. Detection keeps working for decoys still in place.
 2. **Every decoy is removed**, with the same hash check as `remove`, and so is every folder the extension made for a decoy, once nothing else is in it. Online sensors get the removal immediately. Offline sensors get a queued removal that runs when they connect.
-3. **Only when no decoy is still waiting** does it delete its own rules, the unmodified shipped detection rules, its entries in other extensions' configurations, the template tags (`deception-t-*`) and the adapter. Template tags left once the rules are gone are inert, never hold the uninstall back, and are listed in `tags_left` with the command that removes them in bulk, for example:
+3. **When every decoy is proven removed, or 24 hours after the uninstall started**, it deletes its own rules, the unmodified shipped detection rules, its entries in other extensions' configurations, the template tags (`deception-t-*`) and the adapter. The 24 hours are a limit, not a wait: an uninstall with no offline host finishes much sooner. When the limit passes, the next `uninstall` call or the daily run finishes the work, and lists the decoys it could not prove removed, for example on hosts that stayed offline, in `paths.left_behind`. Their files can stay on those hosts and raise no alert any more. To give offline hosts more time, remove their decoys with `remove` before you start the uninstall. Template tags left once the rules are gone are inert, never hold the uninstall back, and are listed in `tags_left` with the command that removes them in bulk, for example:
 
     ```bash
     limacharlie tag mass-remove --selector '`deception-t-0123456789abcdef` in tags' --tag deception-t-0123456789abcdef --oid "$OID"
@@ -114,7 +117,9 @@ The status:
 | Field | Meaning |
 | --- | --- |
 | `state` | `removing_decoys`, `removing_rules`, `done` or `cancelled`. `engine_unavailable` means this deployment cannot remove decoys and nothing was uninstalled: run uninstall with `force=true` to remove only the rules, entries and adapter. |
-| `safe_to_unsubscribe` | True once it is `done`, and the message names any decoys left in place. |
+| `safe_to_unsubscribe` | True when the uninstall is `done` and no live decoy or leftover entry is on record, or when you finished it with `force: true`. It can be false with `state: done`: the 24 hours ended with decoys still on offline hosts. Run `uninstall` with `force: true` to accept that those files stay, then unsubscribe. Read this field, not the message text. |
+| `paths` | Where the decoys' paths stand: the counts `clean`, `left_in_place` (the file there is not the decoy), `pending`, `observing` and `sensor_deleted`, the paths still being worked on (`working`), the paths given up on after 24 hours (`left_behind`, each with `sid`, `path` and `reason`), the `folders` that stay, and `budget_ends`. Lists hold at most 200 entries. `more` marks a cut list, and `capped` counts that do not cover every path yet. |
+| `started_at`, `finished_at` | When the uninstall started and finished. |
 | `decoys` | Counts: `at_start`, `removed`, `in_progress` (online, removal sent), `pending_offline` (queued), `failed`, `sensor_gone`, with sensor ids. Lists are bounded. `more` marks a cut list, `counts_capped` a scan that hit its per-call bound. |
 | `rules_kept` | Detection rules you edited, left in place. |
 | `leftovers` | Entries in other extensions' configurations the platform would not let it remove. |
@@ -132,7 +137,9 @@ If you unsubscribe without uninstalling, the same cleanup runs inside the unsubs
 
 ## Billing
 
-Deception usage is measured in covered sensors.
+Deception costs [[price:deception]] per endpoint per month, billed on the organization's sensor quota once subscribed. That is the standard list price; the [Pricing API](../../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `deception` product. The number of hosts that hold decoys does not change the price, and [tokens](drops.md) are included.
+
+The extension also reports how much of your fleet is covered, so you can compare it with what you pay for.
 
 A **covered sensor** is a sensor with at least one verified decoy that has a working alert path. A host whose decoys are all broken or retired is not covered. A path whose latest test produced no detection (shown as not proven in `coverage`, and as a warning on the host in `list_hosts`) does not count toward covering a host either. That is the only count a template's test changes: it never changes a status or the verdict (see [The self-check](board.md#the-self-check)).
 
@@ -145,7 +152,7 @@ Once a day the extension reports two numbers for the last completed UTC day, cou
 
 They are recorded as `ext-deception:covered_sensors` and `ext-deception:covered_sensors_distinct` (in the usage API, with the `extension_` prefix). A day with nothing covered reports zero. `coverage` returns the same numbers.
 
-[Tokens](drops.md) are included with the subscription. The same daily report carries `active_drops` (`ext-deception:active_drops`), the number of active tokens, test tokens excluded.
+The same daily report carries `active_drops` (`ext-deception:active_drops`), the number of active tokens, test tokens excluded.
 
 ## Upgrading
 

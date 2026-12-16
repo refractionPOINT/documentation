@@ -1,7 +1,7 @@
 # Config Hive: Network Control Policies
 
 !!! warning "Preview"
-    Network Control is a preview feature and not generally available. LimaCharlie turns it on one region at a time, and the hive exists only where it is on. See [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization).
+    Network Control is a preview feature. This hive exists in every region. Enforcement needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization).
 
 The `network_control_policy` hive holds the policies of [Network Control](../../5-integrations/extensions/limacharlie/network-control.md). A policy decides which sensors it covers, whether it blocks or only reports, and what happens to traffic that no rule mentions. The rules themselves live in the [`network_control_rule`](network-control-rule.md) hive.
 

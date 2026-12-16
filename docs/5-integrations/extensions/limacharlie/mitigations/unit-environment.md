@@ -2,7 +2,7 @@
 
 The `unit_environment` action sets environment variables of one systemd service on a Linux host, through a drop-in file that the sensor owns. Use it where the workaround for a flaw is an environment variable that turns a feature off, such as a switch that a library the service uses reads at start.
 
-**The sensor restarts the service when it is running**, at apply and again at removal. It works on Linux hosts that run systemd. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+**The sensor restarts the service when it is running**, at apply and again at removal. It works on Linux hosts that run systemd. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

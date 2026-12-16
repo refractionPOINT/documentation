@@ -6,6 +6,8 @@ A mitigation is a record in the `mitigation` hive. LimaCharlie ships a catalog o
 
 Mitigations does not make a host safe. It reduces what an attacker can reach until the patch lands. Whoever approves a proposal judges the record, what it breaks, and what the audit found on the hosts.
 
+Mitigations costs [[price:mitigations]] per endpoint per month, billed on the organization's sensor quota once subscribed. That is the standard list price; the [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `mitigations` product. Community Edition organizations can use it on two endpoints: see [Free tier limits](#free-tier-limits).
+
 This page covers the day-to-day flow. See also:
 
 - [Record format](mitigations/records.md): every field of a mitigation record, every action type with its platforms, and the limits.
@@ -73,6 +75,10 @@ A user API key follows its user's permissions. An organization API key keeps the
 
 Subscribe to [Vulnerability Reporting](vulnerability-reporting.md) (`ext-vulnerability-reporting`) and check that it has assessed the host. Mitigations checks for a matching exposure even when you select a sensor explicitly. If an audit or proposal reports a missing `extension_subscription` for `ext-vulnerability-reporting`, check that subscription first.
 
+Subscribe to [Reliable Tasking](reliable-tasking.md) (`ext-reliable-tasking`) too. Mitigations sends its changes and removals to sensors through it, so that a host that is offline gets them when it reconnects. Subscribing to Mitigations does not add either extension for you.
+
+Sensors send an event when a mitigation blocks an attempt (`MITIGATION_BLOCKED`) and, in monitor mode, when it would have blocked one (`MITIGATION_WOULD_BLOCK`). An organization that is not subscribed to [Exfil](exfil.md) (`ext-exfil`) collects both by default. In an organization that is subscribed, Mitigations adds three rules to the Exfil configuration: `ext-mitigation-linux`, `ext-mitigation-macos` and `ext-mitigation-windows`. If you manage that configuration with Git Sync, keep the three rules in your files. Unsubscribing from Mitigations removes them.
+
 Include the host's tag in [the configuration](#configuration) under `scope.include_tags`. An empty list selects no hosts. A proposal with `dry_run: true` shows which hosts qualify without changing them. A host excluded as `not_exposed` has no matching exposure in the current results.
 
 ## How a mitigation reaches a host
@@ -95,6 +101,8 @@ A sensor takes at most 30 applies in any one hour. An apply counts when it is go
 Community Edition applies when your organization's **configured sensor quota is 2 or less**. You can monitor or enforce mitigations on **2 distinct endpoints** in total. An endpoint with several mitigations counts once. For example, monitoring one host and enforcing on another uses both slots. Audits are unlimited.
 
 If you downgrade, existing mitigations stay in place. You can add a new endpoint once fewer than two endpoints are in use. Removal and rollback remain available. Raising the sensor quota above 2 lifts the Community Edition limit.
+
+A host that the limit keeps out shows the reason `free_tier_limit`. If the limit refuses a canary of a rollout, the rollout halts with the same reason and the other hosts are not tasked. Remove the mitigations from one endpoint or raise the sensor quota above 2, then propose the hosts again.
 
 ## Modes
 
@@ -124,7 +132,7 @@ The `trigger` and the `created_by_kind` fields tell an automatic proposal from a
 
 ## What an analyst does
 
-Open **Mitigations** in the web app. The page has these tabs: Pipeline, Mitigations (the records), Exposure, Proposals, Hosts and Catalog. The Pipeline leads with what needs you: proposals waiting for a decision, hits to look at, hosts that failed or are held, and clean hosts waiting to be turned on. See [The Pipeline board](#the-pipeline-board).
+Open **Mitigations** in the web app. The page has these tabs: Pipeline, Exposure, Mitigations (the records), Proposals, Hosts, Catalog and Settings. The Pipeline leads with what needs you: proposals waiting for a decision, hits to look at, hosts that failed or are held, and clean hosts waiting to be turned on. See [The Pipeline board](#the-pipeline-board).
 
 1. **Choose what is allowed to run.** Install records from the Catalog or write your own. Read what each one breaks. Activate the ones you accept. Nothing proposes or applies from a draft.
 2. **Decide proposals.** Open a proposal. It shows the record, the hosts, the canaries, the breakage, and what the audit found: how many hosts would keep the change until a reboot, how many have it in use, and which hosts were left out and why. Approve or reject, with a note if you want one. The decision applies to exactly what you saw. If the record changes first, an approved proposal is superseded, and approving an undecided one is refused with `record_changed`: propose again for the new version.
@@ -203,11 +211,11 @@ When the AI agent is not set up properly, a warning above the summary tiles says
 | Review and approve | A proposal waits for approval. Opens the proposal, where you approve or reject. With the [AI check](mitigations/ai-precheck.md) on, the row and the card say what the AI suggests ("AI suggests: Monitor first"). |
 | Promote clean hosts | Hosts finished the window clean and wait to be turned on. Only shown when `monitor.auto_promote` is off. |
 | See held hosts | Hosts are held without hits: the target was in use, or the host waits for a reboot. Opens exactly the hosts the card counts as held, with a line saying so and **Show the whole group** to widen the list. |
-| Review the draft | An AI-drafted record for an exposed CVE waits for a person. Opens the record. |
+| Activate | An AI-drafted record for an exposed CVE waits for a person. Asks you to confirm, then activates the record, so that it can be proposed. Read the draft first: open the card and follow its link to the record. Without permission to change records, the button is **Open the draft** and opens the record. |
 | Look at the hosts | An [AI review](mitigations/ai-review.md) held the mitigation for a person. Read its findings, then look at the hits. |
 | Continue the promotion | The AI moved the mitigation to canary, as the organization allows. Continue when you are ready. |
 
-The buttons reuse the flows described above: a button opens the proposal or the hosts, and the decision is made there. Nothing is applied by clicking a card. When nothing needs you the list says so: the extension moves every mitigation along by itself.
+The buttons reuse the flows described above: a button opens the proposal or the hosts, and the decision is made there. **Activate** asks you to confirm first. Nothing is applied by clicking a card. When nothing needs you the list says so: the extension moves every mitigation along by itself.
 
 **Filters.** **All**, **Actively exploited** and **Needs me**, in the board's toolbar. The filter is kept in the page address, so you can share the view. Every column pages with **Load more** until the last card.
 
@@ -227,7 +235,7 @@ The **Exposure** tab answers "what is exposed, and what covers it" for the whole
 - how many hosts are not covered, which is the exposed hosts minus the protected, monitoring and in-progress ones. This is an estimate: the two counts come from two systems, so a host the engine still covers but Vulnerability Reporting no longer lists as exposed (for example while its removal is under way) makes the number low by one.
 - an **AI analysis** column: one chip with what the AI found for the CVE, in the same words as everywhere else (**Draft to review**, **No workaround: patch**, **Retrying**, **Stuck**, **In progress**, **Queued**, **Declined**, **Not analyzed** or **Has a mitigation**). The **?** in the header explains each state and the chip's tooltip gives the AI's reason and when it looks again. See [What the AI found for each CVE](mitigations/ai-drafting.md#what-the-ai-found-for-each-cve).
 
-Each row has one main **Next step**: **Propose** for a CVE an active record covers, **Activate** or **Review** for a draft or disabled record, **Install from catalog**, **Write a mitigation** when nothing exists, and **See hosts to patch** for a CVE whose AI state is **No workaround: patch** (**Write a mitigation** stays beside it as a quieter action). With [automatic proposals](mitigations/auto-propose.md) on, a row an active record covers reads **Proposed automatically** instead of a button that suggests you must act, with the timing `status` reports under `auto_propose`: within about the batch window while a sweep of that record is running, otherwise at the next daily check (`next_reconcile_at`, left out once it is already due). When the last pass left hosts out for the record, the row keeps **Propose** as the main action, since what automatic proposals leave out they do not propose again. **Propose now** stays as a quiet action. Asking the AI again (**Try now**, **Ask now**) is on the CVE's page, so every AI chip is one line.
+Each row has one main **Next step**: **Propose** for a CVE an active record covers, **Activate** or **Review** for a draft or disabled record, **Install from catalog**, **Write a mitigation** when nothing exists, and **See hosts to patch** for a CVE whose AI state is **No workaround: patch** (**Write a mitigation** stays beside it as a quieter action). With [automatic proposals](mitigations/auto-propose.md) on, a row an active record covers reads **Will be proposed automatically**, with the timing `status` reports under `auto_propose`: within about the batch window while a sweep of that record is running, otherwise at the next daily check (`next_reconcile_at`, left out once it is already due). **Propose now** stays beside it as a quiet action. Automatic proposals do not propose a host again after a decision kept it out, such as a rejection or a removal by hand. The row counts those hosts ("2 hosts not proposed again automatically"). When every host that is not covered is kept out this way, the row says who decided and offers **Propose again**. With automatic proposals off, the row says so and **Propose** is the step. Asking the AI again (**Try now**, **Ask now**) is on the CVE's page, so every AI chip is one line.
 
 With a platform filter, the per-state host counts and the not-covered count are not given, and CVEs are ranked by exposed hosts alone.
 
@@ -240,6 +248,8 @@ The numbers can be low until the Vulnerability Reporting extension has finished 
 ## Action types
 
 A record's `action.type` is one of the types below. Each type has a page of its own. A monitor request for a type marked **No** is refused with `monitor_unsupported`: the type can only be enforced. On macOS, `file_write_deny` and `file_read_deny` are the only types that can be monitored. See [What can be monitored](mitigations/monitor.md#what-can-be-monitored).
+
+Mitigations need sensor version 5.5.0 or later. On Windows, port blocking and monitor mode need 5.5.1 or later. These need 5.6.0 or later: `file_write_deny`, `file_read_deny`, `kernel_feature_deny`, `service_sandbox`, `rpc_interface_deny`, `url_scheme_disable`, `asr_rule_set`, `web_path_deny` on IIS, and `windows_exec_deny` and `exec_deny` with a [location](mitigations/exec-deny-by-location.md) as the target.
 
 | Type | Platforms | What it changes | Monitor mode |
 | --- | --- | --- | --- |
@@ -271,7 +281,16 @@ A record's `action.type` is one of the types below. Each type has a page of its 
 
 ## Configuration
 
-Mitigations is configured in the extension configuration record, `extension_config/ext-mitigation`, which Git Sync can carry like any other configuration. You can edit it in the web app: the **How this org runs** strip on the Mitigations page covers mode, scope, rollout and the monitor settings (default window, detection on a would-block), and **Automatic proposals** and **AI drafting** cards cover the settings of the two features described in the pages above, and the organization settings name the AI agent once, then give [AI drafting](mitigations/ai-drafting.md) and the **AI review of hits** ([AI review](mitigations/ai-review.md)) each their own switch. Saving the configuration needs `ext.conf.set`.
+Mitigations is configured in the extension configuration record, `extension_config/ext-mitigation`, which Git Sync can carry like any other configuration. You can also edit it in the web app.
+
+The **How this org runs** strip on the Mitigations page shows the organization's pipeline step by step: draft, propose, AI check, approve, monitor, roll out. At each step it says whether a person, the extension by itself or the AI agent acts, or that the step is off. It warns when the settings together let a mitigation reach enforce with no person deciding it. The strip starts folded: **Expand** shows the steps, and each step's **Change** opens the settings at that step. The settings are grouped in the same order:
+
+- **Proposals and approval**: scope, automatic proposals, mode and announcements.
+- **Monitoring**: the default window, what happens to clean hosts, and the detection on a would-block.
+- **Rollout**: the canary tag and the wait.
+- **AI assistance**: the AI agent, named once, and a switch each for [AI drafting](mitigations/ai-drafting.md), the [AI check before approval](mitigations/ai-precheck.md) and the [AI review](mitigations/ai-review.md) of hits.
+
+The **Automatic proposals** card on the Pipeline tab edits automatic proposals too. Saving the configuration needs `ext.conf.set`.
 
 ```yaml
 mode: approve                  # audit | approve | auto
@@ -325,6 +344,8 @@ ai:
 | `ai.drafting` | off | `ai.drafting.enabled: true` lets the agent draft records for uncovered CVEs. `ai.capability` and `ai.daily_drafts` apply to drafting only. See [AI drafting](mitigations/ai-drafting.md#configuration). |
 | `ai.review` | off | `ai.review.enabled: true` lets the agent read monitor hits, write down what it found and, if you allow it, move a mitigation along. Independent of drafting. See [AI review](mitigations/ai-review.md#configuration). |
 | `ai.precheck` | off | `ai.precheck.enabled: true` lets the agent check each proposal waiting for approval, and with `may_approve: monitor` approve it into monitor mode. `daily_prechecks` (`1` to `500`, default `20`) caps the checks per day. See [AI check before approval](mitigations/ai-precheck.md#configuration). |
+
+`include_tags` and `exclude_tags` hold at most 64 tags each. Set both `notify.channel` and `notify.destination`, or neither. A configuration that breaks one of these rules is refused.
 
 An organization that never saved a configuration runs with these defaults, which means `scope.include_tags` is empty and no host is in scope. Nothing is proposed until you choose which hosts the engine may act on.
 

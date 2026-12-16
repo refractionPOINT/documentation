@@ -54,7 +54,7 @@ On the Mitigations page, the **AI drafting** card offers **Install the LimaCharl
 
 It then creates, in order: an organization API key holding only the permissions listed below, stored as the secret `<name>-lc-key`; the `ai_agent` record from a template you can read before you confirm; and the `ai` settings in the extension configuration, with `ai.drafting.enabled` set to `true`, since drafting is what the agent is installed for. If a step fails, what was already created stays listed with a **Remove** action.
 
-You need `ai_agent.set`, `secret.set`, `apikey.ctrl` and `ext.conf.set`. The dialog names any you are missing before it creates anything.
+You need `ai_agent.set`, `secret.set`, `apikey.ctrl`, `ext.conf.get` and `ext.conf.set`. The dialog names any you are missing before it creates anything.
 
 The agent is an ordinary `ai_agent` record. You can open it in the agent editor, change its model or prompt, and replace the provider. The engine appends the task for the current capability to the agent's prompt on each run, so changing `capability` never requires editing the agent.
 
@@ -71,7 +71,8 @@ The agent's key holds exactly these permissions, whatever the capability:
 | Permission | Why |
 | --- | --- |
 | `ai_agent.operate` | Every agent session checks it. |
-| `ext.request`, `ext.conf.get` | The platform checks them on every extension request. |
+| `ext.request` | The platform checks it on every extension request. |
+| `ext.conf.get` | Included in the key the web app creates. No Mitigations request needs it, so you can leave it out of a key you create yourself. |
 | `mitigation.get` | Read exposure, the catalog and its own drafts. |
 | `mitigation.draft` | Write draft records, and nothing else in the `mitigation` hive. |
 

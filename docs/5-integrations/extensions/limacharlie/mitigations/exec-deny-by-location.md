@@ -24,7 +24,17 @@ The `target` takes two new forms. **Both are allowed only with a `parent`.** Wit
 | `{path_prefix}` | The child's file is under this directory. A Windows prefix ends `\`, a macOS prefix ends `/`. |
 | `{prefix_class}` | The child's file is in a kind of place the sensor works out on the host. |
 
-The other target forms work as before: on Windows `{path}`, `{path, sha256}` and `{class: shells}`; on macOS `{path, sha256}`, `{app, version_below}`, `{team_id, signing_id}` and `{class: shells}`.
+The other target forms name the program itself:
+
+| Target | Platform | What it matches |
+| --- | --- | --- |
+| `{path}` | Windows | The program at that path. |
+| `{path, sha256}` | Windows, macOS | The program at that path when its content has one of the listed hashes: 1 to 16 SHA-256 hashes, in lowercase hex. |
+| `{app, version_below}` | macOS | The application bundle at that path (ending in `.app`) while its version is lower than `version_below`, which is 1 to 5 numbers separated by dots. |
+| `{team_id, signing_id}` | macOS | Every program with that code signature. `team_id` is 10 characters, capital letters and digits. Apple's own programs and the sensor are refused. |
+| `{class: shells}` | Windows, macOS | The shells and script tools listed below. It needs a `parent`. |
+
+On Windows, `shells` is `cmd.exe`, `powershell.exe`, `powershell_ise.exe`, `pwsh.exe`, `wscript.exe`, `cscript.exe`, `mshta.exe`, `certutil.exe`, `bitsadmin.exe` and `wmic.exe`. On macOS it is `sh`, `bash`, `zsh`, `dash`, `csh`, `tcsh` and `ksh` in `/bin/`, and `osascript`, `curl`, `nc`, `python3`, `perl` and `ruby` in `/usr/bin/`.
 
 ### Location classes
 
@@ -75,7 +85,7 @@ enforcement: enforce
 status: draft
 ```
 
-On macOS the same shape uses `exec_deny` with a `parent` of `{path_prefix}` or `{team_id, signing_id}`, and a `target` of `{prefix_class: network}`, `{prefix_class: downloads}`, `{prefix_class: temp}` or `{path_prefix: "/Users/Shared/tools/"}`.
+On macOS the same shape uses `exec_deny` with a `parent` of `{path_prefix}` or `{team_id, signing_id}`, and a `target` of `{prefix_class: network}`, `{prefix_class: downloads}`, `{prefix_class: temp}` or `{path_prefix: "/Users/Shared/tools/"}`. A `parent` with a `path_prefix` in `/private/tmp/`, `/private/var/tmp/` or `/private/var/folders/`, or one that holds them, is refused with `prefix_too_broad`.
 
 ## How it is judged
 
@@ -97,7 +107,7 @@ macOS `exec_deny` cannot be monitored in this version, with any target form. A r
 
 - **Windows:** a sensor whose driver can judge a child by location. A driver that cannot answers `unsupported` with `exec_enforcer_unavailable` ("the driver cannot judge a child by location").
 - **macOS:** a sensor whose system extension can, approved and with Full Disk Access. Otherwise `unsupported`, `exec_enforcer_unavailable`.
-- **A sensor release that includes these forms**<!-- MIN_SENSOR_VERSION: first sensor version with the exec deny location forms (path_prefix, prefix_class), Windows and macOS -->. A sensor that predates them refuses the record's target with `action_args_invalid`. The engine reads that refusal for these forms, and only these, as `unsupported` with the reason `sensor_too_old`, so you can tell an old sensor from a mistake in the record. Any other `action_args_invalid` stays what it says.
+- **A sensor release that includes these forms** (5.6.0 or later, on Windows and macOS). On Windows that is driver 5.6.0, which ships with the sensor. The other target forms need 5.5.0 or later. A sensor that predates the location forms refuses the record's target with `action_args_invalid`. The engine reads that refusal for these forms, and only these, as `unsupported` with the reason `sensor_too_old`, so you can tell an old sensor from a mistake in the record. Any other `action_args_invalid` stays what it says.
 
 `sensor_too_old` and `exec_enforcer_unavailable` are not final. The engine asks the host again on a later proposal once 7 days have passed since the answer, so a host that was upgraded is picked up without changing the record.
 

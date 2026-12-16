@@ -88,7 +88,7 @@ The table lists every product an MSSP is likely to deploy. Prices are the standa
 | [Vulnerability Reporting](../../5-integrations/extensions/limacharlie/vulnerability-reporting.md) | Package inventory matched to CVEs, ranked with KEV, EPSS and your asset tags | `extension_config` record | [[price:vulnerability_reporting]] per endpoint per month |
 | [Application Control](../../5-integrations/extensions/limacharlie/app-control.md) | Allow or block programs at process start, audit first; one-tag lockdown | `app_control_policy`, `app_control_rule` records | [[price:app_control]] per endpoint per month |
 | Host Posture (**Coming soon**) | Configuration checks on each host, mapped to standards | `host_posture_rule` records | No extension charge today; pricing may be set at launch |
-| Deception (**Coming soon**) | Decoys on endpoints and tokens you place yourself; a hit is a high-signal alert | `extension_config` record | Pricing is set at launch |
+| [Deception](../../5-integrations/extensions/limacharlie/deception.md) (**Coming soon**) | Decoys on endpoints and tokens you place yourself; a hit is a high-signal alert | `extension_config` record | [[price:deception]] per endpoint per month |
 | [Integrity (FIM)](../../5-integrations/extensions/limacharlie/integrity.md) | File and registry change alerts | `extension_config` record | No extension charge |
 | [YARA Manager](../../5-integrations/extensions/limacharlie/yara-manager.md) | YARA rule sets kept in sync from your sources | Rules land in the `yara` hive | No extension charge |
 | [EPP](../../5-integrations/extensions/limacharlie/epp.md) | Microsoft Defender status, logs and commands | Subscription; the extension writes its collection and D&R rules | No extension charge |
@@ -96,7 +96,6 @@ The table lists every product an MSSP is likely to deploy. Prices are the standa
 | [Python Playbooks](../../5-integrations/extensions/limacharlie/playbook.md) | Deterministic Python steps called by rules or agents | `playbook` records | Per second of execution time, at [[price:playbook]] per hour |
 
 <!-- TODO(link): Host Posture -> ../../5-integrations/extensions/limacharlie/host-posture.md -->
-<!-- TODO(link): Deception -> ../../5-integrations/extensions/limacharlie/deception.md -->
 There is no separate charge for using the API, the CLI or the MCP server. Metered operations, such as searches, playbook runtime and AI session runtime, bill the same whichever interface starts them.
 
 ## Recommended rollout order
