@@ -46,6 +46,8 @@ A string that starts with `$` in `with`, `items`, `path` or `query` is a referen
 
 A reference can only point to an input or an earlier step. A missing field, an out-of-range index or a reference to a step that was skipped fails the step. Every other string is a literal; strings inside inputs or action outputs are never evaluated.
 
+<a id="choose-a-field-in-the-editor"></a>
+
 ### Use data from an earlier step in the editor
 
 In the beta console, select **Data** next to **Actions** on the canvas to see **Available data**. It lists inputs and earlier outputs that the selected step can use. On narrow screens, open it from the destination field.
@@ -99,7 +101,7 @@ The following example uses shorter step names. Inside the map, `$item.value` is 
 }
 ```
 
-A search matches by prefix, so results can belong to different principals. It also returns one page of results, 50 by default, and sets `next_cursor` when there are more. **Resolve identifiers** accepts 1 to 100 identifiers.
+A search matches by prefix, so results can belong to different principals. The workflow action returns one page of up to 10 results by default. Set `limit` to request up to 100. When there are more results, use `next_cursor` to request the next page. **Resolve identifiers** accepts 1 to 100 identifiers.
 
 In the output of **Resolve identifiers**, `results[].input.value` repeats what you sent. It is not proof of identity. Check `matches`, `possible` and `ambiguous`, as described under [identifiers and confidence](../../cloud-security/entity-pivot.md#identifiers-and-confidence).
 

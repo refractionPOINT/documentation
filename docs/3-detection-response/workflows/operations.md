@@ -236,7 +236,7 @@ To use the lookup's output in a later step, see [Use data from an earlier step](
 
 ### Live, mocked and simulated values
 
-In **Available data**, each step has a label showing where its values came from.
+In **Available data**, a label on each step identifies the source of its values. A field preview can also carry an **Example** label.
 
 | Label | The value came from |
 | --- | --- |
@@ -245,6 +245,7 @@ In **Available data**, each step has a label showing where its values came from.
 | Test | The simulator, for example the output of a `transform` |
 | Fixed | Values written in a transform |
 | Declared | Fields from the workflow or action definition |
+| Example | A built-in sample value that illustrates the field’s format |
 | Replay | The selected replay |
 
 To avoid repeating a live read while you edit later steps, select **Pin for this session** on a current live result. **Run test** and **Test with live reads** send it to the simulator as a temporary mock. A mock you enter yourself takes precedence. Select **Unpin** to stop reusing it.
