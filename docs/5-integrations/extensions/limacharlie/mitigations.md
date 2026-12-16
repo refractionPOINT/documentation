@@ -101,7 +101,7 @@ limacharlie mitigation propose --id copy-fail-algif-aead --in-scope --dry-run --
 limacharlie mitigation propose --id copy-fail-algif-aead --in-scope --confirm --oid "$OID"
 ```
 
-The option is in the CLI from version 5.23.0. With an older CLI, send the request with `limacharlie extension request --name ext-mitigation --action propose --impersonate --data '{"id": "copy-fail-algif-aead", "in_scope": true, "dry_run": true}'`.
+The option is in the CLI from version 5.23.0. Upgrade an older CLI first.
 
 One proposal holds at most 360 hosts. The rest are listed as `over_capacity`: send the request again for the next ones. The request needs `sensor.list` as well as the permissions `propose` always needs, and it is refused when more than 20,000 hosts match. `limacharlie mitigation propose --sid <sid>` proposes hosts by name, as usual.
 
