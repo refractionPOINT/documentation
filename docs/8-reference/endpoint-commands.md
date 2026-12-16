@@ -1337,7 +1337,7 @@ the operating system, the sensor reads it through its kernel component when avai
 **Usage Example:**
 
 ```bash
-limacharlie task send --sid <SID> --task 'log_get --file "C:\Windows\System32\winevt\Logs\Security.evtx"'
+limacharlie task send --sid <SID> --task 'log_get --file "C:\\Windows\\System32\\winevt\\Logs\\Security.evtx"'
 ```
 
 For continuous collection of Windows Event Logs (`wel://<Channel>:<filter>`) or macOS Unified Logs
