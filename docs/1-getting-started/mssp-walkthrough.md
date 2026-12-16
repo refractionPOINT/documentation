@@ -1853,11 +1853,6 @@ hives:
             format: json
             predefined: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
             tags: [tor]
-          - name: talos
-            arl: ""
-            format: json
-            predefined: '[https,storage.googleapis.com/lc-lookups-bucket/talos-ip-blacklist.json]'
-            tags: [talos]
       usr_mtd:
         enabled: true
 ```
