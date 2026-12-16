@@ -89,7 +89,9 @@ A tests record keeps the cases a workflow must pass. With `require_tests`, every
 
 Set an organization limit for the total number of live runs you want to allow each month. Give a noisy workflow a smaller limit to keep it from consuming the whole allowance. For example, with 10,000 runs for the organization and 500 for a triage workflow, triage stops at 500 or when the organization reaches 10,000, whichever comes first. The 500 runs are part of the 10,000. They are never reserved.
 
-Counting begins when metering is enabled for the organization. Earlier starts are excluded. One new live run counts once when accepted, whether it starts manually, from a console item, from a D&R rule, on a schedule or through a signed webhook. Steps, child workflows, waits, decisions, retries, duplicate deliveries, recovery and reconciliation add no units. A new start with a different idempotency key counts again. A cancellation, a wait that expires or an action that fails after acceptance still counts. A confirmed platform failure returns one unit to the original month.
+Counting begins when metering is enabled for the organization. Earlier starts are excluded. An ordinary live run counts once when accepted, whether it starts manually, from a console item, from a D&R rule, on a schedule or through a signed webhook. Steps, child workflows, waits, decisions, retries, duplicate deliveries, recovery and reconciliation add no units. A new start with a different idempotency key counts again. A cancellation, a wait that expires or an action that fails after acceptance still counts. A confirmed platform failure returns one unit to the original month.
+
+[Fleet runs](multi-org.md#cost) count once per target started. The controller run itself is free and can reach approval even at a zero limit. The controller's limits apply when each target starts. If the limit runs out partway through, the run history shows which organizations started and which did not.
 
 Testing a draft, previewing a read, simulating and replaying use no live run units. AI providers, historical searches and third-party services may have their own costs. Monthly run limits do not control those costs. Hourly quotas and concurrent run limits apply separately.
 
@@ -211,7 +213,7 @@ A policy names it under an alias, which steps use like any connection name:
 
 ## Manage workflows as code
 
-Select each Hive explicitly. Neither `--all` nor `--all-available` includes these records. Keep the exact source text and retained revisions, since the approved digest may refer to an older revision.
+Select each Hive explicitly. Neither `--all` nor `--all-available` includes these records. [Fleets and grants](multi-org.md#set-up-access-as-code) for multi-organization workflows are also never included implicitly. Keep the exact source text and retained revisions, since the approved digest may refer to an older revision.
 
 ```sh
 limacharlie sync pull --config-file workflows.yaml --hive-workflow --hive-workflow-policy --hive-workflow-connection --hive-workflow-table --hive-workflow-library

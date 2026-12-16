@@ -108,6 +108,8 @@ Compute a value with a single-key object `{"$expr": "..."}` anywhere in `with`. 
 | `table` | `action`, `with` | Stores, reads, claims, counts or removes a key that later runs can see. See [Tables](#tables). |
 | `signal` | `timeout_seconds` | Waits for an API caller to send an object. See [signal](#signal). |
 | `foreach` | `items`, `do` | Runs one action per element of up to 64, in order. Output `items` (one output per element) and `count`. |
+| [`remote_workflow`](multi-org.md#remote-workflows) | `organization`, `workflow`, `sha256`, `with` | After approval, starts a workflow in the target and returns its status. |
+| [`for_each_org`](multi-org.md#fleet-runs) | `organization`, `workflow`, `sha256`, `max_organizations`, `with` | After approval, runs a workflow in each selected organization and returns a summary. |
 | `subflow` | `workflow`, `sha256`, `with` | Runs another workflow pinned by digest, then continues. |
 | `wait` | `timeout_seconds` | Resumes after 1 to 86,400 seconds |
 | `approval` | `timeout_seconds`, optional `with`, `required_approvals` and `prompt` | Waits for approval or denial, until the timeout. See [Approvals](operations.md#approvals). |
