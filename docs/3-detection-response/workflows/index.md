@@ -50,6 +50,7 @@ Regions can run different versions of this experimental service. `GET /catalog` 
 | `recovery` | [Recover a failed run](operations.md#recover-a-failed-run) |
 | `operations` | [Operations summary](operations.md#operations-summary) |
 | `impact` | [Try sample inputs](operations.md#try-sample-inputs-before-a-change) |
+| `draft_reads` | [Test a draft with live reads](operations.md#test-a-draft-with-live-reads) |
 | `reviews` | [Source reviews](operations.md#review-a-source-before-approval) |
 | `connection_check` | [Check a connection](actions.md#check-a-connection) |
 | `contextual_launch` | [Start from a selected item](triggers.md#start-from-a-selected-item) |

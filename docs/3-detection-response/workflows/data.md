@@ -7,7 +7,7 @@ description: See selected Workflows run values with opt-in inspection, preview o
 !!! warning "Experimental"
     Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
 
-Run history, traces, replays and the operations summary never contain inputs or outputs. When people need to see some values, a policy writer chooses them explicitly. This page covers the three ways to do that: inspecting named fields of a run, previewing one read before a run, and shared tables of typed records.
+Run history, traces, replays and the operations summary never contain inputs or outputs. When people need to see some values, a policy writer chooses them explicitly. You can inspect named fields of a run, preview one approved read, or work with shared tables of typed records. To check a draft against real data with your own access instead, see [Test a draft with live reads](operations.md#test-a-draft-with-live-reads).
 
 API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/{oid}` and take a JWT in `Authorization: Bearer`. None of these calls is retried for you, and their answers are never cached.
 
@@ -58,7 +58,7 @@ POST /runs/{run_id}/inspect
 
 For the example below, `limacharlie workflow preview inventory --source-file inventory.json --step lookup --inputs-file inputs.json --environment live` contacts the live service. Use the exact approved file and supply the declared inputs in `inputs.json`.
 
-A preview runs one read step of the approved source once, with inputs you supply, and returns its inspection fields. Use it to check that a lookup returns what you expect before you rely on it. No run is created and nothing is stored.
+A preview runs one read step of the approved source once, with inputs you supply, and returns its inspection fields. Use it to check that a lookup returns what you expect before you rely on it. No run is created and nothing is stored. A preview uses the policy's identity or connection credential. A [draft live read](operations.md#test-a-draft-with-live-reads) instead uses your own access on an unapproved draft.
 
 ```http
 POST /preview
