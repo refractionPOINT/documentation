@@ -423,6 +423,7 @@ nav:
       - People, AI & Private Actions: 3-detection-response/workflows/requests.md
       - Run Data & Shared Tables: 3-detection-response/workflows/data.md
       - Governance & Team Libraries: 3-detection-response/workflows/governance.md
+      - Multiple Organizations: 3-detection-response/workflows/multi-org.md
 
   - Data & Queries:
       - Overview: 4-data-queries/index.md
