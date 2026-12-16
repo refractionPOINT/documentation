@@ -32,7 +32,7 @@ This workflow only transforms its input, so it needs no identity, host or secret
 
 To change the output without editing JSON, return to **Definition** and select the `greet` step in the graph. Its `message` field calculates a value from the input. A text field would return the same text every time. Select **Reference** to copy a value, or use an expression to calculate one. **Advanced JSON** shows the underlying configuration.
 
-Use **Test** to simulate your draft. **Start run** uses the approved version and its inputs, even when your draft has different inputs. A real start counts toward your [monthly run limits](governance.md#monthly-run-limits).
+Use **Test** to simulate your draft. **Run test** uses mocks for external actions. Where available, [**Test with live reads**](operations.md#test-a-draft-with-live-reads) asks for confirmation before fetching data with your own access. **Start run** uses the approved version and its inputs, even when your draft has different inputs. A real start counts toward your [monthly run limits](governance.md#monthly-run-limits).
 
 ### CLI
 

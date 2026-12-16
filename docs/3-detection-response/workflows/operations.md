@@ -188,9 +188,78 @@ For example, this part of a request supplies a result for the `user` branch of `
 
 The key `fetch.user` is a single string. For an approval, supply only `decision`, with the value `approve` or `deny`. If the simulation reaches a step without a required mock, it stops with state `blocked` and reason `missing_mock`. A skipped step needs no mock.
 
+When the catalog lists `draft_reads` and the step that blocked is a [supported read](#supported-reads), the last entry of `steps` also carries a `read_request`. It names the action and the arguments the step would send, fully resolved from your inputs, mocks, expressions and conditions.
+
+```json
+{"step": "who", "use": "lc", "state": "blocked", "reason": "missing_mock",
+ "read_request": {"action": "entity.resolve",
+                  "arguments": {"identifiers": [{"value": "alice@corp.example", "type": "email"}]}}}
+```
+
+For a built-in `sensor.get` step, `use` is `sensor.get` and so is `action`. A step the console cannot read live (a write, an unsupported action, or a step inside `parallel`, `foreach` or `subflow`) blocks the same way without a `read_request`. `POST /simulate` itself never performs the read or resolves a credential. [Live reads in a draft test](#test-a-draft-with-live-reads) use this field.
+
+## Test a draft with live reads
+
+A normal test uses a mock for each external step. When the catalog lists `draft_reads`, you can also test a draft with real data from your organization before you save or approve it.
+
+| Choice | Version | Real calls | Whose access | Creates a run |
+| --- | --- | --- | --- | --- |
+| **Run test** | Your draft | None. Every external step uses a mock. | None | No |
+| **Test with live reads**, **Run this node** | Your draft | Only [supported reads](#supported-reads), after you confirm. Writes still use mocks. | Yours, as the signed-in user | No |
+| [**Preview**](data.md#preview-one-read) | The approved version | One read step | The policy's identity or connection credential | No |
+| [**Start run**](triggers.md#manual-and-api-starts) | The approved version | Every step | The policy's identity | Yes, and it counts toward [monthly run limits](governance.md#monthly-run-limits) |
+
+### Look up an email address from a previous step
+
+The **Prepare** step produces one string. **Resolve identifiers** expects a list of objects, so put the reference in the `value` field of the first object. Replace the example address with an address you expect to find in your organization.
+
+```json
+{
+  "schema": 1,
+  "inputs": {},
+  "steps": [
+    {"id": "prepare", "use": "transform", "with": {"email": "alice@corp.example"}},
+    {"id": "who", "use": "lc", "action": "entity.resolve",
+     "with": {"identifiers": [{"type": "email", "value": "$prepare.email"}]}}
+  ]
+}
+```
+
+1. Run a normal test without a mock for `who`. **Waiting for mock data** means the simulator reached the lookup and needs a result. It has made no lookup yet.
+2. Select **Test with live reads**. Review the request and confirm the lookup.
+3. Check the live result for matches. An empty match list is a valid response. Check the address and the entities available in your organization.
+4. Select **Use result as mock** to copy the reviewed result into the current test. Run a normal test again to reuse the result without another lookup.
+
+To check one step, select it on the canvas and choose **Run this node**. The console reads that step live, even when the step already has a mock. Earlier steps keep their mocks. The console performs any earlier supported reads that need results first. Nothing after the selected step is read.
+
+### What a live read does and does not do
+
+- **It runs only when you ask.** Every live read follows an explicit confirmation. Ordinary **Run test** stays fully simulated, and nothing is read when you open, edit or save a draft.
+- **It uses your access.** The browser calls the LimaCharlie API as you, with your own permissions in the organization you are viewing. The workflow's policy, identity and connections are not used, and no new permission is needed. A read you are not allowed to make fails. Testing itself needs `workflow.set`, as for any simulation.
+- **It changes nothing.** Only the [supported reads](#supported-reads) below are made. Writes, approvals and every other step still use mocks or wait for one. No run is created, nothing is saved, and the draft is not saved for you.
+- **It is limited.** One selection makes at most 10 live reads. Each response is limited to 128 KiB. You can cancel a test in progress. If a read fails, the console shows the reason and does not retry it.
+- **It follows the real path.** The simulator decides which steps run, with the live results in place of mocks, so conditions and branches behave as they would on that data.
+- **It keeps results private.** The editor sends live results back to the simulator as temporary mocks so later steps can use them. Leaving or reloading clears them. They do not go into run history, saved tests or the [AI assistant](#turn-a-failed-test-into-a-regression-test). Only **Use result as mock** copies a result you have reviewed into the test, where it is handled like any mock you type. A result that looks like a credential is not shown or copied. Never keep personal data or secrets in a mock.
+
+### Supported reads
+
+The console can read the built-in `sensor.get` step and the following top-level `lc` actions.
+
+| Product area | Actions |
+| --- | --- |
+| Entities | `entity.resolve`, `entity.search`, `entity.get`, `entity.sightings`, `entity.activity`, `entity.blast_radius` |
+| Cloud Security | `cloud.finding.get`, `cloud.finding.list`, `cloud.graph.neighbors`, `cloud.asset.sensors` |
+| Email Security | `email.message.get`, `email.message.list`, `email.message.similar`, `email.campaign.get`, `email.campaign.members`, `email.bulk.status` |
+| Sensors | `sensor.search`, `sensor.online`, `sensor.tags.get`, `sensor.isolation.get` |
+| Threat intelligence and lookups | `domain.details`, `insight.ioc.search`, `lookup.get` |
+| Events and detections | `detection.get`, `detection.list`, `event.get`, `event.list` |
+| Detection rules | `rule.get`, `rule.list` |
+
+Use mocks for other external actions, including writes, HTTP requests, extension actions, connectors, `email.bulk.preview`, billable searches and replays, AI steps and tables. Reads inside `parallel`, `foreach` or `subflow` also require mocks.
+
 ## Turn a failed test into a regression test
 
-After testing a draft, open **AI assistant** and select your AI Sessions profile. Review what you want to share. To use **Explain this failure** or **Suggest regression tests**, allow the assistant to see the last test's problems and step states. This option excludes input values, mocks and outputs. Sharing the draft is a separate choice.
+After testing a draft, open **AI assistant** and select your AI Sessions profile. Review what you want to share. To use **Explain this failure** or **Suggest regression tests**, allow the assistant to see the last test's problems and step states. This option excludes input values, mocks, outputs and live read results. Sharing the draft is a separate choice.
 
 Choose **Validate and test** to check the suggested cases. You can save a case when it has an expectation, passes against the current draft and can run again in the Test tab. If you change the draft, check the cases again. Choose a suite and confirm to append the selected cases. The console keeps existing cases, gives duplicate names a number and stores the step states as a baseline. These cases stay in the browser until you share them.
 
