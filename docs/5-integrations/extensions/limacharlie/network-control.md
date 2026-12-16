@@ -1,7 +1,7 @@
 # Network Control
 
-!!! warning "Preview"
-    Network Control is a preview feature. It is available in every region through the CLI and the API. The console view is enabled separately, so your organization may not show it yet. It needs endpoint agent 5.6.0 or later, and Windows also needs kernel driver 5.6.0 or later (see [Platform support](#platform-support)). Details can still change. See [Turning it on in an organization](#turning-it-on-in-an-organization).
+!!! note "Sensor version"
+    Network Control needs endpoint agent 5.6.0 or later, and Windows also needs kernel driver 5.6.0 or later (see [Platform support](#platform-support)). An older sensor ignores the policy. To start, see [Turning it on in an organization](#turning-it-on-in-an-organization).
 
 ## Overview
 
@@ -44,7 +44,7 @@ This command is in the LimaCharlie CLI from version 5.20.0; with an older CLI, u
 
 A list, even an empty one, means you can go on. A permission error means your user or API key lacks `app_control.get` (see [Permissions](#permissions)).
 
-In the console, go to **Sensors > Endpoint Control** and select **Network**. In earlier console versions, open **Sensors > Network Control**. The option appears only when the console view is enabled for your organization, the organization is subscribed to `ext-app-control` and you have `app_control.get`. Without it, use the CLI or the API: policies, rules and enforcement work the same. Network Control shares the [Application Control](app-control.md) subscription and policy permissions. Its **Policies** and **Rules** are independent.
+In the console, go to **Sensors > Endpoint Control** and select **Network**. In earlier console versions, open **Sensors > Network Control**. The option appears when the organization is subscribed to `ext-app-control` and you have `app_control.get`. The console view is still rolling out. If you do not see it yet, use the CLI or the API: policies, rules and enforcement work the same. Network Control shares the [Application Control](app-control.md) subscription and policy permissions. Its **Policies** and **Rules** are independent.
 
 Select **Denied connections** to search the last 24 hours of enforced and would-be denies if you have permission to search events. Everything on this page can be done with the CLI and the API.
 

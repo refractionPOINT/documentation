@@ -99,6 +99,7 @@ A mitigation leaves a host by itself when the host is patched and the vulnerabil
 | `not_rescanned` | The host was patched but has not been scanned since the mitigation was applied. |
 | `reboot_pending` | The patch needs a restart first. |
 | `record_keeps` | The record says to keep the mitigation after the patch (`remove_when_patched: false`). |
+| `not_seen_exposed` | The host was proposed without exposure data, in an organization [without Vulnerability Reporting](../mitigations.md#without-vulnerability-reporting) at the time. A scan that finds nothing does not prove it was patched, so the mitigation stays until a finding for it closes on the host, it expires, or someone removes it. |
 
 The console shows them under **Still mitigated although patched**. This is information for a person. **The AI never removes a mitigation**: removal stays the `remove_when_patched` rule, which needs positive evidence that the host is patched.
 

@@ -5,6 +5,36 @@ Release notes for limaCharlie extensions, such as Email Security. For the latest
 !!! tip "Subscribe"
     Get each release as it ships with the [Extensions RSS feed](https://docs.limacharlie.io/10-release-notes/extensions.xml).
 
+## 2026-12-16
+
+### Extensions: Deception is generally available
+
+[Deception](../5-integrations/extensions/limacharlie/deception.md) is generally available. It plants decoy files on endpoints and gives you tokens (links, QR codes, hostnames and documents) to place anywhere. Any use of one is a high-signal alert.
+
+#### Improvements
+
+- **Compatibility:** for containerized sensors on unsupported kernels, the plan and host rollout now report `sensor_container_kernel_unsupported`. If your automation matches `sensor_too_old`, handle the new code separately. Affected hosts keep their previous code until the next visit. Upgrade the host kernel or install the sensor directly on the host.
+
+See [Decoys](../5-integrations/extensions/limacharlie/deception/decoys.md) for every reason a host can report.
+
+### Extensions: Network Control is generally available
+
+[Network Control](../5-integrations/extensions/limacharlie/network-control.md) is out of preview. It is a host firewall that the sensor enforces on Windows, macOS and Linux, and it is part of the Application Control extension. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows.
+
+### Extensions: Mitigations 1.35.0 works without Vulnerability Reporting
+
+Release 1.35.0 of the Mitigations extension (`ext-mitigation`) makes the Vulnerability Reporting extension optional, and pauses web rules that check the query string.
+
+#### Improvements
+
+- An organization that is not subscribed to Vulnerability Reporting can now propose mitigations for hosts it names, or for every host in scope with the new `in_scope` field of `propose`. Exposure data, automatic proposals, AI drafting and removal once a host is patched still need Vulnerability Reporting. Nothing changes for organizations that have it.
+- New stable values: the code `vuln_not_subscribed`, the proposal `trigger` value `request_noscan`, and the patch wait `not_seen_exposed`.
+- `web_path_deny` records with a `query` condition are paused. `propose`, `approve` and `promote` refuse them with `query_condition_paused`, and the four catalog records that used one are withdrawn. Hosts that already have such a mitigation keep it until it expires or is removed.
+
+See [Without Vulnerability Reporting](../5-integrations/extensions/limacharlie/mitigations.md#without-vulnerability-reporting) and [Query conditions are paused](../5-integrations/extensions/limacharlie/mitigations/web-path.md#query-conditions-are-paused).
+
+---
+
 ## 2026-12-12
 
 ### Extensions: Cloudflare extension 1.0.16 creates a zone's first WAF custom ruleset and waits for new Logpush adapters

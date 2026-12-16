@@ -128,7 +128,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 ### Network Control {#network-control}
 
-- What it does: A host firewall the sensor enforces on Windows, macOS and Linux. Ordered allow, deny and monitor rules by protocol, port, address, domain, program, user and time, with a default for each direction. Start in audit mode, soak rules with monitor, then enforce. Preview, available in every region. On Windows it also needs sensor kernel driver 5.6.0 or later.
+- What it does: A host firewall the sensor enforces on Windows, macOS and Linux. Ordered allow, deny and monitor rules by protocol, port, address, domain, program, user and time, with a default for each direction. Start in audit mode, soak rules with monitor, then enforce. On Windows it also needs sensor kernel driver 5.6.0 or later.
 - Good fit for: Servers and workstations that should only reach known destinations, such as a default-deny outbound policy for a managed fleet, and teams ready to maintain the allow list.
 - Requires: [EDR sensor](#edr) 5.6.0 or later, and [Application Control](#app-control)'s extension, which carries it
 - Works with: [Event collection (Exfil)](#exfil), which collects the events that show what a policy denies
@@ -218,8 +218,8 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Applies a small, reversible change to hosts exposed to a known-exploited vulnerability that cannot be patched yet, such as turning a service off, blocking a program, refusing a kernel feature or an RPC interface, or denying a program's reads of secret files, and removes it once the host is patched.
 - Good fit for: Organizations with unpatched known-exploited vulnerabilities on important hosts.
-- Requires: [EDR sensor](#edr), [Vulnerability Reporting](#vulnerability-reporting), [Reliable Tasking](#reliable-tasking)
-- Works with: [Event collection (Exfil)](#exfil), which collects the blocked and would-block events
+- Requires: [EDR sensor](#edr), [Reliable Tasking](#reliable-tasking)
+- Works with: [Vulnerability Reporting](#vulnerability-reporting), which finds the exposed hosts, proposes mitigations for them automatically and removes a mitigation once the host is patched, and [Event collection (Exfil)](#exfil), which collects the blocked and would-block events
 - You provide: Approve each proposed mitigation, unless your policy approves low-risk ones automatically.
 - Onboarding: `advanced`
 - Set up: [Mitigations](5-integrations/extensions/limacharlie/mitigations.md)

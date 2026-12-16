@@ -92,7 +92,7 @@ Proposal events carry the proposal's `hosts` (a count), `canaries`, `breakage`, 
 
 | Event | When | Fields besides the proposal's |
 | --- | --- | --- |
-| `mitigation.proposed` | A proposal is created. | `trigger` (`request`, `exposure`, `activation` or `reconcile`), `auto_batch_id`, `follows`, `activated_by`, `activated_by_kind` and `activated_by_ai` (for `activation`), `note`, and the audit summary. |
+| `mitigation.proposed` | A proposal is created. | `trigger` (`request`, `request_noscan`, `exposure`, `activation` or `reconcile`), `auto_batch_id`, `follows`, `activated_by`, `activated_by_kind` and `activated_by_ai` (for `activation`), `note`, and the audit summary. |
 | `mitigation.approved`, `mitigation.rejected` | A decision. | `automated`, `note`. `automated: true` means the engine's own `auto` mode approved it. An approval into monitor mode carries `enforcement: monitor`, and one the AI agent made carries `by: ai_agent:<name>` (see [AI check before approval](ai-precheck.md#approving-into-monitor-mode)). |
 | `mitigation.auto_approval_withheld` | `auto` mode did not approve a proposal. | `reason`: `one_way_change`, `in_use`, `reboot_change` or `breakage_above_max`. |
 | `mitigation.audit_done` | Every host of an audit answered, or the audit passed its deadline. | `audit_id`, `hosts`, `answered`, `would_apply`, `one_way`, `refused`, `unsupported`, `no_answer`, `in_use_yes` |
