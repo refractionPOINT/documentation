@@ -50,12 +50,6 @@ hives:
                       predefined: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
                       tags:
                         - tor
-                    - arl: ""
-                      format: json
-                      name: talos
-                      predefined: '[https,storage.googleapis.com/lc-lookups-bucket/talos-ip-blacklist.json]'
-                      tags:
-                        - talos
             usr_mtd:
                 enabled: true
                 expiry: 0
