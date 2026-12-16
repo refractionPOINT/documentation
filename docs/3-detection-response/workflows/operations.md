@@ -234,6 +234,12 @@ To check one step, select it on the canvas and choose **Run this node**. The con
 
 To use the lookup's output in a later step, see [Use data from an earlier step](language.md#use-data-from-an-earlier-step-in-the-editor).
 
+### Inspect a node's output
+
+After a test, select a node on the canvas and choose **View output in Data**. The **Node output** view in the left Data panel shows its result as an expandable **Tree** or the complete **JSON**. Scroll inside the result to read long responses, or select **Copy JSON** to copy the whole output.
+
+Use **Output from node** to inspect another node. The output you select stays visible when you select a different node on the graph, so you can read an earlier result while configuring the next step. Switch to **Available fields** to map a value into an input. A stale sample is labelled; a node without output shows an explanation instead of an empty JSON block.
+
 ### Live, mocked and simulated values
 
 In **Available data**, a label on each step identifies the source of its values. A field preview can also carry an **Example** label.
