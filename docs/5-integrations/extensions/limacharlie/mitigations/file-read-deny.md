@@ -2,7 +2,7 @@
 
 The `file_read_deny` action stops one program from opening files under the directories you name for reading. The program keeps running; only its reads of those directories are refused. Use it for a flaw that lets a program read files it should not: path traversal, a symlink followed inside an archive or a checkout, an XML entity or a `file://` fetch that reads a local file.
 
-It works on Linux, macOS and Windows. It is the read counterpart of the file write blocking action (`file_write_deny`), and the two share how a program and its directories are named. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux, macOS and Windows. It is the read counterpart of the file write blocking action (`file_write_deny`), and the two share how a program and its directories are named. It needs sensor version 5.6.0 or later. On Windows it also needs driver 5.6.0, which ships with that sensor. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 
@@ -44,7 +44,7 @@ The classes `startup`, `autostart` and `launch_agents` are write targets and are
 - On Linux and macOS, these directories exactly are refused as too broad, because the subject's own program, libraries and configuration live there: `/etc/`, `/bin/`, `/sbin/`, `/lib/`, `/lib64/`, `/usr/lib64/`, `/usr/libexec/`, `/opt/` and `/srv/`. On macOS also `/private/etc/`, `/private/var/` and `/Library/`. A directory below one of them is fine, for example `/etc/myapp/secrets/`.
 - A directory under `/proc/`, `/sys/` or `/dev/`: these are not files on a disk.
 - A subject that is a script (its file starts with `#!`). The kernel sees the interpreter as the program that reads, so the rule would protect nothing. The sensor refuses it and names the interpreter. A record that names a shared interpreter (a shell, Python, Perl) as the subject also draws the validation warning `read_deny_shared_runtime`, because every script that interpreter runs would be refused.
-- On Windows, a subject under the system directory, with one exception: the IIS worker process `w3wp.exe`, so that a record can protect a server that runs there.
+- On Windows, a subject under the system directory, with one exception: the IIS worker process, so that a record can protect a server that runs there. Write it as `%SystemRoot%\System32\inetsrv\w3wp.exe`, or `%SystemRoot%\SysWOW64\inetsrv\w3wp.exe` for the 32-bit worker.
 
 ## What is refused
 

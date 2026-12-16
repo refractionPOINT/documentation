@@ -2,7 +2,7 @@
 
 The `config_set` action writes one setting into a new configuration file that the sensor creates on a Linux host, for a program that reads its settings from a directory of files. It can check the configuration with the program's own validator and restart the service that reads it. Use it where the workaround for a flaw is one setting, such as turning off a feature of a service, or tightening sshd.
 
-The sensor never edits a file it did not create, with one exception: `placement: include` adds two lines to `/etc/ssh/sshd_config` when sshd would not otherwise read the new file. It works on Linux. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+The sensor never edits a file it did not create, with one exception: `placement: include` adds two lines to `/etc/ssh/sshd_config` when sshd would not otherwise read the new file. It works on Linux. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

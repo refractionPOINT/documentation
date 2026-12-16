@@ -2,7 +2,7 @@
 
 The `launchd_disable` action turns launchd system daemons off on a Mac: it disables each job in launchd's `system` domain and unloads the ones that are loaded. Use it for a flaw in a daemon the host does not need, such as a file sharing or remote management service, or a third-party helper daemon.
 
-It works on macOS only. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on macOS only. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

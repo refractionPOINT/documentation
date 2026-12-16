@@ -2,7 +2,7 @@
 
 The `service_disable` action stops a systemd unit on a Linux host and masks it: it links the unit's name to `/dev/null`, which systemd refuses to start, whoever asks. Use it for a flaw in a service the host does not need, where the workaround is to turn the service off until a patch is installed. Name with it the socket, path and timer units that would start it again.
 
-It works on Linux hosts that run systemd. A host without systemd answers `unsupported` with `not_systemd`. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux hosts that run systemd. A host without systemd answers `unsupported` with `not_systemd`. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

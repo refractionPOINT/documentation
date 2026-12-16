@@ -2,7 +2,7 @@
 
 The `socket_family_deny` action refuses new sockets of one address family, for the whole host. A flaw in the kernel's code for a socket family is reached by opening a socket of that family, and opening one is also what makes the kernel load the family's module. Use this action when the flaw is in a family the host can do without until the fix is installed.
 
-It works on Linux. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

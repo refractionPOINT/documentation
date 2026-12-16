@@ -2,7 +2,7 @@
 
 The `scheduled_task_disable` action disables one scheduled task on a Windows host, so that the Task Scheduler no longer runs it. Use it where a flaw is reached through a task the host does not need. An instance of the task that is already running is not stopped.
 
-It works on Windows only, on Windows 10 version 1607, Windows Server 2016 and later. An older Windows answers `unsupported` with `platform_unsupported`. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Windows only, on Windows 10 version 1607, Windows Server 2016 and later. An older Windows answers `unsupported` with `platform_unsupported`. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

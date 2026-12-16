@@ -2,12 +2,12 @@
 
 The `net_port_deny` action closes one inbound TCP or UDP port for the whole host, whichever program serves it. A record can keep the port open to the networks it lists and closed to every other source. Use it when a flaw is reached over the network through a port the host can do without, or that only a few networks need, until the fix is installed.
 
-It works on Linux, macOS and Windows, and each enforces it in its own way: Linux and Windows in the kernel, macOS in the sensor's system extension. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux, macOS and Windows, and each enforces it in its own way: Linux and Windows in the kernel, macOS in the sensor's system extension. It needs sensor version 5.5.0 or later on Linux and macOS, and 5.5.1 or later on Windows. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 
 ```yaml
-platforms: [linux, windows]
+platforms: [linux]                    # one platform per record: linux, macos or windows
 action:
   type: net_port_deny
   args:

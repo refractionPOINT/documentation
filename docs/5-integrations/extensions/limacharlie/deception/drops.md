@@ -33,12 +33,21 @@ limacharlie deception drops create --form url --label "finance wiki: payroll pag
 
 The answer holds the token (`drop`) and what to put where it goes (`paste`): `url` for the url and qr forms, `qr_svg` for a QR code, `hostname`, or `document` (`filename`, `content_type`, `content_b64`, `sha256`). These three requests (`create_drop`, `get_drop`, `rotate_drop`) are the only ones that return a secret value, because the value is what you paste. `list_drops` never returns it.
 
+To choose what a document says, use `--title`, `--line` (repeat it for each paragraph), `--link-text`, `--author` and `--file-name`, or put the fields in a YAML or JSON file and pass `--document-file`. `--save` also writes the document to disk:
+
+```bash
+limacharlie deception drops create --form document --format docx --label "file share: finance" \
+  --title "VPN access, new starters" --line "Use the link below to get your profile." \
+  --link-text "Open the VPN portal" --save vpn.docx --oid "$OID"
+```
+
 | Field | Meaning |
 | --- | --- |
 | `form` | `url`, `qr`, `hostname` or `document`. Fixed once the token exists. |
 | `label` | Where you put it, at most 128 characters (and 253 bytes), one line. The case for a hit shows it where a host name usually is. It is never written into the token, its page or the document. |
 | `memo` | Notes for the analyst, at most 1,024 characters. |
 | `format` | Documents only: `docx` or `svg`. |
+| `document` | Documents only: what the document says. `file_name` (at most 100 characters, ending in the format's extension, with none of `/ \ : * ? " < >` or a vertical bar), `title` (120), `lines` (at most 20 of 200 characters each; an empty line is a blank paragraph), `link_text` (60) and `author` (64). A field you leave out is generated, except `author`, which is then empty. |
 | `domain` | One of LimaCharlie's decoy domains. Default: the first. |
 | `redirect_url` | url and qr only. See [Redirects](#redirects). |
 | `mode` | `live` (default) or `observe`. See [Observe mode for tokens](#observe-mode-for-tokens). |
@@ -167,7 +176,7 @@ There is no machine to isolate: a token hit arrives on the extension's adapter o
 
 | Action | Request | Effect |
 | --- | --- | --- |
-| Edit | `update_drop` with `drop_id` and the `version` you read | Label, memo, redirect, state, mode. A stale version is refused (`drop_version_conflict`): read the token again. |
+| Edit | `update_drop` with `drop_id` and the `version` you read | Label, memo, redirect, state, mode, and a document's content. `document` replaces the content, and an empty `document` (`--reset-document` in the CLI) generates it again. Copies already handed out keep what they say and keep alerting. A stale version is refused (`drop_version_conflict`): read the token again. |
 | Disable | `update_drop` with `state: disabled` | Hits are not recorded and the token answers exactly as before, so an attacker learns nothing. It still counts toward the limit. |
 | Rotate | `rotate_drop` with `drop_id` and `version` | A new value to paste. The old one keeps alerting for 90 days, because it was handed out. |
 | Delete | `delete_drop` with `drop_id` | Its values stop alerting at once and its redirect goes. The record stays 90 days, so past hits keep their label. Not reversible, except by a configuration entry coming back (above). |

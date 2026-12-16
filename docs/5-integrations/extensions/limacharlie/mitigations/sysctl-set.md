@@ -4,7 +4,7 @@ The `sysctl_set` action sets one kernel parameter (a `sysctl` key) on a Linux ho
 
 A kernel parameter applies to the whole host, and this action cannot be monitored first. Where the switch only takes a kernel feature away from unprivileged users, [Kernel feature blocking](kernel-feature-deny.md) can refuse the same feature to some programs only, and can be monitored.
 
-It works on Linux. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

@@ -60,7 +60,7 @@ Two attempts are the same cause when they share the kind of attempt, the process
 
 ## What can be monitored
 
-Not every action has a monitor mode. A request for monitor mode on one that has none is answered `monitor_unsupported` and nothing is written. [Action types](../mitigations.md#action-types) describes each type.
+Not every action has a monitor mode. A request for monitor mode on one that has none is answered `monitor_unsupported` and nothing is written. [Action types](../mitigations.md#action-types) describes each type. Monitor mode needs sensor version 5.5.0 or later on Linux and 5.5.1 or later on Windows. The action types that arrived in 5.6.0 need 5.6.0 on every platform.
 
 | Action | Monitor mode |
 | --- | --- |
@@ -94,7 +94,7 @@ The window is chosen in this order. The first one that is set wins:
 
 1. The window set on the proposal, when you propose by hand (**Monitor window** in the propose dialog, or `monitor_for` on the `propose` request).
 2. The record's own `monitor_for`, set by whoever wrote it, including an AI agent.
-3. The organization's default window, `monitor.default_window` in the extension configuration (**Default monitor window** in the **How this org runs** strip).
+3. The organization's default window, `monitor.default_window` in the extension configuration (**Default monitor window** in the **How this org runs** settings, under Monitoring).
 4. 24 hours.
 
 Auto-propose has no one to choose: it uses the record's window, then the organization's default, then 24 hours.

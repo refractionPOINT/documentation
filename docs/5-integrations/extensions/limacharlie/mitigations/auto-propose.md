@@ -60,7 +60,7 @@ One proposal holds at most 250 hosts when auto-propose makes it. A bigger batch 
 - The first one is the **leader**. It holds the canaries, chosen from the whole batch. Hosts with your `rollout.canary_tag` are placed first.
 - The others are **followers**. Each has `follows: <leader's proposal id>` and no canaries of its own.
 - A follower is approved like any proposal, but its hosts are tasked only once the leader's rest wave has started, which is after its canaries verified and `rollout.wait` passed.
-- A follower halts when its leader does: `leader_halted`, `leader_rejected`, `leader_superseded` or `leader_expired`.
+- A follower halts when its leader does: `leader_halted`, `leader_rejected`, `leader_superseded` or `leader_expired`. It also halts when the leader ended with no canary verified (`leader_unverified`), when the leader can no longer be read (`leader_missing`), and when the [Community Edition limit](../mitigations.md#free-tier-limits) stopped the leader (`free_tier_limit`).
 - A later batch of the same record version follows the leader that is still open, so one burst that is read over several passes keeps a single set of canaries.
 - A monitor rollout has no followers. Each of its proposals has its own canaries, because its promotion to enforce goes through its own canary gate.
 
@@ -83,7 +83,8 @@ The unit is a host's row for a record. A host already in an open proposal of tha
 | The record was deactivated or deleted, and is active again | Yes. |
 | The sensor was deleted and restored | Yes. |
 | The mitigation reached its `expires_after` | No (`auto_expired_mitigation`). The author's chosen lifetime is the intent. |
-| The rollout halted for the host, it failed, it cannot run the record, or the record was not applicable or the thing was in use | No (`auto_halted`, `auto_failed`, `unsupported_on_host`, `not_applicable`, `skipped_in_use`). The engine does not loop on a refusal from a host. |
+| The rollout halted for the host, it failed, or the record was not applicable or the thing was in use | No (`auto_halted`, `auto_failed`, `not_applicable`, `skipped_in_use`). The engine does not loop on a refusal from a host. |
+| The host cannot run the record | No (`unsupported_on_host`), with one exception. When an upgrade or a setting can change the answer (an older sensor or Windows driver, performance mode, a macOS system extension that is not approved yet, Defender not active), a later proposal asks the host again once 7 days have passed. This applies to `file_write_deny`, `file_read_deny`, `kernel_feature_deny`, `service_sandbox`, `rpc_interface_deny`, `url_scheme_disable`, `asr_rule_set` and exec deny by location. |
 | The record changed | Yes, for the new version. A new version is a new decision. |
 
 A `propose` request can propose any of these hosts again.
@@ -119,6 +120,8 @@ To stop a record being chosen for a CVE, set it back to draft. A CVE that only d
 | `other_version_present` | Another version of this record is on the host and cannot be replaced yet. |
 | `removal_pending_reboot` | This record's removal on the host waits for a reboot. |
 | `module_loaded_at_boot`, `driver_loaded_at_boot` | This version's block did not hold at boot on the host. |
+| `sandbox_failed_after_start` | This version's service sandbox failed its checks when the service started, and the sensor undid it. A new version of the record may be proposed. |
+| `record_over_limit` | The organization holds more than 2,000 records, and this one is past the limit. What it already applied is left alone. |
 | `auto_rejected` | A person rejected this version for the host. |
 | `auto_expired` | Its proposal of this version expired unanswered. |
 | `auto_removed_manually` | A person, or something outside the engine, removed it from the host. |
@@ -187,4 +190,4 @@ Auto-propose emits `mitigation.proposed` for each proposal, with the fields abov
 
 - Latency is about one batch window after the vulnerability scan sees the host.
 - A host whose proposal was rejected, expired unanswered, or was removed by a person is not proposed again for that record version.
-- A proposal made by hand holds at most 400 hosts. If more are eligible, the first 400 are proposed and the rest are listed as `over_capacity`.
+- A proposal made by hand holds at most 360 hosts. If more are eligible, the first 360 are proposed and the rest are listed as `over_capacity`.

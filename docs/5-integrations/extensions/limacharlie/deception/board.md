@@ -4,7 +4,7 @@ Deception is built for MSSPs and teams that run many tenants through infrastruct
 
 ## The Deception board
 
-The board shows one row per organization, across every organization you can see, with its protection state and what needs attention. Open it from **Deception** in the web app's top navigation.
+Open **Deception** in the web app's top navigation. The **Organizations** view has one row per organization, across every organization you can see, with its protection state and what needs attention. The **By issue** view [groups the issues across organizations](#review-issues-across-organizations).
 
 ### Scope and permission
 
@@ -22,9 +22,21 @@ limacharlie deception fleet --sort status --status broken --status needs_attenti
 limacharlie deception fleet --group "$GROUP_ID" --sort hits24h
 ```
 
-`--status`, `--only`, `--site`, `--query` and `--include-no-deception` filter the whole scope, and a filter without `--sort` sorts by `hits24h`. Pass the answer's `next_cursor` as `--cursor` for the next page. The command fails rather than print an unfiltered board when a datacenter cannot apply a filter.
+`--status`, `--only`, `--site`, `--query`, `--issue` and `--include-no-deception` filter the whole scope, and a filter without `--sort` sorts by `hits24h`. `--issue` lists the organizations with one issue, for example `--issue pack_rule_broken` (run `limacharlie deception fleet --help` for the keys). `--dir` sets the direction and `--limit` the rows per page. Pass the answer's `next_cursor` as `--cursor` for the next page. The command fails rather than print an unfiltered board when a datacenter cannot apply a filter.
 
 **Order.** The board is sorted by live hits in the last 24 hours, most first, then by the worst status, then by hits in 7 days, so an organization that is being hit comes before one whose housekeeping is late. Click a column to sort by it. The sort and the filters are kept in the page's address, so a view can be shared.
+
+### Review issues across organizations
+
+Select **By issue** to find a problem that affects several customers. Choose all your organizations or a group. Each row counts the organizations with that issue and, for some issues, the affected hosts, rules or alert paths. The counts cover the whole scope, not only the rows loaded so far. An organization that is uninstalling, or whose configuration is disabled, has no issues here.
+
+For example, find **Missing or disabled rules** and select **View orgs**. Select an organization to open its **Health** page, find the rule and review the proposed fix. If you manage rules as code, check the shared configuration before you change individual organizations.
+
+An organization counts once per issue and can appear in several rows, so do not add up the rows. A count shown as a lower bound means more may be affected. **Incomplete placement** leaves out hosts that only wait to come online. If a datacenter does not answer, its organizations are not counted: check again later.
+
+The view uses each organization's [latest summary](#columns-and-freshness). Its [**Health** page](../deception.md#investigate-an-issue) also shows problems from the deployment plan, which the board does not have.
+
+In the API, `fleet_summary` returns the same counts in `rollups.board.issues`: per issue key, `orgs`, `affected` (absent when there is no count) and `at_least`. `board.issue` lists only the organizations with one issue.
 
 ### Statuses
 
@@ -35,7 +47,7 @@ Each row has one status: the first of these rules that matches, in this order. A
 | Uninstalling | An [uninstall](operations.md#uninstalling-before-you-unsubscribe) is in progress. |
 | Configuration disabled | The `ext-deception` configuration record is disabled: nothing is planned, placed or checked. |
 | Not configured | No policy is enabled, no token exists and no host holds a decoy: nothing can alert yet. |
-| Broken | Deception is not alerting: at least one alert path is deployed, and the `deception-alert` rule is missing or disabled (no read, modification or use of a decoy raises a detection), no alert path raises an alert, or only Delete paths still do. With nothing deployed the row reads Not configured or Needs attention, never Broken. Only a rule or a source a path needs can break it: a test that raised no detection never does (it is a [self-check](#the-self-check) warning on the host it ran on), and a path partly covered still alerts on the hosts that hold its decoy. |
+| Not alerting (`broken` in the API and CLI) | Deception is not alerting: at least one alert path is deployed, and the `deception-alert` rule is missing or disabled (no read, modification or use of a decoy raises a detection), no alert path raises an alert, or only Delete paths still do. With nothing deployed the row reads Not configured or Needs attention, never Not alerting. Only a rule or a source a path needs can break it: a test that raised no detection never does (it is a [self-check](#the-self-check) warning on the host it ran on), and a path partly covered still alerts on the hosts that hold its decoy. |
 | Needs attention | Alerts work, with something to fix: an alert path or token form is broken (a token form also when its daily test raised no detection), a policy is enabled but nothing is deployed yet, a shipped detection rule is missing, disabled, edited or has changed tags (the test rule included), the rules could not be checked, a path is only partly covered, or targeted hosts [can't report file activity](#hosts-that-cant-report-file-activity). |
 | Unavailable | Policies select templates the organization cannot run. |
 | Rolling out | A [rollout](operations.md#rollouts) is still running. |
@@ -55,21 +67,21 @@ Each row also has a verdict, the same one the organization's **Coverage** tab an
 
 - **Working**: every alert path works, every shipped rule is in place, nothing is unavailable, and every targeted host holds its decoys.
 - **Working, with gaps**: a reason of Not configured, Needs attention, Unavailable or Hosts missing decoys matches. Alerts work with gaps, or, for Not configured, nothing is set up to alert yet.
-- **Not alerting**: the Broken status.
+- **Not alerting**: the status of the same name.
 
 Observe mode, a running rollout round, an uninstall in progress and a disabled configuration never change the verdict by themselves; hosts the round has not reached yet still count. A missing, old or failed template test never changes it either: the daily test is a [self-check](#the-self-check) that says what it found. Only a token form whose test raised no detection is broken (`drop_form_broken`). `fleet_summary` returns the verdict as `verdict: {state, reasons}` (`working`, `gaps`, `not_alerting`), and an organization-wide [`coverage`](requests.md#coverage) returns the same object.
 
 ### Columns and freshness
 
-Columns: Organization, Status, Hits 24h, Hits 7d, Last hit, Alert paths, Hosts with decoys, Mode, Active tokens and Self-check. Hits come first. **Alert paths** gives the number broken (by a rule or a source), unverified and unavailable. A totals strip above the rows adds them up across the scope: organizations by status (click one to filter), hosts with decoys, live and observe hits, active tokens, what needs attention and the oldest summary. **Show only** narrows the board to organizations that are broken, unverified, with a rollout not complete, observing, with hosts that can't report file activity, or hit in 24 hours or 7 days.
+Columns: Organization, Status, Hits 24h, Hits 7d, Last hit, Alert paths, Hosts, Active tokens and Self-check. Hits come first. A narrow window hides Last hit, Active tokens and Self-check. **Alert paths** gives the number broken (by a rule or a source), partial and unavailable. A totals strip above the rows adds them up across the scope: organizations by status (click one to filter), hosts protected, live and observe hits, active tokens, what needs attention and the oldest summary. **Show only** narrows the board to organizations with partial alert paths, a rollout running, hosts missing decoys, hosts that can't report file activity, a policy in observe mode, live hits in 24 hours, or any hits in 24 hours or 7 days.
 
 - **Hits and the self-check are live**: they are read when the board loads.
 - **The coverage half of a row** (sensors, paths, rules, rollout, mode) is computed by the organization's daily run, whenever someone opens that organization's **Coverage** tab, and about 30 seconds after a subscribe, a configuration change, the start or end of a rollout round, or a change to one of the shipped `deception-*` detection rules. A tenant whose alert rule is switched off reads **Not alerting** within about a minute. With nothing changing, a row can be up to about a day old. **As of** says when the row was computed. If a later computation failed, the row keeps the earlier numbers and shows **Last run failed** with the reason.
-- **Hosts with decoys** is the number of hosts that hold a placed or verified decoy of an enabled policy, out of the distinct hosts the enabled policies target. It says how far the rollout got. It is not the billing count, which is in the organization's side panel.
+- **Hosts** is the number of protected hosts (hosts with a verified decoy) out of the hosts the enabled policies target. It also says when a protected host still misses a decoy of another template. It is not the [covered-sensor count](operations.md#billing), which is in the organization's side panel.
 - A count shown as `≥N` is a lower bound.
-- **Mode** reads Live, or "Observing N of M" when N of the M enabled policies observe on-host reads (a policy that alerts on use only is not counted).
+- **Mode**, in the side panel, reads Live, or "Observing N of M" when N of the M enabled policies observe on-host reads (a policy that alerts on use only is not counted).
 
-**Details** on a row opens a side panel next to the table (over it on a narrow window) without leaving the board. It shows why the row has its status, its numbers (hosts with decoys, alert paths with the broken ones, mode, hits, tokens, the last self-check, covered sensors for billing, and when the coverage was computed and by what), the top reasons, the requirement missing most often (for example "Subscribe ext-exfil"), and links to the organization's Deception page and its cases.
+**Details** on a row opens a side panel next to the table (over it on a narrow window) without leaving the board. It shows why the row has its status, its numbers (hosts with decoys, alert paths with the broken ones, mode, hits, tokens, the last self-check, covered sensors, and when the coverage was computed and by what), the top reasons, the requirement missing most often (for example "Subscribe ext-exfil"), and links to the organization's Deception page, its **Health** page and its cases.
 
 ### Hosts that can't report file activity
 
@@ -100,7 +112,7 @@ To see which hosts they are, call [`list_hosts`](requests.md#list_hosts) with `f
 Deception tests itself every day: the daily run fires each policy's test decoys and each token form's hidden test token (see [Test-fire](detections.md#test-fire)), and **Run self-check** (`test_fire`) runs it now. This is a background check. A template's test, missing, old or failed, never decides a status or the verdict, so a tenant you just pushed by infrastructure as code reads its real status at once, and a tenant whose test host is offline is not flagged for it. What it can still raise:
 
 - A **token form** whose latest test raised no detection is broken (**Needs attention**, `drop_form_broken`): its test goes through your organization's own webhook adapter, which nothing else checks.
-- A **template's** test that raised no detection while every rule and source the path needs is fine is a warning on the host it ran on (note code `test_not_proven`): in the path's coverage item and on that host in the host list (`list_hosts`' `warnings`). It never changes the host's status or a board count. The one count it does change is billing: such a path does not count toward covering a host (see [Billing](operations.md#billing)), so a failed test can only lower the bill. Check the sensor’s connection, the last rollout result and the [requirements for verification](decoys.md#sensor-requirements-for-placement) before retrying. A warning can remain visible until another test completes.
+- A **template's** test that raised no detection while every rule and source the path needs is fine is a warning on the host it ran on (note code `test_not_proven`): in the path's coverage item and on that host in the host list (`list_hosts`' `warnings`). It never changes the host's status or a board count. The one count it does change is covered sensors: such a path does not count toward covering a host (see [Billing](operations.md#billing)). That count does not set the price. Check the sensor’s connection, the last rollout result and the [requirements for verification](decoys.md#sensor-requirements-for-placement) before retrying. A warning can remain visible until another test completes.
 - The `deception-test` rule missing or disabled is a shipped rule you disabled, like any other (**Needs attention**, `test_rule_off`): no test runs until it is back.
 
 `fleet_summary` returns each row's `self_check` (an organization-wide [`coverage`](requests.md#coverage) returns the same object):

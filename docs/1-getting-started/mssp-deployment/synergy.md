@@ -107,7 +107,7 @@ flowchart LR
     TAG --> LATER["Host Posture, Deception<br/>(coming soon)"]
 ```
 
-The strongest example: once the reserved lockdown policy exists in the organization, a D&R rule on an endpoint event adds `appctl-lockdown`, and App Control locks a Windows or macOS host down on its next sync, while it stays reachable for your investigation. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr). The trigger has to be an event from the endpoint itself, so the tag lands on the right sensor.
+The strongest example: once the reserved lockdown policy exists in the organization, a D&R rule on an endpoint event adds `appctl-lockdown`, and App Control locks the host down on its next sync (Windows, macOS, and Linux when the policy names it), while it stays reachable for your investigation. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr). The trigger has to be an event from the endpoint itself, so the tag lands on the right sensor.
 
 ### Lookups and every rule engine: one threat-intel record
 

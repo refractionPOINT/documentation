@@ -2,7 +2,7 @@
 
 The `preference_set` action sets one key of a preference domain on a Mac, for every user of the host. Use it where the workaround for a flaw in an application is a preference that turns a feature off.
 
-It works on macOS only. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on macOS only. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

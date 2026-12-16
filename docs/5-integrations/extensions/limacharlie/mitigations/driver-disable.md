@@ -2,7 +2,7 @@
 
 The `driver_disable` action sets the start type of a Windows kernel driver to Disabled, so that it can no longer be loaded. Use it for a flaw in a driver the host does not need. A driver that is already loaded stays loaded until the host restarts: the action never unloads one.
 
-It works on Windows only, on Windows 10 version 1607, Windows Server 2016 and later. An older Windows answers `unsupported` with `platform_unsupported`. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Windows only, on Windows 10 version 1607, Windows Server 2016 and later. An older Windows answers `unsupported` with `platform_unsupported`. It needs sensor version 5.5.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

@@ -1,7 +1,7 @@
 # Config Hive: Network Control Rules
 
 !!! warning "Preview"
-    Network Control is a preview feature and not generally available. LimaCharlie turns it on one region at a time, and the hive exists only where it is on. See [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization).
+    Network Control is a preview feature. This hive exists in every region. Enforcement needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization).
 
 The `network_control_rule` hive holds the allow, deny and monitor rules of [Network Control](../../5-integrations/extensions/limacharlie/network-control.md). Each rule is one record. The record name is the **rule id**, which is what events report in `NETWORK_CONTROL_MATCHED_RULE_ID`. A rule says what traffic to match and what to do with it, and it can be limited to specific [policies](network-control-policy.md).
 
@@ -45,7 +45,7 @@ Every condition is optional. A rule matches a flow only when all the conditions 
 
 | Field | Description |
 | --- | --- |
-| `protocols` | List drawn from `tcp`, `udp` and `icmp`, with no repeats. `icmp` covers both ICMP and ICMPv6. Empty or omitted means any protocol, ICMP included, unless the rule has `ports`. |
+| `protocols` | List drawn from `tcp`, `udp` and `icmp`, with no repeats. `icmp` covers both ICMP and ICMPv6. Empty or omitted means all three, unless the rule has `ports`. Other IP protocols are never judged and always pass. |
 | `ports` | At most 256 entries. Each is a string `"N"` or a range `"L-H"`, or a JSON integer, from `0` to `65535`, with `L` no greater than `H`. An outbound rule matches the **remote** port and an inbound rule the **local** port. Ports apply to TCP and UDP only: **a rule that names `ports` never matches ICMP**, so ICMP is matched only by a rule without `ports`. To allow or deny ping, write a rule with `protocols: ["icmp"]` and no `ports`. Listing `icmp` in `protocols` together with `ports` is refused when you save. Omitted means any port. |
 | `remote_nets` | The remote address ranges. An object `{"cidrs": [...], "lookups": [...]}` with at least one entry in total. Omitted means any remote. See [Remote addresses](#remote-addresses). |
 | `remote_domains` | The remote names. An object `{"domains": [...], "lookups": [...]}` with at least one entry in total. **Outbound only**: refused unless `direction` is `outbound`. See [Remote domains](#remote-domains). |
@@ -160,8 +160,8 @@ Whether a window holds is the wall clock of the host's zone at that instant. A b
 A rule can name Lookups instead of listing every address or domain. Lookups are LimaCharlie's own named lists, they are synced and edited like any other hive, and the rule stays small.
 
 - To **save** a rule that references a Lookup you need `lookup.get` or `lookup.get.<name>` for that Lookup, in addition to `app_control.set`. Otherwise a rule could copy the contents of a list you may not read onto sensors. The Lookup does not have to exist yet when you save, so you can write the rule before the Lookup, for instance from infrastructure as code.
-- The cloud reads each Lookup when it builds a policy. A Lookup with a missing or unreadable entry, or a key that is not an address (for `remote_nets`) or a name (for `remote_domains`), stops **only the policies whose rules use it**. Their sensors keep their current policy, and an organization error is logged.
-- A rule whose `remote_nets` and `remote_domains` both resolve to nothing, for example because its Lookup is empty, is left out of the policy and logged. A rule limited to an empty list matches nothing. It never widens to any remote.
+- The cloud reads each Lookup when it builds a policy. A Lookup that is missing, disabled or unreadable, or that has a key that is not an address (for `remote_nets`) or a name (for `remote_domains`), stops **only the policies whose rules use it**. Their sensors keep their current policy, and an organization error is logged.
+- A rule whose `remote_nets` and `remote_domains` both resolve to nothing, for example because its Lookup is empty, is left out of the policy. No organization error reports it, so check the sensor's rule count (`NETWORK_CONTROL_N_RULES`) if a rule seems to have no effect. The same applies to a rule whose `policies` list names a policy that does not exist. A rule limited to an empty list matches nothing. It never widens to any remote.
 - **A rule cannot use an ACL-scoped Lookup.** A Lookup that carries any `acl:` scope tag is never copied into a Network Control policy, because the policy reaches sensors outside that scope. Because a Lookup need not exist when the rule is saved, this is checked when the policy is built, not at save. A rule that names one is handled like a missing Lookup: that policy stops updating, its sensors keep their current policy, and an organization error names the rule and the Lookup. Use a Lookup without an `acl:` tag instead.
 - The keys come from the Lookup's `lookup_data`. A lookup stored only in the optimized form is read from its indicators.
 - An organization's enabled rules can reference at most 64 distinct Lookups.

@@ -245,7 +245,15 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `sensors_busy` | Sensors have an inventory or planning pass already running: they are placed when it completes. |
 | `more_decoys_match` | More decoys match: send the request again to continue. |
 | `test_decoy_not_rotated` | Test decoys are not rotated. |
-| `teardown_sensors_offline` | Sensors were offline during the uninstall: their decoys stay inert on disk. |
+| `teardown_stopped` | The cleanup after an unsubscribe stopped before every decoy was handled. |
+| `teardown_left_behind` | You unsubscribed without an uninstall, and some decoys could not be proven removed: their files may still be on those hosts. |
+| `no_sign_in_source` | A policy selects a template that needs Entra ID or Okta sign-in logs, and none is connected; policy and template name it. |
+| `retire_held_config_disabled` | The configuration record is disabled: no decoy is retired until it is enabled. |
+| `retire_held_config_skipped` | Part of the configuration could not be read: no decoy is retired for configuration reasons until it is fixed. |
+| `rollout_fail_streak` | The rollout pass stopped after too many sensors in a row failed. The next pass retries them. |
+| `failed_placements_redeployed` | Sensors whose last placement failed were deployed again. |
+| `test_run_pending` | The alert path already has a test running: not tested again until it ends (`retry_at`). |
+| `test_hourly_limit` | The test decoy had the most tests an hour allows: not tested again until `retry_at`. |
 | `pack_check_failed` | The shipped detection rules could not be checked this time. |
 | `pack_rule_broken` | A shipped detection rule is missing or disabled; rule names it. |
 | `nothing_to_test` | No alert path to test: no enabled policy selects a usable template. |
@@ -516,13 +524,14 @@ The first page also has `unknown_process`: reads whose event named no process, w
 
 Per template and layer: `active`, `unavailable` with the missing piece, `partial` or `broken` (see [Coverage statuses](decoys.md#coverage-statuses)). This per-template view is organization-level: `active` is not proof that every selected host is covered. Use the host counts below, and `list_hosts`, for that. It also returns:
 
-- `coverage.sensors`: `targeted`, `with_decoys` and `total` (every sensor a decoy can go on), each with an `_exact` flag that is false when the count is a lower bound. With `policy`, the counts are that policy's own, except `total`. The [board's](board.md#columns-and-freshness) **Hosts with decoys** column is these numbers.
+- `coverage.sensors`: `targeted`, `with_decoys` and `total` (every sensor a decoy can go on), each with an `_exact` flag that is false when the count is a lower bound. With `policy`, the counts are that policy's own, except `total`.
 - `coverage.sensors.by_status`: the targeted hosts by [host status](decoys.md#host-status), judged as `list_hosts` judges them. `offline` counts the targeted hosts whose last rollout visit found them offline, and `offline_now` the targeted sensors offline now; both overlap the statuses, so do not add them to them. `unlisted` is the targeted sensors with no host row yet.
 - `coverage.sensors.file_events_unavailable`: the targeted hosts whose sensor [can't report file activity](board.md#hosts-that-cant-report-file-activity), with `file_events_unavailable_exact`.
 - Per item, `sensors_verified`, `sensors_failed` and `sensors_skipped`, and, with skips, `skipped_platforms`: the skipped sensors by platform, to pick a template whose folder exists on those hosts.
 - Per item with a `note`, `note_code` and `note_codes` (one per sentence, in order; see [note codes](#codes-notes)), so a program never parses the sentence.
 - `coverage.tag_gaps`: verified decoys on sensors that do not carry the template's tag yet.
 - `drops`: one row per token form in use (see [Testing and coverage](drops.md#testing-and-coverage)). A form that is not `active` has a `reason`. A broken or edited rule row has `rule`, the name to pass to [`restore_rules`](#restore_rules).
+- `edition`: whether the [free tier limits](../deception.md#free-tier-limits) apply. `edition` is `community` or `standard`, `is_free_tier` says the same as a boolean, and `tier_state` is `current`, `stale` or `unknown` (with `tier_checked_at`). On the free tier, `endpoints` and `drops` each give `limit`, `used` and `used_exact`.
 - `sources`: what the organization sends.
 - `metering`: the last completed UTC day's `covered_sensors` and `covered_sensors_distinct`, and `active_drops`.
 - `coverage.pack_check` and `coverage.pack_issues`: the [rule integrity](decoys.md#rule-integrity) result. Each issue has `edited`: whether restoring the rule would replace a change you made to its content.

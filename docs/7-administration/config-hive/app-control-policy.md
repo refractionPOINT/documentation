@@ -20,8 +20,8 @@ Both hives are partitioned by organization, like the other Config Hive types. Ea
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `priority` | No | Integer, default `0`. A lower number is evaluated first. Policies with the same priority are ordered by record name, ascending. |
-| `platforms` | No | List of `windows`, `macos` and `linux`. A sensor matches if it runs any one of them. `linux` needs endpoint agent 5.4.4 or later; an older Linux sensor ignores the policy. Empty or omitted means Windows and macOS; a Linux sensor is matched only by a policy that names `linux`. |
+| `priority` | No | Integer from `-2147483648` to `2147483647`, default `0`. A lower number is evaluated first. Policies with the same priority are ordered by record name, ascending. |
+| `platforms` | No | List of `windows`, `macos` and `linux`, with no duplicates. A sensor matches if it runs any one of them. `linux` needs endpoint agent 5.4.4 or later; an older Linux sensor ignores the policy. Empty or omitted means Windows and macOS; a Linux sensor is matched only by a policy that names `linux`. |
 | `tags` | No | List of sensor tags. A sensor matches only if it carries all of them. Empty or omitted matches any sensor. At most 64 tags, each at most 256 bytes, with no duplicates and no leading or trailing whitespace. |
 | `mode` | Yes | `off`, `permissive`, `permissive_sync` or `enforcing`. See [Modes](#modes). |
 | `stance` | Yes | `allowlist` or `blocklist`. There is no default, so you always choose one on purpose. See [Stance](#stance). |
@@ -80,7 +80,8 @@ The sensor works through the policy in a fixed order and stops at the first answ
 1. Deny rules. A matching deny rule always blocks, with one exception: on Windows and macOS, the sensor allows its own binaries, recognized by their code signature, before it checks any rule.
 2. Allow rules.
 3. OS vendor trust, if `trust_os_vendor` is `true`.
-4. The stance.
+4. Installer rules: a process started by a trusted installer, or a file one wrote.
+5. The stance.
 
 ## Programs that are already running
 

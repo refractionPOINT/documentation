@@ -69,26 +69,26 @@ flowchart LR
     E --> F["Tag a few machines,<br/>then more"]
 ```
 
-1. A broad audit policy with no tag. Every program it would block shows up as an `APP_CONTROL_DENIED` event marked not enforced. Nothing is blocked.
+1. A broad audit policy with no tag. Programs it would block show up as `APP_CONTROL_DENIED` events marked not enforced, with repeats folded into summaries. Nothing is blocked.
 2. Turn those would-be blocks into allow rules. Report them with a D&R rule, group them by signer or path, and add a `signer` rule for software that appears across many machines (see [Reading would-be blocks](../../5-integrations/extensions/limacharlie/app-control.md#reading-would-be-blocks)). Audit mode is how the customer's allow list gets built, from what their machines actually run.
 3. A rehearsal policy on a pilot tag such as `app-control-soak`.
 4. An enforcing policy on `app-control-enforce`. Tag a few machines, then more.
 
 See [Rolling out](../../5-integrations/extensions/limacharlie/app-control.md#rolling-out) and the [staged rollout policies](../../7-administration/config-hive/app-control-policy.md#staged-rollout-by-tag). Keep the broad audit policy at the end: a sensor that stops matching every policy keeps enforcing the last one it received.
 
-**Lockdown.** A reserved `lockdown` policy matches the tag `appctl-lockdown` and lets only OS-vendor software, the sensor and rules you named for lockdown run. Covers Windows, macOS and Linux once the policy names them; an older policy with no platform list covers Windows and macOS only until extended. Create the policy once per organization ("Set up lockdown" on the Policies tab); tagging alone does not create it. A D&R `add tag` action can then contain a host automatically. Check that the host applied the policy. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr).
+**Lockdown.** A reserved `lockdown` policy matches the tag `appctl-lockdown` and lets only OS-vendor software, the sensor and software allowed by your rules run. The rules that count are those that name `lockdown` and those with no `policies` list, which apply to every policy. Scope your everyday allow rules to their own policies if they must not apply during containment. Covers Windows, macOS and Linux once the policy names them; an older policy with no platform list covers Windows and macOS only until extended. Create the policy once per organization ("Set up lockdown" on the Policies tab); tagging alone does not create it. A D&R `add tag` action can then contain a host automatically. Check that the host applied the policy. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr).
 
-**What it produces.** `APP_CONTROL_DENIED` and related events. Four managed alert rules (enforced block, break-glass, policy refused, resident terminated) are off by default; turn them on in your template. A compliance evidence export gives the customer's auditor a report.
+**What it produces.** `APP_CONTROL_DENIED` and related events. Four managed alert rules (enforced block, break-glass, policy refused, resident terminated) are off by default; turn them on in your template (see [Managed alerts](../../5-integrations/extensions/limacharlie/app-control.md#managed-alerts)). A compliance evidence export gives the customer's auditor a report.
 
 **Billed.** [[price:app_control]] per endpoint per month.
 
 ## Network Control (preview)
 
-**What it is.** A host firewall the sensor enforces on Windows, macOS and Linux, part of the Application Control extension. Ordered allow, deny and monitor rules, and a default for each direction. Not generally available yet, and turned on region by region. See [Network Control](../../5-integrations/extensions/limacharlie/network-control.md).
+**What it is.** A host firewall the sensor enforces on Windows, macOS and Linux, part of the Application Control extension. Ordered allow, deny and monitor rules, and a default for each direction. In preview, and available in every region. It needs endpoint agent 5.6.0 or later, and kernel driver 5.6.0 or later on Windows. See [Network Control](../../5-integrations/extensions/limacharlie/network-control.md).
 
 **When.** After Application Control, for customers who want default-deny outbound on servers. Cloud VMs need the metadata service and DNS allowed first: the page has ready-to-save records for Google Cloud, AWS and Azure.
 
-**At scale.** Policies are `network_control_policy` records and rules are `network_control_rule` records. The rollout is the same by tag: a permissive policy first, a `monitor` default or `monitor` rules to soak, then enforcing on a pilot tag. Shared address and domain lists are org Lookups, so each tenant supplies its own resolvers without changing the rules. Git Sync does not carry these two hives yet. For tenants that subscribed before Network Control was turned on in their region, add the three Network Control events to event collection, and re-key `ext-app-control` if rules use Lookups (see [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization)). Roll back with an explicit `mode: off`, never by deleting the policy.
+**At scale.** Policies are `network_control_policy` records and rules are `network_control_rule` records. The rollout is the same by tag: a permissive policy first, a `monitor` default or `monitor` rules to soak, then enforcing on a pilot tag. Shared address and domain lists are org Lookups, so each tenant supplies its own resolvers without changing the rules. Git Sync does not carry these two hives yet. Tenants need the Exfil extension to collect the three Network Control events. For tenants that subscribed to Exfil before the events were added to its default lists, add the events to event collection. For tenants that subscribed to Application Control before it could read Lookups, re-key `ext-app-control` if rules use Lookups (see [Turning it on in an organization](../../5-integrations/extensions/limacharlie/network-control.md#turning-it-on-in-an-organization)). Roll back with an explicit `mode: off`, never by deleting the policy.
 
 **What it produces.** `NETWORK_CONTROL_DENIED` and related events. Two managed alert rules (policy refused, enforced deny) are off by default.
 
@@ -130,9 +130,7 @@ Host Posture is not generally available yet, and its documentation is not publis
 
 ## Deception (coming soon)
 
-Deception is in early access and is not generally available yet. Its documentation is not published.
-
-<!-- TODO(link): Deception -> ../../5-integrations/extensions/limacharlie/deception.md -->
+Deception is in early access. See [Deception](../../5-integrations/extensions/limacharlie/deception.md) for how it works and how to set it up.
 
 **What it is.** Two kinds of traps that no user has a reason to touch, so a hit is a strong signal. Backup jobs, indexers and link-preview scanners can still touch them, which is what observe mode is for.
 
