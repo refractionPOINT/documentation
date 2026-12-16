@@ -13,7 +13,7 @@ This is part of [experimental Workflows availability](index.md).
 ## Set up one action
 
 1. Create an API key in the target with only the permissions the action needs. For example, searching entities needs `cloudsec.get`.
-2. Store that key in the controller's Secrets Manager, under a name such as `customer-a-read`.
+2. Store that key in an enabled Secret in the controller's Secrets Manager, under a name such as `customer-a-read`.
 3. In the workflow, select the LimaCharlie action. Choose another organization, enter the target's OID and select the Secret.
 4. Save the draft. In **Approval**, review the destination, Secret reference and source version, and explicitly allow the required Secret before saving the policy.
 5. Start the approved workflow. A write also needs the usual human approval immediately before that action.
@@ -147,26 +147,40 @@ To make a failed subset retryable, declare an array input such as `customers` an
 
 ## CLI and infrastructure as code
 
-Save the example source as `customer-search-batch.json`, then review its configuration locally:
+These commands require LimaCharlie CLI **5.24.0 or later**. Select the controller organization in your CLI configuration.
+
+Save the reusable example above as `customer-search.json` and the coordinating example as `customer-search-batch.json`. Replace the example OIDs and Secret names with your own. Provision the enabled Secrets in the controller before authorizing them.
+
+Validate and save the reusable workflow first, then approve it for subflow use:
+
+```sh
+limacharlie workflow validate --file customer-search.json
+limacharlie workflow save customer-search --file customer-search.json
+limacharlie workflow policy set customer-search \
+  --source-file customer-search.json --allow-subflow
+```
+
+Copy the returned `sha256` from validation into the coordinating source's `scan.sha256`, replacing the placeholder. Review and save that source, then approve its credential access:
 
 ```sh
 limacharlie workflow organizations lint --file customer-search-batch.json
-limacharlie workflow organizations plan customer-search-batch --file customer-search-batch.json \
-  --inputs-json '{"query":"suspicious.example"}'
-```
-
-Lint is offline. Plan reads the controller's sources, policies and monthly usage; it never reads Secret values or calls a target. Missing grants and insufficient caps block the plan. Target API-key access remains unverified until execution.
-
-After saving the workflow source and reviewing it, create its controller policy with explicit credential access:
-
-```sh
+limacharlie workflow save customer-search-batch --file customer-search-batch.json
 limacharlie workflow policy set customer-search-batch \
   --source-file customer-search-batch.json --allow-manual \
   --organization-key hive://secret/customer-a-read \
   --organization-key hive://secret/customer-b-read
 ```
 
-This creates a policy. To replace one, read its current etag and pass `--etag`, repeating every grant you intend to keep. `workflow policy pin` approves a new source digest while retaining existing rights. Provision each Secret separately before authorizing it.
+These commands create new records. To replace an existing source or policy, read its current etag and pass `--etag`; when replacing a policy, repeat every grant you intend to keep. `workflow policy pin` approves a new source digest while retaining existing rights.
+
+With both workflows and policies saved, check the plan without starting a run:
+
+```sh
+limacharlie workflow organizations plan customer-search-batch --file customer-search-batch.json \
+  --inputs-json '{"query":"suspicious.example"}'
+```
+
+Lint is offline. Plan reads the controller's sources, policies and monthly usage; it never reads Secret values or calls a target. Missing grants and insufficient caps block the plan. Target API-key access remains unverified until execution.
 
 Use `workflow organizations status RUN_ID` to inspect per-organization receipts. `workflow organizations retry RUN_ID` prints a proposed subset for review; it starts nothing. Unknown write outcomes require reconciliation.
 
