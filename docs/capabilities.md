@@ -598,7 +598,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Workflows (experimental) {#workflows}
 
-- What it does: Connects events, decisions, approvals, signals and actions in a versioned workflow. A rule can start one without creating a detection. Optional features ask people or your AI agents for structured answers, read from services inside your network through a runner you host, keep shared typed tables, show selected run values, test drafts with live reads made as the signed-in user, gate releases with reviews, tests, start limits and monitors, and act in other organizations in the same region through grants each target organization owns.
+- What it does: Connects events, decisions, approvals, signals and actions in a versioned workflow. A rule can start one without creating a detection. Optional features ask people or your AI agents for structured answers, read from services inside your network through a runner you host, keep shared typed tables, show selected run values, test drafts with live reads made as the signed-in user, gate releases with reviews, tests, start limits and monitors, and act in other organizations using explicitly approved API-key Secret references.
 - Good fit for: Teams in the experimental rollout that need repeatable automation across services, and service providers running one approved workflow across many customer organizations. Confirm access for the organization before proposing Workflows.
 - Requires: none
 - You provide: An enabled organization, explicit workflow permissions, a reviewed definition and an approval policy.

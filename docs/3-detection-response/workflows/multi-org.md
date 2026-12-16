@@ -1,313 +1,168 @@
----
-description: Run Workflows across several organizations in the same region - targeted steps, remote workflows and fleet runs, authorized by grants each target organization owns.
----
-
 # Multiple organizations
 
-!!! warning "Experimental"
-    Multi-organization workflows are available only where the [catalog](index.md#capabilities) lists the `multi_org` capability, and only between organizations in the same region. Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
+A workflow can use a customer's API key to perform a LimaCharlie action in that customer's organization. On the node, choose the **Organization ID** and an **API key Secret**. A node without an organization override uses the workflow's own organization and identity.
 
-A workflow in one organization, the **controller**, can act in other organizations, the **targets**. A service provider can search a customer's users, open a case in a customer's organization, or run the same hunt across hundreds of tenants from one workflow, with one approval.
+The organization holding the workflow is the **controller**. The organization receiving the action is the **target**. Store the target's API key in a Secret in the controller. The target needs no workflow, fleet, role or delegation record.
 
-No credential is shared. Each target keeps its own API key in its own [secret](../../7-administration/config-hive/secrets.md) and decides, in a record it owns, which controller workflows may use that key and for which actions. The controller never reads the key. A workflow without the `organization` field behaves exactly as before.
+This is part of [experimental Workflows availability](index.md).
 
-## How it fits together
+## Set up one action
 
-Access needs a record on each side. Neither side alone grants anything.
+1. Create an API key in the target with only the permissions the action needs. For example, searching entities needs `cloudsec.get`.
+2. Store that key in the controller's Secrets Manager, under a name such as `customer-a-read`.
+3. In the workflow, select the LimaCharlie action. Choose another organization, enter the target's OID and select the Secret.
+4. Save the draft. In **Approval**, review the destination, Secret reference and source version, and explicitly allow the required Secret before saving the policy.
+5. Start the approved workflow. A write also needs the usual human approval immediately before that action.
 
-| Where | Record | Holds | Written with |
-| --- | --- | --- | --- |
-| Controller | `workflow_fleet/<fleet>` | A named list of target organization IDs | `workflow_policy.set` |
-| Controller | `workflow_policy/<workflow>`, field `fleets` | Which fleets and roles this workflow may use | `workflow_policy.set` |
-| Target | `workflow_delegation/<role>` | Which controller and workflows may act here, which actions, as which local key, and which local workflows they may start | `workflow_policy.set` plus read access to referenced local policies, secrets, connections, tables, AI agents and fleets |
+Saving a node changes the draft only. It does not grant Secret access, publish the workflow, test the key or start a run. Choosing a Secret name does not prove that the key belongs to the destination or has the required permissions; those checks happen when the action executes.
 
-A **role** is the name of a grant in the target, such as `investigate` or `respond`. A connection to a target is the pair (target organization ID, role). The same role name in two targets refers to two separate grants, each written by its own organization.
+Different nodes can use different keys for the same organization. For example, use a read-only key for a search and a separate key for a response action. Both Secrets belong in the controller.
 
-There are three ways to act in a target:
+## Source and policy
 
-| Step | Does | Data returned to the controller |
-| --- | --- | --- |
-| A [targeted step](#targeted-steps) | Runs one `lc`, `sensor.*` or `extension` action in one target, as the target's key | The action's output |
-| [`remote_workflow`](#remote-workflows) | Starts one of the target's own approved workflows and waits for it to end | Organization ID, run ID, final state and reason |
-| [`for_each_org`](#fleet-runs) | Runs one approved workflow once per organization in a fleet | Only per-organization states and counts |
-
-Use a targeted step when the controller needs the result, such as an investigation that combines answers from one customer. Use `remote_workflow` or `for_each_org` when the work and its data should stay in each target.
-
-## Set up access as code
-
-Every record is an ordinary [Hive](../../7-administration/config-hive/index.md) record, so it can be enabled, disabled, given an expiry and replaced with an etag like any other. Records are strict JSON: unknown fields, `null`, duplicate keys and wrong types are refused. Names are slugs matching `^[a-z][a-z0-9_-]{0,63}$`. Organization IDs are lowercase UUIDs.
-
-These Hives are never included by sync's `--all` or `--all-available`. With LimaCharlie CLI 5.22.0 or later, select `--hive-workflow-fleet` in the controller and `--hive-workflow-delegation` in the target. Apply the fleet before the controller policy and the delegation after the local policies and resources it uses. The examples below use the individual record commands.
-
-### 1. In each target: store a key and grant a role
-
-Keep separate keys for investigation and response. Store them in the target's secrets as `soc-investigate` and `soc-respond`. Give each key only the permissions its actions need.
-
-Save the read-only grant as `investigate.json`.
-
-```json
-{
-  "source_oid": "11111111-1111-4111-8111-111111111111",
-  "workflows": ["customer-triage"],
-  "identity": "hive://secret/soc-investigate",
-  "actions": ["lc.entity.search", "sensor.get"]
-}
-```
-
-Save the response grant as `respond.json`. The fleet example searches for a user before opening a case, so this role needs both actions.
-
-```json
-{
-  "source_oid": "11111111-1111-4111-8111-111111111111",
-  "workflows": ["customer-triage", "user-sweep"],
-  "identity": "hive://secret/soc-respond",
-  "actions": ["lc.entity.search", "lc.case.create"],
-  "remote_workflows": {"contain-host": "<digest of contain-host approved in this organization>"}
-}
-```
-
-| Field | Required | Meaning |
-| --- | --- | --- |
-| `source_oid` | Yes | The controller organization. It cannot be the target itself. |
-| `workflows` | Yes | 1 to 64 controller workflow names that may use this role |
-| `actions` | No | 1 to 128 exact action names the controller may run here, as this organization's key |
-| `identity` | With `actions` | A `hive://secret/<name>` reference to a secret in this organization holding the key the actions run as |
-| `remote_workflows` | No | 1 to 64 workflows of this organization that the controller may start, each mapped to the exact digest it may start |
-
-A grant needs `actions`, `remote_workflows` or both. Action names:
-
-| Name | Allows |
-| --- | --- |
-| `lc.<action>` | A [LimaCharlie action](actions.md#limacharlie-actions), for example `lc.entity.search`. Extension-backed actions use the same form, for example `lc.case.create`. |
-| `sensor.get`, `sensor.verify`, `sensor.isolate` | The [sensor steps](actions.md#sensors-and-isolation) |
-| `extension:<extension>/<action>` | An [extension action](actions.md#extension-actions), for example `extension:ext-cases/create_case` |
-
-Lists have no wildcards. For a [fleet run](#fleet-runs) in delegated mode, list the coordinating workflow (`user-sweep`) in `workflows`. The reusable workflow (`user-hunt`) runs under that grant. Listing it separately would authorize it to act as a controller too.
-
-The grant adds no permission. Every action still runs with exactly the permissions of the target's key, and extension actions still need the target's subscription. Creating, widening, re-enabling or extending a grant that names an `identity` requires read access to that secret. You can still narrow or disable the grant without secret access.
-
-For a remote grant, publish the target workflow and its policy first. The person granting access must be able to read each enabled local policy in `remote_workflows` and its secrets, including those in shared connections. The writer also needs read access to the enabled connections, tables, AI agents and fleets the policy references. A remote-only grant needs no separate `identity`. At dispatch the engine also checks the approved digest and `allow_subflow`.
-
-Replace the digest placeholder with the approved SHA-256, or omit `remote_workflows` for an actions-only role. Use the same file for customers that have the same local secret name and approved revision. Run this command with a list of customer organization IDs, one per line.
-
-```sh
-(
-  while IFS= read -r oid || [ -n "$oid" ]; do
-    [ -n "$oid" ] || continue
-    for role in investigate respond; do
-      limacharlie --oid "$oid" workflow delegation set "$role" --file "$role.json" </dev/null || exit 1
-    done
-  done < customers.txt
-)
-```
-
-This creates new records only. For an existing role, read it first with `limacharlie workflow delegation get ROLE` in the target and pass the returned `--etag` to replace it. If you need to stop access immediately, run `limacharlie workflow delegation disable respond` in that target. This leaves the grant in place for review.
-
-### 2. In the controller: name a fleet
-
-```json
-{"oids": ["22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"]}
-```
-
-```sh
-limacharlie workflow fleet set customers --oid 22222222-2222-4222-8222-222222222222 --oid 33333333-3333-4333-8333-333333333333
-```
-
-- `oids` holds 1 to 2,000 unique organization IDs, never the controller's own.
-- A fleet is an explicit list. To start from an [Organization Group](../../7-administration/access/user-access.md#access-via-organization-groups), preview the membership with `limacharlie workflow fleet import-group customers --group GROUP_ID --dry-run`. To apply the snapshot, omit `--dry-run` and supply the existing fleet’s `--etag` when replacing it. The record is a snapshot: adding an organization to the group later changes nothing, and group membership never grants access by itself.
-- Adding organizations is checked again like any change that widens access. A running fleet run never picks up new members, and an organization removed from the fleet is refused at its next dispatch.
-
-### 3. In the controller: allow a workflow to use the fleet
-
-Add `fleets` to the workflow's policy, mapping each fleet to the roles the workflow may use:
-
-```json
-{
-  "sha256": "<approved digest of customer-triage>",
-  "allow_manual": true,
-  "fleets": {"customers": ["investigate", "respond"]}
-}
-```
-
-- At most 32 fleets, each with 1 to 32 unique roles.
-- Adding a fleet or a role needs read access to the enabled fleet record. Removing one does not.
-- `fleets` belongs only in the policy. A source that holds it at its top level is refused.
-- Nothing enables access automatically. A workflow can act in a target only when the policy names the fleet and role, the fleet lists the target, and the target's grant names this controller and workflow.
-
-## Targeted steps
-
-A top-level `lc`, `sensor.get`, `sensor.verify`, `sensor.isolate` or `extension` step can carry `organization`. The step then runs in that target as the target's key, and its output returns to the controller like any other step's output.
-
-This workflow finds a user in a customer's organization and, after a person approves, opens a case there:
+A top-level `lc`, `extension`, `sensor.get`, `sensor.isolate` or `sensor.verify` step can carry an `organization` object:
 
 ```json
 {
   "schema": 1,
-  "inputs": {"customer": "string", "user": "string"},
+  "inputs": {"query": "string"},
+  "steps": [
+    {
+      "id": "find",
+      "use": "lc",
+      "action": "entity.search",
+      "organization": {
+        "oid": "22222222-2222-4222-8222-222222222222",
+        "api_key": "hive://secret/customer-a-read"
+      },
+      "with": {"q": "$input.query", "limit": 10}
+    }
+  ]
+}
+```
+
+The policy pins the exact source and permits the Secret references it uses:
+
+```json
+{
+  "sha256": "<SHA-256 of the approved source bytes>",
+  "allow_manual": true,
+  "organization_keys": ["hive://secret/customer-a-read"]
+}
+```
+
+Replace the digest placeholder before saving. The writer approving a policy must have read access to every permitted Secret. Adding credential access, approving another source version, re-enabling a policy or extending its expiry checks that authority again. Removing access does not require access to the removed Secret.
+
+- Both `oid` and `api_key` are required. `oid` may be a canonical lowercase organization UUID or an existing reference, such as `$input.customer`.
+- `api_key` must be a literal `hive://secret/<name>` reference. Never put the key value into source, inputs, mocks or a template.
+- A reference-valued OID does not make one key valid for every customer. The key must belong to the resolved organization. A mismatch fails; it never falls back to the controller's identity.
+- To act in the controller, leave the override off. An explicit override naming the controller is refused.
+- Secret **names** are visible in source, exports and pending approval details. Secret **values** are fetched only for execution and do not appear in run results.
+- A targeted action cannot be nested in `foreach`, `parallel` or another reusable workflow. Use the organization loop below for multiple tenants.
+- `sensor.isolate` and its `sensor.verify`, and email bulk preview and execute, must use the same destination and Secret reference. Existing [protected action requirements](actions.md#actions-that-need-approval) still apply.
+
+For infrastructure as code, declare the source and policy as the ordinary `workflow` and `workflow_policy` Hive records. Provision Secrets separately. No target-side workflow records are needed, and importing a source never grants access to a Secret.
+
+## Run in several organizations
+
+Use `for_each_org` to run one approved, reusable workflow once for each explicitly listed destination. The reusable workflow is stored in the **controller**, and its policy must allow subflow use and approve the pinned digest. Its LimaCharlie actions inherit the selected target and API key.
+
+For example, the reusable workflow searches for the same indicator in each customer's entities:
+
+```json
+{
+  "schema": 1,
+  "inputs": {"query": "string"},
   "steps": [
     {"id": "find", "use": "lc", "action": "entity.search",
-     "organization": {"fleet": "customers", "role": "investigate", "oid": "$input.customer"},
-     "with": {"q": "$input.user", "kind": "user"}},
-    {"id": "approve", "use": "approval", "timeout_seconds": 3600},
-    {"id": "open_case", "use": "lc", "action": "case.create",
-     "organization": {"fleet": "customers", "role": "respond", "oid": "$input.customer"},
-     "with": {"summary": "Review suspicious activity for a user"}}
+     "with": {"q": "$input.query", "limit": 10}}
   ]
 }
 ```
 
-- `fleet`, `role` and `oid` are all required. Only `oid` may be a reference, to an input or an earlier output. The fleet, role, action and any digest or secret are always literal, so a reviewer sees them in the approved source.
-- The target must be in the fleet, the policy must allow the fleet and role, and the target's grant must name this workflow and the action. These are checked again before every dispatch.
-- Every targeted write needs an unconditional `approval` step immediately before it. The pending approval shows the target organization ID, the role and the fleet. Existing [protected action](actions.md#actions-that-need-approval) rules still apply.
-- `sensor.isolate` and its `sensor.verify`, and a bulk email preview and its execute, must name the same target.
-- Targeted steps are allowed only at the top level, not inside `foreach`, `parallel` or a subflow.
-
-## Remote workflows
-
-A `remote_workflow` step starts one of the target's own workflows and waits for it to end. The target's workflow runs entirely in the target, with the target's own policy, key, connections and approvals:
-
-```json
-{"id": "contain", "use": "remote_workflow",
- "organization": {"fleet": "customers", "role": "respond", "oid": "$input.customer"},
- "workflow": "contain-host", "sha256": "<digest approved in the target>",
- "with": {"sid": "$input.sid"}}
-```
-
-- An unconditional `approval` step must come immediately before it.
-- In the target, `contain-host` must have a policy with `allow_subflow: true` approving exactly that digest, and the `respond` grant must map `contain-host` to the same digest in `remote_workflows`.
-- The output contains `oid`, `run_id`, `state` and `reason`. Check the returned state before continuing because a target run can fail. Nothing the target's run read or produced comes back.
-- The target's run cannot itself start another remote workflow. There are no delegation chains.
-
-## Fleet runs
-
-A `for_each_org` step runs one approved workflow once in each selected organization of a fleet. This coordinating workflow, `user-sweep`, asks for one approval and then runs `user-hunt` in each customer:
+The coordinating workflow names the destinations and asks for one approval before starting them:
 
 ```json
 {
   "schema": 1,
-  "inputs": {"user": "string"},
+  "inputs": {"query": "string"},
   "steps": [
     {"id": "approve", "use": "approval", "timeout_seconds": 3600},
-    {"id": "scan", "use": "for_each_org",
-     "organization": {"fleet": "customers", "role": "respond"},
-     "workflow": "user-hunt", "sha256": "<digest of user-hunt>",
-     "with": {"user": "$input.user"},
-     "max_organizations": 500, "concurrency": 8, "stop_after_failures": 10}
+    {
+      "id": "scan",
+      "use": "for_each_org",
+      "workflow": "customer-search",
+      "sha256": "<approved digest of customer-search>",
+      "targets": [
+        {"oid": "22222222-2222-4222-8222-222222222222", "api_key": "hive://secret/customer-a-read"},
+        {"oid": "33333333-3333-4333-8333-333333333333", "api_key": "hive://secret/customer-b-read"}
+      ],
+      "with": {"query": "$input.query"},
+      "max_organizations": 2,
+      "concurrency": 2,
+      "stop_after_failures": 1
+    }
   ]
 }
 ```
+
+The coordinating policy's `organization_keys` must permit both Secret references. Existing reusable-workflow restrictions and extension grants still apply. A child cannot start another organization loop or a subflow. A protected write in the reusable workflow still needs its own approval.
 
 | Field | Meaning |
 | --- | --- |
-| `organization` | The fleet and role. No `oid`: the step runs over the fleet. |
-| `oids` | Optional. A subset of the fleet: 1 to 2,000 literal IDs, or a reference such as `"$input.targets"`. An ID outside the fleet refuses the run. Nothing is dropped silently. |
-| `max_organizations` | Required, 1 to 2,000. A selection larger than this refuses the run instead of being truncated. |
-| `concurrency` | 1 to 32, default 4. Organizations in progress at once. |
-| `stop_after_failures` | 1 to 2,000, default 1. After this many failures no new organization starts. Organizations already started finish and keep their results. |
-| `mode` | `delegated` (default) or `remote` |
+| `targets` | Required list of distinct literal OIDs and literal controller Secret references. No controller OID. |
+| `oids` | Optional subset of the declared OIDs, either a literal list or an existing reference. Omit to select all declared targets. Unknown OIDs, duplicates and empty selections are refused. |
+| `workflow`, `sha256` | The controller's reusable workflow and its approved digest. |
+| `max_organizations` | Required maximum selection, from 1 to 2,000. A larger selection is refused, never truncated. |
+| `concurrency` | Organizations in progress at once, from 1 to 32; default 4. |
+| `stop_after_failures` | Stop starting organizations after this many failures, from 1 to 2,000; default 1. Started work remains controllable. |
 
-### Delegated mode
+There is one `for_each_org` per coordinating workflow. It immediately follows an unconditional approval; only `transform`, `map` and `filter` may precede that approval. The coordinating workflow has no other targeted steps. Set active-run and hourly-start limits on the coordinator, not the reusable workflow.
 
-The default. `user-hunt` is a workflow in the **controller**, written and tested in the ordinary editor. Its policy sets `allow_subflow: true` and approves the pinned digest. In each target, every action in it runs as that target, under the target's grant for the role:
+The existing **128 KiB source limit** also applies. A list of 2,000 organization-and-Secret pairs will not fit in that limit. Split larger inventories across workflows and check the actual serialized size. Inputs have a separate 64 KiB limit, which also limits an input-based subset. Neither list is silently shortened.
 
-```json
-{
-  "schema": 1,
-  "inputs": {"user": "string"},
-  "steps": [
-    {"id": "found", "use": "lc", "action": "entity.search",
-     "with": {"q": "$input.user", "kind": "user"}},
-    {"id": "check", "use": "branch", "when": {"expr": "size(steps.found.entities) > 0"},
-     "then": "open_case", "else": "$end"},
-    {"id": "open_case", "use": "lc", "action": "case.create",
-     "with": {"summary": "User from a shared incident found in this organization"}}
-  ]
-}
-```
+## Approvals and results
 
-Each target's grant must list `lc.entity.search` and `lc.case.create`. You can use a single copy of `user-hunt` without any `organization` fields. The fleet approval covers ordinary writes such as opening the case here. A [protected action](actions.md#actions-that-need-approval) still needs its own approval step in `user-hunt`.
+Before approving, review the exact resolved organization-and-Secret pairs. The approval freezes those pairs and the approved source; later draft edits cannot add destinations to it. Removing authorization or disabling the policy prevents further unauthorized execution.
 
-Use transforms, branches, jumps, `map`, `filter`, waits, approvals and LimaCharlie, sensor or extension actions. Delegated workflows cannot send prompt notifications or start subflows. Set `max_active` and `max_starts_per_hour` on the coordinator. A reusable delegated workflow with either limit set is refused.
+A direct targeted step returns its result like a local step. A bulk step returns `count`, `completed`, `failed`, `skipped`, and `items` containing each target's `oid` and `state`. The coordinator receives no child payload from the bulk result. Inspect the individual child run when needed.
 
-### Remote mode
+All workflow runs, children, approvals and stored results belong to the **controller**. Opening a child uses the controller's run permissions. The target sees ordinary API-key activity for the action; it does not receive a separate workflow run record.
 
-With `"mode": "remote"`, `workflow` and `sha256` name a workflow in each **target**, started as with [`remote_workflow`](#remote-workflows). Each target must approve that exact digest and grant it in `remote_workflows`. A target with a different version is `blocked` and counts toward `stop_after_failures`. In both modes the child workflow cannot start further subflows or delegate to another organization. Use it when each customer must review and approve the code that runs in their organization.
+`GET /runs/{run_id}` includes these fields when applicable:
 
-### Rules for a fleet run
-
-- One `for_each_org` per workflow, immediately after an unconditional `approval`. Before that approval, only `transform`, `map` and `filter` steps may run. After the fleet step, ordinary local steps can summarize and notify. A workflow with `for_each_org` has no other targeted steps.
-- The selected organizations are fixed when the approval is requested, and the approval shows them with the role and fleet.
-- The step returns `count`, `completed`, `failed`, `skipped` and an `items` list of objects with `oid` and `state`. `count` is every selected organization. `failed` includes `unknown`, `blocked` and `cancelled`. No output of the per-organization runs comes back.
-- If no target starts, the controller run ends `blocked`. Otherwise check the counts and individual states before taking further action.
-- Cancelling the parent stops new dispatches and cancels runs still in progress. Nothing already done is undone.
-- Before retrying, check which actions already took effect, including in failed or cancelled runs. Reconcile any `unknown` write first. Start a new run with `oids` restricted to the organizations that are safe to retry. See [Reconcile an unknown write](operations.md#reconcile-an-unknown-write).
-
-## Follow a run
-
-`GET /runs/{run_id}` adds these fields when they apply. None of them holds inputs, outputs or credentials.
-
-| Field | On | Holds |
-| --- | --- | --- |
-| `organization_scope` | A controller run waiting for a targeted action, remote workflow or fleet approval | `{step, fleet, role, oids}` |
-| `organization_runs` | A controller run | One `{step, oid, state, run_id, reason}` per target. `state` includes `pending`, `skipped`, `blocked`, `failed` and `unknown` as well as the usual [run states](operations.md#run-states). |
-| `delegated_from` | The run in the target | `{oid, run_id, workflow, step, role}`: which controller run started it |
-
-Every delegated or remote run is recorded in the target as a run of its own, so the target's team sees what was done in their organization, by which controller workflow and role. Opening a target run needs `workflow.run.get` in that target. Cancel works as usual through `POST /runs/{run_id}/cancel`.
-
-## Before you approve a fleet run
-
-In the editor, open **Organizations** and select **Check each organization**. From the controller, you can also check the stored coordinator with the CLI.
-
-```sh
-limacharlie workflow fleet plan user-sweep --input user=alice --inspect-targets
-```
-
-The plan uses your own access and starts nothing. Check the following before approving.
-
-- The exact organization IDs, role, digest, concurrency and failure stop.
-- The most units the run can use, compared with the controller's [monthly limits](governance.md#monthly-run-limits).
-- For each organization, whether its grant and workflow are ready, where you can read them. Where you cannot, the result is unknown, not allowed. Authority is checked again when each organization starts.
-
-After a run, `limacharlie workflow fleet status RUN_ID` shows the results by organization. Use `limacharlie workflow fleet retry RUN_ID` to print a proposed subset without starting a run. Review it for changes already made.
-
-For a retry from the console, declare an array input named `targets` and set `"oids": "$input.targets"` on the fleet step before approving the workflow. The run page can then start a new run for the failed and unstarted subset while the same revision is approved. Successful, denied and unknown outcomes stay out. Enter the other inputs again and review the new approval.
-
-## Test
-
-[Simulations](operations.md#mock-steps-in-a-simulation) never reach a target. Mock every targeted, `remote_workflow` and `for_each_org` step by its step ID. [Live reads in a draft](operations.md#test-a-draft-with-live-reads) and [read previews](data.md#preview-one-read) are not available for targeted steps.
-
-## Security
-
-- **The target decides.** A controller cannot act in a target that has no enabled grant for its organization and workflow. The target can disable, delete or let the grant expire at any time, and the next dispatch is refused.
-- **Changes cut off pending work.** Changing a grant's `identity`, `actions` or `workflows` revokes authority already handed out under it: runs waiting on it stop `blocked` at their next targeted step.
-- **No impersonation.** The controller acts only as the key the target chose, only for the listed actions. Inputs can select organizations within the approved fleet. They cannot change the fleet, role or key.
-- **Least privilege.** Split reads and writes into separate roles, such as `investigate` and `respond`, each with its own key. Give each key only the permissions its actions need.
-- **Data movement.** Targeted steps return the target's data to the controller's run. Use `remote_workflow` or a fleet run when customer data must stay in the customer's organization. All organizations in a run are in the same region.
-- **Audit.** Each target records the runs and steps done on its behalf, with `delegated_from`. Audit records hold no keys, inputs or results.
-
-## Cost
-
-Run units count against the controller's [monthly run limits](governance.md#monthly-run-limits) and the workflow's own limit, not against the targets.
-
-| Work | Units |
+| Field | Contents |
 | --- | --- |
-| Targeted steps and `remote_workflow` | Part of the controller run, which counts once as usual |
-| `for_each_org` | The coordinating run is free. One unit per organization actually started, charged to the controller and the coordinating workflow. |
-| Duplicate deliveries, skipped organizations and organizations not started after `stop_after_failures` | None |
+| `organization_scope` | During approval: `{step, targets}`, where each target contains `oid` and the `api_key` Secret reference. |
+| `organization_runs` | Per-target `{step, oid, state, run_id, reason}` entries; `run_id` and `reason` are optional. Child run IDs belong to the controller. |
+| `organization_parent` | On a child: `{run_id, workflow, step, oid}`, linking to its controller-local parent and naming the target. |
 
-Set a workflow limit on the coordinating workflow so a large fleet cannot use the whole organization allowance. If a limit is reached, no further target starts. Runs already started continue. These limits cover workflow run units only. Product actions can incur separate usage charges.
+Cancelling a coordinator stops new dispatches and cancels outstanding children. It does not undo actions already completed. An `unknown` write outcome requires [reconciliation](operations.md#reconcile-an-unknown-write), not an automatic retry.
 
-## Limits
+To make a failed subset retryable, declare an array input such as `customers` and set `"oids": "$input.customers"`. A retry is a new run and a new approval, restricted to the reviewed subset. Completed, denied and unknown outcomes must not be retried blindly. A fixed list cannot be safely retried by restarting it unchanged.
 
-| Item | Limit |
+## Testing and access checks
+
+[Simulation](operations.md#mock-steps-in-a-simulation) stays offline: supply a mock for each targeted step or organization loop. [Draft live reads](operations.md#test-a-draft-with-live-reads) and [read previews](data.md#preview-one-read) do not execute targeted steps. No test substitutes your signed-in identity for the configured API key.
+
+A plan can check source, destinations, policy grants, the reusable version and monthly limits without running anything. It cannot prove target permissions without using the key. Treat unverified access as unverified, even when every local configuration check succeeds.
+
+If execution is refused, check that the Secret exists and is enabled in the controller, its key belongs to the selected target, the key has the action's permissions, and the approved policy allows the reference. The target can revoke its API key; the controller can remove the policy grant or disable the workflow. Neither needs a separate delegation record.
+
+Data returned by target actions is stored in the controller's workflow. This includes the child results of a bulk operation, even though the coordinator's aggregate output contains only counts and states. Choose the controller with your customer data-access and residency requirements in mind.
+
+## Usage and limits
+
+Usage counts against the controller's [monthly run limits](governance.md#monthly-run-limits) and the coordinating workflow's limit. It does not count against a target's workflow limit.
+
+| Work | Run units |
 | --- | --- |
-| Organizations in a fleet, or selected by `oids` | 1 to 2,000 |
-| `max_organizations` | 1 to 2,000 |
-| `concurrency` | 1 to 32, default 4 |
-| `stop_after_failures` | 1 to 2,000, default 1 |
-| Fleets per policy | 32, each with 1 to 32 roles |
-| Controller workflows per grant | 1 to 64 |
-| Actions per grant | 1 to 128 |
-| Remote workflows per grant | 1 to 64 |
-| `for_each_org` steps per workflow | 1 |
-| Regions | Controller and targets in the same region |
+| Direct targeted actions | Part of the normal controller run, counted once. |
+| Organization loop | The coordinator is free; one unit per target actually started. |
+| Duplicate deliveries or targets skipped before starting | No additional unit. |
+
+A cap stops new target starts; already-started work can finish or be cancelled. These caps cover workflow run units. Actions in other products may incur their own usage charges.
+
+## Replacing the earlier experimental setup
+
+The earlier fleet, role, target-owned delegation and remote-workflow configuration is no longer supported. Reconfigure targeted nodes with an OID and a controller Secret, then explicitly approve the new source and credential access. Old configuration is refused rather than treated as a local action. Existing target-side Secrets are not copied into the controller automatically.
