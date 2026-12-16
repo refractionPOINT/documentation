@@ -117,7 +117,7 @@ The extension never changes a sensor's mode. It plans around it:
 | Sensor | Placement | Read / modify / delete alerts | Use alerts |
 | --- | --- | --- | --- |
 | Normal mode | Yes | Yes | Yes |
-| Performance mode, `lc:response` | Yes | **No.** These modes do not send file events (the sensor's kernel monitoring still runs, so it can place). | Yes. Decoys here are use-only, and count as covered only once verified. |
+| Performance mode, `lc:response` | Yes | **No.** `lc:response` and, on Windows, performance mode do not send file events (the sensor's kernel monitoring still runs, so it can place). | Yes. Decoys here are use-only, and count as covered only once verified. |
 | `lc:epp` | **No.** This mode turns off the sensor's file forensics collector, which runs the placement commands. | Not covered | Not covered |
 | `lc:sleeper` | **No.** The sensor runs nothing. | Not covered | Not covered |
 | Linux sensor in a container (including a Kubernetes DaemonSet sensor) | Only with a writable view of the host's files: see [Containers](#containers-and-kubernetes). | Same as a normal sensor, once placed | Same as a normal sensor, once placed |

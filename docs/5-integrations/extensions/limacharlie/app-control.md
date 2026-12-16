@@ -47,11 +47,13 @@ A sensor gets the first enabled policy, ordered by `priority` and then by name, 
 
 1. Deny rules.
 2. Allow rules.
-3. OS vendor trust (Apple platform binaries, Microsoft-signed binaries, and on Linux files installed by a package the distribution signed), unless the policy turns it off.
+3. OS vendor trust (Apple platform binaries, the binaries of Windows itself, and on Linux files installed by a package the distribution signed), unless the policy turns it off.
 4. Trusted installers: a process started by a trusted installer, or a file one wrote. See [below](#self-updating-software-and-trusted-installers).
 5. The stance. An allowlist denies anything not allowed. A blocklist allows anything not denied.
 
-A deny rule always wins.
+A deny rule always wins, with one exception: on Windows and macOS, the sensor allows its own binaries, recognized by their code signature, before it checks any rule. A deny rule that matches one has no effect.
+
+On Windows, OS vendor trust covers the operating system's own binaries: those whose signature chains through a Microsoft Windows production certificate authority. Other software that Microsoft signs is not vendor trusted. Under an allowlist it needs an allow rule of its own, such as a `signer` or `path` rule.
 
 ### Modes
 
@@ -65,11 +67,14 @@ JSON retain the API values.
 | Rehearsal | `permissive_sync` | Runs the same blocking path as `enforcing`, then always allows. The recommended last step before enforcing. |
 | Enforcing | `enforcing` | Blocks executions the policy denies. |
 
+!!! warning "Fail-open"
+    Blocking depends on a running sensor. On Windows, the driver asks the sensor for each decision: when the sensor is not running, every execution is allowed, with no delay after the sensor stops, and an execution the sensor cannot answer in time, or that arrives while too many others are waiting, is allowed too. If the sensor keeps failing to answer in time, the driver stops asking and blocks nothing for at least five minutes. On macOS, the endpoint security extension holds the policy and keeps blocking for about two minutes after the sensor stops, then blocks nothing until the sensor runs again. For Linux, see [How it works on Linux](app-control/linux.md#how-it-works-on-linux).
+
 ### Programs the sensor cannot hash
 
 A `sha256` rule, and the record of what a [trusted installer](#self-updating-software-and-trusted-installers) wrote, match a program by the hash of its content. The sensor does not always have that hash: it hashes a program of up to 50 MiB to judge it, and a file can also be unreadable, or not be hashed before the decision is due. On Linux, files from distribution packages and trusted installers are hashed up to 1 GiB.
 
-With endpoint agent later than **5.5.2**, on Windows, macOS and Linux, the sensor decides such a program on everything else it knows: deny rules, `path`, `signer`, `signing_id` and `signer_root` rules, OS vendor trust and trusted-installer lineage.
+With endpoint agent **5.6.0** and later, on Windows, macOS and Linux, the sensor decides such a program on everything else it knows: deny rules, `path`, `signer`, `signing_id` and `signer_root` rules, OS vendor trust and trusted-installer lineage.
 
 | Without the hash | Result |
 | --- | --- |
@@ -128,11 +133,11 @@ The sensor looks at running programs once for each policy generation it installs
 
 The sensor checks the process creation time before it stops a process, so a reused process ID cannot be hit. Some programs are never stopped:
 
-- Critical Windows processes, such as `csrss` and `wininit`, the sensor itself, and processes with a very low ID. With endpoint agent later than **5.5.2**, the sensor does not report itself either.
+- Critical Windows processes, such as `csrss` and `wininit`, the sensor itself, and processes with a very low ID. With endpoint agent **5.6.0** and later, the sensor does not report itself either.
 - On macOS, Apple platform binaries.
 - A program that is refused only because no rule matched it, when the policy names installers. The lineage that would have allowed it is only held while the installer runs, so the sensor reports it and leaves it alone. This includes reason `13`. A deny rule still stops it.
 
-With endpoint agent later than **5.5.2**, a running program that the sensor [cannot hash](#programs-the-sensor-cannot-hash) is judged too. In a policy without installer rules, `terminate` can therefore stop a large program that only a `sha256` rule was meant to allow.
+With endpoint agent **5.6.0** and later, a running program that the sensor [cannot hash](#programs-the-sensor-cannot-hash) is judged too. In a policy without installer rules, `terminate` can therefore stop a large program that only a `sha256` rule was meant to allow.
 
 !!! warning "Terminate stops programs"
     With `terminate` in an `enforcing` policy, saving the policy stops the running programs it refuses as soon as sensors receive it, and again whenever a sensor restarts. Read the `APP_CONTROL_RESIDENT` events from a `report` first, and only then switch to `terminate`.
@@ -169,6 +174,8 @@ To step back at any point, set the policy to `permissive` or `off`, or remove th
 Where the console offers **Endpoint controls**, open the sensor's **Overview**. On Windows, macOS and Linux, the Application Control card shows the saved policy that matches the host's platform and tags, its mode and its allowlist or blocklist setting. **View matching rules** opens the organization's rules filtered to that policy. Changes to a shared rule can affect other hosts.
 
 The saved policy is visible even when the sensor is offline. A host with no match may still hold its previous policy. For an online host, choose **Check sensor status** to compare the saved configuration with the policy that the sensor loaded and the mode its enforcement point reports. If [Network Control](network-control.md#check-what-a-sensor-is-running) is available, the same check reports both. Missing status cannot confirm that a control is off.
+
+On Windows, Audit (`permissive`) does not use the driver: the sensor evaluates executions from its own process events. A healthy Windows sensor in Audit therefore reports mode `1` for itself and, for its enforcement point (`APP_CONTROL_ENFORCED`), mode `0`, `APP_CONTROL_IS_CONNECTED` `0` and, from about two minutes after the policy is installed, a lapsed lease (bit `0x040` of [`APP_CONTROL_DEGRADED`](../../../8-reference/edr-events.md#app_control_policy_rep)). This is expected and needs no action. On Linux and macOS, the enforcement point reports mode `1` in Audit.
 
 Operators with the [required permissions](#permissions) can also start or end [install mode](#install-mode) or [lockdown](#lockdown) from this card.
 
@@ -422,6 +429,8 @@ Application Control can install managed D&R rules that report detections for ope
 | `alert_enforced_blocks` | `APP_CONTROL_DENIED` with `APP_CONTROL_IS_ENFORCED` equal to `1`: an execution was actually blocked. | `app-control-enforced-block` | Once per sensor and application per 24 hours, identified by `HASH` when available, otherwise `FILE_PATH`. |
 | `alert_resident_terminated` | `APP_CONTROL_RESIDENT` with `APP_CONTROL_IS_ENFORCED` equal to `1`: a program already running was stopped when the policy landed. | `app-control-resident-terminated` | Each termination is reported. |
 
+Break glass exists on Windows only. The driver sets it when it loads, if Windows is starting in Safe Mode or if a local administrator has set the driver's override in the registry, and keeps it for as long as it stays loaded. While it is set the driver blocks nothing, whatever the policy says, and the enforcement point reports mode `0` with `APP_CONTROL_BREAK_GLASS` `1`.
+
 Would-be blocks, unresolved executions, summaries, and resident programs that were only reported do not trigger the enforcement alerts. Turning on the resident alert does not itself stop programs; the policy must specify `on_enable: terminate` and be enforcing.
 
 The detections have priority `3`. The original sensor event is in `detect`, and the following metadata is in `detect_mtd`. Values copied from the event are rendered as strings; an absent optional hash, policy label, or matched rule id is an empty string.
@@ -602,10 +611,10 @@ not implement allow-by-exception.
 
 | Requirement or application type | Capability coverage | Reason |
 | --- | --- | --- |
-| CIS Controls v8 2.5, Allowlist Authorized Software | Partially covered | Windows and macOS program execution can be allowlisted. Fleet scope, exceptions, and enforcement must be assessed; scripts and libraries are not controlled. |
-| CIS Controls v8 2.7, Allowlist Authorized Scripts | Not covered | Scripts are **not controlled**. Only program execution is controlled. Allowing an interpreter does not authorize or constrain the scripts it runs. |
+| CIS Controls v8 2.5, Allowlist Authorized Software | Partially covered | Windows, macOS and Linux program execution can be allowlisted. Fleet scope, exceptions, and enforcement must be assessed; scripts and libraries are not controlled. |
+| CIS Controls v8 2.7, Allowlist Authorized Scripts | Not covered | Scripts are **not controlled**. Only program execution is controlled, which on Linux includes a script file started directly through its `#!` line. Allowing an interpreter does not authorize or constrain the scripts it runs. |
 | Australian Essential Eight, Application control | Partially covered | Executables are supported; the other application types below are not covered. No maturity level is claimed. |
-| Executables | Covered capability | Process-start control on supported Windows/macOS sensors. Blocking requires an enforcing policy; allow-by-exception requires allowlist stance. |
+| Executables | Covered capability | Process-start control on supported Windows/macOS/Linux sensors. Blocking requires an enforcing policy; allow-by-exception requires allowlist stance. |
 | Software libraries / DLLs | Not covered | Library and DLL loading is not controlled. |
 | Scripts | Not covered | Script content and execution within an allowed interpreter are not controlled. |
 | Installers (MSI) | Not covered | MSI packages are not controlled. Trusted installer rules provide executable trust exceptions, not MSI allowlisting. |

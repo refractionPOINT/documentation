@@ -5,14 +5,15 @@
 Host Posture checks your Windows, macOS and Linux sensors for misconfigurations: a firewall that is off, an SSH server that allows root login, a kernel setting that leaves a known exploit open. It tells you which hosts fail which check, shows the evidence, and says how to fix it.
 
 - The checks are **rules** stored in your organization's [`host_posture_rule`](../../../7-administration/config-hive/host-posture-rule.md) hive. You install LimaCharlie's default pack, edit it, and add your own.
-- Rules run **on the host**, inside the sensor. They only read: no command is executed and nothing is changed. Only what a rule reports leaves the host: its evidence, its instance strings and the message of an expression error.
+- Rules run **on the host**, by the sensor. They only read: a rule cannot name or choose a command to run, and cannot change anything on the host. Only what a rule reports leaves the host: its evidence, its instance strings and the message of an expression error.
+- For each scan, the sensor starts its own evaluator, `posture_eval` (`posture_eval.exe` on Windows), as a separate process. Where a rule needs them, the sensor also runs fixed system tools: `rpm` on a Linux host with an RPM database, for rules that read installed packages, and `fdesetup`, `socketfilterfw` and `profiles` on macOS, for rules that read FileVault, firewall or MDM enrollment state. Expect these processes under the sensor when a scan runs.
 - Hosts are checked on a **schedule** and **on demand**. Results are kept **per host**.
 - If the organization is also subscribed to Cloud Security, each failing rule additionally becomes one rolled-up finding there. See [Cloud Security integration](#cloud-security-integration).
 
 ## Requirements
 
 - The `ext-host-posture` extension subscribed in the organization. See [Enabling the extension](#enabling-the-extension).
-- Windows, macOS or Linux sensors on version 5.4.4 or later. Older sensors do not run the rules of your hive correctly (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Rules that scan files or process memory with YARA, or read the installed programs of Windows, need sensor 5.4.5 or later. Windows policy rules (password and lockout policy, advanced audit policy, user rights, and Intune policy keys) need a sensor whose evaluator is 1.5, and rules that read per-user settings of logged-on users (`HKCU`) need evaluator 1.6. The [Linux root encryption and firewall rules](#linux-root-encryption-and-firewall) need evaluator 1.7. A sensor that cannot run a rule reports it `unsupported`, never passing.
+- Windows, macOS or Linux sensors on version 5.4.4 or later. Older sensors do not run the rules of your hive correctly (see [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions)). Rules that scan files or process memory with YARA, or read the installed programs of Windows, need sensor 5.4.5 or later. Windows policy rules (password and lockout policy, advanced audit policy, user rights, and Intune policy keys) need a sensor whose evaluator is 1.5, and rules that read per-user settings of logged-on users (`HKCU`) need evaluator 1.6. The [Linux root encryption and firewall rules](#linux-root-encryption-and-firewall) need evaluator 1.7. A sensor that cannot run a rule reports it `unsupported`, never passing. The exception is a 32-bit x86 Linux sensor: the evaluator does not run there, and every rule reports `error`.
 - The [Exfil](exfil.md) extension (`ext-exfil`) subscribed. Sensors send their scan results only for events an exfil rule names, and Host Posture adds its own rule for the scan reply (`ext-host-posture-scan-replies`) to that configuration. `limacharlie host-posture status` reports it under `scan_replies`, and says plainly when the organization's sensors cannot send results.
 - [Permissions](#permissions): `host_posture.get` and `host_posture.set` for rules (saving, enabling, disabling or setting the expiry of a rule also needs `sensor.task`), and `ext.request` to scan, sweep, install the default pack and read results.
 
@@ -168,7 +169,7 @@ Check one online sensor right away, for example after you fixed something:
 limacharlie host-posture scan --sid 11111111-2222-3333-4444-555555555555
 ```
 
-The response gives a `job_id`, the sensor's platform and the number of tasks issued. The scan needs the sensor to be online. Use `sweep` for sensors that may be offline. The results show up on the host as the sensor replies.
+The response gives a `job_id`, the sensor's platform and the number of tasks issued. The scan needs the sensor to be online. Use `sweep` for sensors that may be offline. The results show up on the host as the sensor replies. A sensor that is already running a scan, or that has started 4 scans in the last hour, refuses the request and returns no result for it (see [Limits](#limits)).
 
 ## Reading the results
 
@@ -609,8 +610,9 @@ By default the Owner, Administrator and Operator roles have all of them, and the
 
 - A rule document: 128 KiB as JSON.
 - The extension runs at most 2,000 enabled rules per organization, in record-name order. Rules past the cap are reported as `error` with the reason `over_capacity`. A sensor's rules are sent in up to 16 requests of at most 256 rules and 512 KB each, and rules that do not fit in them are `over_capacity` too.
-- A host runs the rules of one scan within a fixed budget of time, CPU and memory. A rule the host did not get to is reported as `error` with the reason `evaluator_timeout`, never as passing.
-- At most 64 instances per rule per host, with evidence capped in size.
+- A sensor runs one scan at a time and starts at most 4 scans per hour, from a sweep or on demand. Each request of a rule set sent in several requests counts as one scan. A request past either limit is refused: the sensor runs none of its rules and returns no result for them.
+- A host runs the rules of one scan within a fixed budget of time and CPU and, on Linux and Windows, of memory (macOS sets no memory limit). A rule the host did not get to before the time or CPU ran out is reported as `error` with the reason `evaluator_timeout`, never as passing.
+- At most 64 instances per rule per host. The extension keeps at most 2 KB of a rule's evidence per host, cutting long values and leaving out labels that still do not fit. The sensor does not shorten evidence: a rule result over 64 KiB is rejected, together with the results of the rules evaluated with it, which report `error` with the reason `evaluator_protocol`. See [Evidence](host-posture-rule-reference.md#evidence).
 
 ## See Also
 

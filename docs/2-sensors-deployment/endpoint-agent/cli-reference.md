@@ -20,12 +20,13 @@ actions require **root** (Linux/macOS) or **Administrator** (Windows).
 |--------|-----------|-------------|
 | `-i <KEY>` | `--install` | Install as a service using the specified installation key, then enroll. |
 | `-d <KEY>` | `--deployment` | Run with the installation key without performing a permanent installation (temporary/foreground enrollment). Pass `-d -` to read the key from the environment or a local file (see [Installation key sources](#installation-key-sources)). |
-| `-u` | `--upgrade` | Upgrade the installed service in place using this binary. Requires sensor **4.33.28+**. See [Service Upgrades](service-upgrades.md). |
+| `-u` | `--upgrade` | Upgrade the installed service in place to the latest published release. The binary reads the release information from `downloads.limacharlie.io`: when a release newer than the binary itself is published, it downloads and installs that release; otherwise it installs itself, unless the installed service already is the latest release. Requires sensor **4.33.28+**. See [Service Upgrades](service-upgrades.md). |
 | `-r` | `--uninstall` | Uninstall the service, leaving the identity files on disk. |
 | `-c` | `--uninstall-clean` | Uninstall the service and delete the identity/config files (see [Local Files](#local-files)). |
 | `-t` | `--vdi` | Write the VDI delay file to postpone enrollment by 24 hours, for use when baking golden images. See [VDI Templates](vdi/templates.md). |
-| `-H` | `--health` | Run the sensor health check and write a diagnostic report. See [Sensor Troubleshooting Utility](../../8-reference/faq/troubleshooting.md#sensor-troubleshooting-utility). Requires sensor **4.33.6+**. |
-| `-v` | `--verbose` | Enable verbose logging output (equivalent to setting `LC_VERBOSE=1`). |
+| `-H` | `--health` | Run the sensor health check and write a diagnostic report. The sensor first downloads the current health check tool from `downloads.limacharlie.io` and runs it; when the tool cannot be downloaded or verified, it runs the check built into the binary instead. See [Sensor Troubleshooting Utility](../../8-reference/faq/troubleshooting.md#sensor-troubleshooting-utility). Requires sensor **4.33.6+**. |
+| | `--unseal <TOKEN>` | Unseal the running sensor with an offline unseal token. Requires sensor **5.5.0+**. See [Unsealing a host that cannot reach LimaCharlie](tamper-resistance.md#unsealing-a-host-that-cannot-reach-limacharlie). |
+| `-v` | `--verbose` | Enable verbose logging output (shorthand for `RPAL_LOG_LEVEL=warning`; a level set in `RPAL_LOG_LEVEL` takes precedence). |
 | `-V` | `--version` | Print the sensor build version and exit. |
 | `-w` | `--service` | Run as a service. This is the form used by the OS service manager (SCM, launchd, systemd); you normally do not invoke it directly. |
 | `-h` | `--help` | Print the list of accepted options. |
@@ -48,9 +49,10 @@ below for the per-platform procedure.
 
 | Variable | Platforms | Description |
 |----------|-----------|-------------|
-| `LC_VERBOSE` | All | Set to `1`/`true` to enable verbose logging (same effect as the `-v` flag). |
-| `RPAL_LOG_LEVEL` | All | Sets the log verbosity. Accepted values: `off`, `error` (alias `critical`), `warning` (alias `warn`), `info`, `debug`. Defaults to `warning` in release builds. **In released sensors `warning` is the most verbose level that produces output — `info` and `debug` log statements are compiled out, so those values have no additional effect.** |
-| `RPAL_LOG_FILE` | All | Path to a file to write logs to. Setting this is the opt-in for logging on a release sensor — output is written to the file at `RPAL_LOG_LEVEL` (`warning` and above). Without it, a release sensor stays silent unless `LC_VERBOSE` is set. The log can contain operational details about the host; treat it as potentially sensitive and remove it once you are done troubleshooting. |
+| `RPAL_LOG_LEVEL` | All | Turns logging on and sets its verbosity. Accepted values: `off`, `error` (alias `critical`), `warning` (alias `warn`), `info`, `debug`. **A released sensor logs nothing unless this variable is set** (or `-v` is given). A value that is empty or not recognized is treated as `warning`. On a released sensor `info` produces more output than `warning`. |
+| `RPAL_LOG_FILE` | All | Path to a file to write logs to. It only names a destination and does not turn logging on: without `RPAL_LOG_LEVEL` (or `-v`) nothing is written and the file is not created. The log can contain operational details about the host; treat it as potentially sensitive and remove it once you are done troubleshooting. |
+
+The table describes sensor 5.3.9 and later. Older sensors are turned verbose with `LC_VERBOSE=1`, which 5.3.9 and later ignore; on them `RPAL_LOG_FILE` alone turns file logging on, and `warning` is the most verbose level.
 
 See [Enabling Verbose and File Logging](../../8-reference/faq/troubleshooting.md#enabling-verbose-and-file-logging)
 for usage examples.
@@ -70,15 +72,9 @@ for usage examples.
 | `LC_DATA_DIRECTORY` | All | Override the directory where the sensor stores its data and status files (default `/opt/limacharlie` on Linux, `/Library/Application Support/limacharlie` on macOS, `C:\ProgramData\limacharlie` on Windows). Useful on non-standard or hardened distributions where the default path is not writable. |
 | `LC_DNS_IFACE` | Linux | Restrict DNS tracking to a single named network interface (e.g. `eth0`). When unset, all interfaces are watched. |
 | `DISABLE_NETLINK` | Linux | Set to any value to skip the netlink (`CN_PROC`) process connector and fall back to `/proc` polling. No effect when eBPF is in use. See [Disabling Netlink](linux/installation.md#disabling-netlink). |
-| `LC_MOD_LOAD_LOC` | Linux/macOS | Alternate directory for the sensor's temporary module-loading files, for hosts where the default location is restricted (e.g. SELinux). |
+| `LC_MOD_LOAD_LOC` | Linux/macOS | Directory used in place of `/tmp` when a sensor module cannot be loaded from the sensor's data directory, for hosts where both locations are restricted (e.g. SELinux). |
 | `HOST_FS` | Linux/macOS | Path to the host root filesystem when the sensor runs inside a container. See [Docker installation](docker/installation.md). |
 | `NET_NS` | Linux/macOS | Directory containing network namespaces (default `/var/run/docker/netns`) for namespace-aware network collection in containerized hosts. |
-
-### Upgrades
-
-| Variable | Platforms | Description |
-|----------|-----------|-------------|
-| `LC_UPGRADE_SKIP_VERSION_CHECK` | All | **Advanced.** Set to `1`/`true` to skip the version comparison during an in-place upgrade (`-u`), forcing the binary to replace the installed service even when it is not newer. Use only when deliberately re-applying or downgrading a known-good build. |
 
 ## Setting Environment Variables for an Installed Service
 

@@ -51,7 +51,7 @@ A refused call fails with "operation not permitted", the answer the host's own s
 
 ## Who is judged
 
-With `callers: non_root` (the default), the callers judged are those whose effective user id in the initial user namespace is not 0. Root needs no kernel bug to be root. With `callers: all`, root is judged too.
+`callers: non_root` (the default) exempts a caller only when both its real and effective user ids, in the initial user namespace, are 0. Root needs no kernel bug to be root. A setuid-root program that a user runs (real user not root, effective user root) is still judged, like any other non-root caller. With `callers: all`, root is judged too.
 
 Never judged, whatever the record says: kernel threads, the sensor's own process, and the system's service manager (PID 1, its helper that sets up a unit's sandbox, and `systemd-executor`, only when they run as root). Every user's own `systemd --user` manager is judged like any other program, so an unprivileged user cannot have a user namespace made for them through their own `PrivateUsers=yes` unit.
 

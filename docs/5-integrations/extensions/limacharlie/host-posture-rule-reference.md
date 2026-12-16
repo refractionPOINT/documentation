@@ -15,11 +15,10 @@ Where the two differ, this page says so. A rule can pass its tests at save time 
 | --- | --- |
 | Language | `apiVersion: lc-posture/v1`. The only version. |
 | Evaluator in sensors 5.4.3 and 5.4.4 | 1.2 |
-| Evaluator in sensor 5.4.5 and later | 1.3 |
+| Evaluator in sensor 5.4.5 | 1.3 |
 | Evaluator in sensor 5.5.0 | 1.4 |
 | Evaluator in sensor 5.5.1 | 1.5 |
-| Evaluator in sensor 5.5.2 | 1.6 |
-| Evaluator in sensors after 5.5.2 | 1.7 or later |
+| Evaluator in sensor 5.6.0 | 1.7 |
 | Highest `requires.evaluator` the hive's tests can run | `"1.7"` |
 
 Rules you write need **sensor 5.4.4 or later**:
@@ -37,8 +36,8 @@ What each evaluator version adds (sensor 5.4.3 already carries evaluator 1.2, bu
 | 1.3 | The [`yara`](#yara) probe runs (older sensors report it `unsupported`), and the [`packages`](#packages) probe reads Windows' installed-programs list (older sensors report it `unsupported` on Windows). | 5.4.5 and later |
 | 1.4 | The key and signature algorithms of a [`certs`](#certs) certificate. | 5.5.0 and later |
 | 1.5 | Windows policy: six more [registry roots](#registry), the `windows.account.*` and `windows.audit.*` [catalog items](#windows) and the [`user_right`](#user_right) probe. | 5.5.1 and later |
-| 1.6 | The [`user_registry`](#user_registry) probe: one registry value in the `HKCU` hive of every logged-on user. | Sensor releases after 5.5.1 |
-| 1.7 | [Linux](#linux) root volume encryption and inbound firewall state. | Linux sensor releases after 5.5.2 |
+| 1.6 | The [`user_registry`](#user_registry) probe: one registry value in the `HKCU` hive of every logged-on user. | 5.6.0 and later |
+| 1.7 | [Linux](#linux) root volume encryption and inbound firewall state. | 5.6.0 and later, on Linux |
 
 Set `requires.evaluator` in every rule, to the version of the newest feature it uses:
 
@@ -296,7 +295,7 @@ Selectors by format:
 | `sshd` | A keyword, matched case-insensitively. Every occurrence is reported. | `context`: the enclosing `Match` line as written, such as `"Match User backup"`. No `context` field outside a `Match` block. |
 | `ini` | A key name, matched case-sensitively. Lines starting with `;` or `#` are comments. A comment after a value is part of the value (`On ; note` reads as `"On ; note"`). Values are trimmed, and double quotes around them removed. | `context`: the section header, such as `"[PHP]"`. No `context` for keys before any section. |
 | `json`, `yaml` | A dotted path with `[n]` indexes, such as `authentication.anonymous.enabled` or `spec.containers[0].command`. `*` is allowed in a non-final segment. A path that ends at a list of scalars gives one match per element, each with its resolved `key` (`hosts[1]`). YAML scalars are kept as written: `yes` reads as `"yes"`, `null` as `"null"`. | For YAML, no `context` in the first document of a stream, then `context: "document 1"` for the second, `"document 2"` for the third, and so on. |
-| `nginx` | A dotted directive path (`http.server.listen`), or a bare directive name (`autoindex`) that matches at any depth. | `blocks`: the enclosing blocks, outermost first, each `{name, args}`. For a `server` block, `args` is its `server_name`. `nginx.conf` is read at the top level. Files directly in `/etc/nginx/conf.d`, `sites-enabled`, `sites-available`, `http.d` and `vhosts.d` (and the Homebrew and `/usr/local` equivalents) are placed inside `http`, as nginx includes them, and files in `/etc/nginx/default.d` inside `http` and `server "_"`. A file anywhere else (`/etc/nginx/snippets/`, a subdirectory of `conf.d`) has `context: "unplaced"` and `blocks` relative to the file. |
+| `nginx` | A dotted directive path (`http.server.listen`), or a bare directive name (`autoindex`) that matches at any depth. | `blocks`: the enclosing blocks, outermost first, each `{name, args}`. For a `server` block, `args` is its `server_name`. A file named `nginx.conf`, in any directory, is read at the top level, and so are files directly in `/etc/nginx/modules-enabled` and `/usr/share/nginx/modules`. Files directly in `/etc/nginx/conf.d`, `sites-enabled`, `sites-available`, `http.d` and `vhosts.d` (and the Homebrew and `/usr/local` equivalents) are placed inside `http`, as nginx includes them, and files in `/etc/nginx/default.d` inside `http` and `server "_"`. A file anywhere else (`/etc/nginx/snippets/`, a subdirectory of `conf.d`) has `context: "unplaced"` and `blocks` relative to the file. |
 | `raw` | `content`: the whole file as one match, value cut at 4 KB. A file over 4 KB is therefore `truncated`, and a `raw` rule cannot pass over it. | None. |
 
 `include` and `Include` lines are reported as ordinary keys and never followed. Use `discover` or globs to read included files.
@@ -672,11 +671,11 @@ matches:
   - { rule: miner_config, path: /tmp/.x/kworker, pid: 4182 }   # path is the process's executable
 ```
 
-- **`paths` targets.** One per declared path, `ok` when it was scanned. A missing file is `absent`. A target is `unreadable` when it is not a regular file (`reason: not_regular`), is over 64 MB (`too_large`), is a symlink to nothing (`dangling_symlink`), its scan timed out after 60 seconds (`timeout`) or the scan's time ran out (`budget`). A symlink that leaves the root is `invalid` with `refusal: symlink`.
-- **`crawl`.** `root.status` is `ok`, `absent` (no such directory) or `unreadable`. `scanned` counts the files scanned. A subdirectory that cannot be listed, or a file that cannot be scanned (10 seconds at most per file), is listed in `failed`. A symlink whose target is outside `dir` is listed in `skipped`: a web server would follow it, so the crawl cannot vouch for it. A file that turned into a link or a special file between listing and opening is listed in `refused`. Links inside `dir` are followed, and each file and directory is visited once.
-- **`processes`.** A process that could not be read is listed in `failed` as `{pid, path}`. "No process matched" and "every matched process was clean" both give an empty `matches`, so use another probe, such as `packages` or `file`, in `applies_when` to tell whether the software is there.
+- **`paths` targets.** One per declared path, `ok` when it was scanned. A missing file is `absent`. A target is `unreadable` when it is not a regular file (`reason: not_regular`), is over 64 MB (`too_large`), is a symlink to nothing (`dangling_symlink`), its scan timed out after 60 seconds (`timeout`), its scan failed (`scan_error`) or the scan's time ran out (`budget`), and with no `reason` when it cannot be opened. A symlink that leaves the root is `invalid` with `refusal: symlink`. A path the sensor never scans is `invalid` with `refusal: path`, whether it is written that way or reached through links: a process's `root`, `cwd` or `fd` entry under `/proc`, and on Windows a `\\?\`, `\\.\` or UNC path, an alternate data stream or an 8.3 short name such as `C:\PROGRA~1\x.exe`.
+- **`crawl`.** `root.status` is `ok`, `absent` (no such directory), `unreadable`, or `invalid` with a `refusal`: `crawl_root` when `dir`, once its symbolic links are resolved, is not under one of the allowed directories (a `/var/www` that is a link to `/data/www`), `not_directory`, `symlink` when it is a link that leaves the filesystem the sensor reads, or `file_pattern` when the pattern is not a valid glob. A crawl whose root is `invalid` scans nothing. `scanned` counts the files scanned. A subdirectory that cannot be listed, or a file that cannot be scanned (10 seconds at most per file), is listed in `failed`. A symlink whose target is outside `dir` is listed in `skipped`: a web server would follow it, so the crawl cannot vouch for it. A file that turned into a link or a special file between listing and opening is listed in `refused`. Links inside `dir` are followed, and each file and directory is visited once.
+- **`processes`.** A process that could not be read is listed in `failed` as `{pid, path}`. On Linux, a process whose executable path the sensor cannot read is listed there too, with an empty `path`, whether or not it would have matched `path_pattern`. "No process matched" and "every matched process was clean" both give an empty `matches`, so use another probe, such as `packages` or `file`, in `applies_when` to tell whether the software is there.
 - **Truncation.** A crawl that stops early is `truncated`, with `cap` naming why: `max_files` (more matching files than `max_files`), `depth` (a directory below `depth`), `budget` (out of time) or `directory_entries` (a directory of more than 20,000 entries). A crawl may use at most half of the scan's remaining time, and so may a process scan, which allows 60 seconds per process.
-- **Readable** means every `paths` target is `ok` or `absent`, the crawl root is not `unreadable`, and `failed`, `skipped` and `refused` are empty. Anything else makes the probe unreadable for the [decision](#how-a-result-is-decided): a negative over it is `error`, never `pass`, while a match found elsewhere is still a `fail`.
+- **Readable** means every `paths` target is `ok` or `absent`, the crawl root is `ok` or `absent`, and `failed`, `skipped` and `refused` are empty. Anything else makes the probe unreadable for the [decision](#how-a-result-is-decided): a negative over it is `error`, never `pass`, while a match found elsewhere is still a `fail`.
 - **Absent items** are a `paths` target that does not exist and a crawl root that does not exist. A rule that passes because of one declares the probe in [`absent_is_pass`](#absence).
 - **What leaves the host:** rule names, paths and process ids. Never the matched bytes.
 
@@ -704,7 +703,7 @@ Items for the `state` probe. Values are strings.
 
 The [default firewall rule](host-posture.md#linux-root-encryption-and-firewall) accepts filtering on either IP family. If you require `"both"` in a custom rule, scope it to dual-stack hosts. A host filtering IPv4 with IPv6 disabled also returns `"ipv4"`.
 
-Both items require a view of the host. For example, a sensor that can only see a container's network namespace cannot determine the host firewall state. A probe that cannot read the host state reports [`unreadable`](#unreadable-probes), which gives the default rule an `error`. A sensor that lacks the probe reports `unsupported`. Neither outcome counts as a pass.
+Both items require a view of the host. For example, a sensor that can only see a container's network namespace cannot determine the host firewall state. A sensor in a Docker or Podman container with a PID namespace of its own (the default) reports both items `unsupported`, with `reason: no_host_fs`, which makes the rule `unsupported` (`probe_unsupported`). Otherwise, a probe that cannot read the host state reports [`unreadable`](#unreadable-probes) with a `reason`, which gives the default rule an `error`: `namespace` when the sensor is outside the host's PID or network namespace (a container of another runtime, a sandboxed service), and for `linux.root.dm_crypt`, `not_block_device` when the root filesystem is not on a block device (ZFS, overlay, tmpfs, NFS), among others. A sensor that lacks the probe also reports `unsupported`. None of these outcomes counts as a pass.
 
 #### Windows
 
@@ -871,7 +870,7 @@ The evaluator applies these steps in order:
 3. Evaluate `violation`. An error gives `error`. True, or a non-empty list, gives `fail`, even when some other input was unreadable: a hit is a hit.
 4. `violation` is false or empty. If every probe that `applies_when` and `violation` read is readable and not truncated, the result is `pass`. Otherwise `error`.
 
-A probe is **readable** when its status is `ok` or `absent`, and also, for `config`, every file entry is `ok` or `absent` and no discovered directory is `unreadable`, for `certs`, no certificate has `parse_error`, for `code_signature`, every target is `ok` or `absent`, for `user_registry`, every user entry is `ok` or `absent`, and for `yara`, every `paths` target is `ok` or `absent`, the crawl root is not `unreadable`, and `failed`, `skipped` and `refused` are empty. "The probes an expression reads" is decided by reading the expression, not by what ran, so how you write a guard does not change the outcome: `ok(p) && p.value == "0"` on an unreadable `p` is still an `error`, never a `pass`.
+A probe is **readable** when its status is `ok` or `absent`, and also, for `config`, every file entry is `ok` or `absent` and no discovered directory is `unreadable`, for `certs`, no certificate has `parse_error`, for `code_signature`, every target is `ok` or `absent`, for `user_registry`, every user entry is `ok` or `absent`, and for `yara`, every `paths` target is `ok` or `absent`, the crawl root is `ok` or `absent`, and `failed`, `skipped` and `refused` are empty. "The probes an expression reads" is decided by reading the expression, not by what ran, so how you write a guard does not change the outcome: `ok(p) && p.value == "0"` on an unreadable `p` is still an `error`, never a `pass`.
 
 This is the most important property of the language: **a `pass` has to be proven.** An unreadable or truncated input never produces `pass` or `not_applicable`.
 

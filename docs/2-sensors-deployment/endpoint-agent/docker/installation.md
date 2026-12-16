@@ -19,7 +19,7 @@ For the LimaCharlie agent to have full visibility into activities on the host sy
   - Docker network namespaces (`netns`)
   - The directory containing kernel modules and debug symbols
 
-Additionally, on newer Linux kernel versions (5.7+), the agent leverages **eBPF** for enhanced visibility and telemetry collection.
+Additionally, on Linux kernels that expose BTF (`/sys/kernel/btf/vmlinux`), the agent leverages **eBPF** for enhanced visibility and telemetry collection. The agent checks for BTF, not for a kernel version.
 
 ## Agent Docker Image
 
@@ -51,7 +51,7 @@ CMD ["./lc_sensor", "-d", "-"]
 Rebuild the image regularly so new deployments pick up the latest agent version.
 
 !!! warning "eBPF requires a glibc-based image"
-    Kernel-level telemetry on Linux is only available for **glibc-based x64 sensors** (Debian, Ubuntu, RHEL/Rocky, etc.). An Alpine (musl) based image using the `alpine64` sensor binary will always operate in usermode acquisition, without eBPF kernel visibility.
+    Kernel-level telemetry on Linux is only available for **glibc-based sensors** (Debian, Ubuntu, RHEL/Rocky, etc.), on arm64 as well as x64. An Alpine (musl) based image using the `alpine64` sensor binary will always operate in usermode acquisition, without eBPF kernel visibility.
 
 ## Available Environment Variables
 
@@ -68,7 +68,7 @@ These variables must be configured appropriately to ensure the agent functions a
 To run the LimaCharlie agent in a Docker container, use the following command:
 
 ```bash
-docker run --privileged --net=host \
+docker run --privileged --net=host --pid=host \
   -v /:/rootfs:ro \
   -v /var/run/docker/netns:/netns:ro \
   -v /sys/kernel/debug:/sys/kernel/debug:ro \

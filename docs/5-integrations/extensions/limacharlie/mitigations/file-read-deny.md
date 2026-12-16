@@ -24,7 +24,7 @@ action:
   For `path` subjects, the path is absolute, has no `..` or `//`, and is at most 1,024 bytes: a Windows path (a drive path, ending `.exe`) on a Windows record, a POSIX path elsewhere. The file must exist and be a regular file; on Windows it must also have exactly one hard link. Processes already running at apply time are covered; their children are not. The sensor's own files and, on Linux, `init` and `systemd` are refused as subjects.
 - `directories` holds 1 to 8 distinct entries, each exactly one of `{class: <name>}` or `{path: <directory>}`. A path directory ends in the platform's separator (`/` or `\`), is absolute, and may not hold the sensor's own files. The directory must exist (`directory_missing` otherwise) and have no symlink or reparse point in its path. A class is resolved by the sensor on the host and again on every regular check, so an account created later is covered from the next check. A class of another platform is refused.
 - `callers: non_root` exempts a subject process only when both its real and effective user ids are 0. A server's root parent process, which reads its own certificates at start and at every reload, keeps working, while the workers that serve requests (and where a path traversal reads) are refused. A setuid-root program that a user runs (real user not root, effective user root) is still refused, on Linux and macOS. On a Windows record `callers` is refused.
-- A program that must be refused for both reading and writing a directory takes two records, one of each type. A read record never refuses a write, and a write record never refuses a read.
+- A program that must be refused for both reading and writing a directory takes two records, one of each type. A read record never refuses a write, and a write record never refuses a read. A read record does refuse a rename of a protected file: see [What is refused](#what-is-refused).
 
 ### Classes
 
@@ -32,7 +32,7 @@ Two classes are for reading only:
 
 - `credentials`: the places a program with a read flaw goes after.
   - Linux: `/etc/shadow`, `/etc/gshadow`, `/etc/sudoers`, `/etc/sudoers.d/`, the host keys `/etc/ssh/ssh_host_*_key`, and in each home `.ssh/`, `.gnupg/`, `.aws/`, `.azure/`, `.config/gcloud/`, `.kube/`, `.docker/config.json`, `.netrc`, `.pgpass` and `.git-credentials`.
-  - macOS: the same list under `/private/etc/`, plus `/Library/Keychains/` and each home's `Library/Keychains/`.
+  - macOS: `/private/etc/master.passwd`, `/private/etc/sudoers`, `/private/etc/sudoers.d/`, the host keys `/private/etc/ssh/ssh_host_*_key`, `/Library/Keychains/`, and in each home `Library/Keychains/` and the same entries as on Linux.
   - Windows: the `SAM`, `SECURITY` and `SYSTEM` registry hive files, `RegBack\`, `%ProgramData%\ssh\`, and in each profile `.ssh\`, `.aws\`, `.azure\`, `.kube\`, `.docker\config.json` and the `Credentials` and `Protect` folders under `AppData`.
 - `tls_private_keys` (Linux only): `/etc/ssl/private/`, `/etc/pki/tls/private/` and `/etc/letsencrypt/archive/`.
 
@@ -55,6 +55,7 @@ For the subject, on a file under one of the directories (at any depth) or on a n
 | `read` | Opening an existing file for reading. The caller gets "access denied" (Linux, Windows) or "operation not permitted" (macOS). |
 | `copy` | Copying or cloning a file from the directories (macOS). On Linux and Windows a copy opens its source for reading, so it is a `read`. |
 | `link` | Making a hard link whose source is a file under the directories (all three platforms; on macOS a clone is refused as a `copy`). |
+| `link` (a rename) | Renaming or moving a file under the directories to a name outside them, because the subject could then read it under the new name (all three platforms). On Linux and Windows a rename that stays inside the directories is refused as well. The event reports a refused rename as `operation: link`. |
 
 Names are matched after the system has resolved them. A `..` segment, a doubled `/`, case differences, Windows short names, and a symlink or junction all land on the member and are refused. On Linux, a named file is registered by its identity and by its place in its directory, so it keeps matching after a program replaces it by renaming a new file over it, as `passwd` does for `/etc/shadow`.
 
@@ -73,6 +74,8 @@ Listing a directory still shows the names in it, and a file's size and times can
 
 The subject's own libraries and configuration must not be under the denied directories. When the sensor audits a host, it lists a running subject that maps a file under a denied directory (for example a library or a CA bundle) with the warning `read_deny_subject_maps_member`: the subject would fail at its next start or TLS call. Run the record in [monitor mode](monitor.md) first. A program that reads a file it should not fails visibly, so the monitor shows it before you enforce.
 
+A sensor holds at most 64 `file_read_deny` and `file_write_deny` rules, counted together. A rule past that is `failed` with `host_write_failed`, and the detail says the limit was reached.
+
 ## Where the sensor cannot enforce
 
 The sensor answers `unsupported` with `read_enforcer_unavailable` when the host's enforcer does not judge reads: an older sensor or kernel component, a Windows driver without the read support, or a Windows driver that does not judge snapshot and share names. Nothing is written. The mitigation is not counted as applied, and the sensor is asked again after 7 days.
@@ -81,7 +84,7 @@ The sensor answers `unsupported` with `read_enforcer_unavailable` when the host'
 
 `file_read_deny` can run in [monitor mode](monitor.md) on all three platforms. In monitor mode the sensor refuses nothing and reports each read it would have refused. The window is incomplete when the sensor lost operations or could not resolve a name.
 
-A refused read, and a would-block, are reported as a [`mitigation.blocked` or `mitigation.would_block` event](events.md) with `kind: file_read`, the `operation` (`read`, `copy` or `link`) and the `target_path` of the file. The culprit is the subject program and the directory, never the file read.
+A refused read, and a would-block, are reported as a [`mitigation.blocked` or `mitigation.would_block` event](events.md) with `kind: file_read`, the `operation` (`read`, `copy` or `link`; a rename is reported as `link`) and the `target_path` of the file. The culprit is the subject program and the directory, never the file read.
 
 ## Cost
 

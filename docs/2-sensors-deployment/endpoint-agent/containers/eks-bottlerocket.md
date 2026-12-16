@@ -18,7 +18,7 @@ The sensor does not need to write to the host. Everything it writes stays inside
 | What | Default location inside the container |
 |---|---|
 | Sensor identity, configuration and status files | `/opt/limacharlie` (override with `LC_DATA_DIRECTORY`) |
-| Temporary files used to load sensor modules | `/tmp` (override with `LC_MOD_LOAD_LOC`) |
+| Temporary files used to load sensor modules | The same directory as the identity files. `/tmp` (override with `LC_MOD_LOAD_LOC`) is used only when a module cannot be loaded from there |
 | A private cgroup2 mount used by kernel-level network and DNS collection | The container's working directory |
 
 The manifest below mounts the host's root filesystem, network namespaces and kernel BTF read-only. Only debugfs and tracefs are mounted read-write, because the eBPF loader needs them. With the root mounted read-only, [Deception](../../../5-integrations/extensions/limacharlie/deception.md) places no decoys on the node, and even with a writable mount it places them only where the node itself has writable file systems: see [Decoys and writable host mounts](clusters.md#decoys-and-writable-host-mounts). The sensor loads modules from a file on disk, so the locations above must allow executing files. A container's own filesystem allows this by default.
@@ -41,7 +41,7 @@ Leave `seLinuxOptions` unset in the pod spec:
 - Do not request `super_t`. The sensor does not need it, and [Bottlerocket's security guidance](https://github.com/bottlerocket-os/bottlerocket/blob/develop/SECURITY_GUIDANCE.md#limit-use-of-privileged-selinux-labels) recommends against granting it.
 - Do not force `container_t`. Under that label the sensor cannot read most of the host.
 
-You do not need `LC_MOD_LOAD_LOC` on Bottlerocket. The [SELinux note](clusters.md#selinux) on the Container Clusters page applies to hardened distributions where the sensor runs directly on the host and the host's default temporary directory blocks loading shared objects. In a pod, the sensor's temporary directory is inside the container.
+You do not need `LC_MOD_LOAD_LOC` on Bottlerocket. The [SELinux note](clusters.md#selinux) on the Container Clusters page applies to hardened distributions where the sensor runs directly on the host and the host blocks loading shared objects from both the sensor's data directory and `/tmp`. In a pod, `/tmp` is inside the container, and so is the data directory unless you move it.
 
 ### Kernel lockdown
 
@@ -85,7 +85,7 @@ EKS nodes use containerd, which creates pod network namespaces under `/var/run/n
 
 Build the image from the [glibc-based Dockerfile](clusters.md#building-the-container-image) on the Container Clusters page and push it to a registry your nodes can pull from. On EKS that is usually an ECR repository. The standard EKS node IAM role can already pull from ECR in the same account.
 
-The manifest below targets x64 nodes (`kubernetes.io/arch: amd64`), matching the eBPF requirement described on the Container Clusters page. If your cluster also has Graviton (arm64) node groups, contact LimaCharlie support before rolling the sensor out to them.
+The manifest below targets x64 nodes (`kubernetes.io/arch: amd64`), matching the sample Dockerfile, which downloads the x64 sensor. This is not an eBPF limit: the glibc arm64 sensor has the eBPF component too. If your cluster also has Graviton (arm64) node groups, contact LimaCharlie support before rolling the sensor out to them.
 
 ### 2. Create the namespace and the installation key secret
 

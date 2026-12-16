@@ -35,7 +35,7 @@ action:
 | `ProtectKernelTunables`, `ProtectControlGroups`, `ProtectKernelModules`, `ProtectKernelLogs`, `ProtectClock`, `ProtectHostname` | `true` | Kernel tunables and control groups read-only; the matching capabilities dropped; a hostname of its own. |
 | `RestrictSUIDSGID`, `LockPersonality`, `RestrictRealtime`, `MemoryDenyWriteExecute` | `true` | A system call filter for each. |
 | `RestrictNamespaces` | list of `cgroup`, `ipc`, `mnt`, `net`, `pid`, `user`, `uts` | The namespaces listed cannot be created. |
-| `RestrictAddressFamilies` | list of address families | The families listed are refused. A record may not list `unix`: the service could no longer notify systemd or reach the journal. |
+| `RestrictAddressFamilies` | list of `alg`, `can`, `inet`, `inet6`, `netlink`, `packet`, `rds`, `rxrpc`, `tipc` | The families listed are refused. A record may not list `unix` (`family_protected`): the service could no longer notify systemd or reach the journal. Any other family, or one of these in another spelling such as `AF_INET`, is refused with `action_args_invalid`. |
 | `CapabilityBoundingSet` | list of `CAP_*` names | The capabilities listed are dropped. |
 | `SystemCallFilter` | list of groups: `@clock`, `@cpu-emulation`, `@debug`, `@module`, `@mount`, `@obsolete`, `@privileged`, `@raw-io`, `@reboot`, `@swap` | The groups listed are refused. |
 

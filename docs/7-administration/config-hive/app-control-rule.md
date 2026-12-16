@@ -64,6 +64,8 @@ The sensor evaluates the rules that apply to the sensor's policy in this order a
 
 So a deny rule always wins over an allow rule, whatever their order or names. Under a `blocklist`, an allow rule never changes an outcome, and neither does an installer rule.
 
+One thing comes before the deny rules: on Windows and macOS, the sensor allows its own binaries, recognized by their code signature, without checking any rule. A deny rule that matches one has no effect.
+
 At most 10,000 rules may apply to a single policy. A rule with an empty `policies` list counts toward every policy.
 
 ## Installer rules

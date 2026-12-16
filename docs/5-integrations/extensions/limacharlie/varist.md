@@ -17,7 +17,7 @@ The Hybrid Analyzer is a malware and behavioural analysis engine. On an endpoint
 
 ## Requirements
 
-- **Endpoint Agent 5.3.9 or later.** The Varist engine is embedded in the agent from that release; earlier agents have no engine to enable. See [Versioning & Upgrades](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md).
+- **Endpoint Agent 5.3.9 or later.** The agent can run the Varist engine from that release; earlier agents have no engine to enable. From 5.5.0 the agent downloads the scanner from the LimaCharlie cloud the first time it is needed, instead of carrying it (see [How enablement reaches the endpoint](#how-enablement-reaches-the-endpoint)). See [Versioning & Upgrades](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md).
 - **Windows or Linux on x86-64.** Every other platform and architecture — macOS, ARM, Chrome — answers `ERROR_NOT_SUPPORTED` (50) to every Varist command.
 - **Outbound HTTPS from the endpoint to `beacon.varist.ai`**, Varist's own definition-file service, where the scanner fetches and updates its definitions. Without them the engine cannot initialize and scans fail.
 - A Varist license key, set in the extension configuration (see [Setup](#setup)). The license is what authorizes both the engine and its definition updates.
@@ -52,7 +52,7 @@ The agent does not persist any Varist state: the engine is started in memory and
 
 Changing the license in the configuration changes the generation, so the fleet converges on the new one; the engine is restarted only on the sensors whose license actually changed.
 
-On the endpoint, starting the engine means the agent extracts the scanner from its own binary — there is no separate download or installer — and runs it as a child process listening on loopback only (`127.0.0.1:4660`, or the next free port above it if that one is taken). The license is handed to the scanner over that loopback connection rather than through its environment or command line. The scanner then fetches its definition files from `beacon.varist.ai` and builds its scan pool; until it is ready it answers "not ready" rather than scanning.
+On the endpoint, starting the engine means the agent runs the scanner as a child process listening on loopback only (`127.0.0.1:4660`, or the next free port above it if that one is taken). On agent 5.5.0 and later the scanner is not carried in the agent: the first time a license asks for it on a host, and again after an agent upgrade that needs another scanner build, the agent downloads it from the LimaCharlie cloud over its own connection, verifies it, and keeps it in its data directory — no new network destination and no installer are needed. A failed download is retried, from one minute to one hour apart; `varist_start` waits for the download, and a `varist_scan` waits up to four minutes for a scanner that is on its way up. Earlier agents extract the scanner from their own binary. The license is handed to the scanner over that loopback connection rather than through its environment or command line. The scanner then fetches its definition files from `beacon.varist.ai` and builds its scan pool; until it is ready it answers "not ready" rather than scanning.
 
 A watchdog inside the agent checks the scanner every 15 seconds and restarts it if the process is gone or has stopped answering on its port. Repeated restarts that never hold are given up on after five attempts, so a scanner that cannot run at all — a bad license, for instance — does not respawn forever; a scanner that stays healthy for a minute clears the count, and pushing the license again resets it.
 
@@ -299,7 +299,7 @@ Returns `dispatched` (how many sensors accepted the task), `failed` (the sensor 
 | `varist_stop` | Stop the engine. |
 | `varist_status` | Report the scanner's port, pid, uptime and scan counters. |
 
-`varist_start` and `varist_stop` act on the running sensor only — they change nothing in the cloud, and the next configuration reconciliation puts the sensor back in the state the extension's license implies. Use the extension configuration to turn Varist on or off for real; use these for troubleshooting.
+`varist_start` and `varist_stop` act on the running sensor only — they change nothing in the cloud, and the configuration reconciliation does not undo them: the extension pushes its configuration only when it differs from what the sensor last received, and a command does not change that. The sensor goes back to the state the extension's license implies when that license changes or after the sensor restarts; until then an engine stopped with `varist_stop` stays stopped. Use the extension configuration to turn Varist on or off for real; use these for troubleshooting.
 
 ### varist_scan
 

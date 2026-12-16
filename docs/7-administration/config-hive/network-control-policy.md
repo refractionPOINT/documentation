@@ -32,7 +32,7 @@ A record is at most 64 KiB.
 | `mode` | Yes | `off`, `permissive`, `permissive_sync` or `enforcing`. See [Modes](#modes). |
 | `default_inbound` | Yes | `allow`, `deny` or `monitor`. What happens to inbound flows that no rule decided. There is no default value, so you always choose on purpose. See [Defaults](#defaults). |
 | `default_outbound` | Yes | `allow`, `deny` or `monitor`. The same for outbound flows. |
-| `notify_users` | No | Boolean, default `false`. Show the logged-in user a notification when the sensor blocks a flow (Windows and macOS). Reports and would-be denials never notify. |
+| `notify_users` | No | Boolean, default `false`. Show the logged-in user a notification when the sensor blocks an outbound flow (Windows and macOS). An inbound block never notifies, nor does a block whose program the sensor could not name. The notification comes with the `NETWORK_CONTROL_DENIED` event, so repeats folded into a summary do not notify again. Reports and would-be denials never notify. |
 | `max_age_sec` | No | `0` (default, the policy never ages) or a number from `7200` to `31536000`. After that many seconds from signing, the sensor demotes the policy to `permissive`. See [Maximum age](#maximum-age). |
 
 Keywords are case-sensitive and must be lowercase exactly as shown. A wrongly cased value is refused and the error names the canonical spelling. Unknown fields are refused when you save the record.

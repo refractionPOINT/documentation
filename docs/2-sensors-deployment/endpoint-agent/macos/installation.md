@@ -1,6 +1,9 @@
 # macOS Agent Installation - Older Versions (macOS 10.15 Catalina to macOS 14 Sonoma)
 
-This document provides details of how to install, verify, and uninstall the LimaCharlie Endpoint Agent on macOS (versions 10.15 Catalina though to macOS 14 Sonoma). We also offer documentation for [macOS 10.14 and prior](installation-older.md), and [macOS 10.15 and newer](sequoia.md).
+This document provides details of how to install, verify, and uninstall the LimaCharlie Endpoint Agent on macOS (versions 10.15 Catalina though to macOS 14 Sonoma). We also offer documentation for [macOS 10.14](installation-older.md), and [macOS 15 and newer](sequoia.md).
+
+!!! note
+    In current sensor releases (5.4.4 and later), `RPHCP.app` and its system extension are built for macOS 12 Monterey and newer. macOS 10.15 Catalina and macOS 11 Big Sur are older than that minimum: before deploying a current sensor to them, confirm on a test machine that the system extension activates.
 
 ## Installer Options
 

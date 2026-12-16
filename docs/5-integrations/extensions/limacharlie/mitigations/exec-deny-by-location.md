@@ -44,6 +44,7 @@ A `path_prefix` target follows the same rules as a `path_prefix` parent on that 
 - Windows: a drive path, or one starting `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramData%` or `%SystemDrive%`, ending `\`. macOS: an absolute path ending `/`.
 - A prefix that is too broad is refused with `prefix_too_broad`: a drive root, `%ProgramFiles%\`, `Windows\System32\`, `Users\` and similar on Windows, and on macOS a prefix with fewer than two components or one of the shared directories such as `/Applications/Utilities/`, `/usr/local/bin/` or `/opt/homebrew/`.
 - The sensor's own directories are refused (`self_protected`).
+- On Windows, a prefix with a folder named `OpenSSH` in its path holds the SSH server, and is refused with `remote_access_loss_not_allowed` unless the record sets `allow_remote_access_loss: true` in the action's `args`. The same holds for a `{path}` parent or target that is `sshd.exe`, `sshd-session.exe`, `winrshost.exe` or `wsmprovhost.exe`, the programs that run remote sessions: a deny under them can cut remote access to the host.
 - A prefix under a protected root is refused: `%SystemRoot%`, `Windows Defender`, `Windows Defender Advanced Threat Protection` and `WindowsApps` on Windows; `/System/`, `/bin/`, `/sbin/`, `/usr/` (except `/usr/local/`), `/Library/Apple/` and `/private/var/db/` on macOS. A Windows or Apple program can only ever be a `class: shells` target, under a parent.
 - A prefix with a symbolic link or reparse point in an existing component is refused at the host (`symlink_in_path`). A prefix whose directory does not exist yet is applied anyway: the point is a place where a file may appear.
 
@@ -105,7 +106,7 @@ macOS `exec_deny` cannot be monitored in this version, with any target form. A r
 - A location is where the child's **file** is, not the working directory it was started in. A program copied to a local directory first is not matched by `network`.
 - `network` on Windows covers the network file systems the operating system reports as such. A program reached through a mapped drive or a UNC path is covered.
 - The record language has no way to refuse "everything except this directory". A rule names the places to refuse.
-- At most 64 `windows_exec_deny` rules per Windows sensor, and 64 `exec_deny` rules per macOS sensor.
+- At most 64 `windows_exec_deny` rules per Windows sensor, and 64 `exec_deny` rules per macOS sensor. A rule past that is `failed` with `host_write_failed`, and the detail says the limit was reached.
 
 ## Reference
 
@@ -115,6 +116,6 @@ macOS `exec_deny` cannot be monitored in this version, with any target form. A r
 | New `target` forms | `{path_prefix}` and `{prefix_class}`, each only with a `parent`. |
 | `prefix_class` | `network`, `downloads`, `temp`, `appdata` (Windows only). |
 | Monitorable | `windows_exec_deny`: yes. `exec_deny`: no. |
-| Request refusals | `action_args_invalid` (no parent, unknown class, `appdata` on macOS, a protected root), `prefix_too_broad`, `self_protected`, `path_not_absolute`, `path_traversal`, `monitor_unsupported` (monitoring macOS `exec_deny`). |
+| Request refusals | `action_args_invalid` (no parent, unknown class, `appdata` on macOS, a protected root), `prefix_too_broad`, `self_protected`, `remote_access_loss_not_allowed` (Windows: the SSH server's folder or a remote-session program, without `allow_remote_access_loss: true`), `path_not_absolute`, `path_traversal`, `monitor_unsupported` (monitoring macOS `exec_deny`). |
 | Host and engine reasons | `symlink_in_path`, `exec_enforcer_unavailable`, `members_truncated`, `sensor_too_old` (engine). |
 | Events | `mitigation.blocked` and `mitigation.would_block`, `kind: exec`. |

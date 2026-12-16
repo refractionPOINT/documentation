@@ -55,7 +55,7 @@ There is no launch probe: a launch of a scheme that still worked would run its h
 
 Otherwise the sensor answers `unsupported` with `monitor_unavailable`, naming which condition failed. With `also`, every scheme must be observable.
 
-A would-block is one start of the handler program with `<scheme>:` on its command line, seen by the sensor's process events. It overcounts a direct start of that program with such an argument, which is the safe direction. It is reported as a [`mitigation.would_block` event](events.md) with `kind: url_scheme`, the scheme, the image, the parent, and the user's SID. The address and command line are never sent, because they can carry a lure's payload or a secret. Process records the kernel dropped make the window incomplete.
+A would-block is one start of the handler program with `<scheme>:` on its command line, seen by the sensor's process events. It overcounts a direct start of that program with such an argument, which is the safe direction. It is reported as a [`mitigation.would_block` event](events.md) with `kind: url_scheme`, the `scheme`, the handler program's `image` and `pid`, and its parent's `parent_image` and `ppid`. The sensor's report does not name the user. The address and command line are never sent, because they can carry a lure's payload or a secret. Process records the kernel dropped make the window incomplete.
 
 ## Drift and removal
 

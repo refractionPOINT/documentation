@@ -1,6 +1,6 @@
-# macOS Agent Installation - Older Versions (macOS 10.14 and prior)
+# macOS Agent Installation - Older Versions (macOS 10.14)
 
-This document provides details of how to install, verify, and uninstall the LimaCharlie sensor on macOS (versions 10.14 and prior). We also offer [documentation for macOS 10.15 and newer](installation.md).
+This document provides details of how to install, verify, and uninstall the LimaCharlie sensor on macOS 10.14 Mojave. Current sensor releases (5.4.4 and later) are built for macOS 10.14 as their oldest release, on Intel Macs, and are not built for earlier macOS releases. We also offer [documentation for macOS 10.15 and newer](installation.md).
 
 ## Installer Options
 

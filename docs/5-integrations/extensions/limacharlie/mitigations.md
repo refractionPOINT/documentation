@@ -1,6 +1,6 @@
 # Mitigations
 
-Mitigations applies a small, reversible change to hosts that are exposed to a known-exploited vulnerability and cannot be patched yet. A mitigation can block a kernel module, turn a service off, deny a port, deny a web path, stop a program reading or writing a directory, refuse an RPC interface or a kernel feature, disable a URL scheme, sandbox a service, set a Defender attack surface reduction rule, set a configuration line or a registry value, or refuse to run a program. The sensor applies the change, reads the host back to confirm it, and removes it when the host is patched, when the mitigation expires, or when someone removes it.
+Mitigations applies a small, reversible change to hosts that are exposed to a known-exploited vulnerability and cannot be patched yet. A mitigation can block a kernel module, turn a service off, deny a port, deny a web path, stop a program reading or writing a directory, refuse an RPC interface or a kernel feature, disable a URL scheme, sandbox a service, set a Defender attack surface reduction rule, set a configuration line or a registry value, or refuse to run a program. [Action types](#action-types) lists every type. The sensor applies the change, reads the host back to confirm it, and removes it when the host is patched, when the mitigation expires, or when someone removes it.
 
 A mitigation is a record in the `mitigation` hive. LimaCharlie ships a catalog of records you can install, you can write your own, and an [AI agent](mitigations/ai-drafting.md) can draft records for CVEs the catalog does not cover. A record is applied to hosts through a proposal that someone approves, or that your organization's mode approves for you.
 
@@ -88,6 +88,8 @@ Include the host's tag in [the configuration](#configuration) under `scope.inclu
 
 A proposal that nobody decides within 7 days expires.
 
+A sensor takes at most 30 applies in any one hour. An apply counts when it is going to change the host or start monitoring, and so does a promotion from monitor to enforce. An audit, a removal, an apply of a mitigation the host already holds, and an apply the host refuses for another reason (its target is in use, for example) do not count. An apply past the limit is refused with the reason `rate_limited` and changes nothing; a promotion past it leaves the host monitoring. A request to a sensor that is larger than 64 KiB is refused with `request_invalid`.
+
 ## Free tier limits
 
 Community Edition applies when your organization's **configured sensor quota is 2 or less**. You can monitor or enforce mitigations on **2 distinct endpoints** in total. An endpoint with several mitigations counts once. For example, monitoring one host and enforcing on another uses both slots. Audits are unlimited.
@@ -143,7 +145,7 @@ A proposal runs in `monitor` or `enforce`. In monitor, the mitigation is live on
 
 [Monitor mode](mitigations/monitor.md) explains how to judge the result: the fleet verdict and what to do for each one, what tried the blocked thing, the window's precedence, the optional detection on a would-block, and Run a test. A promotion with `include: clean` or `include: all` goes through a canary gate like a rollout. A promotion that names hosts with `sids` (at most 500) promotes exactly those hosts at once, with no gate.
 
-A record that does not set `enforcement` monitors when its action type can be monitored. Catalog records are written to enforce.
+A record that does not set `enforcement` monitors when its action type can be monitored ([Action types](#action-types) says which can). Catalog records are written to enforce.
 
 ## Canaries
 
@@ -234,6 +236,38 @@ CVEs that have a mitigation available are listed first, ordered by how many expo
 You can filter by covered or uncovered, by CVE prefix, by platform and by **AI analysis** (one or more AI states; each choice shows its count). The engine applies the AI filter, so it covers every page of the list, not only the rows already loaded. The same data is available from the `exposure_summary` request, paged, 50 CVEs by default and 200 at most. Its `ai_state` filter is described in [AI drafting](mitigations/ai-drafting.md#in-the-api).
 
 The numbers can be low until the Vulnerability Reporting extension has finished its first count of the organization's hosts, and until the engine has checked its own counters. The tab and the request report this as `complete: false`, and the web app shows "counting hosts" instead of the numbers.
+
+## Action types
+
+A record's `action.type` is one of the types below. Each type has a page of its own. A monitor request for a type marked **No** is refused with `monitor_unsupported`: the type can only be enforced. On macOS, `file_write_deny` and `file_read_deny` are the only types that can be monitored. See [What can be monitored](mitigations/monitor.md#what-can-be-monitored).
+
+| Type | Platforms | What it changes | Monitor mode |
+| --- | --- | --- | --- |
+| [`file_write_deny`](mitigations/file-write-deny.md) | Linux, macOS, Windows | Stops one program writing into the directories named. | Yes, on all three platforms |
+| [`file_read_deny`](mitigations/file-read-deny.md) | Linux, macOS, Windows | Stops one program reading files under the directories named. | Yes, on all three platforms |
+| [`net_port_deny`](mitigations/net-port-deny.md) | Linux, macOS, Windows | Denies an inbound TCP or UDP port for the whole host, optionally except from the sources the record allows. | Yes, on Linux and Windows |
+| [`file_mode`](mitigations/file-mode.md) | Linux, macOS | Takes access away from a file or directory: removes permission bits, or sets the owner or group to `root`. | On Linux, when the record sets no `owner` or `group` and removes only execute, setuid or setgid bits |
+| [`web_path_deny`](mitigations/web-path.md) | Linux, Windows | Makes the web server on the host refuse requests for a URL path. | Yes, except a rule with header conditions |
+| [`module_block`](mitigations/module-block.md) | Linux | Blocks a kernel module, and the others the record names with it, from loading. | Yes |
+| [`sysctl_set`](mitigations/sysctl-set.md) | Linux | Sets one kernel parameter (a `sysctl` key), now and at every boot. | No |
+| [`service_disable`](mitigations/service-disable.md) | Linux | Stops and masks a systemd unit, with the other units the record names with it, such as the socket, path and timer units that would start it again. | Yes |
+| [`config_set`](mitigations/config-set.md) | Linux | Writes one setting into a new configuration file that the sensor creates (for sshd it can also add two lines to `sshd_config` so that the file is read), and can check the configuration and reload or restart the service that reads it. | No |
+| [`net_service_deny`](mitigations/net-service-deny.md) | Linux | Takes all network access, or binding the ports named (TCP and UDP), from one systemd service. Restarts the service when it is running. | No |
+| [`socket_family_deny`](mitigations/socket-family-deny.md) | Linux | Refuses new sockets of one address family for the whole host. | Yes |
+| [`unit_environment`](mitigations/unit-environment.md) | Linux | Sets environment variables of one systemd service. Restarts the service when it is running. | No |
+| [`kernel_feature_deny`](mitigations/kernel-feature-deny.md) | Linux | Takes a kernel feature, such as user namespaces or `io_uring`, from non-root programs except the ones named, or from named programs only. | Yes |
+| [`service_sandbox`](mitigations/service-sandbox.md) | Linux | Tightens the systemd sandbox of one service. Restarts the service. | No |
+| [`registry_set`](mitigations/registry-set.md) | Windows | Sets machine-wide registry values (`REG_DWORD`, under `HKLM`). | No |
+| [`windows_service_disable`](mitigations/windows-service-disable.md) | Windows | Disables Windows services and stops them. | Yes |
+| [`driver_disable`](mitigations/driver-disable.md) | Windows | Disables a kernel driver so that it can no longer be loaded. A driver that is already loaded stays loaded until the host restarts. | Yes |
+| [`scheduled_task_disable`](mitigations/scheduled-task-disable.md) | Windows | Disables one scheduled task. | Yes |
+| [`windows_exec_deny`](mitigations/exec-deny-by-location.md) | Windows | Refuses to start a program, whoever starts it or only when a named parent starts it. | Yes |
+| [`rpc_interface_deny`](mitigations/rpc-interface-deny.md) | Windows | Refuses Windows RPC interfaces to network callers. | No |
+| [`url_scheme_disable`](mitigations/url-scheme-disable.md) | Windows | Makes a URL scheme open nothing. | Only where the scheme's handler is a program started with the address |
+| [`asr_rule_set`](mitigations/asr-rule-set.md) | Windows | Sets Defender attack surface reduction rules to block. | Yes, through Defender's audit mode |
+| [`launchd_disable`](mitigations/launchd-disable.md) | macOS | Turns launchd system daemons off. | No |
+| [`preference_set`](mitigations/preference-set.md) | macOS | Sets one key of a preference domain, for every user of the host. | No |
+| [`exec_deny`](mitigations/exec-deny-by-location.md) | macOS | Refuses to run a program, whoever starts it or only when a named parent starts it. | No |
 
 ## Configuration
 

@@ -109,7 +109,7 @@ However, in niche cases we have seen examples of:
 1. LimaCharlie unable to write it's own identity files to disk, causing a constant "new" sensor connection.
 2. Third-party security software on the system incorrectly categorizing LimaCharlie as malware, and killing the process before it can start.
 
-One method to troubleshoot and determine root cause is to utilize Sysinternals' [DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) to investigate the error caused during Sensor installaton/start-up.
+One method to troubleshoot and determine root cause is to utilize Sysinternals' [DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) to investigate the error caused during Sensor installaton/start-up. A release sensor sends nothing to DebugView unless logging is turned on: set `RPAL_LOG_LEVEL` in the service's environment first (see [Enabling Verbose and File Logging](#enabling-verbose-and-file-logging)).
 
 Another quick troubleshooting technique may be to determine whether the Sensor process `rphcp.exe`
 
@@ -377,12 +377,11 @@ service inherits them):
 
 | Variable | Effect |
 | --- | --- |
-| `LC_VERBOSE` | Set to `1`/`true` to enable verbose logging (same as the `-v` flag). |
-| `RPAL_LOG_LEVEL` | Sets the verbosity. Accepted values: `off`, `error` (alias `critical`), `warning` (alias `warn`), `info`, `debug`. Defaults to `warning` in release builds. |
-| `RPAL_LOG_FILE` | Path to a log file. Setting this is the opt-in that turns on logging for a release sensor: output is written to the file at `RPAL_LOG_LEVEL`. Without it (and without `LC_VERBOSE`), a release sensor stays silent. |
+| `RPAL_LOG_LEVEL` | Turns logging on and sets the verbosity. Accepted values: `off`, `error` (alias `critical`), `warning` (alias `warn`), `info`, `debug`. A release sensor logs nothing unless this variable is set (the `-v` flag is shorthand for `RPAL_LOG_LEVEL=warning`). A value that is empty or not recognized is treated as `warning`. |
+| `RPAL_LOG_FILE` | Path to a log file. It only names a destination and does not turn logging on: without `RPAL_LOG_LEVEL` (or `-v`) nothing is written and the file is not created. |
 
 !!! note
-In released sensors, `warning` is the most verbose level that produces output. The `info` and `debug` log statements are compiled out of release builds, so setting `RPAL_LOG_LEVEL` to `info` or `debug` has no additional effect over `warning`.
+This describes sensor 5.3.9 and later, where `info` produces more output than `warning` on a release sensor. Older sensors are turned verbose with `LC_VERBOSE=1`, which 5.3.9 and later ignore; on them `RPAL_LOG_FILE` alone turns file logging on, and `warning` is the most verbose level.
 
 For example, to capture logs to a file while reproducing an issue:
 

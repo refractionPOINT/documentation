@@ -237,7 +237,7 @@ Seals the sensor, turning on its tamper resistance: local users, administrators 
 - action: seal
 ```
 
-The seal is recorded in the cloud and applied again every time the sensor connects, so it holds across restarts and reboots. See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
+The sensor keeps the seal on the host, so it holds across restarts and reboots, including while the host is offline. It is also recorded in the cloud, which applies it again when a sensor connects without it. See [Tamper Resistance](../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
 
 ### unseal
 

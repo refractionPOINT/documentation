@@ -127,17 +127,11 @@ The sensor is now installed and running as a Windows service. It will start auto
 
 MSI installers are ideal for enterprise deployment using tools like Group Policy, SCCM, or Intune.
 
-#### Interactive Installation
-
-1. Download the appropriate MSI for your architecture
-2. Double-click the MSI file to launch the installer
-3. Follow the installation prompts
-
-> **Note:** The MSI installation will require you to provide the Installation Key. Ensure you have it ready.
+> **Note:** The MSI has no installation dialogs and cannot ask for the Installation Key. Started by a double-click, it stops with the message `InstallationKey argument is required`. Install it from the command line, passing the key as shown below.
 
 #### Silent Installation (Command Line)
 
-For automated deployments, use the following command in an elevated Command Prompt or PowerShell:
+Download the appropriate MSI for your architecture, then use the following command in an elevated Command Prompt or PowerShell:
 
 ```batch
 msiexec /i "path\to\installer.msi" /qn INSTALLATIONKEY="YOUR_INSTALLATION_KEY_GOES_HERE"
@@ -343,7 +337,7 @@ Older installers failed partway through instead. The MSI reported a generic erro
 
 **Solution:**
 1. Temporarily disable your antivirus during installation, OR
-2. Add an exclusion for `rphcp.exe` and `C:\Windows\System32\rphcp.exe`
+2. Add an exclusion for `rphcp.exe` in both places it can be installed, `C:\Program Files\limacharlie\rphcp.exe` (an EXE installation, and any installation after a service upgrade) and `C:\Windows\System32\rphcp.exe` (an MSI installation), and for the sensor's data directory `C:\ProgramData\limacharlie`
 3. Contact your antivirus vendor if issues persist
 
 ### Firewall Blocking Connection
@@ -352,6 +346,7 @@ Older installers failed partway through instead. The MSI reported a generic erro
 
 **Solution:** Ensure outbound HTTPS (port 443) traffic is allowed to:
 - `*.limacharlie.io`
+- `storage.googleapis.com`, which is only needed to upgrade the installed service to a pinned version with `upgrade_core --version`
 
 ### Installation Key Errors
 
@@ -398,11 +393,7 @@ rphcp.exe -r
 
 ### Using the MSI
 
-1. Open **Control Panel** > **Programs** > **Programs and Features**
-2. Find **LimaCharlie** in the list
-3. Click **Uninstall**
-
-Or via command line:
+Uninstall an MSI installation from the command line:
 
 ```
 
@@ -410,15 +401,19 @@ msiexec /x "path\to\installer.msi" /qn
 
 ```text
 
+An MSI installation is hidden from **Control Panel** > **Programs** > **Programs and Features**, unless the property `SHOW_ARP=1` was added to the `msiexec /i` command that installed it. In that case it is listed as **LimaCharlie installer**, and can be uninstalled from there.
+
 ### Using LimaCharlie Console
 
 You can remotely uninstall the sensor from the LimaCharlie web application:
 
 1. Navigate to the sensor in the Sensors list
 2. Open the **Console** tab
-3. Run the command: `uninstall`
+3. Run the command: `uninstall --is-confirmed`
 
-For MSI installations, use: `uninstall --msi`
+For MSI installations, use: `uninstall --is-confirmed --msi`
+
+The `--is-confirmed` flag is required: without it the command is refused and nothing is sent to the sensor.
 
 For more uninstallation options, see [Endpoint Agent Uninstallation](../uninstallation.md).
 
