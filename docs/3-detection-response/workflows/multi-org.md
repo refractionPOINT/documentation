@@ -19,7 +19,7 @@ Access needs a record on each side. Neither side alone grants anything.
 | --- | --- | --- | --- |
 | Controller | `workflow_fleet/<fleet>` | A named list of target organization IDs | `workflow_policy.set` |
 | Controller | `workflow_policy/<workflow>`, field `fleets` | Which fleets and roles this workflow may use | `workflow_policy.set` |
-| Target | `workflow_delegation/<role>` | Which controller and workflows may act here, which actions, as which local key, and which local workflows they may start | `workflow_policy.set` and, for an action identity, `secret.get` |
+| Target | `workflow_delegation/<role>` | Which controller and workflows may act here, which actions, as which local key, and which local workflows they may start | `workflow_policy.set` plus read access to referenced local policies, connections and secrets |
 
 A **role** is the name of a grant in the target, such as `investigate` or `respond`. A connection to a target is the pair (target organization ID, role). The same role name in two targets refers to two separate grants, each written by its own organization.
 
@@ -72,6 +72,8 @@ A grant needs `actions`, `remote_workflows` or both. Action names:
 Lists have no wildcards. For a [fleet run](#fleet-runs) in delegated mode, list the coordinating workflow (`user-sweep`) in `workflows`. The reusable workflow (`user-hunt`) runs under that grant. Listing it separately would authorize it to act as a controller too.
 
 The grant adds no permission. Every action still runs with exactly the permissions of the target's key, and extension actions still need the target's subscription. Creating, widening, re-enabling or extending a grant that names an `identity` requires read access to that secret. You can still narrow or disable the grant without secret access.
+
+For a remote grant, publish the target workflow and its policy first. The person granting access must be able to read each enabled local policy in `remote_workflows` and the secrets it uses, including those in shared connections. A remote-only grant needs no separate `identity`. At dispatch the engine also checks the approved digest and `allow_subflow`.
 
 Replace the digest placeholder with the approved SHA-256, or omit `remote_workflows` for an actions-only role. Use the same file for customers that have the same local secret name and approved revision. Run this command with a list of customer organization IDs, one per line.
 
