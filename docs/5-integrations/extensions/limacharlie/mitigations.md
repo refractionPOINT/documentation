@@ -103,7 +103,7 @@ limacharlie extension request --name ext-mitigation --action propose --impersona
 
 Remove `dry_run` to create the proposal. One proposal holds at most 360 hosts. The rest are listed as `over_capacity`: send the request again for the next ones. The request needs `sensor.list` as well as the permissions `propose` always needs, and it is refused when more than 20,000 hosts match. `limacharlie mitigation propose --sid <sid>` proposes hosts by name, as usual.
 
-A request that names no hosts and does not set `in_scope` is refused with `vuln_not_subscribed`. It never widens to every host by itself. The organization's [AI agent](mitigations/ai-drafting.md) cannot choose hosts here: its `sids` and `in_scope` are refused with `forbidden`.
+A request that names no hosts and does not set `in_scope` is refused with `vuln_not_subscribed`. It never widens to every host by itself. One caller cannot choose hosts here: the agent named in `ai.agent` in your [configuration](#configuration). Its `sids` and `in_scope` are refused with `forbidden`. Other callers with the permissions can, including another AI agent you gave `mitigation.set`.
 
 When you subscribe later, the patch check starts on its own. A host that was proposed without exposure data keeps its mitigation when a scan finds nothing on it, because it was never seen exposed. It loses the mitigation when a vulnerability finding for one of the record's CVEs closes on that host, when the mitigation expires, or when someone removes it.
 

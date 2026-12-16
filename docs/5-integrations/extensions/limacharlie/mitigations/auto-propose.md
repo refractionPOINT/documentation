@@ -48,7 +48,7 @@ An automatic proposal is created through the same code as a manual one. It appli
 | `created_by` | `ext-mitigation:auto-propose` |
 | `created_by_kind` | `engine` |
 | `trigger` | `exposure`, `activation` or `reconcile`. A `propose` request is `request`, or `request_noscan` when its hosts were chosen without exposure data. |
-| `auto_batch_id` | One id for all proposals made from one record version in one pass. Empty for `request`. |
+| `auto_batch_id` | One id for all proposals made from one record version in one pass. Empty for `request` and `request_noscan`. |
 | `follows` | The leader proposal's id, on a follower. Empty otherwise. |
 
 If a pass finds no eligible host, nothing is created and no event is emitted. The hosts it left out are kept for status. If you configured [`notify`](../mitigations.md#configuration), each automatic proposal is announced like a manual one.

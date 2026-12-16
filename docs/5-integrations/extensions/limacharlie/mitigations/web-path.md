@@ -36,7 +36,7 @@ The limits for nginx and Apache:
 
 ## Query conditions are paused
 
-LimaCharlie does not currently apply a record that has a `query` condition in any of its rules, in enforce or in monitor mode. Use a rule on the path alone, with `methods` or `headers` to narrow it, or patch the application.
+Query conditions exist only in records for Linux. LimaCharlie does not currently apply a record that has one in any of its rules, in enforce or in monitor mode. Use a rule on the path instead, narrowed with `methods` or `headers` if needed, or patch the application.
 
 - `propose`, `approve` and `promote` refuse the record with the code `query_condition_paused`. Automatic proposals leave its hosts out with the same reason.
 - The record stays valid: `validate` accepts it and returns a `query_condition_paused` warning. Audits still work, because they change nothing on the host.
