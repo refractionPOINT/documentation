@@ -15,7 +15,11 @@ API paths on this page are relative to `https://api.limacharlie.io/v1/workflows/
 
 Run `limacharlie workflow run inspect RUN_ID` during the inspection window. Handle the returned values as live data.
 
-In the editor, open **Governance** to choose the fields and inspection window. Use **Preview** to try one eligible read from the approved version. To see actual values from a run, open it from **Runs** and request the fields before the window closes. **Save as test case** copies selected data into this browser. Never save personal data or secrets. The copy stays in local storage for this site after the inspection window closes. To remove it, open **Test**, find the case in its suite and choose **Delete case**. Clearing site data also removes other local suites. Fill in any missing inputs before testing.
+In the editor, open **Governance** to choose the fields and inspection window. Use **Preview** to try one eligible read from the approved version.
+
+To see actual values, open the run in **Runs** and choose **Show fields** before the window closes. The console keeps the returned values in memory. Select **Hide values** to clear them before you leave the run or the window closes. You may see only some fields. A snapshot can't tell you which retry or loop iteration produced a value. To compare permitted values, enter another run ID under **Compare with another run** and select **Compare**. Both inspection windows must still be open.
+
+**Save as test case** copies selected data into this browser. Never save personal data or secrets. The copy stays in local storage for this site after the inspection window closes. To remove it, open **Test**, find the case in its suite and choose **Delete case**. Clearing site data also removes other local suites. Fill in any missing inputs before testing.
 
 Inspection is off by default. To turn it on for a workflow, its policy names the exact fields people may see and for how long:
 

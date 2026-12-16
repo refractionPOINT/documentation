@@ -32,6 +32,20 @@ A workflow source is a JSON document. The service stores it byte for byte and th
 
 Get the current list of step types, connector actions, input types and limits from the catalog: `limacharlie workflow catalog`, or **Step catalog** on the console's Workflows page.
 
+## Edit a draft with the AI assistant
+
+You can ask for edits before naming or saving a workflow. You need `workflow.set`, `ai_agent.get` and access to [AI Sessions](../../9-ai-sessions/user-sessions.md).
+
+1. In the editor, open **AI assistant**, choose your AI Sessions profile if prompted and select **Start assistant**.
+2. Type a request such as “Add a step that greets the person named in the input.” Review what you want to share and select **Send**.
+3. When the editor updates the canvas, review the changes. Use **Undo** to reverse the edit or continue in the same conversation. For example, ask “End the greeting with an exclamation point.”
+
+Each request identifies the current draft and its exact version automatically. **Sharing the definition is optional.** To change existing steps, review the source and include it with that request so the assistant can see what to keep. The definition can include destination organization IDs, Secret names and literal values. Keep credentials and sensitive data out of both the source and your messages.
+
+When the assistant returns a change, the editor checks it against the draft you asked about and validates the proposed definition. If the checks pass and the draft is still current, the editor updates the **unsaved canvas** automatically. If you edit or rename the workflow while waiting, the old reply cannot overwrite your changes. Ask again from the updated draft.
+
+Replies that contain only explanations or test suggestions leave the definition alone. A pasted proposal requires manual review. Missing [simulation mocks](operations.md#mock-steps-in-a-simulation) don't block a valid edit. Use **Test** to check the behavior. The assistant doesn't save, publish, change policy, perform live reads or start a run. Give the workflow a name before saving.
+
 ## References
 
 A string that starts with `$` in `with`, `items`, `path` or `query` is a reference:
