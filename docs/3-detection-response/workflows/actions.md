@@ -128,6 +128,8 @@ The `rule.*` actions cover general rules only. A missing domain age is inconclus
 
 Use `search.estimate` to validate an LCQL query and see its estimated cost. `search.query` returns up to `limit` rows from the first page. Both default to the `event` stream and also accept `detection` or `audit`.
 
+Workflows reads the first search page before it applies `limit`. A page larger than 128 KiB fails the step even with `limit` set to 1. Narrow the time range or select fewer fields in the query.
+
 Use `rule.test` with an array of 1 to 20 event objects. Choose `event` (default), `detect` or `audit` to match the rule. Use `rule.replay` for stored events from one endpoint. Its limit applies to events processed. Neither runs the rule's response actions.
 
 Search and stored replay accept a window of up to 24 hours. Before scanning, each action checks a fresh estimate and stops if it cannot confirm both zero billed events and zero estimated cost. Estimates can change as data arrives. The monthly workflow run limit does not cap search or replay charges. Check `partial` before interpreting a result. A partial page with no matches cannot rule out matches elsewhere.
@@ -189,9 +191,13 @@ If an extension's schema cannot be read, its actions are not listed. A schema do
 
 ## Actions that need approval
 
-`sensor.release`, `rule.set_enabled`, `email.bulk.execute` and `cloud.finding.resolve` must come immediately after an `approval` step. Neither step can have a `when`, no route may jump to the protected step, and only a signed-in user can approve. API keys cannot.
+`sensor.release`, `rule.set_enabled`, `email.bulk.execute` and `cloud.finding.resolve` must come immediately after an `approval` step. Neither step can have a `when`, no route may jump to the protected step, and only a signed-in user can approve or deny the change. This applies even when one vote is enough.
 
-The pending approval names the next action. For a release it includes the sensor ID. For bulk email it includes the operation and counts of selected messages, actionable messages and distinct mailboxes. It omits message IDs, addresses and the confirmation token. Tell approvers what to check, for example with a [question](requests.md#questions-to-people) on the approval or [inspection](data.md#inspect-run-fields) of earlier outputs.
+When you insert a protected action in the graph or list, the editor adds an approval if one is missing. Check the target on both steps for endpoint release. For bulk email, start with the preview, then check that the selection matches on both steps.
+
+The pending approval names the next action. For a release it includes the sensor ID. For bulk email it includes the operation and counts of selected messages, actionable messages and distinct mailboxes. It omits message IDs, addresses and the confirmation token.
+
+For a rule change or cloud finding resolution, the pending approval shows the identifier and proposed change when both are written directly in the step and the identifier is a short, simple name or ID. It omits dynamic values to protect run data. If the details are missing, verify the target and proposed change before approving. Tell approvers what to check, for example with a [question](requests.md#questions-to-people) on the approval or [inspection](data.md#inspect-run-fields) of earlier outputs.
 
 ### Release endpoint isolation
 
@@ -277,7 +283,7 @@ Start from an email address, hostname or other identifier. This continues only w
     {"id": "who", "use": "lc", "action": "entity.resolve",
      "with": {"identifiers": [{"value": "$input.identifier"}]}},
     {"id": "confirmed", "use": "branch",
-     "when": {"expr": "steps.who.index_ready && size(steps.who.results[0].matches) == 1 && !steps.who.results[0].ambiguous"},
+     "when": {"expr": "steps.who.index_ready && size(steps.who.results) == 1 && size(steps.who.results[0].matches) == 1 && !steps.who.results[0].ambiguous"},
      "then": "radius", "else": "unresolved"},
     {"id": "radius", "use": "lc", "action": "entity.blast_radius",
      "with": {"entity_id": "$who.results.0.matches.0.entity_id"}},
@@ -285,7 +291,7 @@ Start from an email address, hostname or other identifier. This continues only w
      "with": {"sids": "$radius.sids", "count": "$radius.count", "complete": "$radius.complete"}},
     {"id": "done", "use": "jump", "target": "$end"},
     {"id": "unresolved", "use": "transform",
-     "with": {"review": "No single confirmed match", "candidates": "$who.results.0"}}
+     "with": {"review": "Check index readiness and candidate matches", "index_ready": "$who.index_ready"}}
   ]
 }
 ```
