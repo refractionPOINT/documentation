@@ -33,11 +33,11 @@ Run `limacharlie mitigation <command> --help` for every flag. Every command take
 | `test_monitor` | `test-monitor` | `mitigation.get`, `sensor.task` | `id` and `sids` (1 to 20), both required. Each monitoring host runs a harmless probe and reports it as a test. Only Linux `module_block` and TCP `net_port_deny` without `allow_from` have a probe; other types answer unavailable with why. See [Run a test](monitor.md#run-a-test). |
 | `tick` | `tick` | `mitigation.set`, `mitigation.get`, `sensor.get` | none. Runs the organization's periodic passes (rollout waves, expiry, re-reads, removals) now instead of at the next scheduled run, every 30 minutes. At most once a minute per organization: a second call inside the minute answers `rate_limited` with the time left. While the scheduled run is in progress it answers `busy`. |
 
-In an organization without Vulnerability Reporting, `propose` needs `sids` or `in_scope`: otherwise it is refused with `vuln_not_subscribed`. The CLI's `propose` has no option for `in_scope`, so send it with `limacharlie extension request`. `exposure`, `exposure_summary`, `pipeline` and `audit` still answer, with a `problem` block (`code` and `message`) that says exposure data is missing, and `status` has a `vulnerability_reporting` block with `subscribed`, `warning` and what is `unavailable`.
+In an organization without Vulnerability Reporting, `propose` needs `sids` or `in_scope`: otherwise it is refused with `vuln_not_subscribed`. `exposure`, `exposure_summary`, `pipeline` and `audit` still answer, with a `problem` block (`code` and `message`) that says exposure data is missing, and `status` has a `vulnerability_reporting` block with `subscribed`, `warning` and what is `unavailable`.
 
 A record with a web `query` condition is refused by `propose`, `approve` and `promote` with `query_condition_paused`. See [Query conditions are paused](web-path.md#query-conditions-are-paused).
 
-The CLI's `approve`, `promote` and `remove` need `--confirm`. `propose` needs exactly one of `--sid`, `--all-exposed` or `--auto-excluded`, and `--confirm` with `--all-exposed` or `--auto-excluded` unless `--dry-run` is set.
+The CLI's `approve`, `promote` and `remove` need `--confirm`. `propose` needs exactly one of `--sid`, `--all-exposed`, `--auto-excluded` or `--in-scope` (from CLI version 5.23.0), and `--confirm` with any of the last three unless `--dry-run` is set.
 
 ## AI agent
 

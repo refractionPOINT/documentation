@@ -94,14 +94,16 @@ An organization that is not subscribed to Vulnerability Reporting can still writ
 
 Modes, approvals, canaries, monitor mode and the Community Edition limit work the same.
 
-To propose a record for every host in scope, set `in_scope: true` on the `propose` request. It selects the hosts on the record's platform that carry one of `scope.include_tags` and none of `scope.exclude_tags`. Try it with `dry_run` first:
+To propose a record for every host in scope, use `--in-scope` (`in_scope: true` on the `propose` request). It selects the hosts on the record's platform that carry one of `scope.include_tags` and none of `scope.exclude_tags`. Run it with `--dry-run` first:
 
 ```bash
-limacharlie extension request --name ext-mitigation --action propose --impersonate \
-  --data '{"id": "copy-fail-algif-aead", "in_scope": true, "dry_run": true}' --oid "$OID"
+limacharlie mitigation propose --id copy-fail-algif-aead --in-scope --dry-run --oid "$OID"
+limacharlie mitigation propose --id copy-fail-algif-aead --in-scope --confirm --oid "$OID"
 ```
 
-Remove `dry_run` to create the proposal. One proposal holds at most 360 hosts. The rest are listed as `over_capacity`: send the request again for the next ones. The request needs `sensor.list` as well as the permissions `propose` always needs, and it is refused when more than 20,000 hosts match. `limacharlie mitigation propose --sid <sid>` proposes hosts by name, as usual.
+The option is in the CLI from version 5.23.0. With an older CLI, send the request with `limacharlie extension request --name ext-mitigation --action propose --impersonate --data '{"id": "copy-fail-algif-aead", "in_scope": true, "dry_run": true}'`.
+
+One proposal holds at most 360 hosts. The rest are listed as `over_capacity`: send the request again for the next ones. The request needs `sensor.list` as well as the permissions `propose` always needs, and it is refused when more than 20,000 hosts match. `limacharlie mitigation propose --sid <sid>` proposes hosts by name, as usual.
 
 A request that names no hosts and does not set `in_scope` is refused with `vuln_not_subscribed`. It never widens to every host by itself. One caller cannot choose hosts here: the agent named in `ai.agent` in your [configuration](#configuration). Its `sids` and `in_scope` are refused with `forbidden`. Other callers with the permissions can, including another AI agent you gave `mitigation.set`.
 
