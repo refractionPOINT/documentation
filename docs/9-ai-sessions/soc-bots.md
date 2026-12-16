@@ -76,6 +76,20 @@ To make a group, choose **Create group**, pick two or more bots and choose a coo
 - Mention a bot by its handle, such as `@threat-hunter`, to send a message straight to it.
 - Bots added to a group can read its existing history.
 
+## What a bot remembers
+
+A bot keeps its conversation, its working files and its saved notes between messages, however long you leave it. Behind the scenes, LimaCharlie restarts the session a bot runs in from time to time: after it has run for a while, or when you change the bot's configuration or a group's members. The bot carries on with the same conversation and files after a restart.
+
+- **It can look back.** When something was said too long ago for the bot to have it at hand, for example after its history was [summarized](#idle-compaction), it can search the earlier messages of the current chat.
+- **New chat starts clean.** The bot keeps its configuration and saved notes, but not the previous conversation. You can still read past chats.
+- **You are told when it could not carry on.** If the earlier session cannot be restored, for example after a crash or when you move the bot to another AI provider, a line in the conversation says it continued in a new session. The bot then works from the messages in the conversation, its saved notes and the shared files.
+
+## Commands and long jobs
+
+Bots run commands and scripts themselves, in their own session, with your permissions. Depending on the bot's settings, you are asked to approve them first. A bot hands a script to you only when it can't run it, for example on a system it has no access to, and it tells you what is missing.
+
+A bot can leave a long job running in the background and report when it finishes. Its session stays up for the job for up to 8 hours, and that time counts as [session runtime](index.md#billing). If a job runs longer than that, it is stopped and the bot says so.
+
 ## Idle compaction
 
 A bot keeps its whole conversation between messages. Claude reads that history from a prompt cache that lasts one hour after the bot's last model call. Reading from the cache costs about a tenth of the normal input price. When the cache has expired, the next message writes the whole history to it again, at twice the input price. For a bot with a long history that sits idle for more than an hour, that rewrite is often the largest part of what its next reply costs on your AI provider's bill.
@@ -90,7 +104,7 @@ The idle compaction setting chooses what happens to such a bot:
 What to expect with the default:
 
 - **Lower cost.** The summary costs a cached read of the history plus the summary itself. The next message then costs far less than a full rewrite. Bots with shorter histories are left alone, because for them letting the cache expire costs less.
-- **Older details become a summary.** The bot keeps its instructions, its [memory](memory.md), the shared files, and a summary of the earlier conversation. Exact wording and fine detail from long ago may no longer be available to it. Choose `off` for a bot whose work depends on recalling long conversations word for word.
+- **Older details become a summary.** The bot keeps its instructions, its [memory](memory.md), the shared files, and a summary of the earlier conversation. For exact wording, it can search the earlier messages of the chat. The full output of commands it ran long ago may no longer be available to it. Choose `off` for a bot whose work depends on recalling long conversations word for word.
 - **It never gets in your way.** It only runs while the bot is idle, with nothing queued or waiting for your answer. If you send a message while it runs, your message wins: the summary is abandoned and your message is answered from the full history.
 - **It shows in the conversation.** A line says the bot's earlier conversation was summarized. Its cost appears in the bot's usage like any reply.
 
