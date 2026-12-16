@@ -19,7 +19,7 @@ Access needs a record on each side. Neither side alone grants anything.
 | --- | --- | --- | --- |
 | Controller | `workflow_fleet/<fleet>` | A named list of target organization IDs | `workflow_policy.set` |
 | Controller | `workflow_policy/<workflow>`, field `fleets` | Which fleets and roles this workflow may use | `workflow_policy.set` |
-| Target | `workflow_delegation/<role>` | Which controller and workflows may act here, which actions, as which local key, and which local workflows they may start | `workflow_policy.set` plus read access to referenced local policies, connections and secrets |
+| Target | `workflow_delegation/<role>` | Which controller and workflows may act here, which actions, as which local key, and which local workflows they may start | `workflow_policy.set` plus read access to referenced local policies, secrets, connections, tables, AI agents and fleets |
 
 A **role** is the name of a grant in the target, such as `investigate` or `respond`. A connection to a target is the pair (target organization ID, role). The same role name in two targets refers to two separate grants, each written by its own organization.
 
@@ -37,18 +37,31 @@ Use a targeted step when the controller needs the result, such as an investigati
 
 Every record is an ordinary [Hive](../../7-administration/config-hive/index.md) record, so it can be enabled, disabled, given an expiry and replaced with an etag like any other. Records are strict JSON: unknown fields, `null`, duplicate keys and wrong types are refused. Names are slugs matching `^[a-z][a-z0-9_-]{0,63}$`. Organization IDs are lowercase UUIDs.
 
-These Hives are never included by sync's `--all` or `--all-available`. Select them explicitly, or write the records one by one with `limacharlie hive set`.
+These Hives are never included by sync's `--all` or `--all-available`. With LimaCharlie CLI 5.22.0 or later, select `--hive-workflow-fleet` in the controller and `--hive-workflow-delegation` in the target. Apply the fleet before the controller policy and the delegation after the local policies and resources it uses. The examples below use the individual record commands.
 
 ### 1. In each target: store a key and grant a role
 
-Create an API key in the target with only the permissions its actions need, and store it in the target's secrets as, for example, `soc-investigate`. Then write the grant. Its name is the role:
+Keep separate keys for investigation and response. Store them in the target's secrets as `soc-investigate` and `soc-respond`. Give each key only the permissions its actions need.
+
+Save the read-only grant as `investigate.json`.
+
+```json
+{
+  "source_oid": "11111111-1111-4111-8111-111111111111",
+  "workflows": ["customer-triage"],
+  "identity": "hive://secret/soc-investigate",
+  "actions": ["lc.entity.search", "sensor.get"]
+}
+```
+
+Save the response grant as `respond.json`. The fleet example searches for a user before opening a case, so this role needs both actions.
 
 ```json
 {
   "source_oid": "11111111-1111-4111-8111-111111111111",
   "workflows": ["customer-triage", "user-sweep"],
-  "identity": "hive://secret/soc-investigate",
-  "actions": ["lc.entity.search", "lc.case.create", "sensor.get"],
+  "identity": "hive://secret/soc-respond",
+  "actions": ["lc.entity.search", "lc.case.create"],
   "remote_workflows": {"contain-host": "<digest of contain-host approved in this organization>"}
 }
 ```
@@ -73,18 +86,22 @@ Lists have no wildcards. For a [fleet run](#fleet-runs) in delegated mode, list 
 
 The grant adds no permission. Every action still runs with exactly the permissions of the target's key, and extension actions still need the target's subscription. Creating, widening, re-enabling or extending a grant that names an `identity` requires read access to that secret. You can still narrow or disable the grant without secret access.
 
-For a remote grant, publish the target workflow and its policy first. The person granting access must be able to read each enabled local policy in `remote_workflows` and the secrets it uses, including those in shared connections. A remote-only grant needs no separate `identity`. At dispatch the engine also checks the approved digest and `allow_subflow`.
+For a remote grant, publish the target workflow and its policy first. The person granting access must be able to read each enabled local policy in `remote_workflows` and its secrets, including those in shared connections. The writer also needs read access to the enabled connections, tables, AI agents and fleets the policy references. A remote-only grant needs no separate `identity`. At dispatch the engine also checks the approved digest and `allow_subflow`.
 
 Replace the digest placeholder with the approved SHA-256, or omit `remote_workflows` for an actions-only role. Use the same file for customers that have the same local secret name and approved revision. Run this command with a list of customer organization IDs, one per line.
 
 ```sh
-while IFS= read -r oid; do
-  limacharlie hive set --hive-name workflow_delegation --key investigate \
-    --input-file investigate.json --enabled --oid "$oid" || exit 1
-done < customers.txt
+(
+  while IFS= read -r oid || [ -n "$oid" ]; do
+    [ -n "$oid" ] || continue
+    for role in investigate respond; do
+      limacharlie --oid "$oid" workflow delegation set "$role" --file "$role.json" </dev/null || exit 1
+    done
+  done < customers.txt
+)
 ```
 
-Add `--expiry <Unix seconds>` for access that should end by itself, such as access for one incident.
+This creates new records only. For an existing role, read it first with `limacharlie workflow delegation get ROLE` in the target and pass the returned `--etag` to replace it. If you need to stop access immediately, run `limacharlie workflow delegation disable respond` in that target. This leaves the grant in place for review.
 
 ### 2. In the controller: name a fleet
 
@@ -93,11 +110,11 @@ Add `--expiry <Unix seconds>` for access that should end by itself, such as acce
 ```
 
 ```sh
-limacharlie hive set --hive-name workflow_fleet --key customers --input-file customers.json --enabled
+limacharlie workflow fleet set customers --oid 22222222-2222-4222-8222-222222222222 --oid 33333333-3333-4333-8333-333333333333
 ```
 
 - `oids` holds 1 to 2,000 unique organization IDs, never the controller's own.
-- A fleet is an explicit list. To start from an [Organization Group](../../7-administration/access/user-access.md#access-via-organization-groups), copy its current organization IDs into the record. The record is a snapshot: adding an organization to the group later changes nothing, and group membership never grants access by itself.
+- A fleet is an explicit list. To start from an [Organization Group](../../7-administration/access/user-access.md#access-via-organization-groups), preview the membership with `limacharlie workflow fleet import-group customers --group GROUP_ID --dry-run`. To apply the snapshot, omit `--dry-run` and supply the existing fleet’s `--etag` when replacing it. The record is a snapshot: adding an organization to the group later changes nothing, and group membership never grants access by itself.
 - Adding organizations is checked again like any change that widens access. A running fleet run never picks up new members, and an organization removed from the fleet is refused at its next dispatch.
 
 ### 3. In the controller: allow a workflow to use the fleet
@@ -133,7 +150,7 @@ This workflow finds a user in a customer's organization and, after a person appr
      "with": {"q": "$input.user", "kind": "user"}},
     {"id": "approve", "use": "approval", "timeout_seconds": 3600},
     {"id": "open_case", "use": "lc", "action": "case.create",
-     "organization": {"fleet": "customers", "role": "investigate", "oid": "$input.customer"},
+     "organization": {"fleet": "customers", "role": "respond", "oid": "$input.customer"},
      "with": {"summary": "Review suspicious activity for a user"}}
   ]
 }
@@ -151,13 +168,13 @@ A `remote_workflow` step starts one of the target's own workflows and waits for 
 
 ```json
 {"id": "contain", "use": "remote_workflow",
- "organization": {"fleet": "customers", "role": "investigate", "oid": "$input.customer"},
+ "organization": {"fleet": "customers", "role": "respond", "oid": "$input.customer"},
  "workflow": "contain-host", "sha256": "<digest approved in the target>",
  "with": {"sid": "$input.sid"}}
 ```
 
 - An unconditional `approval` step must come immediately before it.
-- In the target, `contain-host` must have a policy with `allow_subflow: true` approving exactly that digest, and the `investigate` grant must map `contain-host` to the same digest in `remote_workflows`.
+- In the target, `contain-host` must have a policy with `allow_subflow: true` approving exactly that digest, and the `respond` grant must map `contain-host` to the same digest in `remote_workflows`.
 - The output contains `oid`, `run_id`, `state` and `reason`. Check the returned state before continuing because a target run can fail. Nothing the target's run read or produced comes back.
 - The target's run cannot itself start another remote workflow. There are no delegation chains.
 
@@ -172,7 +189,7 @@ A `for_each_org` step runs one approved workflow once in each selected organizat
   "steps": [
     {"id": "approve", "use": "approval", "timeout_seconds": 3600},
     {"id": "scan", "use": "for_each_org",
-     "organization": {"fleet": "customers", "role": "investigate"},
+     "organization": {"fleet": "customers", "role": "respond"},
      "workflow": "user-hunt", "sha256": "<digest of user-hunt>",
      "with": {"user": "$input.user"},
      "max_organizations": 500, "concurrency": 8, "stop_after_failures": 10}
@@ -239,11 +256,21 @@ Every delegated or remote run is recorded in the target as a run of its own, so 
 
 ## Before you approve a fleet run
 
-Check what the approval will cover. A dry run, where your client offers one, resolves this from the fleet and policy without starting anything:
+In the editor, open **Organizations** and select **Check each organization**. From the controller, you can also check the stored coordinator with the CLI.
+
+```sh
+limacharlie workflow fleet plan user-sweep --input user=alice --inspect-targets
+```
+
+The plan uses your own access and starts nothing. Check the following before approving.
 
 - The exact organization IDs, role, digest, concurrency and failure stop.
 - The most units the run can use, compared with the controller's [monthly limits](governance.md#monthly-run-limits).
 - For each organization, whether its grant and workflow are ready, where you can read them. Where you cannot, the result is unknown, not allowed. Authority is checked again when each organization starts.
+
+After a run, `limacharlie workflow fleet status RUN_ID` shows the results by organization. Use `limacharlie workflow fleet retry RUN_ID` to print a proposed subset without starting a run. Review it for changes already made.
+
+For a retry from the console, declare an array input named `targets` and set `"oids": "$input.targets"` on the fleet step before approving the workflow. The run page can then start a new run for the failed and unstarted subset while the same revision is approved. Successful, denied and unknown outcomes stay out. Enter the other inputs again and review the new approval.
 
 ## Test
 
