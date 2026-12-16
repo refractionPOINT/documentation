@@ -581,7 +581,7 @@ Search for files matching a specific SHA-256 hash across a directory tree. To ma
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> dir_find_hash "/var" "*" <SHA256_VALUE>
+limacharlie task send --sid <SID> --task 'dir_find_hash "/var" "*" <SHA256_VALUE>'
 ```
 
 ---
@@ -605,8 +605,8 @@ Each reply has an `ERROR`, which is `0` when the command worked.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> dlp_status
-limacharlie sensor task <SID> dlp_usb_add --usb <SERIAL_NUMBER>
+limacharlie task send --sid <SID> --task 'dlp_status'
+limacharlie task send --sid <SID> --task 'dlp_usb_add --usb <SERIAL_NUMBER>'
 ```
 
 ---
@@ -626,7 +626,7 @@ Perform DNS resolution on the endpoint to determine what DNS server responds.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> dns_resolve "example.com"
+limacharlie task send --sid <SID> --task 'dns_resolve "example.com"'
 ```
 
 ---
@@ -646,7 +646,7 @@ Retrieve a previously cached document from the sensor's local cache.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> doc_cache_get --hash <DOC_HASH>
+limacharlie task send --sid <SID> --task 'doc_cache_get --hash <DOC_HASH>'
 ```
 
 ---
@@ -759,7 +759,7 @@ Delete a file from the endpoint filesystem.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_del "/tmp/suspicious_file"
+limacharlie task send --sid <SID> --task 'file_del "/tmp/suspicious_file"'
 ```
 
 ---
@@ -809,7 +809,7 @@ is refused with `ERROR` `267`.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_get "C:\\Windows\\System32\\calc.exe"
+limacharlie task send --sid <SID> --task 'file_get "C:\\Windows\\System32\\calc.exe"'
 ```
 
 Reading a Linux kernel setting:
@@ -903,7 +903,7 @@ Calculate the SHA-256 hash of a file. For the MD5 and SHA-1 of a file, use [dir\
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_hash "/etc/passwd"
+limacharlie task send --sid <SID> --task 'file_hash "/etc/passwd"'
 ```
 
 **Sample Response:**
@@ -934,7 +934,7 @@ Get detailed metadata about a file without retrieving its contents.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_info "C:\\Program Files\\app.exe"
+limacharlie task send --sid <SID> --task 'file_info "C:\\Program Files\\app.exe"'
 ```
 
 **Sample Response:**
@@ -969,7 +969,7 @@ Move or rename a file on the endpoint filesystem.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> file_mov "/tmp/file.txt" "/tmp/renamed.txt"
+limacharlie task send --sid <SID> --task 'file_mov "/tmp/file.txt" "/tmp/renamed.txt"'
 ```
 
 ---
@@ -982,7 +982,7 @@ Three commands that create a file with given content and owner, check that a pat
 
 - **Sensor version:** 5.5.0 or later. An older sensor does not run them: it sends only the usual `RECEIPT`, never a reply event of these commands. The sensor reports whether it can run them in its [`DEBUG_DATA_REP`](edr-events.md#debug_data_rep) (see below).
 - **Permission:** `sensor.task`. They can change any file on the host as the sensor's account (root or SYSTEM), like `file_del`, `file_mov` and `put`.
-- **An expiry on every task.** The task must be sent with an expiry (the `expiry` parameter of the tasking API: a Unix time in seconds, in the future and at most 15 minutes ahead). A task without one, or with a later one, is refused before it is sent. The sensor does not start a task whose expiry has passed, so a task delayed in transit is not run late. Because of this, these commands cannot be sent with `limacharlie sensor task` or from the sensor console, which send no expiry: send them through the API with `expiry`, for example:
+- **An expiry on every task.** The task must be sent with an expiry (the `expiry` parameter of the tasking API: a Unix time in seconds, in the future and at most 15 minutes ahead). A task without one, or with a later one, is refused before it is sent. The sensor does not start a task whose expiry has passed, so a task delayed in transit is not run late. Because of this, these commands cannot be sent with `limacharlie task send` or from the sensor console, which send no expiry: send them through the API with `expiry`, for example:
 
     ```bash
     EXPIRY=$(( $(date +%s) + 300 ))
@@ -1145,7 +1145,7 @@ Add a File Integrity Monitoring (FIM) watch for a specific path or pattern.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> fim_add --pattern "C:\\Windows\\System32\\*.dll"
+limacharlie task send --sid <SID> --task 'fim_add --pattern "C:\\Windows\\System32\\*.dll"'
 ```
 
 ---
@@ -1165,7 +1165,7 @@ Remove a File Integrity Monitoring watch.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> fim_del --pattern "C:\\Windows\\System32\\*.dll"
+limacharlie task send --sid <SID> --task 'fim_del --pattern "C:\\Windows\\System32\\*.dll"'
 ```
 
 ---
@@ -1183,7 +1183,7 @@ List all active File Integrity Monitoring watches on the sensor.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> fim_get
+limacharlie task send --sid <SID> --task 'fim_get'
 ```
 
 ---
@@ -1210,7 +1210,7 @@ The forced sync is an extra one: the regular sync keeps its own schedule. To kee
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> force_sync
+limacharlie task send --sid <SID> --task 'force_sync'
 ```
 
 ---
@@ -1228,7 +1228,7 @@ Retrieve internal sensor debug data for troubleshooting.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> get_debug_data
+limacharlie task send --sid <SID> --task 'get_debug_data'
 ```
 
 Sensors running version 5.3.6 or later include a `LOSS_ACCOUNTING` sequence in the reply, reporting how many events the sensor's outbound queue has evicted or refused (in events and in bytes), how deep the queue currently is, and the bounds it is enforcing. See [the LOSS_ACCOUNTING field reference](edr-events.md#loss_accounting) for a description of each value.
@@ -1252,7 +1252,7 @@ Have the sensor measure its own memory heaps by walking them. It is a diagnostic
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> heap_walk
+limacharlie task send --sid <SID> --task 'heap_walk'
 ```
 
 ---
@@ -1272,7 +1272,7 @@ Scan for hidden or stealthy modules loaded in process memory that may not appear
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> hidden_module_scan 1234
+limacharlie task send --sid <SID> --task 'hidden_module_scan 1234'
 ```
 
 ---
@@ -1296,7 +1296,7 @@ Without a filter, the whole cache is dumped.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> history_dump
+limacharlie task send --sid <SID> --task 'history_dump'
 ```
 
 ---
@@ -1316,7 +1316,7 @@ Compare the modules loaded in a process with their files on disk, and report the
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> hollowed_module_scan 1234
+limacharlie task send --sid <SID> --task 'hollowed_module_scan 1234'
 ```
 
 ---
@@ -1337,7 +1337,7 @@ the operating system, the sensor reads it through its kernel component when avai
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> log_get --file 'C:\Windows\System32\winevt\Logs\Security.evtx'
+limacharlie task send --sid <SID> --task 'log_get --file "C:\\Windows\\System32\\winevt\\Logs\\Security.evtx"'
 ```
 
 For continuous collection of Windows Event Logs (`wel://<Channel>:<filter>`) or macOS Unified Logs
@@ -1366,7 +1366,7 @@ A search string is matched, case sensitive, against each whole string found in m
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> mem_find_string --pid 1234 --string "*password*"
+limacharlie task send --sid <SID> --task 'mem_find_string --pid 1234 --string "*password*"'
 ```
 
 ---
@@ -1388,7 +1388,7 @@ Every process is searched. To list the handles of one process, use `mem_handles 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> mem_find_handle "malware.exe"
+limacharlie task send --sid <SID> --task 'mem_find_handle "malware.exe"'
 ```
 
 ---
@@ -1409,7 +1409,7 @@ Get memory map of a process showing loaded modules and memory regions.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> mem_map --pid 1234
+limacharlie task send --sid <SID> --task 'mem_map --pid 1234'
 ```
 
 ---
@@ -1433,7 +1433,7 @@ Read raw memory from a process at a specific address.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> mem_read --pid 1234 0x00400000 400
+limacharlie task send --sid <SID> --task 'mem_read --pid 1234 0x00400000 400'
 ```
 
 ---
@@ -1454,7 +1454,7 @@ Extract all readable strings from a process's memory.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> mem_strings --pid 1234
+limacharlie task send --sid <SID> --task 'mem_strings --pid 1234'
 ```
 
 ---
@@ -1472,7 +1472,7 @@ Get current network connections on the endpoint (similar to netstat command).
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> netstat
+limacharlie task send --sid <SID> --task 'netstat'
 ```
 
 **Sample Response:**
@@ -1517,7 +1517,7 @@ Terminate a running process.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_kill_process --pid 1234
+limacharlie task send --sid <SID> --task 'os_kill_process --pid 1234'
 ```
 
 ---
@@ -1539,7 +1539,7 @@ Sensors from version 5.6.0 add two fields to the top level of the reply: `OS_PAC
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_packages
+limacharlie task send --sid <SID> --task 'os_packages'
 ```
 
 **Sample Response:**
@@ -1576,7 +1576,7 @@ Get a list of all running processes with detailed information.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_processes
+limacharlie task send --sid <SID> --task 'os_processes'
 ```
 
 **Sample Response:**
@@ -1615,7 +1615,7 @@ Resume a suspended process.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_resume --pid 1234
+limacharlie task send --sid <SID> --task 'os_resume --pid 1234'
 ```
 
 ---
@@ -1633,7 +1633,7 @@ List all services/daemons running on the endpoint.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_services
+limacharlie task send --sid <SID> --task 'os_services'
 ```
 
 ---
@@ -1654,7 +1654,7 @@ Suspend (pause) a running process.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_suspend --pid 1234
+limacharlie task send --sid <SID> --task 'os_suspend --pid 1234'
 ```
 
 ---
@@ -1672,7 +1672,7 @@ List programs configured to run automatically at system startup.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_autoruns
+limacharlie task send --sid <SID> --task 'os_autoruns'
 ```
 
 ---
@@ -1690,7 +1690,7 @@ List all loaded kernel drivers/modules.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_drivers
+limacharlie task send --sid <SID> --task 'os_drivers'
 ```
 
 ---
@@ -1708,7 +1708,7 @@ Get detailed operating system version information.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> os_version
+limacharlie task send --sid <SID> --task 'os_version'
 ```
 
 **Sample Response:**
@@ -1764,7 +1764,7 @@ Re-enable network connectivity for a sensor that was previously isolated.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> rejoin_network
+limacharlie task send --sid <SID> --task 'rejoin_network'
 ```
 
 ---
@@ -1799,8 +1799,8 @@ The reply's `ERROR` answers whether the service configuration is what it should 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> repair_core_config --dry-run
-limacharlie sensor task <SID> repair_core_config
+limacharlie task send --sid <SID> --task 'repair_core_config --dry-run'
+limacharlie task send --sid <SID> --task 'repair_core_config'
 ```
 
 ---
@@ -1944,7 +1944,7 @@ Execute a command or script on the endpoint (out-of-band execution).
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> run --shell-command "ps aux | grep chrome"
+limacharlie task send --sid <SID> --task 'run --shell-command "ps aux | grep chrome"'
 ```
 
 ---
@@ -1988,7 +1988,7 @@ On the endpoint agent (macOS, Windows, Linux), the `ERROR` says what happened:
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> segregate_network
+limacharlie task send --sid <SID> --task 'segregate_network'
 ```
 
 ---
@@ -2077,8 +2077,8 @@ By default, the sensor uninstalls itself by running a shell command that invokes
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> uninstall --is-confirmed
-limacharlie sensor task <SID> uninstall --is-confirmed --native
+limacharlie task send --sid <SID> --task 'uninstall --is-confirmed'
+limacharlie task send --sid <SID> --task 'uninstall --is-confirmed --native'
 ```
 
 ---
@@ -2160,7 +2160,7 @@ List the USB mass-storage devices currently attached to the host, with the seria
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> usb_list_keys
+limacharlie task send --sid <SID> --task 'usb_list_keys'
 ```
 
 ---
@@ -2193,8 +2193,8 @@ Since `0` does not always mean a new release was installed, confirm an upgrade b
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> upgrade_core --beta
-limacharlie sensor task <SID> upgrade_core --beta --version 5.3.3
+limacharlie task send --sid <SID> --task 'upgrade_core --beta'
+limacharlie task send --sid <SID> --task 'upgrade_core --beta --version 5.3.3'
 ```
 
 ---
@@ -2266,7 +2266,7 @@ List available network interfaces for packet capture.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> pcap_ifaces
+limacharlie task send --sid <SID> --task 'pcap_ifaces'
 ```
 
 ---
@@ -2287,7 +2287,7 @@ List Windows registry keys and values.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> reg_list "hklm\\software\\microsoft\\windows\\currentversion\\run"
+limacharlie task send --sid <SID> --task 'reg_list "hklm\\software\\microsoft\\windows\\currentversion\\run"'
 ```
 
 ---
@@ -2310,7 +2310,7 @@ Fetch a single named value from a Windows registry key. Complements `reg_list`, 
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> reg_get "hklm\\software\\microsoft\\windows\\currentversion\\run" "OneDrive"
+limacharlie task send --sid <SID> --task 'reg_get "hklm\\software\\microsoft\\windows\\currentversion\\run" "OneDrive"'
 ```
 
 ---
@@ -2330,7 +2330,7 @@ Trigger an Endpoint Protection (EPP) scan on a file or directory.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> epp_scan "C:\\Users\\Public"
+limacharlie task send --sid <SID> --task 'epp_scan "C:\\Users\\Public"'
 ```
 
 ---
@@ -2348,7 +2348,7 @@ List EPP scan exclusions currently configured on the sensor.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> epp_list_exclusions
+limacharlie task send --sid <SID> --task 'epp_list_exclusions'
 ```
 
 ---
@@ -2369,8 +2369,8 @@ Add a path, process or file extension to EPP scan exclusions.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> epp_add_exclusion "C:\\safe_app" --type path
-limacharlie sensor task <SID> epp_add_exclusion "safe_app.exe" --type process
+limacharlie task send --sid <SID> --task 'epp_add_exclusion "C:\\safe_app" --type path'
+limacharlie task send --sid <SID> --task 'epp_add_exclusion "safe_app.exe" --type process'
 ```
 
 ---
@@ -2391,7 +2391,7 @@ Remove a path, process or file extension from EPP scan exclusions.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> epp_rem_exclusion "C:\\safe_app" --type path
+limacharlie task send --sid <SID> --task 'epp_rem_exclusion "C:\\safe_app" --type path'
 ```
 
 ---
@@ -2409,7 +2409,7 @@ List files currently in EPP quarantine.
 **Usage Example:**
 
 ```bash
-limacharlie sensor task <SID> epp_list_quarantine
+limacharlie task send --sid <SID> --task 'epp_list_quarantine'
 ```
 
 ---
@@ -2419,7 +2419,15 @@ limacharlie sensor task <SID> epp_list_quarantine
 **General Syntax:**
 
 ```bash
-limacharlie sensor task <SENSOR_ID> <COMMAND_NAME> [--param value ...]
+limacharlie task send --sid <SENSOR_ID> --task '<COMMAND_NAME> [--param value ...]'
+```
+
+`task send` does not wait for the result: the reply arrives as the response event listed for the command. The sensor must be online. To reach sensors that may be offline, use [Reliable Tasking](../5-integrations/extensions/limacharlie/reliable-tasking.md). Quote the whole command string, as in the examples on this page, so your shell passes it to the sensor unchanged.
+
+To wait for the reply and print it in your terminal, use `task request` instead. It takes the command string as `--command` rather than `--task`, and waits up to `--timeout` seconds (default: 30):
+
+```bash
+limacharlie task request --sid <SENSOR_ID> --command '<COMMAND_NAME> [--param value ...]' --timeout 60
 ```
 
 **Platform Abbreviations:**
