@@ -46,11 +46,64 @@ A string that starts with `$` in `with`, `items`, `path` or `query` is a referen
 
 A reference can only point to an input or an earlier step. A missing field, an out-of-range index or a reference to a step that was skipped fails the step. Every other string is a literal; strings inside inputs or action outputs are never evaluated.
 
-### Choose a field in the editor
+### Use data from an earlier step in the editor
 
-In the beta console, select **Reference** for a value that should come from another step. Suppose a transform named `sample_rate_check` returns a field called `host`. Type `$sample_rate_check.h`, then use the arrow keys and Enter to select `$sample_rate_check.host`. You can also click a suggestion. The workflow copies that run's host value into the field.
+In the beta console, select **Data** next to **Actions** on the canvas to see **Available data**. It lists inputs and earlier outputs that the selected step can use. On narrow screens, open it from the destination field.
 
-The canvas and builder suggest declared inputs, earlier outputs and fields seen in a test. The editor flags mistakes it can prove, such as a reference to a later step or a misspelled field in a fixed transform. A service can return different fields on each call, so you can type a path that did not appear in the sample. Use **Test** to check it against representative data.
+1. Select the step, then click **Data** or the linked path under the field you want to fill.
+2. Click a field in **Available data**, or drag it onto the destination. Choose how to use it. The reference follows the data on future runs.
+3. Check the linked source and its preview. To change the path, edit the reference. For example, type `$sample_rate_check.h` and use the arrow keys and Enter to choose `$sample_rate_check.host`.
+
+You do not need to run anything first. Before a test, the list comes from declared inputs and paths, built-in schemas and examples, and the fields your `transform` steps define. An example shows the expected shape, not data from your organization. A service can return different fields, so you can type a path that is not listed.
+
+Labels such as **Declared** and **Example** tell these apart from test values. After a test, previews also show values from that test, marked **Live**, **Mocked** or **Test**. See [Test a draft with live reads](operations.md#test-a-draft-with-live-reads).
+
+The editor flags mistakes it can prove, such as a reference to a later step or a misspelled field in a fixed transform. Use **Test** to check a path against representative data.
+
+### Match the shape the next step expects
+
+A reference copies the value as it is. Check whether the next field accepts one string, one object or a list.
+
+Suppose a transform named `prepare` returns `email`, and **Search users and hosts** (`entity.search`, step ID `search`) takes `$prepare.email` as `q`. Its `entities` output is a list, and `entities.0.matched` is one identifier with a `type` and a `value`. **Resolve identifiers** (`entity.resolve`) takes a list of identifiers. Choose what goes into that list.
+
+| You want | `identifiers` |
+| --- | --- |
+| The address itself | `[{"type": "email", "value": "$prepare.email"}]` |
+| The identifier of the first search result | `["$search.entities.0.matched"]` |
+| The identifier of every search result | `$matched.items`, from a `map` step |
+
+When a value does not fit the field, the editor offers ways to adapt it, depending on the value and the step. Review the change before you apply it.
+
+- **One item.** Use the first item or pick a position. The editor counts positions from 1, but a raw reference counts from 0. The order of results can change, and an empty list fails the step.
+- **A list.** Use all values, filter the list, or wrap one value in a list. A `filter` or `map` step appears on the canvas as a step you can edit.
+- **One action per item.** Use [`foreach`](#foreach). The editor offers it only where the step supports it. It runs up to 64 items, and reads inside the loop need mocks in draft tests.
+
+For example, if you connect `$search.entities` directly to **Resolve identifiers**, choose **Extract the matched identifier from each entity**. Review the proposed steps and select **Apply mapping**. The editor adds a `map` step and a branch. **An empty list ends the workflow here**, including any steps after the lookup. You can edit the branch or undo the change.
+
+The following example uses shorter step names. Inside the map, `$item.value` is the current search result. `$input.value` would refer to a workflow input named `value`.
+
+```json
+{
+  "schema": 1,
+  "inputs": {},
+  "steps": [
+    {"id": "prepare", "use": "transform", "with": {"email": "alice@corp.example"}},
+    {"id": "search", "use": "lc", "action": "entity.search", "with": {"q": "$prepare.email"}},
+    {"id": "matched", "use": "map", "items": "$search.entities",
+     "with": {"type": "$item.value.matched.type", "value": "$item.value.matched.value"}},
+    {"id": "found", "use": "branch", "when": {"expr": "size(steps.matched.items) > 0"},
+     "then": "who", "else": "$end"},
+    {"id": "who", "use": "lc", "action": "entity.resolve",
+     "with": {"identifiers": "$matched.items"}}
+  ]
+}
+```
+
+A search matches by prefix, so results can belong to different principals. It also returns one page of results, 50 by default, and sets `next_cursor` when there are more. **Resolve identifiers** accepts 1 to 100 identifiers.
+
+In the output of **Resolve identifiers**, `results[].input.value` repeats what you sent. It is not proof of identity. Check `matches`, `possible` and `ambiguous`, as described under [identifiers and confidence](../../cloud-security/entity-pivot.md#identifiers-and-confidence).
+
+Other fields expect a single value. The `mailbox` field of `email.message.list` takes one address, so use `$prepare.email` directly.
 
 ## Transform output
 
