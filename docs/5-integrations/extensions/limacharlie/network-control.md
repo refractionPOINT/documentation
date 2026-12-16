@@ -52,7 +52,7 @@ Select **Denied connections** to search the last 24 hours of enforced and would-
 
 A sensor sends only the events its event collection list names. Network Control adds three: `NETWORK_CONTROL_DENIED`, `NETWORK_CONTROL_DENIED_SUMMARY` and `NETWORK_CONTROL_RESIDENT` (see [Events](#events)).
 
-They are in the default lists for Windows, macOS and Linux. An organization that is not subscribed to the [Exfil extension](exfil.md) uses the default lists, so it already collects them. An organization that subscribes to Exfil now starts with them too. **An organization that subscribed to Exfil before the events were added to the default lists keeps the lists it has**, so it does not collect these events until you add them. Check under **Sensors > Event Collection** in the console, or in the `ext-exfil` record of the `extension_config` hive. If the events are missing, add an Event Collection rule like this one to the `ext-exfil` configuration (keep the rules already there):
+They are in the default lists of the [Exfil extension](exfil.md) for Windows, macOS and Linux. **An organization that is not subscribed to Exfil does not collect them: subscribe to it first.** An organization that subscribes now starts with them. **An organization that subscribed to Exfil before the events were added to the default lists keeps the lists it has**, so it does not collect these events until you add them. Check under **Sensors > Event Collection** in the console, or in the `ext-exfil` record of the `extension_config` hive. If the events are missing, add an Event Collection rule like this one to the `ext-exfil` configuration (keep the rules already there):
 
 ```yaml
 exfil_rules:

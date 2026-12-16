@@ -85,7 +85,7 @@ enforcement: enforce
 status: draft
 ```
 
-On macOS the same shape uses `exec_deny` with a `parent` of `{path_prefix}` or `{team_id, signing_id}`, and a `target` of `{prefix_class: network}`, `{prefix_class: downloads}`, `{prefix_class: temp}` or `{path_prefix: "/Users/Shared/tools/"}`. A `parent` with a `path_prefix` in `/private/tmp/`, `/private/var/tmp/` or `/private/var/folders/`, or one that holds them, is refused with `prefix_too_broad`.
+On macOS the same shape uses `exec_deny` with a `parent` of `{path_prefix}` or `{team_id, signing_id}`, and a `target` of `{prefix_class: network}`, `{prefix_class: downloads}`, `{prefix_class: temp}` or `{path_prefix: "/Users/Shared/tools/"}`. A `path_prefix`, of the parent or the target, that is in `/private/tmp/`, `/private/var/tmp/` or `/private/var/folders/`, or that holds one of them, is refused with `prefix_too_broad`. To block children in temporary folders, use `{prefix_class: temp}` as the target.
 
 ## How it is judged
 

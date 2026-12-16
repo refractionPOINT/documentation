@@ -494,7 +494,8 @@ limacharlie app-control rule list --oid "$OID"
 # Create or update a rule, enabled.
 limacharlie app-control rule set --key allow-program-files --input-file rule.json --enabled --oid "$OID"
 
-# Turn a policy off without deleting it.
+# Stop delivering a policy without deleting it. Sensors that hold it and match
+# no other policy keep enforcing it. To stand it down, set "mode" to "off".
 limacharlie app-control policy disable --key workstations --oid "$OID"
 ```
 

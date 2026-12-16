@@ -193,4 +193,4 @@ The commands below use `limacharlie deception`, in the LimaCharlie CLI from vers
 
 6. Decide how to respond, and write it as your own D&R rule: for example, isolate the host on a live hit seen on that host, at most a few hosts an hour. Copy the example in [Respond to a hit](deception/detections.md#respond-to-a-hit).
 
-Before you unsubscribe, run [`uninstall`](deception/operations.md#uninstalling-before-you-unsubscribe). Run it again every 30 minutes or so until the answer says `safe_to_unsubscribe: true`: each call moves the work along. `limacharlie deception uninstall-status` only shows where it stands.
+Before you unsubscribe, run [`uninstall`](deception/operations.md#uninstalling-before-you-unsubscribe). Run it again every 30 minutes or so until the answer says `safe_to_unsubscribe: true`: each call moves the work along. If it is still false after 24 hours because hosts are offline, run it with `--force` to accept that the decoy files stay on them. `limacharlie deception uninstall-status` only shows where it stands.
