@@ -1,3 +1,7 @@
+---
+description: Run Workflows across customer organizations using an organization ID and an API key stored in the controller Secrets Manager.
+---
+
 # Multiple organizations
 
 A workflow can use a customer's API key to perform a LimaCharlie action in that customer's organization. On the node, choose the **Organization ID** and an **API key Secret**. A node without an organization override uses the workflow's own organization and identity.
@@ -140,6 +144,33 @@ All workflow runs, children, approvals and stored results belong to the **contro
 Cancelling a coordinator stops new dispatches and cancels outstanding children. It does not undo actions already completed. An `unknown` write outcome requires [reconciliation](operations.md#reconcile-an-unknown-write), not an automatic retry.
 
 To make a failed subset retryable, declare an array input such as `customers` and set `"oids": "$input.customers"`. A retry is a new run and a new approval, restricted to the reviewed subset. Completed, denied and unknown outcomes must not be retried blindly. A fixed list cannot be safely retried by restarting it unchanged.
+
+## CLI and infrastructure as code
+
+Save the example source as `customer-search-batch.json`, then review its configuration locally:
+
+```sh
+limacharlie workflow organizations lint --file customer-search-batch.json
+limacharlie workflow organizations plan customer-search-batch --file customer-search-batch.json \
+  --inputs-json '{"query":"suspicious.example"}'
+```
+
+Lint is offline. Plan reads the controller's sources, policies and monthly usage; it never reads Secret values or calls a target. Missing grants and insufficient caps block the plan. Target API-key access remains unverified until execution.
+
+After saving the workflow source and reviewing it, create its controller policy with explicit credential access:
+
+```sh
+limacharlie workflow policy set customer-search-batch \
+  --source-file customer-search-batch.json --allow-manual \
+  --organization-key hive://secret/customer-a-read \
+  --organization-key hive://secret/customer-b-read
+```
+
+This creates a policy. To replace one, read its current etag and pass `--etag`, repeating every grant you intend to keep. `workflow policy pin` approves a new source digest while retaining existing rights. Provision each Secret separately before authorizing it.
+
+Use `workflow organizations status RUN_ID` to inspect per-organization receipts. `workflow organizations retry RUN_ID` prints a proposed subset for review; it starts nothing. Unknown write outcomes require reconciliation.
+
+The existing opt-in `--hive-workflow` and `--hive-workflow-policy` sync flags apply to these controller records. There are no fleet or delegation sync flags, and `--all` does not implicitly authorize workflow Secrets.
 
 ## Testing and access checks
 
