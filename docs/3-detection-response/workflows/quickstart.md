@@ -30,7 +30,7 @@ This workflow only transforms its input, so it needs no identity, host or secret
 7. On the **Policy** tab, select **Create policy**, check **People can start runs**, then select **Review**. Read what the policy allows, check **I reviewed what this workflow does and what this policy allows.** and select **Save policy**. The status changes to **Approved**.
 8. Select **Start run**, enter `world` as the `name` input, keep the generated key and select **Start run**. Select **Open the run** to see its state and history.
 
-To change the output without editing JSON, return to **Definition** and select the `greet` step in the graph. Its `message` field calculates a value from the input. A text field would return the same text every time. Select **Reference** to copy a value, or use an expression to calculate one. **Advanced JSON** shows the underlying configuration.
+To change the output without editing JSON, return to **Definition** and select the `greet` step in the graph. Its `message` field calculates a value from the input. A text field would return the same text every time. To copy a value, pick it from [**Available data**](language.md#use-data-from-an-earlier-step-in-the-editor) or select **Reference**. To calculate one, use an expression. **Advanced JSON** shows the underlying configuration.
 
 Use **Test** to simulate your draft. **Run test** uses mocks for external actions. Where available, [**Test with live reads**](operations.md#test-a-draft-with-live-reads) asks for confirmation before fetching data with your own access. **Start run** uses the approved version and its inputs, even when your draft has different inputs. A real start counts toward your [monthly run limits](governance.md#monthly-run-limits).
 
