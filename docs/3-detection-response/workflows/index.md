@@ -25,16 +25,15 @@ Optional Hives hold records that several workflows can share. Each record is nam
 | `workflow_connection` | A [shared connection](governance.md#shared-connections): a host, `hive://secret/` references and the credential kind | A reviewer (`workflow_policy.set`) |
 | `workflow_table` | The columns and record lifetime of a [shared table](data.md#shared-tables) | A reviewer (`workflow_policy.set`) |
 | `workflow_library` | [Team tests](governance.md#team-tests), [templates](governance.md#team-library) and editor layouts | An author (`workflow.set`) |
-| `workflow_fleet`, `workflow_delegation` | [Fleets and grants](multi-org.md#set-up-access-as-code) for multi-organization workflows | A reviewer (`workflow_policy.set`) |
 
 The split is deliberate:
 
 - Writing a source never changes what the workflow can reach or which key it acts as. A changed source does not run until a policy writer pins its new digest.
 - The policy pins the SHA-256 of the source's exact bytes, final newline included. Reformatting the JSON changes the digest.
 - Everything the policy leaves out is denied: who can start it, which D&R rules, which HTTP hosts, which extension actions and which credentials.
-- Credentials never appear in a source. Steps name a policy **connection** or use the policy **identity**, both stored as `hive://secret/<name>` references. A targeted step names a role whose identity stays in the target organization.
+- Credential values never appear in source. Local steps use a policy **connection** or **identity**. A targeted step names an organization and a controller-local `hive://secret/<name>` reference; the policy must explicitly allow that reference in `organization_keys`. Secret names are visible in source and exports.
 
-Read [Write a workflow](language.md) for the definition format, [Actions and connectors](actions.md) for what a step can call, the [connector catalog](connectors.md) for vendor actions, [Triggers](triggers.md) for the ways a run starts, and [Runs and operations](operations.md) for run states, approvals, signals, recovery, reviews and rollback. [People, AI and private actions](requests.md) covers questions to people, AI answers and reads from your own network. [Run data and shared tables](data.md) covers inspection, previews and shared records. [Governance and team libraries](governance.md) covers release gates, start limits, monitors, shared connections and team tests. [Multiple organizations](multi-org.md) covers acting in other organizations in the same region through grants each of them owns. Start with the [Quickstart](quickstart.md) or [manage workflows as code](governance.md#manage-workflows-as-code).
+Read [Write a workflow](language.md) for the definition format, [Actions and connectors](actions.md) for what a step can call, the [connector catalog](connectors.md) for vendor actions, [Triggers](triggers.md) for the ways a run starts, and [Runs and operations](operations.md) for run states, approvals, signals, recovery, reviews and rollback. [People, AI and private actions](requests.md) covers questions to people, AI answers and reads from your own network. [Run data and shared tables](data.md) covers inspection, previews and shared records. [Governance and team libraries](governance.md) covers release gates, start limits, monitors, shared connections and team tests. [Multiple organizations](multi-org.md) covers acting in other organizations using their API keys stored as controller Secrets. Start with the [Quickstart](quickstart.md) or [manage workflows as code](governance.md#manage-workflows-as-code).
 
 ## Capabilities
 
@@ -88,9 +87,9 @@ No role preset includes Workflows permissions. Grant them explicitly to users an
 | `workflow.approve` | Approve or deny a pending approval (also needs `workflow.run.get`). With `workflow.run.get` and `workflow.exec`, recover a failed run. |
 | `workflow.cancel` | Cancel a run |
 
-A policy writer who binds an `identity`, a connection secret or a `webhook_secret` must also be able to read that secret. Deciding a review needs `workflow.get` and `workflow_policy.set`. Checking a connection needs `workflow_policy.get`, `workflow_policy.set` and `secret.get`.
+A policy writer who binds an `identity`, a connection secret, a `webhook_secret` or an `organization_keys` reference must also be able to read that secret. Deciding a review needs `workflow.get` and `workflow_policy.set`. Checking a connection needs `workflow_policy.get`, `workflow_policy.set` and `secret.get`.
 
-The shared Hives reuse these permissions: `workflow_connection`, `workflow_table`, `workflow_fleet` and `workflow_delegation` take the `workflow_policy.*` permissions, and `workflow_library` takes the `workflow.*` permissions. The newer calls combine them:
+The shared Hives reuse these permissions: `workflow_connection` and `workflow_table` take the `workflow_policy.*` permissions, and `workflow_library` takes the `workflow.*` permissions. The newer calls combine them:
 
 | Call | Needs |
 | --- | --- |
@@ -113,7 +112,7 @@ A policy writer who adds a grant to a shared connection, a shared table or an AI
 | Source size | 128 KiB per source; 512 KiB for the source and all kept revisions together |
 | Kept revisions | 10 earlier sources |
 | Run inputs | 64 KiB |
-| One action's output | 128 KiB, or 256 KiB for a fleet summary |
+| One action's output | 128 KiB, or 256 KiB for an organization-loop summary |
 | Values accumulated by a run | 512 KiB |
 | `map` and `filter` | 256 items |
 | `foreach` | 64 items, run one after another |
