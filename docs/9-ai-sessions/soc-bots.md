@@ -88,7 +88,7 @@ A bot keeps its conversation, its working files and its saved notes between mess
 
 Bots run commands and scripts themselves, in their own session, with your permissions. Depending on the bot's settings, you are asked to approve them first. A bot hands a script to you only when it can't run it, for example on a system it has no access to, and it tells you what is missing.
 
-A bot can leave a long job running in the background and report when it finishes. Its session stays up for the job for up to one hour, and that time counts as [session runtime](index.md#billing). If a job runs longer than that, it is stopped and the bot says so.
+A bot can leave a long job running in the background and report when it finishes. Its session stays up for the job for up to 8 hours, and that time counts as [session runtime](index.md#billing). If a job runs longer than that, it is stopped and the bot says so.
 
 ## Idle compaction
 
