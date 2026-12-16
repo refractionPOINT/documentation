@@ -46,6 +46,8 @@ An `approval` step pauses the run until it is decided or `timeout_seconds` passe
 
 When an approval precedes `sensor.isolate`, the console names the sensor to be isolated. If a decision's answer is lost, read the run before deciding again.
 
+The approval before a [protected action](actions.md#actions-that-need-approval), such as `sensor.release`, can only be decided by a signed-in user, not an API key.
+
 With [`required_approvals`](language.md#approval-quorum) above 1, `GET /runs/{run_id}` also shows `approvals_required` and `approvals_received`, and the run stays in `approval` until enough different users approve with the same `approval_id`. For these multi-person approvals, an API key cannot approve (`403`) and a second approval by the same user is a conflict (`409`). An authorized API key can approve at a quorum of one, or deny at any quorum, except when the step has a [prompt](requests.md) or the run needs a human decision after an AI step. In either case only a signed-in user can decide. An identity that submitted an AI answer cannot decide an approval in the same run. One authorized denial ends the run `denied`.
 
 ## Send a signal

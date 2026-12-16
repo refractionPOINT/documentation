@@ -45,9 +45,19 @@ These fields belong only in the policy. A source that holds any of them at its t
 
 Steps run with exactly the permissions of the identity key. Give that key only the permissions its steps need. A step that changes something (a "write") is sent once and is never retried automatically when its outcome is uncertain. See [Outcomes](operations.md#outcomes).
 
+## Find an action
+
+In a console with the action library, search for what you want to do, then pick the action. LimaCharlie actions are grouped by product, next to the actions of your extensions, vendor [connectors](#connectors) and workflow steps. Each choice shows its fields, what it returns, the permissions it needs and whether the policy still has to grant it.
+
+The list depends on your organization's region and subscriptions. If an action is not listed, do not assume you can use it: check `limacharlie workflow catalog`. A listed action still needs the [key permissions](#limacharlie-actions) and the product it reads or changes.
+
 ## LimaCharlie actions
 
 Use `{"use": "lc", "action": "<name>", "with": {...}}`. The policy must have an `identity`, and actions backed by an extension also need that pair in `extensions` and a subscription to the extension. `with` accepts only the listed fields; the organization always comes from the run, never from `with`.
+
+Refer to a returned field as `$<step id>.<field>`, for example `$found.entities.0.id`. A list action returns one page. Where `limit` is optional in the [product tables](#product-actions), it defaults to 10 and is at most 100; pass `next_cursor`, `next_page_token` or `continuation_token` back to read on. Times are Unix seconds.
+
+### Core actions
 
 | Action | Kind | Required fields | Optional fields | Policy `extensions` entry | Key permission |
 | --- | --- | --- | --- | --- | --- |
@@ -78,9 +88,213 @@ Use `{"use": "lc", "action": "<name>", "with": {...}}`. The policy must have an 
 - `case.create` has no idempotency key. When its outcome is uncertain, check Cases before starting another run. `case.update` returns `updated: 0` when no case matched, which is not a failure.
 - An extension answer that carries an `error` fails a read and makes a write's outcome `unknown`.
 
+### Product actions
+
+These need no policy `extensions` entry. "Write, approval" means the step is [protected](#actions-that-need-approval).
+
+#### Users, hosts and blast radius
+
+Needs [Cloud Security](../../cloud-security/entity-pivot.md).
+
+| Action | Kind | Required | Optional | Returns | Key permission |
+| --- | --- | --- | --- | --- | --- |
+| `entity.resolve` | read | `identifiers` (1 to 100 `{value, type?}`) | `at` | `results`, `index_ready` | `cloudsec.get` |
+| `entity.search` | read | `q` | `kind` (`user`, `host`), `limit`, `cursor` | `entities`, `next_cursor`, `index_ready` | `cloudsec.get` |
+| `entity.get` | read | `entity_id` | `sightings_days` | `card`, `index_ready`, `redirect_to` | `cloudsec.get` |
+| `entity.sightings` | read | `entity_id` | `kind`, `since`, `until`, `limit`, `cursor` | `sightings`, `next_cursor`, `best_effort` | `cloudsec.get`, `insight.evt.get` |
+| `entity.activity` | read | `entity_id` | `since`, `until`, `sources` | `sources` with `status`, `items`, `truncated` | `cloudsec.get`, plus [each source's](../../cloud-security/entity-pivot.md#permissions) |
+| `entity.blast_radius` | read | `entity_id` | `since`, `until` | `sids`, `count`, `complete`, `status`, `truncated` | `cloudsec.get`, `sensor.get`; `insight.evt.get` for a complete result |
+
+#### Endpoints, events and detection rules
+
+| Action | Kind | Required | Optional | Returns | Key permission |
+| --- | --- | --- | --- | --- | --- |
+| `sensor.search` | read | | `selector`, `with_hostname_prefix`, `with_ip`, `is_online_only`, `with_tags`, `limit`, `continuation_token` | `sensors`, `continuation_token`, `warning` | `sensor.list` |
+| `sensor.online` | read | `sid` | | `online` | `sensor.list` |
+| `sensor.release` | write, approval | `sid` | | | `sensor.task` |
+| `event.list` | read | `sid`, `start`, `end` (at most 24 hours) | `event_type`, `limit`, `cursor` | `events` (newest first), `next_cursor` | `insight.evt.get` |
+| `event.get` | read | `sid`, `atom` | | `event` | `insight.evt.get` |
+| `search.estimate` | read | `query`, `start`, `end` | `stream` | `stats.eventsInScope`, `stats.billedEvents`, `stats.estimatedPrice` | `insight.evt.get` |
+| `search.query` | read | `query`, `start`, `end` | `stream`, `limit` | `rows`, `count`, `partial` | `insight.evt.get` |
+| `domain.details` | read | `hostname` | | `domain`, `age`, `registration`, `zone` | `org.get` |
+| `rule.list` | read | | `limit`, `cursor` | `records`, `next_cursor` | `dr.list` |
+| `rule.get` | read | `name` | | `data.detect`, `data.respond`, `sys_mtd.etag`, `usr_mtd.enabled` | `dr.list` |
+| `rule.test` | read | `name`, `events` | `stream` | `did_match`, `stats`, `results`, `partial` | `dr.list`, `insight.evt.get` |
+| `rule.replay` | read | `name`, `sid`, `start`, `end` | `limit` | `did_match`, `stats`, `results`, `partial` | `dr.list`, `insight.evt.get` |
+| `rule.validate` | read | `name`, `rule` | | | `dr.set` |
+| `rule.set_enabled` | write, approval | `name`, `enabled`, `etag` | | | `dr.list`, `dr.set` |
+
+The `rule.*` actions cover general rules only. A missing domain age is inconclusive, not a sign of a new domain.
+
+Use `search.estimate` to validate an LCQL query and see its estimated cost. `search.query` returns up to `limit` rows from the first page. Both default to the `event` stream and also accept `detection` or `audit`.
+
+Use `rule.test` with an array of 1 to 20 event objects. Choose `event` (default), `detect` or `audit` to match the rule. Use `rule.replay` for stored events from one endpoint. Its limit applies to events processed. Neither runs the rule's response actions.
+
+Search and stored replay accept a window of up to 24 hours. Before scanning, each action checks a fresh estimate and stops if it cannot confirm both zero billed events and zero estimated cost. Estimates can change as data arrives. The monthly workflow run limit does not cap search or replay charges. Check `partial` before interpreting a result. A partial page with no matches cannot rule out matches elsewhere.
+
+#### Cases
+
+Needs the Cases extension. These actions do not need it in the policy `extensions`.
+
+| Action | Kind | Required | Optional | Returns | Key permission |
+| --- | --- | --- | --- | --- | --- |
+| `case.search` | read | | `search`, `status`, `severity`, `assignee`, `sid`, `limit`, `page_token` | `cases`, `next_page_token`, `total_counts` | `investigation.get` |
+| `case.get` | read | `case_number` | | `case`, `events` | `investigation.get` |
+| `case.entities` | read | `case_number` | | `entities` | `investigation.get` |
+| `case.note` | write | `case_number`, `content` | | `event` | `investigation.set` |
+| `case.add_entity` | write | `case_number`, `entity_type`, `entity_value` | `note`, `verdict` | `entity` | `investigation.set` |
+| `case.assign` | write | `case_number`, `assignees` | | `case.assignees` | `investigation.set` |
+
+`case.assign` replaces the assignee list, so send everyone who should stay assigned.
+
+#### Email Security
+
+Needs [Email Security](../../email-security/remediation.md). `msg_uuid` is the durable message ID.
+
+| Action | Kind | Required | Optional | Returns | Key permission |
+| --- | --- | --- | --- | --- | --- |
+| `email.message.get` | read | `msg_uuid` | | `message` | `mailsec.get` |
+| `email.message.list` | read | | `mailbox`, `sender_email`, `sender_root_domain`, `link_domain`, `attachment_sha256`, `campaign_id`, `group_id`, `verdict`, `severity`, `state`, `direction`, `flagged`, `user_reported`, `q`, `since`, `until`, `limit`, `cursor` | `messages`, `next_cursor` | `mailsec.get` |
+| `email.message.similar` | read | `msg_uuid` | | `messages` | `mailsec.get` |
+| `email.campaign.get` | read | `campaign_id` | | `campaign` | `mailsec.get` |
+| `email.campaign.members` | read | `campaign_id` | `limit`, `cursor` | `members`, `next_cursor` | `mailsec.get` |
+| `email.message.quarantine`, `.restore`, `.release`, `.trash`, `.move_to_spam`, `.banner`, `.unbanner` | write | `msg_uuid` | `reason` | `result`, `action_id` | `mailsec.act` |
+| `email.bulk.preview` | read | `action`, `msg_uuids` (1 to 500) | | `summary`, `member_count`, `messages`, `confirm` | `mailsec.get` |
+| `email.bulk.execute` | write, approval | `action`, `msg_uuids`, `confirm` | `reason` | `bulk_id`, `state`, `counts` | `mailsec.act` |
+| `email.bulk.status` | read | `bulk_id` | | `state`, `counts` | `mailsec.get` |
+
+A single-message write can complete without moving anything: check `result`, which is `ok`, `alert_only`, `skipped` or `pending`. A free-text search (`q`) also needs a time or indexed filter.
+
+#### Cloud Security
+
+| Action | Kind | Required | Optional | Returns | Key permission |
+| --- | --- | --- | --- | --- | --- |
+| `cloud.finding.list` | read | | `account`, `severity`, `status`, `rule_id`, `owner`, `q`, `limit`, `cursor` | `findings`, `next_cursor` | `cloudsec.get` |
+| `cloud.finding.get` | read | `finding_id` | | `finding` | `cloudsec.get` |
+| `cloud.graph.neighbors` | read | `urn` | `limit` | `graph`, `truncated` (one hop) | `cloudsec.get` |
+| `cloud.asset.sensors` | read | `urn` | | `resolved`, `unresolved` | `cloudsec.get` |
+| `cloud.finding.resolve` | write, approval | `finding_id`, `kind` (`mitigated`, `accepted`, `false_positive`), `reason` | `expires_at` | | `cloudsec.set` |
+
 ## Extension actions
 
 `{"use": "extension", "action": "ext-cases/create_case", "with": {...}}` calls any extension action that is listed literally in the policy `extensions`. `with` is sent as the request data. Every extension call is treated as a write.
+
+The action library lists the user-facing actions of the extensions your organization subscribes to, with the fields, choices and returned fields from each extension's schema. To run one:
+
+1. Subscribe to the extension.
+2. Add its `extension/action` pair to the policy `extensions`.
+3. Give the identity key `ext.request`. The extension may require more.
+
+If an extension's schema cannot be read, its actions are not listed. A schema does not say whether a request only reads, so treat each one as a change.
+
+## Actions that need approval
+
+`sensor.release`, `rule.set_enabled`, `email.bulk.execute` and `cloud.finding.resolve` must come immediately after an `approval` step. Neither step can have a `when`, no route may jump to the protected step, and only a signed-in user can approve. API keys cannot.
+
+The pending approval names the next action. For a release it includes the sensor ID. For bulk email it includes the operation and counts of selected messages, actionable messages and distinct mailboxes. It omits message IDs, addresses and the confirmation token. Tell approvers what to check, for example with a [question](requests.md#questions-to-people) on the approval or [inspection](data.md#inspect-run-fields) of earlier outputs.
+
+### Release endpoint isolation
+
+The `approval` step's `with` must be the same as the release step's, so the approval is for that sensor. Release only sets the desired state: an offline sensor applies it when it reconnects, so read the state afterwards.
+
+```json
+{
+  "schema": 1,
+  "inputs": {"sid": "string"},
+  "steps": [
+    {"id": "approve", "use": "approval", "timeout_seconds": 3600, "with": {"sid": "$input.sid"}},
+    {"id": "release", "use": "lc", "action": "sensor.release", "with": {"sid": "$input.sid"}},
+    {"id": "state", "use": "lc", "action": "sensor.isolation.get", "with": {"sid": "$input.sid"}}
+  ]
+}
+```
+
+### Bulk email remediation
+
+The order is preview, approval, execute, with no other step in between. `execute` must use the same `action` and `msg_uuids` as the preview, and its `confirm`. The preview cannot have `when` or `on_error`.
+
+```json
+{
+  "schema": 1,
+  "inputs": {"msg_uuids": "array"},
+  "steps": [
+    {"id": "preview", "use": "lc", "action": "email.bulk.preview",
+     "with": {"action": "quarantine_message", "msg_uuids": "$input.msg_uuids"}},
+    {"id": "approve", "use": "approval", "timeout_seconds": 3600},
+    {"id": "execute", "use": "lc", "action": "email.bulk.execute",
+     "with": {"action": "quarantine_message", "msg_uuids": "$input.msg_uuids", "confirm": "$preview.confirm"}},
+    {"id": "pause", "use": "wait", "timeout_seconds": 60},
+    {"id": "status", "use": "lc", "action": "email.bulk.status", "with": {"bulk_id": "$execute.bulk_id"}}
+  ]
+}
+```
+
+`action` is one of `quarantine_message`, `trash_message`, `move_to_spam`, `restore_message`, `banner_message` or `unbanner_message`. `execute` returns once the job is accepted. A single `status` read may find it still running, so check `state` and `counts` before reporting success. Each step's output is limited to 128 KiB; split a selection that is too large. See [Bulk Remediation](../../email-security/remediation.md).
+
+### Enable or disable a rule
+
+Read the rule, approve, then change it with the `etag` you read. If the rule changed in the meantime, the step fails and changes nothing.
+
+```json
+{
+  "schema": 1,
+  "inputs": {"rule": "string"},
+  "steps": [
+    {"id": "current", "use": "lc", "action": "rule.get", "with": {"name": "$input.rule"}},
+    {"id": "approve", "use": "approval", "timeout_seconds": 3600},
+    {"id": "disable", "use": "lc", "action": "rule.set_enabled",
+     "with": {"name": "$input.rule", "enabled": false, "etag": "$current.sys_mtd.etag"}}
+  ]
+}
+```
+
+### Resolve a cloud finding
+
+This records a disposition and reason. It does not change the cloud resource: fix that first, or use `accepted` with an `expires_at` to accept the risk for a limited time. See [Findings](../../cloud-security/findings.md).
+
+```json
+{
+  "schema": 1,
+  "inputs": {"finding": "string", "reason": "string"},
+  "steps": [
+    {"id": "evidence", "use": "lc", "action": "cloud.finding.get", "with": {"finding_id": "$input.finding"}},
+    {"id": "approve", "use": "approval", "timeout_seconds": 3600},
+    {"id": "resolve", "use": "lc", "action": "cloud.finding.resolve",
+     "with": {"finding_id": "$input.finding", "kind": "mitigated", "reason": "$input.reason"}}
+  ]
+}
+```
+
+## Example: blast radius of a user or host
+
+Start from an email address, hostname or other identifier. This continues only when exactly one confirmed entity matches.
+
+```json
+{
+  "schema": 1,
+  "inputs": {"identifier": "string"},
+  "steps": [
+    {"id": "who", "use": "lc", "action": "entity.resolve",
+     "with": {"identifiers": [{"value": "$input.identifier"}]}},
+    {"id": "confirmed", "use": "branch",
+     "when": {"expr": "steps.who.index_ready && size(steps.who.results[0].matches) == 1 && !steps.who.results[0].ambiguous"},
+     "then": "radius", "else": "unresolved"},
+    {"id": "radius", "use": "lc", "action": "entity.blast_radius",
+     "with": {"entity_id": "$who.results.0.matches.0.entity_id"}},
+    {"id": "result", "use": "transform",
+     "with": {"sids": "$radius.sids", "count": "$radius.count", "complete": "$radius.complete"}},
+    {"id": "done", "use": "jump", "target": "$end"},
+    {"id": "unresolved", "use": "transform",
+     "with": {"review": "No single confirmed match", "candidates": "$who.results.0"}}
+  ]
+}
+```
+
+Before you act on the result:
+
+- **Check `complete`.** It is `false` when the index is not ready, the list was truncated (at most 100 sensors), the source did not answer, permission for sightings is missing or the entity was merged (`redirect_to`). An incomplete or empty list does not mean nothing else is affected.
+- **Do not promote uncertain matches.** `possible` candidates are unconfirmed, and `ambiguous` means several confirmed entities matched. Both need a person to choose. See [identifiers and confidence](../../cloud-security/entity-pivot.md#identifiers-and-confidence).
+- **A link is not proof of compromise.** The sensors are those linked to the user or host, such as hosts a user owns. Look at detections and activity before you isolate anything.
 
 ## Sensors and isolation
 
@@ -90,7 +304,7 @@ Use `{"use": "lc", "action": "<name>", "with": {...}}`. The policy must have an 
 | `sensor.isolate` | write | Requests network isolation |
 | `sensor.verify` | read | Succeeds only when the sensor itself reports that it is isolated |
 
-A `sensor.isolate` step must come right after an unconditional `approval` step and right before a `sensor.verify` step, all with the same `sid`. A route may enter that sequence only through its approval. Workflows never release isolation on their own.
+A `sensor.isolate` step must come right after an unconditional `approval` step and right before a `sensor.verify` step, all with the same `sid`. A route may enter that sequence only through its approval. Workflows never release isolation on their own: releasing it takes an approved [`sensor.release`](#release-endpoint-isolation) step.
 
 ## HTTP steps
 
