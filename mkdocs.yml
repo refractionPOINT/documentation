@@ -77,6 +77,8 @@ plugins:
         '9-ai-sessions/compliance/skills.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/case-reviewer-agent.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/gap-analysis.md': 'cloud-security/compliance.md'
+        # Retired Developer Grant Program page
+        '6-developer-guide/grant-program.md': '6-developer-guide/index.md'
         # Retired SOC Prime legacy service page
         '3-detection-response/managed-rulesets/soc-prime.md': '3-detection-response/managed-rulesets/community-rules.md'
         # Extension website fields (old Readme.io /docs/<slug> format)
@@ -625,7 +627,6 @@ nav:
           - User Interface: 6-developer-guide/extensions/building-ui.md
           - Testing Extensions: 6-developer-guide/extensions/testing.md
           - Runtime Contract: 6-developer-guide/extensions/runtime-contract.md
-      - Grant Program: 6-developer-guide/grant-program.md
 
   - Administration:
       - Overview: 7-administration/index.md
