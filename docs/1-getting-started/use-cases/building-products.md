@@ -44,7 +44,7 @@ The Agentic SecOps Workspace has a transparent, pay-per-use pricing model and de
 
 The Agentic SecOps Workspace is designed to be as user-friendly and easy to master as possible. In addition, the ASW is supported by extensive documentation, an active community forum of users, and a learning library full of tutorials and walkthroughs. This means developers will spend less time learning a new technology—and more time building.
 
-In addition, you can make use of more direct forms of assistance. Users can reach out to ASW engineers at any time for help. Qualified builders can also apply for a $1000 platform credit through the platform's Cybersecurity Infrastructure Grant Program. Leverage these resources to reduce your development costs and ensure that your engineers are spending their time on tasks that add the most value.
+In addition, you can make use of more direct forms of assistance. Users can reach out to ASW engineers at any time for help. Leverage these resources to reduce your development costs and ensure that your engineers are spending their time on tasks that add the most value.
 
 **Meet compliance needs with free storage.** All telemetry data brought into the ASW is stored for the cost of ingestion for one full year. If your project has data retention or compliance needs, leverage the ASW's default storage capability to help keep your data storage costs down.
 

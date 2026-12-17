@@ -40,7 +40,3 @@ Create custom extensions for LimaCharlie:
 Manage LimaCharlie configuration as code:
 
 - [Git Sync Extension](../5-integrations/extensions/limacharlie/git-sync.md)
-
-## Developer Program
-
-- [Developer Grant Program](grant-program.md)
