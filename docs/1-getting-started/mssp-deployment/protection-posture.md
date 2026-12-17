@@ -10,7 +10,7 @@ Detection tells you something happened. The products on this page work before th
 
 Three patterns repeat across all of them:
 
-- **Each product is configured by records.** Policies, rules and connections are YAML you keep in Git and push to every tenant. Git Sync carries them all: Application Control, Email Security, Cloud Security and Host Posture records, and the `extension_config` records of the others. Credentials stay out of the repository. See [Operations](operations.md#what-to-keep-out-of-git-sync).
+- **Each product is configured by records.** Policies, rules and connections are YAML you keep in Git and push to every tenant. Git Sync carries most of them: Application Control, Email Security, Cloud Security and Host Posture records, and the `extension_config` records of the others. Network Control and mitigation records are the exceptions: set those from CI. Credentials stay out of the repository. See [Operations](operations.md#what-to-keep-out-of-git-sync).
 - **Sensor tags decide where each one applies.** App Control policies, Host Posture rules, Deception policies, the Mitigations scope and Integrity rules all target tags. Put the tags on the installation keys and a new machine falls under the right policies from enrollment. Each product then acts on its own schedule: App Control on the sensor's next sync, Host Posture on its next sweep, Deception at first connection when its policy places decoys on new sensors. Moving a machine between stages is a tag change.
 - **Each product writes events into the same organization.** Findings and hits become events. D&R rules, shipped or yours, turn the ones you care about into detections, and Cases picks those up. See [What the products do together](synergy.md).
 
