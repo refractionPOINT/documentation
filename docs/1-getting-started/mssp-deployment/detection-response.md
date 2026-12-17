@@ -92,6 +92,7 @@ What feeds the queue:
 | Vulnerability Reporting | A rule you write on `vuln_finding.*` events |
 | Host Posture (coming soon) | A shipped rule that reports each finding |
 | Deception | A shipped rule pack. A qualifying live decoy hit is priority 10, a critical case under the default severity mapping, filed on the endpoint that held the decoy; token hits are cases with no sensor |
+| Mitigations | A shipped rule that raises `mitigation-event` for most per-host events, filed under the host and the mitigation |
 
 Cases has severity mapping, SLA targets, assignees, merging, notes, a dashboard and a summary report. Set the severity mapping, SLAs and `retention_days` in your onboarding script. Cases sends case events (creation, status changes, assignments, notes) to the organization's webhook adapter. Add that adapter in your template, and a D&R rule can react to a new case: start an AI agent, run a playbook, notify a channel. See [Webhook notifications](../../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
 

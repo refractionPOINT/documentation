@@ -89,6 +89,7 @@ The table lists every product an MSSP is likely to deploy. Prices are the standa
 | [Application Control](../../5-integrations/extensions/limacharlie/app-control.md) | Allow or block programs at process start, audit first; one-tag lockdown | `app_control_policy`, `app_control_rule` records | [[price:app_control]] per endpoint per month |
 | Host Posture (**Coming soon**) | Configuration checks on each host, mapped to standards | `host_posture_rule` records | No extension charge today; pricing may be set at launch |
 | [Deception](../../5-integrations/extensions/limacharlie/deception.md) | Decoys on endpoints and tokens you place yourself; a hit is a high-signal alert | `extension_config` record | [[price:deception]] per endpoint per month |
+| [Mitigations](../../5-integrations/extensions/limacharlie/mitigations.md) | Small, reversible changes on hosts exposed to a known-exploited vulnerability, until they are patched | `extension_config` record; `mitigation` records set from CI | [[price:mitigations]] per endpoint per month |
 | [Integrity (FIM)](../../5-integrations/extensions/limacharlie/integrity.md) | File and registry change alerts | `extension_config` record | No extension charge |
 | [YARA Manager](../../5-integrations/extensions/limacharlie/yara-manager.md) | YARA rule sets kept in sync from your sources | Rules land in the `yara` hive | No extension charge |
 | [EPP](../../5-integrations/extensions/limacharlie/epp.md) | Microsoft Defender status, logs and commands | Subscription; the extension writes its collection and D&R rules | No extension charge |
@@ -118,7 +119,7 @@ flowchart LR
 4. **Add the syslog collector and Outputs.** Put one cloud-managed adapter on a customer server as the syslog collector for firewalls and other appliances, and filter on the devices. Add Windows Event Log collection where it is needed. Then add Outputs: full event copy to a bucket, detections to the SIEM or triage tool, audit log to long-term storage, with Usage Alerts on output volume and a check on ingestion volume. Add Integrity rules and YARA Manager sources where the customer needs them. *Why:* network logs are usually the largest source, so decide the filter before you turn them on. Once real volumes arrive you can size and alert on them.
 5. **Turn on the posture products.** Cloud Security with the customer's cloud accounts and identity provider; Email Security on their mail; Vulnerability Reporting on their endpoints. *Why:* posture work starts once inventory exists. Cloud Security also builds the User and Host directory the other products join on.
 6. **Tune.** Write false-positive rules for the customer's own software, and record their exceptions as tags. Start AI triage on the case queue. *Why:* the first alerts tell you what this customer's normal looks like.
-7. **Add Application Control.** Run it in audit mode on a pilot tag, then enforce. Add Deception and Host Posture when they are available. *Why:* these need a quiet baseline and a tuned queue, or they add noise.
+7. **Add Application Control.** Run it in audit mode on a pilot tag, then enforce. Add Deception in observe mode and Mitigations with approvals on, and Host Posture when it is available. *Why:* these need a quiet baseline and a tuned queue, or they add noise.
 
 ## Reference packages
 
@@ -147,7 +148,9 @@ Everything in Standard, plus:
 
 - Application Control, audit first, then enforcing by tag. For automatic containment, create the reserved lockdown policy in each organization, then add a D&R rule that tags a host into it. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr).
 - Integrity rules for the customer's regulated systems, and YARA Manager sources.
-- Host Posture and Deception when they launch.
+- Deception, in observe mode first, then live.
+- Mitigations for known-exploited vulnerabilities the customer cannot patch yet, with a person approving each proposal.
+- Host Posture when it launches.
 - Playbooks for the response steps your analysts and agents repeat.
 
 ## In this guide
@@ -155,7 +158,7 @@ Everything in Standard, plus:
 | Page | What it covers |
 | --- | --- |
 | [Telemetry and routing](telemetry.md) | Endpoints, logs, identity and SaaS; filtering at the source; busy hosts; routing data out; retention and billing shape. |
-| [Protection and posture](protection-posture.md) | Cloud Security, Email Security, Vulnerabilities, Application Control, Integrity, YARA, EPP, Host Posture and Deception. |
+| [Protection and posture](protection-posture.md) | Cloud Security, Email Security, Vulnerabilities, Application Control, Integrity, YARA, EPP, Host Posture, Deception and Mitigations. |
 | [Detection and response](detection-response.md) | Managed and custom rules, false positives, testing, threat intel, Cases and response. |
 | [What the products do together](synergy.md) | The chains between products, the mechanism behind each one, and what is not supported. |
 | [AI as a main user](ai.md) | AI-driven setup, managing many tenants through Git, investigation agents, playbooks, and custom portals. |
