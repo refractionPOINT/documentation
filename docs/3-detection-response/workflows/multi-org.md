@@ -15,7 +15,7 @@ This is part of [experimental Workflows availability](index.md).
 1. Create an API key in the target with only the permissions the action needs. For example, searching entities needs `cloudsec.get`.
 2. Store that key in an enabled Secret in the controller's Secrets Manager, under a name such as `customer-a-read`.
 3. In the workflow, select the LimaCharlie action. Choose another organization, enter the target's OID and select the Secret.
-4. Save the draft. In **Approval**, review the destination, Secret reference and source version, and explicitly allow the required Secret before saving the policy.
+4. Save the draft. On the [**Policy** tab](governance.md#review-a-workflows-policy-in-the-console), review the destination, Secret reference and source version, and explicitly allow the required Secret before saving the policy.
 5. Start the approved workflow. A write also needs the usual human approval immediately before that action.
 
 Saving a node changes the draft only. It does not grant Secret access, publish the workflow, test the key or start a run. Choosing a Secret name does not prove that the key belongs to the destination or has the required permissions; those checks happen when the action executes.

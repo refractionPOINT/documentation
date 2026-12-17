@@ -9,6 +9,22 @@ description: Govern Workflows releases and load with review and test gates, paus
 
 These policy fields and shared records help a team run many workflows the same way: declared in configuration, with no per-organization setup step. Every field is optional. A policy without them behaves as before.
 
+## Review a workflow's policy in the console
+
+Open a saved workflow's **Policy** tab to check which version is approved, how it can start and what it may access. Saving a draft never changes its policy. Approving a policy is also separate from [approving a waiting run](operations.md#approvals).
+
+Start with the version status. The policy may approve the saved definition or an earlier retained version. When an earlier version is approved, it remains the version used by new runs. Check the version details before approving the newer draft; permission requirements can differ between versions. An approved version can still be prevented from starting by a disabled record, a pause, release gates or usage limits.
+
+The policy summary groups the settings by purpose:
+
+- **How it starts** shows manual starts, authorized D&R rules and other supported triggers. Allowing a trigger does not create its source configuration or a D&R rule.
+- **What it can access** shows resource grants and the requirements the console can identify. A requirement is not a grant. Follow a step reference to inspect why access is needed. Requirements the console cannot determine still need review.
+- **Credentials** distinguishes the API key for this organization, credentials for connections and API key Secrets for other organizations. These are Secret references, not the credential values. A credential grant does not prove that the key has every permission the action needs.
+
+When editing, review existing grants as well as missing requirements. Unused grants remain until you explicitly remove them. Additional settings are available without adding them to the policy automatically. Ordinary workflow-local table steps need no table grant; [shared tables](data.md#shared-tables) do.
+
+Before saving, review the version change and the permissions being added or removed, then confirm the change. If another person changes the policy first, reload it and review again. Cancelling leaves the stored policy unchanged.
+
 ## Release gates
 
 ```json

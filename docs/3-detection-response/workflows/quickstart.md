@@ -27,7 +27,7 @@ This workflow only transforms its input, so it needs no identity, host or secret
 4. Select **Validate**. It shows the step count and the digest.
 5. On the **Test** tab, enter `world` in the `name` field and select **Run test**. The result is **The test completed**, and the `greet` step's output shows the message. Nothing runs for real.
 6. Select **Save draft**.
-7. On the **Policy** tab, select **Create policy**, check **People can start runs**, then select **Review**. Read what the policy allows, check **I reviewed what this workflow does and what this policy allows.** and select **Save policy**. The status changes to **Approved**.
+7. On the **Policy** tab, open the approval form and allow people to start runs. Review the saved version and the permissions being added, then confirm and save the policy. This workflow needs no API key or external access. See [Review a workflow's policy](governance.md#review-a-workflows-policy-in-the-console).
 8. Select **Start run**, enter `world` as the `name` input, keep the generated key and select **Start run**. Select **Open the run** and follow the [recorded path](operations.md#follow-the-executed-path) to `greet`. The history shows the outcome of the step. To see the greeting, check your test result.
 
 To change the output without editing JSON, return to **Definition** and select the `greet` step in the graph. Its `message` field calculates a value from the input. A text field would return the same text every time. To copy a value, pick it from [**Available data**](language.md#use-data-from-an-earlier-step-in-the-editor) or select **Reference**. To calculate one, use an expression. **Advanced JSON** shows the underlying configuration.
