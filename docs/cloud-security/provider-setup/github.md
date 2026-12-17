@@ -114,14 +114,30 @@ for a setting nobody could see.
 
 ### When organization Administration is not granted
 
-The connection does not show a **Failed** badge. A needs attention line under
-its status names the permission to grant, and installed Apps collected earlier
-are kept. Until you grant it, compliance controls for that GitHub organization
-cannot show as passed, because part of the organization was not read. Failing
-controls still show.
+The connection does not show a **Failed** badge for this reason. A line under its status
+reads **1 area not read: grant …** and names the permission. When several areas were not
+read, the line shows how many, and hovering over it shows what to grant for each.
 
-If the permission is granted and GitHub still refuses the read, the connection
-shows **Failed**.
+Without this permission LimaCharlie does not read:
+
+- the installed GitHub Apps
+- whether the organization requires 2FA
+- which members have 2FA turned off
+- the default repository permission for members
+- whether secret scanning and code scanning are enabled on each repository
+
+Compliance controls that need this data stay **Not assessed** until you grant the
+permission. The organization's other controls are assessed as usual. Data LimaCharlie
+already collected is kept: installed Apps, former members, outside collaborators, teams,
+deploy keys and Actions secrets stay in the inventory, also when they no longer exist on
+GitHub, until a collection with the permission succeeds.
+
+To grant it, set **Organization permissions → Administration** to **Read-only** in the
+App's settings. An organization owner must then approve the new permission on the App's
+installation.
+
+If the permission is granted and GitHub still refuses the read, the connection shows
+**Failed**.
 
 !!! note "The setup wizard lists repository Administration as required"
     The in-product **Add provider** wizard lists the organization
