@@ -5,6 +5,37 @@ Release notes for the adapters that bring third-party telemetry into LimaCharlie
 !!! tip "Subscribe"
     Get each release as it ships with the [Adapters RSS feed](https://docs.limacharlie.io/10-release-notes/adapters.xml).
 
+## 2026-12-17
+
+### Adapters 1.32.74
+
+Covers every change since 1.32.69.
+
+#### New Features
+
+- Syslog: filter data before it is sent to LimaCharlie. `allowed_sources` and `denied_sources` take IP addresses or CIDR ranges, and `drop_patterns` takes regular expressions matched against each raw line. Dropped data never leaves the adapter host, and a summary of what was dropped is logged every 5 minutes. See [Filtering before data is sent](../2-sensors-deployment/adapters/types/syslog.md#filtering-before-data-is-sent).
+- Syslog: octet-counted framing (RFC 6587) is accepted over TCP and TLS, and detected automatically. Some senders, such as firewalls in reliable TLS mode, put no line break between messages. The adapter used to buffer such a stream without sending or logging anything. See [Message framing over TCP and TLS](../2-sensors-deployment/adapters/types/syslog.md#message-framing-over-tcp-and-tls).
+- `--version` (or `-V`) prints the adapter's version and exits. The version is also in the first line the adapter logs when it starts.
+
+#### Improvements
+
+- Syslog: a message received over TCP or TLS is limited to 1 MiB by default. A larger one is discarded with a warning. Set `max_message_size` (in bytes) to accept larger messages.
+- Cloud-managed configurations: an update that cannot be decoded is refused, and the running adapter is left alone. If the adapter does not start with a new configuration, it goes back to the last one that worked.
+- Command line: an invalid list index, such as `list[x]` or `list[-1]`, is now an error instead of being ignored.
+- Updated two dependencies with known vulnerabilities: `klauspost/compress` (GHSA-fpmh-frq8-7rj8) and `go-openapi/swag/yamlutils` (GHSA-hwp8-w8pv-xq8f).
+
+#### Bug Fixes
+
+- JSON configuration files: each adapter in the file is no longer started twice, which could send events twice or fail to open a listening port.
+- Cloud-managed configurations: a field removed in the cloud no longer keeps its previous value, and a change of `sensor_type` is applied. If the adapter stops on its own after an update, the process now exits so that a supervisor can restart it.
+- Kubernetes Pods: log lines are no longer sent twice for pods created while the adapter starts, or when logs are rotated. Lines are no longer lost when an older log is deleted or a container restarts.
+- Syslog and stdin: a line of a single character is no longer sent empty, and a line no longer loses its last character when that character arrives in a separate read.
+- Syslog over UDP: messages larger than 16 KiB are no longer truncated.
+- Microsoft 365: an error reported while the adapter is still retrying no longer restarts a cloud-hosted adapter, which made it lose track of the content it had left to retry.
+- Command line: in a list of strings, values such as `404` or `true` are kept as strings, and list indexes given out of order no longer crash the adapter.
+
+---
+
 ## 2026-12-02
 
 ### Adapters 1.32.69
