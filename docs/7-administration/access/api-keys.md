@@ -14,7 +14,7 @@ Each key has a name, unique within the organization. The secret is shown once, w
 
 ## Getting a JWT
 
-Issue an HTTP POST to `https://jwt.limacharlie.io` with the Organization ID and API key. The returned JWT is valid for one hour by default. To change that, add an `expiry` form parameter holding the lifetime in seconds.
+Issue an HTTP POST to `https://jwt.limacharlie.io` with the Organization ID and API key. The returned JWT is valid for one hour by default. To change that, add an `expiry` form parameter holding the lifetime in seconds. The maximum is 48 hours (`172800`): a request for more still succeeds and returns a JWT valid for 48 hours. A zero, negative or non-numeric `expiry` is refused with a 400 error.
 
 === "REST API"
 
@@ -278,10 +278,10 @@ There is no edit or rotate call. To rotate an Organization API key:
 Deleting a key does not cut off access instantly:
 
 - No new JWT can be minted from the key after about 10 seconds.
-- A JWT already issued stays valid until its own expiry: one hour by default, or longer if it was minted with a custom `expiry`.
+- A JWT already issued stays valid until its own expiry: one hour by default, or up to 48 hours if it was minted with a custom `expiry`.
 - A call that sends the raw key in the `X-LC-API-KEY` header uses a JWT that is cached for up to 30 minutes. A deleted key can keep working that way for that long.
 
-Delete a leaked key immediately. The cached credentials above can still be accepted for a while after deletion, and JWTs minted from the key before then stay valid until their own expiry, which the caller chooses. Don't treat the one-hour default as a containment deadline.
+Delete a leaked key immediately. The cached credentials above can still be accepted for a while after deletion, and JWTs minted from the key before then stay valid until their own expiry, which the caller chooses. Don't treat the one-hour default as a containment deadline. JWTs minted before the 48-hour maximum was introduced can be valid for much longer.
 
 The organization configuration format used by [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md) and Infrastructure as Code does not manage API keys. Create keys through the web app, API or CLI. If you store a key in the secret hive, exclude that hive from Git exports so the value is not written to your repository.
 
