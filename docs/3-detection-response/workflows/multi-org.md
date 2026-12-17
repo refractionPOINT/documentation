@@ -129,7 +129,7 @@ The existing **128 KiB source limit** also applies. A list of 2,000 organization
 
 Before approving, review the exact resolved organization-and-Secret pairs. The approval freezes those pairs and the approved source; later draft edits cannot add destinations to it. Removing authorization or disabling the policy prevents further unauthorized execution.
 
-A direct targeted step returns its result like a local step. A bulk step returns `count`, `completed`, `failed`, `skipped`, and `items` containing each target's `oid` and `state`. The coordinator receives no child payload from the bulk result. Inspect the individual child run when needed.
+A direct targeted step returns its result like a local step. A bulk step returns `count`, `completed`, `failed`, `skipped`, and `items` containing each target's `oid` and `state`. The coordinator receives no child payload from the bulk result. Open an individual child run to review its status and execution trace. Cross-organization child runs do not support field inspection; enabling inspection on the controller does not expose their values.
 
 All workflow runs, children, approvals and stored results belong to the **controller**. Opening a child uses the controller's run permissions. The target sees ordinary API-key activity for the action; it does not receive a separate workflow run record.
 
