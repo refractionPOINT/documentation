@@ -82,6 +82,7 @@ A bot keeps its conversation, its working files and its saved notes between mess
 
 - **It can look back.** When something was said too long ago for the bot to have it at hand, for example after its history was [summarized](#idle-compaction), it can search the earlier messages of the current chat.
 - **New chat starts clean.** The bot keeps its configuration and saved notes, but not the previous conversation. You can still read past chats.
+- **A turn limit stops the reply, not the conversation.** If you set a maximum number of turns in the bot's usage limits and the bot reaches it, its reply ends there. Your next message continues the same conversation, and the bot starts counting turns from zero again.
 - **You are told when it could not carry on.** If the earlier session cannot be restored, for example after a crash or when you move the bot to another AI provider, a line in the conversation says it continued in a new session. The bot then works from the messages in the conversation, its saved notes and the shared files.
 
 ## Commands and long jobs
