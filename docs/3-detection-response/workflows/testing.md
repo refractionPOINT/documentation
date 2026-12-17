@@ -97,6 +97,24 @@ Compare intended changes as well as final outputs. A candidate can produce the
 same summary while proposing a different destination, more requests or a
 different approval requirement.
 
+## Hosted replay jobs
+
+A replay containing managed Python work can return `evaluating` without a
+comparison. Read the same replay ID until it reaches a terminal state. Reuse the
+original creation key to recover a lost response; do not create a new replay on
+every status check.
+
+| State | Result |
+| --- | --- |
+| `matched`, `different`, `incomplete`, `nondeterministic` | A completed comparison with that outcome |
+| `failed`, `timed_out` | Execution did not produce a comparison |
+
+Revisions are opaque decimal strings. Do not assume the final revision is `2`,
+convert large revisions to floating-point numbers, or treat the absence of a
+comparison as a match. Execution timeout is not evidence that a recorded field
+was missing. Current authority, capture expiry and deletion still govern reads
+and execution of the replay.
+
 ## Live reads are a separate action
 
 A live preview uses current permissions, can consume a provider quota and may
