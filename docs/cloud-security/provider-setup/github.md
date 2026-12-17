@@ -112,13 +112,24 @@ read: where GitHub does not expose it, that state is reported as *not observed* 
 as disabled, and the corresponding checks stay silent instead of flagging every repository
 for a setting nobody could see.
 
-!!! note "The setup wizard asks for Administration as required"
-    The in-product **Add provider** wizard lists both Administration grants
-    (organization and repository) as required rather than optional. Collection
-    still succeeds without them — the required permissions above are what gate
-    the connection — but most of the useful posture depends on them (org MFA,
-    per-member MFA, branch protection, deploy keys, installed Apps), so the
-    wizard asks for them up front. Grant them unless you have a reason not to.
+### When organization Administration is not granted
+
+The connection does not show a **Failed** badge. A needs attention line under
+its status names the permission to grant, and installed Apps collected earlier
+are kept. Until you grant it, compliance controls for that GitHub organization
+cannot show as passed, because part of the organization was not read. Failing
+controls still show.
+
+If the permission is granted and GitHub still refuses the read, the connection
+shows **Failed**.
+
+!!! note "The setup wizard lists repository Administration as required"
+    The in-product **Add provider** wizard lists the organization
+    Administration grant as optional and the repository one as required.
+    Collection still succeeds without either: the required permissions above
+    are what gate the connection. Much of the useful posture depends on them
+    (org MFA, per-member MFA, installed Apps, branch protection, deploy keys),
+    so grant both unless you have a reason not to.
 
 ## Create the GitHub App
 
