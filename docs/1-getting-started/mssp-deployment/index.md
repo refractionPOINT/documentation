@@ -110,7 +110,7 @@ flowchart LR
     S3 --> S4["4. Syslog collector,<br/>Outputs, Usage Alerts"]
     S4 --> S5["5. Cloud Security, Email Security,<br/>Vulnerability Reporting"]
     S5 --> S6["6. Tune FP rules,<br/>AI triage on the case queue"]
-    S6 --> S7["7. Application Control,<br/>audit then enforce"]
+    S6 --> S7["7. Deception, Mitigations,<br/>Application Control"]
 ```
 
 1. **Create the organization and the template.** Create the organization in the right region, add it to your Organization Groups, connect Git Sync, subscribe the standard extensions and the Soteria rulesets, turn on your baseline rules and Cases. *Why first:* the template is ready before any data arrives, so the first event already meets your rules. Run the walkthrough's [onboarding script](../mssp-walkthrough.md#automate-the-new-customer-onboarding) on the new organization, merge the customer's `index.yaml`, then run a first Git Sync apply and check its result before you connect sources or send installation keys.
@@ -119,7 +119,7 @@ flowchart LR
 4. **Add the syslog collector and Outputs.** Put one cloud-managed adapter on a customer server as the syslog collector for firewalls and other appliances, and filter on the devices. Add Windows Event Log collection where it is needed. Then add Outputs: full event copy to a bucket, detections to the SIEM or triage tool, audit log to long-term storage, with Usage Alerts on output volume and a check on ingestion volume. Add Integrity rules and YARA Manager sources where the customer needs them. *Why:* network logs are usually the largest source, so decide the filter before you turn them on. Once real volumes arrive you can size and alert on them.
 5. **Turn on the posture products.** Cloud Security with the customer's cloud accounts and identity provider; Email Security on their mail; Vulnerability Reporting on their endpoints. *Why:* posture work starts once inventory exists. Cloud Security also builds the User and Host directory the other products join on.
 6. **Tune.** Write false-positive rules for the customer's own software, and record their exceptions as tags. Start AI triage on the case queue. *Why:* the first alerts tell you what this customer's normal looks like.
-7. **Add Application Control.** Run it in audit mode on a pilot tag, then enforce. Add Deception in observe mode and Mitigations with approvals on, and Host Posture when it is available. *Why:* these need a quiet baseline and a tuned queue, or they add noise.
+7. **Add Deception, Mitigations and Application Control.** Start with Deception in observe mode and Mitigations with approvals on. Then run Application Control in audit mode, and enforce on a pilot tag first. Add Host Posture when it is available. *Why:* these need a quiet baseline and a tuned queue, or they add noise.
 
 ## Reference packages
 

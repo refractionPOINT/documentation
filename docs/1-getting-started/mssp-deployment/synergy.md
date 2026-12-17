@@ -36,7 +36,7 @@ The telemetry and finding sources in this guide write into the tenant as ordinar
 | Application Control | `APP_CONTROL_DENIED` and related events on the endpoint |
 | Host Posture (coming soon) | `config_finding` events on its adapter |
 | Deception | `deception_hit` (decoys) and `deception_drop_hit` (tokens) events on its adapter |
-| Mitigations | `mitigation.*` events on its adapter, and `MITIGATION_BLOCKED` and `MITIGATION_WOULD_BLOCK` on the endpoint |
+| Mitigations | `mitigation.*` events on its adapter and, with Exfil subscribed, `MITIGATION_BLOCKED` and `MITIGATION_WOULD_BLOCK` on the endpoint |
 
 So one D&R language detects on all of it, and your Outputs can carry any of it to your SIEM. In the default `all` ingestion mode, the detections your rules raise land in one Cases queue.
 
