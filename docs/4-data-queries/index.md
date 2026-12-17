@@ -37,7 +37,7 @@ There is no single search hostname. Each organization's search endpoint lives in
 
     The CLI resolves the search endpoint automatically from your OID; no manual step is required.
 
-The bootstrap API host `https://api.limacharlie.io` is the same for every region and routes to the correct datacenter based on your OID. The REST examples below reuse the `$SEARCH_HOST` variable for the discovered hostname. For reference, the current production search endpoints per region are:
+The bootstrap API host `https://api.limacharlie.io` is the same for every region and routes to the correct datacenter based on your OID. The REST examples below reuse the `$SEARCH_HOST` variable for the discovered hostname. For where each region is, see [Data Residency](../7-administration/data-residency.md). For reference, the current production search endpoints per region are:
 
 | Region | Search endpoint |
 |--------|-----------------|

@@ -63,7 +63,7 @@ Organization names are unique across all of LimaCharlie, ignoring case. Check na
 
 ## Regions
 
-The region is the organization's primary data region. It decides which datacenter hosts the organization. It is set at creation and cannot be changed afterwards.
+The region is the organization's primary data region. It decides which datacenter hosts the organization. It is set at creation and cannot be changed afterwards. For the list by country and common residency questions, see [Data Residency](data-residency.md).
 
 Pass the region as `loc` in the REST API, `location` in the SDKs, or `--location` in the CLI. Matching is case-insensitive.
 
