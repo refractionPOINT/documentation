@@ -8,6 +8,7 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 - [Cloud-Managed Adapters](cloud-managed.md) - Run adapters on-prem with their configuration managed in LimaCharlie
 - [Adapters as a Service](as-a-service.md) - Install the adapter as a Windows or systemd service
 - [Usage & Configuration](usage.md) - Configuration options and best practices
+- [Use With an Existing EDR](bring-your-own-edr.md) - Keep CrowdStrike, SentinelOne or Microsoft Defender and bring their data in
 - [Troubleshooting](../../8-reference/faq/adapter-troubleshooting.md) - Diagnose adapters that fail to start, connect or send data
 
 ## Adapter Types
