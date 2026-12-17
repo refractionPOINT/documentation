@@ -64,7 +64,7 @@ Rules that check the operating system with `is windows` don't match these sensor
 For each client:
 
 1. Create a LimaCharlie [organization](../../7-administration/org-lifecycle.md). Keeping clients in separate organizations keeps their data, rules and access separate.
-2. Create an [installation key](../installation-keys.md) for the adapter.
+2. Create an [installation key](../installation-keys.md) for the adapter. In the examples below, `installation_key` is the key's `iid`, not the full key.
 3. Store the EDR credentials in [Secrets Manager](../../7-administration/config-hive/secrets.md) and refer to them as `hive://secret/<name>`.
 
 Save each configuration below to a file, then create the adapter in that client's organization:
@@ -90,7 +90,7 @@ Event Streams delivers [detections, audit events and platform notifications](htt
       client_options:
         identity:
           oid: <client-oid>
-          installation_key: <installation-key>
+          installation_key: <installation-key-iid>
         platform: falconcloud
         sensor_seed_key: crowdstrike-falcon
         hostname: crowdstrike-falcon
@@ -117,7 +117,7 @@ All events arrive on one sensor that represents the Falcon tenant. Run only one 
       client_options:
         identity:
           oid: <client-oid>
-          installation_key: <installation-key>
+          installation_key: <installation-key-iid>
         platform: crowdstrike
         sensor_seed_key: crowdstrike-fdr
         hostname: crowdstrike-fdr
@@ -145,7 +145,7 @@ The SentinelOne adapter collects threats, alerts and activities. One SentinelOne
       client_options:
         identity:
           oid: <client-oid>
-          installation_key: <installation-key>
+          installation_key: <installation-key-iid>
         platform: sentinel_one
         sensor_seed_key: sentinelone
         hostname: sentinelone
@@ -172,7 +172,7 @@ SentinelOne Cloud Funnel exports endpoint telemetry to an S3 bucket you own.
       client_options:
         identity:
           oid: <client-oid>
-          installation_key: <installation-key>
+          installation_key: <installation-key-iid>
         platform: sentinel_one
         sensor_seed_key: sentinelone-cloud-funnel
         hostname: sentinelone-cloud-funnel
@@ -197,7 +197,7 @@ The Defender adapter collects security alerts from Microsoft Graph, covering Def
       client_options:
         identity:
           oid: <client-oid>
-          installation_key: <installation-key>
+          installation_key: <installation-key-iid>
         platform: msdefender
         sensor_seed_key: ms-defender
         hostname: ms-defender
@@ -207,7 +207,7 @@ For US government tenants, set [`endpoint`](types/microsoft-defender.md#national
 
 ### Raw telemetry: Streaming API {#defender-raw-telemetry}
 
-1. In the client's Azure subscription, create an Event Hub.
+1. In the client's Azure subscription, create an Event Hub. Add a shared access policy to that hub with only the **Listen** permission, and copy its connection string.
 2. In the Microsoft Defender portal, open the Streaming API settings and [forward events to that Event Hub](https://learn.microsoft.com/en-us/defender-xdr/streaming-api-event-hub). Select the tables you need, such as `DeviceProcessEvents` and `DeviceNetworkEvents`.
 3. Create the adapter:
 
@@ -218,13 +218,13 @@ For US government tenants, set [`endpoint`](types/microsoft-defender.md#national
       client_options:
         identity:
           oid: <client-oid>
-          installation_key: <installation-key>
+          installation_key: <installation-key-iid>
         platform: msdefender
         sensor_seed_key: ms-defender-streaming
         hostname: ms-defender-streaming
     ```
 
-The connection string must include `EntityPath=<hub-name>` at the end.
+The connection string must include `EntityPath=<hub-name>` at the end. Use a hub that no other tool reads, because the adapter always uses the hub's default consumer group.
 
 ## Check that data is arriving
 
