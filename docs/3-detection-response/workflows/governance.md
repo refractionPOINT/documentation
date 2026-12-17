@@ -9,6 +9,24 @@ description: Govern Workflows releases and load with review and test gates, paus
 
 These policy fields and shared records help a team run many workflows the same way: declared in configuration, with no per-organization setup step. Every field is optional. A policy without them behaves as before.
 
+## Review a workflow's policy in the console
+
+Open a saved workflow's **Policy** tab to check which version is approved, how it can start and what it may access. Saving a draft never changes its policy. Approving a policy is also separate from [approving a waiting run](operations.md#approvals).
+
+Start with **Approved version**. The policy may approve the saved definition or an earlier retained version. When an earlier version is approved, it remains the version used by new runs. Use **Version to check the permissions against** to compare the saved or approved version with the current grants. The page says which version it is checking. Expand **Version details** for the digests and source. An approved version can still be prevented from starting by a disabled or expired record, a pause, release gates or usage limits.
+
+The policy summary groups the settings by purpose:
+
+- **How it starts** shows manual starts, authorized D&R rules and other supported triggers. Allowing a trigger does not create its source configuration or a D&R rule.
+- **What it can access** shows resource grants and the requirements the console can identify. A requirement is not a grant: **Needs permission** means access is missing, while **Could not check** means it could not be determined. Follow a **Used by** step link to inspect why access is needed.
+- **Credentials** distinguishes the API key for this organization, credentials for connections and API key Secrets for other organizations. These are Secret references, not the credential values. A credential grant does not prove that the key has every permission the action needs.
+
+Select **Review and approve saved version** to approve a new version, or **Edit permissions** when the saved version is already approved. The editor shows relevant settings and existing grants first. Expand **Add permission** for additional settings; nothing is granted automatically. Unused grants remain until you explicitly remove them. Ordinary workflow-local table steps need no table grant; [shared tables](data.md#shared-tables) do. Tables, AI agents, private integrations, limits and release rules are edited separately through **Open Governance**.
+
+Select **Review changes** to inspect the version change, **Permissions added**, **Connections changed** and **Permissions removed**. Connection changes show the affected fields before and after the change, including the host, Secret reference and OAuth token URL or API-key header. Then check **I reviewed this version and the permissions above.** and select **Approve and save**, or **Save permissions** if the version is unchanged. If another person changes the policy first, reload it and review again. Cancelling leaves the stored policy unchanged.
+
+Changing the approved version or its permissions also affects runs already in progress: they become blocked at their next step, including runs waiting for approval and runs invoked by another workflow. Adding permission can block an existing run just as removing permission can. The Policy review shows **Active runs will be blocked** before you save such a change. Permission changes made through Governance have the same effect. If existing runs must finish, let them finish before saving the change. Pausing new starts and changing the [release gates and start limits](#release-gates) listed below do not stop existing runs.
+
 ## Release gates
 
 ```json
