@@ -135,4 +135,5 @@ A config that does not mention `retention_months` leaves the current value alone
 - [Billing options](billing/options.md)
 - [Estimating data ingestion](billing/data-estimation.md)
 - [Query limits and performance](../4-data-queries/query-limits-and-performance.md)
+- [How to keep a year of security logs searchable](../4-data-queries/keep-a-year-of-security-logs-searchable.md)
 - [Permissions](../8-reference/permissions.md)
