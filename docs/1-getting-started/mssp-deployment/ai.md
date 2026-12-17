@@ -20,7 +20,7 @@ For AI Sessions, LimaCharlie bills the session's runtime per minute. The model's
 
 [Set up with an AI assistant](../../ai-setup.md) is a page written for the assistant to follow: paste one line into Claude or Codex and it learns what the customer runs, proposes a plan, connects the sources and checks they work. The short guides for [Claude](../../claude.md) and [Codex](../../codex.md) explain how to give each one access.
 
-For an MSSP, the useful version is the same assistant pointed at your Git repository instead of one organization. Ask it to write ACME's folder from what you know about ACME: installation keys, the adapters for their Microsoft 365 tenant, the false-positive rules for their software, the App Control audit policy, the Deception policy once available. The assistant can build a tenant's whole posture this way, as files you review.
+For an MSSP, the useful version is the same assistant pointed at your Git repository instead of one organization. Ask it to write ACME's folder from what you know about ACME: installation keys, the adapters for their Microsoft 365 tenant, the false-positive rules for their software, the App Control audit policy, the Deception policy, the Mitigations scope. The assistant can build a tenant's whole posture this way, as files you review.
 
 ## Managing many tenants: the AI opens pull requests
 

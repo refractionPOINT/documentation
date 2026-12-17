@@ -1,5 +1,5 @@
 ---
-description: How an MSSP should deploy LimaCharlie's proactive protection and posture products across many tenants, including Cloud Security, Email Security, Vulnerability Reporting, Application Control, Integrity, YARA, EPP, Host Posture and Deception.
+description: How an MSSP should deploy LimaCharlie's proactive protection and posture products across many tenants, including Cloud Security, Email Security, Vulnerability Reporting, Application Control, Integrity, YARA, EPP, Host Posture, Deception and Mitigations.
 ---
 
 # Protection and Posture
@@ -11,7 +11,7 @@ Detection tells you something happened. The products on this page work before th
 Three patterns repeat across all of them:
 
 - **Each product is configured by records.** Policies, rules and connections are YAML you keep in Git and push to every tenant. Git Sync carries them all: Application Control, Email Security, Cloud Security and Host Posture records, and the `extension_config` records of the others. Credentials stay out of the repository. See [Operations](operations.md#what-to-keep-out-of-git-sync).
-- **Sensor tags decide where each one applies.** App Control policies, Host Posture rules, Deception policies and Integrity rules all target tags. Put the tags on the installation keys and a new machine falls under the right policies from enrollment. Each product then acts on its own schedule: App Control on the sensor's next sync, Host Posture on its next sweep, Deception at first connection when its policy places decoys on new sensors. Moving a machine between stages is a tag change.
+- **Sensor tags decide where each one applies.** App Control policies, Host Posture rules, Deception policies, the Mitigations scope and Integrity rules all target tags. Put the tags on the installation keys and a new machine falls under the right policies from enrollment. Each product then acts on its own schedule: App Control on the sensor's next sync, Host Posture on its next sweep, Deception at first connection when its policy places decoys on new sensors. Moving a machine between stages is a tag change.
 - **Each product writes events into the same organization.** Findings and hits become events. D&R rules, shipped or yours, turn the ones you care about into detections, and Cases picks those up. See [What the products do together](synergy.md).
 
 ## Cloud Security
@@ -139,13 +139,32 @@ Host Posture is not generally available yet, and its documentation is not publis
 
 **What it produces.** The shipped rule pack reports a qualifying live decoy hit at priority 10. If Cases ingests it, the default severity mapping makes it a critical case under the endpoint that held the decoy. Observe-mode hits, reads by AI agents you sanctioned and unexpected deletes report at lower priority. A token has no endpoint, so its hits become cases with no sensor. Deception itself only reports: isolating the endpoint is a response rule of yours (see At scale above).
 
+**Billed.** [[price:deception]] per endpoint per month, on the organization's sensor quota. Tokens are included.
+
+## Mitigations
+
+**What it is.** A small, reversible change on a host that is exposed to a known-exploited vulnerability and cannot be patched yet: block a kernel module, turn a service off, deny a port or a web path, set a registry value, refuse to run a program. The sensor applies the change and reads the host back to confirm it. The change comes off when the host is patched, when the mitigation expires or when someone removes it. It reduces what an attacker can reach and does not replace the patch. See [Mitigations](../../5-integrations/extensions/limacharlie/mitigations.md).
+
+**When.** After Vulnerability Reporting has assessed the hosts. Vulnerability Reporting finds the exposed hosts, so that mitigations are proposed on their own and removed after the patch. Without it, you name the hosts and nothing is removed because a host was patched.
+
+**At scale.** Two things to deploy per tenant:
+
+- **The configuration** is the `ext-mitigation` record in the `extension_config` hive, so Git Sync covers it. It sets which sensor tags are in scope, who approves, the canary tag and the rollout wait. An empty scope selects no host, so a new tenant changes nothing until you name its tags.
+- **The mitigations** are `mitigation` records: from the catalog LimaCharlie ships, written by you, or drafted by an AI agent you choose. Git Sync does not carry this hive yet, so install and activate them from CI with the [`limacharlie mitigation` commands](../../5-integrations/extensions/limacharlie/mitigations/requests.md).
+
+Keep `mode: approve`, the default, until you trust the results: every proposal then waits for a person or an API key you gave `mitigation.approve`. Canary hosts get an enforced change first, and many mitigations can run in [monitor mode](../../5-integrations/extensions/limacharlie/mitigations/monitor.md), which reports what would have been blocked and blocks nothing. The [Reliable Tasking](../../5-integrations/extensions/limacharlie/reliable-tasking.md) extension is required, and monitor mode needs [Exfil](../../5-integrations/extensions/limacharlie/exfil.md) to see its hits. In organizations created before Mitigations was added to the roles, [grant the `mitigation.*` permissions](../../5-integrations/extensions/limacharlie/mitigations.md#before-you-start-permissions) first.
+
+**What it produces.** A `mitigation.*` event for every step, such as a proposal, an approval, a host verified or a rollout halted. A rule the extension installs raises the detection `mitigation-event` for most per-host events, and Cases, if subscribed, files it under the host and the mitigation. See [Mitigations events](../../5-integrations/extensions/limacharlie/mitigations/events.md).
+
+**Billed.** [[price:mitigations]] per endpoint per month, on the organization's sensor quota.
+
 ## Rolling posture out across tenants
 
 Recommended order for a new customer:
 
 1. Integrity rules where needed, YARA sources, EPP if you manage Defender.
 2. Cloud Security connections and the Cases toggle; Email Security in alert-only mode with the Cases pack; Vulnerability Reporting with asset tags on the keys; Host Posture default pack when available.
-3. Deception in observe mode. Email Security actions once verdicts are trusted.
+3. Deception in observe mode. Mitigations with approvals on, for the known-exploited vulnerabilities the customer cannot patch yet. Email Security actions once verdicts are trusted.
 4. Application Control: audit everywhere, rehearsal on a pilot tag, then enforce by tag.
 
 Each step is a set of records in the customer's folder, or a shared file it includes, so the second customer takes the same commits as the first.
