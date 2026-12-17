@@ -77,7 +77,7 @@ limacharlie replay run --name my-rule-name --start <unix-seconds> --end <unix-se
 
 ## Can I keep data longer than a year?
 
-Yes. [Extended data retention](../7-administration/extended-retention.md) keeps events, detections and audit records for 18, 24 or 36 months. The older data stays searchable in the Timeline, in LCQL search and in the detection and audit views, one year per search. IOC search still covers only the last 12 months. It is billed per GB for data past the first 12 months only.
+Yes. [Extended data retention](../7-administration/extended-retention.md) keeps events, detections and audit records for 18, 24 or 36 months. The older data stays searchable in the Timeline, in LCQL search and in the detection and audit views, one year per search. IOC search still covers only the last 12 months. Extended retention is billed per GB for data past the first 12 months only.
 
 ## Can I also keep a copy in my own storage?
 
