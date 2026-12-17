@@ -125,6 +125,24 @@ The answer is a receipt with `run_id`, `state` and `sha256`. The history shows r
 
 ## Find and inspect runs
 
+With `workflow.run.get`, open **Runs** and filter by state, exact workflow name or a step ID the run visited. For example, to investigate failed deliveries in the [inventory workflow](quickstart.md#start-from-a-dr-rule), choose **Failed**, enter `inventory` for the workflow and `send` for the step, then select **Apply filters**. The step filter matches a visit, not the failure location. Open a run and check the recorded reason to find where it failed. Step filtering only covers runs recorded after step indexing became available; older runs remain available by ID.
+
+Select two runs and choose **Compare** to see their states, reasons, step outcomes and durations side by side. Choose **Only steps that differ** to focus on differences. This comparison uses traces and never reads input or output values.
+
+On the overview, expand **Breakdown of loaded runs** to see counts by workflow and state. Select a workflow or state to search all retained runs matching that filter. The search can include older runs that the overview hasn't loaded.
+
+### Follow the executed path
+
+Open a run to see its state and recorded steps. With `workflow.get`, the console looks for the [saved revision](#revisions-and-rollback) whose digest matches the run. The read-only canvas shows the **Executed version** and marks the steps the run reached. **Open current definition** can take you to a newer version. If the executed version is unavailable or you can't read it, use the recorded steps and history instead.
+
+Select a node or a row in the step trace to check the outcome and reason. The trace records step outcomes without any input or output values. A step with no recorded visit has no confirmed outcome. If a step appears more than once, select the visit you want. Check **History** for individual events such as retries and decisions.
+
+Look under **Configured values and references** to see where a step gets its inputs. For example, `$lookup.info.hostname` tells you where `send` gets the hostname. To see the actual hostname, [inspect the run](data.md#inspect-run-fields) while its inspection window is open. The policy must allow that field, and you need additional permissions. Selecting a node alone never requests values.
+
+In **History**, **By** shows a person's email when you can resolve it. For API key events, the console shows the key name recorded at the time of the action. Anyone who can read the run can see that name, which can include the owner's email. Use the copy button to get the stable actor ID, especially when a replacement key has the same name. If a name is unavailable, including on older key events, the console shows a short ID. The API keeps the ID in `actor` and returns the key name in `actor_name` when available.
+
+### Search and read runs through the API
+
 `POST /runs/search` (needs `workflow.run.get`) returns up to 50 runs, newest first, with a `cursor` for more. All filters are optional:
 
 ```json
@@ -133,13 +151,7 @@ The answer is a receipt with `run_id`, `state` and `sha256`. The history shows r
 
 `step` finds runs that visited that step after step indexing became available. For example, `limacharlie workflow run list --step send --state completed` finds finished runs that reached `send` and completed successfully. Use `invoke.report` for a child step named `report` under a subflow step named `invoke`. Older runs remain available by ID. `limacharlie workflow run list --state approval` lists runs waiting for an approval.
 
-`GET /runs/{run_id}` returns the run state, its ordered history (`events`) and a `trace`: one row per step reached, with `step`, `use`, `state`, `reason` and `duration_ms`. History and traces never contain inputs or outputs. In the console, open a run from the **Runs** tab to see the same history.
-
-Select two runs in the run list and choose **Compare** to see their states, reasons, step outcomes and durations side by side. Choose **Only steps that differ** to focus on differences. This comparison uses traces and never reads output values.
-
-In **History**, **By** shows a person's email when you can resolve it. For API key events, the console shows the key name recorded at the time of the action. Anyone who can read the run can see that name, which can include the owner's email. Use the copy button to get the stable actor ID, especially when a replacement key has the same name. If a name is unavailable, including on older key events, the console shows a short ID. The API keeps the ID in `actor` and returns the key name in `actor_name` when available.
-
-On the overview, expand **Breakdown of loaded runs** to see counts by workflow and state. Select a workflow or state to search all retained runs matching that filter. The search can include older runs that the overview hasn't loaded.
+`GET /runs/{run_id}` returns the run state, its ordered history (`events`) and a `trace` with `step`, `use`, `state`, `reason` and `duration_ms`. The trace groups consecutive events for the same step into one row. History and traces never contain inputs or outputs.
 
 ## Operations summary
 
@@ -287,7 +299,7 @@ Use mocks for other external actions, including writes, HTTP requests, extension
 
 ## Turn a failed test into a regression test
 
-After testing a draft, open **AI assistant** and select your AI Sessions profile. Review what you want to share. To use **Explain this failure** or **Suggest regression tests**, allow the assistant to see the last test's problems and step states. This option excludes input values, mocks, outputs and live read results. Sharing the draft is a separate choice.
+After testing a draft, open the [AI assistant](language.md#edit-a-draft-with-the-ai-assistant). To use **Explain this failure** or **Suggest regression tests**, allow the assistant to see the last test's problems and step states. This option excludes input values, mocks, outputs, live reads, pinned results and inspected run values. Sharing the definition is a separate choice.
 
 Choose **Validate and test** to check the suggested cases. You can save a case when it has an expectation, passes against the current draft and can run again in the Test tab. If you change the draft, check the cases again. Choose a suite and confirm to append the selected cases. The console keeps existing cases, gives duplicate names a number and stores the step states as a baseline. These cases stay in the browser until you share them.
 

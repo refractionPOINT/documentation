@@ -28,7 +28,7 @@ This workflow only transforms its input, so it needs no identity, host or secret
 5. On the **Test** tab, enter `world` in the `name` field and select **Run test**. The result is **The test completed**, and the `greet` step's output shows the message. Nothing runs for real.
 6. Select **Save draft**.
 7. On the **Policy** tab, select **Create policy**, check **People can start runs**, then select **Review**. Read what the policy allows, check **I reviewed what this workflow does and what this policy allows.** and select **Save policy**. The status changes to **Approved**.
-8. Select **Start run**, enter `world` as the `name` input, keep the generated key and select **Start run**. Select **Open the run** to see its state and history.
+8. Select **Start run**, enter `world` as the `name` input, keep the generated key and select **Start run**. Select **Open the run** and follow the [recorded path](operations.md#follow-the-executed-path) to `greet`. The history shows the outcome of the step. To see the greeting, check your test result.
 
 To change the output without editing JSON, return to **Definition** and select the `greet` step in the graph. Its `message` field calculates a value from the input. A text field would return the same text every time. To copy a value, pick it from [**Available data**](language.md#use-data-from-an-earlier-step-in-the-editor) or select **Reference**. To calculate one, use an expression. **Advanced JSON** shows the underlying configuration.
 
@@ -50,6 +50,17 @@ limacharlie workflow run get RUN_ID
 - `simulate` runs nothing: it returns each step's result using only the inputs and mocks you give.
 - `policy set --source-file` pins the digest of that exact file. A later edit to the source does not run until a policy writer pins the new digest with `limacharlie workflow policy pin hello --source-file hello.json`.
 - Use a new idempotency key for each new run. Repeat a start with the same key when you are not sure the first one went through.
+
+## Explore a template
+
+In **Workflows**, open **Templates** and search for **Close a false positive after review**. You can explore the read-only canvas without opening a real case.
+
+1. Select the **Manual start** trigger to see the two inputs, `case_number` and `rationale`. The example values are synthetic.
+2. Select each node on the canvas or switch to **Steps** for a list. The `review` step asks for approval. The `close` step uses the case number and adds a note based on the rationale.
+3. Switch from **Sample run** to **Approval denied**. The expected path changes from `review` → `close` to just `review`. To test that path, expand **Samples** and choose **Try in simulator** for that sample. The simulator uses mocks and changes no cases.
+4. Expand **What the policy must grant** to check permissions and any required connections or hosts. Select **Use template**, fill in any settings and choose **Open draft**.
+
+Simulating a sample and opening a draft require `workflow.set`. The template grants no permissions and starts no runs. You can [edit the unsaved draft with the AI assistant](language.md#edit-a-draft-with-the-ai-assistant) before giving it a name. Review and test the draft before saving it.
 
 ## Start from a D&R rule
 
