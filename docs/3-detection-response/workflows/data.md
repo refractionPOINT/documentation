@@ -58,6 +58,17 @@ POST /runs/{run_id}/inspect
 - After `expires_at`, the run's fields cannot be read, even if the run is still kept.
 - This is the only call that returns values from a run. History, traces, the operations summary and replays still hold none.
 
+### When run fields are unavailable
+
+Field inspection applies to the run as a whole. Selecting another node does not change whether the run's values may be inspected. A completed run can have no inspectable fields; that does not mean its steps failed.
+
+- **Inspection was not enabled:** the policy saved with this run did not allow inspection. In **Governance**, a policy writer can choose exact fields and an inspection window for future runs. Changing the policy does not enable inspection for an older run. Cross-organization child runs do not support field inspection.
+- **The inspection window expired:** the window starts when the run is created, not when you open it. Retaining run history does not extend this window.
+- **Authorization changed:** inspection was enabled, but the current policy or authority no longer permits this run's fields to be shown. A policy writer should review the change; the console does not restore permissions automatically.
+- **The reason is unavailable:** an older service may return a generic refusal. This does not establish that the viewer is missing a permission. Check inspection setup and your access with a policy writer.
+
+Inspection requires the permissions listed above. Even when inspection succeeds, a selected node can have no visible fields: only explicitly allowed scalar paths that exist and pass the data protections are returned.
+
 ## Preview one read
 
 For the example below, `limacharlie workflow preview inventory --source-file inventory.json --step lookup --inputs-file inputs.json --environment live` contacts the live service. Use the exact approved file and supply the declared inputs in `inputs.json`.
