@@ -213,3 +213,7 @@ Domains, IP addresses, file hashes, file paths, file names, users, email address
 
 **Can I search for many indicators at once?**
 Yes. A batch search checks a list of indicators in one request per organization.
+
+### Where is each organization's data stored?
+
+In the region chosen when the organization was created. Each client organization can have its own region. See [Data Residency](../7-administration/data-residency.md) for the list by country.

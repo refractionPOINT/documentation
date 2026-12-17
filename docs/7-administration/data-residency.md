@@ -1,6 +1,6 @@
 ---
 title: "Data Residency: Where LimaCharlie Stores Your Data, by Country"
-description: LimaCharlie stores and processes an organization's data in the region you choose - USA, Canada, Netherlands, UK, India or Australia. Country list, how to choose, and FAQ.
+description: "LimaCharlie stores and processes an organization's data in the region you choose: USA, Canada, Netherlands, UK, India or Australia. Country list, how to choose, and FAQ."
 ---
 
 # Data Residency: Where LimaCharlie Stores Your Data
