@@ -61,7 +61,7 @@ Create the App with **read-only** access on the following. All are
 
 | Permission | Scope | Unlocks | Preflight check |
 |---|---|---|---|
-| **Administration** | Organization | Installed-App inventory → over-privileged-app findings; the org's **MFA-required** posture; the per-member MFA-enrollment cross-check | `installed_apps` |
+| **Administration** | Organization | Installed-App inventory → over-privileged-app findings; the org's **MFA-required** posture; the per-member MFA-enrollment cross-check; the default repository permission and who can create repositories and teams; whether secret scanning and code scanning are enabled | `installed_apps` |
 | **Secrets** | Organization | Organization Actions-secret inventory (**names only**, never values) | `org_secrets` |
 | **Administration** | Repository | Classic branch protection, required commit signatures, and deploy-key inventory (deploy keys are also the one activity signal — see [Known limitations](#known-limitations)) | *(collected during the sweep)* |
 | **Secrets** | Repository | Whether a repository has Actions secrets at all — an existence flag, not a name list (org-level secrets are the ones inventoried by name) | *(collected during the sweep)* |
@@ -123,14 +123,19 @@ Without this permission LimaCharlie does not read:
 - the installed GitHub Apps
 - whether the organization requires 2FA
 - which members have 2FA turned off
-- the default repository permission for members
-- whether secret scanning and code scanning are enabled on each repository
+- the default repository permission for members, and whether members can create
+  repositories or teams
+- whether secret scanning and code scanning are enabled on each repository, where GitHub
+  shows it only with this permission
 
 Compliance controls that need this data stay **Not assessed** until you grant the
-permission. The organization's other controls are assessed as usual. Data LimaCharlie
-already collected is kept: installed Apps, former members, outside collaborators, teams,
-deploy keys and Actions secrets stay in the inventory, also when they no longer exist on
-GitHub, until a collection with the permission succeeds.
+permission. A problem LimaCharlie already found still shows as failed. The organization's
+other controls are assessed as usual.
+
+Data LimaCharlie already collected is kept: installed Apps, former members, outside
+collaborators, teams, deploy keys and Actions secrets stay in the inventory, also when they
+no longer exist on GitHub. Once the permission is granted, those that are gone are removed
+within a few days.
 
 To grant it, set **Organization permissions → Administration** to **Read-only** in the
 App's settings. An organization owner must then approve the new permission on the App's
