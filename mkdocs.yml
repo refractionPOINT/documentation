@@ -309,6 +309,7 @@ nav:
           - Cloud-Managed: 2-sensors-deployment/adapters/cloud-managed.md
           - As a Service: 2-sensors-deployment/adapters/as-a-service.md
           - Usage: 2-sensors-deployment/adapters/usage.md
+          - Use With an Existing EDR: 2-sensors-deployment/adapters/bring-your-own-edr.md
           - Cloud Providers:
               - AWS CloudTrail: 2-sensors-deployment/adapters/types/aws-cloudtrail.md
               - AWS GuardDuty: 2-sensors-deployment/adapters/types/aws-guardduty.md

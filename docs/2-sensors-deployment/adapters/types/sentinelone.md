@@ -2,7 +2,7 @@
 
 This Adapter allows you to stream SentinelOne activities, threats, and alerts to LimaCharlie via SentinelOne API, and optionally the Unified Alert Management alerts of every SentinelOne product, including Singularity Identity (ITDR). It can optionally be scoped to specific SentinelOne sites/accounts (a single tenant of an MSP console) and pull the agent inventory so every endpoint in scope appears as an individual LimaCharlie sensor.
 
-Use this adapter to ingest SentinelOne telemetry into LimaCharlie. To take actions in SentinelOne, such as isolating an endpoint or mitigating a threat, use the [SentinelOne extension](../../../5-integrations/extensions/third-party/sentinelone.md).
+Use this adapter to ingest SentinelOne telemetry into LimaCharlie. To take actions in SentinelOne, such as isolating an endpoint or mitigating a threat, use the [SentinelOne extension](../../../5-integrations/extensions/third-party/sentinelone.md). For raw endpoint telemetry, see [Cloud Funnel](../bring-your-own-edr.md#sentinelone-raw-telemetry).
 
 ## Deployment Configurations
 

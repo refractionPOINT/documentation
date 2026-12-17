@@ -345,7 +345,7 @@ Adapters also bring in logs from security tools and infrastructure you already r
 - Requires: none
 - You provide: An administrator of the tool creates an API credential.
 - Onboarding: `optional`
-- Set up: [Adapters overview](2-sensors-deployment/adapters/index.md), for example [CrowdStrike](2-sensors-deployment/adapters/types/crowdstrike.md), [SentinelOne](2-sensors-deployment/adapters/types/sentinelone.md) or [Microsoft Defender](2-sensors-deployment/adapters/types/microsoft-defender.md)
+- Set up: [Use LimaCharlie with an existing EDR](2-sensors-deployment/adapters/bring-your-own-edr.md), or the adapter page for [CrowdStrike](2-sensors-deployment/adapters/types/crowdstrike.md), [SentinelOne](2-sensors-deployment/adapters/types/sentinelone.md) or [Microsoft Defender](2-sensors-deployment/adapters/types/microsoft-defender.md)
 - CLI: `limacharlie cloud-adapter set`
 - Pricing: `telemetry`
 
