@@ -48,7 +48,11 @@ sample count and observation criteria explicitly; no observations is not a
 healthy result.
 
 Health observations use a bounded creation interval for the exact workflow and
-release, with one server snapshot across all pages. Only the final page supplies
+release, with one server snapshot across all pages. Fleet health sends the chosen
+window duration; the server selects its start and end, so client clock skew does
+not shift the observation interval. The entire interval must follow policy
+promotion. Direct observation calls may instead supply an explicit start and end.
+Only the final page supplies
 complete coverage through the requested end time. Child outcomes contribute
 through their parent runs. Missing pages or coverage cannot authorize the next
 stage, even when a health rule explicitly permits zero runs.
