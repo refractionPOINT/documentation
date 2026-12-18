@@ -77,6 +77,12 @@ A `202` response acknowledges the test job. Read its result before preparing a
 release. An interrupted, incomplete, cancelled or failed suite is not a passing
 gate. Local reports cannot impersonate the hosted proof.
 
+Read hosted report pages using the returned build ID. Each page identifies the
+artifact and build revision and contains ordered case outcomes from the authored
+and binding suites. Follow the cursor to the end; a partial report is not proof
+that all cases passed. If the build revision changes, restart the read. Reports
+can expire and do not replace the immutable test proof used by a release.
+
 ## Replay recorded observations
 
 Replay compares a candidate with recorded observations without repeating the

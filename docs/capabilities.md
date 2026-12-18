@@ -598,7 +598,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Workflows (experimental) {#workflows}
 
-- What it does: Connects events, decisions, approvals and actions in durable, versioned automation. Package-based Workflows adds Python projects, locked dependencies, offline tests and separately reviewed organization bindings. Ordinary Python activities compute decisions; explicit plan actions control privileged changes. Use test proofs and conditional policy updates to release a package, and inspect run history and permitted evidence to understand the outcome.
+- What it does: Connects events, decisions, approvals and actions in durable, versioned automation. Package-based Workflows adds Python projects, locked dependencies, offline tests, hosted compilation and separately reviewed organization bindings. Ordinary Python activities compute decisions; explicit plan actions control privileged changes. Use test proofs and version-guarded policy updates to release a package, inspect run history and permitted evidence, and promote across organizations using complete health observations and durable write receipts.
 - Good fit for: Teams in the experimental rollout that need repeatable automation across services, and service providers running one approved workflow across many customer organizations. Confirm access for the organization before proposing Workflows.
 - Requires: none
 - Works with: [Configuration as code](#git-sync) for version-controlled organization configuration and reviewed deployment bindings.

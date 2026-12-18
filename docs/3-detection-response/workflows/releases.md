@@ -85,6 +85,19 @@ Refresh and inspect a conflict instead of forcing the write. A release awaiting
 activation can be blocked only by `not_active`; a review, revocation or dependency
 blocker must be resolved before activation.
 
+Read the current candidate and policy write versions as well as their etags.
+Conditional writes use `expected_version` from `sys_mtd.write_version`.
+Creation requires an explicitly empty version and a create-only condition.
+An unsupported versioned write must fail; it must not fall back to an unguarded
+write. A committed write returns `{record_id, etag, write_version}`. Keep that
+receipt with deployment progress. Even an identical independent edit changes
+the write version and invalidates ownership of the earlier write.
+
+Release details are read against an explicit expected revision. They describe
+the frozen configuration, binding descriptors and test proof without returning
+credential values. A changed revision requires a fresh read and review; do not
+combine pages from different revisions.
+
 Verify the selected release with the read-only current-release operation:
 
 ```bash

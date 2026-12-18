@@ -95,6 +95,25 @@ satisfy a hosted release gate. A package test that needs an unavailable isolated
 runtime reports `isolated_runtime_unavailable`; it does not silently execute on
 the host or contact a hosted service.
 
+## Hosted compilation
+
+With experimental hosted authoring enabled, read the authoring catalog for
+supported runtime and compiler pins and complete starter files. Keep the project
+descriptor, schemas, suite and both locks together. Editing source invalidates
+the previous compiled plan; compile again before using it for review.
+
+Hosted compilation accepts a declared source upload and its exact project, tree,
+lock and suite digests. It generates the plan and source map in isolation.
+A client-supplied plan or source map cannot substitute for compilation.
+Poll the returned build ID and inspect diagnostics before using its artifact.
+Diagnostics can identify UTF-8 byte ranges in the original source; keep the
+exact file bytes when displaying those locations.
+
+An optional existing artifact in the same organization can supply retained
+wheels only when their descriptors match the new lock. It does not supply
+missing source or authorize different dependencies. Uploaded bytes still need
+server verification, and compilation does not save or activate a candidate.
+
 ## Dependencies and reproducibility
 
 Use the dependency format supported by the installed toolchain. Locked wheels

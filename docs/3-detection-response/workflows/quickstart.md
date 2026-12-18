@@ -54,8 +54,8 @@ write rules:
 1. Save a candidate naming the published artifact and an explicit binding profile.
 2. Run the hosted suite for that profile's configuration and child dependencies.
 3. Prepare with the current policy etag and the full proposed grants. A decision
-   project needs no provider identity or connection. Allow manual starts only
-   if you intend to start it manually.
+   project needs no provider identity or connection. Enable manual starts for
+   this example, because the next section starts the run manually.
 4. Inspect the exact release and proof. Complete any required release review.
 5. Conditionally write the prepared policy, reconcile it, then read the selected
    release again.

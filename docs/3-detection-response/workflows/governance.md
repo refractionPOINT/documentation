@@ -8,7 +8,7 @@ Governance keeps authoring separate from granting authority. A candidate asks fo
 resources. A prepared release resolves them. The active policy selects the exact
 artifact and bindings and controls what work is currently permitted.
 
-## Review a workflow's policy in the console
+## Review a workflow's policy
 
 Review the release rather than a source label alone. Check the artifact and
 binding identities, destination resources, Secret references, requested operations,
@@ -98,7 +98,7 @@ again.
 ## Team library
 
 The optional `workflow_library` Hive holds bounded, non-secret authoring material,
-such as templates and canvas layouts. A library item is not permission to run
+such as project templates and reusable authoring metadata. A library item is not permission to run
 anything. Validate all generated or imported code and include it in the immutable
 package before release.
 
