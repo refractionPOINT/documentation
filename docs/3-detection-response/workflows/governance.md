@@ -48,9 +48,10 @@ and handed off. Inspect in-flight effects and reconcile their receipts.
 ## Resource and admission limits
 
 Use run limits for elapsed time, logical operations, parallel jobs, activity
-attempts, CPU, memory-time, provider calls, storage and egress. Supported AI-token
-and cost-budget fields do not themselves enable an AI operation or establish a
-price. The catalog and runtime class set additional hard bounds.
+attempts, CPU, memory-time, provider calls, storage and egress. An AI-token field
+does not enable an AI operation. Monetary limits (`cost_micros`) are currently
+rejected; a zero cost value in usage does not establish a price or mean that
+execution is free. The catalog and runtime class set additional hard bounds.
 
 Omitted limits inherit platform caps; they do not mean unlimited. Keep fanout
 bounded and choose the smallest runtime class that meets the task. Durable waits
