@@ -133,6 +133,7 @@ The table below shows estimated **total daily external ingestion** based on a ty
 
 - [Adapters Overview](../../2-sensors-deployment/adapters/index.md)
 - [Billing Options](options.md)
+- [How to Keep a Year of Security Logs Searchable](../../4-data-queries/keep-a-year-of-security-logs-searchable.md)
 - [Billing FAQ](../../8-reference/faq/billing.md)
 - [Usage Alerts](../../5-integrations/extensions/limacharlie/usage-alerts.md)
 - [Pricing](https://limacharlie.io/pricing)

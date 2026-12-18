@@ -577,5 +577,6 @@ This is distinct from `retention.pageResultsForSeconds`, which is shorter on som
 ## See Also
 
 - [LCQL Examples](lcql-examples.md)
+- [How to Keep a Year of Security Logs Searchable](keep-a-year-of-security-logs-searchable.md)
 - [Query Console UI](query-console-ui.md)
 - [Query with CLI](query-cli.md)
