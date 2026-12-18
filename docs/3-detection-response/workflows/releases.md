@@ -128,6 +128,14 @@ pilot does not make every remaining organization's state current, and there is
 no atomic transaction across organizations. An uncertain write must be
 reconciled before advancing a health gate or claiming rollback ownership.
 
+## Git-managed candidates
+
+[Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows-packages)
+can maintain candidate references and shared resources. Keep policy sync off
+when Infrastructure owns fleet promotion. A separately selected policy needs
+an exact approval receipt supplied with that individual apply, outside Git;
+a scheduled candidate update cannot silently approve a new release.
+
 ## Retry without duplicating work
 
 Keep an idempotency key with the exact request it identifies. Reuse it to
