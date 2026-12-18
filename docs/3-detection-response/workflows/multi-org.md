@@ -47,6 +47,17 @@ current selection and collect health against that release. Define the required
 sample count and observation criteria explicitly; no observations is not a
 healthy result.
 
+Health observations use a bounded creation interval for the exact workflow and
+release, with one server snapshot across all pages. Only the final page supplies
+complete coverage through the requested end time. Child outcomes contribute
+through their parent runs. Missing pages or coverage cannot authorize the next
+stage, even when a health rule explicitly permits zero runs.
+
+The Infrastructure rollout keeps a resumable health pass and exposes the oldest
+coverage time. It checks freshness again immediately before sending each new
+policy write. An expired pass needs refreshed observations; a capacity refusal
+requires changing the rollout pace or size rather than retrying indefinitely.
+
 Rollouts are resumable, not atomic across organizations. Some targets can have
 advanced while others remain blocked. Report those states separately rather than
 claiming fleet success from a single pilot or a matching package hash.
@@ -56,6 +67,12 @@ claiming fleet success from a single pilot or a matching package hash.
 After an uncertain policy write, reconcile the exact selection and command.
 Observing the desired release later does not prove that this rollout owns the
 change. Another operator may have made it.
+
+Recovery of already attempted writes remains possible when predecessor health
+fails. Recovery reads and reconciles those attempts; it does not authorize a new
+write to that target or to an untouched sibling. Owner-only status metadata can
+recover the current generation without revealing a tenant whose permissions
+have been removed. Reading tenant rows still requires current tenant access.
 
 Only roll back changes attributable to the rollout and still matching its
 conditional expectations. Prepare the predecessor against current authority and
