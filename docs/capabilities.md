@@ -728,6 +728,7 @@ Tools for running a large fleet of sensors. None of them is needed to get starte
 - What it does: Keeps an organization's configuration in a Git repository. One repository can configure many organizations, so a rule written once reaches every customer.
 - Good fit for: Service providers and teams that manage configuration through Git.
 - Requires: none
+- Works with: [Workflows](#workflows) package candidates and shared resources; policy activation requires a separately supplied reviewed release approval.
 - You provide: A Git repository and a deploy key.
 - Onboarding: `optional`
 - Set up: [Git Sync](5-integrations/extensions/limacharlie/git-sync.md), [Run your MSSP from Git](1-getting-started/mssp-iac-tutorial.md)
