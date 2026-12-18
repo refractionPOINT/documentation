@@ -117,9 +117,9 @@ of their external effects. See [Release a package](releases.md).
 
 Cancelling stops further eligible work on one run. Rolling back changes the
 release for future runs. [Deleting the organization](../../7-administration/org-lifecycle.md#deleting-an-organization)
-permanently disables access and workflow execution. Cleanup of inaccessible
-data, including uploads that arrive later, can continue after you see
-**Organization deleted**.
+permanently blocks access and new workflow work. In-flight work may finish
+while shutdown and data cleanup continue in the background after you see
+**Organization deleted**. Cleanup also covers uploads that arrive later.
 
 ### Review pending actions
 
