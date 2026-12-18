@@ -81,8 +81,9 @@ Recovery is conditional on the recorded job and occurrence, current revision and
 a stable command key. It does not re-run an arbitrary whole workflow with a new
 set of business keys. Read the failure and any unresolved effect first.
 
-A transport failure after a mutation leaves an uncertain command outcome. Read
-its receipt or retry the same command identity. A new key is a new command.
+If a run recovery request loses its reply, read its receipt or retry with the
+same command identity. A new key is a new command. For a decision made during
+organization deletion, [look up the decision receipt](#recover-an-interrupted-review).
 
 ## Cancel and restore
 
@@ -111,3 +112,55 @@ completion instead of creating another replay.
 Rollback selects a prior reviewed release for future starts through a new
 conditional policy transition. It is not cancellation of existing runs or undo
 of their external effects. See [Release a package](releases.md).
+
+## Delete an organization with Workflows
+
+Cancelling stops further eligible work on one run. Rolling back changes the
+release for future runs. [Deleting the organization](../../7-administration/org-lifecycle.md#deleting-an-organization)
+permanently disables access and workflow execution. Cleanup of inaccessible
+data, including uploads that arrive later, can continue after you see
+**Organization deleted**.
+
+### Review pending actions
+
+Select **Delete Organization** from **Edit Organization** in the organizations
+list or from the **Danger zone** in **Billing & Usage**. Check the organization
+name and confirm. If a review opens, deletion has already started. Closing the
+dialog pauses the review without reversing deletion.
+
+Only the administrator requesting deletion can review actions, confirm decisions
+or look up receipts. LimaCharlie checks your current `billing.ctrl` and
+`user.ctrl` permissions on the organization each time. If your session ends,
+sign back in with the same account. If access is denied, check both permissions.
+If the deletion confirmation expires, reopen the dialog and confirm deletion
+again.
+
+1. Select **Review** for an item. Check the run, operation, scope and recorded
+   result, if any. Use **Next** for more items. If the evidence changes, start
+   again from the first page.
+2. Read what will stop. One item can cover every occurrence of the action
+   across runs. Others cover only a check for provider acceptance, an undo
+   request, or a verification and its associated unsent undo.
+3. Select **Stop checking this action and continue deletion** only if you
+   accept that scope. Each item needs separate confirmation.
+
+Stopping checks preserves known results. A sent request can still complete,
+even if its outcome stays unknown. Your decision never resends or reverses the
+action. Workflows will skip any unsent undo covered by that decision.
+
+### Recover an interrupted review
+
+If the reply to your confirmation is lost, the web app checks the decision
+receipt without resubmitting your choice. To resume that lookup, reopen the
+dialog in the same tab with the same account. If the decision remains
+unconfirmed, select **Look up receipt**. A missing receipt leaves the decision
+uncertain. If recovery is unavailable, check that the tab can use session
+storage.
+
+Confirming **Start a new review** clears only this tab's saved lookup and
+closes the dialog. Any recorded decision stands. Confirm organization deletion
+again and make a fresh decision for each item still listed.
+
+**Decision recorded** confirms only your choice to stop checking. The action
+may still succeed and deletion may still be pending. If the web app cannot
+confirm deletion, check the organizations list before trying again.
