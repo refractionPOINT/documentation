@@ -89,24 +89,27 @@ Deletion can't be undone from the web app or API.
 
 The caller needs both `billing.ctrl` and `user.ctrl` on the organization, as a user, either directly or through a group. Of the built-in roles, only Owner has both. Administrator does not have `billing.ctrl`.
 
-Organization API keys cannot delete an organization. Use a user session or a user API key.
+You can request deletion with a user session or a user API key. Organization API keys cannot delete an organization. If Workflows requires a review, the administrator requesting deletion must sign in to the web app with both permissions. An API key cannot review actions, confirm decisions or look up decision receipts.
 
 ### What deletion does
 
 - The subscription is cancelled immediately.
 - Deletion removes the organization's configuration: Hive records, D&R rules, outputs, extension subscriptions, installation keys, API keys, and user and group memberships.
 - Deleting the organization starts cleanup of its stored telemetry. Backups become eligible for purge after about 2 days. Cleanup can take longer.
+- When deletion completes, access to the organization and workflow execution are permanently disabled. Cleanup of remaining workflow data, including uploads that arrive later, can continue in the background.
 - Every connected sensor is told to disconnect. The agent is **not** uninstalled from the endpoint, so uninstall it first if you want it gone.
 
 ### How to delete
 
 === "Web app"
 
-    Open `Billing & Usage`, scroll to the Danger Zone and click `Delete Organization`. You can also go through the organizations list, choose `Edit`, then `Delete Organization`. The button only shows for users with `billing.ctrl`.
+    In the organizations list, select **Edit Organization** from the organization's menu. Alternatively, open **Billing & Usage** and scroll to **Danger zone**. Select **Delete Organization**, check the organization name and confirm.
+
+    If prompted, [review pending workflow actions](../3-detection-response/workflows/operations.md#review-pending-actions). Each decision is separate from deleting the organization. Wait for **Organization deleted** before treating deletion as complete.
 
 === "CLI"
 
-    The first call prints a confirmation token. The second call, within 60 seconds, deletes the organization.
+    The first call prints a confirmation token. Make the second call within 60 seconds to request deletion. If a workflow review is required, continue in the web app.
 
     ```bash
     limacharlie org delete --oid OID
@@ -127,8 +130,8 @@ Organization API keys cannot delete an organization. Use a user session or a use
     # First call returns {"confirmation": "<token>"}
     token = org.delete_org()["confirmation"]
 
-    # Second call, within 1 minute, deletes. A 503 means the deletion
-    # is still running: retry with the same token.
+    # Request deletion within 1 minute. A 503 means it is still pending.
+    # A required workflow review must be completed in the web app.
     deadline = time.time() + 15 * 60
     while True:
         try:

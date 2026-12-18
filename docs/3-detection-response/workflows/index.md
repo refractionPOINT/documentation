@@ -73,6 +73,7 @@ required by each operation.
 | Create a replay | `workflow.evidence.replay`, `workflow.evidence.get`, `workflow.get` |
 | Distribute packages | `workflow.package.distribute`, plus source read or destination write access |
 | Emergency revocation | `workflow.revoke` |
+| [Review actions during organization deletion](operations.md#delete-an-organization-with-workflows) | Signed in as the administrator deleting the organization, with current `billing.ctrl` and `user.ctrl` |
 
 Hive metadata permissions govern listing and metadata changes separately.
 Deleting candidate or policy records requires the respective `.del` permission.
