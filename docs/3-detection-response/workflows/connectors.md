@@ -24,6 +24,8 @@ package pin, binding and current grants.
 | `adapter.enable@1` | Effect | Turn on a named cloud adapter through `lc@1` |
 | `okta.user@1` | Read | Check an account by immutable user ID through a shared directory connection |
 | `okta.suspend@1` | Effect | [Request an account suspension](actions.md#review-an-account-suspension) after approval |
+| `jira.inspect@1` | Read | Compare one status or public comment on a linked case and Jira issue |
+| `jira.sync@1` | Effect | [Apply an approved change](actions.md#sync-a-linked-case-and-jira-issue) in the selected direction |
 | `cases.create@1` | Effect | Create a case with a business key and atomic receipt |
 | `cases.receipt@1` | Read | Look up a prior keyed case creation through `cases@1` |
 
@@ -65,7 +67,7 @@ read or effect kind, approval requirements and receipt behavior. An effect can
 name a separate lookup operation. Check all of these before relying on recovery.
 
 Use declared aliases in source. Organization-specific resource selection stays
-in the binding profile and policy. For `lc@1` and `cases@1`, use the organization identity. For `okta@1`, use
+in the binding profile and policy. For `lc@1` and `cases@1`, use the organization identity. For `okta@1` and `jira@1`, use
 a shared connection and grant the exact hostname and operations in policy.
 
 ## Integrating another provider
