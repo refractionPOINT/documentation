@@ -82,6 +82,42 @@ desired setting cannot prove which caller changed it. Confirm that the
 region, SDK and toolchain expose matching operation versions before granting
 them to a release; rebuild incompatible experimental package locks.
 
+## Sync a linked case and Jira issue
+
+Use this when an existing LimaCharlie case and Jira Cloud issue should share a
+status change or a public note. Each run transfers one change in one direction.
+You choose the trigger, direction and status mapping.
+
+Bind `jira@1` to a shared connection using `basic` authentication and your
+tenant's exact hostname under `atlassian.net`. Store the email address and API
+token together in a Secret, separated by a colon. Grant the connection,
+hostname and operations in policy. The policy's LimaCharlie identity also
+needs access to the case. Keep credentials and comment bodies out of the event.
+
+1. Call `jira.inspect@1` with the case number, case UUID, Jira project ID and
+   issue ID. Set `origin` to `cases` or `jira`.
+2. For `field: status`, supply `case_status` and `jira_status`. Include
+   `transition_id` only when writing to Jira. For `field: comment`, supply
+   `source_id` with the case event UUID or Jira comment ID instead.
+3. Check the returned decision. Only `send` proposes a write. A `matched`
+   or `echo` result needs no action. Keep `local_only` content at its source.
+   Review a `conflict` on both records. For `pending`, investigate the
+   outstanding operation before making a manual change.
+4. For `send`, pass the original `link`, returned `plan` and stable `event_id`
+   to `jira.sync@1`. Use the issue ID as the target and the event ID as the
+   operation key. Obtain approval for this exact change.
+
+Only single-paragraph plain text can transfer between public case notes and
+explicitly public Jira Service Management comments. The Jira APIs must agree
+on the text and visibility. Role-restricted and group-restricted comments
+stay private. Sync cannot create tickets, delete comments or change visibility.
+
+Workflows rechecks both records before writing and reads them after delivery.
+Cases checks the previous update time or note edit count on the write. Jira
+can still change between the last check and the write. Workflows saves the
+paired IDs and revisions so a reflected update can be recognized. An uncertain
+delivery blocks further writes on that pair without automatic resubmission.
+
 ## Review an account suspension
 
 Use `okta@1` for an account identified by its immutable user ID. To configure
