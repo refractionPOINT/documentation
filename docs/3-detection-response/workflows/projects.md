@@ -56,16 +56,21 @@ Inspect the package's source inventory before publishing.
 
 Obtain the native tool, its platform manifest and the independently trusted
 manifest digest from the toolchain distributor. A digest supplied by an
-untrusted project does not establish trust.
+untrusted project does not establish trust. Set `PYTHON_PATH` to the absolute
+path of your trusted local CPython 3.13 executable. Use the tool build for
+the machine where you author the workflow. The package target comes from the
+managed runtime in the manifest.
 
 ```bash
-limacharlie workflow tool install --binary "$BINARY" --manifest "$MANIFEST" --sha256 "$TRUSTED_SHA256"
+limacharlie workflow tool install --binary "$BINARY" --manifest "$MANIFEST" --sha256 "$TRUSTED_SHA256" --python "$PYTHON_PATH"
 limacharlie workflow tool verify
 limacharlie workflow template list
 ```
 
-The toolchain verifies the native executable and compiler interpreter before
-use. It does not search the project for an interpreter or automatically download
+The SDK checks the manifest and native tool, then records the local
+interpreter path and digest in your installation receipt. It rechecks both
+executables before use. After replacing Python, repeat the installation with
+the trusted interpreter. It does not search the project for an interpreter or automatically download
 a replacement. Use a supported POSIX host and an independently trusted Python
 installation.
 
