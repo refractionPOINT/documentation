@@ -82,6 +82,35 @@ desired setting cannot prove which caller changed it. Confirm that the
 region, SDK and toolchain expose matching operation versions before granting
 them to a release; rebuild incompatible experimental package locks.
 
+## Request a sensor quota increase
+
+Use `quota.sensor_plan@1` to check whether the organization needs more
+sensor capacity. Planning requires `sensor.list` and makes no billing change.
+An increase can affect your bill. Grant `billing.ctrl` only to an identity
+that should be able to request one.
+
+For example, suppose weighted usage is 98 and the enforced quota is 100.
+With `headroom` of 10, the organization needs room for 108. An `increment`
+of 20 produces a proposed quota of 120. Set `ceiling` to the highest quota
+you allow and `cooldown_seconds` to the minimum time between acknowledged
+requests. The plan returns `limit` if one increment cannot cover the need
+or would exceed the ceiling.
+
+Only continue when the plan returns `raise`. Declare both operations on
+the same `lc@1` connection. Set the `quota.sensor_raise@1` intent target to
+`sensor_quota` and use the same stable source event identifier for `event_id`
+and the operation key. Copy the four planning settings, `revision`, `desired`
+and the observed `quota` as `expected_quota`. Get approval for that intent
+before applying it. Workflows checks usage and quota again before submission.
+
+The result reports the absolute quota `requested`. Check enforcement separately.
+An exact repeat of the event can return its original acknowledgement. If a
+reply is lost, further workflow increases for the organization pause. Check
+the billing record before taking any manual action. A matching quota alone
+cannot identify who changed it. If enforcement falls below the last
+acknowledged request, the plan reports `drift`. Independent billing clients
+can still change the quota.
+
 ## Connections
 
 Keep credential values in [Secrets](../../7-administration/config-hive/secrets.md).

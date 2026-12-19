@@ -15,6 +15,8 @@ package pin, binding and current grants.
 | --- | --- | --- |
 | `sensor.get@1` | Read | Fetch the permitted sensor observation through `lc@1` |
 | `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |
+| `quota.sensor_plan@1` | Read | Check weighted usage and whether a sensor quota increase fits your limits |
+| `quota.sensor_raise@1` | Effect | [Request an approved sensor quota increase](actions.md#request-a-sensor-quota-increase) through `lc@1` |
 | `adapter.disable@1` | Effect | Turn off a named cloud adapter through `lc@1` |
 | `adapter.enable@1` | Effect | Turn on a named cloud adapter through `lc@1` |
 | `cases.create@1` | Effect | Create a case with a business key and atomic receipt |
