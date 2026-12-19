@@ -82,6 +82,38 @@ desired setting cannot prove which caller changed it. Confirm that the
 region, SDK and toolchain expose matching operation versions before granting
 them to a release; rebuild incompatible experimental package locks.
 
+## Review an account suspension
+
+Use `okta@1` for an account identified by its immutable user ID. To configure
+a shared connection, store the raw API token in a secret. In
+`workflow_connection`, set `kind` to `api_key`, `header` to `Authorization`,
+`host` to your directory hostname and `secret` to the secret reference.
+The adapter supplies the `SSWS` prefix. Never put the token in a workflow
+input. Use a hostname directly under `okta.com`, `okta-emea.com` or
+`oktapreview.com`.
+
+Map the package alias to the connection name in the binding profile and
+in `shared_connections` in the policy. Include the hostname in `http_hosts`.
+Grant `okta.user@1` and `okta.suspend@1` on that alias and in policy.
+Prepare a new release after changing the connection or rotating its secret.
+
+1. Read the user with `okta.user@1`. Check the directory ID, operator ID,
+   account ID, status and revision. Only an active account other than the
+   operator qualifies.
+2. Create a suspension intent. Use the user ID as the target and the event
+   ID as the operation key. Pass `org_id`, `principal_id`, `user_id`,
+   `expected_status` set to `ACTIVE`, `expected_revision` exactly as read
+   and `event_id`. Have another user review the intent.
+3. After approval, the adapter checks those identities and the account
+   version again. A change at the provider can still occur between this
+   check and the suspension request.
+4. Read the user again. Report suspension only after observing `SUSPENDED`
+   in the same directory. An acknowledged request alone leaves the outcome
+   unconfirmed. If the reply is lost, check the account and resolve the
+   uncertain operation before making another request.
+
+Workflows never automatically reactivates an account.
+
 ## Review an email and check quarantine
 
 Use the three mail operations on the same `lc@1` connection. Grant
