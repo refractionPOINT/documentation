@@ -78,6 +78,8 @@ The response is a JSON object with an `orgs` list, each entry carrying the reque
 
 User API keys are managed from your user settings in the web app. The CLI and the REST routes documented here manage Organization API keys only. Rotate a user key the same way as an Organization key: create a new one, switch your clients over, delete the old one.
 
+A User API key cannot create other User API keys. Key creation needs a signed-in session: a request made with a JWT obtained from an API key (including the tokens AI Sessions give their agents) is refused with `HTTP 403`.
+
 #### Ingestion Keys
 
 The [artifact collection](../../5-integrations/extensions/limacharlie/artifact.md) in LC requires Ingestion Keys, which can be managed through the REST API section of the LC web interface. Access to manage these Ingestion Keys requires the `ingestkey.ctrl` permission.
