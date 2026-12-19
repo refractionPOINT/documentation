@@ -126,10 +126,14 @@ again and approve the new plan.
 An uncertain delivery blocks further writes on that pair. Workflows never
 resubmits it automatically. After checking both records, an operator can
 [release the hold](operations.md#release-a-hold-for-future-changes).
-Existing plans then expire. For an uncertain status update, the next sync
-starts with a fresh comparison of both records. If a comment creation lost
-its reply, the original source comment stays blocked to avoid creating a
-duplicate. Other comments can sync with separate approval.
+Existing plans then expire. After an uncertain status update or an edit to
+a linked comment, the next sync compares the current values on both sides.
+Workflows keeps the link between the comments. If the edit already arrived
+and the text matches, it sends nothing. A different edit needs fresh approval.
+
+If a comment creation lost its reply, the original source comment stays
+blocked to avoid creating a duplicate. Other comments can sync with separate
+approval.
 
 ## Review an account suspension
 
