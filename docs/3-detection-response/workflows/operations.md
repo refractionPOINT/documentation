@@ -96,6 +96,9 @@ all syncs on one ticket pair. Only the original job shows `held_reservation`
    Reuse that key and request if you lose the response.
 4. Check that the hold is gone. Inspect the destination again and get
    separate approval for any new change.
+   For a [ticket sync](actions.md#sync-a-linked-case-and-jira-issue),
+   compare both records before approving. Until the next confirmed write
+   to the released field, Workflows can miss edits made on both sides.
 
 Workflows records the operator, evidence reference and original action. It
 keeps the original run in `needs_resolution`. Releasing the hold never sends
