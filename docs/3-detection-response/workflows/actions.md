@@ -56,6 +56,32 @@ The result distinguishes creation, replay and the resource's current state.
 Receipt recovery does not imply that a case remains open or unchanged. Other
 callers or analysts may subsequently modify it.
 
+## Turn adapters off or on
+
+`adapter.disable@1` and `adapter.enable@1` change the enabled setting of one
+cloud adapter in the bound organization through `lc@1`. Use the exact record
+name as both the intent target and its `name` argument. Each deliberate action
+has its own operation key. The identity needs `cloudsensor.get.mtd` and
+`cloudsensor.set.mtd`, alongside the workflow's normal policy grants.
+
+These are separate actions. You choose whether to put an approval, a durable
+delay or another check between them. Canceling a workflow after it turns an
+adapter off does not turn it back on. A later enable action applies the
+requested setting to the adapter's current configuration; it does not restore
+an earlier copy of its settings.
+
+Each action preserves unrelated metadata and uses a conditional update. The
+result identifies the adapter and requested `enabled` value. `changed: false`
+means a fresh read already showed that setting; `changed: true` means the
+update was acknowledged. Neither result proves the adapter is healthy or
+actively collecting data.
+
+These operations have no destination receipt lookup. An uncertain update stays
+unresolved and is not automatically sent again. A later read showing the
+desired setting cannot prove which caller changed it. Confirm that the
+region, SDK and toolchain expose matching operation versions before granting
+them to a release; rebuild incompatible experimental package locks.
+
 ## Connections
 
 Keep credential values in [Secrets](../../7-administration/config-hive/secrets.md).
