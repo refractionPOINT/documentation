@@ -14,6 +14,7 @@ package pin, binding and current grants.
 | Operation | Kind | Purpose |
 | --- | --- | --- |
 | `sensor.get@1` | Read | Fetch the permitted sensor observation through `lc@1` |
+| `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |
 | `adapter.disable@1` | Effect | Turn off a named cloud adapter through `lc@1` |
 | `adapter.enable@1` | Effect | Turn on a named cloud adapter through `lc@1` |
 | `cases.create@1` | Effect | Create a case with a business key and atomic receipt |
@@ -27,6 +28,28 @@ unregistered adapter.
 Adapter on/off actions change configuration independently. They have no receipt
 lookup or automatic restoration. See [Turn adapters off or on](actions.md#turn-adapters-off-or-on)
 for permissions, composition and uncertain outcomes.
+
+## Resolve a host
+
+Use `entity.resolve@1` with Cloud Security enabled and an identity that has
+`cloudsec.get`. Pass one identifier, such as `{"type":"hostname","value":"desk-42"}`.
+For `sensor_id`, use the sensor's lowercase UUID.
+
+Include `index_ready`, `match_count`, `possible_count`, `entity_id` and
+`observed_at_ms` in your read projection. You get an entity ID only when
+the index is ready and exactly one strong match exists. Possible matches
+never supply an ID. If a later observation has an empty ID, your workflow
+can keep the last known identity and record the new observation separately.
+
+Use `confidence` (`direct`, `corroborated` or `none`) and `approximate` to
+decide whether to act. `stale_source_count` covers all contributing sources,
+including those for possible matches. A failed lookup means the evidence
+is unavailable. A successful lookup with zero matches means the index
+returned no strong candidate.
+
+The lookup uses current data, even for older events. Keep the event time
+and whether it came from a backfill in your workflow input. Replaying a
+captured read preserves its original lookup time in `observed_at_ms`.
 
 ## Read an operation descriptor
 
