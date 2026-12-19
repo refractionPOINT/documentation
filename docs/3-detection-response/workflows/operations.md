@@ -81,6 +81,13 @@ Recovery is conditional on the recorded job and occurrence, current revision and
 a stable command key. It does not re-run an arbitrary whole workflow with a new
 set of business keys. Read the failure and any unresolved effect first.
 
+A provider can finish an action while Workflows is checking whether the run
+may use the result. If that permission check expires, Workflows can repeat
+the check without sending the action again. If the checks keep expiring,
+the run can fail with `infrastructure` even though the action succeeded.
+Check the receipt before deciding what to do next. An uncertain write still
+requires reconciliation.
+
 If a run recovery request loses its reply, read its receipt or retry with the
 same command identity. A new key is a new command. For a decision made during
 organization deletion, [look up the decision receipt](#recover-an-interrupted-review).
