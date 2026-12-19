@@ -60,6 +60,15 @@ for people or callbacks should not hold an activity process open.
 Admission controls such as maximum active runs and starts per hour are separate
 from per-run resource reservations and monthly start limits.
 
+When many starts arrive together, the service can queue a request before it
+checks permissions. A manual start can return HTTP 503 with
+`error_code: unavailable`, `retryable: true` and `retry_after_ms` if the service
+cannot admit it in time. Wait at least that many milliseconds before submitting
+the same request with the **same idempotency key**. A timeout or an
+`outcome_unknown` or `outcome_withheld` response can mean the start already
+committed. Check the outcome before taking further action. A new key can
+create a second run.
+
 ## Monthly run limits
 
 Read `GET /budgets?period=YYYY-MM` for an organization limit, or add `workflow`
