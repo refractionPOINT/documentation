@@ -82,6 +82,39 @@ desired setting cannot prove which caller changed it. Confirm that the
 region, SDK and toolchain expose matching operation versions before granting
 them to a release; rebuild incompatible experimental package locks.
 
+## Review an email and check quarantine
+
+Use the three mail operations on the same `lc@1` connection. Grant
+`mailsec.get` to read messages and actions. Quarantine also needs
+`mailsec.act` and an approval for the exact message and request.
+
+1. Call `mail.message@1` with the permanent `msg_uuid`. The workflow gets
+   the message ID, provider, mailbox ID, verdict and update time. Email
+   Security can audit this detail read even though the workflow receives
+   no message body.
+2. Decide what to recommend. For example, if a user clicked a malicious
+   link, prioritize reviewing their sign-in activity. Supply interaction
+   evidence from a trusted event. Missing evidence leaves the interaction
+   unknown.
+3. To propose quarantine, set the target to the message ID. Pass `msg_uuid`,
+   `provider`, `mailbox_id`, the exact `updated_at` as `expected_updated_at`,
+   a reason, and a stable `event_id` that also serves as the operation key.
+   Set `placement` to `organization_policy`. Reviewers should check the
+   organization's fallback policy before approving. The destination can
+   use a folder fallback. Workflows rechecks the message before sending,
+   but a mailbox change can still race the request.
+4. Check `mail.action@1` with the original arguments as `request` and
+   the returned `action_id`. After a lost reply, an empty action ID requests
+   a bounded search for the matching audit entry. An inconclusive search
+   leaves the outcome unknown. Avoid submitting a second request.
+
+The initial response describes dispatch. Only `quarantine_observed` reports
+that Microsoft confirmed the requested placement at `completed_at`. The
+message may have moved since. `already_quarantined` means the message was
+already there. `fallback` describes the configured folder path.
+`unconfirmed` leaves placement unresolved, even when the action returned
+`ok`.
+
 ## Request a sensor quota increase
 
 Use `quota.sensor_plan@1` to check whether the organization needs more

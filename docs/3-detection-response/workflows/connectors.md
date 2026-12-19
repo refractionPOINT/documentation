@@ -15,6 +15,9 @@ package pin, binding and current grants.
 | --- | --- | --- |
 | `sensor.get@1` | Read | Fetch the permitted sensor observation through `lc@1` |
 | `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |
+| `mail.message@1` | Read | Get a message identity, verdict and update time from Email Security |
+| `mail.quarantine@1` | Effect | [Request quarantine after approval](actions.md#review-an-email-and-check-quarantine) under the organization's policy |
+| `mail.action@1` | Read | Check the action audit and evidence of provider placement |
 | `quota.sensor_plan@1` | Read | Check weighted usage and whether a sensor quota increase fits your limits |
 | `quota.sensor_raise@1` | Effect | [Request an approved sensor quota increase](actions.md#request-a-sensor-quota-increase) through `lc@1` |
 | `adapter.disable@1` | Effect | Turn off a named cloud adapter through `lc@1` |
