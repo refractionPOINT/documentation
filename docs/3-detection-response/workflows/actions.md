@@ -115,8 +115,21 @@ stay private. Sync cannot create tickets, delete comments or change visibility.
 Workflows rechecks both records before writing and reads them after delivery.
 Cases checks the previous update time or note edit count on the write. Jira
 can still change between the last check and the write. Workflows saves the
-paired IDs and revisions so a reflected update can be recognized. An uncertain
-delivery blocks further writes on that pair without automatic resubmission.
+paired IDs and revisions so a reflected update can be recognized.
+
+For a new status sync, Workflows compares the two statuses with the last
+confirmed pair. An unrelated comment or label edit between syncs does not
+count as a status change. If both statuses changed, review the conflict.
+If a record changes after you inspect it but before delivery, inspect it
+again and approve the new plan.
+
+An uncertain delivery blocks further writes on that pair. Workflows never
+resubmits it automatically. After checking both records, an operator can
+[release the hold](operations.md#release-a-hold-for-future-changes).
+Existing plans then expire. For an uncertain status update, the next sync
+starts with a fresh comparison of both records. If a comment creation lost
+its reply, the original source comment stays blocked to avoid creating a
+duplicate. Other comments can sync with separate approval.
 
 ## Review an account suspension
 
@@ -211,6 +224,11 @@ the billing record before taking any manual action. A matching quota alone
 cannot identify who changed it. If enforcement falls below the last
 acknowledged request, the plan reports `drift`. Independent billing clients
 can still change the quota.
+
+After checking billing, an operator can [release the hold](operations.md#release-a-hold-for-future-changes).
+This invalidates prior plans and starts the original cooldown again. The
+last acknowledged quota stays unchanged. Read a fresh plan and obtain
+new approval before requesting a new increase.
 
 ## Connections
 

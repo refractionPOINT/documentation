@@ -66,14 +66,41 @@ operation unresolved until its destination receipt or an authorized resolution
 establishes the outcome.
 
 Use `POST /runs/{run_id}/effects/{effect_id}/reconcile` with the exact occurrence,
-job, revision and evidence reference. Supported outcomes are `lookup`, `applied`
-and `not_applied`. Prefer the adapter's receipt lookup when available. A missing
-receipt does not prove non-application while the original request could still
-finish.
+job, revision and evidence reference. Use `lookup` to check
+for a late reply saved by Workflows
+or to request a receipt from an adapter that supports remote lookup. It never
+repeats the original write. For quota increases and ticket sync, Workflows can
+verify a saved late reply against the original request. Neither operation
+supports remote receipt lookup. A missing receipt does not prove that the
+change failed.
 
-Manual resolutions must refer to real evidence. Declaring `not_applied` to make
-an error disappear can allow a duplicate action. Recovery requires run-read,
-approval and execute permissions and still checks current authority.
+Use `applied` or `not_applied` to record a finding with evidence. A finding
+alone cannot resume the original run or turn an uncertain write into a
+verified success. Recovery requires run-read, approval and execute permissions
+and still checks current authority.
+
+### Release a hold for future changes
+
+A lost reply can pause all workflow quota increases for one organization or
+all syncs on one ticket pair. Only the original job shows `held_reservation`
+(`sensor_quota` or `ticket_pair`). A duplicate run cannot release the hold.
+
+1. Check the billing record or both linked tickets. Wait until the original
+   request can no longer be in flight. If a saved reply exists, use `lookup`.
+2. If the reply is unavailable and you have verified that a new change is
+   safe, sign in as a user with `workflow.run.get`, `workflow.approve` and
+   `workflow.exec`. An API key cannot release a hold.
+3. Use the same reconcile endpoint with `outcome` set to `release_reservation`.
+   Provide the original job ID, occurrence, current revision, a nonblank
+   `evidence_ref` such as an audit ticket ID, and a new idempotency key.
+   Reuse that key and request if you lose the response.
+4. Check that the hold is gone. Inspect the destination again and get
+   separate approval for any new change.
+
+Workflows records the operator, evidence reference and original action. It
+keeps the original run in `needs_resolution`. Releasing the hold never sends
+the original request again, marks it successful or resumes the run. A later
+reply cannot take ownership of a newer request.
 
 ## Recover a failed run
 

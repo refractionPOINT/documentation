@@ -70,9 +70,10 @@ limacharlie workflow template list
 The SDK checks the manifest and native tool, then records the local
 interpreter path and digest in your installation receipt. It rechecks both
 executables before use. After replacing Python, repeat the installation with
-the trusted interpreter. It does not search the project for an interpreter or automatically download
-a replacement. Use a supported POSIX host and an independently trusted Python
-installation.
+the trusted interpreter. The digest covers only the Python executable.
+Use a trusted installation, including its shared libraries and standard
+library, and protect the directories containing the interpreter. The SDK
+does not search the project for an interpreter or download a replacement.
 
 ## Build a decision project
 
