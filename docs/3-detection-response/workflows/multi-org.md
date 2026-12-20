@@ -27,25 +27,37 @@ checkpoints.
 
 ## Plan a fleet rollout
 
-Freeze the target set and assign a stable operation identity. For each target,
-read the current release and policy etag, record the predecessor and inspect the
-desired bindings. An incomplete discovery is not an empty successful plan.
+Use **Tools** and then **Fleet** in Workflows, or call the Infrastructure
+extension's `workflow_rollout` action. You need `ext.request` in the
+organization where you call the extension and access to the resources in
+each target. The rollout updates existing deployments. For a new target,
+[activate its first release](releases.md) before including it in a rollout.
 
-Stage the package and dependencies, then prepare releases across the intended
-stage before activation. A failed preparation must stop that stage's promotion.
-A source update by itself grants no authority.
+1. **Plan** the target list and stages. Specify the workflow, desired artifact,
+   each target's profile and the artifact you expect to replace. Keep the
+   operation ID. Check every page for missing packages, permission errors
+   and unexpected changes.
+2. **Stage** the package and candidates. If you distribute the package from
+   another organization, authorize the transfer on both sides. Staging leaves
+   the active policy in place.
+3. Test, prepare and review the release for each target. Check its bindings
+   and grants. Record each policy's etag and `sys_mtd.write_version` together.
+4. Select **Freeze reviewed approvals** for each page. Supply the approved
+   profile, release digest, proof digest, revision, policy etag and
+   `expected_version` for each target on that page. Check every frozen page
+   before promoting. A discovery plan alone cannot authorize writes.
 
-Store a durable checkpoint before and after mutation boundaries. Reuse the same
-operation identity and checkpoint on resume, health checks and rollback. Rebuilding
-a fresh plan after a lost reply can discard the evidence needed to establish who
-changed the policy.
+Keep the operation ID, generation, rollout and plan digests, and write receipts
+with your deployment records. Use **Status** to check progress and **Resume**
+to continue the same operation after an interruption.
 
 ## Promote and observe
 
-Activate each target with its recorded etag and exact prepared release. Verify
-current selection and collect health against that release. Define the required
-sample count and observation criteria explicitly; no observations is not a
-healthy result.
+Select **Promote** for the first stage. Each write checks the recorded etag
+and write version. Keep the returned `record_id`, `etag` and `write_version`.
+Check each target's current release. Use **Health** to evaluate a configured
+observation window before advancing. Set a positive minimum run count when
+you need evidence of actual runs.
 
 Health observations use a bounded creation interval for the exact workflow and
 release, with one server snapshot across all pages. Fleet health sends the chosen
@@ -89,17 +101,16 @@ progress, not permanent permission to modify a tenant.
 
 ## Infrastructure as code
 
-[Infrastructure as Code](../../5-integrations/extensions/limacharlie/infrastructure.md) and
-[Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md) already manage
-Hive-backed organization configuration. Keep that source of truth and use the
-package release protocol for the staged operations that cannot be represented
-as a blind record copy.
+Use [Infrastructure](../../5-integrations/extensions/limacharlie/infrastructure.md#workflows-packages)
+for package candidates, shared resources and reviewed policies. Keep
+`workflow_policy` out of ordinary pushes when a fleet rollout owns promotion.
 
-Desired configuration, a dry-run plan, an execution checkpoint and a release
-receipt are different artifacts. Keep the latter two durable and private. Never
-store credential bytes in any of them.
+[Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows-packages)
+can manage other settings alongside your project. Leave its inline workflow
+switches off for packages. Keep approvals, checkpoints and write receipts
+private and separate from the desired configuration.
 
-## Scale and cost
+## Rollout limits
 
 Page through targets rather than loading an unbounded fleet. Bound concurrent
 transfers, preparation and activation; honor retry hints and tenant limits.

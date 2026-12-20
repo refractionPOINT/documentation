@@ -64,8 +64,8 @@ name as both the intent target and its `name` argument. Each deliberate action
 has its own operation key. The identity needs `cloudsensor.get.mtd` and
 `cloudsensor.set.mtd`, alongside the workflow's normal policy grants.
 
-These are separate actions. You choose whether to put an approval, a durable
-delay or another check between them. Canceling a workflow after it turns an
+Workflows never restarts the adapter automatically. You choose whether to
+put an approval, a durable delay or another check between the two actions. Canceling a workflow after it turns an
 adapter off does not turn it back on. A later enable action applies the
 requested setting to the adapter's current configuration; it does not restore
 an earlier copy of its settings.
@@ -209,7 +209,7 @@ already there. `fallback` describes the configured folder path.
 
 Use `quota.sensor_plan@1` to check whether the organization needs more
 sensor capacity. Planning requires `sensor.list` and makes no billing change.
-An increase can affect your bill. Grant `billing.ctrl` only to an identity
+The usual billing rules apply to a quota change. Grant `billing.ctrl` only to an identity
 that should be able to request one.
 
 For example, suppose weighted usage is 98 and the enforced quota is 100.

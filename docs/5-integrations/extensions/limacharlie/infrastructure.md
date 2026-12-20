@@ -32,6 +32,40 @@ Within the Infrastructure As Code module, you can:
 
 ![infra 3.png "image(241).png"](../../../assets/images/infra-3.png "image(241).png")
 
+## Workflows packages
+
+Use the Infrastructure extension's `fetch` and `push` actions with explicit
+`options.sync_hives` selections. A general sync skips Workflows. Select
+`workflow` to manage candidate package digests and named profiles. The
+`workflow_connection`, `workflow_table` and `workflow_library` records are
+separate choices. Publish or import the package in the destination
+organization first.
+
+For a candidate-only update, use this selection in the request options.
+It leaves the active policy alone.
+
+```json
+{
+  "sync_hives": {
+    "workflow": true,
+    "workflow_policy": false
+  },
+  "is_force": false
+}
+```
+
+To activate a policy, select `workflow_policy` separately. Supply
+`options.workflow_approvals` keyed by workflow name with the reviewed
+`profile`, `release_sha256`, `proof_sha256`, `revision`, `policy_etag` and
+`expected_version`. Use the policy's current write version. For creation,
+use `"0"` for the etag and an empty string for the version. A configuration
+backup cannot supply approval. See [Release a package](../../../3-detection-response/workflows/releases.md).
+
+Workflows refuses force updates and options that skip inaccessible or
+refused records. If a push stops, check each record before retrying.
+Earlier writes can remain in place. For staged updates, use the
+[Workflows fleet rollout](../../../3-detection-response/workflows/multi-org.md#plan-a-fleet-rollout).
+
 ## Actions via REST API
 
 The REST interface for the Infrastructure extension mimics the CLI tool. The following REST API actions can be sent to interact with the Infrastructure extension:

@@ -9,9 +9,33 @@ schemas, dependency locks and tests needed to produce an immutable package.
 Publishing that package makes it available for review; it does not grant it
 permission to run.
 
-This page describes the package-based experimental format. It is incompatible
-with the earlier inline-source format. Use matching versions of the service,
-SDK and toolchain. Experimental access is required for hosted operations.
+Choose **Library** in Workflows to start in the console. **Project** opens
+the starter catalog. **Import** lets you select a local project directory.
+Use the CLI for an offline build, or the SDKs to automate the release.
+
+!!! note "Check client compatibility"
+    Run `limacharlie workflow --help` before using the CLI examples in this
+    guide. They require the package-based client with `tool`, `build`,
+    `package` and `release` commands. If you see only inline-source commands
+    or the group is missing, use the [console quickstart](quickstart.md).
+    Installing a native compiler alone won't add these commands to the CLI.
+
+## Edit a project with the Assistant
+
+Open the file you want to change, select **Assistant** and choose an available
+AI Sessions profile. Review the file before sending it. The request includes
+the selected file's contents and your instructions. Keep credentials, customer
+data and live event samples out of both.
+
+For example, open the decision starter's test file and ask the Assistant
+to assert that neither branch proposes an external action. Review the proposed replacement
+for the whole file. **Apply** changes the open draft. If you edited the draft
+or switched files, request a fresh proposal. Use **Undo** to revert the edit.
+
+Check the files, rebuild and rerun the tests after an edit. The Assistant
+cannot publish a release, approve it or start a run through this editor.
+Download your edits before replacing the draft. For a Git-managed workflow,
+commit the source and locks to your repository.
 
 ## Orchestration and Python activities
 
@@ -41,8 +65,8 @@ does not execute it or bypass a required approval.
 | `workflow.toml` | Entry point, included files, schema paths, suite, aliases and target runtime |
 | `flow.py` | Statically compiled orchestration with explicit step IDs |
 | `decisions/` | Ordinary Python activity implementations |
-| `schemas/` | Input, output and configuration schemas |
-| `tests/workflow.json` | Versioned orchestration tests and expected observations |
+| Schema paths in `workflow.toml` | Input, output and configuration schemas. The console starter uses `schema.json` and `config.json`. |
+| File named by `suite` | Test cases and expected results. The console starter uses `tests.json` and the CLI starter uses `tests/workflow.json`. |
 | `pyproject.toml` | Project metadata and static dependencies |
 | `pylock.toml` | Exact compatible wheels and their hashes |
 | `workflow.lock` | Compiler, runtime, catalog and dependency pins |
@@ -77,8 +101,10 @@ does not search the project for an interpreter or download a replacement.
 
 ## Build a decision project
 
-The decision starter is an offline example with both outcomes of a branch. It
-requires no organization, API key or external service.
+The CLI starter `decision@1` tests both outcomes of the `respond` branch.
+It runs offline without an organization or API key. If you plan to follow
+the [quickstart](quickstart.md), edit `demo/workflow.toml` after `init` to
+declare `capture_fields = ["input.flag"]` at the top level.
 
 ```bash
 limacharlie workflow init demo --template decision@1
@@ -100,6 +126,31 @@ appropriate only for code you trust. It does not establish sandbox isolation or
 satisfy a hosted release gate. A package test that needs an unavailable isolated
 runtime reports `isolated_runtime_unavailable`; it does not silently execute on
 the host or contact a hosted service.
+
+## Use an SDK
+
+Use a client that supports packages. In Python, `WorkflowProject` in
+`limacharlie.workflow` manages a local project. Its `build` method returns a
+bundle under `package` on success. Pass that bundle to `test`. For hosted
+operations, construct `Workflows` from `limacharlie.sdk.workflows` with an
+authenticated organization. In Go, call the Workflows methods on
+`Organization` with the corresponding typed requests.
+
+| Task | Python | Go |
+| --- | --- | --- |
+| Get hosted starters | `get_authoring_catalog` | `WorkflowGetAuthoringCatalog` |
+| Compile uploaded source | `compile_project` | `WorkflowCompileProject` |
+| Save the candidate | `save_workflow` | `WorkflowPutCandidate` |
+| Run hosted tests | `test_package` | `WorkflowTestPackage` |
+| Prepare and review | `prepare_release`, `add_review` | `WorkflowPrepareRelease`, `WorkflowAddReview` |
+| Activate and verify | `pin_policy`, `reconcile_release`, `get_current_release` | `WorkflowPinPolicy`, `WorkflowGetCurrentRelease` |
+| Start and inspect | `start_run`, `get_run`, `inspect_run` | `WorkflowStartRun`, `WorkflowGetRun`, `WorkflowInspectRun` |
+| Replay and check status | `create_replay`, `get_replay` | `WorkflowCreateReplay`, `WorkflowGetReplay` |
+| Check a schedule | `get_schedule` | `WorkflowGetSchedule` |
+
+For each mutation that takes an idempotency key, keep the key with the
+original request. Follow the [release steps](releases.md) for policy versions,
+review and reconciliation. Check a job's status after submission.
 
 ## Hosted compilation
 

@@ -71,32 +71,18 @@ A few types need care:
 
 ## Workflows packages
 
-Workflows uses published immutable packages. Git stores candidate package digests,
-named binding profiles and optional shared resources. It does not store approval
-receipts or replace package publication and testing.
+Leave `workflow` and `workflow_policy` off in both `sync_hives` and
+`export_hives` for [package-based Workflows](../../../3-detection-response/workflows/index.md).
+These opt-in switches default to off. They expect the earlier inline source
+and revision format. A package candidate contains an artifact digest and
+profiles, so the inline source check can stop an apply before it writes
+any records.
 
-Select `workflow`, `workflow_policy`, `workflow_connection`, `workflow_table` and
-`workflow_library` independently; all default off. For a fleet managed through
-Infrastructure, select candidates and resources and leave `workflow_policy` off.
-Updating a candidate preserves the active release. See
-[Release a package](../../../3-detection-response/workflows/releases.md).
-
-An on-demand apply that selects policy records requires `workflow_approvals`
-supplied with that request, keyed by workflow name. Each receipt must identify
-the reviewed profile, release, proof, revision, current policy etag and write
-version. Approval data in Git is ignored. Scheduled applies have no such receipts
-and cannot activate a policy from the repository.
-
-When any Workflows hive is selected, the root file and every include must be
-alias-free. Selected records are validated before writes begin. A refusal stops
-the apply, but earlier successful writes can remain committed. Public applies
-are sent once; after a timeout or uncertain response, inspect current records
-and write versions before choosing another apply. Do not treat matching package
-content as proof that this request owns the write.
-
-Workflow exports use JSON syntax in `.yaml` files to preserve numeric values;
-JSON is valid YAML. Exports contain package and resource references, not package
-bytes, referenced credentials or review receipts.
+Keep the project, dependencies, tests and desired profiles in Git. You can
+still use Git Sync for other organization settings. Publish the package
+separately and use [Infrastructure](infrastructure.md#workflows-packages)
+to apply a candidate or promote a reviewed release. Keep approvals and
+write receipts outside the repository.
 
 ## Repository structure
 

@@ -12,11 +12,20 @@ the trigger in the package and grant its use in the policy.
 
 `POST /v1/workflows/{oid}/runs` takes `workflow`, an `inputs` object and
 `idempotency_key`. It requires `workflow.exec`, and the policy must allow manual
-starts. The response identifies the admitted run and selected release.
+starts with `allow_manual`. The package must declare the `manual` trigger.
+The response identifies the admitted run and selected release.
 
 Keep the key with the exact request. Repeat it to recover an uncertain reply;
 a new key can create another run. An accepted response is not a completed result.
 Read the run and its events to follow progress.
+
+For the [package CLI](projects.md), put `{"flag":true}` in `inputs.json`
+for the decision starter. Set `OID` to the organization ID and `RUN_KEY`
+to a unique key for this run.
+
+```bash
+limacharlie --oid "$OID" --output json workflow run start --workflow demo --inputs-file inputs.json --idempotency-key "$RUN_KEY"
+```
 
 ## From a D&R rule
 
@@ -52,14 +61,29 @@ provider callback. Those have different authority and occurrence requirements.
 
 ## Schedules
 
-Declare the schedule in the packaged project with its cron expression, IANA time
-zone, missed-slot policy and schema-valid inputs. The policy must allow scheduled
-starts. Changing a schedule changes the package and requires release preparation.
+In `workflow.toml`, add `"schedule"` to the top-level `triggers` list and
+define a `[schedule]` table. For the decision starter, replace the existing
+`triggers` line with `triggers = ["manual", "schedule"]`. Keep other top-level
+fields above the table. Append this table to run at 9 a.m. Pacific time on
+weekdays.
 
-Choose whether an interrupted schedule should skip stale work or catch up once.
-A catch-up is not a request to replay every missed minute. Read
-`GET /schedules/{workflow}` for the selected release, schedule state and next due
-time. Do not infer activation merely because a candidate contains a schedule.
+```toml
+[schedule]
+cron = "0 9 * * 1-5"
+timezone = "America/Los_Angeles"
+missed = "skip"
+inputs = { flag = true }
+```
+
+Use a five-field cron expression, an IANA time zone and inputs that match
+the workflow schema. Set `missed` to `skip` to drop missed work or `once` to
+catch up once after an interruption.
+
+Rebuild, publish and test the package. Add `"allow_schedule": true` to the
+proposed policy and [activate the reviewed release](releases.md). To keep
+manual starts, keep `allow_manual` as well. Check **Schedule** in
+**Governance** or read `GET /v1/workflows/{oid}/schedules/{workflow}` for
+the release, state and next due time.
 
 Each accepted slot has a stable delivery identity. Admission limits and current
 authority still apply. Use explicit time zones and test daylight-saving boundaries

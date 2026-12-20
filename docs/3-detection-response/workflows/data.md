@@ -34,8 +34,11 @@ a refusal without the optional reason code.
 
 ## Capture evidence deliberately
 
-The policy's `capture` object selects fields, retention and whether evidence is
-required. Selectors are checked against the package and catalog. Activity logs
+Declare `capture_fields` at the top level of `workflow.toml` before building.
+Select a subset in the policy's `capture.fields` and set `retention_seconds`
+and `required` inside `capture`. For example, the [quickstart](quickstart.md)
+captures only the synthetic flag. Set `inspect_fields` and `inspect_seconds`
+separately to allow inspection. Selectors are checked against the package and catalog. Activity logs
 require the explicit `activity.log` selector; they are not automatically retained.
 
 Omitting capture does not mean capture everything. Required evidence can prevent
