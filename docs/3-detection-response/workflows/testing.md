@@ -33,6 +33,9 @@ waiting for a one-hour workflow timer.
 
 ## Local feedback and CI
 
+Use the [package CLI](projects.md) with the local `decision@1` starter.
+The hosted starter has different suite and case IDs.
+
 ```bash
 limacharlie --output json workflow test --package demo.json --junit report.xml
 limacharlie --output json workflow simulate --package demo.json --case decision/then
@@ -104,6 +107,16 @@ same summary while proposing a different destination, more requests or a
 different approval requirement.
 
 ## Hosted replay jobs
+
+Open the run in **Runs**. In **Evidence**, enter the candidate artifact
+digest to compare a change, or leave it blank to replay the original package.
+Select **Replay**. Check **Changes** for the first difference and follow it
+back to the source. The comparison uses captured observations and makes no
+live provider calls.
+
+With the API, submit `POST /v1/workflows/{oid}/replays` with `run_id`,
+`idempotency_key` and an optional `candidate_sha256`. Use the same identity
+to read `GET /v1/workflows/{oid}/replays/{replay_id}`.
 
 A replay containing managed Python work can return `evaluating` without a
 comparison. Read the same replay ID until it reaches a terminal state. Reuse the

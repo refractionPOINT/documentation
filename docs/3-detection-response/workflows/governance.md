@@ -15,9 +15,10 @@ binding identities, destination resources, Secret references, requested operatio
 test proof, child dependencies, capture settings and limits. A source-only save
 must not approve any of them.
 
-Use the [release procedure](releases.md) for exact conditional activation. Console
-controls must correspond to the package-based service; older inline-source
-approval controls cannot approve a package release.
+In **Governance**, compare the current policy with the proposed one. Use
+**Review** to prepare the release and **Activate** to apply the reviewed
+policy. Follow the [release procedure](releases.md) if the policy changed
+while you were reviewing it.
 
 ## Release gates
 
@@ -120,13 +121,10 @@ replace a trusted hosted proof or silently change the suite used by a release.
 
 ## Manage workflows as code
 
-Keep desired candidates, profiles and policy requests in version control. Use
-[Infrastructure as Code](../../5-integrations/extensions/limacharlie/infrastructure.md) and
-[Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md) for organization
-configuration, while preserving the release preparation, review and conditional
-activation steps.
+Keep source, locks, tests and desired profiles in Git. Use
+[Infrastructure](multi-org.md#infrastructure-as-code) for package candidates
+and reviewed policy updates. Keep the [Git Sync workflow switches](../../5-integrations/extensions/limacharlie/git-sync.md#workflows-packages)
+off for packages.
 
-Stage packages and referenced resources before activating policies. A generic
-Hive import must not skip test proof or copy one organization's resolved binding
-digest to another. See [Multiple organizations](multi-org.md) for durable rollout
-and rollback behavior.
+Stage packages and referenced resources before activating policies. Prepare
+each release against its own organization's bindings and test proof.

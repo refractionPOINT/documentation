@@ -1,91 +1,99 @@
 ---
-description: Build an offline decision project, then publish and activate its exact package through a reviewed release.
+description: Build a decision workflow, approve it for one organization, then run it with test inputs and replay the result.
 ---
 
 # Quickstart
 
-Start with a project that makes a decision without contacting an external
-service. This verifies the compiler, package format and tests before credentials
-or real actions are involved.
+Build a workflow that takes a Boolean field called `flag`. When `flag` is true,
+the workflow takes the `review` branch. Otherwise it takes `skip`. Both branches
+return the original input. Neither contacts a provider or asks anyone to approve
+an action.
 
-Use a matching experimental toolchain and SDK. Follow the explicit
-[toolchain installation](projects.md#install-the-toolchain-explicitly) procedure;
-an arbitrary executable bundled with a project is not a trusted compiler.
+Use a test organization with Workflows enabled. You'll need a second person to
+approve the release in this example. Check the [permissions](index.md#permissions)
+for each role before you start.
 
-## Build and test locally
+## Build the decision package
 
-```bash
-limacharlie workflow init demo --template decision@1
-limacharlie workflow lock --project demo
-limacharlie workflow validate --project demo --locked
-limacharlie workflow build --project demo --locked --out demo.json
-limacharlie workflow digest --package demo.json
-limacharlie --output json workflow test --package demo.json --junit report.xml
+1. Open **Workflows** in the web app. Choose **Library**, then **Project**.
+   Select `decision` in **Catalog**.
+2. Read `flow.py`, `schema.json` and the two cases in `tests.json`. You can
+   [ask the Assistant for an edit](projects.md#edit-a-project-with-the-assistant).
+   Keep the starter logic for this walkthrough.
+3. To replay the run later, add `capture_fields = ["input.flag"]` under the
+   top-level `triggers` line in `workflow.toml`. This declares the field that
+   the release policy can capture.
+4. Select **Check JSON, TOML and lock files**. Fix any errors, then select
+   **Upload private draft and build**. The build compiles the Python source.
+5. Save the build ID. When the build succeeds, select **Open** next to the
+   artifact digest. This opens the published package. Editing a file means
+   you need to check and build it again.
+
+If you work in Git, you can [build locally with the CLI or SDK](projects.md#build-a-decision-project)
+and [publish the package](releases.md#publish-verified-content) instead. Make the
+same `capture_fields` edit before building. Open the artifact by digest in
+**Library** and continue here.
+
+## Save a candidate and run the tests
+
+Under **Candidate**, enter an unused workflow name such as `demo` and select
+**Review**. For this project, keep the profile map `{"default":{}}`. The
+workflow needs no credentials. Check the proposed artifact, select **Save**,
+then open **Release**.
+
+In **Governance**, choose `default`. Run **Tests** with empty objects for
+configuration and child releases. Wait for the hosted test build to finish.
+Check the report for both values of `flag`. A local test report cannot satisfy
+the hosted test requirement.
+
+## Approve and activate the release
+
+For this new workflow, enter the following JSON in **Proposed** policy.
+It allows manual starts and requires tests and review. It sets a one-hour
+inspection window and a one-hour retention period for the synthetic flag.
+
+```json
+{
+  "allow_manual": true,
+  "require_tests": true,
+  "require_review": true,
+  "inspect_seconds": 3600,
+  "inspect_fields": ["input.flag"],
+  "capture": {
+    "fields": ["input.flag"],
+    "retention_seconds": 3600,
+    "required": true
+  }
+}
 ```
 
-The decision starter tests both outcomes of its branch. Read its source, schemas
-and suite, change an expected result, and confirm the test reports the mismatch.
-Restore the expectation before continuing. Commit the project and lock files;
-keep generated bundles and reports outside the included source inventory.
+1. Select **Review**. Check the artifact, profile, policy and test proof. Give
+   the reviewer the release digest.
+2. The reviewer enters that digest under **Release** in **Library**, checks
+   the package, bindings, test results and proposed changes, then selects
+   **Approve**. The reviewer must be a signed-in user who neither prepared
+   the release nor contributed to it.
+3. Return to **Governance** and prepare the same proposal again with **Review**.
+   Check that the release and proof still match. Resolve any blockers other
+   than `not_active`. Select **Activate** and confirm.
+4. Check that **Current** shows the expected release and state `ready`. If
+   someone changed the policy, refresh and [review the new version](releases.md#activate-with-a-conditional-policy-write).
 
-A Python activity starter requires the pinned isolated runtime. An unavailable
-runtime produces an explicit failure; the tool does not run activity code on
-your host as a fallback. See [Workflow projects](projects.md).
+## Run, inspect and replay
 
-## Publish the exact package
+1. Open `demo` in **Library**. Enter `{"flag":true}` in **Inputs** and select
+   **Start run**. Follow the run ID in the receipt or find the run under
+   **Runs**.
+2. Check **Timeline** and **Jobs** for `respond` and `review`. Look for
+   `completed`. Select **Inspect** to check `input.flag` while inspection is
+   allowed.
+3. Under **Evidence**, leave **Candidate** empty and select **Replay**.
+   Wait for the [comparison](testing.md#hosted-replay-jobs). For this
+   unchanged package and complete input, expect `matched`.
+4. Start a new run with `{"flag":false}` and check that it takes `skip`.
+   Replay uses recorded inputs. Changing an input requires a new run or a test.
 
-Choose an enabled test organization and a credential with source read/write
-permissions. Keep the publication key with the package digest so an interrupted
-request can be resumed with the same inputs.
-
-```bash
-limacharlie --oid "$OID" --output json workflow package publish --file demo.json --idempotency-key "$PUBLISH_KEY" --wait 60
-```
-
-A queued build is not a successful build. If it is still pending when the wait
-ends, read that build's status. Confirm the completed artifact matches the local
-digest. Publication alone cannot start a run.
-
-## Prepare and activate
-
-Follow [Release a package](releases.md) for the request schemas and conditional
-write rules:
-
-1. Save a candidate naming the published artifact and an explicit binding profile.
-2. Run the hosted suite for that profile's configuration and child dependencies.
-3. Prepare with the current policy etag and the full proposed grants. A decision
-   project needs no provider identity or connection. Enable manual starts for
-   this example, because the next section starts the run manually.
-4. Inspect the exact release and proof. Complete any required release review.
-5. Conditionally write the prepared policy, reconcile it, then read the selected
-   release again.
-
-```bash
-limacharlie --oid "$OID" --output json workflow release current --workflow demo
-```
-
-Do not substitute the package digest for the release or binding digest. Do not
-copy a historical policy etag into a new activation request. A conflict means
-another change needs to be read and reviewed.
-
-## Run and inspect
-
-Start through the SDK's `start_run` operation with `workflow`, schema-valid
-`inputs` and a stable `idempotency_key`. Read the returned run and its paginated
-jobs and events. A start receipt acknowledges admission, not completion.
-
-Repeating the same request with its original key recovers an uncertain reply.
-Changing the key requests another run. Do not use repeated starts to diagnose
-an unknown external write.
-
-Run history records control flow and outcomes. Field values and replay evidence
-require explicit capture or inspection policy and separate access. Enabling
-capture later cannot reconstruct observations that were never retained.
-
-## Next steps
-
-- Add isolated computation and brokered reads: [Orchestration](language.md).
-- Propose and approve a real change: [Actions and receipts](actions.md).
-- Automate starts: [Triggers](triggers.md).
-- Diagnose and recover a run: [Runs and operations](operations.md).
-- Distribute one package with different bindings: [Multiple organizations](multi-org.md).
+Next, [schedule the workflow](triggers.md#schedules) or add a
+[provider action](actions.md). A release review authorizes a particular
+deployment. An [action approval](operations.md#approvals) covers one proposed
+change during a run.

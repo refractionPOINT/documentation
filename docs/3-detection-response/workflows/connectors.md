@@ -4,7 +4,11 @@ description: Discover the exact versioned provider operations supported by a Wor
 
 # Operation catalog
 
-Use `GET /catalog` to inspect the operations and limits supported by the
+In **Workflows**, open **Library** and select **Catalog**. Search for an
+operation and check its inputs, outputs, approval requirement and receipt
+support before adding it to a project.
+
+Use `GET /v1/workflows/{oid}/catalog` to inspect the operations and limits supported by the
 package-based service. The SDK and toolchain expose the same contract for
 validation. A provider integration also needs the trusted regional adapter,
 package pin, binding and current grants.
@@ -57,7 +61,9 @@ is unavailable. A successful lookup with zero matches means the index
 returned no strong candidate.
 
 The lookup uses current data, even for older events. Keep the event time
-and whether it came from a backfill in your workflow input. Replaying a
+and whether it came from a backfill in your workflow input. If you count
+backfills separately, use the event time for those counts and store the
+prior identity in your own workflow state. Replaying a
 captured read preserves its original lookup time in `observed_at_ms`.
 
 ## Read an operation descriptor

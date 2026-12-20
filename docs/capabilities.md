@@ -598,13 +598,13 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Workflows (experimental) {#workflows}
 
-- What it does: Connects events, decisions, approvals and actions in durable, versioned automation. Package-based Workflows adds Python projects, locked dependencies, offline tests, hosted compilation and separately reviewed organization bindings. Ordinary Python activities compute decisions; explicit plan actions control privileged changes. Use test proofs and version-guarded policy updates to release a package, inspect run history and permitted evidence, and promote across organizations using complete health observations and durable write receipts.
+- What it does: Runs versioned automation in response to events, on a schedule or on demand. Build and test a Python project, review its permissions and activate a release. Follow a run, approve individual actions and replay captured observations without repeating writes.
 - Good fit for: Teams in the experimental rollout that need repeatable automation across services, and service providers running one approved workflow across many customer organizations. Confirm access for the organization before proposing Workflows.
 - Requires: none
-- Works with: [Configuration as code](#git-sync) for version-controlled organization configuration and reviewed deployment bindings. Supported cloud adapters can be turned off or on with separate workflow actions; users compose any delays and approvals.
-- You provide: An enabled organization, explicit workflow permissions, a matching toolchain, a tested package and reviewed bindings and policy. Hosted package tests also require policy-read access. Credential references are configured separately from source.
+- Works with: [AI Sessions](#soc-bots) for proposed file edits and [Infrastructure](5-integrations/extensions/limacharlie/infrastructure.md#workflows-packages) for reviewed package rollouts.
+- You provide: An enabled organization, explicit workflow permissions, a tested package and reviewed bindings and policy. Supply credential references separately for provider operations.
 - Onboarding: `advanced`
-- Set up: [Workflow projects](3-detection-response/workflows/projects.md), [Release a package](3-detection-response/workflows/releases.md)
+- Set up: [Workflows quickstart](3-detection-response/workflows/quickstart.md), [Workflow projects](3-detection-response/workflows/projects.md), [Release a package](3-detection-response/workflows/releases.md)
 - Console: **Workflows** in the beta sidebar
 - CLI: `limacharlie workflow`
 - Pricing: pricing page
@@ -728,7 +728,6 @@ Tools for running a large fleet of sensors. None of them is needed to get starte
 - What it does: Keeps an organization's configuration in a Git repository. One repository can configure many organizations, so a rule written once reaches every customer.
 - Good fit for: Service providers and teams that manage configuration through Git.
 - Requires: none
-- Works with: [Workflows](#workflows) package candidates and shared resources; policy activation requires a separately supplied reviewed release approval.
 - You provide: A Git repository and a deploy key.
 - Onboarding: `optional`
 - Set up: [Git Sync](5-integrations/extensions/limacharlie/git-sync.md), [Run your MSSP from Git](1-getting-started/mssp-iac-tutorial.md)

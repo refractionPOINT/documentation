@@ -112,36 +112,16 @@ You can request deletion with a user session or a user API key. Organization API
     The first call prints a confirmation token. Make the second call within 60 seconds to request deletion. If a workflow review is required, continue in the web app.
 
     ```bash
-    limacharlie org delete --oid OID
-    limacharlie org delete --oid OID --confirm-token TOKEN
+    limacharlie --oid OID org delete
+    limacharlie --oid OID org delete --confirm-token TOKEN
     ```
 
 === "Python"
 
-    ```python
-    import time
-    from limacharlie.client import Client
-    from limacharlie.errors import ApiError
-    from limacharlie.sdk.organization import Organization
-
-    client = Client(oid='ORG_ID', uid='USER_ID', api_key='USER_API_KEY')
-    org = Organization(client)
-
-    # First call returns {"confirmation": "<token>"}
-    token = org.delete_org()["confirmation"]
-
-    # Request deletion within 1 minute. A 503 means it is still pending.
-    # A required workflow review must be completed in the web app.
-    deadline = time.time() + 15 * 60
-    while True:
-        try:
-            org.delete_org(token)
-            break
-        except ApiError as e:
-            if e.status_code != 503 or time.time() > deadline:
-                raise
-            time.sleep(2)
-    ```
+    On an authenticated `Organization`, call `delete_org()` and read
+    `confirmation` from the response. Pass that token to `delete_org(token)`
+    within one minute. For an `ApiError`, check `status_code` and
+    `response_body` before deciding whether to retry.
 
 === "REST API"
 
@@ -157,9 +137,21 @@ You can request deletion with a user session or a user API key. Organization API
       -H "Authorization: Bearer $LC_JWT"
     ```
 
-Send the `DELETE` within one minute of getting the token. The deletion can take several minutes. If it returns `503`, the JSON body carries `"retryable": true` next to `error` and `reason` fields: wait for the `Retry-After` delay (in seconds) and retry the same `DELETE` with the same token. Once the deletion has been accepted, the token can be retried for up to 15 minutes. If the API says the token expired and the organization still exists, get a new confirmation token.
+Send the first deletion request within one minute of getting the token.
+Handle the response before retrying. The CLI and Python SDK do not retry
+a `503` automatically.
 
-The Python `delete_org()` and the CLI do not retry a `503` for you. Retry the second call yourself, as the Python example above does. In Python the `503` raises `ApiError` with `status_code` 503.
+- **409** with `error` set to `workflows_review_required` and `retryable` set
+  to `false` means **stop automated retries**. Sign in to the web app with
+  the same account, reopen **Delete Organization**, confirm the organization
+  and [review pending actions](../3-detection-response/workflows/operations.md#review-pending-actions).
+  An API key cannot make those decisions.
+- **503** with `retryable` set to `true` means deletion is pending. Wait for
+  the `Retry-After` delay in seconds before repeating the request with the
+  same token. Once accepted, the token has a 15-minute retry window. If it
+  expires, check whether the organization still exists before getting a new
+  confirmation. If the web app asks you to review actions, complete that
+  review before continuing.
 
 ### Offboarding a customer organization
 
