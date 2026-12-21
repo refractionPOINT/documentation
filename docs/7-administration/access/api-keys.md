@@ -76,7 +76,7 @@ You may also use a User API Key to get the list of organizations available to it
 
 The response is a JSON object with an `orgs` list, each entry carrying the requested `oid` and `name`. Use `offset` and `limit` to page through large lists.
 
-User API keys are managed from your user settings in the web app. The CLI and the REST routes documented here manage Organization API keys only. Rotate a user key the same way as an Organization key: create a new one, switch your clients over, delete the old one.
+User API keys are managed from your user settings in the web app. The CLI and the REST routes under [Programmatic Management](#programmatic-management) manage Organization API keys only. To limit a User API key to an IP range, create it through the REST API, see [Allowed IP Range](#allowed-ip-range). Rotate a user key the same way as an Organization key: create a new one, switch your clients over, delete the old one.
 
 A User API key cannot create other User API keys. Key creation needs a signed-in session: a request made with a JWT obtained from an API key (including the tokens AI Sessions give their agents) is refused with `HTTP 403`.
 
