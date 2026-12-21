@@ -110,7 +110,7 @@ Saving these credentials replaces your previous Claude credential. Temporary cre
 
 The runner sets `CLAUDE_CODE_USE_BEDROCK=1` and the appropriate `AWS_*` environment variables on the Claude subprocess automatically.
 
-See [Alternative AI Providers: Amazon Bedrock](alternative-providers.md#amazon-bedrock) for the IAM permissions, region selection, and model ID format. Those instructions apply to the user-side flow too; only the credential entry path differs (this endpoint instead of an `ai_agent` Hive record).
+See [Alternative AI Providers: Amazon Bedrock](alternative-providers.md#amazon-bedrock) for the IAM permissions, region selection, and how to choose an exact model ID. For a bot, see [SOC Bots on Bedrock](soc-bots.md#bedrock-routing).
 
 #### Option D: Google Cloud Vertex AI
 
