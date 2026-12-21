@@ -14,7 +14,7 @@ By default, you can create a new organization only while you are a direct member
 
 ## How Do I Delete an Organization?
 
-You need both `billing.ctrl` and `user.ctrl` on the organization. Among built-in roles, only Owner has both. Select **Delete Organization** in **Billing & Usage** or **Edit Organization** and confirm. Deletion is permanent. If prompted, [review pending workflow actions](../../3-detection-response/workflows/operations.md#review-pending-actions) using the same signed-in account.
+You need both `billing.ctrl` and `user.ctrl` on the organization, which among the built-in roles only Owner has. Navigate to the bottom of the Billing & Usage section of the organization you want to delete, and click Delete Organization button. Note that this action is final and cannot be undone.
 
 ![account 3](../../assets/images/account-3.png)
 

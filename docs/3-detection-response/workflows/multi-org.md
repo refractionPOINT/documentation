@@ -120,9 +120,9 @@ was not published to that organization). Alert on `apply_failed` with a
 D&R rule. See [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows).
 
 Give repository writers policy access only if they should be able to grant
-what the policy grants. A policy that sets `require_review` waits for a
-second identity with `workflow.approve` in each organization; see
-[Optional review](releases.md#optional-review).
+what the policy grants. A policy that sets `require_review` waits, in each
+organization, for a reviewer with `workflow.approve` who did not write it;
+see [Optional review](releases.md#optional-review).
 
 ### Release a new version
 
@@ -235,7 +235,8 @@ max_active: 20000
   as well as in the tenant. An MSSP key that covers both passes.
 - `source_orgs` holds up to 10,000 organization IDs and never the home
   organization itself. It is a live control: adding a tenant is one list edit
-  and creates no new release or review.
+  and creates no new release or review. Whoever adds one needs read access
+  to the Secrets, connections and tables the policy names.
 - The platform stamps the source organization from the rule's own
   organization, never from rule content. The flow reads it as
   `trigger.get("source_oid")`, and each run records it.
@@ -260,8 +261,9 @@ once per rule and reason per minute. Reasons include `SOURCE_NOT_ALLOWED`,
 
 For chargeback, filter runs by tenant with
 `limacharlie workflow run list --workflow score-entity --source-oid OID`, and
-read runs and events per source organization per month with
-`limacharlie workflow usage --period YYYY-MM --by source`.
+read runs and events per source organization per month with the Python SDK:
+`Workflows(org).run_usage(period="YYYY-MM", by="source")`. The call needs
+`workflow_policy.get`.
 
 ## Limits
 

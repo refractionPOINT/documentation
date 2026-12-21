@@ -79,7 +79,7 @@ hives:
         profile_sha256: <digest of the default profile>
         allow_manual: true
         dr_rules: [score-detections]
-        tables: {runtime_config: read, entity_scores: write}
+        tables: {score-entity-flags: read, score-entity-scores: write}
         max_active: 2000
         queue: {max_per_key: 1000, max_total: 100000, ttl_seconds: 86400}
       usr_mtd:
@@ -96,7 +96,9 @@ Editing the draft alone never changes what runs.
 **`workflow_policy/<name>`** selects the package and one profile, grants
 what the workflow may do, and sets live controls. `package_sha256` must
 match the draft's, and `profile_sha256` must be the digest of the selected
-profile. See [Governance](governance.md#policy-fields) for every field.
+profile. The policy's `tables` names the `workflow_table` records, not the
+aliases of the profile. See [Governance](governance.md#policy-fields) for
+every field.
 
 Both records use `version: 3`. Older versions are refused with
 `UNSUPPORTED_VERSION`.
@@ -154,7 +156,7 @@ stored:
 | `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
 | `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
 | `PROFILE_MISMATCH` | 422 | `profile_sha256` does not match the draft's profile. Render the records again. |
-| `CANDIDATE_NOT_FOUND` | 422 | No `workflow` draft with this name exists. Write it first. |
+| `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. |
 | `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. Write the policy again. |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer. |
@@ -172,9 +174,8 @@ Disabling, deleting or pausing a policy, and changing only live controls or
 metadata, need no check and work even while Workflows is unavailable.
 
 The check is not the only gate. If a policy reaches Hive without it, the
-platform freezes the release on the first start, with Hive's recorded last
-writer as the author, and runs every check again. A failure then shows as
-`blocked` with the reason.
+platform freezes the release when it next reads the policy, and runs every
+check again. A failure then shows as `blocked` with the reason.
 
 ### Equal writes are idempotent
 
@@ -185,9 +186,20 @@ release, with the same author and review state. Live controls (`paused`,
 `owner`, `monitor`) are not part of the release. Changing them applies at
 once and never creates a new release or a new review.
 
-A Secret or connection that was recreated or rotated since the release
-froze needs a rebind: write the unchanged policy again. That freezes a new
-release, which needs a new review when the policy requires one.
+### When to write the policy again
+
+A release is bound to the exact records it was checked against. After some
+changes to those records, the status is `blocked` with `STALE_REFERENCES`
+until you write the unchanged policy again. That freezes a new release,
+which needs a new review when the policy requires one.
+
+| Change | Write the policy again |
+| --- | --- |
+| New value in the Secret of the policy's `identity` or a target | No |
+| Deleting and recreating a referenced record under the same name | Yes |
+| Any change to a shared connection, or a new value in its Secret | Yes |
+| Changing a table's `columns` | Yes |
+| Changing a table's `ttl_seconds`, `ttl_from` or `max_records` | No |
 
 ## Check activation status
 
@@ -209,6 +221,9 @@ complete it.
 | `revoked` | The release or workflow was revoked |
 | `blocked` | A check failed after the write; read `reason` |
 
+A policy that is paused and also waits for review shows `awaiting_review`.
+The console shows `ready` as **Active**.
+
 Each status carries the release, intent and package digests and the
 release author. Existing runs keep the release they started with. New runs
 use the release the live policy selects.
@@ -218,11 +233,21 @@ Schedules arm as soon as the release is ready, with no further call.
 ## Optional review
 
 Set `require_review: true` in the policy to hold a new release in
-`awaiting_review` until a second identity approves it. Any user or API key
-with `workflow.approve`, other than the release author, can approve. The
-author is the identity whose policy write first froze the release.
+`awaiting_review` until a second person approves it. Any user or API key
+with `workflow.approve` can review, except the author of the policy.
 `review target` and the decisions need only `workflow.approve`; `review list`
 also needs `workflow.get` and `workflow_policy.get`.
+
+As with [run approvals](operations.md#who-can-decide), Workflows compares
+people. The author cannot review the release with any of their API keys. An
+organization API key is its own person, so when CI writes the policy with an
+organization key, any person or another organization key with
+`workflow.approve` can review it.
+
+If Workflows cannot tell who wrote the policy, nobody can approve the
+release. `can_review` is then `false` for everyone. Have a user or an API
+key write a changed policy to give the new release a known author. Writing
+the same policy again does not help.
 
 ```bash
 limacharlie --oid "$OID" workflow review list
@@ -268,8 +293,11 @@ select **Roll back to this**.
 - Revocations still apply.
 - A release older than `keep_releases` is gone. Publish that commit again
   and write its policy.
-- If a referenced Secret, connection or table was deleted since, the
-  rollback shows `blocked` with `REFERENCE_INVALID`.
+- If a referenced Secret, connection or table was deleted or replaced since,
+  the rollback is refused with `REFERENCE_INVALID` and the current release
+  stays live. If the draft was deleted and recreated, the reason is
+  `CANDIDATE_RECREATED`. Publish and write the older version as a new release
+  instead.
 - With Git-managed records, revert both records in Git instead. The next
   sync writes the older policy, which selects the retained release the same
   way.

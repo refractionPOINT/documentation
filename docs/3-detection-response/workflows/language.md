@@ -47,15 +47,21 @@ error at its source location.
 - Statements: `x = await w.<op>("step_id", ...)`, `await w.<op>(...)`,
   `x = <expression>`, `if w.branch("step_id", <condition>): ... else: ...`
   and `return <expression>`.
-- Expressions: literals, names, `a["key"]` or `a.key` with literal keys,
-  dicts with literal string keys, lists, one comparison (`==`, `!=`, `<`,
-  `<=`, `>`, `>=`), `not`, and `and` or `or` of two operands.
+- Expressions: literals, names, `a["key"]`, `a.key` or `a.get("key", default)`
+  with literal keys, dicts with literal string keys, lists, one comparison
+  (`==`, `!=`, `<`, `<=`, `>`, `>=`), `not`, and `and` or `or` of two operands.
 - Every step ID is a literal string, unique in its scope. Aliases,
   operations and table names are literals too.
-- No loops, no arithmetic and no function calls other than `w.<op>`. Iterate
-  with `w.map` and compute in an activity. Do not rebind a name inside a
+- No loops, no arithmetic and no function calls other than `w.<op>` and
+  `.get`. Iterate with `w.map` and compute in an activity. Do not rebind a name inside a
   branch that was bound before it, and return after the `if`, not inside it.
 - Await every operation except `w.value`, `w.intent` and `w.on_cancel`.
+
+`a["key"]` and `a.key` fail the run when the key is absent. Use
+`a.get("key", default)` for a key that can be missing. The default is a
+literal, or a list or dict of literals, and is `None` when you leave it out.
+It works on any object the flow reads: inputs, `config`, `trigger`, flags and
+step results.
 
 Three names are always in scope: the input parameter, `config` (the
 release's frozen profile configuration) and `trigger`. `trigger["kind"]`
@@ -82,7 +88,11 @@ knows which tenant it is handling.
 | Call another workflow | `await w.subflow("id", "child_alias", inputs=..., timeout_s=...)` |
 | Compensation | `w.on_cancel("id", intent)`, `await w.restore("id", intent, timeout_s=...)` |
 
-`timeout_s` is a literal integer. The step ID is what you see in run
+`timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
+effects, flags and table steps default to 10 seconds, and an activity
+defaults to its `timeout_seconds`. Every other step that waits needs one. The
+run's own deadline still applies, 24 hours unless the policy sets
+[`limits.run_seconds`](governance.md#run-limits). The step ID is what you see in run
 history, the canvas, `run io`, test failures and suite assertions, so keep
 it stable when you edit the flow.
 
@@ -132,24 +142,31 @@ more = await w.collect("batch", max_items=256, timeout_s=60)
 - Without `until_ms`, `collect` returns what is queued now. Use it this way
   after a start `delay`: the run sleeps while the queue fills, then drains it.
 - With `until_ms=T`, it waits until `max_items` events are queued, `T`
-  passes or a flushed event arrives, bounded by `timeout_s`.
-- It returns the queued inputs in arrival order, at most `max_items` (up to
-  256) and `max_bytes` (up to 512 KiB).
+  passes or a flushed event arrives. A flushed event that is already queued
+  ends the wait at once.
+- Set `timeout_s` longer than the wait you ask for. If it passes first, the
+  step times out and takes nothing: the events stay queued for the next run.
+- It returns the queued inputs in arrival order, at most `max_items` (1 to
+  256) and `max_bytes` (16 KiB to 512 KiB). The event that started the run is
+  the run's input, not part of the batch.
 - `release=True` (the default) ends the run's ownership of the key when the
   step completes. Later events start a successor, and events already queued
   start one at once. `release=False` keeps the key for another `collect`.
   Ownership always ends when the run ends.
 - In a run started without a key, `collect` returns `[]` and records the
-  reason `unkeyed`.
+  reason `unkeyed`. After a `collect` that released the key, a later one
+  returns `[]` with the reason `released`.
+- Queued inputs are not kept for replay, so a capture of a run that collected
+  events is incomplete.
 
 ## Tables
 
 A table is a `workflow_table` Hive record. The flow refers to it by alias:
 declare the alias in `workflow.toml` (`[tables] alias = "read"` or
 `"write"`), map the alias to the record name in the profile
-(`tables: {alias: record-name}`) and grant it in the policy
-(`tables: {alias: read}`). See [Shared tables](data.md#shared-tables) for
-the record fields.
+(`tables: {alias: record-name}`) and grant the record in the policy
+(`tables: {record-name: read}`). The policy names the record, not the alias.
+See [Shared tables](data.md#shared-tables) for the record fields.
 
 ```python
 rec = await w.table_get("prev", "entity_scores", trigger["key"])  # {table, key, value?, etag?}
@@ -188,7 +205,9 @@ if w.branch("shadow", flags.get("shadow", False)):
     ...
 ```
 
-<!-- TODO(flags-default): confirm the `flags.get("name", default)` form once the compiler release that accepts it ships. -->
+Give every flag a default with `.get`, so the flow still runs before anyone
+has written the record. `flags["shadow"]` fails the run when the flag is not
+set.
 
 Each call reads the live value and records it in history, so a replay sees
 the same value. Two calls in one run can see different values. Read once at
@@ -234,7 +253,13 @@ depth and operation limits.
 | --- | --- |
 | `await_required` | Await every operation except `value`, `intent` and `on_cancel`. |
 | `literal_required` | Step IDs, aliases, keys and table names are literal strings. |
-| `unsupported_syntax` | Use the named Flow operations. Move logic into an activity. |
+| `unsupported_syntax`, `lowering_failed` | Use the named Flow operations. Move logic into an activity. |
+| `invalid_get` | Use `x.get("key", default)` with a literal key and a literal default. |
+| `duplicate_step` | Give every step in a scope its own ID. |
+| `reserved_name` | `input`, `config` and `trigger` are taken. Pick another step ID or name. |
+| `timeout_required` | Add `timeout_s=<seconds>` to the step. |
+| `invalid_collect` | Pass `max_items` (1 to 256) and `timeout_s`. `max_items`, `max_bytes` and `release` are literals. |
+| `invalid_table_key`, `invalid_table_op` | Write each key or operation as a dict literal with a literal table alias. |
 | `branch_rebinding_unsupported` | Bind a new name inside the branch. |
 | `branch_return_unsupported` | Return after the `if`. |
 | `return_after_branch_required` | One branch must continue after the `if`. |

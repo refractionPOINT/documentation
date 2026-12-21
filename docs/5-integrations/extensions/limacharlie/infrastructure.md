@@ -53,9 +53,10 @@ records.
 
 Writing an enabled `workflow_policy` activates the workflow; there is no
 other apply step and no approval payload. Publish the package in each target
-region first. A policy with `require_review` waits for another user or API
-key with `workflow.approve`. Check the result with
-`limacharlie workflow status get NAME`.
+region first. A policy with `require_review` waits for a reviewer with
+`workflow.approve` who did not write it. See
+[Optional review](../../../3-detection-response/workflows/releases.md#optional-review).
+Check the result with `limacharlie workflow status get NAME`.
 
 A push the API refused records of is an error that names each record and
 its reason, one per line:

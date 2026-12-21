@@ -102,17 +102,27 @@ receive them. Each event has the type `workflow_<kind>`:
 | --- | --- |
 | `workflow_run_failed` | A run ends `failed`, `timed_out`, `blocked` or `needs_resolution`. At most 60 per minute per workflow. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap |
-| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts or stops refusing work. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full`. |
-| `workflow_queue_full` | Keyed events are refused because a queue is full, or the queue crossed `monitor.queue_depth` |
-| `workflow_events_dropped` | Queued keyed events expired at `queue.ttl_seconds`, with a `count` |
-| `workflow_backlog`, `workflow_backlog_cleared` | The backlog crossed `monitor.backlog_runs` |
-| `workflow_lag`, `workflow_lag_cleared` | The lag crossed `monitor.lag_seconds` |
-| `workflow_activation_changed` | The activation status became `ready`, `blocked`, `denied` or `revoked` |
+| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). |
+| `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. |
+| `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
+| `workflow_backlog`, `workflow_backlog_cleared` | The backlog reached `monitor.backlog_runs`, or went back under it |
+| `workflow_lag`, `workflow_lag_cleared` | The lag reached `monitor.lag_seconds`, or went back under it |
+| `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
-| `workflow_trigger_refused` | In the **source** organization: a cross-organization start was refused |
+| `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`, at most once a minute per rule and reason. |
 
-Failures and limit events need no configuration. Threshold events need the
-matching `monitor` field. Events fire on changes, not on every check.
+Failure events cover runs you or a trigger started; a failed child shows in
+its parent. Failures and limit events need no configuration. Threshold
+events need the matching `monitor` field. Events fire on changes, not on
+every check.
+
+| `workflow_events_dropped` reason | Cause |
+| --- | --- |
+| `expired` | The events waited longer than `queue.ttl_seconds` |
+| `denied` | The policy no longer allows the rule or the source organization that sent them |
+| `invalid_input` | The live release's input schema no longer accepts them |
+| `missing` | The stored event could not be found |
+| `summary` | More than 60 drops in a minute, added up in one event |
 
 ```json
 {
@@ -184,6 +194,30 @@ With the API, fetch the pending approval before deciding. A decision request bin
 occurrence, approval ID, intent digest and expected revision. Keep its
 idempotency key with the exact decision.
 
+### Who can decide
+
+A user or an API key with `workflow.run.get` and `workflow.approve` can
+decide, with one exception: nobody approves a run they started or gave
+input to. Workflows compares people, not credentials:
+
+- A user and all of that user's API keys are one person. Starting a run
+  with your API key and approving it in the console is refused.
+- An organization API key is its own person, separate from every user and
+  from every other organization API key. An automation can start a run with
+  one key, and a person or a different organization key can approve it.
+- Giving input means that the run used a queued event you sent with a `key`,
+  a signal you sent or a callback you delivered. It also covers the inputs
+  a child or parent workflow used. It applies to the whole run, even when
+  the input did not lead to this approval.
+- D&R rules, webhooks and schedules are not people, so they rule nobody out.
+
+Each person votes once. If an approval needs several votes, each must come
+from a different person. One **Deny** ends the job as `blocked` with the
+reason `denied`. If more than 64 people gave input to a run, or Workflows
+cannot tell who sent one of the inputs, nobody can decide its approvals and
+they wait until they expire. Keep people who approve out of the group that
+sends keyed events by hand.
+
 An old approval cannot authorize a changed intent, another branch or a later
 run. A denied, expired or cancelled approval does not permit the effect to run.
 A release review and a run approval are separate decisions.
@@ -191,8 +225,10 @@ A release review and a run approval are separate decisions.
 ## Send a signal
 
 A signal resumes a named waiting occurrence. It carries the run and job IDs,
-occurrence, expected revision, signal name, typed value and idempotency key.
-It requires run-read and execute permissions. A signal is not a provider receipt
+occurrence, expected revision, signal name, value and idempotency key. The
+value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
+`workflow.exec`. Once the run uses your signal, you
+[cannot approve its writes](#who-can-decide). A signal is not a provider receipt
 and does not bypass an intent approval or resolve an unknown write.
 
 ## Reconcile an unknown write
@@ -228,8 +264,8 @@ all syncs on one ticket pair. Only the original job shows `held_reservation`
 1. Check the billing record or the linked case and ticket. Wait until the original
    request can no longer be in flight. If a saved reply exists, use `lookup`.
 2. If the reply is unavailable and you have verified that a new change is
-   safe, sign in as a user with `workflow.run.get`, `workflow.approve` and
-   `workflow.exec`. An API key cannot release a hold.
+   safe, release the hold as a user or an API key with `workflow.run.get`,
+   `workflow.approve` and `workflow.exec`.
 3. On the original job, enter the reference in **Evidence**. Confirm that
    you checked the destination, select **Release hold** and confirm the
    specific quota change or ticket pair. For the API, use the same
@@ -262,8 +298,7 @@ Check the receipt before deciding what to do next. An uncertain write still
 requires reconciliation.
 
 If a run recovery request loses its reply, read its receipt or retry with the
-same command identity. A new key is a new command. For a decision made during
-organization deletion, [look up the decision receipt](#recover-an-interrupted-review).
+same command identity. A new key is a new command.
 
 ## Cancel and restore
 
@@ -295,50 +330,10 @@ their external effects.
 
 Cancelling stops further eligible work on one run. Rolling back changes the
 release for future runs. [Deleting the organization](../../7-administration/org-lifecycle.md#deleting-an-organization)
-permanently blocks access and new workflow work. In-flight work may finish
-while shutdown and data cleanup continue in the background after you see
-**Organization deleted**. Cleanup also covers uploads that arrive later.
+stops all its workflows for good and removes its runs, schedules, queues,
+tables, history and packages in the background.
 
-### Review pending actions
-
-Select **Delete Organization** from **Edit Organization** in the organizations
-list or from the **Danger zone** in **Billing & Usage**. Check the organization
-name and confirm. If a review opens, deletion has already started. Closing the
-dialog pauses the review without reversing deletion.
-
-Only the administrator requesting deletion can review actions, confirm decisions
-or look up receipts. LimaCharlie checks your current `billing.ctrl` and
-`user.ctrl` permissions on the organization each time. If your session ends,
-sign back in with the same account. If access is denied, check both permissions.
-If the deletion confirmation expires, reopen the dialog and confirm deletion
-again.
-
-1. Select **Review** for an item. Check the run, operation, scope and recorded
-   result, if any. Use **Next** for more items. If the evidence changes, start
-   again from the first page.
-2. Read what will stop. One item can cover every occurrence of the action
-   across runs. Others cover only a check for provider acceptance, an undo
-   request, or a verification and its associated unsent undo.
-3. Select **Stop checking this action and continue deletion** only if you
-   accept that scope. Each item needs separate confirmation.
-
-Stopping checks preserves known results. A sent request can still complete,
-even if its outcome stays unknown. Your decision never resends or reverses the
-action. Workflows will skip any unsent undo covered by that decision.
-
-### Recover an interrupted review
-
-If the reply to your confirmation is lost, the web app checks the decision
-receipt without resubmitting your choice. To resume that lookup, reopen the
-dialog in the same tab with the same account. If the decision remains
-unconfirmed, select **Look up receipt**. A missing receipt leaves the decision
-uncertain. If recovery is unavailable, check that the tab can use session
-storage.
-
-Confirming **Start a new review** clears only this tab's saved lookup and
-closes the dialog. Any recorded decision stands. Confirm organization deletion
-again and make a fresh decision for each item still listed.
-
-**Decision recorded** confirms only your choice to stop checking. The action
-may still succeed and deletion may still be pending. If the web app cannot
-confirm deletion, check the organizations list before trying again.
+Deletion does not wait for pending approvals, unknown writes or restores,
+and it cannot recall a request already sent to an external service. Settle
+[unknown writes](#reconcile-an-unknown-write) and finish restores first if
+the outcome matters.

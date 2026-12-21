@@ -128,10 +128,12 @@ Every table expires its records unless it is a bounded configuration table.
 On a full bounded table, a write that would add a key returns a
 `table_full` conflict; nothing is evicted silently. Records are at most
 8 KiB. A TTL or `max_records` change applies on the next write. Changing
-`columns` starts a fresh, empty table, and the old records expire.
+`columns` starts a fresh, empty table, and the old records expire. Then
+[write the policy again](releases.md#when-to-write-the-policy-again) of each
+workflow that uses the table.
 
 A flow uses a table through an alias: see [Tables](language.md#tables).
-Reading needs the policy grant `tables: {alias: read}`, writing needs
+Reading needs the policy grant `tables: {record-name: read}`, writing needs
 `write`. A flow's writes commit with the step, exactly once.
 
 ### Read records
@@ -213,7 +215,7 @@ hives:
 
 Bind it in the profile (`tables: {runtime_config: score-entity-flags}`),
 declare `runtime_config = "read"` in `workflow.toml`, grant
-`tables: {runtime_config: read}` in the policy, and read it with
+`tables: {score-entity-flags: read}` in the policy, and read it with
 [`w.flags`](language.md#flags). Flip a flag:
 
 ```bash
