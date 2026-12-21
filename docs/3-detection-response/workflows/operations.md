@@ -517,6 +517,10 @@ If a write is `unknown`, [reconcile it](#reconcile-an-unknown-write) first and d
 not start a new run. In any other case, fix the cause and start a new run with
 the same `operation_key` values: writes that already happened are not repeated.
 
+A key [cannot be used again](actions.md#business-keys-and-receipts) after its
+write ended as `conflict`, or after the connection it used changed. Check the
+destination first, then use a new key only if the change is still needed.
+
 A provider can finish an action while Workflows is checking whether the run
 may use the result. If that permission check expires, Workflows can repeat
 the check without sending the action again. If the checks keep expiring,

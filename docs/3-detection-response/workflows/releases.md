@@ -250,6 +250,11 @@ which needs a new review when the policy requires one.
 | A table's `columns` | Yes |
 | A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
 
+A parent is also blocked when a child workflow uses the changed record. Write
+the child's policy first, then the policy of each parent. With nested children,
+start at the deepest one. If a child's policy requires review, approve its new
+release before you write the parent's policy.
+
 Git Sync, the Infrastructure extension and `sync push` skip a record that has
 not changed, so they do not write the policy again. Changing only a live
 control, a tag or the comment does not do it either. Read the record and write
