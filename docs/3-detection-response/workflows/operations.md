@@ -23,7 +23,7 @@ API paths below are relative to `/v1/workflows/{oid}`.
 | `failed`, `blocked`, `timed_out` | Execution failed, authority or another requirement blocked it, or a deadline ended |
 | `cancelling`, `restoring` | Cancellation or required restoration is still being processed |
 | `cancelled` | The run stopped through cancellation |
-| `needs_resolution` | An outcome or obligation still needs reconciliation |
+| `needs_resolution` | An outcome or obligation of this run, or of a child run, still needs reconciliation |
 
 A run state alone is not proof that every external change was undone.
 Inspect unresolved effects and restore obligations before closing an
@@ -55,8 +55,11 @@ after their last change. Approvals and the details of external writes are kept
 for 32 days. After that, a read returns `not_found`. Export what you need for
 longer.
 
-When a step failed because a value was missing or did not fit its schema,
-its job and its event have a `detail` that names the field, never the value.
+For the reasons `invalid_input`, `input_schema`, `invalid_output`,
+`result_limit`, `too_many_items`, `invalid_fanout` and `invalid_timer`, the job
+and its event also have a `detail`. It says which field or limit, never the
+value. Other reasons, such as `user_error` and `input_too_large`, have none. The
+run itself has only the `reason`.
 
 Each activity job carries its timing: `queue_ms` (waiting for a sandbox),
 `boot_ms`, `dispatch_ms`, `exec_ms` (the code) and `e2e_ms`.
@@ -76,8 +79,9 @@ console shows it as **Waiting for a slot**, the run graph counts it in
 ### Job states
 
 A job ends as `completed`, `failed`, `blocked`, `timed_out` or `cancelled`.
-`needs_resolution` means that someone must act. While it waits, the state says
-for what: `timer`, `signal`, `approval`, `callback`, `collect`, `subflow` (a
+`needs_resolution` means that someone must act, in this run or
+[in a child run](#when-a-child-run-needs-a-resolution). While a job waits, the
+state says for what: `timer`, `signal`, `approval`, `callback`, `collect`, `subflow` (a
 child workflow), `joining` (the items of a fan-out) or `restore_wait`.
 `ready`, `executing`, `delayed` and `runner` (waiting for a sandbox or running
 in one) mean that the step is in progress. `reason` gives the cause.
@@ -103,8 +107,9 @@ fails, `--all` prints the jobs it has with a `cursor` to continue from, and
 exits with status 4.
 
 If no job is in the state you look for, it can be in a child run. List the
-`subflow` jobs, and look again in the run that `child_run_id` names. To find out
-why a run failed, see [Why a run failed](#why-a-run-failed).
+`subflow` jobs, and look again in the run that `child_run_id` names. To find
+out why a run failed or needs a resolution, see
+[Why a run failed](#why-a-run-failed).
 
 Set `JOB_ID` to the job you want, then save it and its place:
 
@@ -119,8 +124,8 @@ can have the same step ID, so compare the path too.
 ## Why a run failed
 
 `run get` shows the `reason` of the run. `run jobs` shows which step ended it,
-with the same `reason` and, for a wrong value, a `detail` that names the field.
-Ask for each state that means trouble:
+with the same `reason` and, for [some reasons](#find-and-inspect-runs), a
+`detail`. Ask for each state that means trouble:
 
 ```bash
 for state in failed blocked timed_out needs_resolution; do
@@ -132,25 +137,24 @@ done
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
 
-- `subflow`: the step waits for a child run. When the run itself shows
-  `needs_resolution`, that child is the one to resolve. Open its
+- `subflow`: nothing failed in this run so far. The step waits for the run in
   `child_run_id`.
 - `cancelled`: the steps of a run that was cancelled.
 
-A step that failed and then took its `error` route is not a failed job. The
-[run graph](#the-canvas) shows it: its `branches` count `error`.
+An item that failed in a `map` is a `failed` job of its own, also when the map
+[allows failed items](language.md#results-of-a-map) and the run completes.
 
 ### Your code
 
 | Reason | What happened | What to do |
 | --- | --- | --- |
-| `user_error` | The activity raised, or returned a value that does not fit its output schema | Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
+| `user_error` | The activity raised, returned a value that does not fit its output schema, broke a [limit of `ctx`](language.md#what-ctx-gives-an-activity), used the reserved key `object_id`, or made a `ctx.read` that the policy refused | Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
 | `import_error` | The activity module could not be imported | Add the missing file to `include` or the missing package to the lock |
 | `timeout` | The activity ran past its timeout | Raise `timeout_seconds` (at most 120), or give it less work |
 | `oom` | The activity ran out of memory | Use a bigger `class`, and allow it in `activity_classes` |
 | `output_too_large` | The activity returned more than 128 KiB | Return less |
 | `lease_expired` | The sandbox was lost while the code ran | Start again. `retry` covers this. |
-| `infrastructure` | The sandbox could not start three times in a row, or Workflows could not confirm that the run may use a result | Start again. If the step wrote something outside, [check it first](#recover-a-failed-run). |
+| `infrastructure` | The sandbox could not start three times in a row, a `ctx.read` got no usable answer, or Workflows could not confirm that the run may use a result | Start again. If the step wrote something outside, [check it first](#recover-a-failed-run). |
 
 ### Values and limits
 
@@ -160,8 +164,9 @@ A step that failed and then took its `error` route is not a failed job. The
 | `invalid_input` | A value that a step uses is missing or has the wrong type | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
 | `input_too_large` | The input of a step is over 512 KiB | Pass less |
 | `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
-| `result_limit` | The output of the workflow is over 128 KiB | Return less, or save it in a table |
-| `invalid_fanout` | A `map` got more than 256 items, or a key that is missing, repeated, or not text of 1 to 128 bytes | Read `detail`. Split the list, or use another `key_pointer`. |
+| `result_limit` | The output of the workflow is over 128 KiB, or the results of one `map` are over 512 KiB together | Read `detail`. Return less, or save the values in a table. |
+| `too_many_items` | A `map` got more than 256 items | Read `detail`, which has the count. [Split the list](language.md#items-of-a-map). |
+| `invalid_fanout` | A `map` got something that is not a list, or a key that is missing, repeated, or not text of 1 to 128 bytes | Read `detail`. Remove duplicates in an activity first, or use another `key_pointer`. |
 | `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted, recreated or got new `columns` | [Write the policy again](releases.md#when-to-write-the-policy-again) |
@@ -196,8 +201,9 @@ A step that failed and then took its `error` route is not a failed job. The
 | `deadline` | The step or the run ran out of time | Raise the step's `timeout_s` or [`limits.run_seconds`](governance.md#run-limits) |
 | `cancelled` | Someone cancelled the run | Nothing |
 | `ancestor_stopped` | The `map`, `group` or parent run around this step ended first | Look at the step that ended it |
-| `child_outcome` | A child workflow or an item of a fan-out did not complete | For a child, open the run in the job's `child_run_id` and read its reason. For an item, read the reason of its own job. |
-| `child_timeout` | The step's `timeout_s` passed before the child ended | Raise it, or make the child faster |
+| `child_outcome` | A child workflow did not complete, or an item of a fan-out was blocked or too few of them completed | For a child, open the run in the job's `child_run_id` and read its reason. For an item, read the reason of its own job. |
+| `child_needs_resolution` | A child run has a write whose outcome nobody knows | [Resolve it in the child](#when-a-child-run-needs-a-resolution). This run then continues. |
+| `child_timeout` | The step's `timeout_s`, or `limits.run_seconds` in the child's policy, passed before the child ended | Raise the lower of the two, or make the child faster |
 | `discarded_completion` | A result arrived after the step had ended, and was not used | If it was a write, check the destination |
 
 ### Rare outcomes
@@ -241,7 +247,8 @@ limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
 
 `run graph` lists the steps with `states` (a count per state), `queued`,
 `attempts`, `branches`, the average `timing`, the last `reason`, up to 5
-`job_ids` and, for a child workflow, up to 5 `child_run_ids`.
+`job_ids` and, for a child workflow, up to 5 `child_run_ids`. Those that need a
+resolution come first.
 
 `run io` returns a step's input and output, when the policy allows it; see
 [Step values](data.md#step-values). To review the plan before deploying,
@@ -447,7 +454,7 @@ limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --at-file at.
 ```
 
 Take `job.json` and `at.json` from the [job](#find-one-job) whose state is
-`needs_resolution`.
+`needs_resolution` and that has an `effect_id`.
 The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `lookup` to check
 for a late reply saved by Workflows or to request a receipt from an adapter that supports remote lookup. It never
 repeats the original write. For quota increases and ticket sync, Workflows can
@@ -459,6 +466,31 @@ Use `applied` or `not_applied` to record a finding with evidence. A finding
 alone cannot resume the original run or turn an uncertain write into a
 verified success. Recovery requires run-read, approval and execute permissions
 and still checks current authority.
+
+### When a child run needs a resolution
+
+When a child run has an unknown write, the parent waits too. Its job is
+`needs_resolution` with the reason `child_needs_resolution`. It has a
+`child_run_id` and no `effect_id`, because the write belongs to the child.
+
+1. List the `needs_resolution` jobs of the run in `child_run_id`. If one has the
+   reason `child_needs_resolution` again, go on to its own `child_run_id`.
+   In a child that was cancelled or timed out, list its `cancelled` and
+   `timed_out` jobs too, and follow their `child_run_id`.
+2. Reconcile the job that has an `effect_id`, in its own run.
+
+When a `lookup` confirms the write, the child continues, and then the parent:
+you do nothing in the parent. The child ends instead if it was cancelled, ran
+out of time or lost its permission in the meantime.
+
+`lookup` can confirm only `cases.create@1`, or a write whose late reply was
+saved. A finding (`applied` or `not_applied`) does not continue the child. The
+parent then waits until its `w.subflow` step or the run is out of time. To stop
+waiting, [cancel the parent](#cancel-a-run). The write in the child keeps its
+state.
+
+`run reconcile` and `run recover` on the parent's job are refused with
+`STATE_CHANGED`, and the message names the child run.
 
 ### Release a hold for future changes
 
@@ -554,7 +586,8 @@ submit another effect.
 ## Test changes and roll back
 
 Use [tests and replay](testing.md) for decisions against fixtures or
-captured observations. A replay does not repeat the original writes.
+captured observations. A replay does not repeat the original writes. It needs a
+run [recorded with `capture`](data.md#capture-evidence-deliberately).
 
 [Rolling back](releases.md#roll-back) selects a retained release for new
 runs with one policy write. It does not cancel runs in progress or undo

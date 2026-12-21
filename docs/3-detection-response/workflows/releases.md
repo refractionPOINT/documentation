@@ -37,9 +37,14 @@ the records use, and `artifact_sha256`, which names one built package.
   package digest. When another organization already published the same
   bytes, the region verifies your upload and reuses the result without
   building again.
-- **Waiting.** `--wait 0` returns the build receipt at once. A timeout
-  returns the build ID and exits nonzero. Resume with
-  `limacharlie workflow builds get --build-id ID --wait 120`.
+- **Waiting.** `--wait 0` returns the build receipt at once. While it waits,
+  the CLI asks again when an answer is lost. If the wait ends before the build,
+  the command exits with status 4 and prints the `build_id` and a `reason`:
+  `wait_timeout` (the time is up) or `unavailable` (the last requests got no
+  answer). The build goes on. Continue with
+  `limacharlie --oid "$OID" workflow builds get --build-id ID --wait 600`.
+  A build that did not succeed also exits with status 4, but its `state` is
+  `failed` or `cancelled`.
 - **Interrupted uploads.** Repeat the identical command, with the same
   project, targets and idempotency key, while the upload slots are valid.
   The service checks the size and digest of every uploaded object.

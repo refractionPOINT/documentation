@@ -96,12 +96,12 @@ knows which tenant it is handling.
 | Compensation | `w.on_cancel("id", intent)`, `await w.restore("id", intent, timeout_s=...)` |
 
 `timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
-effects, flags and table steps default to 10 seconds, and an activity
-defaults to its `timeout_seconds`. Every other step that waits needs one. The
-run's own deadline still applies, 24 hours unless the policy sets
-[`limits.run_seconds`](governance.md#run-limits). The step ID is what you see in run
-history, the canvas, `run io`, test failures and suite assertions, so keep
-it stable when you edit the flow.
+effects, flags and table steps default to 10 seconds. An activity defaults to
+its `timeout_seconds` in `workflow.toml` and cannot be given more. Every other
+step that waits needs one. The run's own deadline still applies, 24 hours unless
+the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
+what you see in run history, the canvas, `run io`, test failures and suite
+assertions, so keep it stable when you edit the flow.
 
 An activity's timeout covers only the time its code runs. Waiting for a free
 sandbox does not use it up; see [Steps that wait for a sandbox](operations.md#steps-that-wait-for-a-sandbox).
@@ -117,23 +117,58 @@ out = await w.activity("score", "score_entity", {"first": event, "more": batch},
 
 Declare the activity in `workflow.toml` under `[activities.<alias>]`; see
 [Workflow projects](projects.md#workflowtoml). Its entry is
-`def activity(ctx, inputs)` and returns JSON. `ctx.read(alias, args, key=...)`
-reads a declared projection through the broker, and
-`ctx.log(level, message, fields)` writes a log line that is kept only when
-the policy captures `activity.log`. The third argument is a dict literal
-whose keys become the inputs, or a value whose fields match the input schema,
-such as the `item` of a map.
+`def activity(ctx, inputs)` and returns JSON. The third argument of
+`w.activity` is a dict literal whose keys become the inputs, or a value whose
+fields match the input schema, such as the `item` of a map.
 
 A field that a whole value lacks stays absent in `inputs` when the schema
 does not require it. It is not `None`, so read it with `inputs.get("name")`.
 When the schema requires it, the step fails and `detail` names the field, for
 example ``Step `each/check`: `/host` of `input` is missing.`` You find `detail` in
-`workflow run events`, `workflow run jobs` and, in a test, `run.detail`. It
-never shows a value.
+`workflow run events`, `workflow run jobs` and, in a test, `run.detail`. It is
+not in `workflow run get`. It never shows a value.
 
-`key` names a read within the step, so a retry of the step reuses the result
-it already has. A step can use up to 8 keys. A failed `ctx.read` ends the
+`object_id` is a reserved name. An activity fails with `user_error` when a key
+of its input, its output, or the `args` or result of a `ctx.read` has that name,
+at any depth.
+
+### What `ctx` gives an activity
+
+| Member | Use |
+| --- | --- |
+| `ctx.read(alias, args, key=...)` | Read a declared projection |
+| `ctx.log(level, message, fields)` | Write a log line. It is kept only when the policy captures `activity.log`. |
+| `ctx.clock` | The time at which the step was scheduled, in milliseconds since 1970 |
+| `ctx.random` | A Python `random.Random` with its own seed for each run, step and `map` item |
+
+**Time and random numbers.** Use `ctx.clock` and `ctx.random` instead of `time`,
+`datetime.now` and `random`. A test and a replay then get the same values again.
+
+- `ctx.clock` is the start of the run for its first step, and the end of the
+  step before for any other. In a `map`, the first step of an item gets the time
+  when that item started. Waiting for a sandbox does not change it.
+- A retry gets a new `ctx.clock`, but the same random numbers. An ID that you
+  make with `ctx.random` stays the same when the step runs again.
+
+**Reads.** `key` names a read within the step, so a retry of the step reuses the
+result it already has. Always use a key with the same `args`. The results of all
+reads of a step are at most 256 KiB together. A failed `ctx.read` ends the
 attempt, and the activity cannot catch it.
+
+**Limits.** An activity that goes over one of these fails with `user_error`:
+
+| Limit | Value |
+| --- | --- |
+| `ctx.read` and `ctx.log` calls in one attempt | 65 together, at most 16 of them reads |
+| Keys in one step | 8, and at most the `max_calls` of each read. A key counts once, however many attempts use it. |
+| One read | A key of 1 to 128 bytes, and `args` of 8 KiB |
+| `level` of a log line | `debug`, `info`, `warning` or `error` |
+| `message` of a log line | 16 KiB |
+| `fields` of a log line | 64 fields. A value is text, a number, a boolean or `None`, not a list or a dict. A name is at most 64 bytes and does not say that it holds a secret, such as `password` or `token`. |
+| `message` and `fields` together | 32 KiB |
+
+Log one summary, not one line per item: a recording keeps only
+[16 KiB of log lines for each attempt](data.md#capture-evidence-deliberately).
 
 ## Retry
 
@@ -155,7 +190,9 @@ What an activity step reports, and when it is retried:
 
 | What happened | State and reason | Retried with |
 | --- | --- | --- |
-| The code raised | `failed`, `user_error` | `exception` |
+| The code raised, or broke a [limit](#what-ctx-gives-an-activity) | `failed`, `user_error` | `exception` |
+| A `ctx.read` was refused by the policy | `failed`, `user_error` | `exception` |
+| A `ctx.read` got no usable answer | `failed`, `infrastructure` | `lost` |
 | The sandbox was lost while the code ran | `failed`, `lease_expired` | `lost` |
 | Three sandboxes in a row failed to start | `failed`, `infrastructure` | `lost` |
 | The code ran past its timeout | `failed`, `timeout` | never |
@@ -290,13 +327,120 @@ r = await w.join("bg_done", h, timeout_s=600)
 r2 = await w.group("inline", fn=one, inputs=event, timeout_s=600)
 ```
 
-`map` freezes an array and runs the function once per item, keyed by
-`key_pointer`. `mode` is `all`, `settled` or `quorum` (with `quorum=N`).
-A `spawn` handle must reach a `join`; `group` is a spawn and join in one
-step. The run shares its parallel-job budget across nested scopes and
-children. Decide what partial completion, timeout and cancellation mean for
-the business decision. A child with an unresolved write is not undone
-because its parent stopped waiting.
+`map` runs the function once per item. A `spawn` handle must reach a `join`;
+`group` is a spawn and join in one step. The function sees only its own input,
+`config` and `trigger`. When it needs more, put it in the item.
+
+### Items of a map
+
+- `items` is a list of at most 256. A longer one fails the step, and so the run,
+  with `too_many_items`. `detail` names the step, the count and the limit. The
+  build refuses a list written in the flow that is too long.
+- `key_pointer` points at a text of 1 to 128 bytes that is different in every
+  item. Use `""` when the items themselves are texts. A missing or repeated key
+  fails the step, and so the run, with `invalid_fanout` before any item starts.
+- `concurrency` is 1 to 16. The whole run, with its nested maps and child
+  workflows, runs at most 16 items at a time.
+
+For more than 256 items, let an activity split the list into parts. Give each
+part a key and a list, `map` over the parts, and `map` over the list in their
+function.
+
+- A list that is too long or a bad key then fails only its part. With
+  `mode="settled"` on the outer map the run goes on, so check the results of the
+  parts. Keys are compared within one part, not across parts.
+- A run and its child workflows start at most 4,096 steps. Each item counts as
+  one more than the steps in it, so with one step per item that is about 2,000
+  items. For more, start several runs.
+- The activity that splits the list can return at most 128 KiB.
+
+### Results of a map
+
+`w.map` returns a list with one entry per item, in the order of the items:
+
+```json
+[
+  {"state": "completed", "value": {"hostname": "ws1"}},
+  {"state": "failed", "reason": "unknown"}
+]
+```
+
+A completed item has a `value` and no `reason`. Any other item has a `reason`
+and no `value`, and its `state` is `failed` or `timed_out`. `w.join`, `w.group`
+and `w.subflow` return the plain value instead.
+
+`mode` says what failed items do to the map:
+
+| `mode` | The map completes when |
+| --- | --- |
+| `all` | Every item completed. Otherwise the step fails with `child_outcome`. |
+| `settled` | Every item ended, however it ended |
+| `quorum` with `quorum=N` | At least N items completed. Otherwise the step fails with `child_outcome`. |
+
+A failed item does not stop the others in any mode. These stop or hold a map
+whatever its mode:
+
+- An item that is `blocked`, for example by a denied approval, ends the run as
+  `blocked`.
+- When the map's `timeout_s` passes, the run ends `timed_out` with `deadline`,
+  and the results of the finished items are lost. Give the map more time than
+  its slowest items need, with their retries.
+- Results over 512 KiB together fail the step with `result_limit`.
+- An item with a write whose outcome is unknown holds the map. The run is
+  `needs_resolution` until you
+  [resolve the write](operations.md#reconcile-an-unknown-write), also after
+  `timeout_s` has passed.
+
+### Let some items fail
+
+Use `mode="settled"`, and pass the items to the activity next to the results.
+Both lists have the same order, so the activity can say which item failed and
+why. Together they must fit in the 512 KiB of an activity input:
+
+```python
+async def look_up(w, item):
+    host = await w.read("host", "sensor", args={"sid": item["sid"]}, timeout_s=10)
+    return host
+
+
+@workflow
+async def inventory(w, event):
+    hosts = await w.map("hosts", fn=look_up, items=event["sensors"], key_pointer="/sid",
+                        concurrency=8, mode="settled", timeout_s=600)
+    out = await w.activity("report", "report", {"sensors": event["sensors"], "hosts": hosts})
+    return out
+```
+
+```python
+def report(ctx, inputs):
+    found, failed = [], []
+    for sensor, host in zip(inputs["sensors"], inputs["hosts"]):
+        if host["state"] == "completed":
+            found.append(host["value"]["hostname"])
+        else:
+            failed.append({"sid": sensor["sid"], "reason": host["reason"]})
+    return {"found": found, "failed": failed}
+```
+
+In the input schema of the activity, an entry requires only `state`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "state": {"type": "string"},
+    "reason": {"type": "string"},
+    "value": {
+      "type": "object",
+      "properties": {"hostname": {"type": "string"}},
+      "required": ["hostname"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["state"],
+  "additionalProperties": false
+}
+```
 
 ## Subflow
 
@@ -304,10 +448,18 @@ because its parent stopped waiting.
 info = await w.subflow("enrich", "enrichment", inputs={"host": event["host"]}, timeout_s=600)
 ```
 
-`w.subflow` calls a child workflow and returns its output. The step fails
-when the child fails, times out, is cancelled or completes only in part. A
-child that ends `blocked` or `needs_resolution` ends the parent the same way.
-When the step's `timeout_s` passes first, the parent ends `timed_out`.
+`w.subflow` calls a child workflow and returns its output. When the child does
+not complete:
+
+| The child | The parent |
+| --- | --- |
+| Failed, was cancelled, completed only in part, or timed out in one of its own steps | The step fails with `child_outcome` |
+| Ended `blocked` | Ends `blocked` with `child_outcome` |
+| Is `needs_resolution` | Waits as `needs_resolution`. [Resolve the write in the child](operations.md#when-a-child-run-needs-a-resolution). When the child continues and ends, the parent goes on by itself. |
+| Has not ended when its time is up: the step's `timeout_s`, or `limits.run_seconds` in the child's policy (24 hours by default) if that is shorter | Ends `timed_out` with `child_timeout`, and stops the child |
+
+The time that a child waits for a resolution counts too. An unknown write in the
+child still needs a resolution after the parent has ended.
 
 To set one up:
 
@@ -367,8 +519,8 @@ codes:
 | `table_write_denied` | Declare the table as `"write"`. |
 | `invalid_project` | Fix `workflow.toml`. |
 | `unexpected_file` | The file is not part of the package. Add it to `include` only if the flow or an activity uses it. Otherwise keep it where it is. |
-| `invalid_package` | A declaration does not match its use, or a schema is not closed. The message names the file and the field. |
-| `invalid_plan` | A reviewed effect has no `approval=`, or a value is out of its limits. |
+| `invalid_package` | A declaration does not match its use, for example a `timeout_s` over the activity's `timeout_seconds`, or a schema is not closed. The message names the file and the field. |
+| `invalid_plan` | A reviewed effect has no `approval=`, a `map` has a fixed list of more than 256 items, or a value is out of its limits. |
 | `invalid_pylock`, `invalid_wheel` | Run `limacharlie workflow lock` again. |
 | `plan_limit` | Keep the plan within 512 steps and 8 nested scopes. |
 | `suite_version`, `invalid_suite` | Suites are version 3. The message names the case and the step. |

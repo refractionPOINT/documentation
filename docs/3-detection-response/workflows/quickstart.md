@@ -64,7 +64,9 @@ limacharlie --oid "$OID" workflow publish --project demo --idempotency-key "demo
 The CLI uploads the project once. The region compiles it, runs the JSON
 suite and grants the package to your organization. The command returns
 `package_sha256` when the package is ready. If a different organization in
-the region already published the same bytes, the region reuses that build.
+the region already published the same bytes, the region reuses that build. If the
+wait ends first, the build goes on: see
+[Publish the package](releases.md#publish-the-package).
 
 ## Activate it with two Hive records
 

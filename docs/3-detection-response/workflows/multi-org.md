@@ -37,7 +37,8 @@ for batch in batch-usa-*; do
 done
 ```
 
-The job stops at the first batch that fails. Run the whole job again to retry:
+The job stops at the first batch that fails, or that is not ready when the
+[wait ends](releases.md#publish-the-package). Run the whole job again to retry:
 it is safe to publish to an organization that already has the package.
 
 An idempotency key covers its list of targets, so each batch needs its own.
@@ -183,8 +184,9 @@ these permissions:
     ```
 
     The command succeeds only when the new organization holds the package.
-    After a timeout, continue with
-    `limacharlie --oid "$CONTROL_OID" workflow builds get --build-id ID --wait 120`.
+    If the output has the `reason` `wait_timeout` or `unavailable`, the build goes
+    on. Continue with
+    `limacharlie --oid "$CONTROL_OID" workflow builds get --build-id ID --wait 600`.
     Repeat this for every package that the included files name, child
     workflows first. To add several tenants, publish once with one `--target`
     for each: a publish uses 2 of the

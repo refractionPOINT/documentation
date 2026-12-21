@@ -37,9 +37,18 @@ it. `--case SUITE/CASE` runs one suite case, `--no-suite` runs only pytest,
 and `--junit FILE` writes a report.
 
 - The flow runs in the simulator of the toolchain, the same one the
-  regional build uses, so local and hosted behavior cannot drift.
+  regional build uses. Steps end with the same states and reasons as in a live
+  run. One difference: when an activity breaks its output schema, a
+  [limit of `ctx`](language.md#what-ctx-gives-an-activity) or the reserved name
+  `object_id`, the pytest test itself fails. Live, the step fails with
+  `user_error`.
+- A test does not know the [limits in your policy](governance.md#run-limits). A
+  run in a test ends after 24 hours, also when your policy sets a longer
+  `run_seconds`, so let a signal or a timer fire earlier in the test.
 - The clock is virtual. Delays, timers, `collect` waits and table TTLs take
-  no real time.
+  no real time. [`ctx.clock`](language.md#what-ctx-gives-an-activity) follows it.
+- `seed` stands for the run. The same `seed` gives the same `ctx.random` numbers
+  in every test.
 - Activities run in your own Python interpreter, so coverage, fixtures and
   `monkeypatch` work. Run tests only on code you trust: the plugin imports
   your activity modules. A Python version other than the runtime's 3.13 is
@@ -93,8 +102,11 @@ def test_shadow_mode_scores_without_saving():
 | `fakes.tables.define(alias, definition)`, `fakes.tables[alias][key] = value` | Define, seed and read tables |
 | `Fault(status, code)` | Raise from a fake to fail that step, for example `Fault("failed", "not_sent")` |
 | `fakes.table_faults["step_id"] = Fault(...)` | Fail a table step |
-| `run.state`, `run.output`, `run.step(id)`, `run.intents`, `run.effects`, `run.logs` | Assertions |
-| `run.detail` | Which value was missing or did not fit its schema, when that ended the run |
+| `run.state`, `run.output`, `run.intents`, `run.effects`, `run.logs` | Assertions |
+| `run.step(id)` | A step that ran: `.state`, `.output`, `.reason`, `.branch` (`"then"` or `"else"`) and `.attempts`. Raises `KeyError` for a step that did not run. |
+| `run.ran(id)` | Whether a step ran, also when it failed: `assert not run.ran("save")` |
+| `path=[{"scope": "each", "key": "ws1"}]` | Add it to `run.step` or `run.ran` for one item of a `map`: the ID of the map step and the key of the item |
+| `run.detail` | Which value was missing, did not fit its schema or was over a limit, when that ended the run |
 | `run.to_case(ref)`, `write_case(path, run, ref)` | Turn the run into a JSON suite case |
 
 `trigger` takes `kind`, `key`, `source_oid` and, for `kind: "dr"`, `rule`:
@@ -131,8 +143,8 @@ What a `Fault` can say for each step. The first code is the default:
 
 | Step | Status and codes |
 | --- | --- |
-| Read, effect | `failed` (`unknown`, `not_sent`, `conflict`), `denied` (`denied`, `authorization_revoked`), `timed_out` |
-| Effect only | `unknown`: the change may or may not have happened, and the run ends `needs_resolution` |
+| Read | `failed` (`unknown`, `not_sent`, `conflict`), `denied` (`denied`, `authorization_revoked`), `timed_out` |
+| Effect | `failed` (`not_sent`, `conflict`), `denied` (`denied`, `authorization_revoked`), `unknown`, `timed_out`. The last two mean that the change may or may not have happened: the run ends `needs_resolution` with `outcome_unknown`. |
 | Approval | `denied`, `timed_out` |
 | Activity | `failed` (`user_error`, `infrastructure`, `lease_expired`, `oom`, `timeout`, `import_error`, `output_too_large`) |
 | Child workflow | `failed`, `timed_out`, `denied`, `unknown`, with no code |
@@ -174,9 +186,9 @@ and a `Fault` in pytest does the same:
 | `status` | What the parent does |
 | --- | --- |
 | `failed` | The step fails, with the reason `child_outcome`. This stands for any child that failed, timed out, was cancelled or completed in part. |
-| `timed_out` | The step's own `timeout_s` passed before the child ended. The step and the run end `timed_out`. |
+| `timed_out` | The child ran out of time: the step's `timeout_s`, or the child's own `run_seconds`. The step and the run end `timed_out`, with the reason `child_timeout`. |
 | `denied` | The step and the run end `blocked` |
-| `unknown` | The run ends `needs_resolution` |
+| `unknown` | The child [needs a resolution](operations.md#when-a-child-run-needs-a-resolution). The test ends with the run in `needs_resolution`, with the reason `child_needs_resolution`. |
 
 - When a case has this observation, it is used everywhere, also in the
   regional build. The build checks the inputs and the value against the
@@ -230,6 +242,14 @@ consumes, then asserts the result.
   observations too, identified by step ID, branch or iteration path, and
   attempt.
 - Every observation must be used, and they are listed in time order.
+- An observation of a read, an effect, an approval, a signal or a child needs
+  `op`: the operation, the name of the signal or the alias of the child. A
+  signal also needs `key`, with the same name. A `ctx.read` needs the `key` of
+  the call. A read, an effect and an approval need the exact `request`.
+- Every effect also needs an `intent` assertion with the whole request.
+- `run.to_case` writes the observations and the `intent` assertions for you.
+- An activity runs its real code. When it raises, its step fails with
+  `user_error`, and the case needs no observation for it.
 - `expect.state` is the final run state. Assertions include `output`,
   `branch`, `reason`, `step_state`, `attempts`, `intent`, `intent_count`,
   `table` (`pointer: /alias/key[/col]`, `equals`) and `collected` (the
@@ -271,8 +291,22 @@ model the console canvas draws.
 ## Replay recorded observations
 
 Replay runs a package against the observations captured from a real run,
-without repeating any external write. Capture the fields you need first;
-see [Capture evidence deliberately](data.md#capture-evidence-deliberately).
+without repeating any external write. It uses the time and the random numbers
+that the run recorded.
+
+Only a recorded run can be replayed:
+
+- Its policy had [`capture`](data.md#capture-evidence-deliberately) when the run
+  started. Turning `capture` on later does not help an earlier run.
+- The policy is enabled, and its `capture` still has all the fields that the run
+  recorded.
+- The recording has not expired (`capture.retention_seconds`, the shorter of the
+  old and the current value).
+
+Without a recording, `run replay` answers `not_found`. It answers `denied` when
+the run has not ended, the recording has expired, or the policy no longer allows
+the replay. The CLI prints
+a `hint` with what to check.
 
 ```bash
 limacharlie workflow replay --package baseline.json --evidence evidence.json --candidate candidate.json
@@ -285,8 +319,9 @@ lists them and points to the regional replay.
 
 To replay in the region, open the run in the console and select **Replay**
 under **Evidence**, or call `limacharlie workflow run replay --run-id ID
---idempotency-key KEY`. Enter a candidate artifact digest to compare a
-change, or leave it blank to replay the original package.
+--idempotency-key KEY`. To compare a change, activate it first and enter the
+`artifact_sha256` of the live release as the candidate (`--candidate-sha256`).
+Any other digest is `denied`. Leave it blank to replay the original package.
 
 | State | Result |
 | --- | --- |
