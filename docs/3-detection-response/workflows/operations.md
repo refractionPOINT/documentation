@@ -172,10 +172,10 @@ A step that failed and then took its `error` route is not a failed job. The
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
-| `conflict` | The service refused the change, because the object is not in the expected state | Read the object, then propose a new change |
+| `conflict` | The service refused the change, because the object is not in the expected state | Read the object, then propose a new change with a new `operation_key` |
 | `unknown` | A read got no usable answer | Start again, or [recover the step](#recover-a-failed-run) |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
-| `operation_conflict` | The same `operation_key` was already used for a different change | Build the key from the event that this change handles |
+| `operation_conflict` | The same `operation_key` was already used for a different change, through a [connection that changed since](actions.md#business-keys-and-receipts), or for a change that the service refused with `conflict` | Nothing was sent now. Check the destination. Build the key from the event that this change handles, and use a new key for a new change. |
 | `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the `w.intent` |
 | `operation_unavailable` | The region does not offer this operation now | Check the [catalog](connectors.md) |
 

@@ -41,6 +41,14 @@ ID: a second run for the same event would then write again.
 - The same key with the same request returns the first result.
 - The same key with a different request is refused, and the step ends with
   `operation_conflict`.
+- After the service refused a change with `conflict`, its key cannot be used
+  again. Use a new key for the next proposal.
+- The connection is part of the request. If you changed its `host`, `kind`,
+  `header` or `secret`, or recreated it or its Secret, and wrote the policy
+  again, a key used before that also ends with `operation_conflict`, even for
+  the same change. The same goes for the policy's `identity`, when you name
+  another Secret or recreate it. Workflows does not send the change again. Check
+  the destination. If the change is still needed, use a new key.
 - After a lost reply, the write may or may not have happened. Workflows never
   sends it again by itself: the run stops as `needs_resolution` until you
   [reconcile it](operations.md#reconcile-an-unknown-write).
@@ -265,8 +273,9 @@ credential itself in the record.
 The policy's own `connections` field, which describes a connection inline,
 does not work with any operation of today's catalog.
 
-To rotate the credential, put the new value in the same Secret. The next
-activity uses it, and there is nothing else to do. After you change the
+To rotate the credential, put the new value in the same Secret. The next read or
+write uses it, also in runs that already started, and there is nothing else to
+do. After you change the
 connection's `host`, `kind`, `header` or `secret`, or recreate the connection
 or its Secret,
 [write the policy again](releases.md#when-to-write-the-policy-again). You then
@@ -275,6 +284,21 @@ before the change.
 
 A connection record does not add a new service. Only the operations in the
 [catalog](connectors.md) can use it.
+
+### Who the workflow acts as
+
+A workflow acts as the account whose credential is in the Secret. A new value
+can belong to another account of the same host, and no policy write or review
+is needed for it.
+
+- **Jira.** Jira writes do not check the account. Anyone who can change the
+  Secret of the connection decides which Jira account the workflows write as.
+- **Okta.** A suspension goes out only from the account and directory that read
+  the user in the plan. With a token of another account it ends as `conflict`:
+  read the user again, then propose the suspension with a new operation key and
+  ask for a new approval.
+
+Give `secret.set` only to people and keys that may decide this.
 
 ## Check a connection
 

@@ -242,10 +242,11 @@ which needs a new review when the policy requires one.
 
 | Change | Write the policy again |
 | --- | --- |
-| A new value in any Secret, including the Secret of a shared connection | No. The next activity uses the new value. |
+| A new value in any Secret, including the Secret of a shared connection | No. The next read or write uses the new value, also in runs that already started. |
 | Tags or the comment of a shared connection | No |
 | The `host`, `kind`, `header` or `secret` of a shared connection | Yes |
 | A Secret, connection, table or draft deleted and recreated under the same name | Yes |
+| A Secret, connection or table disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
 | A table's `columns` | Yes |
 | A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
 
@@ -263,6 +264,10 @@ The record keeps its content, tags and comment. If someone changed it between
 the two commands, the write is refused: run both again. For many
 organizations, see
 [After you change a shared record](multi-org.md#after-you-change-a-shared-record).
+
+If the connection or its Secret is what changed, an
+[operation key](actions.md#business-keys-and-receipts) used before that ends as
+`operation_conflict`, and the change is not sent again.
 
 ## Check activation status
 

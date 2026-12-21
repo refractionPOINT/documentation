@@ -86,8 +86,9 @@ These policy fields bound keyed starts. All are live controls.
 A queued event never expires while a run owns its key, so a long `delay` or
 `collect` loses nothing. Behind a very long run, an event is processed late,
 not dropped. When no run owns the key, the event expires after
-`queue.ttl_seconds`, counted from its arrival or from the end of the last run
-that owned the key, whichever is later. A `workflow_events_dropped` health
+`queue.ttl_seconds`, counted from its arrival or from when the last run let go of
+the key, whichever is later. A run lets go when it ends or at a
+[`collect` that releases the key](language.md#batch-events-per-key-with-collect). A `workflow_events_dropped` health
 event then says how many were dropped. The queue stays bounded by
 `max_per_key` and `max_total`: a full queue refuses new events.
 
