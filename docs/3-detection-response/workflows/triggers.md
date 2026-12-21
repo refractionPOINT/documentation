@@ -113,7 +113,6 @@ respond:
     flush: '{{ if ge .priority 4 }}true{{ end }}'
     inputs:
       detect_id: '{{ .detect_id }}'
-      cat: '{{ .cat }}'
       priority: {$path: priority}
 ```
 
@@ -129,7 +128,7 @@ example `$path: detect/event/COMMAND_LINE`.
 | Field | Rules |
 | --- | --- |
 | `workflow` | A literal workflow name |
-| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field fails the action. `secret`, `pivot` and `pivots` are refused. |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). `secret`, `pivot` and `pivots` are refused. |
 | `key` | Template or literal, 1 to 256 bytes. A key that renders empty fails the action; it never falls back to an unkeyed start. |
 | `delay` | A duration in whole seconds, `0s` to `168h`, literal or templated |
 | `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
@@ -162,6 +161,23 @@ The platform derives the start's idempotency key from the rule and the
 document that fired it, so a re-evaluated detection does not queue twice.
 A match on content restricted by a resource ACL cannot start a workflow.
 See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+
+### Fields that can be missing
+
+Not every detection has a hostname. A template that names a field the event
+does not have fails the action, and no run starts. Give it a fallback with
+`default`:
+
+| Where | Write | Result when the field is missing |
+| --- | --- | --- |
+| `inputs` | `'{{ default "" .event.USER_NAME }}'` | Empty text |
+| `key` | `'{{ default .cat .routing.hostname }}'` | Batches by detection name |
+| `key` | `'{{ default "no-host" .routing.hostname }}'` | One shared batch for every event without a host |
+
+`default ""` does not work in `key`: an empty key fails the action. A `$path`
+has no fallback, so use a template for a field that can be missing.
+
+### Avoid loops
 
 Health events are also D&R inputs. Do not start the same workflow from its
 own `workflow_*` events; see [Health events](operations.md#health-events).

@@ -371,7 +371,7 @@ Internal event used to update the configuration of a specific collector within t
   "event": {
     "event_id": "5b0e...",
     "workflow": "score-entity",
-    "run_id": "r-01JH...",
+    "run_id": "3f9a62c1...",
     "state": "failed",
     "trigger": "dr"
   },

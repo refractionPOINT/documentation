@@ -30,8 +30,14 @@ them with the [Hive](../../7-administration/config-hive/index.md) API.
 | Change table records | `POST /records/change` | `workflow_policy.get`, `workflow_policy.set` |
 | Read usage | `POST /usage` | `workflow_policy.get` |
 
-`limacharlie workflow schema TYPE` prints the exact fields of any request or
-response, for example `StartRunRequest` or `RunGraph`.
+To see the exact fields of a request or response, such as `StartRunRequest`
+or `RunGraph`:
+
+```bash
+limacharlie workflow schema StartRunRequest | jq '."$defs".StartRunRequest'
+```
+
+Without `jq`, the command prints every type of the contract.
 
 ### Pages
 
@@ -51,6 +57,24 @@ the request is refused with `invalid`: start again from the first page.
 
 The API can add up to 4 KiB around a response, so allow for that when you
 set a limit in your own client.
+
+### Request limits
+
+Each limit is per caller, per organization and per hour:
+
+| Requests | Per hour |
+| --- | --- |
+| Start a run | 36,000 |
+| Reads | 7,200 |
+| Read an export or a stored file | 7,200 |
+| Send a signal or a callback | 3,600 |
+| Cancel, decide, review, reconcile, revoke, change table records or a run budget | 600 |
+| Recover a run | 600 |
+| Fleet status | 600 |
+| Publish or test a package | 120 |
+| Preview reads and connection checks | 120 |
+| Replay | 120 |
+| Export evidence | 120 |
 
 ### Errors
 
@@ -84,13 +108,13 @@ The CLI, both SDKs and the MCP server send it for you.
 | --- | --- | --- |
 | `invalid` | 400 | Fix the request |
 | `denied` | 403 | The policy or your permissions do not allow it, or the workflow is paused or not active |
-| `not_found` | 404 | The object does not exist, or its retention ended |
+| `not_found` | 404 | The object does not exist, or its [retention](operations.md#find-and-inspect-runs) ended: 90 days for a run |
 | `conflict` | 409 | The state or the revision changed, or the key was used with another request. Read it again. |
 | `incomplete` | 409 | The data is not complete yet, or never will be |
 | `outcome_unknown` | 409, 502 or 504 | The change may have happened. Read the state, then retry with the **same** idempotency key. |
 | `unprocessable` | 422 | The request is well formed but cannot be applied |
 | `budget_exceeded` | 429 | A run, event, queue or monthly limit was reached |
-| `unavailable` | 503 | Wait for `retry_after_ms`, then send the same request with the same idempotency key |
+| `unavailable` | 502, 503 or 504 | Wait for `retry_after_ms` when it is there, then send the same request with the same idempotency key |
 
 | `reason_code` | Meaning |
 | --- | --- |
@@ -107,6 +131,12 @@ The CLI, both SDKs and the MCP server send it for you.
 | `DECIDER_NOT_ALLOWED` | Another person must decide or review |
 | `LIMIT_REACHED`, `QUEUE_FULL` | A limit or a queue is full. `field` names the limit and `message` has its value. |
 | `CAPACITY_BUSY`, `REGION_PAUSED` | The service is busy, or new work is paused in the region |
+| `ENGINE_UNAVAILABLE` | Workflows did not answer. Send the same request again. |
+| `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review) |
+| `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
+| `STALE_REFERENCES` | A record that the release uses changed. [Write the policy again](releases.md#when-to-write-the-policy-again). |
+| `ORG_NOT_IN_REGION` | The organization is in another region |
+| `POLICY_DISABLED` | The policy record is disabled. You see it in the activation status. |
 
 A refused policy write has the [reasons for policies](releases.md#write-the-policy).
 A refused read of run fields has [its own reasons](data.md#when-run-fields-are-unavailable).

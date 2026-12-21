@@ -1,59 +1,66 @@
 ---
-description: Use exact intent approvals and authenticated durable waits without granting external responses authority.
+description: Ask a person to approve a change, wait for an answer from a person or another system, and know what AI agents, private actions and callbacks can do today.
 ---
 
 # People and external decisions
 
-A workflow can wait for a person or an authenticated event without keeping a
-Python process running. Keep the decision being requested concrete and separate
-from the authority to apply it.
+A workflow can wait up to 30 days for a person or another system. Nothing runs
+while it waits. Raise [`limits.run_seconds`](governance.md#run-limits) for a
+wait longer than 24 hours.
 
-## Questions to people
+| You need | Use | Answered with |
+| --- | --- | --- |
+| A person's yes or no before a change | `w.approval` | **Approvals** in the console, or `run decide` |
+| An answer with a value | `w.signal` | `run signal` or the API |
 
-Use an approval for a proposed external effect. Present the exact destination,
-arguments and business key. The decision binds the pending intent and occurrence;
-it does not approve all future actions that happen to share a step name.
+## Ask for an approval
 
-Where the workflow needs a typed external answer rather than approval, use an
-explicit signal contract and validate the answer. A signal cannot replace an
-approval for a privileged write. See [Approvals and signals](operations.md#approvals).
+Use an approval for one change to another service:
 
-### Notifications
+```python
+change = w.intent("suspend", "okta.suspend@1", connection="okta",
+                  target=event["user_id"], args=event["request"],
+                  operation_key=event["event_id"])
+ok = await w.approval("ask", change, timeout_s=86400)
+done = await w.effect("apply", change, approval=ok, timeout_s=10)
+```
 
-A notification can direct a reviewer to the pending decision. Receiving a message
-or replying in chat is not proof that the decision API accepted an approval.
-Only an explicitly supported, authenticated integration can submit that decision.
-Do not embed credentials or reusable decision authority in ordinary message text.
+The person sees the operation, the target, the arguments and the business key.
+The approval is valid for this change in this run only. If they deny it, the
+run ends `blocked`. If nobody answers in time, it ends `timed_out`. See
+[Approvals](operations.md#approvals) for how to decide and who can.
+
+A message about a pending approval, in chat or by email, does not decide it.
+The person must use the console, the CLI or the API with their own account.
+
+## Ask a question
+
+Use a signal when the workflow needs a value and not a permission:
+
+```python
+answer = await w.signal("ask_owner", "owner_answer", timeout_s=86400)
+```
+
+The step returns the JSON value that was sent. The sender can send any value,
+so pass it to an activity, where the input schema checks it. A signal does not
+replace an approval. See [Send a signal](operations.md#send-a-signal).
 
 ## AI answers
 
-Treat a model's answer as an observation or proposed decision. Validate its schema,
-constrain its budget and test the resulting branches. A recommendation cannot
-grant itself permission to execute an effect.
-
-An `ai_agents` policy field or an existing AI Sessions configuration does not
-by itself certify a package operation. Use only a registered adapter exposed by
-the regional [catalog](connectors.md).
+No operation can ask an AI agent today, so the policy fields `ai_agents`,
+`ai_max_steps` and `ai_max_budget_usd` have no effect yet. To use the answer of
+a model, have your own agent start the workflow with its answer as input, or
+send it as a signal. Check the answer in an activity before you act on it, and
+keep an approval in front of the change.
 
 ## Private actions
 
-Access to a private service requires an explicitly supported adapter and deployment
-arrangement. Isolated Python activities do not have unrestricted access to private
-networks. Do not put a private-network credential in an activity or use its broker
-read channel as a generic proxy.
+No operation can reach a private network today, so the policy field
+`private_actions` has no effect yet. An activity has no network access. Have a
+system inside your network start the workflow or send it a signal.
 
-Confirm the adapter, authentication, network path, quotas and receipt
-behavior before designing the workflow around it.
+## Callbacks
 
-## Durable callbacks
-
-For an operation that supports callbacks, the runtime records the expected issuer
-and correlation before dispatch. A delivery must authenticate as that issuer and
-match the pending callback, delivery identity, deadline and schema.
-
-Identical redelivery is idempotent. Changed content under the same delivery
-identity conflicts. Cancellation and revocation remain relevant. The generic
-callback endpoint does not make synchronous native operations callback-capable.
-
-Do not use an unauthenticated callback as a substitute for a human approval or
-accept a caller-supplied success flag as a destination receipt.
+No operation uses callbacks today. The `callback` job state and the callback
+endpoint exist for operations that will. To wait for another system, use a
+signal.

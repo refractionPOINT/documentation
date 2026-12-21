@@ -49,6 +49,11 @@ empty and still have a `cursor`: only a missing cursor ends a list. An
 occurrence is its step ID, branch or iteration path and attempt, so a
 repeated label does not identify the same work.
 
+Runs, their jobs and events, exports, replays and builds are kept for 90 days
+after their last change. Approvals and the details of external writes are kept
+for 32 days. After that, a read returns `not_found`. Export what you need for
+longer.
+
 When a step failed because a value was missing or did not fit its schema,
 its job and its event have a `detail` that names the field, never the value.
 
@@ -74,6 +79,92 @@ A job ends as `completed`, `failed`, `blocked`, `partial`, `timed_out` or
 the state says for what: `timer`, `signal`, `approval`, `callback`,
 `collect`, `subflow` (a child workflow), `joining` (the items of a fan-out)
 or `restore_wait`. `reason` gives the cause.
+
+## Why a run failed
+
+`run get` shows the `reason` of the run. `run jobs` shows which step ended it,
+with the same `reason` and, for a wrong value, a `detail` that names the field.
+
+```bash
+limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" \
+  | jq '.items[] | select(.reason != null) | {step: .at.step_id, state, reason, detail}'
+```
+
+### Your code
+
+| Reason | What happened | What to do |
+| --- | --- | --- |
+| `user_error` | The activity raised, or returned a value that does not fit its output schema | Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
+| `import_error` | The activity module could not be imported | Add the missing file to `include` or the missing package to the lock |
+| `timeout` | The activity ran past its timeout | Raise `timeout_seconds` (at most 120), or give it less work |
+| `oom` | The activity ran out of memory | Use a bigger `class`, and allow it in `activity_classes` |
+| `output_too_large` | The activity returned more than 128 KiB | Return less |
+| `lease_expired` | The sandbox was lost while the code ran | Start again. `retry` covers this. |
+| `infrastructure` | The sandbox could not start three times in a row, or Workflows could not confirm that the run may use a result | Start again. If the step wrote something outside, [check it first](#recover-a-failed-run). |
+
+### Values and limits
+
+| Reason | What happened | What to do |
+| --- | --- | --- |
+| `input_schema` | The inputs of an activity or a child do not fit its schema | Read `detail`. Make the field optional, or send it. |
+| `invalid_input` | A value that a step uses is missing or has the wrong type | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
+| `input_too_large` | The input of a step is over 512 KiB | Pass less |
+| `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
+| `result_limit` | The output of the workflow is over 128 KiB | Return less, or save it in a table |
+| `invalid_fanout` | A `map` got more than 256 items, or a key that is missing, repeated, or not text of 1 to 128 bytes | Read `detail`. Split the list, or use another `key_pointer`. |
+| `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
+| `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
+| `reference_invalid` | A table was deleted, recreated or got new `columns` | [Write the policy again](releases.md#when-to-write-the-policy-again) |
+| `unsupported_package` | The region can no longer open this package | Publish it again and write the policy |
+
+### Calls to other services
+
+| Reason | What happened | What to do |
+| --- | --- | --- |
+| `not_sent` | Nothing was sent | Start again. It is safe. |
+| `conflict` | The service refused the change, because the object is not in the expected state | Read the object, then propose a new change |
+| `unknown` | A read got no usable answer | Start again, or [recover the step](#recover-a-failed-run) |
+| `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
+| `operation_conflict` | The same `operation_key` was already used for a different change | Build the key from the event that this change handles |
+| `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the `w.intent` |
+| `operation_unavailable` | The region does not offer this operation now | Check the [catalog](connectors.md) |
+
+### Permissions and policy
+
+| Reason | What happened | What to do |
+| --- | --- | --- |
+| `denied` | A person denied the approval, or the policy does not allow the operation | Read the approval job, then the policy |
+| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a connection, Secret or table that the run uses changed | [Write the policy again](releases.md#when-to-write-the-policy-again), then start a new run |
+| `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
+| `budget_exceeded` | The run reached a value of the policy's [`limits`](governance.md#run-limits) | Raise the limit, or do less in one run |
+| `capture_unavailable` | `capture.required` is on and the evidence could not be kept, for example because the run outlived `retention_seconds` | Raise `retention_seconds`, capture less, or turn `required` off |
+
+### Time, cancellation and children
+
+| Reason | What happened | What to do |
+| --- | --- | --- |
+| `deadline` | The step or the run ran out of time | Raise the step's `timeout_s` or [`limits.run_seconds`](governance.md#run-limits) |
+| `cancelled` | Someone cancelled the run | Nothing |
+| `ancestor_stopped` | The `map`, `group` or parent run around this step ended first | Look at the step that ended it |
+| `child_outcome` | A child workflow or an item of a fan-out did not complete | Open that child or item and read its reason |
+| `child_timeout` | The step's `timeout_s` passed before the child ended | Raise it, or make the child faster |
+| `discarded_completion` | A result arrived after the step had ended, and was not used | If it was a write, check the destination |
+
+### Rare outcomes
+
+| Reason | What happened | What to do |
+| --- | --- | --- |
+| `receipt_reconciled` | The run was already cancelled or timed out when its write was confirmed | Nothing. The write happened. |
+| `invalid_receipt` | The service's confirmation does not match the request | Check the destination |
+| `invalid` | Workflows refused the step's request | Check the arguments of the step |
+| `callback_unavailable`, `missing_restore` | The operation has no callback or no restore | Remove that step. No operation has them [today](actions.md#restores-and-callbacks). |
+| `unverified_restore` | A restore could not be confirmed | Check the destination |
+
+A job in `needs_resolution` can also show what was recorded last:
+`late_receipt` (a late reply is saved, use `lookup`), `operator_finding` (a
+person recorded `applied` or `not_applied`) or `reservation_released` (a person
+released the [hold](#release-a-hold-for-future-changes)). A job that still
+waits shows what it waits for, such as `capacity` or `awaiting_approval`.
 
 ## The canvas
 
@@ -168,7 +259,7 @@ every check.
     "event_id": "5b0e...",
     "workflow": "score-entity",
     "release_sha256": "9f1c...",
-    "run_id": "r-01JH...",
+    "run_id": "3f9a62c1...",
     "state": "failed",
     "trigger": "dr"
   }
@@ -225,9 +316,26 @@ Check the expiry and vote count, then select **Approve** or **Deny**.
 Credentials in the text show as `[redacted]`, and a text over 2 KiB is cut
 and says so.
 
-With the API, fetch the pending approval before deciding. A decision request binds the run, job,
-occurrence, approval ID, intent digest and expected revision. Keep its
-idempotency key with the exact decision.
+With the CLI, find the waiting job, save the place it waits at, read the
+approval and decide:
+
+```bash
+limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" > jobs.json
+jq '.items[] | select(.state == "approval")' jobs.json > job.json
+jq .at job.json > at.json
+limacharlie --oid "$OID" workflow run approval --run-id "$RUN_ID" \
+  --approval-id "$(jq -r .approval_id job.json)"
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.json \
+  --job-id "$(jq -r .job_id job.json)" --approval-id "$(jq -r .approval_id job.json)" \
+  --intent-sha256 "$(jq -r .intent_sha256 job.json)" \
+  --expected-revision "$(jq -r .revision job.json)" \
+  --decision approve --idempotency-key "$KEY"
+```
+
+`at` holds the step ID, the branch or item path and the attempt. If several
+approvals wait at once, `job.json` holds several jobs: pick one by its step
+ID. A `conflict` means that the job changed: read it again. Use one
+idempotency key per decision, and the same key when you repeat it.
 
 ### Who can decide
 
@@ -259,12 +367,21 @@ A release review and a run approval are separate decisions.
 
 ## Send a signal
 
-A signal resumes a named waiting occurrence. It carries the run and job IDs,
-occurrence, expected revision, signal name, value and idempotency key. The
+A signal answers a `w.signal` step. Find the job whose state is `signal` the
+same way as [above](#approvals), then send the value:
+
+```bash
+echo '{"owner": "finance"}' > value.json
+limacharlie --oid "$OID" workflow run signal --run-id "$RUN_ID" --at-file at.json \
+  --job-id "$(jq -r .job_id job.json)" --name owner_answer --value-file value.json \
+  --expected-revision "$(jq -r .revision job.json)" --idempotency-key "$KEY"
+```
+
+`--name` is the name in the step, `w.signal("id", "owner_answer", ...)`. The
 value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
 `workflow.exec`. Once the run uses your signal, you
-[cannot approve its writes](#who-can-decide). A signal is not a provider receipt
-and does not bypass an intent approval or resolve an unknown write.
+[cannot approve its writes](#who-can-decide). A signal does not replace an
+approval and does not settle an unknown write.
 
 ## Reconcile an unknown write
 
@@ -277,8 +394,15 @@ reference in **Evidence**. **Look up receipt** checks for a verified result.
 **Applied** and **Not applied** record your finding. Neither a finding nor
 a [hold release](#release-a-hold-for-future-changes) verifies the write.
 
-Use `POST /runs/{run_id}/effects/{effect_id}/reconcile` with the exact occurrence,
-job, revision and evidence reference. Use `lookup` to check
+```bash
+limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --at-file at.json \
+  --job-id "$(jq -r .job_id job.json)" --effect-id "$(jq -r .effect_id job.json)" \
+  --expected-revision "$(jq -r .revision job.json)" \
+  --outcome lookup --evidence-ref TICKET-123 --idempotency-key "$KEY"
+```
+
+Take `job.json` and `at.json` from the job whose state is `needs_resolution`.
+The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `lookup` to check
 for a late reply saved by Workflows or to request a receipt from an adapter that supports remote lookup. It never
 repeats the original write. For quota increases and ticket sync, Workflows can
 verify a saved late reply against the original request. Neither operation
@@ -321,9 +445,24 @@ or resumes the run. A later reply cannot take ownership of a newer request.
 
 ## Recover a failed run
 
-Recovery is conditional on the recorded job and occurrence, current revision and
-a stable command key. It does not re-run an arbitrary whole workflow with a new
-set of business keys. Read the failure and any unresolved effect first.
+Recovery runs one failed step again and lets the run continue. It works only
+when all of this is true:
+
+- The step is a read or an activity, it ended `failed` or `blocked`, and it is
+  not inside a `map`, `spawn` or `group`.
+- It has run fewer than 4 times.
+- The run has stopped, was not cancelled, is not a child, and has no unknown
+  write or open restore.
+
+```bash
+limacharlie --oid "$OID" workflow run recover --run-id "$RUN_ID" --at-file at.json \
+  --job-id "$(jq -r .job_id job.json)" --expected-revision "$(jq -r .revision job.json)" \
+  --idempotency-key "$KEY"
+```
+
+It needs `workflow.run.get`, `workflow.approve` and `workflow.exec`. In any
+other case, fix the cause and start a new run with the same `operation_key`
+values: writes that already happened are not repeated.
 
 A provider can finish an action while Workflows is checking whether the run
 may use the result. If that permission check expires, Workflows can repeat
@@ -335,15 +474,18 @@ requires reconciliation.
 If a run recovery request loses its reply, read its receipt or retry with the
 same command identity. A new key is a new command.
 
-## Cancel and restore
+## Cancel a run
 
-Cancellation stops further eligible work. Calls already handed to external
-systems can still complete. Their receipts and any supported restore obligations
-remain relevant after the main run stops.
+```bash
+limacharlie --oid "$OID" workflow run cancel --run-id "$RUN_ID" \
+  --expected-revision "$(limacharlie --oid "$OID" workflow run get --run-id "$RUN_ID" | jq -r .revision)" \
+  --idempotency-key "$KEY"
+```
 
-A restore uses its own recorded ownership and preconditions. Do not assume every
-action has a safe inverse. A lost reply or concurrent change can require manual
-resolution instead of an automatic restore.
+No new step starts. A call that was already sent can still complete, and
+cancelling does not undo what the run changed. Check the jobs with an
+`effect_id` and undo by hand what you need to. No operation can
+[restore automatically](actions.md#restores-and-callbacks) today.
 
 ## Operations summary
 

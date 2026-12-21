@@ -330,8 +330,12 @@ To set one up:
 Writing the parent's policy pins the child release that is active at that
 moment. To move the parent to a new child package, repeat steps 2 to 5 and
 publish the parent. To move it to a new child configuration, write the
-parent's policy again. Parent cancellation, deadlines and
-current authority still apply to the child. Children can nest 4 levels deep.
+parent's policy again. When the parent is cancelled or reaches its deadline,
+the child stops too. Children can nest 4 levels deep.
+
+Every child run is a run of its own: it counts toward the child's
+`max_starts_per_hour` and the monthly run limits. A `map` over 200 items that
+calls a child starts 200 more runs.
 
 ## Compile diagnostics
 

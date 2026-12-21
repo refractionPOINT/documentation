@@ -4,41 +4,49 @@ description: Make external reads and writes explicit, with reviewed intents, sta
 
 # Actions and connectors
 
-An operation is a versioned contract for a provider interaction. A package names
-the operations it needs; a binding chooses the organization resource; policy
-grants the authority. A provider adapter must support the exact operation and
-version in the region before it can run.
+A workflow reads from and writes to other services through **operations**,
+such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 
-## Reads and proposed writes
+1. Declare the operation and its connection in
+   [`workflow.toml`](projects.md#connections-reads-and-effects).
+2. In the policy, grant the operation in `operations`.
+3. For `lc@1` and `cases@1`, set `identity` in the policy to the Secret that
+   holds the API key. Do not list the alias in the profile. For `okta@1` and
+   `jira@1`, set up a [shared connection](#connections).
 
-A read alias declares its operation, binding, field projection and call limit.
-The broker checks current authority and returns only the permitted observation.
-Python computation can use that data to propose a change.
+## Reads and writes
 
-A write follows three explicit stages:
+A read is one step, `w.read`, or a `ctx.read` in an activity. The code gets
+only the fields listed in the `projection`.
 
-1. An **intent** names the operation, connection, target, arguments and business key.
-2. An **approval**, when required, binds a person's decision to that concrete intent.
-3. An **effect** submits it after current permissions and limits are checked again.
+A write takes two or three steps:
 
-Activating a release, even a reviewed one, does not replace a required per-run intent approval. An
-activity returning a proposal cannot dispatch it by itself.
+1. `w.intent` describes the change: the operation, the target, the arguments
+   and the business key. It sends nothing.
+2. `w.approval` asks a person, when the operation needs it. The approval is
+   valid for this change only.
+3. `w.effect` checks the permissions and limits again, then sends the change.
+
+Four operations always need an approval: `jira.sync@1`, `mail.quarantine@1`,
+`okta.suspend@1` and `quota.sensor_raise@1`. Approving a release does not
+approve these changes. An activity cannot send a change. It returns data, and
+the flow decides.
 
 ## Business keys and receipts
 
-Choose an operation key from the business event being handled. Keep it stable
-across recovery, retries and equivalent reruns. A run ID or release ID is usually
-a poor key: another execution of the same event would then look like a new write.
+The `operation_key` of an intent stops the same change from being sent twice.
+Build it from the event you handle, such as the detection ID. Do not use a run
+ID: a second run for the same event would then write again.
 
-The runtime associates the key with the destination and normalized request. A
-changed request must not silently adopt a receipt for another intent. For an
-adapter with atomic destination receipts, recovery can look up the committed
-result without sending the write again.
+- The same key with the same request returns the first result.
+- The same key with a different request is refused, and the step ends with
+  `operation_conflict`.
+- After a lost reply, the write may or may not have happened. Workflows never
+  sends it again by itself: the run stops as `needs_resolution` until you
+  [reconcile it](operations.md#reconcile-an-unknown-write).
 
-A timeout does not establish that a write failed. An absent receipt is also
-inconclusive if the original call might still commit. Workflows keeps that
-outcome unresolved instead of blindly sending a second write. See
-[Reconcile an unknown write](operations.md#reconcile-an-unknown-write).
+Only `cases.create@1` can be looked up later, with `cases.receipt@1`. For every
+other write, check the destination yourself after a lost reply.
 
 ## Native Cases creation
 
@@ -47,15 +55,13 @@ outcome unresolved instead of blindly sending a second write. See
 `ext-cases/create_case` and `ext-cases/get_create_case_receipt`. The identity must
 have the underlying Cases authority.
 
-Declare the native `cases@1` alias in the package. It does not need a mutable
-shared connection entry in the profile. The destination is the trusted
-organization, bound to the approved identity's Secret reference and record
-identity. If you recreate the Secret record,
-[write the policy again](releases.md#when-to-write-the-policy-again).
+Declare a connection with the adapter `cases@1` in the package. It needs no
+entry in the profile. The case is created in the workflow's own organization
+with the policy's `identity`. If you recreate the Secret record of that
+identity, [write the policy again](releases.md#when-to-write-the-policy-again).
 
-The result distinguishes creation, replay and the resource's current state.
-Receipt recovery does not imply that a case remains open or unchanged. Other
-callers or analysts may subsequently modify it.
+A receipt proves that the case was created. It does not say whether the case
+is still open: an analyst may have changed it since.
 
 ## Turn adapters off or on
 
@@ -65,23 +71,21 @@ name as both the intent target and its `name` argument. Each deliberate action
 has its own operation key. The identity needs `cloudsensor.get.mtd` and
 `cloudsensor.set.mtd`, alongside the workflow's normal policy grants.
 
-Workflows never restarts the adapter automatically. You choose whether to
-put an approval, a durable delay or another check between the two actions. Canceling a workflow after it turns an
-adapter off does not turn it back on. A later enable action applies the
+Workflows never turns the adapter back on by itself. Add a second step for
+that, after a `w.sleep_until` or an approval if you want one. Cancelling a
+workflow after it turned an adapter off does not turn it back on. A later enable action applies the
 requested setting to the adapter's current configuration; it does not restore
 an earlier copy of its settings.
 
-Each action preserves unrelated metadata and uses a conditional update. The
-result identifies the adapter and requested `enabled` value. `changed: false`
+Each action changes only the enabled setting, and fails if somebody edits the
+record at the same moment. The result identifies the adapter and requested `enabled` value. `changed: false`
 means a fresh read already showed that setting; `changed: true` means the
 update was acknowledged. Neither result proves the adapter is healthy or
 actively collecting data.
 
 These operations have no destination receipt lookup. An uncertain update stays
 unresolved and is not automatically sent again. A later read showing the
-desired setting cannot prove which caller changed it. Confirm that the
-region, SDK and toolchain expose matching operation versions before granting
-them to a release; rebuild incompatible experimental package locks.
+desired setting cannot prove which caller changed it.
 
 ## Sync a linked case and Jira issue
 
@@ -243,29 +247,48 @@ new approval before requesting a new increase.
 
 ## Connections
 
-Keep credential values in [Secrets](../../7-administration/config-hive/secrets.md).
-A profile selects named resources; the policy grants them. After you change a shared connection or rotate its Secret, [write the policy again](releases.md#when-to-write-the-policy-again).
-Shared connections can describe a host, credential kind and Secret reference.
-An OAuth token URL or API-key header is part of the reviewed destination
-configuration, not an incidental display setting.
+`okta@1` and `jira@1` use a shared connection: a `workflow_connection` record
+with the host, the kind of credential and a reference to a
+[Secret](../../7-administration/config-hive/secrets.md). Never put the
+credential itself in the record.
 
-Adding a connection record does not implement a new provider operation. Check
-the [operation catalog](connectors.md) before designing an integration.
+1. Create the Secret, then the `workflow_connection` record. Do not use the
+   Secret of the policy's `identity`.
+2. In the profile, map the package's alias to the record:
+   `connections: {directory: main}`.
+3. In the policy, grant the same pair, `shared_connections: {directory: main}`,
+   and list the hostname in `http_hosts`.
+
+The policy's own `connections` field, which describes a connection inline,
+does not work with any operation of today's catalog.
+
+After you change the record or rotate its Secret,
+[write the policy again](releases.md#when-to-write-the-policy-again). You then
+[cannot roll back](releases.md#when-a-rollback-is-refused) to a release made
+before the change.
+
+A connection record does not add a new service. Only the operations in the
+[catalog](connectors.md) can use it.
 
 ## Check a connection
 
-The connection-check operation requires source read, policy read, execute and
-evidence-read permissions. It checks an approved binding with current authority;
-it is not an unrestricted HTTP client. A successful check does not prove that
-every write will be accepted or that its destination supports idempotency.
+This runs one read of a release with its real connection and credentials:
 
-## Restore and callback support
+```bash
+limacharlie --oid "$OID" workflow connection check --workflow score-entity \
+  --release-sha256 "$RELEASE" --connection okta --operation okta.user@1 \
+  --consent --idempotency-key "$KEY"
+```
 
-Restores and asynchronous callbacks need explicit adapter support. A restore is
-a durable obligation with its own ownership and precondition rules. It is not a
-generic inverse of an arbitrary HTTP request.
+The release must be live, and its package must declare that read on the
+connection. You need `workflow.get`, `workflow_policy.get`, `workflow.exec`
+and `workflow.evidence.get`. A successful check proves that the host answers
+and accepts the credential. It does not prove that a write will be accepted.
 
-A callback must match its precommitted issuer, correlation and delivery identity.
-Neither a callback URL nor general execute permission is sufficient to complete
-another job. Do not assume that an operation can use callbacks merely because
-the platform exposes a callback endpoint.
+## Restores and callbacks
+
+No operation supports an automatic restore or a callback today. `w.on_cancel`
+and `w.restore` exist in the language for operations that will. To undo a
+change, add a step that makes the opposite change, such as
+`adapter.enable@1` after `adapter.disable@1`. To wait for another system, use a
+[signal](operations.md#send-a-signal).
