@@ -34,13 +34,13 @@ hold it.
 | --- | --- |
 | `allow_manual`, `allow_schedule`, `allow_subflow` | Starts from the API, the package's schedule, or a parent workflow |
 | `dr_rules` | D&R rules that may start the workflow. A bare name means the `general` namespace. |
-| `webhook_secret` | The Secret that signs [webhook](triggers.md#signed-webhooks) starts |
-| `tables` | `{alias: read \| write}` for each table the package declares |
+| `webhook_secret` | `hive://secret/<name>`: the Secret that signs [webhook](triggers.md#signed-webhooks) starts |
+| `tables` | `{record: read \| write}`, by the name of the `workflow_table` record, for each table the profile binds |
 | `operations` | Operation versions the workflow may call, such as `cases.create@1` |
 | `connections`, `shared_connections` | Connections the operations may use; see [Connections](actions.md#connections) |
 | `http_hosts` | Exact hostnames a connection may reach |
 | `targets` | Other organizations the workflow may act in, each with its own identity |
-| `identity` | The Secret reference of the identity used for native operations in this organization |
+| `identity` | `hive://secret/<name>`: the identity used for native operations in this organization |
 | `extensions`, `private_actions` | Extension actions and [private actions](requests.md#private-actions) |
 | `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | AI agents the workflow may ask, and their bounds; see [AI answers](requests.md#ai-answers) |
 | `activity_classes` | Resource classes activities may use |
@@ -69,15 +69,22 @@ connections and tables the policy references.
 | `owner` | who is responsible, shown with monitor alerts | none |
 | `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
 
-An absent limit falls back to the platform ceiling. It never means unlimited.
+"None" means the policy sets no bound of its own. The regional ceilings and
+the monthly run limits still apply.
+
+Resuming a paused workflow, raising a limit or adding a source organization
+lets more run with the policy's credentials. That write needs the same read
+access to the referenced Secrets, connections and tables as a new grant.
+Pausing or lowering a limit needs only `workflow_policy.set`.
 
 ## Review
 
 Review is optional. With `require_review`, a frozen release is
 `awaiting_review` until a user or API key with `workflow.approve`, other
-than the author, approves it. The author is the identity whose write first
-froze the release. A denial or revocation sticks to the release, and
-writing the same policy again cannot clear it. See
+than the author of the policy, approves it. A user and their API keys count
+as one person, an organization API key is its own person, and a release
+whose author is unknown cannot be approved. A denial or revocation sticks to
+the release, and writing the same policy again cannot clear it. See
 [Optional review](releases.md#optional-review).
 
 Review the release, not a source label: the package and profile, the
@@ -90,8 +97,9 @@ Emergency revocation fences an organization, a workflow, a package or a
 release. `limacharlie workflow policy revoke` and `policy clear` need
 `workflow.revoke` and a conditional generation. A revoked release shows
 `revoked` in activation status, and privileged work in runs already started
-is refused at its next use. Clearing a fence does not approve anything a
-policy still requires.
+is refused at its next use. Clearing a fence does not bring the release
+back by itself: write the policy again or, when the policy requires review,
+approve the release again.
 
 A policy change cannot recall an external request that was already handed
 off. Inspect in-flight effects and reconcile them.
@@ -101,11 +109,19 @@ off. Inspect in-flight effects and reconcile them.
 The policy's `limits` bound each run: `run_seconds` (1 to 2,592,000),
 `max_logical_operations` (1 to 4,096), `max_parallel_jobs` (1 to 16),
 `max_activity_attempts` (1 to 4), `provider_calls`, `ai_tokens`, and the
-decimal strings `cpu_ms`, `memory_mib_ms`, `storage_bytes`, `egress_bytes`
-and `cost_micros`. Every member is at least 1; omit one to inherit the
+decimal strings `cpu_ms`, `memory_mib_ms`, `storage_bytes` and
+`egress_bytes`. Every member is at least 1; omit one to inherit the
 platform cap. The catalog and the activity's resource class set further hard
 bounds. Waits for people or callbacks belong in the flow, not in an
 activity that holds a sandbox open.
+
+**A run ends after 24 hours by default.** Set `run_seconds`, up to 30 days,
+when a flow waits longer than that for a person, a signal or a timer.
+For a [delayed start](triggers.md#keyed-starts), make it cover the delay plus
+the work, or the run can be blocked once the delay ends. The inspect window,
+capture retention and `slow_seconds` also count from when the run was
+created, delay included. A policy that sets `cost_micros` is refused: cost
+limits are not available yet.
 
 ## Admission
 
@@ -143,14 +159,14 @@ The `monitor` object sets alerts for one workflow. Each alert also emits a
 | `failures` | A run fails |
 | `silence_seconds` (300 to 2,592,000) | No run started for this long |
 | `slow_seconds` (1 to 86,400) | A run takes longer than this |
-| `volume_per_hour` (1 to 1,000,000) | More runs than this start in an hour |
-| `backlog_runs` (1 to 1,000,000) | Active, waiting and pending-key runs exceed this |
-| `queue_depth` (1 to 1,000,000) | Queued keyed events exceed this |
-| `lag_seconds` (10 to 86,400) | The oldest due step or pending key is older than this |
-| `channel` | Also send alerts to this notification channel |
+| `volume_per_hour` (1 to 1,000,000) | This many runs started in the current hour |
+| `backlog_runs` (1 to 1,000,000) | Active runs, waiting runs and pending keys add up to this |
+| `queue_depth` (1 to 1,000,000) | This many keyed events are queued |
+| `lag_seconds` (10 to 86,400) | The oldest due step or pending key is this old |
+| `channel` | Also send alerts to this [Feedback](../../5-integrations/extensions/limacharlie/feedback.md) channel. The policy also needs `identity`, and `ext-feedback/send_notification` in `extensions`. |
 
 The platform checks `backlog_runs`, `queue_depth` and `lag_seconds` every
-minute. Crossing one emits `workflow_backlog`, `workflow_queue_full` (with
+minute. Reaching one emits `workflow_backlog`, `workflow_queue_full` (with
 `reason: queue_depth`) or `workflow_lag` once. Going back under emits
 `workflow_backlog_cleared`, `workflow_limit_cleared` (with
 `limit: queue_full`) or `workflow_lag_cleared` once. Set them to hear about a backlog before a limit
@@ -160,9 +176,9 @@ setting. See [Health events](operations.md#health-events).
 ## Shared connections
 
 `workflow_connection` records hold connection descriptors separately from
-source. Credential values stay in Secrets. Recreating or rotating a
-referenced record needs a rebind: write the policy again, which freezes a
-new release.
+source. Credential values stay in Secrets. After changing a connection or
+rotating its Secret, write the policy again, which freezes a new release.
+See [When to write the policy again](releases.md#when-to-write-the-policy-again).
 
 ## Team library
 

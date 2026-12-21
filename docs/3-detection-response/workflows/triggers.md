@@ -13,7 +13,7 @@ the policy.
 | --- | --- | --- |
 | API, CLI and console | `manual` | `allow_manual: true` |
 | D&R rule | `dr` | the rule name in `dr_rules` |
-| Signed webhook | `webhook` | `webhook_secret: <secret name>` |
+| Signed webhook | `webhook` | `webhook_secret: hive://secret/<name>` |
 | Schedule | `schedule` | `allow_schedule: true` |
 | Parent workflow | `subflow` | `allow_subflow: true` |
 
@@ -53,6 +53,12 @@ one run owns a key at a time.
 | `start_at_ms` | Epoch milliseconds, at most 7 days ahead | A new run waits until then. Not with `delay_seconds`. |
 | `flush` | `true` | The start is due now, ignoring any delay. On an owned key, it wakes the owner now. |
 
+One keyed event is at most 16 KiB. A run that starts from a pending key, or
+that follows an earlier owner, starts without the delay and takes the
+oldest queued event as its input. A delayed run counts as active for
+`max_active`. If the delay is close to the policy's `run_seconds`, raise
+`run_seconds`; see [Run limits](governance.md#run-limits).
+
 The flow drains the queue with [`w.collect`](language.md#batch-events-per-key-with-collect).
 A key is always scoped to its source organization, so the same hostname in
 two tenants never lands in one batch.
@@ -73,7 +79,7 @@ These policy fields bound keyed starts. All are live controls.
 | --- | --- | --- |
 | `queue.max_per_key` | 1,000 | The most unprocessed events per key |
 | `queue.max_total` | 100,000 | The most unprocessed events for the workflow |
-| `queue.ttl_seconds` | 86,400 | After this long, an unprocessed event is dropped and an `events_dropped` health event says how many |
+| `queue.ttl_seconds` | 86,400 | After this long, an unprocessed event is dropped and a `workflow_events_dropped` health event says how many |
 | `max_events_per_hour` | none | Keyed events plus starts per hour |
 | `max_events_per_source_hour` | none | The same, per source organization, so one noisy tenant cannot starve the others |
 
@@ -127,6 +133,11 @@ example `$path: detect/event/COMMAND_LINE`.
 | `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
 | `org` | A literal home organization ID. See [Send detections to a home organization](multi-org.md#send-detections-to-a-home-organization). |
 
+The rendered inputs are at most 64 KiB, or 16 KiB with a `key`. A key cannot
+hold control characters, so write a templated key on one line: a YAML `|`
+block adds a newline and the start is refused. A refused start sends
+`workflow_trigger_refused` to the rule's organization with the reason.
+
 The platform derives the start's idempotency key from the rule and the
 document that fired it, so a re-evaluated detection does not queue twice.
 A match on content restricted by a resource ACL cannot start a workflow.
@@ -137,22 +148,26 @@ own `workflow_*` events; see [Health events](operations.md#health-events).
 
 ## Signed webhooks
 
-A sender can start a webhook-enabled workflow with a shared secret. Put the
-secret in [Secrets](../../7-administration/config-hive/secrets.md) and name
-it in the policy's `webhook_secret`. Keep its value out of the project,
-command lines and logs.
+A sender can start a webhook-enabled workflow with a shared secret of at
+least 32 bytes. Put the secret in
+[Secrets](../../7-administration/config-hive/secrets.md) and set the policy's
+`webhook_secret` to `hive://secret/<name>`. Keep its value out of the
+project, command lines and logs.
 
 `POST /v1/workflows/{oid}/webhooks/{workflow}` with the exact input JSON
-bytes, `Content-Type: application/json` and these headers:
+bytes, `Content-Type: application/json` and the headers below. The body is
+a JSON object of at most 64 KiB, or 16 KiB with a key, sent without a
+`Content-Encoding`. The URL takes no query string. Send each header at most
+once.
 
 | Header | Value |
 | --- | --- |
-| `X-Workflow-Timestamp` | Unix seconds, in canonical decimal |
+| `X-Workflow-Timestamp` | Unix seconds in decimal, within 300 seconds (5 minutes) of the current time, before or after |
 | `X-Workflow-Id` | A stable delivery ID, 1 to 128 of `A-Z a-z 0-9 _ -` |
 | `X-Workflow-Signature` | The signature below |
-| `X-Workflow-Key` | Optional key for a [keyed start](#keyed-starts) |
-| `X-Workflow-Delay` | Optional delay in seconds |
-| `X-Workflow-Flush` | `1` to flush |
+| `X-Workflow-Key` | Optional key for a [keyed start](#keyed-starts), 1 to 256 bytes, with no leading or trailing space or tab |
+| `X-Workflow-Delay` | Optional delay in seconds, 1 to 604,800. Leave the header out for no delay. |
+| `X-Workflow-Flush` | `1` to flush. Leave the header out otherwise. |
 
 The signature (version 2) is the lowercase hex HMAC-SHA256, keyed by the
 secret, of:
@@ -179,8 +194,13 @@ limacharlie --oid "$OID" workflow webhook send --file signed.json
 The key file holds the exact secret bytes with no trailing newline. In
 Python, `limacharlie.sdk.workflows.webhook_headers` returns the headers.
 
+A request whose timestamp is more than 300 seconds off is refused, so keep
+the sender's clock in sync. To retry after five minutes, sign again with a
+new timestamp and the same delivery ID.
+
 The delivery ID identifies the request. An identical delivery returns the
 original receipt, and changed content under the same ID is a conflict.
+One sender IP address can send 36,000 webhooks an hour to an organization.
 Reformatting the JSON after signing breaks the signature. A webhook starts
 a run; it is not an approval, a signal or a provider callback.
 

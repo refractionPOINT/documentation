@@ -8,7 +8,8 @@ Use Workflows to automate a response that spans several steps or needs to
 wait. A workflow can batch the detections of one host for 15 minutes, score
 them in Python, read a feature flag, ask an analyst to approve a quarantine
 and record the result in a table. Workflows stores progress durably, so a
-run can wait for hours or days.
+run can wait for hours, or for up to 30 days when its policy
+[allows it](governance.md#run-limits).
 
 You write a workflow as a Python project and test it on your machine with
 pytest. You publish it once per region, then deploy it with two plain
@@ -63,21 +64,20 @@ permissions decide what a caller can do.
 | Publish to other organizations | `workflow.set` in every target organization |
 | Write a policy (activate, pause, roll back) | `workflow_policy.get`, `workflow_policy.set`, plus access to the Secrets, connections and tables it grants |
 | Read activation status, release history and fleet status | `workflow_policy.get` |
-| Approve, deny or revoke a release (only when the policy sets `require_review`) | `workflow.approve` |
+| Approve, deny or revoke a release (only when the policy sets `require_review`). [Not your own](releases.md#optional-review). | `workflow.approve` |
 | Start a run | `workflow.exec` |
 | Save a D&R rule that starts a workflow | `workflow.exec` in the rule's organization, and in the home organization when the rule sets `org` |
 | Read runs, jobs, history, key queues and health | `workflow.run.get` |
 | Read step input and output values | `workflow.run.get`, `workflow.evidence.get` |
 | Read or change table records and flags | `workflow_policy.get`, plus `workflow_policy.set` to change them |
-| Decide a run approval | `workflow.approve`, `workflow.run.get` |
-| Reconcile a write or recover a job | `workflow.run.get`, `workflow.approve`, `workflow.exec` |
+| Decide a run approval. [Not for a run you started or gave input to](operations.md#who-can-decide). | `workflow.approve`, `workflow.run.get` |
+| Reconcile a write, release a hold or recover a job | `workflow.run.get`, `workflow.approve`, `workflow.exec` |
 | Cancel a run | `workflow.cancel`, `workflow.run.get` |
 | Inspect selected fields | `workflow.evidence.get`, `workflow.run.get`, `workflow_policy.get` |
 | Read or delete captured evidence | `workflow.evidence.get` or `workflow.evidence.del`, respectively |
 | Export evidence | `workflow.evidence.export`, `workflow.evidence.get` |
 | Create a replay | `workflow.evidence.replay`, `workflow.evidence.get`, `workflow.get` |
 | Emergency revocation | `workflow.revoke` |
-| [Review actions during organization deletion](operations.md#delete-an-organization-with-workflows) | Signed in as the administrator deleting the organization, with current `billing.ctrl` and `user.ctrl` |
 
 The console lists workflows with `workflow.get.mtd`. Writing record
 metadata, such as `enabled`, also needs the hive's `.mtd` permission.
@@ -94,7 +94,9 @@ versions and limits.
 
 | Limit | Value |
 | --- | --- |
+| Run input | 512 KiB; 64 KiB from a D&R rule or a webhook |
 | Activity input | 512 KiB |
+| Run output | 128 KiB |
 | Live values in a run | 2 MiB |
 | One keyed event (queue message) | 16 KiB |
 | Events returned by one `collect` | 256 items, 512 KiB |

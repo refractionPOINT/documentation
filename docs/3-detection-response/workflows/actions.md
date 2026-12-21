@@ -50,7 +50,8 @@ have the underlying Cases authority.
 Declare the native `cases@1` alias in the package. It does not need a mutable
 shared connection entry in the profile. The destination is the trusted
 organization, bound to the approved identity's Secret reference and record
-identity. A recreated Secret record requires rebinding.
+identity. If you recreate the Secret record,
+[write the policy again](releases.md#when-to-write-the-policy-again).
 
 The result distinguishes creation, replay and the resource's current state.
 Receipt recovery does not imply that a case remains open or unchanged. Other
@@ -161,7 +162,8 @@ After changing the connection or rotating its secret, write the policy again to 
 2. Create a suspension intent. Use the user ID as the target and the event
    ID as the operation key. Pass `org_id`, `principal_id`, `user_id`,
    `expected_status` set to `ACTIVE`, `expected_revision` exactly as read
-   and `event_id`. Have another user review the intent.
+   and `event_id`. Have someone who did not start the run or give it input
+   review the intent; see [Who can decide](operations.md#who-can-decide).
 3. After approval, the adapter checks those identities and the account
    version again. A change at the provider can still occur between this
    check and the suspension request.
