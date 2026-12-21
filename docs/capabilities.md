@@ -582,7 +582,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - Requires: none
 - You provide: Credentials for your AI provider, such as an Anthropic API key or AWS Bedrock credentials. For Bedrock, also choose an AWS region and a model or inference profile available there.
 - Onboarding: `optional`
-- Set up: [AI Sessions](9-ai-sessions/index.md), [SOC Bots](9-ai-sessions/soc-bots.md), [AI providers](9-ai-sessions/providers.md), [Bedrock and Vertex AI setup](9-ai-sessions/alternative-providers.md)
+- Set up: [AI Sessions](9-ai-sessions/index.md), [SOC Bots](9-ai-sessions/soc-bots.md), [AI providers](9-ai-sessions/providers.md), [Bedrock and Vertex AI setup](9-ai-sessions/alternative-providers.md), [Bedrock routing for the main bot model](9-ai-sessions/soc-bots.md#bedrock-routing)
 - CLI: `limacharlie ai start-session`
 - Pricing: pricing page (session runtime; model usage is billed by your AI provider)
 

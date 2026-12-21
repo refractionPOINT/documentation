@@ -542,6 +542,9 @@ reduces them further.
 
 ## Private ECR images
 
+!!! note "Not available yet"
+    Scanning private images in Amazon ECR is not available yet, even with the permissions below.
+
 To scan private images in Amazon ECR, add these permissions to the **assumed role** used by this connection:
 
 - `ecr:GetAuthorizationToken` (this action uses `Resource: "*"`).
