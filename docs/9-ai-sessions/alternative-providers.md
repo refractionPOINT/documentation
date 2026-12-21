@@ -78,7 +78,7 @@ For example, AWS lists `anthropic.claude-sonnet-5-5` for direct in-region infere
 
 **For SOC Bots**, use the [Bedrock routing selector](soc-bots.md#bedrock-routing) in **Advanced configuration**. For example, select **In-region (eu-west-2)** for Opus 5.5 and check that **Model** shows `anthropic.claude-opus-5-5`. A plain name such as `claude-opus-5-5` can select a cross-region profile even when your environment overrides name in-region models.
 
-**For AI Terminal sessions**
+For **AI Terminal sessions**, choose the model in a profile.
 
 1. In AI Sessions' Claude credential setup, choose **AWS Bedrock**. Enter `eu-west-2` and either an access-key pair (plus a session token for temporary credentials) or a Bedrock API key.
 2. Create or edit an AI Sessions profile. Keep the provider as **Anthropic (default)** and set **Model** to the exact Bedrock ID, for example `anthropic.claude-sonnet-5-5` for the London in-region option.
