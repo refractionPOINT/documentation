@@ -1,5 +1,8 @@
 # Scan private container images
 
+!!! note "Not available yet for registries outside Google"
+    Private images in Google registries (Artifact Registry and `gcr.io`) can be scanned today. Scanning private images in Amazon ECR, Azure Container Registry, Docker Hub, Quay.io and GitHub Container Registry is not available yet, even with the setup below.
+
 Code Security scans digest-pinned images found in your cloud inventory. Public images need no registry credential. For private images, connect the registry as described below. An image that the registry will not let LimaCharlie pull stays **unscanned** with an access reason; findings for that image are incomplete. Other images continue scanning.
 
 Registry credentials are used by the short-lived image fetch job. The scan container receives the downloaded image, without a registry credential.
