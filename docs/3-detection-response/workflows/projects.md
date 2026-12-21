@@ -68,6 +68,7 @@ class = "small"
 | `inputs`, `outputs`, `config` | Closed JSON schemas for the run input, the run output and the profile configuration |
 | `suite` | The JSON suite that the regional build runs |
 | `triggers` | How runs may start: `manual`, `dr`, `webhook`, `schedule`, `subflow`. The policy must also allow each one. |
+| `capture_fields` | Fields that evidence capture may keep; see [Capture evidence](data.md#capture-evidence-deliberately) |
 | `[tables]` | Table aliases the flow uses, with `read` or `write` |
 | `[activities.<alias>]` | One Python activity: entry point, schemas, declared reads, timeout and resource class |
 | `[schedule]` | A schedule; see [Schedules](triggers.md#schedules) |

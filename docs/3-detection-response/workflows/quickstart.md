@@ -9,8 +9,9 @@ true, the workflow takes the `review` branch. Otherwise it takes `skip`.
 Both branches return the original input. Neither contacts a provider.
 
 You need a test organization with Workflows enabled, and a user or API key
-with `workflow.get`, `workflow.set`, `workflow_policy.get`,
-`workflow_policy.set` and `workflow.exec` in it. Set `OID` to its ID.
+with `workflow.get`, `workflow.set`, `workflow.set.mtd`,
+`workflow_policy.get`, `workflow_policy.set`, `workflow_policy.set.mtd`,
+`workflow.exec` and `workflow.run.get` in it. Set `OID` to its ID.
 
 ## Install the toolchain
 
@@ -42,6 +43,9 @@ limacharlie workflow graph --project demo --format mermaid
 ```
 
 ## Publish the package
+
+First set the two upload variables described in
+[Publish the package](releases.md#publish-the-package).
 
 ```bash
 limacharlie --oid "$OID" workflow publish --project demo --idempotency-key "demo-$(date +%s)" --wait 600
