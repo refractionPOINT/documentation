@@ -13,15 +13,18 @@ with `workflow.get`, `workflow.set`, `workflow.set.mtd`,
 `workflow_policy.get`, `workflow_policy.set`, `workflow_policy.set.mtd`,
 `workflow.exec` and `workflow.run.get` in it. Set `OID` to its ID.
 
-## Install the toolchain
+You also need Linux or macOS with CPython 3.13 installed. On Windows, use
+WSL 2 or a Linux container.
 
-Install the `limacharlie` CLI, then the native `workflow-tool` and a local
-CPython 3.13, as described in [Install the toolchain](projects.md#install-the-toolchain).
-Tests also need `pytest` in the same Python environment as the CLI.
+## Install the CLI
 
 ```bash
-limacharlie workflow tool verify
+pip install limacharlie pytest
 ```
+
+The first command below, `workflow init`, downloads the compiler, about 7 MB,
+and says so. There is nothing else to install. See
+[Set up](projects.md#set-up) for the details.
 
 ## Build and test locally
 
@@ -43,9 +46,6 @@ limacharlie workflow graph --project demo --format mermaid
 ```
 
 ## Publish the package
-
-First set the two upload variables described in
-[Publish the package](releases.md#publish-the-package).
 
 ```bash
 limacharlie --oid "$OID" workflow publish --project demo --idempotency-key "demo-$(date +%s)" --wait 600

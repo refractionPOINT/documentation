@@ -1,5 +1,5 @@
 ---
-description: Lay out, lock and build a Workflows project, and install the toolchain that compiles and tests it locally.
+description: Lay out, lock and build a Workflows project, and set up a machine to compile and test it locally.
 ---
 
 # Workflow projects
@@ -263,24 +263,53 @@ goes through the Workflows broker. Changes to external systems are explicit
 plan steps with their own permissions and recovery rules, never activity
 side effects. An activity's output is data, not authorization.
 
-## Install the toolchain
+## Set up
 
-Get the native `workflow-tool` binary and its platform manifest from the
-toolchain distributor, and the SHA-256 of that manifest from a source you
-trust independently. Use a trusted local CPython 3.13 outside the project.
-The CLI never searches `PATH` or downloads a replacement.
+You need Linux or macOS, on x86-64 or ARM64, with CPython 3.13 installed. The
+compiler runs in it. The CLI itself runs on Python 3.10 or later.
+
+```bash
+pip install limacharlie pytest
+```
+
+The first command that needs the toolchain (the compiler and the simulator),
+usually `workflow init`, downloads it, about 7 MB, and says so in one line. The package
+holds the SHA-256 of the toolchain, and the CLI checks it before anything
+runs. Later commands need no network. An upgrade of `limacharlie` downloads a
+new toolchain when it needs one. If a project was then locked with another
+version, the error gives the command to lock it again.
+
+**Windows.** The project commands, `publish` and `render` included, do not run
+on Windows itself. Use WSL 2, or a Linux container such as `python:3.13`. You
+can also write, build and test the project in the console.
+
+**CI.** `package-sha256`, `profile-sha256`, `render` and `publish` use neither
+the toolchain nor CPython 3.13, so a job that only deploys needs just
+`pip install limacharlie`. A job that runs `workflow test` needs both.
+
+To install the toolchain ahead of time, for example in a container image, or
+to choose the Python:
+
+```bash
+limacharlie workflow tool install --python /usr/bin/python3.13
+limacharlie workflow tool verify
+```
+
+Use a Python that only you or an administrator can change.
+
+### Without downloads
+
+Set `LC_NO_TOOLCHAIN_DOWNLOAD=1` to turn every download off. Install the
+toolchain from its files instead, with the SHA-256 of the manifest from a
+source you trust:
 
 ```bash
 limacharlie workflow tool install --binary "$BINARY" --manifest "$MANIFEST" \
   --sha256 "$TRUSTED_SHA256" --python /usr/bin/python3.13
-limacharlie workflow tool verify
-limacharlie workflow template list
 ```
 
-The CLI checks the manifest, the binary and the interpreter, and rechecks
-them before every use. Run `tool install` again after upgrading Python.
-The digest covers only the interpreter executable, so protect its shared
-libraries and standard library as well.
+After an installation from files, run this command again when you upgrade
+that Python.
 
 ## Start and build a project
 
