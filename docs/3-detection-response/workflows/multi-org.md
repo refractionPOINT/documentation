@@ -282,8 +282,8 @@ run it and commit the matching change to Git before the next pull. See
 
 ### After you change a shared record
 
-A new value in a Secret needs nothing else, in any organization. The next
-activity uses it.
+A new value in a Secret needs nothing else, in any organization. The next read
+or write uses it.
 
 Some other changes stop the workflow with `STALE_REFERENCES` until each
 organization's policy is written again, for example a new `host` in a shared

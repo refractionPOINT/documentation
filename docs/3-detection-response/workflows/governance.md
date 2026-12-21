@@ -215,7 +215,9 @@ setting. See [Health events](operations.md#health-events).
 
 `workflow_connection` records hold connection descriptors separately from
 source. Credential values stay in Secrets. You can give the Secret a new value
-at any time: the next activity uses it. After you change the connection's
+at any time: the next read or write uses it.
+[Whoever can change that Secret](actions.md#who-the-workflow-acts-as) decides
+which account the workflows act as. After you change the connection's
 `host`, `kind`, `header` or `secret`, or recreate the connection or its Secret,
 [write the policy again](releases.md#when-to-write-the-policy-again).
 
