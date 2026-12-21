@@ -181,7 +181,7 @@ A Go template cannot read a name that contains a hyphen after a dot, so a key su
 !!! warning "A wrong name is not an error"
     A name or field that is not in the metadata renders as the constant text `<no value>`. The rule still saves and runs, but that part of the key is then the same for every event: the new-country rule above would report once per user, not once per user and country.
 
-    Earlier versions of this page used names such as `.mtd.lcr___api_ip_geo` and `.mtd.my_list` for these lookups, which have this effect. If you copied one, replace it with the form above. To see the real names, look at the `mtd` field of a detection made by the rule.
+    Earlier versions of this page gave `.mtd.lcr___api_ip_geo` for `lcr://api/ip-geo` and `.mtd.my_list` for `hive://lookup/my-list`, which have this effect. If you copied a name like these, replace it with the form in the table. To see the real names, look at the `mtd` field of a detection made by the rule.
 
 ### Combining First-Seen with Other Operators
 
