@@ -242,7 +242,7 @@ every check.
 
 | `workflow_events_dropped` reason | Cause |
 | --- | --- |
-| `expired` | The events waited longer than `queue.ttl_seconds` |
+| `expired` | No run owned the key for `queue.ttl_seconds`; see [Keyed starts](triggers.md#keyed-starts) |
 | `denied` | The policy no longer allows the rule or the source organization that sent them |
 | `invalid_input` | The live release's input schema no longer accepts them |
 | `missing` | The stored event could not be found |
