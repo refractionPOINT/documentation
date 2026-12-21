@@ -1,71 +1,192 @@
 ---
-description: Start the currently approved Workflow release manually, from detections, signed webhooks, schedules or pinned child calls.
+description: Start runs manually, from D&R rules, signed webhooks, schedules or parent workflows, and batch events per entity with keyed starts.
 ---
 
 # Triggers
 
-A trigger supplies inputs to an approved release. It does not approve a candidate
-or bypass current policy, revocation, admission limits or input validation. Declare
-the trigger in the package and grant its use in the policy.
+A trigger supplies inputs to the release the live policy selects. It never
+bypasses the policy, revocation, admission limits or input validation.
+Declare each trigger in `workflow.toml` (`triggers = [...]`) and allow it in
+the policy.
+
+| Trigger | Declare | Allow in the policy |
+| --- | --- | --- |
+| API, CLI and console | `manual` | `allow_manual: true` |
+| D&R rule | `dr` | the rule name in `dr_rules` |
+| Signed webhook | `webhook` | `webhook_secret: <secret name>` |
+| Schedule | `schedule` | `allow_schedule: true` |
+| Parent workflow | `subflow` | `allow_subflow: true` |
 
 ## Manual and API starts
 
+```bash
+limacharlie --oid "$OID" workflow run start score-entity --input-file event.json --idempotency-key "$RUN_KEY"
+```
+
 `POST /v1/workflows/{oid}/runs` takes `workflow`, an `inputs` object and
-`idempotency_key`. It requires `workflow.exec`, and the policy must allow manual
-starts with `allow_manual`. The package must declare the `manual` trigger.
-The response identifies the admitted run and selected release.
+`idempotency_key`, plus the optional keyed fields below. It needs
+`workflow.exec`. The response is a receipt with the run ID and the release.
+Keep the key with the exact request and repeat it to recover a lost reply;
+a new key can start another run. A receipt is not a result: read the run to
+follow it.
 
-Keep the key with the exact request. Repeat it to recover an uncertain reply;
-a new key can create another run. An accepted response is not a completed result.
-Read the run and its events to follow progress.
+## Keyed starts
 
-For the [package CLI](projects.md), put `{"flag":true}` in `inputs.json`
-for the decision starter. Set `OID` to the organization ID and `RUN_KEY`
-to a unique key for this run.
+A start with a `key` batches events per entity. The key space is
+`(workflow, source organization, key)`. Each key has a queue, and at most
+one run owns a key at a time.
+
+- If a run owns the key, the event's inputs join that run's queue. The
+  receipt's `outcome` is `queued` and carries the owner's `run_id`.
+- If no run owns the key, a new run starts and becomes the owner. `outcome`
+  is `started`.
+- If no run owns the key and the workflow is at `max_active`, the event
+  waits in the queue as a pending key, and a run starts when capacity frees
+  up. `outcome` is `pending`, with no run yet. Keyed events are never
+  refused because of active-run capacity, only because of the event and
+  queue limits below.
+
+| Field | Values | Effect |
+| --- | --- | --- |
+| `key` | 1 to 256 bytes, no control characters | The entity, usually a hostname, user or sensor ID |
+| `delay_seconds` | 0 to 604,800 | A new run waits this long while its queue fills |
+| `start_at_ms` | Epoch milliseconds, at most 7 days ahead | A new run waits until then. Not with `delay_seconds`. |
+| `flush` | `true` | The start is due now, ignoring any delay. On an owned key, it wakes the owner now. |
+
+The flow drains the queue with [`w.collect`](language.md#batch-events-per-key-with-collect).
+A key is always scoped to its source organization, so the same hostname in
+two tenants never lands in one batch.
 
 ```bash
-limacharlie --oid "$OID" --output json workflow run start --workflow demo --inputs-file inputs.json --idempotency-key "$RUN_KEY"
+limacharlie --oid "$OID" workflow run start score-entity --input-file event.json \
+  --idempotency-key "$RUN_KEY" --key ws1 --delay 15m
+limacharlie --oid "$OID" workflow queue list score-entity
 ```
+
+`--delay` takes `90`, `90s`, `15m`, `1h30m` or `2d`. `queue list` pages the
+queue: each entry has the source organization, key, depth, first event
+time, flush and pending flags, and the owner run.
+
+These policy fields bound keyed starts. All are live controls.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `queue.max_per_key` | 1,000 | The most unprocessed events per key |
+| `queue.max_total` | 100,000 | The most unprocessed events for the workflow |
+| `queue.ttl_seconds` | 86,400 | After this long, an unprocessed event is dropped and an `events_dropped` health event says how many |
+| `max_events_per_hour` | none | Keyed events plus starts per hour |
+| `max_events_per_source_hour` | none | The same, per source organization, so one noisy tenant cannot starve the others |
+
+A start over a limit is refused with a reason (`QUEUE_FULL`, or
+`budget_exceeded` for a rate limit) and a [health event](operations.md#health-events),
+never dropped silently. A paused workflow refuses keyed events at the gate,
+so it does not build a queue. When the owner run fails or is cancelled, its
+ownership ends and leftover events start a successor run with
+`trigger.kind = "key"`.
 
 ## From a D&R rule
 
-The D&R `start workflow` response action names a workflow and maps event values
-to its inputs. The package must declare the D&R trigger and the policy must allow
-the named rule. Saving a rule does not approve a package or grant the runtime an
-identity.
+The `start workflow` response action starts a run, or queues an event for
+one. It needs no `report` and works on every [D&R target](../alternate-targets.md).
+The rule name must be in the policy's `dr_rules`, and the rule's writer
+needs `workflow.exec`. `dr_rules` accepts a bare name for a rule in the
+`general` namespace; other namespaces need the `namespace.rule` form.
 
-Use the [response-action reference](../../8-reference/response-actions.md) for
-supported input mapping. Templates produce strings; a supported typed path
-preserves the selected JSON type. Missing or ambiguous inputs must not be replaced
-with a fabricated value. Test a synthetic event and verify both the input schema
-and the selected release before enabling a rule.
+```yaml
+detect:
+  target: detection
+  op: exists
+  path: cat
+respond:
+  - action: start workflow
+    workflow: score-entity
+    key: '{{ .routing.hostname }}'
+    delay: '{{ if ge .priority 4 }}0s{{ else }}15m{{ end }}'
+    flush: '{{ if ge .priority 4 }}true{{ end }}'
+    inputs:
+      detect_id: '{{ .detect_id }}'
+      cat: '{{ .cat }}'
+      priority: {$path: priority}
+```
+
+Critical detections start scoring at once. A low-priority detection starts
+a run that waits 15 minutes while more detections for the same host queue
+up. A later critical detection for that host wakes it.
+
+On `target: detection` the detection's fields are at the top level: write
+`.priority`, `.routing.hostname`, `.detect_id` and `$path: priority`, not
+`.detect.priority`. The detection's original event is under `detect/`, for
+example `$path: detect/event/COMMAND_LINE`.
+
+| Field | Rules |
+| --- | --- |
+| `workflow` | A literal workflow name |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field fails the action. `secret`, `pivot` and `pivots` are refused. |
+| `key` | Template or literal, 1 to 256 bytes. A key that renders empty fails the action; it never falls back to an unkeyed start. |
+| `delay` | A duration in whole seconds, `0s` to `168h`, literal or templated |
+| `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
+| `org` | A literal home organization ID. See [Send detections to a home organization](multi-org.md#send-detections-to-a-home-organization). |
+
+The platform derives the start's idempotency key from the rule and the
+document that fired it, so a re-evaluated detection does not queue twice.
+A match on content restricted by a resource ACL cannot start a workflow.
+See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+
+Health events are also D&R inputs. Do not start the same workflow from its
+own `workflow_*` events; see [Health events](operations.md#health-events).
 
 ## Signed webhooks
 
-A sender can start an approved webhook-enabled workflow using a shared-secret
-signature. Configure the policy's `webhook_secret` through a Secret reference;
-keep its value out of the project, command-line arguments and logs.
+A sender can start a webhook-enabled workflow with a shared secret. Put the
+secret in [Secrets](../../7-administration/config-hive/secrets.md) and name
+it in the policy's `webhook_secret`. Keep its value out of the project,
+command lines and logs.
 
-Send the exact input JSON bytes to `/v1/workflows/{oid}/webhooks/{workflow}` with
-`Content-Type: application/json` and the three headers `X-Workflow-Timestamp`,
-`X-Workflow-Id` and `X-Workflow-Signature`. Use the matching SDK's signing helper
-for the exact signing format and timestamp validation. The retired `/hooks/`
-path is not the package-based route.
+`POST /v1/workflows/{oid}/webhooks/{workflow}` with the exact input JSON
+bytes, `Content-Type: application/json` and these headers:
 
-The delivery ID is the mutation identity. Reformatting JSON after signing changes
-the signed bytes. An uncertain delivery should retain its ID and content; changed
-content under an existing identity is a conflict, not another run.
+| Header | Value |
+| --- | --- |
+| `X-Workflow-Timestamp` | Unix seconds, in canonical decimal |
+| `X-Workflow-Id` | A stable delivery ID, 1 to 128 of `A-Z a-z 0-9 _ -` |
+| `X-Workflow-Signature` | The signature below |
+| `X-Workflow-Key` | Optional key for a [keyed start](#keyed-starts) |
+| `X-Workflow-Delay` | Optional delay in seconds |
+| `X-Workflow-Flush` | `1` to flush |
 
-A webhook starts a run. It is not an approval, a signal or an authenticated
-provider callback. Those have different authority and occurrence requirements.
+The signature (version 2) is the lowercase hex HMAC-SHA256, keyed by the
+secret, of:
+
+```text
+v2.<ts>.<oid>.<len(workflow)>:<workflow>.<len(id)>:<id>.<len(key)>:<key>.<delay>.<flush>.<body>
+```
+
+- `ts` is the timestamp header and `oid` the lowercase organization ID.
+- `len(x)` is the UTF-8 byte length of `x` in decimal. An absent key is `0:`.
+- `delay` is decimal seconds, `0` when absent. `flush` is `1` or `0`.
+- `body` is the exact request bytes, last.
+
+Because the key, delay and flush are signed, a captured request cannot be
+moved to another key or delay. Use the CLI or SDK helper rather than
+building the string by hand:
+
+```bash
+limacharlie --oid "$OID" --output json workflow webhook sign score-entity --secret-file key.bin \
+  --delivery-id "$DELIVERY_ID" --file event.json --key ws1 --delay 15m > signed.json
+limacharlie --oid "$OID" workflow webhook send --file signed.json
+```
+
+The key file holds the exact secret bytes with no trailing newline. In
+Python, `limacharlie.sdk.workflows.webhook_headers` returns the headers.
+
+The delivery ID identifies the request. An identical delivery returns the
+original receipt, and changed content under the same ID is a conflict.
+Reformatting the JSON after signing breaks the signature. A webhook starts
+a run; it is not an approval, a signal or a provider callback.
 
 ## Schedules
 
-In `workflow.toml`, add `"schedule"` to the top-level `triggers` list and
-define a `[schedule]` table. For the decision starter, replace the existing
-`triggers` line with `triggers = ["manual", "schedule"]`. Keep other top-level
-fields above the table. Append this table to run at 9 a.m. Pacific time on
-weekdays.
+Add `"schedule"` to `triggers` in `workflow.toml` and a `[schedule]` table:
 
 ```toml
 [schedule]
@@ -76,25 +197,15 @@ inputs = { flag = true }
 ```
 
 Use a five-field cron expression, an IANA time zone and inputs that match
-the workflow schema. Set `missed` to `skip` to drop missed work or `once` to
-catch up once after an interruption.
-
-Rebuild, publish and test the package. Add `"allow_schedule": true` to the
-proposed policy and [activate the reviewed release](releases.md). To keep
-manual starts, keep `allow_manual` as well. Check **Schedule** in
-**Governance** or read `GET /v1/workflows/{oid}/schedules/{workflow}` for
-the release, state and next due time.
-
-Each accepted slot has a stable delivery identity. Admission limits and current
-authority still apply. Use explicit time zones and test daylight-saving boundaries
-when the schedule is tied to local business time.
+the input schema. `missed = "skip"` drops slots missed during an
+interruption; `once` runs one catch-up. Publish, then set
+`allow_schedule: true` in the policy. The schedule arms when the release is
+ready. Read it with `limacharlie workflow schedule get --workflow NAME`.
+Each slot has a stable delivery identity, and admission limits still apply.
 
 ## Subflows
 
-A subflow calls a declared child alias with typed inputs. The parent release pins
-the independently approved child release closure, and the child's policy must
-allow subflow starts. Replacing a child package is a release change, not a mutable
-lookup by display name.
-
-Parent and child share bounded orchestration resources and lifecycle constraints.
-See [Subflow orchestration](language.md#subflow) and [release tests](testing.md).
+A parent calls a child with [`w.subflow`](language.md#subflow). The
+parent's profile pins the exact child release, and the child's policy must
+set `allow_subflow: true`. Changing the pinned child is a release change of
+the parent.

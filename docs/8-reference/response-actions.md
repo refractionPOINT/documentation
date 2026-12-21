@@ -543,17 +543,29 @@ For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-session
 
 ### start workflow
 
-Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md) in the rule's organization. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL cannot start a workflow. Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
+Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md), or queues the event for the run that owns its key. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL cannot start a workflow. Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
 
 ```yaml
 - action: start workflow
-  workflow: inventory
+  workflow: score-entity
+  key: '{{ .routing.hostname }}'
+  delay: '{{ if ge .priority 4 }}0s{{ else }}15m{{ end }}'
+  flush: '{{ if ge .priority 4 }}true{{ end }}'
   inputs:
-    sid: "{{ .routing.sid }}"
-    pid: {$path: event/PROCESS_ID}
+    detect_id: '{{ .detect_id }}'
+    priority: {$path: priority}
 ```
 
-Strings holding `{{` are templates and render strings; `{$path: ...}` copies a value with its JSON type. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
+| Field | Rules |
+| --- | --- |
+| `workflow` | Required. A literal workflow name. |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field fails the action. `secret`, `pivot` and `pivots` are refused. |
+| `key` | Batches events per entity: the event joins the run that owns this key in the source organization, or starts one. 1 to 256 bytes. A key that renders empty fails the action. |
+| `delay` | `0s` to `168h` in whole seconds. A new keyed run waits this long while its queue fills. |
+| `flush` | `true`, `false`, or a template rendering `true`, `false` or nothing. The start is due now and wakes the owner of its key. |
+| `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, and the home policy must list the rule's organization in `source_orgs`. |
+
+On `target: detection` the detection's fields are at the top level (`.priority`, `.routing.hostname`, `.detect_id`, `$path: priority`), and its original event is under `detect/`. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
 
 ---
 

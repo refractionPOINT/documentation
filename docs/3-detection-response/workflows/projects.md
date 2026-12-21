@@ -1,200 +1,192 @@
 ---
-description: Author, lock, build and test an immutable Workflows package from a Python project.
+description: Lay out, lock and build a Workflows project, and install the toolchain that compiles and tests it locally.
 ---
 
 # Workflow projects
 
-A workflow project keeps automation in version control. It contains the source,
-schemas, dependency locks and tests needed to produce an immutable package.
-Publishing that package makes it available for review; it does not grant it
-permission to run.
+A workflow project is a directory you keep in Git. It holds the
+orchestration (`flow.py`), ordinary Python activities, closed JSON schemas,
+tests and two lock files. The exact bytes of the project, including every
+locked wheel, form the package. Publishing a package makes it available to
+deploy. It does not activate anything.
 
-Choose **Library** in Workflows to start in the console. **Project** opens
-the starter catalog. **Import** lets you select a local project directory.
-Use the CLI for an offline build, or the SDKs to automate the release.
+## Project layout
 
-!!! note "Check client compatibility"
-    Run `limacharlie workflow --help` before using the CLI examples in this
-    guide. They require the package-based client with `tool`, `build`,
-    `package` and `release` commands. If you see only inline-source commands
-    or the group is missing, use the [console quickstart](quickstart.md).
-    Installing a native compiler alone won't add these commands to the CLI.
+```text
+score-entity/
+  workflow.toml          # entry, schemas, suite, triggers, tables, activities
+  flow.py                # the @workflow orchestration (compiled, never imported)
+  activities/score.py    # activity code: def activity(ctx, inputs) -> value
+  schemas/event.json     # closed JSON schemas for inputs, outputs and config
+  schemas/result.json
+  schemas/config.json
+  schemas/score_in.json
+  tests/workflow.json    # JSON suite, version 3: the regional build gate
+  tests/test_flow.py     # pytest tests: the local dev loop
+  pyproject.toml         # static dependencies
+  pylock.toml            # exact wheels and their hashes
+  workflow.lock          # compiler, runtime, catalog and adapter pins
+```
 
-## Edit a project with the Assistant
+Commit all of it, including both lock files. Keep credentials, captured run
+data, generated bundles and wheel caches out of the paths that `include`
+selects. Secret values belong in [Secrets](../../7-administration/config-hive/secrets.md);
+the deployment records refer to them by name.
 
-Open the file you want to change, select **Assistant** and choose an available
-AI Sessions profile. Review the file before sending it. The request includes
-the selected file's contents and your instructions. Keep credentials, customer
-data and live event samples out of both.
+## `workflow.toml`
 
-For example, open the decision starter's test file and ask the Assistant
-to assert that neither branch proposes an external action. Review the proposed replacement
-for the whole file. **Apply** changes the open draft. If you edited the draft
-or switched files, request a fresh proposal. Use **Undo** to revert the edit.
+```toml
+format = 1
+name = "score-entity"
+entry = "flow:score"
+include = ["flow.py", "activities/*.py", "schemas/*.json"]
+inputs = "schemas/event.json"
+outputs = "schemas/result.json"
+config = "schemas/config.json"
+suite = "tests/workflow.json"
+runtime = "cpython-3.13-linux-amd64"
+target = "linux-amd64"
+triggers = ["dr", "manual"]
 
-Check the files, rebuild and rerun the tests after an edit. The Assistant
-cannot publish a release, approve it or start a run through this editor.
-Download your edits before replacing the draft. For a Git-managed workflow,
-commit the source and locks to your repository.
+[tables]
+runtime_config = "read"
+entity_scores = "write"
 
-## Orchestration and Python activities
+[activities.score_entity]
+entry = "activities.score:activity"
+inputs = "schemas/score_in.json"
+outputs = "schemas/result.json"
+reads = []
+timeout_seconds = 30
+class = "small"
+```
 
-Use orchestration to describe when work happens: branch, call a child workflow,
-wait for an approval, record an intent, or submit an action. The compiler lowers
-supported Python orchestration syntax into a durable plan without importing
-the project. Stable step IDs connect source locations, tests and run history.
-
-Use an activity for ordinary Python computation, such as classifying an event
-or deciding which action to propose. An activity receives structured inputs and
-returns a structured result. Its dependencies, runtime and declared reads are
-pinned in the package.
-
-Activities do not receive organization credentials or unrestricted network
-access. A declared read goes through the Workflows broker. Changes to external
-systems remain explicit plan actions with their own permissions and recovery
-rules. Waiting for a person or a long-running service belongs in orchestration,
-not in a sleeping Python process.
-
-An activity's output is data, not authorization. Returning an action proposal
-does not execute it or bypass a required approval.
-
-## Project files
-
-| File or directory | Purpose |
+| Field | Purpose |
 | --- | --- |
-| `workflow.toml` | Entry point, included files, schema paths, suite, aliases and target runtime |
-| `flow.py` | Statically compiled orchestration with explicit step IDs |
-| `decisions/` | Ordinary Python activity implementations |
-| Schema paths in `workflow.toml` | Input, output and configuration schemas. The console starter uses `schema.json` and `config.json`. |
-| File named by `suite` | Test cases and expected results. The console starter uses `tests.json` and the CLI starter uses `tests/workflow.json`. |
-| `pyproject.toml` | Project metadata and static dependencies |
-| `pylock.toml` | Exact compatible wheels and their hashes |
-| `workflow.lock` | Compiler, runtime, catalog and dependency pins |
+| `entry` | The module and `@workflow` function that the compiler lowers |
+| `include` | Project-relative POSIX patterns of the source files in the package. Hidden files, links, path escapes and case collisions are refused. |
+| `inputs`, `outputs`, `config` | Closed JSON schemas for the run input, the run output and the profile configuration |
+| `suite` | The JSON suite that the regional build runs |
+| `triggers` | How runs may start: `manual`, `dr`, `webhook`, `schedule`, `subflow`. The policy must also allow each one. |
+| `[tables]` | Table aliases the flow uses, with `read` or `write` |
+| `[activities.<alias>]` | One Python activity: entry point, schemas, declared reads, timeout and resource class |
+| `[schedule]` | A schedule; see [Schedules](triggers.md#schedules) |
 
-Keep credentials, captured run data, generated bundles and wheel caches outside
-the included source paths. Secret references belong in organization bindings;
-secret values belong in [Secrets](../../7-administration/config-hive/secrets.md).
-Inspect the package's source inventory before publishing.
+`limacharlie workflow stubs --project . --out workflow_types.pyi` generates
+typed `Inputs`, `Config`, `Outputs` and `ProjectFlow` hints from the schemas
+and aliases. Run it again after changing either.
 
-## Install the toolchain explicitly
+## Orchestration and activities
 
-Obtain the native tool, its platform manifest and the independently trusted
-manifest digest from the toolchain distributor. A digest supplied by an
-untrusted project does not establish trust. Set `PYTHON_PATH` to the absolute
-path of your trusted local CPython 3.13 executable. Use the tool build for
-the machine where you author the workflow. The package target comes from the
-managed runtime in the manifest.
+The compiler parses `flow.py` without importing it and lowers it to a plan
+of named steps. The platform runs the plan durably: timers, key queues,
+retries, approvals and table writes survive restarts, and each step has a
+stable ID in history, tests and the canvas. See [Write a workflow](language.md)
+for the supported Python subset and every step type.
+
+An activity is ordinary Python, `def activity(ctx, inputs)`, that returns
+JSON. Put loops, arithmetic, parsing and scoring there. Activities run in a
+one-use isolated sandbox with the pinned runtime and wheels. They receive no
+credentials and no network access. A declared `ctx.read(alias, args, key=...)`
+goes through the Workflows broker. Changes to external systems are explicit
+plan steps with their own permissions and recovery rules, never activity
+side effects. An activity's output is data, not authorization.
+
+## Install the toolchain
+
+Get the native `workflow-tool` binary and its platform manifest from the
+toolchain distributor, and the SHA-256 of that manifest from a source you
+trust independently. Use a trusted local CPython 3.13 outside the project.
+The CLI never searches `PATH` or downloads a replacement.
 
 ```bash
-limacharlie workflow tool install --binary "$BINARY" --manifest "$MANIFEST" --sha256 "$TRUSTED_SHA256" --python "$PYTHON_PATH"
+limacharlie workflow tool install --binary "$BINARY" --manifest "$MANIFEST" \
+  --sha256 "$TRUSTED_SHA256" --python /usr/bin/python3.13
 limacharlie workflow tool verify
 limacharlie workflow template list
 ```
 
-The SDK checks the manifest and native tool, then records the local
-interpreter path and digest in your installation receipt. It rechecks both
-executables before use. After replacing Python, repeat the installation with
-the trusted interpreter. The digest covers only the Python executable.
-Use a trusted installation, including its shared libraries and standard
-library, and protect the directories containing the interpreter. The SDK
-does not search the project for an interpreter or download a replacement.
+The CLI checks the manifest, the binary and the interpreter, and rechecks
+them before every use. Run `tool install` again after upgrading Python.
+The digest covers only the interpreter executable, so protect its shared
+libraries and standard library as well.
 
-## Build a decision project
-
-The CLI starter `decision@1` tests both outcomes of the `respond` branch.
-It runs offline without an organization or API key. If you plan to follow
-the [quickstart](quickstart.md), edit `demo/workflow.toml` after `init` to
-declare `capture_fields = ["input.flag"]` at the top level.
+## Start and build a project
 
 ```bash
-limacharlie workflow init demo --template decision@1
+limacharlie workflow init demo --template activity@1
 limacharlie workflow lock --project demo
 limacharlie workflow validate --project demo --locked
-limacharlie workflow stubs --project demo --out demo/workflow_types.pyi
 limacharlie workflow build --project demo --locked --out demo.json
-limacharlie workflow digest --package demo.json
-limacharlie --output json workflow test --package demo.json --junit report.xml
+limacharlie workflow test --project demo
 ```
 
-Commit source, schemas, tests and both lock files. Rebuild after any change.
-Validation reports unsupported syntax at its source location instead of
-executing project code while compiling.
+- `decision@1` is a branch-only starter. `activity@1` adds a Python activity
+  with a separate helper you can unit test.
+- `lock` records exact dependency inputs and the installed compiler, runtime,
+  catalog and adapter pins. Validation and builds always enforce the lock.
+- `build` writes a local bundle with the plan and source map. You do not need
+  it to publish: `publish` uploads the project and the region builds it.
+- Compile errors show the file, line and column, the source line, a caret
+  under the span and a hint, for example
+  `flow.py:12:9: error[await_required]: ...`. See
+  [Compile diagnostics](language.md#compile-diagnostics).
 
-The `activity@1` starter separates a Python helper from its activity entry point.
-Testing the helper directly with Python executes it on your machine and is
-appropriate only for code you trust. It does not establish sandbox isolation or
-satisfy a hosted release gate. A package test that needs an unavailable isolated
-runtime reports `isolated_runtime_unavailable`; it does not silently execute on
-the host or contact a hosted service.
+## Dependencies
 
-## Use an SDK
+Use static `pyproject.toml` dependencies and a single-target `pylock.toml`
+with one compatible wheel per package, each with its size and SHA-256. Pass
+`--wheels-dir DIR` to `lock`, `publish`, `render` and `package-sha256` for
+projects with wheels. There are no source builds and no dependency
+installation at activity runtime. `limacharlie workflow vendor` copies the
+verified wheel closure to a new directory.
 
-Use a client that supports packages. In Python, `WorkflowProject` in
-`limacharlie.workflow` manages a local project. Its `build` method returns a
-bundle under `package` on success. Pass that bundle to `test`. For hosted
-operations, construct `Workflows` from `limacharlie.sdk.workflows` with an
-authenticated organization. In Go, call the Workflows methods on
-`Organization` with the corresponding typed requests.
+## The package digest
 
-| Task | Python | Go |
-| --- | --- | --- |
-| Get hosted starters | `get_authoring_catalog` | `WorkflowGetAuthoringCatalog` |
-| Compile uploaded source | `compile_project` | `WorkflowCompileProject` |
-| Save the candidate | `save_workflow` | `WorkflowPutCandidate` |
-| Run hosted tests | `test_package` | `WorkflowTestPackage` |
-| Prepare and review | `prepare_release`, `add_review` | `WorkflowPrepareRelease`, `WorkflowAddReview` |
-| Activate and verify | `pin_policy`, `reconcile_release`, `get_current_release` | `WorkflowPinPolicy`, `WorkflowGetCurrentRelease` |
-| Start and inspect | `start_run`, `get_run`, `inspect_run` | `WorkflowStartRun`, `WorkflowGetRun`, `WorkflowInspectRun` |
-| Replay and check status | `create_replay`, `get_replay` | `WorkflowCreateReplay`, `WorkflowGetReplay` |
-| Check a schedule | `get_schedule` | `WorkflowGetSchedule` |
+`package_sha256` is a SHA-256 over the sorted path, role, size and digest of
+every input file, including both locks, the suite and every locked wheel.
+The CLI and SDKs compute it offline:
 
-For each mutation that takes an idempotency key, keep the key with the
-original request. Follow the [release steps](releases.md) for policy versions,
-review and reconciliation. Check a job's status after submission.
+```bash
+limacharlie workflow package-sha256 --project demo
+```
 
-## Hosted compilation
+The same bytes give the same digest on any machine, so a CI job can render
+deployment records before publishing. Keep source bytes unchanged across
+systems, including line endings. Configuration and credential references
+are not part of the package: they go in the `workflow` record's profiles,
+so one package can serve many organizations with different settings.
 
-With experimental hosted authoring enabled, read the authoring catalog for
-supported runtime and compiler pins and complete starter files. Keep the project
-descriptor, schemas, suite and both locks together. Editing source invalidates
-the previous compiled plan; compile again before using it for review.
+## Use the SDK
 
-Hosted compilation accepts a declared source upload and its exact project, tree,
-lock and suite digests. It generates the plan and source map in isolation.
-A client-supplied plan or source map cannot substitute for compilation.
-Poll the returned build ID and inspect diagnostics before using its artifact.
-Diagnostics can identify UTF-8 byte ranges in the original source; keep the
-exact file bytes when displaying those locations.
+In Python, `limacharlie.workflow` exports `WorkflowProject` for local
+builds and `package_sha256` and `profile_sha256` for offline digests.
+`limacharlie.sdk.workflows` exports `Workflows(org)` for the hosted API
+and `render` for the deployment records.
 
-An optional existing artifact in the same organization can supply retained
-wheels only when their descriptors match the new lock. It does not supply
-missing source or authorize different dependencies. Uploaded bytes still need
-server verification, and compilation does not save or activate a candidate.
+```python
+from limacharlie.workflow import WorkflowProject
 
-## Dependencies and reproducibility
+project = WorkflowProject("demo")
+result = project.build()
+if result["ok"]:
+    report = project.test(result["package"])
+    assert report["ok"], report["diagnostics"]
+```
 
-Use the dependency format supported by the installed toolchain. Locked wheels
-must match the target runtime and have exact names, sizes and hashes. Supply a
-local wheel directory when building or publishing a project that uses them.
-Source build hooks, arbitrary build containers and dependency installation at
-activity runtime are not part of this model.
+## Edit a project with the Assistant
 
-The artifact digest identifies the canonical package manifest, which binds exact
-source, plan, schemas, tests, dependency and runtime descriptors. Changing any
-bound input produces a different package. Preserve source bytes, including line
-endings, when reproducing a build.
+In the console, open a project file, select **Assistant** and choose an AI
+Sessions profile. The request includes the open file and your instructions,
+so keep credentials, customer data and live event samples out of both.
+**Apply** changes the open draft only. Check the files, then rebuild and
+test. For a Git-managed workflow, commit the result to your repository.
 
-Organization-specific configuration and credential references are separate from
-the package. The same artifact can be distributed to several organizations, each
-with its own reviewed bindings and permissions. See [Release a package](releases.md).
+You can also give your own AI agent the Workflows skill, which describes
+the project format, every flow step, the test loop and deployment:
 
-## Diagnose before publishing
+```bash
+limacharlie workflow skill install --dir .claude/skills
+```
 
-Use [tests and replay](testing.md) to compare branch results, outputs and proposed
-actions. A passing local test is useful development feedback. It does not prove
-that production credentials work, a vendor will accept a request, or a reviewer
-has approved the release.
-
-Keep source, test reports and exported evidence private when they contain
-customer information. Generated JUnit reports omit private result values, but
-the original fixture or evidence file can still contain them.
+The skill is versioned with the CLI. Install it again after upgrading.

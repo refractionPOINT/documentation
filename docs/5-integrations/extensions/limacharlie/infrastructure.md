@@ -32,39 +32,43 @@ Within the Infrastructure As Code module, you can:
 
 ![infra 3.png "image(241).png"](../../../assets/images/infra-3.png "image(241).png")
 
-## Workflows packages
+## Workflows
 
-Use the Infrastructure extension's `fetch` and `push` actions with explicit
-`options.sync_hives` selections. A general sync skips Workflows. Select
-`workflow` to manage candidate package digests and named profiles. The
-`workflow_connection`, `workflow_table` and `workflow_library` records are
-separate choices. Publish or import the package in the destination
-organization first.
-
-For a candidate-only update, use this selection in the request options.
-It leaves the active policy alone.
+[Workflows](../../../3-detection-response/workflows/index.md) are plain hive
+records. Select `workflow`, `workflow_policy`, `workflow_table`,
+`workflow_connection` and `workflow_library` individually in
+`options.sync_hives`; the permission-based editor and bulk defaults leave
+them out. Use the same `push` and `push-from-file` actions as for other
+records.
 
 ```json
 {
   "sync_hives": {
+    "workflow_table": true,
     "workflow": true,
-    "workflow_policy": false
-  },
-  "is_force": false
+    "workflow_policy": true
+  }
 }
 ```
 
-To activate a policy, select `workflow_policy` separately. Supply
-`options.workflow_approvals` keyed by workflow name with the reviewed
-`profile`, `release_sha256`, `proof_sha256`, `revision`, `policy_etag` and
-`expected_version`. Use the policy's current write version. For creation,
-use `"0"` for the etag and an empty string for the version. A configuration
-backup cannot supply approval. See [Release a package](../../../3-detection-response/workflows/releases.md).
+Writing an enabled `workflow_policy` activates the workflow; there is no
+other apply step and no approval payload. Publish the package in each target
+region first. A policy with `require_review` waits for another user or API
+key with `workflow.approve`. Check the result with
+`limacharlie workflow status get NAME`.
 
-Workflows refuses force updates and options that skip inaccessible or
-refused records. If a push stops, check each record before retrying.
-Earlier writes can remain in place. For staged updates, use the
-[Workflows fleet rollout](../../../3-detection-response/workflows/multi-org.md#plan-a-fleet-rollout).
+A push the API refused records of is an error that names each record and
+its reason, one per line:
+
+```text
+push refused 1 record(s) and held back 0 that depend on them:
+workflow_policy/score-entity add: PACKAGE_NOT_SUBMITTED (data.package_sha256): ...
+```
+
+Earlier records in the same push can already be written. Fix the cause and
+push again: an equal policy selects the same release. Backups hold package
+digests and Secret names, not packages or Secret values; provision those
+separately.
 
 ## Actions via REST API
 

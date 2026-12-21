@@ -1,5 +1,5 @@
 ---
-description: Control retained observations, inspection, evidence exports, live read previews and shared records.
+description: Control retained observations, inspection and evidence, and keep shared state and live flags in workflow tables.
 ---
 
 # Run data and shared tables
@@ -17,7 +17,7 @@ that scope and lifetime.
 
 Inspection is decided from the run's approved settings together with current
 authority. Changing a policy later does not reconstruct past values or reopen an
-expired window. Do not infer availability solely from the current candidate.
+expired window. Do not infer availability from the current draft or policy.
 
 ### When run fields are unavailable
 
@@ -36,9 +36,21 @@ a refusal without the optional reason code.
 
 Declare `capture_fields` at the top level of `workflow.toml` before building.
 Select a subset in the policy's `capture.fields` and set `retention_seconds`
-and `required` inside `capture`. For example, the [quickstart](quickstart.md)
-captures only the synthetic flag. Set `inspect_fields` and `inspect_seconds`
-separately to allow inspection. Selectors are checked against the package and catalog. Activity logs
+and `required` inside `capture`. Set `inspect_fields` and `inspect_seconds`
+separately to allow inspection. For a package that declares
+`capture_fields = ["input.flag"]`, this policy keeps the flag for an hour
+and lets authorized users inspect it for an hour:
+
+```yaml
+capture:
+  fields: [input.flag]
+  retention_seconds: 3600
+  required: true
+inspect_fields: [input.flag]
+inspect_seconds: 3600
+```
+
+Selectors are checked against the package and catalog. Activity logs
 require the explicit `activity.log` selector; they are not automatically retained.
 
 Omitting capture does not mean capture everything. Required evidence can prevent
@@ -68,35 +80,150 @@ For replay state meanings and evidence matching, see [Tests and replay](testing.
 
 ## Preview one read
 
-A preview requires explicit consent and an approved release, read alias and
+A preview requires explicit consent and an active release, read alias and
 binding. It uses current permissions, can consume provider quota and can reveal
 private values. It is separate from offline testing.
 
-A draft-read session pins the operator, candidate and approved release. A sample
+A draft-read session pins the operator, the `workflow` draft and the active release. A sample
 is limited to the same reviewed operation, resource and projection. Close a
 session when finished. It cannot turn an arbitrary URL or new read into an
 approved operation.
 
+## Step values
+
+With `inspect_step_values: true` in the policy, `run io` and the run canvas
+show each step's input and output, each up to 64 KiB, while the run is
+inside its `inspect_seconds` window. The caller needs `workflow.run.get`
+and `workflow.evidence.get`. `inspect_step_values` is a grant, so turning
+it on is a new release. Without it, the values stay out of the API and the
+response says why. See [The canvas](operations.md#the-canvas).
+
 ## Shared tables
 
-`workflow_table` records declare shared table schemas and lifetimes. A candidate
-profile selects tables and policy grants read or write access. Records are small,
-bounded objects with expiry, not a general-purpose database.
+A table is a small key-value store that flows read and write, and that
+operators can change. Each table is a `workflow_table` Hive record, so its
+definition deploys with the rest of your IaC. Its records are not Hive
+records: they change at run time.
 
-### List records
+```yaml
+hives:
+  workflow_table:
+    score-entity-scores:
+      data:
+        columns: {score: number, last_seen: timestamp}
+        ttl_seconds: 604800
+        ttl_from: write
+      usr_mtd:
+        enabled: true
+```
 
-`POST /records/search` takes the table, optional key filter, cursor and limit.
-It requires `workflow_policy.get`. Follow the returned cursor and respect each
-row's etag and expiry. A page is not a transactionally frozen inventory for a
-multi-step update.
+| Field | Bound | Meaning |
+| --- | --- | --- |
+| `columns` | 1 to 32 columns of type `string`, `number`, `boolean`, `timestamp`, `detection`, `case` or `run` | Types are enforced and unknown columns refused. Any column can be absent from a record. |
+| `ttl_seconds` | `0`, or 60 to 31,536,000. Default 604,800 (7 days). | How long a record lives without being written. `0` means it never expires. |
+| `ttl_from` | `write` (default) or `create` | `write` restarts the TTL on every write. `create` keeps the first expiry. |
+| `max_records` | 1 to 10,000 | Required when `ttl_seconds` is `0`, refused otherwise |
 
-### Change a record
+Every table expires its records unless it is a bounded configuration table.
+On a full bounded table, a write that would add a key returns a
+`table_full` conflict; nothing is evicted silently. Records are at most
+8 KiB. A TTL or `max_records` change applies on the next write. Changing
+`columns` starts a fresh, empty table, and the old records expire.
 
-`POST /records/change` requires policy read and write permissions. Supply the
-table, key, `put` or `delete`, current etag and idempotency key; a put also supplies
-the schema-valid object. An empty etag is for creating a new record, not forcing
-an overwrite.
+A flow uses a table through an alias: see [Tables](language.md#tables).
+Reading needs the policy grant `tables: {alias: read}`, writing needs
+`write`. A flow's writes commit with the step, exactly once.
 
-A conflict means another write needs to be read and reconciled. Do not erase
-unknown columns or overwrite a concurrent update by retrying with a fresh etag
-without reviewing the new value.
+### Read records
+
+```bash
+limacharlie --oid "$OID" workflow records get --table score-entity-scores --key ws1
+limacharlie --oid "$OID" workflow records list --table score-entity-scores
+```
+
+Both need `workflow_policy.get`. `POST /records/search` takes the table, an
+optional key, a cursor and a limit. Follow the cursor; a page is not a
+frozen snapshot. A record of a never-expiring table has no `expires_at_ms`.
+
+### Change records
+
+```bash
+limacharlie --oid "$OID" workflow records put --table score-entity-scores --key ws1 --set score=3
+limacharlie --oid "$OID" workflow records merge --table score-entity-scores --key ws1 --set last_seen=1767225600000
+limacharlie --oid "$OID" workflow records incr --table counters --key scored --column n --by 1
+limacharlie --oid "$OID" workflow records delete --table score-entity-scores --key ws1 --if-etag "$ETAG"
+```
+
+Changes need `workflow_policy.get` and `workflow_policy.set`. `--set
+COLUMN=VALUE` parses the value as JSON when it can (`true`, `5`) and as a
+string otherwise; `--value-file` takes the whole value. `--if-etag` and
+`--if-absent` make the write conditional. A failed condition writes nothing
+and exits with status 4 and the `conflicts`. Each change prints its
+idempotency key: reuse it with `--idempotency-key` if the outcome was
+uncertain.
+
+`POST /records/change` applies an atomic batch of 1 to 32 operations over
+at most 4 tables, each `(table, key)` once:
+
+```json
+{
+  "idempotency_key": "flip-2026-12-20-01",
+  "ops": [
+    {"table": "score-entity-flags", "key": "flags", "op": "merge", "value": {"shadow": false}},
+    {"table": "counters", "key": "flips", "op": "incr", "column": "n", "by": 1}
+  ]
+}
+```
+
+| Field | Use |
+| --- | --- |
+| `op` | `put` (replace), `merge` (shallow upsert), `incr` (add `by` to the number `column`, creating the record when absent) or `delete` |
+| `value` | The record for `put`, the fields for `merge` |
+| `if_etag`, `if_absent` | Preconditions, never both |
+| `ttl_seconds` | 60 up to the table's TTL, to shorten this record's life. Refused on a never-expiring table. |
+
+The result is `{ok, results, conflicts}`. Each result has the operation's
+new `etag`, value and action (`put`, `merge`, `incr`, `delete` or `noop`).
+If any precondition fails, nothing is written and `ok` is `false`, with
+each conflict's reason: `etag_mismatch`, `exists`, `absent` or
+`table_full`. A schema or type error refuses the whole request. In Python,
+`Workflows(org).change_records(ops=[...], idempotency_key=...)` sends the
+same batch.
+
+## Flags and live configuration
+
+Configuration that must be reviewed and frozen with the release goes in the
+profile's `config`. Configuration that operators flip at run time goes in a
+table. A flip is one records write: it is audited, needs
+`workflow_policy.set`, and is not a release, so it needs no review.
+
+Use a bounded, never-expiring table so a flag cannot silently expire:
+
+```yaml
+hives:
+  workflow_table:
+    score-entity-flags:
+      data:
+        columns: {shadow: boolean, threshold: number}
+        ttl_seconds: 0
+        max_records: 64
+      usr_mtd:
+        enabled: true
+```
+
+Bind it in the profile (`tables: {runtime_config: score-entity-flags}`),
+declare `runtime_config = "read"` in `workflow.toml`, grant
+`tables: {runtime_config: read}` in the policy, and read it with
+[`w.flags`](language.md#flags). Flip a flag:
+
+```bash
+limacharlie --oid "$OID" workflow records merge --table score-entity-flags --key flags --set shadow=true
+```
+
+The next `w.flags` call sees the new value. Runs record the value they
+read, so a replay uses the same one. In the console, the workflow's
+**Flags** tab shows the same record.
+
+For several organizations, keep per-organization flag values out of Git:
+they are run-time state. Put the table definition in Git, and flip values
+with the CLI or API.

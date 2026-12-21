@@ -1,16 +1,15 @@
 ---
-description: Follow durable runs, decide exact intents and reconcile external effects without duplicating uncertain work.
+description: Follow runs on the canvas, watch health in the deployment stream, decide approvals and reconcile external effects without duplicating uncertain work.
 ---
 
 # Runs and operations
 
-A run records its artifact, release and binding identities, revision, state and
-deadline. It does not follow later candidate edits. Read its jobs and ordered
-events to understand what actually happened, including child work and outstanding
-external effects.
+A run records its release, inputs, trigger, state and deadline. It does not
+follow later edits to the draft or the policy. Read its jobs and ordered
+events to see what happened, including child work and outstanding external
+effects.
 
-API paths below are relative to `/v1/workflows/{oid}`. Use the matching SDK's
-schemas rather than constructing requests from the retired inline format.
+API paths below are relative to `/v1/workflows/{oid}`.
 
 ## Run states
 
@@ -18,7 +17,7 @@ schemas rather than constructing requests from the retired inline format.
 | --- | --- |
 | `accepted` | Admission acknowledged; execution is not yet complete |
 | `active` | Work can advance |
-| `waiting` | Waiting for a durable dependency, decision or time |
+| `waiting` | Waiting for a delay, a `collect`, a decision, a signal or a time |
 | `completed` | The run completed successfully |
 | `partial` | The run has a partial outcome; inspect jobs and effects |
 | `failed`, `blocked`, `timed_out` | Execution failed, authority or another requirement blocked it, or a deadline ended |
@@ -26,26 +25,153 @@ schemas rather than constructing requests from the retired inline format.
 | `cancelled` | The run stopped through cancellation |
 | `needs_resolution` | An outcome or obligation still needs reconciliation |
 
-A run state alone is not proof that every external change was undone. Inspect
-unresolved effects and restore obligations before considering an incident closed.
-A grant change can block privileged work even when a run's package remains pinned.
+A run state alone is not proof that every external change was undone.
+Inspect unresolved effects and restore obligations before closing an
+incident.
+
+Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
+`key` or `subflow`), and for keyed starts its `key`, its `source_oid` and
+`not_before_ms`, the time a delayed run becomes due.
 
 ## Find and inspect runs
 
-Open **Runs** and filter by workflow, release or state. Open the run ID
-to see which artifact ran. **Jobs** shows each attempt. Select **Events**
-to filter the timeline to a job, or **Source** to find the step in the
-package. Job search covers the current page. Use **Inspect** on the run
-or a job for fields the policy permits.
+```bash
+limacharlie --oid "$OID" workflow run list --workflow score-entity --state failed
+limacharlie --oid "$OID" workflow run get --run-id "$RUN_ID"
+limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID"
+limacharlie --oid "$OID" workflow run events --run-id "$RUN_ID"
+```
 
-With the API, use `POST /runs/search`, then `GET /runs/{run_id}`. Jobs and events are separate
-paginated reads under that run. Preserve returned cursors; do not treat the first
-page as the complete history. An occurrence includes its step, branch path and
-attempt, so repeated labels do not identify the same work.
+`run list` filters by workflow, release, state and `source_oid`. Jobs and
+events are separate paged reads; follow the returned cursors to the end.
+An occurrence is its step ID, branch or iteration path and attempt, so a
+repeated label does not identify the same work. Each activity job carries
+its timing: `queue_ms`, `boot_ms`, `dispatch_ms`, `exec_ms` and `e2e_ms`.
 
-Operational history is distinct from captured field values. Use
-[inspection and evidence](data.md) only with the necessary policy and permissions.
-An empty projection does not mean a provider returned no data.
+## The canvas
+
+The console draws the compiled plan as a read-only canvas. Open a workflow
+and select **Canvas**: branches are diamonds with their `then` and `else`
+edges, `map` and `spawn` are containers, `collect`, timers, reads, tables
+and effects each have their own shape, and a reviewed operation carries a
+shield. Select a step to open its source. Any entry in **Release history**
+opens that release's canvas.
+
+A run's canvas overlays its state on each step: the dominant state, counts
+for fan-out, attempts, timing and the branch actually taken. It is computed
+on the server per step, so a 256-item `map` is one node with counts.
+
+```bash
+limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
+limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
+```
+
+`run io` returns a step's input and output, each up to 64 KiB, only when the
+release's policy sets `inspect_step_values: true`, the run is inside its
+`inspect_seconds` window and you hold `workflow.evidence.get`. Otherwise it
+returns `available: false` with the reason. To review the plan before
+deploying, render it offline with
+[`workflow graph`](testing.md#render-the-plan).
+
+## Health
+
+### Numbers
+
+```bash
+limacharlie --oid "$OID" workflow health get score-entity
+limacharlie --oid "$OID" workflow health list
+limacharlie --oid "$OID" workflow queue list score-entity
+```
+
+`health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
+`active`, `waiting`, `pending_keys`, `queued_events`, `oldest_pending_ms`,
+`lag_ms`, `starts_last_hour`, `events_last_hour`, `failures_last_hour`,
+`refusals_last_hour` per limit, the configured thresholds, a `state` of `ok`
+or `alerting`, and the open alerts. `health list` pages every workflow of
+the organization. The numbers are cheap to poll every minute for
+dashboards.
+
+### Health events
+
+Workflows writes health events into the organization's `deployment`
+stream, where D&R rules with `target: deployment` and
+[outputs](../../5-integrations/outputs/index.md) with `stream: deployment`
+receive them. Each event has the type `workflow_<kind>`:
+
+| Event | When |
+| --- | --- |
+| `workflow_run_failed` | A run ends `failed`, `timed_out`, `blocked` or `needs_resolution`. At most 60 per minute per workflow. |
+| `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap |
+| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts or stops refusing work. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full`. |
+| `workflow_queue_full` | Keyed events are refused because a queue is full, or the queue crossed `monitor.queue_depth` |
+| `workflow_events_dropped` | Queued keyed events expired at `queue.ttl_seconds`, with a `count` |
+| `workflow_backlog`, `workflow_backlog_cleared` | The backlog crossed `monitor.backlog_runs` |
+| `workflow_lag`, `workflow_lag_cleared` | The lag crossed `monitor.lag_seconds` |
+| `workflow_activation_changed` | The activation status became `ready`, `blocked`, `denied` or `revoked` |
+| `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
+| `workflow_trigger_refused` | In the **source** organization: a cross-organization start was refused |
+
+Failures and limit events need no configuration. Threshold events need the
+matching `monitor` field. Events fire on changes, not on every check.
+
+```json
+{
+  "routing": {
+    "oid": "8cbe27f4-aaaa-cccc-bbbb-138cd51389cd",
+    "event_type": "workflow_run_failed",
+    "event_time": 1767225600000
+  },
+  "event": {
+    "event_id": "5b0e...",
+    "workflow": "score-entity",
+    "release_sha256": "9f1c...",
+    "run_id": "r-01JH...",
+    "state": "failed",
+    "trigger": "dr"
+  }
+}
+```
+
+The event body can also carry `package_sha256`, `reason`, `source_oid`,
+`key`, `limit`, `value`, `threshold`, `count` and `window_s`. Delivery is
+at least once; use `event_id` to remove duplicates. Health delivery never
+blocks or fails a run.
+
+Alert when a workflow fails:
+
+```yaml
+detect:
+  target: deployment
+  event: workflow_run_failed
+  op: is
+  path: event/workflow
+  value: score-entity
+respond:
+  - action: report
+    name: workflow-score-entity-failed
+```
+
+Alert when any workflow hits a limit or drops queued events:
+
+```yaml
+detect:
+  target: deployment
+  op: or
+  rules:
+    - op: is
+      path: routing/event_type
+      value: workflow_limit_reached
+    - op: is
+      path: routing/event_type
+      value: workflow_events_dropped
+respond:
+  - action: report
+    name: workflow-capacity
+```
+
+Do not start a workflow from its own health events: a failing workflow
+would feed itself. Start a different workflow, or add
+[suppression](../../8-reference/response-actions.md#suppression) to the rule.
 
 ## Approvals
 
@@ -151,21 +277,19 @@ resolution instead of an automatic restore.
 
 ## Operations summary
 
-The operations, monitor and obligation search endpoints provide bounded views
-for operators. Follow pagination and inspect exact runs when diagnosing an
+The operations, monitor, obligation and health endpoints provide bounded
+views for operators. Follow pagination and inspect exact runs when diagnosing an
 aggregate. Monitor alerts are notifications, not authority to restart a run or
 submit another effect.
 
 ## Test changes and roll back
 
-Use [tests and replay](testing.md) for decisions against fixtures or captured
-observations. A replay does not repeat the original writes. Managed-code replay
-can remain `evaluating` while its isolated work runs; read the same replay ID to
-completion instead of creating another replay.
+Use [tests and replay](testing.md) for decisions against fixtures or
+captured observations. A replay does not repeat the original writes.
 
-Rollback selects a prior reviewed release for future starts through a new
-conditional policy transition. It is not cancellation of existing runs or undo
-of their external effects. See [Release a package](releases.md).
+[Rolling back](releases.md#roll-back) selects a retained release for new
+runs with one policy write. It does not cancel runs in progress or undo
+their external effects.
 
 ## Delete an organization with Workflows
 

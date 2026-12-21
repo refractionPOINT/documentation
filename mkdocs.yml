@@ -419,17 +419,17 @@ nav:
       - Overview: 3-detection-response/workflows/index.md
       - Quickstart: 3-detection-response/workflows/quickstart.md
       - Workflow Projects: 3-detection-response/workflows/projects.md
-      - Release a Package: 3-detection-response/workflows/releases.md
-      - Tests & Replay: 3-detection-response/workflows/testing.md
       - Write a Workflow: 3-detection-response/workflows/language.md
-      - Actions & Connectors: 3-detection-response/workflows/actions.md
-      - Operation Catalog: 3-detection-response/workflows/connectors.md
+      - Tests & Local Runs: 3-detection-response/workflows/testing.md
+      - Publish & Activate: 3-detection-response/workflows/releases.md
       - Triggers: 3-detection-response/workflows/triggers.md
       - Runs & Operations: 3-detection-response/workflows/operations.md
-      - People & External Decisions: 3-detection-response/workflows/requests.md
       - Run Data & Shared Tables: 3-detection-response/workflows/data.md
-      - Governance & Team Libraries: 3-detection-response/workflows/governance.md
+      - Policy & Governance: 3-detection-response/workflows/governance.md
       - Multiple Organizations: 3-detection-response/workflows/multi-org.md
+      - Actions & Connectors: 3-detection-response/workflows/actions.md
+      - Operation Catalog: 3-detection-response/workflows/connectors.md
+      - People & External Decisions: 3-detection-response/workflows/requests.md
 
   - Data & Queries:
       - Overview: 4-data-queries/index.md

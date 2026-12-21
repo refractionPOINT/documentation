@@ -33,8 +33,7 @@ grant itself permission to execute an effect.
 
 An `ai_agents` policy field or an existing AI Sessions configuration does not
 by itself certify a package operation. Use only a registered adapter exposed by
-the regional [catalog](connectors.md). The earlier inline `ai.ask` grammar is not
-a package-based operation contract.
+the regional [catalog](connectors.md).
 
 ## Private actions
 
@@ -43,8 +42,7 @@ arrangement. Isolated Python activities do not have unrestricted access to priva
 networks. Do not put a private-network credential in an activity or use its broker
 read channel as a generic proxy.
 
-The earlier inline private-runner commands do not establish support for a package
-operation. Confirm the adapter, authentication, network path, quotas and receipt
+Confirm the adapter, authentication, network path, quotas and receipt
 behavior before designing the workflow around it.
 
 ## Durable callbacks

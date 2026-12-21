@@ -1,181 +1,285 @@
 ---
-description: Publish immutable Workflow packages and activate an explicitly reviewed release with organization-specific bindings.
+description: Publish a package once per region, activate it by writing two plain Hive records, check activation status, review optionally and roll back with one write.
 ---
 
-# Release a package
+# Publish and activate
 
-A package is deployable code. A release is that package with reviewed bindings,
-permissions and test proof for an organization. Publishing source, running tests,
-approving a release and starting a run are separate operations.
+Deploying a workflow takes two steps:
 
-This page applies to package-based experimental Workflows. It does not describe
-the retired inline-source approval format.
+1. **Publish** the project once per region. The region builds and tests it
+   and grants the package to the organizations you name.
+2. **Write** two Hive records, `workflow/<name>` and `workflow_policy/<name>`,
+   with any tool that writes Hive records. Writing the enabled policy is the
+   activation.
 
-## The records you manage
+There is no prepare, apply or confirmation call. Review is optional and off
+by default.
 
-| Record | Purpose |
+## Publish the package
+
+```bash
+limacharlie --oid "$OID" workflow publish --project score-entity \
+  --idempotency-key "$KEY" --wait 600
+```
+
+`publish` needs `workflow.get` and `workflow.set`. It uploads the project
+bytes and every locked wheel once, then waits until the region has built the
+package, run its JSON suite and granted it. It prints `package_sha256`.
+
+- **Targets.** Without `--target`, only your organization receives the
+  package. To publish to several organizations in one upload, repeat
+  `--target OID` for **every** recipient, including your own organization if
+  it needs the package. A publish takes up to 2,048 targets in the same
+  region, and the caller needs `workflow.set` in each. Publish once per
+  region for organizations in other regions.
+- **Build once per region.** The region keys the build and test result by
+  package digest. When another organization already published the same
+  bytes, the region verifies your upload and reuses the result without
+  building again.
+- **Waiting.** `--wait 0` returns the build receipt at once. A timeout
+  returns the build ID and exits nonzero. Resume with
+  `limacharlie workflow builds get --build-id ID --wait 120`.
+- **Interrupted uploads.** Repeat the identical command, with the same
+  project, targets and idempotency key, while the upload slots are valid.
+  The service checks the size and digest of every uploaded object.
+- **Children.** Publish locked child workflows first, to the submitting
+  organization and every recipient.
+
+The CLI needs the trusted upload origin in `WORKFLOWS_UPLOAD_ORIGIN` and
+the bucket name in `WORKFLOWS_UPLOAD_BUCKET`. Signed upload URLs carry no
+API credentials. Keep them private.
+
+Publishing leaves Hive unchanged. Nothing runs until a policy selects the
+package.
+
+## The two records
+
+```yaml
+version: 3
+hives:
+  workflow:
+    score-entity:
+      data:
+        version: 3
+        package_sha256: <package_sha256 from publish>
+        profiles:
+          default:
+            config: {threshold: 5}
+            tables:
+              runtime_config: score-entity-flags
+              entity_scores: score-entity-scores
+      usr_mtd:
+        enabled: true
+  workflow_policy:
+    score-entity:
+      data:
+        version: 3
+        package_sha256: <package_sha256 from publish>
+        profile: default
+        profile_sha256: <digest of the default profile>
+        allow_manual: true
+        dr_rules: [score-detections]
+        tables: {runtime_config: read, entity_scores: write}
+        max_active: 2000
+        queue: {max_per_key: 1000, max_total: 100000, ttl_seconds: 86400}
+      usr_mtd:
+        enabled: true
+```
+
+**`workflow/<name>`** is the draft. It names the package and up to 32
+named profiles. A profile holds non-secret `config` (checked against the
+package's config schema), and maps the package's aliases to this
+organization's resources: `connections`, `tables`, `targets` and
+`children`. Credentials stay in Secrets and are referenced by name.
+Editing the draft alone never changes what runs.
+
+**`workflow_policy/<name>`** selects the package and one profile, grants
+what the workflow may do, and sets live controls. `package_sha256` must
+match the draft's, and `profile_sha256` must be the digest of the selected
+profile. See [Governance](governance.md#policy-fields) for every field.
+
+Both records use `version: 3`. Older versions are refused with
+`UNSUPPORTED_VERSION`.
+
+### Compute the digests offline
+
+`profile_sha256` is a SHA-256 over the profile, after removing top-level
+members whose value is `{}`. The CLI and SDK compute both digests with no
+credentials and no installed compiler, so CI can render the records:
+
+```bash
+limacharlie workflow package-sha256 --project score-entity
+limacharlie workflow profile-sha256 --file profile.json
+limacharlie workflow render score-entity --project score-entity --profile default \
+  --profile-file profile.json --policy-file grants.json --out deploy.yaml
+```
+
+`render` writes one sync file with both enabled records. `grants.json`
+holds only the grants and live controls; the renderer adds `version`,
+`package_sha256`, `profile` and `profile_sha256`. Omit `--policy-file` to
+grant nothing. In Python, `limacharlie.sdk.workflows.render` returns the
+same document as a dictionary for `Configs.push`.
+
+## Write the policy
+
+Push the records with the CLI, [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows),
+the [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md#workflows),
+the SDKs or the Hive API. They are ordinary records; Workflows needs no
+special sync option.
+
+```bash
+limacharlie --oid "$OID" sync push --config-file deploy.yaml --hive-workflow --hive-workflow-policy
+```
+
+Write the draft before the policy, or both in one push. When an enabled
+policy's package, profile or grants change, the platform checks the write
+before storing it:
+
+- the draft exists and names the same package,
+- the profile digest matches,
+- the organization holds the package and its suite passed,
+- the configuration fits the schema,
+- every referenced Secret, connection, table and child exists and the
+  writer can use it,
+- the grants fit what the package declares.
+
+It then freezes the release, with the writer as its author, and the record
+is stored. If a check fails, the write is refused and the record is not
+stored:
+
+| Reason | HTTP | Meaning and fix |
+| --- | --- | --- |
+| `PACKAGE_NOT_SUBMITTED` | 422 | This organization does not hold the package. Publish it here, or add this organization as a `--target`. |
+| `PACKAGE_PENDING` | 409 | The region is still building or testing the package. Retry after `publish` reports it ready. |
+| `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
+| `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
+| `PROFILE_MISMATCH` | 422 | `profile_sha256` does not match the draft's profile. Render the records again. |
+| `CANDIDATE_NOT_FOUND` | 422 | No `workflow` draft with this name exists. Write it first. |
+| `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. Write the policy again. |
+| `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
+| `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer. |
+| `GRANT_EXCEEDED` | 422 | The policy grants more than the package declares. |
+| `CHILD_NOT_READY` | 422 | A pinned child release is not ready. |
+| `UNSUPPORTED_VERSION` | 422 | The record is not version 3. |
+| `denied` | 403 | The writer lacks a permission the policy needs. |
+| `unavailable` | 503 | Workflows could not check the write. Retry. |
+
+The error names the field when it can. Git Sync and the Infrastructure
+extension report each refused record with its reason and hold back the
+records that depend on it.
+
+Disabling, deleting or pausing a policy, and changing only live controls or
+metadata, need no check and work even while Workflows is unavailable.
+
+The check is not the only gate. If a policy reaches Hive without it, the
+platform freezes the release on the first start, with Hive's recorded last
+writer as the author, and runs every check again. A failure then shows as
+`blocked` with the reason.
+
+### Equal writes are idempotent
+
+Writing the same package, profile and grants again selects the same
+release, with the same author and review state. Live controls (`paused`,
+`max_active`, `max_starts_per_hour`, `max_events_per_hour`,
+`max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
+`owner`, `monitor`) are not part of the release. Changing them applies at
+once and never creates a new release or a new review.
+
+A Secret or connection that was recreated or rotated since the release
+froze needs a rebind: write the unchanged policy again. That freezes a new
+release, which needs a new review when the policy requires one.
+
+## Check activation status
+
+```bash
+limacharlie --oid "$OID" workflow status get score-entity
+limacharlie --oid "$OID" workflow status list --limit 50
+```
+
+Status needs `workflow_policy.get`. Read it to observe activation, never to
+complete it.
+
+| State | Meaning |
 | --- | --- |
-| Package | Immutable source, compiled plan, schemas, dependencies and tests |
-| `workflow` candidate | Package reference and named binding profiles |
-| Prepared release | Exact package, resolved bindings, review requirements and test proof |
-| `workflow_policy` | Approved package and binding digests, current grants and controls |
+| `ready` | New runs start on the selected release |
+| `awaiting_review` | The policy requires review and nobody has approved this release yet |
+| `paused` | The policy sets `paused` |
+| `disabled` | The policy record is disabled |
+| `denied` | A reviewer denied this release |
+| `revoked` | The release or workflow was revoked |
+| `blocked` | A check failed after the write; read `reason` |
 
-The candidate and policy remain separate [Hive records](../../7-administration/config-hive/index.md).
-Writing a candidate does not approve it. A source-only infrastructure update
-must not overwrite the policy. Optional shared connections and table schemas
-remain separate records with their own access checks.
+Each status carries the release, intent and package digests and the
+release author. Existing runs keep the release they started with. New runs
+use the release the live policy selects.
 
-Release and binding IDs are opaque values returned by the service. Do not
-reconstruct them from a package hash: the service also binds the workflow's
-identity and its child release dependencies.
+Schedules arm as soon as the release is ready, with no further call.
 
-## Publish verified content
+## Optional review
 
-Check [client compatibility](projects.md) first. Publish the exact locally
-built bundle and locked wheels. The client requests short-lived upload slots,
-uploads the files without forwarding API credentials and submits a build.
-
-Before publishing, set `OID` to the destination organization ID and
-`PUBLISH_KEY` to a unique key for this publication. The package-based Python
-client needs the trusted HTTPS upload origin in `WORKFLOWS_UPLOAD_ORIGIN` and
-the first path segment in `WORKFLOWS_UPLOAD_BUCKET`. Use values supplied for
-your environment. Keep signed upload URLs private. If you do not have these
-settings, use the [console build](quickstart.md#build-the-decision-package).
+Set `require_review: true` in the policy to hold a new release in
+`awaiting_review` until a second identity approves it. Any user or API key
+with `workflow.approve`, other than the release author, can approve. The
+author is the identity whose policy write first froze the release.
+`review target` and the decisions need only `workflow.approve`; `review list`
+also needs `workflow.get` and `workflow_policy.get`.
 
 ```bash
-limacharlie --oid "$OID" --output json workflow package publish --file demo.json --idempotency-key "$PUBLISH_KEY" --wait 60
+limacharlie --oid "$OID" workflow review list
+limacharlie --oid "$OID" workflow review target --release-sha256 "$RELEASE"
+limacharlie --oid "$OID" workflow review approve --release-sha256 "$RELEASE" \
+  --proof-sha256 "$PROOF" --expected-revision "$REVISION" --idempotency-key "$REVIEW_KEY"
 ```
 
-For projects with dependencies, add `--wheels-dir` and the directory containing
-the locked wheels. If the build is still pending when the wait ends, use
-`workflow builds get` with the build ID. Compare the completed artifact
-digest with the local one. The service verifies the uploaded bytes before
-accepting the package.
+`review list` is the queue of releases awaiting review. `review target`
+shows the package, profile, grants, author and `can_review`, plus the proof
+and revision to send with the decision. Use `review deny` or
+`review revoke` with the same flags and a different key for another
+decision.
 
-To resume an interrupted upload, reuse the identical package and idempotency
-key while the slots remain valid. An existing create-only object is not proof
-that its bytes are correct. The service still verifies ownership, generation,
-size and digest before accepting it.
+Approval activates the release and arms its schedules; no second write is
+needed. A denial or revocation sticks to the release: writing the same
+policy again cannot clear it. A new package, profile or grant is a new
+release with its own review.
 
-## Bind and test the deployment
+A release review approves a deployment. An [action approval](operations.md#approvals)
+covers one proposed change during a run. They are separate.
 
-Save the candidate with an explicitly named profile. Profiles contain non-secret
-configuration and references to organization resources. They do not contain
-credential values or add permissions automatically.
+## Roll back
 
-For the decision example, save `{"default":{}}` in `profiles.json` and set
-`HASH` to the published artifact digest. Use this command only if `demo`
-doesn't exist yet.
+Each policy keeps its last `keep_releases` (default 10, at most 100)
+releases. Rolling back is one policy write that selects an older release:
+its package, profile and grants, with today's live controls. Nothing is
+uploaded or rebuilt, and the draft can stay on the newer package.
 
 ```bash
-limacharlie --oid "$OID" --output json workflow save demo --artifact-sha256 "$HASH" --bindings-file profiles.json --etag 0 --expected-version ''
+limacharlie --oid "$OID" workflow history score-entity
+limacharlie --oid "$OID" workflow rollback score-entity --back 1
+limacharlie --oid "$OID" workflow rollback score-entity --to "$RELEASE"
 ```
 
-For an edit, use the etag and `sys_mtd.write_version` from the same candidate
-read. Keep the returned `record_id`, `etag` and `write_version` together.
-The policy has a separate etag and write version.
+`history` lists the retained releases, newest first, with the author, the
+package, the profile, when each was selected and its policy fields. `rollback`
+writes the policy conditionally on the live record and prints the activation
+status. In the console, open the workflow's **Release history** tab and
+select **Roll back to this**.
 
-Run hosted package tests with the intended configuration and exact child release
-IDs. A test proof for another configuration or child version does not qualify
-this release. See [Hosted release tests](testing.md#hosted-release-tests).
+- The release keeps its review state. A denied release stays denied.
+- Revocations still apply.
+- A release older than `keep_releases` is gone. Publish that commit again
+  and write its policy.
+- If a referenced Secret, connection or table was deleted since, the
+  rollback shows `blocked` with `REFERENCE_INVALID`.
+- With Git-managed records, revert both records in Git instead. The next
+  sync writes the older policy, which selects the retained release the same
+  way.
 
-Prepare a release using the candidate, profile, full proposed policy and the
-current policy etag. Use `"0"` only for confirmed absence in a preparation
-request; the SDK translates creation to the storage service's create-only
-condition. Preparation does not activate the release.
-
-Inspect the resulting package, bindings, grants, proof, review requirements and
-blockers. Review decisions name the exact release, proof and expected revision.
-The reviewer must sign in separately and cannot be the preparer or a
-contributor. Have the reviewer open the release by digest, since preparing
-it again as the reviewer can make them a contributor.
-
-With the package CLI, use `workflow package test`, then
-`workflow release prepare`. Supply the workflow name, profile, artifact digest,
-policy etag, proposed policy and a distinct command key. Leave `version`,
-`approved_artifact_sha256` and `bindings_sha256` out of the proposed policy.
-The reviewer uses `workflow review decide` with the exact release and proof
-digests, decision, expected revision and a fresh key.
-
-## Activate with a conditional policy write
-
-After review, prepare again with a new key and the current policy etag.
-A historical release can contain an old etag. Never use that etag to
-overwrite the live policy.
-
-The SDK checks the reviewed identity and eligibility, conditionally writes the
-exact prepared policy, and supports reconciliation against the resulting etag.
-Refresh and inspect a conflict instead of forcing the write. A release awaiting
-activation can be blocked only by `not_active`; a review, revocation or dependency
-blocker must be resolved before activation.
-
-Read the current candidate and policy write versions as well as their etags.
-Conditional writes use `expected_version` from `sys_mtd.write_version`.
-Creation requires an explicitly empty version and a create-only condition.
-An unsupported versioned write must fail; it must not fall back to an unguarded
-write. A committed write returns `{record_id, etag, write_version}`. Keep that
-receipt with deployment progress. Even an identical independent edit changes
-the write version and invalidates ownership of the earlier write.
-
-Release details are read against an explicit expected revision. They describe
-the frozen configuration, binding descriptors and test proof without returning
-credential values. A changed revision requires a fresh read and review; do not
-combine pages from different revisions.
-
-For the CLI, save the fresh preparation in `prepared.json`. Set `ETAG` and
-`VERSION` from the same policy read used for that preparation. For a confirmed
-new policy, set `ETAG` to `0` and `VERSION` to an empty string.
-
-```bash
-limacharlie --oid "$OID" --output json workflow policy pin --file prepared.json --etag "$ETAG" --expected-version "$VERSION"
-```
-
-Keep the committed write receipt. Use `workflow release reconcile` with the
-workflow name, release digest, **saved** policy etag and a new key. Then read
-the current release.
-
-```bash
-limacharlie --oid "$OID" --output json workflow release current --workflow demo
-```
-
-This returns the current policy, etag and selected release, including paused or
-blocked states. Reading a historical release returns its historical information.
-Neither read prepares or activates anything. An absent prepared match or a
-selection that changes during discovery is an error to handle, not permission
-to guess an ID.
-
-## Promotion, revocation and rollback
-
-Promotion selects the release used by new starts. An existing run retains its
-release identity. Current permission denial and explicit revocation still apply
-when that run attempts privileged work. Already submitted external work cannot
-be recalled by changing a local policy.
-
-Rollback is another reviewed, conditional transition. Prepare the earlier
-artifact against current bindings and grants; verify the intended historical
-identity and proof before writing. Do not copy an old policy wholesale over
-current operational controls or unrelated grants.
-
-For several organizations, freeze the target set and expected predecessor for
-each target. Keep durable progress before and after each write. A successful
-pilot does not make every remaining organization's state current, and there is
-no atomic transaction across organizations. An uncertain write must be
-reconciled before advancing a health gate or claiming rollback ownership.
-
-## Git-managed candidates
-
-Keep source, locks and desired profiles in Git. Use
-[Infrastructure](multi-org.md#infrastructure-as-code) to sync a candidate or
-promote a reviewed package across organizations. Leave the older
-[Git Sync switches](../../5-integrations/extensions/limacharlie/git-sync.md#workflows-packages)
-off for package-based workflows.
+Rolling back changes the release for new runs. It does not cancel runs
+already in progress or undo their external effects.
 
 ## Retry without duplicating work
 
-Keep an idempotency key with the exact request it identifies. Reuse it to
-recover that request, not to submit changed content. A new key represents a new
-operation. A timeout after sending a mutation does not prove that it failed.
-
-Read the relevant job, current release or operation receipt before deciding what
-to do next. Do not turn an uncertain result into a successful deployment merely
-because the desired package hash appears in a later read.
+Keep an idempotency key with the exact request it identifies, and reuse it
+to recover that request after a lost reply. A new key is a new operation.
+A timeout after sending a mutation does not prove it failed: read the build,
+the activation status or the run before deciding what to do next.

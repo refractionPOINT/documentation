@@ -1,99 +1,108 @@
 ---
-description: Build a decision workflow, approve it for one organization, then run it with test inputs and replay the result.
+description: Build and test a decision workflow locally, publish it, activate it with two Hive records and start a run.
 ---
 
 # Quickstart
 
-Build a workflow that takes a Boolean field called `flag`. When `flag` is true,
-the workflow takes the `review` branch. Otherwise it takes `skip`. Both branches
-return the original input. Neither contacts a provider or asks anyone to approve
-an action.
+Build a workflow that takes a Boolean field called `flag`. When `flag` is
+true, the workflow takes the `review` branch. Otherwise it takes `skip`.
+Both branches return the original input. Neither contacts a provider.
 
-Use a test organization with Workflows enabled. You'll need a second person to
-approve the release in this example. Check the [permissions](index.md#permissions)
-for each role before you start.
+You need a test organization with Workflows enabled, and a user or API key
+with `workflow.get`, `workflow.set`, `workflow_policy.get`,
+`workflow_policy.set` and `workflow.exec` in it. Set `OID` to its ID.
 
-## Build the decision package
+## Install the toolchain
 
-1. Open **Workflows** in the web app. Choose **Library**, then **Project**.
-   Select `decision` in **Catalog**.
-2. Read `flow.py`, `schema.json` and the two cases in `tests.json`. You can
-   [ask the Assistant for an edit](projects.md#edit-a-project-with-the-assistant).
-   Keep the starter logic for this walkthrough.
-3. To replay the run later, add `capture_fields = ["input.flag"]` under the
-   top-level `triggers` line in `workflow.toml`. This declares the field that
-   the release policy can capture.
-4. Select **Check JSON, TOML and lock files**. Fix any errors, then select
-   **Upload private draft and build**. The build compiles the Python source.
-5. Save the build ID. When the build succeeds, select **Open** next to the
-   artifact digest. This opens the published package. Editing a file means
-   you need to check and build it again.
+Install the `limacharlie` CLI, then the native `workflow-tool` and a local
+CPython 3.13, as described in [Install the toolchain](projects.md#install-the-toolchain).
+Tests also need `pytest` in the same Python environment as the CLI.
 
-If you work in Git, you can [build locally with the CLI or SDK](projects.md#build-a-decision-project)
-and [publish the package](releases.md#publish-verified-content) instead. Make the
-same `capture_fields` edit before building. Open the artifact by digest in
-**Library** and continue here.
-
-## Save a candidate and run the tests
-
-Under **Candidate**, enter an unused workflow name such as `demo` and select
-**Review**. For this project, keep the profile map `{"default":{}}`. The
-workflow needs no credentials. Check the proposed artifact, select **Save**,
-then open **Release**.
-
-In **Governance**, choose `default`. Run **Tests** with empty objects for
-configuration and child releases. Wait for the hosted test build to finish.
-Check the report for both values of `flag`. A local test report cannot satisfy
-the hosted test requirement.
-
-## Approve and activate the release
-
-For this new workflow, enter the following JSON in **Proposed** policy.
-It allows manual starts and requires tests and review. It sets a one-hour
-inspection window and a one-hour retention period for the synthetic flag.
-
-```json
-{
-  "allow_manual": true,
-  "require_tests": true,
-  "require_review": true,
-  "inspect_seconds": 3600,
-  "inspect_fields": ["input.flag"],
-  "capture": {
-    "fields": ["input.flag"],
-    "retention_seconds": 3600,
-    "required": true
-  }
-}
+```bash
+limacharlie workflow tool verify
 ```
 
-1. Select **Review**. Check the artifact, profile, policy and test proof. Give
-   the reviewer the release digest.
-2. The reviewer enters that digest under **Release** in **Library**, checks
-   the package, bindings, test results and proposed changes, then selects
-   **Approve**. The reviewer must be a signed-in user who neither prepared
-   the release nor contributed to it.
-3. Return to **Governance** and prepare the same proposal again with **Review**.
-   Check that the release and proof still match. Resolve any blockers other
-   than `not_active`. Select **Activate** and confirm.
-4. Check that **Current** shows the expected release and state `ready`. If
-   someone changed the policy, refresh and [review the new version](releases.md#activate-with-a-conditional-policy-write).
+## Build and test locally
 
-## Run, inspect and replay
+```bash
+limacharlie workflow init demo --template decision@1
+limacharlie workflow lock --project demo
+limacharlie workflow test --project demo
+```
 
-1. Open `demo` in **Library**. Enter `{"flag":true}` in **Inputs** and select
-   **Start run**. Follow the run ID in the receipt or find the run under
-   **Runs**.
-2. Check **Timeline** and **Jobs** for `respond` and `review`. Look for
-   `completed`. Select **Inspect** to check `input.flag` while inspection is
-   allowed.
-3. Under **Evidence**, leave **Candidate** empty and select **Replay**.
-   Wait for the [comparison](testing.md#hosted-replay-jobs). For this
-   unchanged package and complete input, expect `matched`.
-4. Start a new run with `{"flag":false}` and check that it takes `skip`.
-   Replay uses recorded inputs. Changing an input requires a new run or a test.
+`init` writes a project with `flow.py`, closed JSON schemas and a JSON suite
+that covers both branches. `lock` pins the compiler, runtime and
+dependencies in `workflow.lock`. `test` compiles the flow and runs every
+suite case and pytest test offline, on a virtual clock. Nothing is uploaded.
 
-Next, [schedule the workflow](triggers.md#schedules) or add a
-[provider action](actions.md). A release review authorizes a particular
-deployment. An [action approval](operations.md#approvals) covers one proposed
-change during a run.
+Render the plan to see what the compiler produced:
+
+```bash
+limacharlie workflow graph --project demo --format mermaid
+```
+
+## Publish the package
+
+```bash
+limacharlie --oid "$OID" workflow publish --project demo --idempotency-key "demo-$(date +%s)" --wait 600
+```
+
+The CLI uploads the project once. The region compiles it, runs the JSON
+suite and grants the package to your organization. The command returns
+`package_sha256` when the package is ready. If a different organization in
+the region already published the same bytes, the region reuses that build.
+
+## Activate it with two Hive records
+
+Write the profile and the policy grants, then render both records:
+
+```bash
+echo '{}' > profile.json
+echo '{"allow_manual": true}' > grants.json
+limacharlie workflow render demo --project demo --profile default \
+  --profile-file profile.json --policy-file grants.json --out deploy.yaml
+```
+
+`deploy.yaml` holds two enabled records: `workflow/demo` names the package
+and the `default` profile, and `workflow_policy/demo` selects them and
+allows manual starts. The renderer computes `package_sha256` and
+`profile_sha256` offline. Push the file like any other configuration:
+
+```bash
+limacharlie --oid "$OID" sync push --config-file deploy.yaml --hive-workflow --hive-workflow-policy
+limacharlie --oid "$OID" workflow status get demo
+```
+
+Writing the enabled policy is the activation. The status is `ready` when
+new runs can start. If the platform refuses the policy write, the error
+names the reason, for example `PACKAGE_NOT_SUBMITTED` when the package was
+not published to this organization. See
+[Write the policy](releases.md#write-the-policy).
+
+## Start a run
+
+```bash
+echo '{"flag": true}' > inputs.json
+limacharlie --oid "$OID" workflow run start demo --input-file inputs.json --idempotency-key "run-$(date +%s)"
+```
+
+The receipt carries the `run_id`. Follow it:
+
+```bash
+limacharlie --oid "$OID" workflow run get --run-id "$RUN_ID"
+limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
+```
+
+The run graph shows each step with its state. Start another run with
+`{"flag": false}` and check that it takes `skip`. In the console, open the
+workflow and select **Canvas** to see the same plan, with the run's states
+on each step.
+
+## Next steps
+
+- Change the flow and add a pytest test. See [Tests and local runs](testing.md).
+- Start the workflow from a [D&R rule](triggers.md#from-a-dr-rule), batching
+  detections per host with a `key` and a `delay`.
+- Add [live flags](data.md#flags-and-live-configuration) that operators can
+  flip without a new release.
+- Deploy the same records to [many organizations](multi-org.md) from Git.
