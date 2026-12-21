@@ -326,9 +326,8 @@ in each destination. To apply, you also need `workflow_policy.set` and
 [a policy write](index.md#permissions) needs.
 
 **Copy as configuration** copies the two records as JSON, to put in a
-repository instead. Add `"version": 3` at the top level first, because Git Sync
-and `limacharlie sync` refuse a file without it. The button is there only while
-the source's draft still holds the release.
+repository instead. The button is there only while the source's draft still holds
+the release.
 
 To roll back this way, choose the older release. When the source's draft has
 moved on to another version, only organizations that ran the older release
