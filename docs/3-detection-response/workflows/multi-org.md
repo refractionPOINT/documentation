@@ -26,19 +26,24 @@ Repeat `--target` for every recipient. The API key needs `workflow.get` and
 `workflow.set` in the calling organization, and `workflow.set` in each target.
 
 ```bash
+rm -f batch-usa-*
 split -l 2048 orgs-usa.txt batch-usa-
 for batch in batch-usa-*; do
   TARGETS=()
-  while read -r oid; do TARGETS+=(--target "$oid"); done < "$batch"
-  LIST=$(sha256sum "$batch" | cut -c1-16)
+  while read -r oid || [ -n "$oid" ]; do TARGETS+=(--target "$oid"); done < "$batch"
+  HASH=$(sha256sum "$batch" | cut -c1-16)
   limacharlie --oid "$CONTROL_OID" workflow publish --project score-entity \
-    --idempotency-key "score-entity-$GIT_SHA-$LIST" "${TARGETS[@]}" --wait 600
+    --idempotency-key "score-entity-$GIT_SHA-$HASH-$JOB_RUN" "${TARGETS[@]}" --wait 600 || exit 1
 done
 ```
 
+The job stops at the first batch that fails. Run the whole job again to retry:
+it is safe to publish to an organization that already has the package.
+
 An idempotency key covers its list of targets, so each batch needs its own.
-The hash of the list also gives a new key when you add an organization and
-publish the same commit again.
+Set `JOB_RUN` to a value that is new each time the job runs, such as the run and
+attempt number of your CI. An old key only returns its old upload, which
+expires after 15 minutes.
 
 The region builds and tests the package once and reuses the build for the other
 batches. Publish again for each region. A target in another region is refused
@@ -174,7 +179,7 @@ these permissions:
 
     ```bash
     limacharlie --oid "$CONTROL_OID" workflow publish --project score-entity \
-      --idempotency-key "score-entity-$GIT_SHA-$NEW_OID" --target "$NEW_OID" --wait 600
+      --idempotency-key "score-entity-$GIT_SHA-$NEW_OID-$JOB_RUN" --target "$NEW_OID" --wait 600
     ```
 
     The command succeeds only when the new organization holds the package.
@@ -293,17 +298,27 @@ your change but skips the policy, because the policy did not change. Once the
 change has reached every organization, write the policies again:
 
 ```bash
-while read -r oid; do
+LIST=orgs-usa.txt
+: > failed.txt
+while read -r oid || [ -n "$oid" ]; do
   limacharlie --oid "$oid" hive get --hive-name workflow_policy --key score-entity > policy.json &&
     limacharlie --oid "$oid" hive set --hive-name workflow_policy --key score-entity --input-file policy.json ||
     echo "$oid" >> failed.txt
-done < orgs-usa.txt
+done < "$LIST"
+test ! -s failed.txt
 ```
 
+The last line fails the job when an organization is in `failed.txt`. To retry,
+run `mv failed.txt retry.txt`, set `LIST=retry.txt` and run the loop again.
+Never read from `failed.txt` in the loop that writes it.
+
+Run the loop once for each workflow that uses the record, and for each parent of
+those workflows. Do children before parents; see
+[When to write the policy again](releases.md#when-to-write-the-policy-again).
+
 The key needs `workflow_policy.get` and `workflow_policy.set` in each
-organization. An organization whose release was not affected keeps it. Run the
-loop again for the organizations in `failed.txt`, then
-[check the fleet](#check-the-fleet) for `blocked` and `awaiting_review`.
+organization. An organization whose release was not affected keeps it. At the
+end, [check the fleet](#check-the-fleet) for `blocked` and `awaiting_review`.
 
 ### Infrastructure extension
 
