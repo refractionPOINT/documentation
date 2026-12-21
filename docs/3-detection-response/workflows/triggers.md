@@ -179,7 +179,7 @@ does not have fails the action, and no run starts. Give it a fallback with
 
 | Where | Write | Result when the field is missing |
 | --- | --- | --- |
-| `inputs` | `'{{ default "" .event.USER_NAME }}'` | Empty text |
+| `inputs` | `'{{ default "" .detect.event.USER_NAME }}'` | Empty text |
 | `key` | `'{{ default .cat .routing.hostname }}'` | Batches by detection name |
 | `key` | `'{{ default "no-host" .routing.hostname }}'` | One shared batch for every event without a host |
 
@@ -275,8 +275,13 @@ inputs = { flag = true }
 Use a five-field cron expression, an IANA time zone and inputs that match
 the input schema. `missed = "skip"` drops slots missed during an
 interruption; `once` runs one catch-up. Publish, then set
-`allow_schedule: true` in the policy. The schedule arms when the release is
-ready. Read it with `limacharlie workflow schedule get --workflow NAME`.
+`allow_schedule: true` in the policy. A policy write that passes the platform's
+check arms, moves or stops the schedule about 2 seconds later. If the release
+is not live yet, Workflows looks again 7, 22 and 82 seconds after the write.
+A rescan about every 10 minutes catches a write that skipped the check. Read
+the schedule with
+`limacharlie workflow schedule get --workflow NAME`: its `state` is
+`scheduled` or `disabled`, also right after the first write.
 Each slot has a stable delivery identity, and admission limits still apply.
 
 ## Subflows

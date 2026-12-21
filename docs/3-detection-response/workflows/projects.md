@@ -323,6 +323,11 @@ limacharlie workflow test --project demo
 
 - `decision@1` is a branch-only starter. `activity@1` adds a Python activity
   with a separate helper you can unit test.
+- In the console, open **Library** and select **New workflow**. **Start from an
+  example** offers seven starters: `decision`, `activity`, `detection-triage`,
+  `fanout-assess`, `shift-digest`, `snooze-recheck` and `containment-plan`.
+  Each says what it does, and what it needs besides its files, such as
+  `allow_schedule` in the policy for `shift-digest`.
 - `lock` records exact dependency inputs and the installed compiler, runtime,
   catalog and adapter pins. Validation and builds always enforce the lock.
 - `build` writes a local bundle with the plan and source map. You do not need
@@ -377,8 +382,9 @@ if result["ok"]:
 ## Build a workflow with the Assistant
 
 In the console, open **Library**, select **New workflow** and then **Start with
-the assistant**. For a workflow that has a release, open it and select **Studio**,
-then **Assistant**. Say what the workflow should do. The assistant writes the
+the assistant**: the assistant starts from the `decision` starter. For a
+workflow that has a release, open it and select **Studio**, then **Assistant**.
+Say what the workflow should do. The assistant writes the
 code, and the canvas next to it draws the steps as they are written. The canvas
 is read-only: change the workflow by editing the code or by asking the
 assistant.

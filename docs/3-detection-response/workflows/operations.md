@@ -33,6 +33,13 @@ Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 `key` or `subflow`), and for keyed starts its `key`, its `source_oid` and
 `not_before_ms`, the time a delayed run becomes due.
 
+`run get` and `run list` also show `started_ms` (when the run began, after any
+delay), `ended_ms`, and for a run that did not succeed its `failed_step` and the
+`attempts` of that step. For a step in a `map`, `failed_step` is the map. With
+`workflow.approve`, `run list` also has `pending_approvals`: up to 5 approvals
+that the run waits for, the first to expire first. These fields are absent
+when they are not known. Absent never means zero or no.
+
 ## Find and inspect runs
 
 ```bash
@@ -135,6 +142,13 @@ for state in failed blocked timed_out needs_resolution; do
 done
 ```
 
+A job that failed, was blocked or timed out has a `failure`: one sentence about
+what happened, the file and line of the step and of its activity, and for a
+`map` that got too many items how many it got. It never contains a value of the
+run: use `run io` for those. A job that waits for a child run, or ended because
+of one, has a `blocking_child` with that run's ID, state, reason and failed
+step.
+
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
 
@@ -155,7 +169,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `oom` | The activity ran out of memory | Use a bigger `class`, and allow it in `activity_classes` |
 | `output_too_large` | The activity returned more than 128 KiB | Return less |
 | `lease_expired` | The sandbox was lost while the code ran | Start again. `retry` covers this. |
-| `infrastructure` | The sandbox could not start three times in a row, a `ctx.read` got no usable answer, or Workflows could not confirm that the run may use a result | Start again. If the step wrote something outside, [check it first](#recover-a-failed-run). |
+| `infrastructure` | The sandbox could not start three times in a row, a `ctx.read` got no usable answer or [too much data](language.md#what-ctx-gives-an-activity), or Workflows could not confirm that the run may use a result | Start again. For too much data, read less in one step first. If the step wrote something outside, [check it first](#recover-a-failed-run). |
 
 ### Values and limits
 
@@ -190,7 +204,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `denied` | A person denied the approval, or the policy does not allow the operation | Read the approval job, then the policy |
-| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again) | Run `workflow status get`. `STALE_REFERENCES`: [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. Then start a new run. |
+| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again) | Run `workflow status get`. `STALE_REFERENCES`: enable the record if it is disabled, otherwise [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. Then start a new run. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
 | `budget_exceeded` | The run, or a parent run, reached a value of the policy's [`limits`](governance.md#run-limits) or the platform cap. What a child uses counts for its parents too. | Raise the limit if it is below the cap, or do less in one run |
 | `capture_unavailable` | `capture.required` is on and the evidence could not be kept, for example because the run outlived `retention_seconds` | Raise `retention_seconds`, capture less, or turn `required` off |
@@ -283,9 +297,12 @@ The four `*_last_hour` numbers count the previous UTC clock hour and the
 current one so far, so they cover between one and two hours.
 `counted_since_ms` is the time they start from. The policy's
 [hourly limits](governance.md#live-controls) and `volume_per_hour` count the
-current clock hour alone, so do not compare them with these numbers. A CLI or
-SDK that is too old to know `counted_since_ms` refuses the response: upgrade
-it.
+current clock hour alone, so do not compare them with these numbers.
+
+`health get` and `health list` also have `alert_details`: for each open alert,
+the `value` and `threshold` when it was raised, and `since_ms`. With
+`workflow_policy.get`, they have `monitor_configured`, which says whether the
+policy asks for any alert.
 
 In the console, open a workflow and select **Health**. The labels show the
 time the numbers start from, such as **Starts since 9:00 AM**.
@@ -404,6 +421,13 @@ limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.jso
   --expected-revision "$(jq -r .revision job.json)" \
   --decision approve --idempotency-key "$KEY"
 ```
+
+`run approval` lists in `failed_inputs` the steps of the run that ended without
+a value, and `feeds_action` says whether the action is computed from them.
+`inputs_checked: true` means that Workflows looked: only then does a missing
+list mean that no step failed. Steps of a `map` around the approval, and of a
+parent run, are not covered. The console shows these steps on the approval,
+and says for each one whether the action uses it.
 
 A `conflict` means that the job changed: read it again. Use one
 idempotency key per decision, and the same key when you repeat it.
