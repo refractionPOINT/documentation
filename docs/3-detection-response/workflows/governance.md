@@ -1,130 +1,177 @@
 ---
-description: Separate source authorship, release approval, live authority, evidence access and bounded resource use.
+description: Every workflow policy field, grants versus live controls, optional review, revocation, admission and monthly limits, monitors and shared resources.
 ---
 
-# Governance and team libraries
+# Governance
 
-Governance keeps authoring separate from granting authority. A candidate asks for
-resources. A prepared release resolves them. The active policy selects the exact
-artifact and bindings and controls what work is currently permitted.
+The `workflow_policy` record decides what a workflow may do. It has two kinds
+of fields:
 
-## Review a workflow's policy
+- **Grants** are part of the release. Changing one freezes a new release, which
+  needs a new review when `require_review` is on.
+- **Live controls** apply at once to new admissions and never create a
+  release or a review.
 
-Review the release rather than a source label alone. Check the artifact and
-binding identities, destination resources, Secret references, requested operations,
-test proof, child dependencies, capture settings and limits. A source-only save
-must not approve any of them.
+Writing access to a policy is the authority to grant what it grants, so give
+`workflow_policy.set` only to the people, keys and repositories that should
+hold it.
 
-In **Governance**, compare the current policy with the proposed one. Use
-**Review** to prepare the release and **Activate** to apply the reviewed
-policy. Follow the [release procedure](releases.md) if the policy changed
-while you were reviewing it.
+## Policy fields
 
-## Release gates
+### Selection
 
-A policy can require tests and review. Hosted proof binds the exact package,
-configuration and transitive child release closure. A review decision names the
-release, proof and expected revision. Authoring access alone does not grant
-review authority.
+| Field | Meaning |
+| --- | --- |
+| `version` | `3` |
+| `package_sha256` | The package to run. It must match the `workflow` draft, or a [retained release](releases.md#roll-back). |
+| `profile` | The draft's profile to use |
+| `profile_sha256` | The digest of that profile; see [Compute the digests offline](releases.md#compute-the-digests-offline) |
+| `require_review` | `true` holds each new release until a second identity with `workflow.approve` approves it. Default `false`. |
 
-Check current readiness immediately before activation. `not_active` can describe
-a correctly prepared release awaiting its policy write. Revocation, missing
-proof, unavailable dependencies and required review are different blockers and
-must not be ignored as though they meant the same thing.
+### Grants
 
-## Promotion and live authority
+| Field | Grants |
+| --- | --- |
+| `allow_manual`, `allow_schedule`, `allow_subflow` | Starts from the API, the package's schedule, or a parent workflow |
+| `dr_rules` | D&R rules that may start the workflow. A bare name means the `general` namespace. |
+| `webhook_secret` | The Secret that signs [webhook](triggers.md#signed-webhooks) starts |
+| `tables` | `{alias: read \| write}` for each table the package declares |
+| `operations` | Operation versions the workflow may call, such as `cases.create@1` |
+| `connections`, `shared_connections` | Connections the operations may use; see [Connections](actions.md#connections) |
+| `http_hosts` | Exact hostnames a connection may reach |
+| `targets` | Other organizations the workflow may act in, each with its own identity |
+| `identity` | The Secret reference of the identity used for native operations in this organization |
+| `extensions`, `private_actions` | Extension actions and [private actions](requests.md#private-actions) |
+| `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | AI agents the workflow may ask, and their bounds; see [AI answers](requests.md#ai-answers) |
+| `activity_classes` | Resource classes activities may use |
+| `capture`, `inspect_fields`, `inspect_seconds` | What run data is kept and who may inspect it; see [Run data](data.md) |
+| `inspect_step_values` | Lets `run io` and the canvas show each step's input and output inside the inspect window |
+| `limits` | Per-run resource limits; see below |
 
-Promotion selects future starts. Existing runs keep their frozen release and
-permission ceiling. Current denial still wins at privileged use; adding a grant
-does not enlarge an existing run's original authority.
+A grant never exceeds what the package declares. A larger grant is refused
+with `GRANT_EXCEEDED`. The writer also needs access to the Secrets,
+connections and tables the policy references.
 
-Use explicit emergency revocation to fence an organization, workflow, artifact
-or binding selection. The revoke and clear operations require `workflow.revoke`
-and conditional generation checks. Clearing a fence does not manufacture a
-missing proof or approval.
+### Live controls
 
-A policy update cannot recall an external request that was already authorized
-and handed off. Inspect in-flight effects and reconcile their receipts.
+| Field | Bound | Default |
+| --- | --- | --- |
+| `paused` | `true` refuses new starts and keyed events | `false` |
+| `max_active` | 1 to 50,000 | the regional ceiling, 50,000 |
+| `max_starts_per_hour` | 1 to 1,000,000 | none |
+| `max_events_per_hour` | 1 to 5,000,000 | none |
+| `max_events_per_source_hour` | 1 to 1,000,000 | none |
+| `source_orgs` | up to 10,000 organization IDs | none |
+| `queue.max_per_key` | 1 to 10,000 | 1,000 |
+| `queue.max_total` | 1 to 1,000,000 | 100,000 |
+| `queue.ttl_seconds` | 300 to 604,800 | 86,400 |
+| `keep_releases` | 1 to 100 | 10 |
+| `owner` | who is responsible, shown with monitor alerts | none |
+| `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
 
-## Resource and admission limits
+An absent limit falls back to the platform ceiling. It never means unlimited.
 
-Use run limits for elapsed time, logical operations, parallel jobs, activity
-attempts, CPU, memory-time, provider calls, storage and egress. An AI-token field
-does not enable an AI operation. Monetary limits (`cost_micros`) are currently
-rejected; a zero cost value in usage does not establish a price or mean that
-execution is free. The catalog and runtime class set additional hard bounds.
+## Review
 
-Omitted limits inherit platform caps; they do not mean unlimited. Keep fanout
-bounded and choose the smallest runtime class that meets the task. Durable waits
-for people or callbacks should not hold an activity process open.
+Review is optional. With `require_review`, a frozen release is
+`awaiting_review` until a user or API key with `workflow.approve`, other
+than the author, approves it. The author is the identity whose write first
+froze the release. A denial or revocation sticks to the release, and
+writing the same policy again cannot clear it. See
+[Optional review](releases.md#optional-review).
 
-Admission controls such as maximum active runs and starts per hour are separate
-from per-run resource reservations and monthly start limits.
+Review the release, not a source label: the package and profile, the
+resolved Secret and connection references, the operations and hosts, the
+child releases, the capture settings and the limits.
 
-When many starts arrive together, the service can queue a request before it
-checks permissions. A manual start can return HTTP 503 with
-`error_code: unavailable`, `retryable: true` and `retry_after_ms` if the service
-cannot admit it in time. Wait at least that many milliseconds before submitting
-the same request with the **same idempotency key**. A timeout or an
-`outcome_unknown` or `outcome_withheld` response can mean the start already
-committed. Check the outcome before taking further action. A new key can
-create a second run.
+## Revocation
+
+Emergency revocation fences an organization, a workflow, a package or a
+release. `limacharlie workflow policy revoke` and `policy clear` need
+`workflow.revoke` and a conditional generation. A revoked release shows
+`revoked` in activation status, and privileged work in runs already started
+is refused at its next use. Clearing a fence does not approve anything a
+policy still requires.
+
+A policy change cannot recall an external request that was already handed
+off. Inspect in-flight effects and reconcile them.
+
+## Run limits
+
+The policy's `limits` bound each run: `run_seconds` (1 to 2,592,000),
+`max_logical_operations` (1 to 4,096), `max_parallel_jobs` (1 to 16),
+`max_activity_attempts` (1 to 4), `provider_calls`, `ai_tokens`, and the
+decimal strings `cpu_ms`, `memory_mib_ms`, `storage_bytes`, `egress_bytes`
+and `cost_micros`. Every member is at least 1; omit one to inherit the
+platform cap. The catalog and the activity's resource class set further hard
+bounds. Waits for people or callbacks belong in the flow, not in an
+activity that holds a sandbox open.
+
+## Admission
+
+`max_active`, `max_starts_per_hour` and the event limits are separate from
+per-run limits and from monthly budgets. A start over a limit is refused
+with a reason and a `workflow_limit_reached` [health event](operations.md#health-events);
+a keyed event at `max_active` waits as a pending key instead.
+
+When many starts arrive together, a manual start can return HTTP 503 with
+`error_code: unavailable`, `retryable: true` and `retry_after_ms`. Wait at
+least that long and send the same request with the **same idempotency
+key**. A timeout or an `outcome_unknown` response can mean the start
+committed, so check before acting. A new key can create a second run.
 
 ## Monthly run limits
 
-Read `GET /budgets?period=YYYY-MM` for an organization limit, or add `workflow`
-for a specific workflow. The period is a UTC calendar month. Both applicable
-limits must permit a new start.
+Read `GET /budgets?period=YYYY-MM` for the organization's limit, or add
+`workflow` for one workflow (`limacharlie workflow budget get --period
+YYYY-MM [--workflow NAME]`). The period is a UTC calendar month. Both
+limits must allow a new start.
 
-An unconfigured scope has revision `"0"` and limit `"0"`, with its current usage.
-A configured zero limit at a nonzero revision blocks new starts. These two states
-are deliberately different.
+An unconfigured scope has revision `"0"` and limit `"0"`, with its current
+usage. A configured zero limit at a nonzero revision blocks new starts.
+Change a limit with `budget set`, the observed expected revision and a new
+idempotency key. Counters are decimal strings: never round them through
+floating point. Counts are usage, not invoices.
 
-### Read usage
+## Monitors and health thresholds
 
-Use the usage operation to inspect actual counts and the budget read to obtain
-the current limit and revision. Decimal-string counters must not be rounded
-through floating-point conversion. Counts are usage measurements, not invoices.
+The `monitor` object sets alerts for one workflow. Each alert also emits a
+`workflow_monitor_alert` health event.
 
-### Change a limit
+| Field | Alert when |
+| --- | --- |
+| `failures` | A run fails |
+| `silence_seconds` (300 to 2,592,000) | No run started for this long |
+| `slow_seconds` (1 to 86,400) | A run takes longer than this |
+| `volume_per_hour` (1 to 1,000,000) | More runs than this start in an hour |
+| `backlog_runs` (1 to 1,000,000) | Active, waiting and pending-key runs exceed this |
+| `queue_depth` (1 to 1,000,000) | Queued keyed events exceed this |
+| `lag_seconds` (10 to 86,400) | The oldest due step or pending key is older than this |
+| `channel` | Also send alerts to this notification channel |
 
-Submit the period, optional workflow, new limit, expected revision and stable
-idempotency key. Read and resolve conflicts. Do not derive an expected revision
-from usage or overwrite another operator's changed limit.
-
-## Monitors
-
-Policy monitor settings can identify an owner and notification channel and
-select failure, slow-run, silence or volume alerts. Read monitor results alongside
-run history. An alert does not automatically retry a write or bypass policy.
+The platform checks `backlog_runs`, `queue_depth` and `lag_seconds` every
+minute. Crossing one emits `workflow_backlog`, `workflow_queue_full` (with
+`reason: queue_depth`) or `workflow_lag` once. Going back under emits
+`workflow_backlog_cleared`, `workflow_limit_cleared` (with
+`limit: queue_full`) or `workflow_lag_cleared` once. Set them to hear about a backlog before a limit
+refuses work. Failures and limit hits are reported without any monitor
+setting. See [Health events](operations.md#health-events).
 
 ## Shared connections
 
-Use `workflow_connection` to manage supported connection descriptors separately
-from source. Credential values stay in Secrets. A grant must be readable by its
-reviewer and valid for the requested operation and destination. Changing or
-recreating a referenced resource can invalidate a binding and require preparation
-again.
+`workflow_connection` records hold connection descriptors separately from
+source. Credential values stay in Secrets. Recreating or rotating a
+referenced record needs a rebind: write the policy again, which freezes a
+new release.
 
 ## Team library
 
-The optional `workflow_library` Hive holds bounded, non-secret authoring material,
-such as project templates and reusable authoring metadata. A library item is not permission to run
-anything. Validate all generated or imported code and include it in the immutable
-package before release.
+The optional `workflow_library` Hive holds non-secret authoring material,
+such as project templates and suite references. A library item grants
+nothing. Validate generated or imported code and include it in the package.
 
-### Team tests
+## Manage it as code
 
-A library test reference identifies version 2, the artifact digest and the suite
-digest. The actual suite is packaged with source. A mutable library entry cannot
-replace a trusted hosted proof or silently change the suite used by a release.
-
-## Manage workflows as code
-
-Keep source, locks, tests and desired profiles in Git. Use
-[Infrastructure](multi-org.md#infrastructure-as-code) for package candidates
-and reviewed policy updates. Keep the [Git Sync workflow switches](../../5-integrations/extensions/limacharlie/git-sync.md#workflows-packages)
-off for packages.
-
-Stage packages and referenced resources before activating policies. Prepare
-each release against its own organization's bindings and test proof.
+Keep projects, locks and tests in Git, and render the `workflow`,
+`workflow_policy` and `workflow_table` records in CI. Any Hive writer
+deploys them. See [Multiple organizations](multi-org.md).

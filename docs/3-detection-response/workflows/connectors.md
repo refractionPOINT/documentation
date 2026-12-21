@@ -33,9 +33,7 @@ package pin, binding and current grants.
 | `cases.create@1` | Effect | Create a case with a business key and atomic receipt |
 | `cases.receipt@1` | Read | Look up a prior keyed case creation through `cases@1` |
 
-These are the native operations in the current package catalog. The older
-inline-workflow connector list is not a list of available package operations.
-A provider name in a policy or a usable API credential does not enable an
+These are the native operations in the current catalog. A provider name in a policy or a usable API credential does not enable an
 unregistered adapter.
 
 Adapter on/off actions change configuration independently. They have no receipt

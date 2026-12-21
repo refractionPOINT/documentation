@@ -1,64 +1,74 @@
 ---
-description: Build, test and deploy immutable automation packages with durable orchestration, isolated Python activities and reviewed permissions.
+description: Write automation as a tested Python project, deploy it as two Hive records and run it from detections, webhooks, schedules or the API.
 ---
 
 # Workflows (experimental)
 
 Use Workflows to automate a response that spans several steps or needs to
-wait. For example, a workflow can look up a message, ask an analyst to
-approve quarantine and check where the message ended up. You can close the
-console while the run waits. Workflows stores its progress.
+wait. A workflow can batch the detections of one host for 15 minutes, score
+them in Python, read a feature flag, ask an analyst to approve a quarantine
+and record the result in a table. Workflows stores progress durably, so a
+run can wait for hours or days.
 
-Start with the [decision quickstart](quickstart.md). It exercises both branches
-of a workflow without changing anything outside Workflows.
+You write a workflow as a Python project and test it on your machine with
+pytest. You publish it once per region, then deploy it with two plain
+[Hive](../../7-administration/config-hive/index.md) records. Any tool that
+writes Hive records deploys workflows: Git Sync, the Infrastructure
+extension, the CLI, the SDKs or the API. There is no separate apply or
+approval step.
+
+Start with the [quickstart](quickstart.md).
 
 !!! warning "Experimental"
-    Your organization needs Workflows access. Use the package format with a
-    matching console or [compatible client](projects.md). Earlier inline JSON definitions and policies
-    that approve a source hash are incompatible.
+    Your organization needs Workflows access. The feature changes without
+    backward compatibility while it is experimental. Records, suites and
+    webhook signatures in older formats are refused with an error that says
+    what to change.
 
 ## How it fits together
 
-| Concept | What it identifies |
+| Concept | What it is |
 | --- | --- |
-| Project | Source, schemas, dependencies and tests you maintain |
-| Package | Immutable compiled plan and exact source, dependency and runtime pins |
-| Candidate | A `workflow` Hive record naming a package and binding profiles |
-| Prepared release | The package, resolved organization bindings, grants, proof and review requirements |
-| Active policy | The `workflow_policy` Hive record selecting the approved artifact and binding digests |
-| Run | One execution of the selected release with its own inputs and history |
+| Project | Your source: `workflow.toml`, `flow.py`, activities, schemas, tests and lock files |
+| Package | The exact project bytes, identified by `package_sha256`. Each region builds and tests a package once and shares the result with every organization that publishes the same bytes. |
+| `workflow/<name>` | A Hive record that names a package and one or more named profiles (configuration, connections, tables, targets, child workflows). It is a draft. Editing it never changes what runs. |
+| `workflow_policy/<name>` | A Hive record that selects the package and one profile and grants permissions. **Writing it enabled activates the workflow.** |
+| Release | What the platform freezes when the policy is written: the package, the resolved bindings and the grants. New runs use the release the live policy selects. |
+| Run | One execution of a release, with its own inputs and history |
 
-Publishing a package makes it available for review. Saving a candidate leaves
-the active policy in place. Activating a release selects it for new starts.
-Existing runs keep their original release, subject to current permission checks
-and revocations.
+Saving the same policy again selects the same release. Changing a live
+control such as `paused` or `max_active` takes effect at once and never
+creates a new release. Changing the package, profile or a grant creates a
+new release. The policy keeps its recent releases, so rolling back is one
+more policy write. See [Publish and activate](releases.md).
 
 ## Start here
 
-1. Follow the [Quickstart](quickstart.md) to build and test a decision project.
-2. Learn the [project format](projects.md) and [orchestration model](language.md).
-3. [Publish and release](releases.md) the exact package with reviewed bindings.
-4. [Operate runs](operations.md), inspect permitted [run data](data.md), and
-   [test or replay](testing.md) proposed changes.
-5. Use [governance](governance.md) and [fleet delivery](multi-org.md) to manage
-   the same package across organizations.
+1. Follow the [quickstart](quickstart.md) to build, test, publish and run a workflow.
+2. Learn the [project format](projects.md) and [what a flow can do](language.md).
+3. [Test locally](testing.md) with pytest, and keep a JSON suite as the build gate.
+4. [Publish and activate](releases.md) with two Hive records, then [start runs](triggers.md).
+5. [Operate runs](operations.md), watch health events and [roll back](releases.md#roll-back).
+6. Deploy to [many organizations](multi-org.md) from Git, or send detections from many
+   organizations into one home organization.
 
 ## Permissions
 
-Grant the permissions needed for each responsibility explicitly. A permission to
-edit source is not a permission to approve its deployment, execute it or read
-captured data. The service catalog and API schema define the exact combination
-required by each operation.
+Grant each responsibility explicitly. Users and API keys are equal: the
+permissions decide what a caller can do.
 
 | Responsibility | Permissions |
 | --- | --- |
-| Read or write projects and packages | `workflow.get`, `workflow.set` |
-| Read or write deployment policy | `workflow_policy.get`, `workflow_policy.set` |
-| Prepare a release | `workflow.get`, `workflow_policy.get`, `workflow_policy.set` |
-| Hosted package tests | `workflow.get`, `workflow.set`, `workflow_policy.get` |
-| Review a prepared release | `workflow.approve`, `workflow.get`, `workflow_policy.get` |
+| Read or write `workflow` drafts and publish packages | `workflow.get`, `workflow.set` |
+| Publish to other organizations | `workflow.set` in every target organization |
+| Write a policy (activate, pause, roll back) | `workflow_policy.get`, `workflow_policy.set`, plus access to the Secrets, connections and tables it grants |
+| Read activation status, release history and fleet status | `workflow_policy.get` |
+| Approve, deny or revoke a release (only when the policy sets `require_review`) | `workflow.approve` |
 | Start a run | `workflow.exec` |
-| Read runs, jobs and history | `workflow.run.get` |
+| Save a D&R rule that starts a workflow | `workflow.exec` in the rule's organization, and in the home organization when the rule sets `org` |
+| Read runs, jobs, history, key queues and health | `workflow.run.get` |
+| Read step input and output values | `workflow.run.get`, `workflow.evidence.get` |
+| Read or change table records and flags | `workflow_policy.get`, plus `workflow_policy.set` to change them |
 | Decide a run approval | `workflow.approve`, `workflow.run.get` |
 | Reconcile a write or recover a job | `workflow.run.get`, `workflow.approve`, `workflow.exec` |
 | Cancel a run | `workflow.cancel`, `workflow.run.get` |
@@ -66,47 +76,52 @@ required by each operation.
 | Read or delete captured evidence | `workflow.evidence.get` or `workflow.evidence.del`, respectively |
 | Export evidence | `workflow.evidence.export`, `workflow.evidence.get` |
 | Create a replay | `workflow.evidence.replay`, `workflow.evidence.get`, `workflow.get` |
-| Distribute packages | `workflow.package.distribute`, plus source read or destination write access |
 | Emergency revocation | `workflow.revoke` |
 | [Review actions during organization deletion](operations.md#delete-an-organization-with-workflows) | Signed in as the administrator deleting the organization, with current `billing.ctrl` and `user.ctrl` |
 
-The console uses `workflow.get.mtd` to list workflows. Saving a candidate also
-needs `workflow.set.mtd`. Activation in the console requires
-`workflow_policy.set.mtd` along with policy read and write access.
-Release review and [releasing a hold](operations.md#release-a-hold-for-future-changes)
-require a signed-in user.
-Deleting candidate or policy records requires the respective `.del` permission.
-The optional `workflow_library` Hive uses workflow permissions; shared
-connections and table definitions use workflow-policy permissions. Policy
-writers also need access to the resources and Secrets they grant.
+The console lists workflows with `workflow.get.mtd`. Writing record
+metadata, such as `enabled`, also needs the hive's `.mtd` permission.
+Deleting a draft or a policy needs `workflow.del` or `workflow_policy.del`.
+Shared connections and table definitions use the workflow-policy
+permissions. The optional `workflow_library` Hive uses the workflow
+permissions.
 
 ## Limits
 
-Open **Library** and select **Catalog**, or read `GET /v1/workflows/{oid}/catalog`
-with `workflow.get`. Check the operation versions, capture selectors and
-resource classes before building. The catalog describes what the package
-format supports. Your organization also needs the corresponding service,
-credentials and grants.
+Read the catalog with `limacharlie workflow catalog` or
+`GET /v1/workflows/{oid}/catalog` (`workflow.get`) for the exact operation
+versions and limits.
 
-| What you plan to do | What to check |
+| Limit | Value |
 | --- | --- |
-| Process a large input or a list | Check `input_bytes`, `map_items`, `parallel_jobs` and `logical_operations` in `limits`. Split larger workloads before starting runs. |
-| Run Python code | Choose a class that fits its CPU, memory and timeout. Activities can request declared reads. They cannot use arbitrary network connections, install packages at runtime or send writes directly. |
-| Wait for an external system | Use a workflow wait. An activity has a deadline even while it waits. |
-| Repeat a write after a timeout | Check the destination. An uncertain write stays `unknown` without a verified result. [Releasing a quota or ticket hold](operations.md#release-a-hold-for-future-changes) allows a future, separately approved change. It never resends the first one. |
-| Restart an adapter | Disable and enable are independent actions. Add any delay, check or approval yourself. Cancellation leaves a disabled adapter off. |
-| Reconstruct a past decision | Capture the necessary fields before the run. Replay cannot recover missing observations. A fresh host lookup returns current identity. |
+| Activity input | 512 KiB |
+| Live values in a run | 2 MiB |
+| One keyed event (queue message) | 16 KiB |
+| Events returned by one `collect` | 256 items, 512 KiB |
+| Table operations in one write | 32, over at most 4 tables |
+| Keys in one table read | 32 |
+| Table record | 8 KiB |
+| Steps in a plan | 512, nested at most 8 scopes deep |
+| Active runs per workflow (`max_active`) | 1 to 50,000 |
+| Starts per hour (`max_starts_per_hour`) | 1 to 1,000,000 |
+| Keyed events per hour (`max_events_per_hour`) | 1 to 5,000,000 |
+| Source organizations per policy (`source_orgs`) | 10,000 |
 
-Organization and workflow [start limits](governance.md#monthly-run-limits)
-can block a new run even when its package fits the catalog limits.
+Activities run in an isolated sandbox. They can request declared reads.
+They cannot open network connections, install packages at runtime or
+send writes directly. An uncertain write stays `unknown` until a receipt
+or an operator settles it; see
+[Reconcile an unknown write](operations.md#reconcile-an-unknown-write).
+
+Organization and workflow [monthly run limits](governance.md#monthly-run-limits)
+can refuse a start even when the workflow fits the catalog limits.
 
 ## Migrating existing automation
 
-Start a new project. Identify inputs, external reads, decisions and writes.
-Give each step a stable ID.
-Replace vendor formulas with tested orchestration or Python activities. Bind
-credentials separately and verify each provider's retry and receipt behavior.
+Start a new project. Identify the inputs, external reads, decisions and
+writes, and give each step a stable ID. Move vendor formulas and loops into
+Python activities, and test them with pytest. Bind credentials separately
+and check each provider's retry and receipt behavior.
 
-The earlier story-to-inline-source importer does not produce package-based
-projects. There is no automatic v2 import command. Rebuild and test unsupported
-steps explicitly rather than assuming a converted graph preserves their meaning.
+There is no import from older inline JSON workflows or from other
+automation tools. Rebuild each step and test it.

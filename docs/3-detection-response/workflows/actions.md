@@ -21,7 +21,7 @@ A write follows three explicit stages:
 2. An **approval**, when required, binds a person's decision to that concrete intent.
 3. An **effect** submits it after current permissions and limits are checked again.
 
-Approving a release does not replace a required per-run intent approval. An
+Activating a release, even a reviewed one, does not replace a required per-run intent approval. An
 activity returning a proposal cannot dispatch it by itself.
 
 ## Business keys and receipts
@@ -153,7 +153,7 @@ input. Use a hostname directly under `okta.com`, `okta-emea.com` or
 Map the package alias to the connection name in the binding profile and
 in `shared_connections` in the policy. Include the hostname in `http_hosts`.
 Grant `okta.user@1` and `okta.suspend@1` on that alias and in policy.
-Prepare a new release after changing the connection or rotating its secret.
+After changing the connection or rotating its secret, write the policy again to rebind it. That freezes a new release.
 
 1. Read the user with `okta.user@1`. Check the directory ID, operator ID,
    account ID, status and revision. Only an active account other than the
@@ -242,7 +242,7 @@ new approval before requesting a new increase.
 ## Connections
 
 Keep credential values in [Secrets](../../7-administration/config-hive/secrets.md).
-A profile selects named resources; the policy grants approved references.
+A profile selects named resources; the policy grants them. Rotating a Secret or recreating a connection needs a rebind: write the policy again.
 Shared connections can describe a host, credential kind and Secret reference.
 An OAuth token URL or API-key header is part of the reviewed destination
 configuration, not an incidental display setting.

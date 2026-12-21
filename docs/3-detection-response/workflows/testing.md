@@ -1,157 +1,199 @@
 ---
-description: Test workflow control flow and proposed effects with pinned fixtures, then qualify the exact release bindings before deployment.
+description: Test flows locally with pytest and in-memory fakes, keep a JSON suite as the regional build gate, and replay recorded runs.
 ---
 
-# Tests and replay
+# Tests and local runs
 
-Workflow tests answer what the automation would decide for specified inputs and
-observations. Release tests additionally bind that result to the configuration
-and child releases being deployed. Neither kind of test grants permission to
-change a live system.
+pytest is the dev loop. The JSON suite is the build gate: the region runs it
+once for each package and refuses to activate a package whose suite failed.
+`run.to_case` moves a pytest scenario into the suite.
 
-## Test the whole workflow
+Neither kind of test grants permission to change a live system, and neither
+reaches the network.
 
-Keep a versioned suite in the project. A case supplies inputs, configuration,
-virtual time, a seed and the external observations it expects the workflow to
-consume. Assert the resulting state, branches, outputs and proposed actions.
-
-An observation identifies a structured occurrence: step ID, branch or iteration
-path, and attempt. A repeated step is not identified by its label alone. Include
-the operation and input identity needed to distinguish different requests.
-
-Useful cases cover:
-
-- A normal event and an event that needs no action.
-- Missing, malformed and partial observations.
-- Both sides of important branches and different iteration results.
-- An approval denied, expired or still pending.
-- A remote write with a lost reply and a later receipt.
-- Cancellation or a timeout while a child or external job is outstanding.
-
-Use virtual time for timers and retries. A test should not spend a real hour
-waiting for a one-hour workflow timer.
-
-## Local feedback and CI
-
-Use the [package CLI](projects.md) with the local `decision@1` starter.
-The hosted starter has different suite and case IDs.
+## Run the tests
 
 ```bash
-limacharlie --output json workflow test --package demo.json --junit report.xml
-limacharlie --output json workflow simulate --package demo.json --case decision/then
+limacharlie workflow test --project .
+limacharlie workflow test --project . -- -k shadow --cov=activities
+limacharlie workflow test --project . --case scoring/single-low
 ```
 
-The first command runs the packaged suite. A selected case is useful for
-diagnosis, but does not establish that the whole suite passed. Supplying a
-different simulation suite does not change the package or produce release
-approval.
+`workflow test` runs the project's pytest tests with the
+`limacharlie.workflow.testing` plugin, then every case of the JSON suite.
+Options after `--` go to pytest. `--case SUITE/CASE` runs one suite case,
+`--no-suite` runs only pytest, and `--junit FILE` writes a report.
 
-Offline simulation uses supplied observations. It must not fill a missing
-fixture by making a live request. Missing or incompatible evidence makes the
-result incomplete or unsuccessful, rather than silently producing an empty
-value and continuing.
+- The flow runs in the installed `workflow-tool` simulator, the same one the
+  regional build uses, so local and hosted behavior cannot drift.
+- The clock is virtual. Delays, timers, `collect` waits and table TTLs take
+  no real time.
+- Activities run in your own Python interpreter, so coverage, fixtures and
+  `monkeypatch` work. Run tests only on code you trust: the plugin imports
+  your activity modules. A Python version other than the runtime's 3.13 is
+  allowed locally.
+- Reads, effects, approvals, signals, keyed events and tables come from
+  in-memory fakes. An unfaked read or effect fails the test with its step ID.
 
-Python activity tests require the pinned isolated runtime. If it is unavailable,
-the test fails explicitly. A separately run helper unit test is useful for code
-you trust, but cannot establish runtime isolation or replace the packaged suite.
+It needs the toolchain from [Install the toolchain](projects.md#install-the-toolchain)
+and `pytest`.
 
-## Hosted release tests
+## Write a pytest test
 
-The hosted package-test request contains:
+```python
+from limacharlie.workflow.testing import Fakes, project
 
-| Field | Meaning |
+wf = project(".")
+DR_KEYED = {"kind": "dr", "key": "ws1", "delay_seconds": 900}
+
+
+def test_low_priority_waits_for_more_then_saves():
+    fakes = Fakes()
+    fakes.tables.define("runtime_config", {"columns": {"shadow": "boolean"}, "ttl_seconds": 0, "max_records": 64})
+    fakes.tables.define("entity_scores", {"columns": {"score": "number"}})
+    fakes.events.at(60_000, {"detect_id": "d2", "priority": 2})
+    run = wf.run("score", inputs={"detect_id": "d1", "priority": 1}, trigger=DR_KEYED, fakes=fakes)
+    assert run.state == "completed", run
+    assert run.step("batch").output == [{"detect_id": "d2", "priority": 2}]
+    assert fakes.tables["entity_scores"]["ws1"] == {"score": 3}
+
+
+def test_shadow_mode_scores_without_saving():
+    fakes = Fakes()
+    fakes.tables["runtime_config"]["flags"] = {"shadow": True}
+    run = wf.run("score", inputs={"detect_id": "d1", "priority": 1}, trigger=DR_KEYED, fakes=fakes)
+    assert "ws1" not in fakes.tables["entity_scores"]
+```
+
+| API | Use |
 | --- | --- |
-| `artifact_sha256` | Exact package to test |
-| `idempotency_key` | Stable identity of this test request |
-| `config` | Non-secret deployment configuration; omitted means an empty object |
-| `children` | Declared child aliases mapped to exact release IDs; omitted means an empty object |
+| `project(path=".", *, package=None, wheels_dir=None)` | Build once, then call `.run(...)` |
+| `Project.run(workflow=None, *, inputs, trigger=None, config=None, fakes=None, seed=1)` | One offline run. `trigger` sets `kind`, `key`, `source_oid` and `delay_seconds`. |
+| `Fakes(clock_ms=...)` | Holds `reads`, `effects`, `approvals`, `activities`, `signals`, `events`, `tables` and `table_faults` |
+| `fakes.reads["alias"] = fn_or_value` | Answer a read. A function receives the arguments. |
+| `fakes.effects["cases.create@1"] = value` | Answer an effect by operation |
+| `fakes.approvals["step_id"] = value` | Answer an approval by step ID |
+| `fakes.activities["alias"] = fn_or_value` | Replace an activity instead of running its code |
+| `fakes.events.at(offset_ms, value, flush=False)` | Queue a keyed event at a virtual time |
+| `fakes.signals[name] = value`, `fakes.signals.at(offset_ms, name, value)` | Answer `w.signal` |
+| `fakes.tables.define(alias, definition)`, `fakes.tables[alias][key] = value` | Define, seed and read tables |
+| `Fault(status, code)` | Raise from a fake to test a failed read or effect, for example `Fault("failed", "not_sent")` |
+| `run.state`, `run.output`, `run.step(id)`, `run.intents`, `run.effects`, `run.logs` | Assertions |
+| `run.to_case(ref)`, `write_case(path, run, ref)` | Turn the run into a JSON suite case |
 
-The service runs the authored suite and the supplied binding configuration in
-separate isolated contexts. Expected assertions are not rewritten to make a
-different configuration pass. Both complete results are required. Configuration
-and the transitive child release dependencies are bound into the trusted proof.
+The table fake applies the same TTL, preconditions, `merge`, `incr` and
+`max_records` rules as the platform; both are held to one shared set of
+conformance vectors. A raising activity fails its step, and `repr(run)`
+shows the traceback.
 
-Hosted testing requires `workflow.get`, `workflow.set` and
-`workflow_policy.get`. Keep configuration within the supported schema and size
-limits. Do not place credential values in it. Hosted test reports should be
-handled with the same confidentiality as their inputs.
+The plugin also adds the pytest options `--workflow-project`,
+`--workflow-suite` and `--workflow-case SUITE/CASE`, and the fixtures
+`workflow_project` and `workflow_fakes`.
 
-A `202` response acknowledges the test job. Read its result before preparing a
-release. An interrupted, incomplete, cancelled or failed suite is not a passing
-gate. Local reports cannot impersonate the hosted proof.
+## The JSON suite
 
-Read hosted report pages using the returned build ID. Each page identifies the
-artifact and build revision and contains ordered case outcomes from the authored
-and binding suites. Follow the cursor to the end; a partial report is not proof
-that all cases passed. If the build revision changes, restart the read. Reports
-can expire and do not replace the immutable test proof used by a release.
+The file named by `suite` in `workflow.toml` uses format
+`limacharlie.workflow-tests`, version 3. Version 2 suites are refused with
+`suite_version`. A case supplies inputs, configuration, a seed, a virtual
+clock, the trigger, initial table state and the observations the flow
+consumes, then asserts the result.
+
+```json
+{
+  "id": "coalesced",
+  "inputs": {"detect_id": "d1", "host": "ws1", "priority": 1},
+  "config": {},
+  "seed": 7,
+  "clock_ms": 1767225600000,
+  "trigger": {"kind": "dr", "key": "ws1"},
+  "tables": {
+    "runtime_config": {"flags": {"value": {"shadow": true}}},
+    "entity_scores": {"ws1": {"value": {"batches": 4}}}
+  },
+  "observations": [
+    {"kind": "event", "offset_ms": 0, "value": {"detect_id": "d2", "host": "ws1", "priority": 1}}
+  ],
+  "expect": {
+    "state": "completed",
+    "assertions": [
+      {"kind": "collected", "at": {"step_id": "batch", "path": [], "attempt": 1}, "equals": 1},
+      {"kind": "table", "pointer": "/entity_scores/ws1/batches", "equals": 5}
+    ]
+  }
+}
+```
+
+- `trigger` is `{kind, source_oid?, key?}`. `tables` seeds
+  `{alias: {key: {value, expires_at_ms?}}}`.
+- Observations of `kind: event` (`offset_ms`, `value`, `flush?`) feed the
+  key queue. `kind: table_fault` makes a table operation fail. Reads,
+  effects, approvals and signals are observations too, identified by step
+  ID, branch or iteration path, and attempt.
+- `expect.state` is the final run state. Assertions include `output`,
+  `branch`, `reason`, `table` (`pointer: /alias/key[/col]`, `equals`) and
+  `collected` (the number of events a `collect` step returned).
+
+Good suites cover a normal event and one that needs no action, missing and
+malformed observations, both sides of each important branch, a denied or
+expired approval, a lost reply on a write, and cancellation while a child
+or external job is outstanding.
+
+## The regional build gate
+
+When you [publish](releases.md#publish-the-package), the region compiles
+the package and runs the whole suite once, with fixtures only and no tenant
+data. Every organization that publishes the same bytes reuses that result.
+A policy that selects a package whose suite failed is refused with
+`TEST_FAILED`. Infrastructure failures never count as passing.
+
+Read a build with `limacharlie workflow builds get --build-id ID` and its
+case results with `builds report`. A failed build names the phase where it
+stopped in the diagnostic `step_id`.
+
+`package test` runs the suite again for one organization with a chosen
+non-secret `config` and child releases. It is an optional diagnostic and is
+never required for activation.
+
+## Render the plan
+
+```bash
+limacharlie workflow graph --project . --format mermaid
+```
+
+`graph` compiles the project offline and prints the plan as a Mermaid
+`flowchart`, with one subgraph per scope. Paste it into a pull request so
+reviewers see the control flow next to the code. `--format json` prints the
+model the console canvas draws.
 
 ## Replay recorded observations
 
-Replay compares a candidate with recorded observations without repeating the
-original external writes. Export only evidence you are allowed to read, and keep
-the export in protected storage.
+Replay runs a package against the observations captured from a real run,
+without repeating any external write. Capture the fields you need first;
+see [Capture evidence deliberately](data.md#capture-evidence-deliberately).
 
 ```bash
-limacharlie --output json workflow replay --package baseline.json --evidence evidence.json --candidate candidate.json
+limacharlie workflow replay --package baseline.json --evidence evidence.json --candidate candidate.json
 ```
 
-The baseline, occurrence identities, observation request fingerprints and
-dependency versions must match. A changed read cannot reuse an unrelated
-recorded response. Gaps, expired evidence and unavailable dependencies are
-reported explicitly. A partial replay cannot establish that a candidate is safe
-to deploy.
-
-Compare intended changes as well as final outputs. A candidate can produce the
-same summary while proposing a different destination, more requests or a
-different approval requirement.
-
-## Hosted replay jobs
-
-Open the run in **Runs**. In **Evidence**, enter the candidate artifact
-digest to compare a change, or leave it blank to replay the original package.
-Select **Replay**. Check **Changes** for the first difference and follow it
-back to the source. The comparison uses captured observations and makes no
-live provider calls.
-
-With the API, submit `POST /v1/workflows/{oid}/replays` with `run_id`,
-`idempotency_key` and an optional `candidate_sha256`. Use the same identity
-to read `GET /v1/workflows/{oid}/replays/{replay_id}`.
-
-A replay containing managed Python work can return `evaluating` without a
-comparison. Read the same replay ID until it reaches a terminal state. Reuse the
-original creation key to recover a lost response; do not create a new replay on
-every status check.
+Offline replay refuses mismatched artifacts and incomplete exports. To
+replay in the region, open the run in the console and select **Replay**
+under **Evidence**, or call `limacharlie workflow run replay --run-id ID
+--idempotency-key KEY`. Enter a candidate artifact digest to compare a
+change, or leave it blank to replay the original package.
 
 | State | Result |
 | --- | --- |
 | `matched`, `different`, `incomplete`, `nondeterministic` | A completed comparison with that outcome |
 | `failed`, `timed_out` | Execution did not produce a comparison |
+| `evaluating` | Python work is still running. Read the same replay with `replays get --replay-id ID`. |
 
-Revisions are opaque decimal strings. Do not assume the final revision is `2`,
-convert large revisions to floating-point numbers, or treat the absence of a
-comparison as a match. Execution timeout is not evidence that a recorded field
-was missing. Current authority, capture expiry and deletion still govern reads
-and execution of the replay.
+Compare the proposed changes as well as the final outputs. A candidate can
+return the same summary while proposing a different destination or more
+requests. Replay cannot recover observations that were never captured.
 
-## Live reads are a separate action
+## What a passing test proves
 
-A live preview uses current permissions, can consume a provider quota and may
-reveal private values. It requires explicit consent and an approved read and
-binding. It is separate from offline simulation and replay.
-
-If a preview becomes a regression fixture, review and minimize the stored
-fields. Do not commit credentials, unnecessary personal data or entire provider
-responses to a shared repository. Test fixtures should declare their origin and
-what was deliberately omitted.
-
-## Understand the limits of a passing test
-
-A fixture proves behavior for the supplied observation, not a vendor's future
-availability or idempotency. Validate provider integration separately. A workflow
-can prevent its own blind retry, but it cannot create a destination-side receipt
-guarantee that the provider does not offer.
-
-Keep uncertain writes visible until a destination receipt or an authorized
-resolution establishes the outcome. Do not replace a timeout with a fabricated
-success response to make a test pass.
+A fixture proves behavior for the supplied observation. It does not prove a
+vendor's availability or idempotency, and it does not prove that production
+credentials work. Validate provider integration separately, and never
+replace a timeout with a fabricated success to make a test pass.

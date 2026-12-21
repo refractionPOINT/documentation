@@ -598,13 +598,13 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Workflows (experimental) {#workflows}
 
-- What it does: Runs versioned automation in response to events, on a schedule or on demand. Build and test a Python project, review its permissions and activate a release. Follow a run, approve individual actions and replay captured observations without repeating writes.
-- Good fit for: Teams in the experimental rollout that need repeatable automation across services, and service providers running one approved workflow across many customer organizations. Confirm access for the organization before proposing Workflows.
+- What it does: Runs automation written as a tested Python project in response to detections, webhooks, schedules or API calls. Batches events per entity with delays, keeps shared tables and live feature flags, asks people to approve actions, and replays recorded runs without repeating writes. A project is published once per region and deployed by writing two Hive records, so any IaC tool deploys it to many organizations; detections from many organizations can feed one home organization. Health events go to the deployment stream, and releases roll back with one write.
+- Good fit for: Teams in the experimental rollout that need repeatable automation across services, and service providers running one workflow across many customer organizations from Git. Confirm access for the organization before proposing Workflows.
 - Requires: none
-- Works with: [AI Sessions](#soc-bots) for proposed file edits and [Infrastructure](5-integrations/extensions/limacharlie/infrastructure.md#workflows-packages) for reviewed package rollouts.
-- You provide: An enabled organization, explicit workflow permissions, a tested package and reviewed bindings and policy. Supply credential references separately for provider operations.
+- Works with: [Git Sync](#git-sync) and [Infrastructure](5-integrations/extensions/limacharlie/infrastructure.md#workflows) to deploy the records, and [AI Sessions](#soc-bots) for proposed file edits.
+- You provide: An enabled organization, explicit workflow permissions, a tested project and the policy grants. Supply credential references separately for provider operations.
 - Onboarding: `advanced`
-- Set up: [Workflows quickstart](3-detection-response/workflows/quickstart.md), [Workflow projects](3-detection-response/workflows/projects.md), [Release a package](3-detection-response/workflows/releases.md)
+- Set up: [Workflows quickstart](3-detection-response/workflows/quickstart.md), [Publish and activate](3-detection-response/workflows/releases.md), [Multiple organizations](3-detection-response/workflows/multi-org.md)
 - Console: **Workflows** in the beta sidebar
 - CLI: `limacharlie workflow`
 - Pricing: pricing page

@@ -69,20 +69,26 @@ A few types need care:
 - **Installation keys.** The name of each key in the file is its description in the organization, and how a later pull finds it again.
 - **Outputs and organization values.** An export writes them as stored. A credential typed into an output, or an API key stored as an organization value, is written to the repository in clear text. Use `hive://secret/<name>` references in outputs and leave `export_org_values` off.
 
-## Workflows packages
+## Workflows
 
-Leave `workflow` and `workflow_policy` off in both `sync_hives` and
-`export_hives` for [package-based Workflows](../../../3-detection-response/workflows/index.md).
-These opt-in switches default to off. They expect the earlier inline source
-and revision format. A package candidate contains an artifact digest and
-profiles, so the inline source check can stop an apply before it writes
-any records.
+[Workflows](../../../3-detection-response/workflows/index.md) are plain hive
+records, so Git Sync deploys them like any other hive. Turn on the hives you
+keep in Git: `workflow` (drafts naming a package and its profiles),
+`workflow_policy` (grants and live controls), `workflow_table`,
+`workflow_connection` and `workflow_library`. All default to off, in both
+`sync_hives` and `export_hives`.
 
-Keep the project, dependencies, tests and desired profiles in Git. You can
-still use Git Sync for other organization settings. Publish the package
-separately and use [Infrastructure](infrastructure.md#workflows-packages)
-to apply a candidate or promote a reviewed release. Keep approvals and
-write receipts outside the repository.
+**Writing an enabled `workflow_policy` activates the workflow.** No other
+call is needed. Publish the package to each organization before the pull
+that writes its records: a policy whose package the organization does not
+hold is refused with `PACKAGE_NOT_SUBMITTED`, and the organization keeps its
+current release. A refused record ends the pull as `apply_failed` with
+`status: partial`, listing the record, its `reason_code` and the records
+held back because they depend on it.
+
+Give repository writers `workflow_policy` access only if they should be able
+to grant what a policy grants. For a fleet layout, rendering in CI and
+rollback, see [Multiple organizations](../../../3-detection-response/workflows/multi-org.md).
 
 ## Repository structure
 
