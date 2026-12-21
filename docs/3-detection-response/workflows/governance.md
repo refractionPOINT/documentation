@@ -117,8 +117,8 @@ release. `limacharlie workflow policy revoke` and `policy clear` need
 `workflow.revoke` and a conditional generation. A revoked release shows
 `revoked` in activation status, and privileged work in runs already started
 is refused at its next use. Clearing a fence does not bring the release
-back by itself: write the policy again or, when the policy requires review,
-approve the release again.
+back by itself: [write the policy again](releases.md#when-to-write-the-policy-again)
+or, when the policy requires review, approve the release again.
 
 A policy change cannot recall an external request that was already handed
 off. Inspect in-flight effects and reconcile them.
@@ -214,9 +214,10 @@ setting. See [Health events](operations.md#health-events).
 ## Shared connections
 
 `workflow_connection` records hold connection descriptors separately from
-source. Credential values stay in Secrets. After changing a connection or
-rotating its Secret, write the policy again, which freezes a new release.
-See [When to write the policy again](releases.md#when-to-write-the-policy-again).
+source. Credential values stay in Secrets. You can give the Secret a new value
+at any time: the next activity uses it. After you change the connection's
+`host`, `kind`, `header` or `secret`, or recreate the connection or its Secret,
+[write the policy again](releases.md#when-to-write-the-policy-again).
 
 ## Team library
 

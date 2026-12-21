@@ -43,7 +43,9 @@ Without `jq`, the command prints every type of the contract.
 
 Send the `cursor` of one page to get the next. A page can be short or empty
 and still have a cursor: only a missing cursor ends the list. `limit` is 1
-to 100. A run graph's cursor stays valid for at least 10 minutes. After that
+to 100. `POST /runs/{run_id}/jobs` also takes a `state`, one exact
+[job state](operations.md#job-states). Any other value is refused with HTTP 400,
+and a cursor works only for the same run and the same state. A run graph's cursor stays valid for at least 10 minutes. After that
 the request is refused with `invalid`: start again from the first page.
 
 ### Response sizes
@@ -71,7 +73,7 @@ Each limit is per caller, per organization and per hour:
 | Cancel, decide, review, reconcile, revoke, change table records or a run budget | 600 |
 | Recover a run | 600 |
 | Fleet status | 600 |
-| Publish or test a package | 120 |
+| Publish or test a package | 120. One publish uses 2. |
 | Preview reads and connection checks | 120 |
 | Replay | 120 |
 | Export evidence | 120 |
@@ -134,7 +136,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `ENGINE_UNAVAILABLE` | Workflows did not answer. Send the same request again. |
 | `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review) |
 | `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
-| `STALE_REFERENCES` | A record that the release uses changed. [Write the policy again](releases.md#when-to-write-the-policy-again). |
+| `STALE_REFERENCES` | A record that the release uses was recreated, or a connection or a table's `columns` changed. [Write the policy again](releases.md#when-to-write-the-policy-again). |
 | `ORG_NOT_IN_REGION` | The organization is in another region |
 | `POLICY_DISABLED` | The policy record is disabled. You see it in the activation status. |
 
