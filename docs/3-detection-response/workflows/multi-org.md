@@ -266,6 +266,14 @@ IDs, and without either you get every organization you can read. Filtering
 happens on the server, and a policy write shows up on the next call. Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
 
+Each row also has the `profile`, its `profile_sha256` and a `policy_sha256`.
+Two organizations have the same `policy_sha256` when their policies grant the
+same. It leaves out what each organization sets for itself, such as `paused`,
+`max_active`, `queue`, `owner` and `monitor`. Use it only to compare: a
+difference does not mean that an organization needs a write. When a child
+workflow keeps this one `blocked` or `revoked`, `blocking_child` names it by
+its alias. Check that child's activation next.
+
 With `--all`, an organization whose datacenter does not answer is asked again
 up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. It is
 never left out, and the command still exits with status 0. If a later page

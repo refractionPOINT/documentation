@@ -212,7 +212,7 @@ activated:
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer. |
 | `GRANT_EXCEEDED` | 422 | The package or the profile uses something the policy does not grant, or `capture.fields` lists a field the package does not declare. The message names it. |
 | `CHILD_NOT_READY` | 422 | A child is not active with the pinned package, does not allow subflows, is paused, or waits for a review. |
-| `UNSUPPORTED_VERSION` | 422 | The record is not version 3. |
+| `UNSUPPORTED_VERSION` | 422 | The record is not version 3, or the release was made in a format that is no longer supported. `review list` leaves such releases out, and a review of one is refused. Write the policy again to make a new release. |
 | `denied` | 403 | The writer lacks a permission the policy needs. |
 | `unavailable` | 503 | Workflows could not check the write. Retry. |
 
@@ -334,7 +334,10 @@ limacharlie --oid "$OID" workflow review approve --release-sha256 "$RELEASE" \
   --proof-sha256 "$PROOF" --expected-revision "$REVISION" --idempotency-key "$REVIEW_KEY"
 ```
 
-`review list` is the queue of releases awaiting review. `review target`
+`review list` is the queue of releases awaiting review. Its `grant_changes`
+counts the grants that a release adds and removes compared with the last
+release its workflow ran with, and `other` counts the other fields that differ,
+such as a limit. `review target`
 shows the package, profile, grants, author and `can_review`, plus the proof
 and revision to send with the decision. Use `review deny` or
 `review revoke` with the same flags and a different key for another

@@ -105,6 +105,12 @@ The CLI, both SDKs and the MCP server send it for you.
   when the service knows how long to wait.
 - `message` never repeats a value you sent.
 - `outcome_unknown` and `incomplete` are not refusals and have no reason.
+- A newer service can add fields to a reply. The API leaves out a field it
+  does not know and keeps the rest, and so do the CLI and SDK releases that
+  ship with Workflows. Older versions of the
+  CLI and SDKs refuse such a reply with `invalid_response`: upgrade them. A
+  release whose policy or bindings have a field your version does not know is
+  still refused, because a person approves exactly what it grants.
 - A caller without the permission for the route gets HTTP 401 and an `error`
   that names it, such as `unauthorized: missing permission workflow.exec`.
 
@@ -138,7 +144,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `ENGINE_UNAVAILABLE` | Workflows did not answer. Send the same request again. |
 | `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review) |
 | `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
-| `STALE_REFERENCES` | A record that the release uses was recreated, or a connection or a table's `columns` changed. [Write the policy again](releases.md#when-to-write-the-policy-again). |
+| `STALE_REFERENCES` | A record that the release uses was recreated, or a connection or a table's `columns` changed. [Write the policy again](releases.md#when-to-write-the-policy-again). If the record is disabled, enable it instead. |
 | `ORG_NOT_IN_REGION` | The organization is in another region |
 | `POLICY_DISABLED` | The policy record is disabled. You see it in the activation status. |
 

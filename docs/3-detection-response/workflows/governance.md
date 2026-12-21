@@ -38,7 +38,7 @@ hold it.
 | `tables` | `{record: read \| write}`, by the name of the `workflow_table` record, for each table the profile binds |
 | `operations` | Operation versions the workflow may call, such as `cases.create@1` |
 | `shared_connections` | `{alias: record}`: the `workflow_connection` records the operations may use; see [Connections](actions.md#connections) |
-| `connections` | Inline connections. No operation in today's catalog accepts one: use `shared_connections`. |
+| `connections` | Inline connections. Every operation refuses them today: use `shared_connections`. |
 | `http_hosts` | Exact hostnames a connection may reach |
 | `targets` | Other organizations the workflow may act in, each with its own identity |
 | `identity` | `hive://secret/<name>`: the identity used for native operations in this organization |
@@ -225,8 +225,8 @@ start](triggers.md#keyed-starts), that is when the delay ends or a `flush`
 ends it early, so the delay is not part of `run_seconds`. The inspect window,
 capture retention and `slow_seconds` count from the same moment.
 
-A policy that sets `cost_micros` is refused: cost limits are not available
-yet.
+A policy that sets `cost_micros` in `limits` is refused: cost limits are not
+available yet.
 
 ## Admission
 
@@ -267,7 +267,8 @@ limacharlie --oid "$OID" workflow usage --period 2026-12 --workflow score-entity
 ```
 
 `usage` needs `workflow_policy.get`. It returns the month's runs and
-resource use. `--by source` adds the runs and events of every organization
+resource use. Its `cost_micros` is always `0` and has no unit: it is not a
+cost. `--by source` adds the runs and events of every organization
 that sent work, and reads all the pages. To read one page at a time, add
 `--limit` (1 to 100) and then `--cursor`.
 
