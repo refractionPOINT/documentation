@@ -302,4 +302,4 @@ the Azure-specific checks follow.
 
 ## Private Azure Container Registry images
 
-To scan private images in Azure Container Registry, assign **AcrPull** on each registry to the **existing app registration** used by this connection. Subscription Reader alone does not grant image pull access. LimaCharlie exchanges the app's credential for a token limited to each image repository's `pull` action. No registry admin account is needed. See [Microsoft's service principal instructions](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-auth-service-principal#use-an-existing-service-principal) and [private image scanning](../code-security/container-registries.md).
+Code Security cannot scan private images in Azure Container Registry yet, so this connection does not need the **AcrPull** role. See [private image scanning](../code-security/container-registries.md).
