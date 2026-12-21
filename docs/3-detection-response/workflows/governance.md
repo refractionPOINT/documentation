@@ -37,13 +37,15 @@ hold it.
 | `webhook_secret` | `hive://secret/<name>`: the Secret that signs [webhook](triggers.md#signed-webhooks) starts |
 | `tables` | `{record: read \| write}`, by the name of the `workflow_table` record, for each table the profile binds |
 | `operations` | Operation versions the workflow may call, such as `cases.create@1` |
-| `connections`, `shared_connections` | Connections the operations may use; see [Connections](actions.md#connections) |
+| `shared_connections` | `{alias: record}`: the `workflow_connection` records the operations may use; see [Connections](actions.md#connections) |
+| `connections` | Inline connections. No operation in today's catalog accepts one: use `shared_connections`. |
 | `http_hosts` | Exact hostnames a connection may reach |
 | `targets` | Other organizations the workflow may act in, each with its own identity |
 | `identity` | `hive://secret/<name>`: the identity used for native operations in this organization |
-| `extensions`, `private_actions` | Extension actions and [private actions](requests.md#private-actions) |
-| `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | AI agents the workflow may ask, and their bounds; see [AI answers](requests.md#ai-answers) |
-| `activity_classes` | Resource classes activities may use |
+| `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case` |
+| `private_actions` | Reserved for [private actions](requests.md#private-actions). No effect yet. |
+| `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | Reserved for [AI answers](requests.md#ai-answers). No effect yet. |
+| `activity_classes` | Resource classes activities may use: `small`, `standard`, `large`. List the class of every activity in the package. There is no default. |
 | `capture` | What evidence is kept, and for how long; see [Run data](data.md#capture-evidence-deliberately) |
 | `inspect_seconds` | How long after a run begins its data can be inspected, 60 to 604,800. Needs `inspect_fields` or `inspect_step_values`. |
 | `inspect_fields` | The fields that can be inspected. Needs `inspect_seconds`. |
@@ -54,6 +56,20 @@ The policy must grant everything the package uses. If something is missing,
 the write is refused with `GRANT_EXCEEDED`, and the message names it. The
 writer also needs access to the Secrets, connections and tables the policy
 references.
+
+These bounds apply when you write the record:
+
+| Item | Bound |
+| --- | --- |
+| Whole policy record | 1 MiB |
+| `dr_rules` | 256 |
+| `tables`, `ai_agents` | 16 each |
+| `connections` and `shared_connections` | 16 together |
+| `http_hosts`, `extensions` | 64 each |
+| `inspect_fields` | 64. Each has at least two parts separated by a dot, and none can name a credential or a raw body. |
+| `capture.fields` | 1 to 256 |
+| `capture.retention_seconds` | 60 to 2,592,000 |
+| `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | Set all three or none. 1 to 16 steps, and more than 0 up to 100 USD. |
 
 ### Live controls
 
@@ -69,7 +85,7 @@ references.
 | `queue.max_total` | 1 to 1,000,000 | 100,000 |
 | `queue.ttl_seconds` | 300 to 604,800 | 86,400 |
 | `keep_releases` | 1 to 100 | 10 |
-| `owner` | who is responsible, shown with monitor alerts | none |
+| `owner` | who is responsible, shown with monitor alerts: 1 to 128 bytes, with no control characters or outer spaces | none |
 | `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
 
 "None" means the policy sets no bound of its own. The regional ceilings and
@@ -135,6 +151,10 @@ per-run limits and from monthly budgets. A start over a limit is refused
 with `budget_exceeded` (HTTP 429), and a `workflow_limit_reached`
 [health event](operations.md#health-events) names the limit;
 a keyed event at `max_active` waits as a pending key instead.
+
+A [child run](language.md#subflow) is admitted like any other run. It counts
+toward the child workflow's own `max_active` and `max_starts_per_hour`, and
+toward the monthly run limits.
 
 When many starts arrive together, a manual start can return HTTP 503 with
 `error_code: unavailable`, `retryable: true` and `retry_after_ms`. Wait at

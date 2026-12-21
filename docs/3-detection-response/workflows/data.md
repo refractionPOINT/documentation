@@ -166,8 +166,10 @@ hives:
 Every table expires its records unless it is a bounded configuration table.
 On a full bounded table, a write that would add a key returns a
 `table_full` conflict; nothing is evicted silently. Records are at most
-8 KiB. A key is 1 to 256 bytes with no control characters. A column name is
-lowercase letters, digits, `-` and `_`, up to 64. A name that says it holds a
+8 KiB. A key is 1 to 256 bytes with no control characters. A column name
+starts with a lowercase letter, then has lowercase letters, digits, `-` and
+`_`, 64 characters in all. The same rule applies to the names of workflows,
+profiles, tables and aliases. A column name that says it holds a
 secret, such as `password` or `access_token`, is refused: keep credentials in
 Secrets. A TTL or `max_records` change applies on the next write. Changing
 `columns` starts a fresh, empty table, and the old records expire. Then
@@ -248,7 +250,7 @@ hives:
   workflow_table:
     score-entity-flags:
       data:
-        columns: {shadow: boolean, threshold: number}
+        columns: {shadow: boolean}
         ttl_seconds: 0
         max_records: 64
       usr_mtd:

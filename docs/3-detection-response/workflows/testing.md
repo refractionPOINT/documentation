@@ -104,8 +104,8 @@ the flow sees these in `trigger`. It also takes `delay_seconds` or
 start is held.
 
 A read or effect fake returns the operation's **full** result, not only the
-fields in the `projection`. `limacharlie workflow schema SensorOutput` prints
-the shape of one. A fake that returns something that is not JSON, or an
+fields in the `projection`. To see the shape of one, run
+`limacharlie workflow schema SensorOutput | jq '."$defs".SensorOutput'`. A fake that returns something that is not JSON, or an
 activity output that does not fit its schema, fails the test.
 
 The table fake applies the same TTL, preconditions, `merge`, `incr` and

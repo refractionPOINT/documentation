@@ -45,6 +45,10 @@ the records use, and `artifact_sha256`, which names one built package.
   The service checks the size and digest of every uploaded object.
 - **Children.** Publish locked child workflows first, to the submitting
   organization and every recipient.
+- **A new key for a new request.** The key covers the project and the list of
+  targets. Use a new key when either changes, and when you publish the same
+  package again after an organization [stopped holding it](#how-long-an-organization-holds-a-package).
+  A key is 1 to 128 characters.
 
 The CLI needs the trusted upload origin in `WORKFLOWS_UPLOAD_ORIGIN` and
 the bucket name in `WORKFLOWS_UPLOAD_BUCKET`. Signed upload URLs carry no
@@ -52,6 +56,19 @@ API credentials. Keep them private.
 
 Publishing leaves Hive unchanged. Nothing runs until a policy selects the
 package.
+
+### How long an organization holds a package
+
+An organization holds a delivered package while one of these is true:
+
+- Its `workflow` record names the package.
+- A release uses it: a release in the policy's history (`keep_releases`), or
+  one that a run used in about the last 4 months.
+- It arrived less than about 30 days ago.
+
+After that, a policy that selects it is refused with `PACKAGE_NOT_SUBMITTED`.
+Publish the same commit again with a **new** idempotency key. The old key
+only returns the old, expired upload.
 
 ## The two records
 
@@ -65,7 +82,6 @@ hives:
         package_sha256: <package_sha256 from publish>
         profiles:
           default:
-            config: {threshold: 5}
             tables:
               runtime_config: score-entity-flags
               entity_scores: score-entity-scores
@@ -80,6 +96,7 @@ hives:
         profile_sha256: <digest of the default profile>
         allow_manual: true
         dr_rules: [score-detections]
+        activity_classes: [small]
         tables: {score-entity-flags: read, score-entity-scores: write}
         max_active: 2000
         queue: {max_per_key: 1000, max_total: 100000, ttl_seconds: 86400}
@@ -92,13 +109,20 @@ named profiles. A profile holds non-secret `config` (checked against the
 package's config schema), and maps the package's aliases to this
 organization's resources: `connections`, `tables`, `targets` and
 `children`. Credentials stay in Secrets and are referenced by name.
-Editing the draft alone never changes what runs.
+Editing the draft alone never changes what runs. A profile is at most
+64 KiB, and the whole record at most 3 MiB.
+
+A `config` key cannot have the name of a policy field, such as `identity`,
+`owner`, `limits` or `source`, and neither a key nor a value can look like a
+credential. The write is refused.
 
 **`workflow_policy/<name>`** selects the package and one profile, grants
 what the workflow may do, and sets live controls. `package_sha256` must
 match the draft's, and `profile_sha256` must be the digest of the selected
 profile. The policy's `tables` names the `workflow_table` records, not the
-aliases of the profile. See [Governance](governance.md#policy-fields) for
+aliases of the profile. `activity_classes` lists the `class` of every
+activity in the package: without it, a package with activities is refused
+with `GRANT_EXCEEDED`. See [Governance](governance.md#policy-fields) for
 every field.
 
 Both records use `version: 3`. Older versions are refused with
@@ -167,7 +191,7 @@ activated:
 
 | Reason | HTTP | Meaning and fix |
 | --- | --- | --- |
-| `PACKAGE_NOT_SUBMITTED` | 422 | This organization does not hold the package. Publish it here, or add this organization as a `--target`. |
+| `PACKAGE_NOT_SUBMITTED` | 422 | This organization does not hold the package, or [no longer does](#how-long-an-organization-holds-a-package). Publish it here, or add this organization as a `--target`. |
 | `PACKAGE_PENDING` | 409 | The region is still building or testing the package. Retry after `publish` reports it ready. |
 | `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
 | `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
@@ -315,15 +339,39 @@ policy was written but its status could not be read.
 - The release keeps its review state. A denied release stays denied.
 - Revocations still apply.
 - A release older than `keep_releases` is gone. Publish that commit again
-  and write its policy.
-- If a referenced Secret, connection or table was deleted or replaced since,
-  the rollback is refused with `REFERENCE_INVALID` and the current release
-  stays live. If the draft was deleted and recreated, the reason is
-  `CANDIDATE_RECREATED`. Publish and write the older version as a new release
-  instead.
+  and write both of its records.
 - With Git-managed records, revert both records in Git instead. The next
   sync writes the older policy, which selects the retained release the same
   way.
+
+### When a rollback is refused
+
+A release only works with the exact records it was frozen with. The rollback
+is refused, and the current release stays live, when one of them changed
+since:
+
+| Since the older release | Reason |
+| --- | --- |
+| A Secret, connection or table it uses was deleted, or deleted and recreated | `REFERENCE_INVALID` |
+| A shared connection it uses was edited, or the Secret of that connection has a new value | `REFERENCE_INVALID` |
+| The `columns` of a table it uses changed | `REFERENCE_INVALID` |
+| The draft was deleted and recreated | `CANDIDATE_RECREATED` |
+
+**After you rotate the Secret of a shared connection, you cannot roll back to
+any release made before the rotation.** The current release stops working too:
+its status is `blocked`, and runs in progress that use the connection stop
+with `authorization_revoked`. Do this instead:
+
+1. To keep the current version, write its policy again. If the organization no
+   longer holds the package, publish it again first. This freezes a new
+   release with the new Secret, and a reviewer approves it when the policy
+   sets `require_review`.
+2. To go back to an older version, write **both** records of that version, the
+   draft and the policy. That also freezes a new release with the new Secret.
+   A Git revert of both records does the same.
+
+A new value in the Secret of the policy's `identity` or of a target does not
+block a rollback.
 
 Rolling back changes the release for new runs. It does not cancel runs
 already in progress or undo their external effects.

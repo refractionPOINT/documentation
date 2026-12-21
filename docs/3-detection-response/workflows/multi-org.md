@@ -50,6 +50,24 @@ limacharlie workflow render score-entity --project score-entity --profile defaul
   --out global/hives/workflow-score-entity.yaml
 ```
 
+`deploy/profile.json` maps the package's table aliases to the
+`workflow_table` records:
+
+```json
+{"tables": {"runtime_config": "score-entity-flags", "entity_scores": "score-entity-scores"}}
+```
+
+`deploy/grants.json` holds the grants and the live controls:
+
+```json
+{
+  "dr_rules": ["score-detections"],
+  "activity_classes": ["small"],
+  "tables": {"score-entity-flags": "read", "score-entity-scores": "write"},
+  "max_active": 2000
+}
+```
+
 ```text
 .
 ├── global
@@ -73,7 +91,7 @@ hives:
   workflow_table:
     score-entity-flags:
       data:
-        columns: {shadow: boolean, threshold: number}
+        columns: {shadow: boolean}
         ttl_seconds: 0
         max_records: 64
       usr_mtd:
@@ -125,6 +143,67 @@ what the policy grants. A policy that sets `require_review` waits, in each
 organization, for a reviewer with `workflow.approve` who did not write it;
 see [Optional review](releases.md#optional-review).
 
+### Add a tenant
+
+Do these steps in this order. CI can run all of them with an API key that has
+`workflow.get` in the control organization, and `workflow.set`, the rights to
+configure extensions and `workflow_policy.get` in the new one.
+
+1. Prepare the organization. Subscribe it to `ext-git-sync` and
+   `ext-infrastructure`, and create every Secret that the shared records name,
+   with the same record names as in your other organizations.
+2. Check out the commit whose package the shared records name, publish it to
+   the new organization and wait until it is delivered:
+
+    ```bash
+    limacharlie --oid "$CONTROL_OID" workflow publish --project score-entity \
+      --idempotency-key "score-entity-$GIT_SHA-$NEW_OID" --target "$NEW_OID" --wait 600
+    ```
+
+    The command succeeds only when the new organization holds the package.
+    After a timeout, continue with
+    `limacharlie --oid "$CONTROL_OID" workflow builds get --build-id ID --wait 120`.
+    Repeat this for every package that the included files name, child
+    workflows first.
+3. Commit the new `orgs/<OID>/index.yaml`, and add the organization to
+   `orgs-usa.txt` so later releases reach it.
+4. Turn on Git Sync in the organization and pull at once. `gitsync.yaml` is
+   its [Git Sync configuration](../../5-integrations/extensions/limacharlie/git-sync.md#workflows),
+   with the hives above turned on:
+
+    ```bash
+    limacharlie extension config-set --name ext-git-sync --input-file gitsync.yaml --oid "$NEW_OID"
+    limacharlie extension request --name ext-git-sync --action apply --oid "$NEW_OID"
+    ```
+
+    Without Git Sync, push the same files instead:
+
+    ```bash
+    limacharlie --oid "$NEW_OID" sync push --config-file "orgs/$NEW_OID/index.yaml" \
+      --hive-dr-general --hive-workflow-table --hive-workflow --hive-workflow-policy
+    ```
+
+5. Check that the workflow is `ready`:
+
+    ```bash
+    limacharlie workflow fleet status --workflow score-entity --oid "$NEW_OID"
+    ```
+
+If the records arrive before the package, the policy is refused with
+`PACKAGE_NOT_SUBMITTED` and nothing runs. Publish, then pull again.
+
+For a [home organization](#send-detections-to-a-home-organization), a new
+tenant needs only two changes: its ID in `source_orgs` of the home policy, and
+the D&R rule in the tenant.
+
+When you delete an organization, take it out of `orgs-usa.txt`. A publish that
+names a deleted organization is refused as a whole.
+
+An organization does not hold a package forever; see
+[How long an organization holds a package](releases.md#how-long-an-organization-holds-a-package).
+In practice, every organization keeps the package its records name. You need
+to publish again only to go back to a version it has not run for months.
+
 ### Release a new version
 
 1. Merge the project change. CI computes the new `package_sha256` with
@@ -156,8 +235,9 @@ limacharlie workflow fleet status --package "$PACKAGE_SHA256" --group "$GROUP_ID
 Fleet status lists, for each organization you can read with
 `workflow_policy.get`, the workflow's state, release, package, author and
 when it was selected. Filter by workflow, package, [organization group](../../7-administration/access/user-access.md)
-or up to 256 explicit `--oid` values. Filtering happens on the server, and a
-policy write shows up on the next call. Look for `blocked`,
+or up to 10,000 explicit `--oid` values. You can combine a group and explicit
+IDs, and without either you get every organization you can read. Filtering
+happens on the server, and a policy write shows up on the next call. Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
 
 With `--all`, an organization whose datacenter does not answer is asked again
@@ -228,6 +308,9 @@ respond:
       priority: {$path: priority}
 ```
 
+A detection without a hostname fails this action, because `key` has nothing
+to use. See [Fields that can be missing](triggers.md#fields-that-can-be-missing).
+
 In the home organization, list the tenants and the rule name in the policy:
 
 ```yaml
@@ -236,6 +319,8 @@ package_sha256: <package_sha256>
 profile: default
 profile_sha256: <profile_sha256>
 dr_rules: [score-detections]
+activity_classes: [small]
+tables: {score-entity-flags: read, score-entity-scores: write}
 source_orgs:
   - 7e41e07b-c44c-43a3-b78d-41f34204789d
   - a326700d-3cd7-49d1-ad08-20b396d8549d
@@ -286,7 +371,7 @@ read the runs and events of every tenant for a month with
 | Limit | Value |
 | --- | --- |
 | Targets per publish | 2,048, same region |
-| Organizations per fleet status call | 256 explicit OIDs, or a group |
+| Organizations per fleet status call | 10,000 explicit OIDs, a group, or both; 2,048 per page |
 | `source_orgs` per policy | 10,000 |
 | Active runs per workflow | 50,000 |
 | Starts per hour | 1,000,000 |

@@ -92,6 +92,130 @@ The JSON schemas are a closed subset of JSON Schema: `type`, `properties`,
 | `standard` | 2 GiB | 1 |
 | `large` | 4 GiB | 2 |
 
+### The rest of the example
+
+With the `workflow.toml` above and these files, you can lock, build and test
+the project. The two paths that are not here are `flow.py`, the
+[flow on the language page](language.md), and `tests/test_flow.py`, the
+[pytest file on the testing page](testing.md#write-a-pytest-test).
+
+`activities/score.py` adds up the priorities of the batch:
+
+```python
+def activity(ctx, inputs):
+    events = [inputs["first"], *inputs["more"]]
+    return {
+        "score": sum(event["priority"] for event in events),
+        "shadow": inputs["flags"].get("shadow", False),
+    }
+```
+
+`schemas/event.json`, the input of a run and one event of the batch:
+
+```json
+{
+  "type": "object",
+  "properties": {"detect_id": {"type": "string"}, "priority": {"type": "number"}},
+  "required": ["detect_id", "priority"],
+  "additionalProperties": false
+}
+```
+
+`schemas/result.json`, what the activity and the workflow return:
+
+```json
+{
+  "type": "object",
+  "properties": {"score": {"type": "number"}, "shadow": {"type": "boolean"}},
+  "required": ["score", "shadow"],
+  "additionalProperties": false
+}
+```
+
+`schemas/config.json`. This workflow has no configuration:
+
+```json
+{"type": "object", "properties": {}, "additionalProperties": false}
+```
+
+`schemas/score_in.json`, the input of the activity. A flag that nobody set is
+absent, so `shadow` is not required:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "first": {
+      "type": "object",
+      "properties": {"detect_id": {"type": "string"}, "priority": {"type": "number"}},
+      "required": ["detect_id", "priority"],
+      "additionalProperties": false
+    },
+    "more": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "properties": {"detect_id": {"type": "string"}, "priority": {"type": "number"}},
+        "required": ["detect_id", "priority"],
+        "additionalProperties": false
+      }
+    },
+    "flags": {
+      "type": "object",
+      "properties": {"shadow": {"type": "boolean"}},
+      "additionalProperties": false
+    }
+  },
+  "required": ["first", "more", "flags"],
+  "additionalProperties": false
+}
+```
+
+`tests/workflow.json`, the suite with one case. Add the
+[case on the testing page](testing.md#the-json-suite) to `cases` for a second
+one:
+
+```json
+{
+  "format": "limacharlie.workflow-tests",
+  "version": 3,
+  "suites": [
+    {
+      "id": "scoring",
+      "name": "Scoring",
+      "cases": [
+        {
+          "id": "single-low",
+          "name": "One detection is scored and saved",
+          "inputs": {"detect_id": "d1", "priority": 1},
+          "config": {},
+          "seed": 7,
+          "clock_ms": 1767225600000,
+          "trigger": {"kind": "dr", "key": "ws1"},
+          "observations": [],
+          "expect": {
+            "state": "completed",
+            "assertions": [{"kind": "table", "pointer": "/entity_scores/ws1/score", "equals": 1}]
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+`pyproject.toml` and `pylock.toml` are the ones that `workflow init` writes.
+Create the project with it, then replace the files:
+
+```bash
+limacharlie workflow init score-entity --template decision@1
+# Now replace workflow.toml and add the files above.
+limacharlie workflow lock --project score-entity
+limacharlie workflow stubs --project score-entity --out score-entity/workflow_types.pyi
+limacharlie workflow test --project score-entity
+```
+
 ### Connections, reads and effects
 
 A flow that turns off a cloud adapter and reads a sensor declares both
