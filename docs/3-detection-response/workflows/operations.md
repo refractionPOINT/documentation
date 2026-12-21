@@ -44,7 +44,8 @@ limacharlie --oid "$OID" workflow run events --run-id "$RUN_ID"
 
 `run list` returns every retained run that matches, newest first. The
 filters `--workflow`, `--state`, `--release-sha256` and `--source-oid`
-combine. Jobs and events are separate paged reads. A page can be short or
+combine. Jobs and events are separate paged reads. `run jobs` returns 50 jobs
+at a time, in the order of their IDs, not of time. A page can be short or
 empty and still have a `cursor`: only a missing cursor ends a list. An
 occurrence is its step ID, branch or iteration path and attempt, so a
 repeated label does not identify the same work.
@@ -74,21 +75,56 @@ console shows it as **Waiting for a slot**, the run graph counts it in
 
 ### Job states
 
-A job ends as `completed`, `failed`, `blocked`, `partial`, `timed_out` or
-`cancelled`. `needs_resolution` means that someone must act. While it waits,
-the state says for what: `timer`, `signal`, `approval`, `callback`,
-`collect`, `subflow` (a child workflow), `joining` (the items of a fan-out)
-or `restore_wait`. `reason` gives the cause.
+A job ends as `completed`, `failed`, `blocked`, `timed_out` or `cancelled`.
+`needs_resolution` means that someone must act. While it waits, the state says
+for what: `timer`, `signal`, `approval`, `callback`, `collect`, `subflow` (a
+child workflow), `joining` (the items of a fan-out) or `restore_wait`.
+`ready`, `executing`, `delayed` and `runner` (waiting for a sandbox or running
+in one) mean that the step is in progress. `reason` gives the cause.
+
+A job that started a child workflow has the child's run ID in `child_run_id`.
+It stays there when the child ends the job, and goes away when the job moves to
+its next step.
+
+### Find one job
+
+To act on a job, for example to approve it, you need its ID, its revision and
+the place it waits at. List the jobs in the state you look for:
+
+```bash
+limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --state approval --all > jobs.json
+jq '.items[] | {job_id, at, reason}' jobs.json
+```
+
+`--state` takes one exact [state](#job-states). `--all` follows the pages.
+Without it, continue with the `cursor` until there is none. A cursor works only
+for the same run and the same state.
+
+Set `JOB_ID` to the job you want, then save it and its place:
+
+```bash
+jq --arg id "$JOB_ID" '.items[] | select(.job_id == $id)' jobs.json > job.json
+jq .at job.json > at.json
+```
+
+`at` holds the step ID, the branch or item path and the attempt. Several jobs
+can have the same step ID, so compare the path too.
 
 ## Why a run failed
 
 `run get` shows the `reason` of the run. `run jobs` shows which step ended it,
 with the same `reason` and, for a wrong value, a `detail` that names the field.
+Ask for each state that means trouble:
 
 ```bash
-limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" \
-  | jq '.items[] | select(.reason != null) | {step: .at.step_id, state, reason, detail}'
+for state in failed blocked timed_out needs_resolution; do
+  limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --state "$state" --all \
+    | jq '.items[] | {step: .at.step_id, state, reason, detail, child_run_id}'
+done
 ```
+
+A step that failed and then took its `error` route is not a failed job. The
+[run graph](#the-canvas) shows it: its `branches` count `error`.
 
 ### Your code
 
@@ -134,9 +170,9 @@ limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" \
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `denied` | A person denied the approval, or the policy does not allow the operation | Read the approval job, then the policy |
-| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a connection, Secret or table that the run uses changed | [Write the policy again](releases.md#when-to-write-the-policy-again), then start a new run |
+| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again) | Run `workflow status get`. `STALE_REFERENCES`: [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. Then start a new run. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
-| `budget_exceeded` | The run reached a value of the policy's [`limits`](governance.md#run-limits) | Raise the limit, or do less in one run |
+| `budget_exceeded` | The run, or a parent run, reached a value of the policy's [`limits`](governance.md#run-limits) or the platform cap. What a child uses counts for its parents too. | Raise the limit if it is below the cap, or do less in one run |
 | `capture_unavailable` | `capture.required` is on and the evidence could not be kept, for example because the run outlived `retention_seconds` | Raise `retention_seconds`, capture less, or turn `required` off |
 
 ### Time, cancellation and children
@@ -146,7 +182,7 @@ limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" \
 | `deadline` | The step or the run ran out of time | Raise the step's `timeout_s` or [`limits.run_seconds`](governance.md#run-limits) |
 | `cancelled` | Someone cancelled the run | Nothing |
 | `ancestor_stopped` | The `map`, `group` or parent run around this step ended first | Look at the step that ended it |
-| `child_outcome` | A child workflow or an item of a fan-out did not complete | Open that child or item and read its reason |
+| `child_outcome` | A child workflow or an item of a fan-out did not complete | For a child, open the run in the job's `child_run_id` and read its reason. For an item, read the reason of its own job. |
 | `child_timeout` | The step's `timeout_s` passed before the child ended | Raise it, or make the child faster |
 | `discarded_completion` | A result arrived after the step had ended, and was not used | If it was a write, check the destination |
 
@@ -190,8 +226,8 @@ limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
 ```
 
 `run graph` lists the steps with `states` (a count per state), `queued`,
-`attempts`, `branches`, the average `timing`, up to 5 `job_ids` and the last
-`reason`.
+`attempts`, `branches`, the average `timing`, the last `reason`, up to 5
+`job_ids` and, for a child workflow, up to 5 `child_run_ids`.
 
 `run io` returns a step's input and output, when the policy allows it; see
 [Step values](data.md#step-values). To review the plan before deploying,
@@ -316,13 +352,10 @@ Check the expiry and vote count, then select **Approve** or **Deny**.
 Credentials in the text show as `[redacted]`, and a text over 2 KiB is cut
 and says so.
 
-With the CLI, find the waiting job, save the place it waits at, read the
-approval and decide:
+With the CLI, [save the job](#find-one-job) whose state is `approval`, read
+the approval and decide:
 
 ```bash
-limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" > jobs.json
-jq '.items[] | select(.state == "approval")' jobs.json > job.json
-jq .at job.json > at.json
 limacharlie --oid "$OID" workflow run approval --run-id "$RUN_ID" \
   --approval-id "$(jq -r .approval_id job.json)"
 limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.json \
@@ -332,9 +365,7 @@ limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.jso
   --decision approve --idempotency-key "$KEY"
 ```
 
-`at` holds the step ID, the branch or item path and the attempt. If several
-approvals wait at once, `job.json` holds several jobs: pick one by its step
-ID. A `conflict` means that the job changed: read it again. Use one
+A `conflict` means that the job changed: read it again. Use one
 idempotency key per decision, and the same key when you repeat it.
 
 ### Who can decide
@@ -367,8 +398,8 @@ A release review and a run approval are separate decisions.
 
 ## Send a signal
 
-A signal answers a `w.signal` step. Find the job whose state is `signal` the
-same way as [above](#approvals), then send the value:
+A signal answers a `w.signal` step. [Save the job](#find-one-job) whose state is
+`signal`, then send the value:
 
 ```bash
 echo '{"owner": "finance"}' > value.json
@@ -401,7 +432,8 @@ limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --at-file at.
   --outcome lookup --evidence-ref TICKET-123 --idempotency-key "$KEY"
 ```
 
-Take `job.json` and `at.json` from the job whose state is `needs_resolution`.
+Take `job.json` and `at.json` from the [job](#find-one-job) whose state is
+`needs_resolution`.
 The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `lookup` to check
 for a late reply saved by Workflows or to request a receipt from an adapter that supports remote lookup. It never
 repeats the original write. For quota increases and ticket sync, Workflows can
@@ -453,6 +485,11 @@ when all of this is true:
 - It has run fewer than 4 times.
 - The run has stopped, was not cancelled, is not a child, and has no unknown
   write or open restore.
+- The run's time limit (`run_seconds`) has not passed, and the policy still
+  allows the release.
+
+Take `job.json` and `at.json` from the [job](#find-one-job) that is `failed` or
+`blocked`.
 
 ```bash
 limacharlie --oid "$OID" workflow run recover --run-id "$RUN_ID" --at-file at.json \
@@ -460,9 +497,11 @@ limacharlie --oid "$OID" workflow run recover --run-id "$RUN_ID" --at-file at.js
   --idempotency-key "$KEY"
 ```
 
-It needs `workflow.run.get`, `workflow.approve` and `workflow.exec`. In any
-other case, fix the cause and start a new run with the same `operation_key`
-values: writes that already happened are not repeated.
+It needs `workflow.run.get`, `workflow.approve` and `workflow.exec`.
+
+If a write is `unknown`, [reconcile it](#reconcile-an-unknown-write) first and do
+not start a new run. In any other case, fix the cause and start a new run with
+the same `operation_key` values: writes that already happened are not repeated.
 
 A provider can finish an action while Workflows is checking whether the run
 may use the result. If that permission check expires, Workflows can repeat

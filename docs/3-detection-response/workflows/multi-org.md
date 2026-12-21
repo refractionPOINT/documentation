@@ -22,20 +22,27 @@ for D&R rules and outputs.
 ### Publish once to every organization
 
 One upload delivers a package to up to 2,048 organizations in a region.
-Repeat `--target` for every recipient. The API key needs `workflow.get` in
-the calling organization and `workflow.set` in each target.
+Repeat `--target` for every recipient. The API key needs `workflow.get` and
+`workflow.set` in the calling organization, and `workflow.set` in each target.
 
 ```bash
-TARGETS=()
-while read -r oid; do TARGETS+=(--target "$oid"); done < orgs-usa.txt
-limacharlie --oid "$CONTROL_OID" workflow publish --project score-entity \
-  --idempotency-key "score-entity-$GIT_SHA-usa" "${TARGETS[@]}" --wait 600
+split -l 2048 orgs-usa.txt batch-usa-
+for batch in batch-usa-*; do
+  TARGETS=()
+  while read -r oid; do TARGETS+=(--target "$oid"); done < "$batch"
+  LIST=$(sha256sum "$batch" | cut -c1-16)
+  limacharlie --oid "$CONTROL_OID" workflow publish --project score-entity \
+    --idempotency-key "score-entity-$GIT_SHA-$LIST" "${TARGETS[@]}" --wait 600
+done
 ```
 
-The region builds and tests the package once. Publish again for each
-region, and in batches of 2,048 for larger fleets: the region verifies the
-bytes and reuses the build. A target in another region is refused before
-anything is uploaded. The CI job needs only `pip install limacharlie`; see
+An idempotency key covers its list of targets, so each batch needs its own.
+The hash of the list also gives a new key when you add an organization and
+publish the same commit again.
+
+The region builds and tests the package once and reuses the build for the other
+batches. Publish again for each region. A target in another region is refused
+before anything is uploaded. The CI job needs only `pip install limacharlie`; see
 [Set up](projects.md#set-up).
 
 ### Keep the records in Git
@@ -147,12 +154,21 @@ see [Optional review](releases.md#optional-review).
 ### Add a tenant
 
 Do these steps in this order. CI can run all of them with an API key that has
-`workflow.get` in the control organization, and `workflow.set`, the rights to
-configure extensions and `workflow_policy.get` in the new one.
+these permissions:
 
-1. Prepare the organization. Subscribe it to `ext-git-sync` and
-   `ext-infrastructure`, and create every Secret that the shared records name,
-   with the same record names as in your other organizations.
+| Organization | Permissions |
+| --- | --- |
+| Control | `workflow.get`, `workflow.set` |
+| New, for every step | `workflow.set`, `workflow_policy.get`, `ext.request` |
+| New, to subscribe to extensions | `billing.ctrl`, `user.ctrl` |
+| New, to create Secrets | `secret.set` |
+| New, to configure Git Sync | `ext.conf.set` |
+| New, to push without Git Sync | Read and write access to each hive you push, here `dr.list`, `dr.set`, `workflow.get`, `workflow_policy.set`, and `workflow.exec` for a D&R rule that starts a workflow |
+
+1. Prepare the organization. Subscribe it to `ext-infrastructure` and
+   `ext-git-sync`, which uses the first one. Create every Secret that the
+   shared records and `gitsync.yaml` name, including the deploy key of the
+   repository, with the same record names as in your other organizations.
 2. Check out the commit whose package the shared records name, publish it to
    the new organization and wait until it is delivered:
 
@@ -165,7 +181,9 @@ configure extensions and `workflow_policy.get` in the new one.
     After a timeout, continue with
     `limacharlie --oid "$CONTROL_OID" workflow builds get --build-id ID --wait 120`.
     Repeat this for every package that the included files name, child
-    workflows first.
+    workflows first. To add several tenants, publish once with one `--target`
+    for each: a publish uses 2 of the
+    [120 requests per hour](api.md#request-limits).
 3. Commit the new `orgs/<OID>/index.yaml`, and add the organization to
    `orgs-usa.txt` so later releases reach it.
 4. Turn on Git Sync in the organization and pull at once. `gitsync.yaml` is
@@ -262,6 +280,31 @@ policy, and the next pull writes the version in Git back. In an emergency,
 run it and commit the matching change to Git before the next pull. See
 [Roll back](releases.md#roll-back).
 
+### After you change a shared record
+
+A new value in a Secret needs nothing else, in any organization. The next
+activity uses it.
+
+Some other changes stop the workflow with `STALE_REFERENCES` until each
+organization's policy is written again, for example a new `host` in a shared
+connection or new `columns` in a table. See
+[the full list](releases.md#when-to-write-the-policy-again). Git Sync writes
+your change but skips the policy, because the policy did not change. Once the
+change has reached every organization, write the policies again:
+
+```bash
+while read -r oid; do
+  limacharlie --oid "$oid" hive get --hive-name workflow_policy --key score-entity > policy.json &&
+    limacharlie --oid "$oid" hive set --hive-name workflow_policy --key score-entity --input-file policy.json ||
+    echo "$oid" >> failed.txt
+done < orgs-usa.txt
+```
+
+The key needs `workflow_policy.get` and `workflow_policy.set` in each
+organization. An organization whose release was not affected keeps it. Run the
+loop again for the organizations in `failed.txt`, then
+[check the fleet](#check-the-fleet) for `blocked` and `awaiting_review`.
+
 ### Infrastructure extension
 
 The [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md#workflows)
@@ -281,8 +324,9 @@ pushes the same records without Git Sync. Select the Workflows hives in
 A push can fail after some records were written. Read the error, which
 names each refused record, the reason, the field and what is allowed, then
 fix the cause and push again.
-Pushing the same records again is safe: an equal policy selects the same
-release.
+Pushing the same records again is safe: a record that has not changed is
+skipped. To write a policy again on purpose, see
+[After you change a shared record](#after-you-change-a-shared-record).
 
 ## Send detections to a home organization
 

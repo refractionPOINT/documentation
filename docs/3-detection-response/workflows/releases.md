@@ -159,6 +159,10 @@ special sync option.
 limacharlie --oid "$OID" sync push --config-file deploy.yaml --hive-workflow --hive-workflow-policy
 ```
 
+`sync push` uses the Infrastructure extension. The organization must be
+subscribed to it, and the key needs `ext.request` as well as read and write
+access to the hives it pushes.
+
 Write the draft before the policy, or both in one push. When an enabled
 policy's package, profile or grants change, the platform checks the write
 before storing it:
@@ -198,7 +202,7 @@ activated:
 | `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
 | `PROFILE_MISMATCH` | 422 | `profile_sha256` does not match the draft's profile. Render the records again. |
 | `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. |
-| `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. Write the policy again. |
+| `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. [Write the policy again](#when-to-write-the-policy-again). |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer. |
 | `GRANT_EXCEEDED` | 422 | The package or the profile uses something the policy does not grant, or `capture.fields` lists a field the package does not declare. The message names it. |
@@ -238,11 +242,27 @@ which needs a new review when the policy requires one.
 
 | Change | Write the policy again |
 | --- | --- |
-| New value in the Secret of the policy's `identity` or a target | No |
-| Deleting and recreating a referenced record under the same name | Yes |
-| Any change to a shared connection, or a new value in its Secret | Yes |
-| Changing a table's `columns` | Yes |
-| Changing a table's `ttl_seconds`, `ttl_from` or `max_records` | No |
+| A new value in any Secret, including the Secret of a shared connection | No. The next activity uses the new value. |
+| Tags or the comment of a shared connection | No |
+| The `host`, `kind`, `header` or `secret` of a shared connection | Yes |
+| A Secret, connection, table or draft deleted and recreated under the same name | Yes |
+| A table's `columns` | Yes |
+| A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
+
+Git Sync, the Infrastructure extension and `sync push` skip a record that has
+not changed, so they do not write the policy again. Changing only a live
+control, a tag or the comment does not do it either. Read the record and write
+it back:
+
+```bash
+limacharlie --oid "$OID" hive get --hive-name workflow_policy --key score-entity > policy.json
+limacharlie --oid "$OID" hive set --hive-name workflow_policy --key score-entity --input-file policy.json
+```
+
+The record keeps its content, tags and comment. If someone changed it between
+the two commands, the write is refused: run both again. For many
+organizations, see
+[After you change a shared record](multi-org.md#after-you-change-a-shared-record).
 
 ## Check activation status
 
@@ -354,25 +374,22 @@ since:
 | Since the older release | Reason |
 | --- | --- |
 | A Secret, connection or table it uses was deleted, or deleted and recreated | `REFERENCE_INVALID` |
-| A shared connection it uses was edited, or the Secret of that connection has a new value | `REFERENCE_INVALID` |
+| The `host`, `kind`, `header` or `secret` of a shared connection it uses changed | `REFERENCE_INVALID` |
 | The `columns` of a table it uses changed | `REFERENCE_INVALID` |
 | The draft was deleted and recreated | `CANDIDATE_RECREATED` |
 
-**After you rotate the Secret of a shared connection, you cannot roll back to
-any release made before the rotation.** The current release stops working too:
-its status is `blocked`, and runs in progress that use the connection stop
-with `authorization_revoked`. Do this instead:
+A new value in a Secret does not block a rollback.
 
-1. To keep the current version, write its policy again. If the organization no
-   longer holds the package, publish it again first. This freezes a new
-   release with the new Secret, and a reviewer approves it when the policy
-   sets `require_review`.
-2. To go back to an older version, write **both** records of that version, the
-   draft and the policy. That also freezes a new release with the new Secret.
-   A Git revert of both records does the same.
+To go back to an older version anyway, write **both** records of that version,
+the draft and the policy. That freezes a new release with the records as they
+are now, and a reviewer approves it when the policy sets `require_review`. A
+Git revert of both records does the same. If the organization no longer holds
+the package, publish it again first.
 
-A new value in the Secret of the policy's `identity` or of a target does not
-block a rollback.
+The current release can use the changed record too. Its status is then
+`blocked`, and runs in progress that use the record stop with
+`authorization_revoked`. To keep the current version,
+[write its policy again](#when-to-write-the-policy-again).
 
 Rolling back changes the release for new runs. It does not cancel runs
 already in progress or undo their external effects.
