@@ -79,9 +79,17 @@ These policy fields bound keyed starts. All are live controls.
 | --- | --- | --- |
 | `queue.max_per_key` | 1,000 | The most unprocessed events per key |
 | `queue.max_total` | 100,000 | The most unprocessed events for the workflow |
-| `queue.ttl_seconds` | 86,400 | After this long, an unprocessed event is dropped and a `workflow_events_dropped` health event says how many |
+| `queue.ttl_seconds` | 86,400 | How long an event waits when no run owns its key, before it is dropped |
 | `max_events_per_hour` | none | Keyed events plus starts per hour |
 | `max_events_per_source_hour` | none | The same, per source organization, so one noisy tenant cannot starve the others |
+
+A queued event never expires while a run owns its key, so a long `delay` or
+`collect` loses nothing. Behind a very long run, an event is processed late,
+not dropped. When no run owns the key, the event expires after
+`queue.ttl_seconds`, counted from its arrival or from the end of the last run
+that owned the key, whichever is later. A `workflow_events_dropped` health
+event then says how many were dropped. The queue stays bounded by
+`max_per_key` and `max_total`: a full queue refuses new events.
 
 A start over a limit is refused, never dropped silently. The API answers
 `budget_exceeded` (HTTP 429) with the reason `QUEUE_FULL` or
