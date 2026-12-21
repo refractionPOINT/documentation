@@ -244,7 +244,7 @@ new approval before requesting a new increase.
 ## Connections
 
 Keep credential values in [Secrets](../../7-administration/config-hive/secrets.md).
-A profile selects named resources; the policy grants them. Rotating a Secret or recreating a connection needs a rebind: write the policy again.
+A profile selects named resources; the policy grants them. After you change a shared connection or rotate its Secret, [write the policy again](releases.md#when-to-write-the-policy-again).
 Shared connections can describe a host, credential kind and Secret reference.
 An OAuth token URL or API-key header is part of the reviewed destination
 configuration, not an incidental display setting.

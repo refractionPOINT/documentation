@@ -165,8 +165,13 @@ previous package.
 
 Revert the commit in Git. The next sync writes the previous policy in each
 organization, which selects the retained release with no upload or build.
-Each policy keeps its last `keep_releases` releases (default 10). For one
-organization, use `limacharlie workflow rollback NAME --back 1`. See
+Each policy keeps its last `keep_releases` releases (default 10).
+
+To roll back one organization, include a file of its own after the shared
+one, as above, with both records as they were at the older version. Do not
+rely on `limacharlie workflow rollback` here: it changes only the live
+policy, and the next pull writes the version in Git back. In an emergency,
+run it and commit the matching change to Git before the next pull. See
 [Roll back](releases.md#roll-back).
 
 ### Infrastructure extension

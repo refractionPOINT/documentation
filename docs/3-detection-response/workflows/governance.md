@@ -169,8 +169,8 @@ The platform checks `backlog_runs`, `queue_depth` and `lag_seconds` every
 minute. Reaching one emits `workflow_backlog`, `workflow_queue_full` (with
 `reason: queue_depth`) or `workflow_lag` once. Going back under emits
 `workflow_backlog_cleared`, `workflow_limit_cleared` (with
-`limit: queue_full`) or `workflow_lag_cleared` once. Set them to hear about a backlog before a limit
-refuses work. Failures and limit hits are reported without any monitor
+`limit: queue_full` and `reason: queue_depth`) or `workflow_lag_cleared`
+once. Set them to hear about a backlog before a limit refuses work. Failures and limit hits are reported without any monitor
 setting. See [Health events](operations.md#health-events).
 
 ## Shared connections

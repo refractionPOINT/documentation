@@ -199,7 +199,9 @@ the sender's clock in sync. To retry after five minutes, sign again with a
 new timestamp and the same delivery ID.
 
 The delivery ID identifies the request. An identical delivery returns the
-original receipt, and changed content under the same ID is a conflict.
+original receipt, and changed content under the same ID is a conflict. The
+content is the input, key, delay and flush. The timestamp and signature can
+differ.
 One sender IP address can send 36,000 webhooks an hour to an organization.
 Reformatting the JSON after signing breaks the signature. A webhook starts
 a run; it is not an approval, a signal or a provider callback.

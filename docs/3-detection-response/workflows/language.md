@@ -36,6 +36,9 @@ async def score(w: Flow, first: Inputs) -> Outputs:
     return result
 ```
 
+This flow needs a `key` on every start, manual ones included, because
+`trigger["key"]` fails the run when there is none.
+
 ## The Python subset
 
 The compiler accepts only the following and refuses anything else with an
@@ -114,7 +117,7 @@ whose keys become the inputs, or a value whose fields match the input schema.
 
 ## Retry
 
-A `python` or `read` step takes `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`.
+A `w.activity` or `w.read` step takes `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`.
 
 | Field | Values |
 | --- | --- |
