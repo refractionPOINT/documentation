@@ -28,7 +28,7 @@ limacharlie --oid "$OID" workflow run start score-entity --input-file event.json
 `workflow.exec`. The response is a receipt with the run ID and the release.
 Keep the key with the exact request and repeat it to recover a lost reply;
 a new key can start another run. A receipt is not a result: read the run to
-follow it.
+follow it. One caller can start 36,000 runs an hour in an organization.
 
 ## Keyed starts
 
@@ -56,8 +56,8 @@ one run owns a key at a time.
 One keyed event is at most 16 KiB. A run that starts from a pending key, or
 that follows an earlier owner, starts without the delay and takes the
 oldest queued event as its input. A delayed run counts as active for
-`max_active`. If the delay is close to the policy's `run_seconds`, raise
-`run_seconds`; see [Run limits](governance.md#run-limits).
+`max_active`. The delay does not use up the policy's `run_seconds`, which
+starts when the delay ends; see [Run limits](governance.md#run-limits).
 
 The flow drains the queue with [`w.collect`](language.md#batch-events-per-key-with-collect).
 A key is always scoped to its source organization, so the same hostname in
@@ -83,10 +83,10 @@ These policy fields bound keyed starts. All are live controls.
 | `max_events_per_hour` | none | Keyed events plus starts per hour |
 | `max_events_per_source_hour` | none | The same, per source organization, so one noisy tenant cannot starve the others |
 
-A start over a limit is refused with a reason (`QUEUE_FULL`, or
-`budget_exceeded` for a rate limit) and a [health event](operations.md#health-events),
-never dropped silently. A paused workflow refuses keyed events at the gate,
-so it does not build a queue. When the owner run fails or is cancelled, its
+A start over a limit is refused, never dropped silently. The API answers
+`budget_exceeded` (HTTP 429), and a [health event](operations.md#health-events)
+names the limit. A paused workflow refuses keyed events at the gate, so it
+does not build a queue. When the owner run fails or is cancelled, its
 ownership ends and leftover events start a successor run with
 `trigger.kind = "key"`.
 
@@ -134,9 +134,23 @@ example `$path: detect/event/COMMAND_LINE`.
 | `org` | A literal home organization ID. See [Send detections to a home organization](multi-org.md#send-detections-to-a-home-organization). |
 
 The rendered inputs are at most 64 KiB, or 16 KiB with a `key`. A key cannot
-hold control characters, so write a templated key on one line: a YAML `|`
-block adds a newline and the start is refused. A refused start sends
-`workflow_trigger_refused` to the rule's organization with the reason.
+hold control characters and is used exactly as rendered. Write it in quotes
+on one line: a YAML `|` block adds a newline to every key, so saving the rule
+fails. White space around a rendered `delay` or `flush` is ignored.
+
+A refused start sends `workflow_trigger_refused` to the rule's organization
+with the reason. The reasons for values a rule rendered are:
+
+| Reason | Cause |
+| --- | --- |
+| `inputs_missing`, `field_missing` | The event does not have a field that `inputs`, or that `key`, `delay` or `flush`, refers to |
+| `inputs_render`, `field_render` | A template failed |
+| `inputs_ambiguous` | A `$path` matches more than one value |
+| `inputs_unsupported` | A `$path` holds a value that is not JSON |
+| `inputs_too_large`, `inputs_too_complex` | The inputs are over 64 KiB, or over 256 values or 8 levels |
+| `key_empty`, `key_invalid` | The key rendered empty, over 256 bytes or with a control character |
+| `delay_invalid`, `flush_invalid` | The rendered `delay` or `flush` is not one of the allowed values |
+| `acl_restricted` | The rule matched content restricted by a resource ACL |
 
 The platform derives the start's idempotency key from the rule and the
 document that fired it, so a re-evaluated detection does not queue twice.
@@ -202,7 +216,8 @@ The delivery ID identifies the request. An identical delivery returns the
 original receipt, and changed content under the same ID is a conflict. The
 content is the input, key, delay and flush. The timestamp and signature can
 differ.
-One sender IP address can send 36,000 webhooks an hour to an organization.
+One sender IP address can send 36,000 webhooks an hour to an organization,
+and 360,000 an hour to all organizations together.
 Reformatting the JSON after signing breaks the signature. A webhook starts
 a run; it is not an approval, a signal or a provider callback.
 
@@ -228,6 +243,5 @@ Each slot has a stable delivery identity, and admission limits still apply.
 ## Subflows
 
 A parent calls a child with [`w.subflow`](language.md#subflow). The
-parent's profile pins the exact child release, and the child's policy must
-set `allow_subflow: true`. Changing the pinned child is a release change of
-the parent.
+parent's package pins the exact child package, its release pins the child's
+release, and the child's policy must set `allow_subflow: true`.

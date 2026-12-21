@@ -431,6 +431,7 @@ nav:
       - Actions & Connectors: 3-detection-response/workflows/actions.md
       - Operation Catalog: 3-detection-response/workflows/connectors.md
       - People & External Decisions: 3-detection-response/workflows/requests.md
+      - API, SDKs & MCP: 3-detection-response/workflows/api.md
 
   - Data & Queries:
       - Overview: 4-data-queries/index.md

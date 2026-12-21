@@ -565,8 +565,8 @@ Experimental. Starts one run of a [workflow](../3-detection-response/workflows/i
 | --- | --- |
 | `workflow` | Required. A literal workflow name. |
 | `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field fails the action. `secret`, `pivot` and `pivots` are refused. |
-| `key` | Batches events per entity: the event joins the run that owns this key in the source organization, or starts one. 1 to 256 bytes. A key that renders empty fails the action. |
-| `delay` | `0s` to `168h` in whole seconds. A new keyed run waits this long while its queue fills. |
+| `key` | Batches events per entity: the event joins the run that owns this key in the source organization, or starts one. 1 to 256 bytes with no control characters, used exactly as rendered. A key that renders empty fails the action. Saving the rule fails when the key's fixed text can never be valid, such as the newline a YAML `\|` block adds. |
+| `delay` | `0s` to `168h` in whole seconds. A new keyed run waits this long while its queue fills. White space around the value is ignored. |
 | `flush` | `true`, `false`, or a template rendering `true`, `false` or nothing. The start is due now and wakes the owner of its key. |
 | `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, and the home policy must list the rule's organization in `source_orgs`. |
 

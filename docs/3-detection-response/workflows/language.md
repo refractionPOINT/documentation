@@ -44,9 +44,12 @@ This flow needs a `key` on every start, manual ones included, because
 The compiler accepts only the following and refuses anything else with an
 error at its source location.
 
-- Module level: imports, and `async def` functions decorated with
-  `@workflow` that take exactly `(w, inputs)`. Other `async def` functions
-  in the module are the bodies of `w.map`, `w.spawn` and `w.group`.
+- Module level: a docstring, imports and `async def` functions that take
+  exactly `(w, inputs)`. The entry function needs `@workflow`. The others are
+  the bodies of `w.map`, `w.spawn` and `w.group`. Constants, classes and
+  plain helper functions are refused: write a constant where it is used, or
+  put it in `config`.
+- A function can also start with a docstring.
 - Statements: `x = await w.<op>("step_id", ...)`, `await w.<op>(...)`,
   `x = <expression>`, `if w.branch("step_id", <condition>): ... else: ...`
   and `return <expression>`.
@@ -69,10 +72,11 @@ step results.
 Three names are always in scope: the input parameter, `config` (the
 release's frozen profile configuration) and `trigger`. `trigger["kind"]`
 is `manual`, `dr`, `webhook`, `schedule`, `key` (a successor started by
-leftover keyed events) or `subflow`. `trigger.get("key")`,
-`trigger.get("source_oid")` and `trigger.get("rule")` are present when they
-apply. `source_oid` is the organization the event came from, stamped by the
-platform, so a flow in a [home organization](multi-org.md#send-detections-to-a-home-organization)
+leftover keyed events) or `subflow`. `key`, `source_oid` and `rule` are
+absent when they do not apply, so read them with a default:
+`trigger.get("key", "") != ""` is true only in a keyed run. `source_oid` is
+the organization the event came from, stamped by the platform, so a flow in a
+[home organization](multi-org.md#send-detections-to-a-home-organization)
 knows which tenant it is handling.
 
 ## Step types
@@ -99,6 +103,10 @@ run's own deadline still applies, 24 hours unless the policy sets
 history, the canvas, `run io`, test failures and suite assertions, so keep
 it stable when you edit the flow.
 
+An activity's timeout covers only the time its code runs. Waiting for a free
+sandbox does not use it up; see [Steps that wait for a sandbox](operations.md#steps-that-wait-for-a-sandbox).
+Every other step counts from the moment it starts to wait.
+
 ## Activities
 
 ```python
@@ -115,6 +123,10 @@ reads a declared projection through the broker, and
 the policy captures `activity.log`. The third argument is a dict literal
 whose keys become the inputs, or a value whose fields match the input schema.
 
+`key` names a read within the step, so a retry of the step reuses the result
+it already has. A step can use up to 8 keys. A failed `ctx.read` ends the
+attempt, and the activity cannot catch it.
+
 ## Retry
 
 A `w.activity` or `w.read` step takes `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`.
@@ -125,11 +137,47 @@ A `w.activity` or `w.read` step takes `retry={"max_attempts": N, "backoff_s": B,
 | `backoff_s` | 1 to 60. Retry *n* waits `min(60, backoff_s * 2^(n-1))` seconds. |
 | `on` | `lost` (the platform lost the step) and `exception` (the activity code raised). Activities only; reads take no `on`. |
 
-Without `on`, only lost steps are retried. Add `"exception"` to retry a
-flaky vendor call: the activity runs again with the same input. The final
+Without `on`, only lost steps are retried. Add `"exception"` to retry when
+the activity's code raises: it runs again with the same input. The final
 failure keeps the last traceback summary, and history and the canvas show
 the attempt count. A retry never repeats an effect. Writes have their own
 [receipt and reconcile rules](actions.md#business-keys-and-receipts).
+
+What an activity step reports, and when it is retried:
+
+| What happened | State and reason | Retried with |
+| --- | --- | --- |
+| The code raised | `failed`, `user_error` | `exception` |
+| The sandbox was lost while the code ran | `failed`, `lease_expired` | `lost` |
+| Three sandboxes in a row failed to start | `failed`, `infrastructure` | `lost` |
+| The code ran past its timeout | `failed`, `timeout` | never |
+| The run reached its deadline first | `timed_out`, `deadline` | never |
+
+## Change something outside
+
+```python
+off = w.intent("turn_off", "adapter.disable@1", connection="lc",
+               target=event["adapter"], args={"name": event["adapter"]},
+               operation_key=event["detect_id"])
+done = await w.effect("do_turn_off", off, timeout_s=10)
+```
+
+`w.intent` describes one change and sends nothing. `w.effect` sends it.
+`operation_key` identifies the business event, so a repeated run does not
+write twice; see [Business keys and receipts](actions.md#business-keys-and-receipts).
+
+A reviewed operation needs an approval, which waits for a person and is
+passed to the effect:
+
+```python
+ok = await w.approval("ask", change, timeout_s=3600)
+done = await w.effect("apply", change, approval=ok, timeout_s=10)
+```
+
+The [operation catalog](connectors.md) lists which operations need one. A
+denied approval ends the run as `blocked`, and a late one as `timed_out`.
+Declare the operation, the connection and the approval's step ID in
+[`workflow.toml`](projects.md#connections-reads-and-effects).
 
 ## Batch events per key with `collect`
 
@@ -172,7 +220,7 @@ declare the alias in `workflow.toml` (`[tables] alias = "read"` or
 See [Shared tables](data.md#shared-tables) for the record fields.
 
 ```python
-rec = await w.table_get("prev", "entity_scores", trigger["key"])  # {table, key, value?, etag?}
+rec = await w.table_get("prev", "entity_scores", trigger["key"])  # {table, key, value, etag?}
 recs = await w.table_read("many", keys=[{"table": "t", "key": "a"}, {"table": "t", "key": "b"}])
 res = await w.table_write("save", ops=[
     {"table": "entity_scores", "key": trigger["key"], "op": "merge", "value": {"score": out["score"]}},
@@ -182,6 +230,7 @@ if w.branch("lost_race", not res["ok"]):
     ...
 ```
 
+- `table_get` returns `{}` as the `value` of a record that does not exist.
 - Operations: `put` replaces a record, `merge` is a shallow upsert, `incr`
   adds `by` to a `number` column (creating the record if absent), and
   `delete` removes it.
@@ -243,33 +292,67 @@ because its parent stopped waiting.
 
 ## Subflow
 
-`w.subflow` calls a child workflow declared in `workflow.toml` under
-`children`. The profile's `children` map pins each alias to an exact child
-release, and the child's policy must set `allow_subflow`. Changing the pinned
-child is a new release of the parent. Parent cancellation, deadlines and
-current authority still apply, and subflows are bounded by the catalog's
-depth and operation limits.
+```python
+info = await w.subflow("enrich", "enrichment", inputs={"host": event["host"]}, timeout_s=600)
+```
+
+`w.subflow` calls a child workflow and returns its output. A child that does
+not complete fails the step. To set one up:
+
+1. In the child's `workflow.toml`, include `subflow` in `triggers`, and set
+   `allow_subflow: true` in its policy.
+2. Publish the child to every organization that gets the parent, and activate
+   it there. `workflow publish` prints its `artifact_sha256`. This is not the
+   `package_sha256` that the records use.
+3. In the parent's `workflow.toml`, add the child under `[children]`. The
+   alias is the child's workflow name:
+   `enrichment = "<artifact_sha256 of the child>"`. Then run
+   `limacharlie workflow lock` again.
+4. Add `workflow.test-children.json` to the parent project and to `include`.
+   It holds one test configuration per child, for example
+   `{"enrichment": {}}`. The regional build needs it, even when every test
+   case [fakes the child](testing.md#child-workflows).
+5. In the parent's profile, set `children` to the same alias and
+   `artifact_sha256`.
+
+Writing the parent's policy pins the child release that is active at that
+moment. To move the parent to a new child package, repeat steps 2 to 5 and
+publish the parent. To move it to a new child configuration, write the
+parent's policy again. Parent cancellation, deadlines and
+current authority still apply to the child. Children can nest 4 levels deep.
 
 ## Compile diagnostics
 
+Every error names the place and says what to write instead. The most common
+codes:
+
 | Code | Fix |
 | --- | --- |
-| `await_required` | Await every operation except `value`, `intent` and `on_cancel`. |
-| `literal_required` | Step IDs, aliases, keys and table names are literal strings. |
+| `await_required`, `await_forbidden` | Await every operation except `value`, `intent` and `on_cancel`. |
+| `literal_required` | Step IDs, aliases, operations and table names are literal strings. |
 | `unsupported_syntax`, `lowering_failed` | Use the named Flow operations. Move logic into an activity. |
+| `unknown_operation`, `invalid_arguments` | Check the call against this page. |
+| `invalid_module` | Keep only a docstring, imports and `async def name(w, inputs)` in the module. |
+| `undefined_name` | Use the input, `config`, `trigger` or a name assigned above. |
+| `branch_name` | A name assigned inside a branch cannot be used after it. Choose the value in an activity. |
 | `invalid_get` | Use `x.get("key", default)` with a literal key and a literal default. |
 | `duplicate_step` | Give every step in a scope its own ID. |
 | `reserved_name` | `input`, `config` and `trigger` are taken. Pick another step ID or name. |
-| `timeout_required` | Add `timeout_s=<seconds>` to the step. |
+| `timeout_required`, `invalid_timeout` | Add `timeout_s=<seconds>` to the step, as a literal integer. |
 | `invalid_collect` | Pass `max_items` (1 to 256) and `timeout_s`. `max_items`, `max_bytes` and `release` are literals. |
 | `invalid_table_key`, `invalid_table_op` | Write each key or operation as a dict literal with a literal table alias. |
-| `branch_rebinding_unsupported` | Bind a new name inside the branch. |
-| `branch_return_unsupported` | Return after the `if`. |
-| `return_after_branch_required` | One branch must continue after the `if`. |
+| `flow_rebinding`, `branch_rebinding_unsupported` | Bind a new name. |
+| `branch_return_unsupported`, `return_after_branch_required`, `unreachable`, `missing_return` | Return once, after the `if`. |
 | `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
 | `activity_abi` | Use `def activity(ctx, inputs)` with no defaults or decorators. |
-| `undeclared_read` | List the alias in the activity's `reads` and pass `key=`. |
-| `unexpected_file` | Add the file to `include`. |
+| `unknown_activity`, `undeclared_read`, `undeclared_child`, `undeclared_table` | Declare the alias in `workflow.toml`. An activity also lists its `reads`. |
+| `read_key_required` | Pass `key=` to `ctx.read`. |
+| `table_write_denied` | Declare the table as `"write"`. |
+| `invalid_project`, `unexpected_file` | Fix `workflow.toml`, or add the file to `include`. |
+| `invalid_package` | A declaration does not match its use, or a schema is not closed. The message names the file and the field. |
+| `invalid_plan` | A reviewed effect has no `approval=`, or a value is out of its limits. |
+| `invalid_pylock`, `invalid_wheel` | Run `limacharlie workflow lock` again. |
 | `plan_limit` | Keep the plan within 512 steps and 8 nested scopes. |
-| `suite_version` | Suites are version 3. |
+| `suite_version`, `invalid_suite` | Suites are version 3. The message names the case and the step. |
+| `not_decided_locally` | The case calls a child workflow. [Fake the call](testing.md#child-workflows), or let the regional build run it. |

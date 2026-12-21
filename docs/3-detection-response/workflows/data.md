@@ -19,6 +19,10 @@ Inspection is decided from the run's approved settings together with current
 authority. Changing a policy later does not reconstruct past values or reopen an
 expired window. Do not infer availability from the current draft or policy.
 
+The window counts from when the run begins, so a
+[start delay](triggers.md#keyed-starts) does not shorten it. Likely
+credentials in the fields show as `[redacted]`.
+
 ### When run fields are unavailable
 
 | Reason | Meaning |
@@ -37,7 +41,8 @@ a refusal without the optional reason code.
 Declare `capture_fields` at the top level of `workflow.toml` before building.
 Select a subset in the policy's `capture.fields` and set `retention_seconds`
 and `required` inside `capture`. Set `inspect_fields` and `inspect_seconds`
-separately to allow inspection. For a package that declares
+separately to allow inspection. `inspect_seconds` is 60 to 604,800, and
+each of the two needs the other. For a package that declares
 `capture_fields = ["input.flag"]`, this policy keeps the flag for an hour
 and lets authorized users inspect it for an hour:
 
@@ -50,13 +55,28 @@ inspect_fields: [input.flag]
 inspect_seconds: 3600
 ```
 
-Selectors are checked against the package and catalog. Activity logs
-require the explicit `activity.log` selector; they are not automatically retained.
+A selector is `input.<field>`, `config.<field>`, `<step_id>.<field>` or
+`activity.log`. `<step_id>.value` selects a result that is a single value,
+or the whole result of a table step. Selectors are checked against the
+package and catalog. Activity logs are kept only with `activity.log`.
 
 Omitting capture does not mean capture everything. Required evidence can prevent
 work from advancing if the evidence cannot be retained or its authority is lost.
 Collecting fewer fields can protect privacy, but can also make a later replay
 incomplete. Test that tradeoff before activating the release.
+
+The evidence of one run is bounded:
+
+| Limit | Value |
+| --- | --- |
+| One value | 64 KiB |
+| Recorded observations | 512 |
+| All values together | 1 MiB |
+
+A value that does not fit is left out, and the rest is kept. The evidence is
+then `incomplete`, and the export lists each missing value under `omitted`
+with its step and a `reason`: `too_large`, `too_many`, `evidence_full` or
+`unavailable`. With `required: true`, the step is blocked instead.
 
 Capture cannot create provider receipt guarantees. Minimal operational receipts
 and user-readable replay observations serve different purposes.
@@ -91,12 +111,28 @@ approved operation.
 
 ## Step values
 
-With `inspect_step_values: true` in the policy, `run io` and the run canvas
-show each step's input and output, each up to 64 KiB, while the run is
-inside its `inspect_seconds` window. The caller needs `workflow.run.get`
-and `workflow.evidence.get`. `inspect_step_values` is a grant, so turning
-it on is a new release. Without it, the values stay out of the API and the
-response says why. See [The canvas](operations.md#the-canvas).
+`run io` and the run canvas can show each step's input and output. Three
+things are needed:
+
+- The policy sets `inspect_step_values: true`, with `inspect_seconds` and
+  `inspect_fields`. It is a grant, so turning it on is a new release.
+- The run is inside its `inspect_seconds` window.
+- You hold `workflow.run.get` and `workflow.evidence.get`.
+
+```yaml
+inspect_step_values: true
+inspect_seconds: 86400
+inspect_fields: [input.flag]
+```
+
+Otherwise the response has `available: false` and a `reason`:
+`inspection_disabled`, `inspection_expired` or `authorization_revoked`. Each
+value is up to 64 KiB. A longer one is cut, and `input_truncated` or
+`output_truncated` is `true`.
+
+`run io`, evidence, table records and read samples hold the exact values,
+with any credential a step handled. The console hides likely credentials
+until you select **Show exact value**. The CLI and API do not hide them.
 
 ## Shared tables
 
@@ -119,7 +155,7 @@ hives:
 
 | Field | Bound | Meaning |
 | --- | --- | --- |
-| `columns` | 1 to 32 columns of type `string`, `number`, `boolean`, `timestamp`, `detection`, `case` or `run` | Types are enforced and unknown columns refused. Any column can be absent from a record. |
+| `columns` | 1 to 32 columns of type `string`, `number`, `boolean`, `timestamp`, `detection`, `case` or `run` | Types are enforced and unknown columns refused. Any column can be absent from a record. A `timestamp` is RFC 3339 text with a time zone, such as `2026-01-01T00:00:00Z`. |
 | `ttl_seconds` | `0`, or 60 to 31,536,000. Default 604,800 (7 days). | How long a record lives without being written. `0` means it never expires. |
 | `ttl_from` | `write` (default) or `create` | `write` restarts the TTL on every write. `create` keeps the first expiry. |
 | `max_records` | 1 to 10,000 | Required when `ttl_seconds` is `0`, refused otherwise |
@@ -127,7 +163,10 @@ hives:
 Every table expires its records unless it is a bounded configuration table.
 On a full bounded table, a write that would add a key returns a
 `table_full` conflict; nothing is evicted silently. Records are at most
-8 KiB. A TTL or `max_records` change applies on the next write. Changing
+8 KiB. A key is 1 to 256 bytes with no control characters. A column name is
+lowercase letters, digits, `-` and `_`, up to 64. A name that says it holds a
+secret, such as `password` or `access_token`, is refused: keep credentials in
+Secrets. A TTL or `max_records` change applies on the next write. Changing
 `columns` starts a fresh, empty table, and the old records expire. Then
 [write the policy again](releases.md#when-to-write-the-policy-again) of each
 workflow that uses the table.
@@ -151,7 +190,7 @@ frozen snapshot. A record of a never-expiring table has no `expires_at_ms`.
 
 ```bash
 limacharlie --oid "$OID" workflow records put --table score-entity-scores --key ws1 --set score=3
-limacharlie --oid "$OID" workflow records merge --table score-entity-scores --key ws1 --set last_seen=1767225600000
+limacharlie --oid "$OID" workflow records merge --table score-entity-scores --key ws1 --set last_seen=2026-01-01T00:00:00Z
 limacharlie --oid "$OID" workflow records incr --table counters --key scored --column n --by 1
 limacharlie --oid "$OID" workflow records delete --table score-entity-scores --key ws1 --if-etag "$ETAG"
 ```
@@ -161,8 +200,8 @@ COLUMN=VALUE` parses the value as JSON when it can (`true`, `5`) and as a
 string otherwise; `--value-file` takes the whole value. `--if-etag` and
 `--if-absent` make the write conditional. A failed condition writes nothing
 and exits with status 4 and the `conflicts`. Each change prints its
-idempotency key: reuse it with `--idempotency-key` if the outcome was
-uncertain.
+idempotency key on standard error before it is sent: reuse it with
+`--idempotency-key` if the outcome was uncertain.
 
 `POST /records/change` applies an atomic batch of 1 to 32 operations over
 at most 4 tables, each `(table, key)` once:

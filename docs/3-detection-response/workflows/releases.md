@@ -24,7 +24,8 @@ limacharlie --oid "$OID" workflow publish --project score-entity \
 
 `publish` needs `workflow.get` and `workflow.set`. It uploads the project
 bytes and every locked wheel once, then waits until the region has built the
-package, run its JSON suite and granted it. It prints `package_sha256`.
+package, run its JSON suite and granted it. It prints `package_sha256`, which
+the records use, and `artifact_sha256`, which names one built package.
 
 - **Targets.** Without `--target`, only your organization receives the
   package. To publish to several organizations in one upload, repeat
@@ -161,7 +162,7 @@ stored:
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer. |
 | `GRANT_EXCEEDED` | 422 | The policy grants more than the package declares. |
-| `CHILD_NOT_READY` | 422 | A pinned child release is not ready. |
+| `CHILD_NOT_READY` | 422 | A child is not active with the pinned package, does not allow subflows, is paused, or waits for a review. |
 | `UNSUPPORTED_VERSION` | 422 | The record is not version 3. |
 | `denied` | 403 | The writer lacks a permission the policy needs. |
 | `unavailable` | 503 | Workflows could not check the write. Retry. |
@@ -288,6 +289,11 @@ package, the profile, when each was selected and its policy fields. `rollback`
 writes the policy conditionally on the live record and prints the activation
 status. In the console, open the workflow's **Release history** tab and
 select **Roll back to this**.
+
+If the write fails, the error names the release it chose. Try again with
+`--to` and that release, not with `--back`: when the first write did land,
+`--back 1` would go one release further. A status of `unknown` means that the
+policy was written but its status could not be read.
 
 - The release keeps its review state. A denied release stays denied.
 - Revocations still apply.

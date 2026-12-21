@@ -156,10 +156,16 @@ Fleet status lists, for each organization you can read with
 `workflow_policy.get`, the workflow's state, release, package, author and
 when it was selected. Filter by workflow, package, [organization group](../../7-administration/access/user-access.md)
 or up to 256 explicit `--oid` values. Filtering happens on the server, and a
-policy write shows up on the next call. An organization whose datacenter
-cannot answer is listed as `unknown` with `SITE_UNAVAILABLE`, never left
-out. Look for `blocked`, `awaiting_review` and organizations still on the
-previous package.
+policy write shows up on the next call. Look for `blocked`,
+`awaiting_review`, `unknown` and organizations still on the previous package.
+
+With `--all`, an organization whose datacenter does not answer is asked again
+up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. It is
+never left out, and the command still exits with status 0. If a later page
+fails, the command prints the organizations it has with a `cursor` to
+continue from, and exits with status 4.
+
+In the console, the Workflows fleet page shows the same list.
 
 ### Roll back the fleet
 
@@ -264,11 +270,10 @@ once per rule and reason per minute. Reasons include `SOURCE_NOT_ALLOWED`,
 `RULE_NOT_ALLOWED` and `ORG_NOT_IN_REGION`. Limit refusals also produce a
 `workflow_limit_reached` event in the home organization.
 
-For chargeback, filter runs by tenant with
+For chargeback, list one tenant's runs with
 `limacharlie workflow run list --workflow score-entity --source-oid OID`, and
-read runs and events per source organization per month with the Python SDK:
-`Workflows(org).run_usage(period="YYYY-MM", by="source")`. The call needs
-`workflow_policy.get`.
+read the runs and events of every tenant for a month with
+[`workflow usage --by source`](governance.md#usage-by-source-organization).
 
 ## Limits
 
