@@ -80,7 +80,7 @@ The two are complementary. Vulnerability Reporting knows what software is instal
 
 ## One page for all of it
 
-The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network upgrade worklist (`NETWORK_CRYPTO`) and the email worklist (`EMAIL_MESSAGE`) are LCQL searches over a window you choose (1, 7 or 30 days). They are billed by events scanned, so they run only when you click Run, and the page asks first when the run would cost a cent or more, or when its cost cannot be estimated. The network worklist runs three searches, the email worklist two; each run's searches are priced together.
+The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. The network upgrade worklist (`NETWORK_CRYPTO`) and the email worklist (`EMAIL_MESSAGE`) are LCQL searches over a window you choose (1, 7 or 30 days). They are billed by events scanned, so they run only when you click Run, and the page asks first when the run would cost a cent or more, or when its cost cannot be estimated. The network worklist runs four searches, the email worklist two; each run's searches are priced together.
 
 ### The readiness headline
 
@@ -91,9 +91,22 @@ The top of the page states how much of your estate needs work: **"N of M hosts n
 
 When Vulnerability Reporting does not report M (an older version of the extension), the headline drops the denominator and reads **"N hosts need a crypto upgrade"**. Under the headline, a line says which hosts N counts: hosts whose installed software has a Legacy or Key exchange finding.
 
-Below it, a second line gives the number of Legacy items across every source the page counts: **"N legacy items to fix first."**, or **"No legacy items to fix."**. When a source could not be read, the line also says how many sources were not counted. There is no trend yet.
+Below it, a second line gives the number of Legacy items across every source the page counts: **"N legacy items to fix first."**, or **"No legacy items to fix."**. When a source could not be read, the line also says how many sources were not counted. When some of the legacy items are on internet-facing assets, the line gives their number too. There is no trend yet.
 
 The page bands Cloud Security findings by the control of the `pqc-readiness` framework that maps their rule, with one exception: `mail-inbound-tls-downgradable` (a mail domain without an MTA-STS policy in `enforce` mode or DANE) is counted under **Other**, not Legacy, although its control `pqc-5.1` is Legacy. `legacy` means weak cryptography in use or accepted today, and a missing enforcement policy is a hardening gap that nearly every domain has, so counting it as `legacy` would hide the weak cryptography that matters. The other rules of `pqc-5.1` (the legacy VPN IKE groups and IPsec ciphers) stay under Legacy. The rule's severity and the control's grading in Cloud Security are unchanged, and observed plaintext SMTP in the [email worklist](#the-email-worklist) stays `legacy`.
+
+### Internet-facing assets first
+
+Weak cryptography on a service exposed to the internet is more urgent than the same finding on an internal host. The **Internet-facing** filter at the top of the page limits the headline, the counts and the fixes to assets known to be internet-facing. The filter is kept in the address of the page (`?exposure=internet-facing`), so you can share or bookmark that view.
+
+| Source | An asset is internet-facing when |
+|---|---|
+| Vulnerability Reporting, Host Posture | The host has the [asset tag](../2-sensors-deployment/asset-tags.md) `lc:asset:exposure:internet-facing`. |
+| Cloud Security | Cloud Security found the resource reachable from the internet. |
+
+LimaCharlie does not guess: an asset outside this view is not proven to be internal. A host that nobody tagged is left out, so tag your internet-facing hosts, for example through the installation key. When a source cannot say which of its assets are exposed, the page says so instead of showing zero.
+
+Exports always contain every finding, whatever the filter.
 
 ### Findings grouped by fix
 
@@ -105,7 +118,7 @@ Within each band (Legacy, Key exchange, Signatures, Other), the page lists each 
 | Host Posture | One rule. |
 | Cloud Security | One rule. |
 
-Each fix shows its number of affected assets, its fix text and its severity. Fixes are sorted by affected assets, then by severity. A source shows its first ten fixes; **Show more fixes** reveals more. **Show the N affected assets** expands a fix into the assets it covers, each with an **Open** link to the finding in its own product, and the list loads more as you ask. A source with no finding in the selected band is not given an empty section: one line, **No findings in this band from:** followed by the sources, says so. The post-quantum status of a fix is shown only when the findings of the band differ in status.
+Each fix shows its number of affected assets, its fix text and its severity. A fix that affects internet-facing assets shows how many. Fixes with an internet-facing asset come first, then fixes are sorted by affected assets, then by severity. Fixes about TLS or SSH carry that label, and a filter shows only one of the two: the owner and the change are usually not the same. A source shows its first ten fixes; **Show more fixes** reveals more. **Show the N affected assets** expands a fix into the assets it covers, each with an **Open** link to the finding in its own product, and the list loads more as you ask. A source with no finding in the selected band is not given an empty section: one line, **No findings in this band from:** followed by the sources, says so. The post-quantum status of a fix is shown only when the findings of the band differ in status.
 
 The fix text is shown in full instead of cut to a line:
 
@@ -136,24 +149,45 @@ The **Observed in traffic** section turns the `NETWORK_CRYPTO` handshakes of the
 
 - **Where**: the process and its port, the program and how many destinations it reached, or the external server and how many of your processes reached it. A process the sensor did not report shows as **Unknown process** and is still counted.
 - **Negotiated**: the status (`legacy`, `classical` or `unknown`), the protocol version and the key exchange algorithm.
+- **Service Support** (your own services only): whether the service itself does post-quantum key exchange, see [What Service Support means](#what-service-support-means).
 - **Hosts**: the number of hosts in exactly that row. A host can appear in several rows.
 - **What to do**: the change to make, written for that row's protocol and version.
 - **View hosts**: opens the Query Console on a search that lists the hosts of that row.
 
-Rows that use `legacy` crypto (broken or deprecated, such as TLS 1.0 or a SHA-1 Diffie-Hellman) are marked urgent and listed first in every section. The top of the list gives their number, or says there was none in the window. Handshakes that already used a hybrid or post-quantum key exchange are only counted ("N handshakes already used post-quantum key exchange").
+Rows that use `legacy` crypto (broken or deprecated, such as TLS 1.0 or a SHA-1 Diffie-Hellman) are marked urgent and listed first in every section, then the services seen exposed to the internet. The top of the list gives the number of legacy rows and how many of them are on a service exposed to the internet, or says there was none in the window. It also counts the handshakes that already used a hybrid or post-quantum key exchange ("N handshakes already used post-quantum key exchange").
+
+Two filters narrow the list: internet-facing services, and TLS or SSH. They apply to the complete result, without a new search.
 
 The sections, most actionable first. Sections that are for awareness only, where nothing changes on your side, are collapsed by default:
 
 | Section | What it lists | Who acts |
 |---|---|---|
-| **Your services to upgrade** | Services on your hosts that accepted connections with a classical key exchange because the service does not support a post-quantum one (`UPGRADE_TARGET` `server` or `both` on inbound connections). One row per process and port. | You. For TLS, enable the `X25519MLKEM768` hybrid group (OpenSSL 3.5 and later and Go 1.24 and later offer it by default) or upgrade the TLS library; a service still on TLS 1.2 needs TLS 1.3 first. For SSH, enable `mlkem768x25519-sha256` or `sntrup761x25519-sha512` in `KexAlgorithms`, or upgrade to OpenSSH 9.9 or later. |
+| **Your services to upgrade** | Services on your hosts that accepted connections with a classical key exchange because the service does not support a post-quantum one (`UPGRADE_TARGET` `server` or `both` on inbound connections), and every service that accepted `legacy` crypto, whichever side was behind. One row per process and port. | You. Turn legacy crypto off on the service. For TLS, enable the `X25519MLKEM768` hybrid group (OpenSSL 3.5 and later and Go 1.24 and later offer it by default) or upgrade the TLS library; a service still on TLS 1.2 needs TLS 1.3 first. For SSH, enable `mlkem768x25519-sha256` or `sntrup761x25519-sha512` in `KexAlgorithms`, or upgrade to OpenSSH 9.9 or later. |
 | **Your software to upgrade** | Programs on your hosts whose TLS or SSH stack did not offer a post-quantum key exchange when connecting out (`UPGRADE_TARGET` `client` or `both` on outbound connections). One row per program. | You. Upgrade the program or its TLS or SSH library, or turn the hybrid group on in its configuration. A program that connected with TLS 1.2 or older needs TLS 1.3. |
 | **External services without post-quantum** | Servers your software reached that refused the post-quantum key exchange it offered (`UPGRADE_TARGET` `server` on outbound connections). One row per server. | The server's owner. Upgrade it if it is yours; otherwise ask the provider. Nothing changes on your hosts. |
 | **Clients connecting without post-quantum** (collapsed by default) | Clients that connected to your services without offering a post-quantum key exchange (`UPGRADE_TARGET` `client` on inbound connections). One row per process and port. | Usually nobody: these are remote clients you do not control. Upgrade them if they are yours. |
+| **Services using post-quantum** (collapsed by default) | Services on your hosts that selected a hybrid or post-quantum key exchange with a client that offered it. One row per process and port. | Nobody. The same service can also be listed above for clients that did not. |
 
 Each section shows its number of rows and the first ten; **Show more** adds ten at a time, over the complete result.
 
 The fix text comes from the structured fields of the event (direction, `UPGRADE_TARGET`, protocol and version), not from the sensor's `REMEDIATION` text.
+
+#### What Service Support means
+
+A library that supports `X25519MLKEM768` proves little: the group can be off, or never selected. The **Service Support** column states what the handshakes prove:
+
+| Value | What was seen |
+|---|---|
+| **Post-quantum on** | The service selected a post-quantum key exchange with some client. For SSH, where both sides send their full list, the service offers one. |
+| **Not on everywhere** | The same process and port selected it with some clients, but answered others that were ready without it, or was seen selecting it on fewer hosts than the row has. |
+| **Post-quantum not on** | The client was ready for it and the service answered without it. |
+| **Not tested** | No client offered it in the window, so nothing is known about the service. |
+
+#### Which services are exposed to the internet
+
+A row of your own services is marked **Internet-facing** when, in the window, a client with a public address connected to that service, or when the host has the tag `lc:asset:exposure:internet-facing`. When only some of the row's hosts are exposed, the row gives their number and a second link lists them.
+
+The other rows read **No internet exposure seen**. That is not proof that a service is internal: the sensor keeps only a few client addresses per service each day, and behind a load balancer or a proxy the service sees the address of the proxy. The address ranges Google Cloud uses for its load balancers and health checks, and the address Azure uses for its health probe, are not counted as internet clients. Tag the hosts you know to be exposed.
 
 #### Results are kept, and running again
 
@@ -204,7 +238,7 @@ The panel also notes three limits:
 
 The page exports a CSV of every source and a CycloneDX 1.6 cryptographic bill of materials (CBOM) for the organization: algorithms, vulnerable libraries, host and cloud TLS and IKE configurations, network handshakes and certificates. Key material is never included.
 
-Once a worklist was run, both files carry its rows. In the CSV each network worklist row has `source` `network`, its `section` (`services`, `software`, `external` or `clients`), the process, port or destination, `tls_version`, the host and observation counts, the status and algorithm, and the fix in the `Remediation` column; `source_ref` holds the LCQL that lists its hosts. The CBOM has one protocol component per row of your own services, software and clients. External servers are not assets of your organization, so they are in the CSV only. Email worklist rows have `source` `email`, their `section` (`dkim`, `servers`, `providerHops` or `partners`), the key, server or sender domain, `owner`, `legacy_reason`, the message count and the fix; `source_ref` holds the LCQL that lists their messages. The CBOM carries your own domain's DKIM keys (as public keys, with algorithm and size) and your own mail servers' weak connections. Sending services' keys, provider hops and partners are not assets of your organization, so they are in the CSV only. A worklist that was not run is listed as left out of both files.
+Once a worklist was run, both files carry its rows. In the CSV each network worklist row has `source` `network`, its `section` (`services`, `software`, `external`, `clients` or `ready`), the process, port or destination, `tls_version`, the host and observation counts, the status and algorithm, and the fix in the `Remediation` column; `source_ref` holds the LCQL that lists its hosts. Rows of your own services also have `service_pq` (`enabled`, `partial`, `not_enabled` or `not_tested`) and `internet_hosts`, the number of the row's hosts seen exposed to the internet (0 means none was seen, not that the service is internal). The CBOM has one protocol component per row of your own services, software and clients. External servers are not assets of your organization, so they are in the CSV only. Email worklist rows have `source` `email`, their `section` (`dkim`, `servers`, `providerHops` or `partners`), the key, server or sender domain, `owner`, `legacy_reason`, the message count and the fix; `source_ref` holds the LCQL that lists their messages. The CBOM carries your own domain's DKIM keys (as public keys, with algorithm and size) and your own mail servers' weak connections. Sending services' keys, provider hops and partners are not assets of your organization, so they are in the CSV only. A worklist that was not run is listed as left out of both files.
 
 ## Rolling it out across many organizations
 
