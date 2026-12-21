@@ -151,9 +151,10 @@ at any depth.
   make with `ctx.random` stays the same when the step runs again.
 
 **Reads.** `key` names a read within the step, so a retry of the step reuses the
-result it already has. Always use a key with the same `args`. The results of all
-reads of a step are at most 256 KiB together. A failed `ctx.read` ends the
-attempt, and the activity cannot catch it.
+result it already has. Always use a key with the same `args`. The result of one
+read is at most 64 KiB, and those of all reads of a step 256 KiB together. Over
+that, the step fails with `infrastructure`. A failed `ctx.read` ends the attempt,
+and the activity cannot catch it.
 
 **Limits.** An activity that goes over one of these fails with `user_error`:
 
@@ -351,7 +352,8 @@ function.
   parts. Keys are compared within one part, not across parts.
 - A run and its child workflows start at most 4,096 steps. Each item counts as
   one more than the steps in it, so with one step per item that is about 2,000
-  items. For more, start several runs.
+  items. Over that, the run ends as `blocked`, also with `mode="settled"`. For
+  more items, start several runs.
 - The activity that splits the list can return at most 128 KiB.
 
 ### Results of a map
@@ -383,8 +385,9 @@ whatever its mode:
 - An item that is `blocked`, for example by a denied approval, ends the run as
   `blocked`.
 - When the map's `timeout_s` passes, the run ends `timed_out` with `deadline`,
-  and the results of the finished items are lost. Give the map more time than
-  its slowest items need, with their retries.
+  and the results of the finished items are lost. For a map inside an item of
+  another map, only that item ends this way. Give the map more time than its
+  slowest items need, with their retries.
 - Results over 512 KiB together fail the step with `result_limit`.
 - An item with a write whose outcome is unknown holds the map. The run is
   `needs_resolution` until you

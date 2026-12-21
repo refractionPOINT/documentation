@@ -112,16 +112,100 @@ child releases, the capture settings and the limits.
 
 ## Revocation
 
-Emergency revocation fences an organization, a workflow, a package or a
-release. `limacharlie workflow policy revoke` and `policy clear` need
-`workflow.revoke` and a conditional generation. A revoked release shows
-`revoked` in activation status, and privileged work in runs already started
-is refused at its next use. Clearing a fence does not bring the release
-back by itself: [write the policy again](releases.md#when-to-write-the-policy-again)
-or, when the policy requires review, approve the release again.
+Revoke to stop a workflow in an emergency. The releases that the revocation
+covers show `revoked`, new runs are refused, and runs that already started end
+as `blocked` with `authorization_revoked` at their next step. A request that was
+already sent cannot be recalled: check it and
+[reconcile it](operations.md#reconcile-an-unknown-write).
 
-A policy change cannot recall an external request that was already handed
-off. Inspect in-flight effects and reconcile them.
+A revocation names one scope. Previewing, revoking, listing and clearing need
+only `workflow.revoke`, as a user or with an API key.
+
+| `--selector` | `--value` | Covers |
+| --- | --- | --- |
+| `workflow` | The workflow's name | Every release of the workflow |
+| `artifact` | An `artifact_sha256` | Every release that uses this build |
+| `bindings` | A `bindings_sha256` | Every release with these exact bindings |
+| `org` | The organization ID | Every workflow of the organization |
+
+A release is covered too when a child workflow it pins, at any depth, is.
+`workflow release get` shows both digests.
+
+### Preview a revocation
+
+A preview shows what a revocation would stop. It changes nothing.
+
+```bash
+limacharlie --oid "$OID" workflow policy preview-revocation \
+  --selector workflow --value score-entity
+```
+
+| Field | Meaning |
+| --- | --- |
+| `affected_workflows`, `affected_releases`, `active_runs` | Totals for the whole scope, not for the page. `active_runs` does not count runs in `needs_resolution`. |
+| `items` | The releases covered, also ones that are no longer live. `via_child` names the child workflow that a release is covered through. |
+| `incomplete` | The organization has more than a preview reads, so the totals are lower bounds |
+| `denied` | Whether the scope is revoked now |
+| `generation` | What the next `revoke` or `clear` of this scope needs. `0` if it was never revoked. |
+
+### Revoke and clear
+
+Send the `generation` of the preview. If someone changed the scope in the
+meantime, the request is refused: preview again.
+
+```bash
+limacharlie --oid "$OID" workflow policy revoke \
+  --selector workflow --value score-entity --reason "TICKET-123" \
+  --expected-generation "$GENERATION" --idempotency-key "$KEY"
+```
+
+`policy revocations` lists the revocations in force, the latest change first,
+with who made each one and why. Clear one with its `revocation_id` and
+`generation`:
+
+```bash
+limacharlie --oid "$OID" workflow policy revocations
+limacharlie --oid "$OID" workflow policy clear --revocation-id "$REVOCATION_ID" \
+  --reason "TICKET-123 resolved" --expected-generation "$GENERATION" --idempotency-key "$KEY"
+```
+
+Clearing does not bring a release back by itself:
+[write the policy again](releases.md#when-to-write-the-policy-again) or, when
+the policy requires review, approve the release again. Runs that started before
+the revocation stay stopped: start new ones.
+
+In the console, open **Tools** and select **Revoke**, or select **Revoke** on
+a workflow or a release. The page lists the active revocations, shows what a
+new one affects, and asks for a reason before you confirm.
+
+### Stop a connection
+
+No revocation names a connection. To stop everything that uses a shared
+connection, such as `okta`, disable its `workflow_connection` record. To see
+what that stops, preview it with the GUID of the record. You need
+`workflow_policy.get.mtd` to read the GUID, `workflow.revoke` for the preview,
+and `workflow_policy.set.mtd` to disable the record:
+
+```bash
+CONNECTION_GUID=$(limacharlie --oid "$OID" --output json \
+  api 'hive/workflow_connection/{oid}/okta/mtd' | jq -r .sys_mtd.guid)
+limacharlie --oid "$OID" workflow policy preview-revocation \
+  --selector connection --value "$CONNECTION_GUID"
+limacharlie --oid "$OID" hive disable --hive-name workflow_connection --key okta
+```
+
+This preview has no `generation`. It does not list a release made before the
+connection's `host`, `kind`, `header` or `secret` last changed, because that
+release cannot use the connection any more.
+
+Once the record is disabled, new runs of these workflows are refused with
+`STALE_REFERENCES`. Running runs and their child runs are refused when they next
+use the connection. A `w.read` or `w.effect` step then ends as `blocked`. An
+activity whose `ctx.read` is refused ends as `failed` with `user_error`.
+
+Enable the record to allow its use again, with no new review. In the console,
+open **Tools**, select **Connections** and open the connection: the page shows
+what **Disable connection** affects.
 
 ## Run limits
 

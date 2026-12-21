@@ -78,8 +78,9 @@ permissions decide what a caller can do.
 | Read or delete captured evidence | `workflow.evidence.get` or `workflow.evidence.del`, respectively |
 | Export evidence | `workflow.evidence.export`, `workflow.evidence.get` |
 | Create a replay | `workflow.evidence.replay`, `workflow.evidence.get`, `workflow.get` |
+| Read a replay, or list the ones you created | `workflow.evidence.get`, `workflow.get` |
 | Read usage and monthly limits | `workflow_policy.get`, plus `workflow_policy.set` to change a limit |
-| Emergency revocation | `workflow.revoke` |
+| Preview, make, list or clear an [emergency revocation](governance.md#revocation) | `workflow.revoke` |
 
 The console lists workflows with `workflow.get.mtd`. Writing record
 metadata, such as `enabled`, also needs the hive's `.mtd` permission.

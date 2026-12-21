@@ -111,8 +111,8 @@ limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
 
 The run graph shows each step with its state. Start another run with
 `{"flag": false}` and check that it takes `skip`. In the console, open the
-workflow and select **Canvas** to see the same plan, with the run's states
-on each step.
+workflow in **Library** and select **Canvas** to see the plan. Open the run in
+**Runs** to see the same plan with a state on each step.
 
 ## Next steps
 

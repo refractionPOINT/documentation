@@ -28,6 +28,8 @@ them with the [Hive](../../7-administration/config-hive/index.md) API.
 | Read health and key queues | `GET /health/{workflow}`, `POST /health/search`, `POST /queues/search` | `workflow.run.get` |
 | Read table records | `POST /records/search` | `workflow_policy.get` |
 | Change table records | `POST /records/change` | `workflow_policy.get`, `workflow_policy.set` |
+| Preview a revocation or list those in force | `POST /revocations/preview`, `POST /revocations/search` | `workflow.revoke` |
+| List the replays you created | `POST /replays/search` | `workflow.get`, `workflow.evidence.get` |
 | Read usage | `POST /usage` | `workflow_policy.get` |
 
 To see the exact fields of a request or response, such as `StartRunRequest`
@@ -222,6 +224,8 @@ After a failed rollback, `err.release_sha256` is the release it had chosen.
 | `release_history(workflow)`, `rollback_policy(workflow, to=... or back=...)` | [Roll back](releases.md#roll-back) |
 | `change_records(ops=[...], idempotency_key=...)` | Change [table records](data.md#change-records) |
 | `list_reviews()` | One page of releases that wait for a review |
+| `preview_revocation(selector=..., value=...)`, `list_revocations()` | [What a revocation would stop](governance.md#revocation), and one page of those in force |
+| `list_replays()` | One page of the [replays you created](testing.md#replay-recorded-observations) |
 | `fleet_pages(workflow=..., package_sha256=...)` | [Fleet status](multi-org.md#check-the-fleet) |
 | `usage_by_source(period, workflow=None)` | A month's usage with every source organization |
 

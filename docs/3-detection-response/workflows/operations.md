@@ -58,8 +58,9 @@ longer.
 For the reasons `invalid_input`, `input_schema`, `invalid_output`,
 `result_limit`, `too_many_items`, `invalid_fanout` and `invalid_timer`, the job
 and its event also have a `detail`. It says which field or limit, never the
-value. Other reasons, such as `user_error` and `input_too_large`, have none. The
-run itself has only the `reason`.
+value. There is none when a `map` got something that is not a list. Other
+reasons, such as `user_error` and `input_too_large`, have none. The run itself
+has only the `reason`.
 
 Each activity job carries its timing: `queue_ms` (waiting for a sandbox),
 `boot_ms`, `dispatch_ms`, `exec_ms` (the code) and `e2e_ms`.
@@ -166,7 +167,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
 | `result_limit` | The output of the workflow is over 128 KiB, or the results of one `map` are over 512 KiB together | Read `detail`. Return less, or save the values in a table. |
 | `too_many_items` | A `map` got more than 256 items | Read `detail`, which has the count. [Split the list](language.md#items-of-a-map). |
-| `invalid_fanout` | A `map` got something that is not a list, or a key that is missing, repeated, or not text of 1 to 128 bytes | Read `detail`. Remove duplicates in an activity first, or use another `key_pointer`. |
+| `invalid_fanout` | A `map` got something that is not a list, or a key that is missing, repeated, or not text of 1 to 128 bytes | Read `detail`. Without one, the value is not a list. Remove duplicates in an activity first, or use another `key_pointer`. |
 | `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted, recreated or got new `columns` | [Write the policy again](releases.md#when-to-write-the-policy-again) |
@@ -228,17 +229,18 @@ The console draws the compiled plan as a read-only canvas. Open a workflow
 and select **Canvas**: branches are diamonds with their `then` and `else`
 edges, `map` and `spawn` are containers, `collect`, timers, reads, tables
 and effects each have their own shape, and a reviewed operation carries a
-shield. Select a step to open its source. Any entry in **Release history**
-opens that release's canvas.
+shield. Select a step to see its settings, then **Open code** to see its
+source. To see the canvas of an older release, select **Canvas** next to it
+in **Release history**.
 
 The canvas never changes a workflow. In the project editor it also follows
 the [Assistant](projects.md#build-a-workflow-with-the-assistant) while it
 writes the code.
 
-A run's canvas overlays its state on each step: the dominant state, counts
-for fan-out, attempts, timing and the branch actually taken. It is computed
-on the server per step, so a 256-item `map` is one node with counts. While a
-run is active, the picture can be up to 5 seconds old.
+Open a run to see its own canvas, with the state of each step: the dominant
+state, counts for fan-out, attempts, timing and the branch actually taken. It
+is computed on the server per step, so a 256-item `map` is one node with
+counts. While a run is active, the picture can be up to 5 seconds old.
 
 ```bash
 limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
@@ -246,9 +248,14 @@ limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
 ```
 
 `run graph` lists the steps with `states` (a count per state), `queued`,
-`attempts`, `branches`, the average `timing`, the last `reason`, up to 5
-`job_ids` and, for a child workflow, up to 5 `child_run_ids`. Those that need a
-resolution come first.
+`attempts`, `branches`, the average `timing`, a `reason`, up to 5 `job_ids`
+and, for a child workflow, up to 5 `child_run_ids`. The jobs that need a
+resolution come first, and so do the child runs that failed or need one.
+
+The `reason` of a step is the reason of one of its jobs: one that failed or
+needs a resolution if there is one, then a cancelled one, then one that is
+still going. A step whose jobs all completed has no `reason`, even if one was
+retried or recovered.
 
 `run io` returns a step's input and output, when the policy allows it; see
 [Step values](data.md#step-values). To review the plan before deploying,
@@ -271,6 +278,17 @@ limacharlie --oid "$OID" workflow queue list score-entity
 or `alerting`, and the open alerts. `health list` pages every workflow of
 the organization. The numbers are cheap to poll every minute for
 dashboards.
+
+The four `*_last_hour` numbers count the previous UTC clock hour and the
+current one so far, so they cover between one and two hours.
+`counted_since_ms` is the time they start from. The policy's
+[hourly limits](governance.md#live-controls) and `volume_per_hour` count the
+current clock hour alone, so do not compare them with these numbers. A CLI or
+SDK that is too old to know `counted_since_ms` refuses the response: upgrade
+it.
+
+In the console, open a workflow and select **Health**. The labels show the
+time the numbers start from, such as **Starts since 9:00 AM**.
 
 ### Health events
 
@@ -366,10 +384,11 @@ would feed itself. Start a different workflow, or add
 
 ## Approvals
 
-Open **Approvals**, select a waiting run and find its approval job. Check
-the operation, destination, arguments and business key. Expand **Details**
-before deciding, especially if the summary flags missing or extra fields.
-Check the expiry and vote count, then select **Approve** or **Deny**.
+Open **Approvals**. Under **Paused runs**, find a run that waits for approval
+and select **Review**. Check the operation, destination, arguments and
+business key. Expand **Approval · Details** before deciding, especially if the
+summary flags missing or extra fields. Check the expiry and vote count, then
+select **Approve** or **Deny**.
 Credentials in the text show as `[redacted]`, and a text over 2 KiB is cut
 and says so.
 
@@ -471,7 +490,9 @@ and still checks current authority.
 
 When a child run has an unknown write, the parent waits too. Its job is
 `needs_resolution` with the reason `child_needs_resolution`. It has a
-`child_run_id` and no `effect_id`, because the write belongs to the child.
+`child_run_id` and no `effect_id`, because the write belongs to the child. The
+run itself has that reason too, for as long as any of its children needs a
+resolution.
 
 1. List the `needs_resolution` jobs of the run in `child_run_id`. If one has the
    reason `child_needs_resolution` again, go on to its own `child_run_id`.

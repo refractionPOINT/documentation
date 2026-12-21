@@ -296,7 +296,7 @@ complete it.
 | `paused` | The policy sets `paused` |
 | `disabled` | The policy record is disabled |
 | `denied` | A reviewer denied this release |
-| `revoked` | The release or workflow was revoked |
+| `revoked` | The release was revoked, or a [revocation](governance.md#revocation) covers it |
 | `blocked` | A check failed after the write; read `reason` |
 
 A policy that is paused and also waits for review shows `awaiting_review`.
@@ -338,7 +338,8 @@ limacharlie --oid "$OID" workflow review approve --release-sha256 "$RELEASE" \
 shows the package, profile, grants, author and `can_review`, plus the proof
 and revision to send with the decision. Use `review deny` or
 `review revoke` with the same flags and a different key for another
-decision.
+decision. In the console, the queue is **Releases to review** under
+**Approvals**.
 
 Approval activates the release and arms its schedules; no second write is
 needed. A denial or revocation sticks to the release: writing the same
