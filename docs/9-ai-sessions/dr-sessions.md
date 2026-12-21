@@ -485,7 +485,7 @@ detect:
   event: DNS_REQUEST
   op: lookup
   path: event/DOMAIN_NAME
-  resource: lookup/threat-domains
+  resource: hive://lookup/threat-domains
 
 respond:
   - action: report

@@ -90,7 +90,7 @@ Using `is_global: true` means the suppression is org-wide — the counter is sha
 
 When the value you want to track is derived from a lookup (e.g., a GeoIP country from an IP address), the lookup metadata can be referenced in suppression key templates using the `.mtd` namespace.
 
-The `.mtd` namespace contains the metadata returned by the detection's lookup operator. The key name is the resource name with special characters replaced by underscores. For the [IP Geolocation](../5-integrations/api-integrations/ip-geolocation.md) lookup (`lcr://api/ip-geo`), the metadata is available under `.mtd.lcr___api_ip_geo`.
+The `.mtd` namespace contains the metadata returned by the detection's lookup operator, under a name taken from the resource. For the [IP Geolocation](../5-integrations/api-integrations/ip-geolocation.md) lookup (`lcr://api/ip-geo`), that name is `api_ip-geo`. It contains a hyphen, so read it with `index`, as in the rules below. See [Metadata Key Naming](#metadata-key-naming) for other lookups.
 
 **First time a user logs in from a new country:**
 
@@ -111,13 +111,13 @@ respond:
       keys:
         - 'first-country'
         - '{{ .event.USER_NAME }}'
-        - '{{ .mtd.lcr___api_ip_geo.country.iso_code }}'
+        - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
 This rule:
 
-1. Matches every `USER_LOGIN` event
-2. Looks up the `SOURCE_IP` via the GeoIP API
+1. Looks up the `SOURCE_IP` of every `USER_LOGIN` event via the GeoIP API
+2. Matches when the API has a result for the address
 3. Generates a suppression key from the user name and the resolved country ISO code
 4. Reports once per unique `(user, country)` combination per 30 days
 
@@ -140,7 +140,7 @@ respond:
       keys:
         - 'first-asn'
         - '{{ .event.USER_NAME }}'
-        - '{{ .mtd.lcr___api_ip_asn.autonomous_system_number }}'
+        - '{{ (index .mtd "api_ip-asn").autonomous_system_number }}'
 ```
 
 **First time a threat-intel-matched hash appears on a host:**
@@ -162,16 +162,26 @@ respond:
       keys:
         - 'first-ti-hash'
         - '{{ .event.HASH }}'
-        - '{{ .mtd.threat_intel_hashes.category }}'
+        - '{{ (index .mtd "threat-intel-hashes").category }}'
 ```
 
-> **Metadata Key Naming**
->
-> The `.mtd` key name is derived from the lookup resource name with `/` and `:` replaced by `_`. For example:
->
-> - `lcr://api/ip-geo` becomes `.mtd.lcr___api_ip_geo`
-> - `lcr://api/ip-asn` becomes `.mtd.lcr___api_ip_asn`
-> - `hive://lookup/my-list` becomes `.mtd.my_list`
+#### Metadata Key Naming
+
+The name under `.mtd` is the lookup's resource name without its `lcr://` or `hive://lookup/` prefix, and with `/` replaced by `_`. Other characters, hyphens included, are kept:
+
+| Resource | Name | In a template |
+|----------|------|---------------|
+| `lcr://api/ip-geo` | `api_ip-geo` | `{{ (index .mtd "api_ip-geo").country.iso_code }}` |
+| `lcr://api/ip-asn` | `api_ip-asn` | `{{ (index .mtd "api_ip-asn").autonomous_system_number }}` |
+| `hive://lookup/my-list` | `my-list` | `{{ (index .mtd "my-list").category }}` |
+| `hive://lookup/my_list` | `my_list` | `{{ .mtd.my_list.category }}` |
+
+A Go template cannot read a name that contains a hyphen after a dot, so a key such as `{{ .mtd.my-list.category }}` is rejected. Use `index` for those names.
+
+!!! warning "A wrong name is not an error"
+    A name or field that is not in the metadata renders as the constant text `<no value>`. The rule still saves and runs, but that part of the key is then the same for every event: the new-country rule above would report once per user, not once per user and country.
+
+    Earlier versions of this page used names such as `.mtd.lcr___api_ip_geo` and `.mtd.my_list` for these lookups, which have this effect. If you copied one, replace it with the form above. To see the real names, look at the `mtd` field of a detection made by the rule.
 
 ### Combining First-Seen with Other Operators
 
@@ -446,7 +456,7 @@ Since both Rule A and Rule B report the same detection name (`indicator-hit`), t
 |-----------|--------|---------|
 | `.event.*` | Raw event payload | `{{ .event.FILE_PATH }}` |
 | `.routing.*` | Event routing metadata | `{{ .routing.hostname }}` |
-| `.mtd.*` | Detection metadata from lookup operators | `{{ .mtd.lcr___api_ip_geo.country.iso_code }}` |
+| `.mtd.*` | Detection metadata from lookup operators | `{{ (index .mtd "api_ip-geo").country.iso_code }}` (see [Metadata Key Naming](#metadata-key-naming)) |
 
 ## Limitations
 

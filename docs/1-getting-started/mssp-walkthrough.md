@@ -898,8 +898,10 @@ respond:
       keys:
         - first-country
         - "{{ .event.USER_NAME }}"
-        - "{{ .mtd.lcr___api_ip_geo.country.iso_code }}"
+        - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
+
+The lookup's metadata is under a [name taken from the resource](../3-detection-response/behavioral-detection.md#metadata-key-naming). Copy it exactly: a wrong name still saves, and the country silently drops out of the key.
 
 #### Pattern 8: threat-feed-driven (lookup against a managed feed)
 
@@ -907,7 +909,7 @@ respond:
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/crimeware-ips
 respond:
   - action: report
@@ -1865,7 +1867,7 @@ Every 24 hours the manager re-fetches each feed and updates the corresponding `l
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/tor
 
 respond:
@@ -1875,7 +1877,7 @@ respond:
       level: medium
 ```
 
-The `?` in the path is the wildcard — match any element of the array.
+The `?` in the path is the wildcard — match any element of the array. The rule checks the destination of each connection, so it covers outbound traffic. To check both ends, use `event/NETWORK_ACTIVITY/?/?/IP_ADDRESS`. That form also matches inbound connections from a listed address, which an internet-facing host sees often.
 
 ### Your own block-lists
 
@@ -1908,7 +1910,7 @@ A standing rule:
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/soc-blocked-ips
 
 respond:
