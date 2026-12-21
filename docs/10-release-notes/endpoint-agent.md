@@ -5,6 +5,52 @@ Release notes for the EDR sensor installed on Windows, macOS, Linux and Chrome e
 !!! tip "Subscribe"
     Get each release as it ships with the [Endpoint Agent RSS feed](https://docs.limacharlie.io/10-release-notes/endpoint-agent.xml).
 
+## 2026-12-21
+
+### Endpoint Agent 5.6.1
+
+#### Bug Fixes
+
+- Windows: DNS and AMSI events no longer stop after the sensor is killed and restarted, as seen on Windows Server 2022.
+- Windows: DNS and AMSI collection now restarts on its own when Windows stops its trace session, instead of staying off until the sensor restarts.
+- Windows: fixed a sensor crash caused by reading shortcuts in the common Startup folder through the Windows shell.
+- Windows: Startup folder shortcuts with an upper-case `.LNK` extension are now reported.
+- Windows: a Startup folder shortcut to something other than a file, such as a Store app, is now reported by its own path instead of an empty one.
+- Windows: programs in the common Startup folder are no longer reported twice by `os_autoruns`, once under `%ProgramData%` and again under `%ALLUSERSPROFILE%`.
+- Windows: stopping the kernel driver no longer leaves its network callouts registered in the Windows Filtering Platform until the next reboot.
+- Windows App Control: an unsigned program carrying a malformed certificate table is now refused by an enforcing allowlist instead of running unjudged.
+- Windows App Control: a file the sensor cannot read is now reported as unreadable instead of unsigned.
+- Windows App Control: in permissive mode, an unsigned program whose permissions keep the sensor from opening it is now reported as refused, as an enforcing allowlist already refuses it. The running-process scan reports such a program and leaves it running.
+- App Control: a healthy Windows or macOS host in permissive mode no longer reports a lapsed lease.
+- macOS App Control: Apple's own programs, such as its developer tools, are now recognized as Apple code in permissive mode and in the running-process scan, as they already were when enforcing.
+- macOS and Windows: events waiting for the cloud's storage confirmation keep their resend protection when the host wakes from sleep.
+- Linux: after a suspend and resume, the sensor reports process, file, network and DNS events from every CPU again, instead of from one CPU until it restarts.
+- Linux: the sensor now stays in the cgroup it was started in, such as its systemd service's.
+- Kubernetes: a DaemonSet sensor now stays in its pod, so the pod's resource limits apply and a containerd restart no longer leads Kubernetes to start a second sensor.
+- Linux: stopping the sensor service no longer ends in a systemd failure status, a regression since 5.5.2.
+- Linux: a failed kernel acquisition start no longer closes a file the sensor was using, a regression since 5.5.2.
+- Linux: fixed another case where a process start was reported twice.
+- Linux and macOS: a process that runs another program in its place no longer has its exit reported twice.
+- Linux: a process that exits as the sensor starts is no longer reported as a running process with no parent, path or command line.
+- Linux: `container_list` no longer includes stopped containers unless `--include-stopped` is given.
+- Linux: a small `container_list` `--limit` no longer leaves out running containers.
+- Linux: `container_list --include-images` now lists Podman 4.0 and later images instead of reporting a daemon error.
+- Linux: `container_list` now says when the container runtime cut its list short.
+- Linux: `CONTAINER_IMAGE_DIGEST` is now filled in for Kubernetes containers running under containerd.
+- `mem_strings`, `mem_find_string` and `mem_read` now return an error for a process whose memory cannot be read, instead of empty results.
+- macOS: `mem_strings` on a protected process no longer makes the sensor use several gigabytes of memory.
+- The sensor no longer exits when it runs short of memory while receiving a component from the cloud.
+
+#### Improvements
+
+- Linux: `NETWORK_CONNECTIONS` events on container hosts are about a third smaller.
+- Linux: each connection in `NETWORK_CONNECTIONS` now carries `IS_CONTAINER`, `CONTAINER_ID` and `CONTAINER_POD_UID` only when they differ from the event's own top-level values.
+- Memory searches now read a process at most 16 MiB at a time, keeping the sensor's memory use low on large processes.
+- Linux: lower sensor memory use, by capping the number of memory pools the C library keeps.
+- The sensor now reads commands from the cloud while it is sending telemetry, so tasking is no longer held up behind a large upload.
+- A sensor that the cloud asks to reconnect while it is still starting now reconnects after half a second instead of five, so it starts recording sooner.
+- Windows: the kernel driver's network filters are now registered under a "LimaCharlie" provider in the Windows Filtering Platform, so firewall tools can attribute them.
+
 ## 2026-12-16
 
 ### Endpoint Agent 5.6.0
