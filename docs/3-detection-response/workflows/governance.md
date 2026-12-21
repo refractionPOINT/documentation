@@ -45,7 +45,7 @@ hold it.
 | `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | AI agents the workflow may ask, and their bounds; see [AI answers](requests.md#ai-answers) |
 | `activity_classes` | Resource classes activities may use |
 | `capture`, `inspect_fields`, `inspect_seconds` | What run data is kept and who may inspect it; see [Run data](data.md) |
-| `inspect_step_values` | Lets `run io` and the canvas show each step's input and output inside the inspect window |
+| `inspect_step_values` | Lets `run io` and the canvas show each step's input and output inside the inspect window; see [Step values](data.md#step-values) |
 | `limits` | Per-run resource limits; see below |
 
 A grant never exceeds what the package declares. A larger grant is refused
@@ -117,17 +117,20 @@ activity that holds a sandbox open.
 
 **A run ends after 24 hours by default.** Set `run_seconds`, up to 30 days,
 when a flow waits longer than that for a person, a signal or a timer.
-For a [delayed start](triggers.md#keyed-starts), make it cover the delay plus
-the work, or the run can be blocked once the delay ends. The inspect window,
-capture retention and `slow_seconds` also count from when the run was
-created, delay included. A policy that sets `cost_micros` is refused: cost
-limits are not available yet.
+The time counts from when the run begins. For a [delayed
+start](triggers.md#keyed-starts), that is when the delay ends or a `flush`
+ends it early, so the delay is not part of `run_seconds`. The inspect window,
+capture retention and `slow_seconds` count from the same moment.
+
+A policy that sets `cost_micros` is refused: cost limits are not available
+yet.
 
 ## Admission
 
 `max_active`, `max_starts_per_hour` and the event limits are separate from
 per-run limits and from monthly budgets. A start over a limit is refused
-with a reason and a `workflow_limit_reached` [health event](operations.md#health-events);
+with `budget_exceeded` (HTTP 429), and a `workflow_limit_reached`
+[health event](operations.md#health-events) names the limit;
 a keyed event at `max_active` waits as a pending key instead.
 
 When many starts arrive together, a manual start can return HTTP 503 with
@@ -148,6 +151,18 @@ usage. A configured zero limit at a nonzero revision blocks new starts.
 Change a limit with `budget set`, the observed expected revision and a new
 idempotency key. Counters are decimal strings: never round them through
 floating point. Counts are usage, not invoices.
+
+### Usage by source organization
+
+```bash
+limacharlie --oid "$OID" workflow usage --period 2026-12
+limacharlie --oid "$OID" workflow usage --period 2026-12 --workflow score-entity --by source
+```
+
+`usage` needs `workflow_policy.get`. It returns the month's runs and
+resource use. `--by source` adds the runs and events of every organization
+that sent work, and reads all the pages. To read one page at a time, add
+`--limit` (1 to 100) and then `--cursor`.
 
 ## Monitors and health thresholds
 

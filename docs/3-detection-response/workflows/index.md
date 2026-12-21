@@ -52,6 +52,7 @@ more policy write. See [Publish and activate](releases.md).
 5. [Operate runs](operations.md), watch health events and [roll back](releases.md#roll-back).
 6. Deploy to [many organizations](multi-org.md) from Git, or send detections from many
    organizations into one home organization.
+7. Call Workflows from the [API, an SDK or an AI assistant](api.md).
 
 ## Permissions
 
@@ -77,6 +78,7 @@ permissions decide what a caller can do.
 | Read or delete captured evidence | `workflow.evidence.get` or `workflow.evidence.del`, respectively |
 | Export evidence | `workflow.evidence.export`, `workflow.evidence.get` |
 | Create a replay | `workflow.evidence.replay`, `workflow.evidence.get`, `workflow.get` |
+| Read usage and monthly limits | `workflow_policy.get`, plus `workflow_policy.set` to change a limit |
 | Emergency revocation | `workflow.revoke` |
 
 The console lists workflows with `workflow.get.mtd`. Writing record
@@ -96,6 +98,8 @@ versions and limits.
 | --- | --- |
 | Run input | 512 KiB; 64 KiB from a D&R rule or a webhook |
 | Activity input | 512 KiB |
+| Activity output | 128 KiB |
+| Activity time | 120 seconds |
 | Run output | 128 KiB |
 | Live values in a run | 2 MiB |
 | One keyed event (queue message) | 16 KiB |
@@ -104,6 +108,8 @@ versions and limits.
 | Keys in one table read | 32 |
 | Table record | 8 KiB |
 | Steps in a plan | 512, nested at most 8 scopes deep |
+| Items in one `map` | 256 |
+| Child workflow depth | 4 |
 | Active runs per workflow (`max_active`) | 1 to 50,000 |
 | Starts per hour (`max_starts_per_hour`) | 1 to 1,000,000 |
 | Keyed events per hour (`max_events_per_hour`) | 1 to 5,000,000 |

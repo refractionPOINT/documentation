@@ -70,8 +70,51 @@ class = "small"
 | `triggers` | How runs may start: `manual`, `dr`, `webhook`, `schedule`, `subflow`. The policy must also allow each one. |
 | `capture_fields` | Fields that evidence capture may keep; see [Capture evidence](data.md#capture-evidence-deliberately) |
 | `[tables]` | Table aliases the flow uses, with `read` or `write` |
-| `[activities.<alias>]` | One Python activity: entry point, schemas, declared reads, timeout and resource class |
+| `[activities.<alias>]` | One Python activity: entry point, schemas, declared reads, timeout (at most 120 seconds) and resource class |
+| `[connections]`, `[reads]`, `effects`, `approvals` | What the project reads and changes outside; see [below](#connections-reads-and-effects) |
+| `[children]` | Child workflows by alias; see [Subflow](language.md#subflow) |
 | `[schedule]` | A schedule; see [Schedules](triggers.md#schedules) |
+
+Declare exactly what the project uses, and keep every list sorted. A missing
+or an unused entry is refused with `invalid_package`.
+
+The JSON schemas are a closed subset of JSON Schema: `type`, `properties`,
+`required`, `additionalProperties`, `items`, `enum`, `maxItems` and
+`maxLength`. Every object needs `properties` and
+`"additionalProperties": false`, and every array needs `items`.
+
+| Resource class | Memory | CPU |
+| --- | --- | --- |
+| `small` | 1 GiB | 0.5 |
+| `standard` | 2 GiB | 1 |
+| `large` | 4 GiB | 2 |
+
+### Connections, reads and effects
+
+A flow that turns off a cloud adapter and reads a sensor declares both
+operations, the connection they use and the fields the code may see:
+
+```toml
+effects = ["adapter.disable@1"]
+
+[connections.lc]
+adapter = "lc@1"
+operations = ["adapter.disable@1", "sensor.get@1"]
+
+[reads.sensor]
+operation = "sensor.get@1"
+binding = "lc"
+projection = ["/hostname"]
+max_calls = 1
+```
+
+`effects` lists every operation a `w.intent` names, and `approvals` the step
+ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
+`projection` holds the only fields the code sees, and `max_calls` (1 to 8)
+bounds the calls of one step. Some effects also need a read operation on
+the same connection, such as `okta.user@1` for `okta.suspend@1`: the error
+names it. See the [operation catalog](connectors.md) for the adapters and
+operations.
 
 `limacharlie workflow stubs --project . --out workflow_types.pyi` generates
 typed `Inputs`, `Config`, `Outputs` and `ProjectFlow` hints from the schemas
@@ -175,13 +218,40 @@ if result["ok"]:
     assert report["ok"], report["diagnostics"]
 ```
 
-## Edit a project with the Assistant
+## Build a workflow with the Assistant
 
-In the console, open a project file, select **Assistant** and choose an AI
-Sessions profile. The request includes the open file and your instructions,
-so keep credentials, customer data and live event samples out of both.
-**Apply** changes the open draft only. Check the files, then rebuild and
-test. For a Git-managed workflow, commit the result to your repository.
+In the console, open a project and select **Assistant**. Say what the
+workflow should do. The assistant writes the code, and the canvas next to it
+draws the steps as they are written. The canvas is read-only: change the
+workflow by editing the code or by asking the assistant.
+
+1. Pick an **AI profile** if you have several. It is one of your
+   [AI Sessions](../../9-ai-sessions/index.md) profiles and sets the model,
+   the account and the budget. The live canvas needs a profile that uses an
+   Anthropic model. With another provider, the assistant reads your draft and
+   suggests code that you copy in yourself.
+2. Send your request. The assistant works on a copy of the draft, up to
+   2 MiB of text. While it works, the editor shows its files and you cannot
+   edit them. New steps are marked **New** and the step being written is
+   marked **Writing**. When the code does not compile, the last steps that
+   did stay on the canvas, faded, and the error links to its line.
+3. Select **Review changes** to compare the files and see which steps were
+   added, changed or removed. Then select **Keep** or **Discard**. If you
+   edited the draft in the meantime, a warning says that **Keep** replaces
+   your edits.
+4. Save, build and test the draft. For a Git-managed workflow, commit the
+   files to your repository.
+
+The assistant has no access to your organization. It cannot save, publish or
+activate anything. It can run the project's own tests and graph in its
+sandbox. A message or a draft that appears to hold a credential is not sent,
+but do not rely on that: keep credentials, customer data and live event
+samples out of both.
+
+**Preview** draws your own unsaved edits without sending a request to the
+model. It also needs an AI profile with an Anthropic model. A preview is not
+a build. If it uses another compiler version than your region, the console
+says so, and only the build counts.
 
 You can also give your own AI agent the Workflows skill, which describes
 the project format, every flow step, the test loop and deployment:

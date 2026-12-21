@@ -42,11 +42,35 @@ limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID"
 limacharlie --oid "$OID" workflow run events --run-id "$RUN_ID"
 ```
 
-`run list` filters by workflow, release, state and `source_oid`. Jobs and
-events are separate paged reads; follow the returned cursors to the end.
-An occurrence is its step ID, branch or iteration path and attempt, so a
-repeated label does not identify the same work. Each activity job carries
-its timing: `queue_ms`, `boot_ms`, `dispatch_ms`, `exec_ms` and `e2e_ms`.
+`run list` returns every retained run that matches, newest first. The
+filters `--workflow`, `--state`, `--release-sha256` and `--source-oid`
+combine. Jobs and events are separate paged reads. A page can be short or
+empty and still have a `cursor`: only a missing cursor ends a list. An
+occurrence is its step ID, branch or iteration path and attempt, so a
+repeated label does not identify the same work.
+
+Each activity job carries its timing: `queue_ms` (waiting for a sandbox),
+`boot_ms`, `dispatch_ms`, `exec_ms` (the code) and `e2e_ms`.
+
+### Steps that wait for a sandbox
+
+Each activity runs in its own sandbox. When none is free, the step waits. The
+console shows it as **Waiting for a slot**, the run graph counts it in
+`queued`, and its `queue_ms` grows.
+
+- Waiting does not use up the step's timeout or a retry attempt. The timeout
+  starts when the sandbox has the code and its input.
+- Only the end of the run, or of the `map`, `group` or child workflow around
+  the step, ends the wait. The job is then `timed_out` with the reason
+  `deadline`, or `cancelled`.
+
+### Job states
+
+A job ends as `completed`, `failed`, `blocked`, `partial`, `timed_out` or
+`cancelled`. `needs_resolution` means that someone must act. While it waits,
+the state says for what: `timer`, `signal`, `approval`, `callback`,
+`collect`, `subflow` (a child workflow), `joining` (the items of a fan-out)
+or `restore_wait`. `reason` gives the cause.
 
 ## The canvas
 
@@ -57,21 +81,27 @@ and effects each have their own shape, and a reviewed operation carries a
 shield. Select a step to open its source. Any entry in **Release history**
 opens that release's canvas.
 
+The canvas never changes a workflow. In the project editor it also follows
+the [Assistant](projects.md#build-a-workflow-with-the-assistant) while it
+writes the code.
+
 A run's canvas overlays its state on each step: the dominant state, counts
 for fan-out, attempts, timing and the branch actually taken. It is computed
-on the server per step, so a 256-item `map` is one node with counts.
+on the server per step, so a 256-item `map` is one node with counts. While a
+run is active, the picture can be up to 5 seconds old.
 
 ```bash
 limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
 limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
 ```
 
-`run io` returns a step's input and output, each up to 64 KiB, only when the
-release's policy sets `inspect_step_values: true`, the run is inside its
-`inspect_seconds` window and you hold `workflow.evidence.get`. Otherwise it
-returns `available: false` with the reason. To review the plan before
-deploying, render it offline with
-[`workflow graph`](testing.md#render-the-plan).
+`run graph` lists the steps with `states` (a count per state), `queued`,
+`attempts`, `branches`, the average `timing`, up to 5 `job_ids` and the last
+`reason`.
+
+`run io` returns a step's input and output, when the policy allows it; see
+[Step values](data.md#step-values). To review the plan before deploying,
+render it offline with [`workflow graph`](testing.md#render-the-plan).
 
 ## Health
 
@@ -189,6 +219,8 @@ Open **Approvals**, select a waiting run and find its approval job. Check
 the operation, destination, arguments and business key. Expand **Details**
 before deciding, especially if the summary flags missing or extra fields.
 Check the expiry and vote count, then select **Approve** or **Deny**.
+Credentials in the text show as `[redacted]`, and a text over 2 KiB is cut
+and says so.
 
 With the API, fetch the pending approval before deciding. A decision request binds the run, job,
 occurrence, approval ID, intent digest and expected revision. Keep its

@@ -104,6 +104,7 @@ A profile is a named set of tools. Add the profile's name to the URL to offer th
 | `deception`, `deception_readonly` | Decoys, coverage and hits | `deception_plan`, `deception_list_decoys`, `deception_list_hits` |
 | `mitigation`, `mitigation_readonly` | CVE exposure and mitigations | `mitigation_get_status`, `mitigation_get_exposure` |
 | `app_control`, `app_control_readonly` | Application and Network Control | `app_control_get_status`, `app_control_list_observations` |
+| `workflows`, `workflows_readonly`, `workflows_approval`, `workflows_policy` | Workflows (experimental). Offered only where Workflows is turned on. | See [Workflows with an AI assistant](../3-detection-response/workflows/api.md#ai-assistants-mcp) |
 
 The full list for each profile is in the [server source](https://github.com/refractionPOINT/lc-mcp-server/blob/master/internal/tools/registry.go). For a first connection, use a read-only profile with a read-only key.
 
