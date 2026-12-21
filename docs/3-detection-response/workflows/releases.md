@@ -50,9 +50,10 @@ the records use, and `artifact_sha256`, which names one built package.
   package again after an organization [stopped holding it](#how-long-an-organization-holds-a-package).
   A key is 1 to 128 characters.
 
-The CLI needs the trusted upload origin in `WORKFLOWS_UPLOAD_ORIGIN` and
-the bucket name in `WORKFLOWS_UPLOAD_BUCKET`. Signed upload URLs carry no
-API credentials. Keep them private.
+Publishing needs no settings and no toolchain. The CLI uploads only to
+`https://storage.googleapis.com` and does not use a proxy for it, so the
+machine needs direct access to that host and to the API. The upload carries no
+API credentials.
 
 Publishing leaves Hive unchanged. Nothing runs until a policy selects the
 package.

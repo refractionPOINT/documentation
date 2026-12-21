@@ -36,7 +36,7 @@ Options after `--` go to pytest. A path after `--` runs only the tests in
 it. `--case SUITE/CASE` runs one suite case, `--no-suite` runs only pytest,
 and `--junit FILE` writes a report.
 
-- The flow runs in the installed `workflow-tool` simulator, the same one the
+- The flow runs in the simulator of the toolchain, the same one the
   regional build uses, so local and hosted behavior cannot drift.
 - The clock is virtual. Delays, timers, `collect` waits and table TTLs take
   no real time.
@@ -49,8 +49,7 @@ and `--junit FILE` writes a report.
   the test with its step ID. A signal with no fake times out, which is how
   you test that branch.
 
-It needs the toolchain from [Install the toolchain](projects.md#install-the-toolchain)
-and `pytest`.
+It needs `pytest` and a machine that is [set up](projects.md#set-up).
 
 ## Write a pytest test
 

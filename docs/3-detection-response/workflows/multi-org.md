@@ -35,7 +35,8 @@ limacharlie --oid "$CONTROL_OID" workflow publish --project score-entity \
 The region builds and tests the package once. Publish again for each
 region, and in batches of 2,048 for larger fleets: the region verifies the
 bytes and reuses the build. A target in another region is refused before
-anything is uploaded.
+anything is uploaded. The CI job needs only `pip install limacharlie`; see
+[Set up](projects.md#set-up).
 
 ### Keep the records in Git
 
