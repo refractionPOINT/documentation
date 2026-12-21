@@ -61,7 +61,9 @@ A selector is `input.<field>`, `config.<field>`, `<step_id>.<field>` or
 or the whole result of a table step. Selectors are checked against the
 package and catalog. Activity logs are kept only with `activity.log`.
 
-Omitting capture does not mean capture everything. Required evidence can prevent
+Omitting capture does not mean capture everything: such a run is not recorded,
+and you cannot export or [replay](testing.md#replay-recorded-observations) it
+later. Required evidence can prevent
 work from advancing if the evidence cannot be retained or its authority is lost.
 Collecting fewer fields can protect privacy, but can also make a later replay
 incomplete. Test that tradeoff before activating the release.
@@ -73,6 +75,7 @@ The evidence of one run is bounded:
 | One value | 64 KiB |
 | Recorded observations | 512 |
 | All values together | 1 MiB |
+| Log lines | 16 KiB for each attempt of an activity, 256 KiB for the run |
 
 A value that does not fit is left out, and the rest is kept. The evidence is
 then `incomplete`, and the export lists each missing value under `omitted`

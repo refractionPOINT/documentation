@@ -238,10 +238,10 @@ max_calls = 1
 `effects` lists every operation a `w.intent` names, and `approvals` the step
 ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
 `projection` holds the only fields the code sees, and `max_calls` (1 to 8)
-bounds the calls of one step. Some effects also need a read operation on
-the same connection, such as `okta.user@1` for `okta.suspend@1`: the error
-names it. See the [operation catalog](connectors.md) for the adapters and
-operations.
+is how many different keys one step can use with `ctx.read`. Some effects also
+need a read operation on the same connection, such as `okta.user@1` for
+`okta.suspend@1`: the error names it. See the
+[operation catalog](connectors.md) for the adapters and operations.
 
 `limacharlie workflow stubs --project . --out workflow_types.pyi` generates
 typed `Inputs`, `Config`, `Outputs` and `ProjectFlow` hints from the schemas

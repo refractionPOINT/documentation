@@ -50,7 +50,8 @@ ID: a second run for the same event would then write again.
   another Secret or recreate it. Workflows does not send the change again. Check
   the destination. If the change is still needed, use a new key.
 - After a lost reply, the write may or may not have happened. Workflows never
-  sends it again by itself: the run stops as `needs_resolution` until you
+  sends it again by itself. The run, and any parent run, waits as
+  `needs_resolution`: you have to
   [reconcile it](operations.md#reconcile-an-unknown-write).
 
 Only `cases.create@1` can be looked up later, with `cases.receipt@1`. For every
