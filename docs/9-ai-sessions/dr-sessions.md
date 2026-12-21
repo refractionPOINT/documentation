@@ -326,7 +326,7 @@ task_budget_tokens: 200000
 
 | Claude model | Default effort |
 |--------------|----------------|
-| Opus 5.5 (the `opus` alias), Sonnet 5.5 (the `sonnet` alias), Haiku 5.5 | `medium` |
+| Opus 5.6 (the `opus` alias), Opus 5.5, Sonnet 5.5 (the `sonnet` alias), Haiku 5.5 | `medium` |
 | Fable 5 and 5.1, Opus 5, Opus 4.8, Opus 4.6, Sonnet 5, Sonnet 4.6 | `high` |
 | Opus 4.7 | `xhigh` |
 | Haiku 4.5 (the `haiku` alias) | none, the model takes no effort setting |
@@ -345,7 +345,7 @@ Each case shows in the session as an `effort_set`, `effort_default`, `effort_adj
 In the console's AI agent form, the **Effort** field sets it. In an inline profile or an `ai_agent` record:
 
 ```yaml
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: low
 max_budget_usd: 2.0
 ```
