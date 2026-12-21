@@ -146,7 +146,7 @@ action:
 
 ### Header conditions on IIS
 
-A rule for IIS can refuse a request whose header holds a string, on any path. It was added for an exploited HTTP.sys flaw (CVE-2026-145705) that needs a `Range` header asking for two or more pieces of a file. Microsoft offers no workaround short of the update, and the only machine-wide switch waits for a restart of the HTTP service or a reboot. A rule that refuses a `Range` header holding a comma refused every multi-range form tested, on Windows Server 2016, 2019 and 2022, patched and unpatched, over HTTP/1.1, HTTP/2 and HTTP/3, with no restart. Requests for a single range, and requests with no `Range` header, were served as before.
+A rule for IIS can refuse a request whose header holds a string, on any path. It was added for an exploited HTTP.sys flaw (CVE-2026-145705) that needs a `Range` header asking for two or more pieces of a file. Microsoft offers no workaround short of the update, and the only machine-wide switch waits for a restart of the HTTP service or a reboot. A rule that refuses a `Range` header holding a comma refused every multi-range form tested, on Windows Server 2016, 2019 and 2022 over HTTP/1.1 and HTTP/2, and on 2022 also over HTTP/3 and without the update, with no restart. Requests for a single range, and requests with no `Range` header, were served as before.
 
 ```yaml
 platforms: [windows]
@@ -162,12 +162,12 @@ action:
 - With `servers: [iis]`, a header condition is `{name, contains, probe_value}`. `present` is refused: Request Filtering refuses a string in a header and cannot test whether one is there.
 - `contains` is 1 to 64 printable ASCII characters, with no space and none of `"` `'` `%` `[` `\` `]`.
 - `probe_value` is the value the sensor's check sends the header with. It is required, is 1 to 128 printable ASCII characters with no space at either end, and must hold `contains` (letter case aside): otherwise the check would prove nothing.
-- `name` follows the same rules and refused names as on Linux.
+- `name` follows the same rules and refused names as on Linux. `User-Agent` and `Accept` are refused too, because the sensor's check sends its own.
 - A rule has exactly one header condition and no `path`: Request Filtering cannot require two headers, or a path and a header, together. Write two rules instead. The same header and string twice in one record is refused.
 - A rule's own `probe` may carry `headers`, naming its condition's header, to send it at the probe's path.
 - Everything refused for IIS above stays refused: `methods`, `query`, `allow_from`, `app_ports` and a status other than 404.
 
-**What it matches.** A request is refused when it carries a header of that name (in any letter case) whose value, without the spaces and tabs around it, holds the string anywhere, in any letter case. One matching header is enough. HTTP.sys answers 400 to a request with two `Range` headers before IIS runs, so a decoy second header cannot hide the value. For another header name, how HTTP.sys and IIS treat a duplicated header has not been measured: a record that uses another name must measure it first.
+**What it matches.** A request is refused when it carries a header of that name (in any letter case) whose value, without the spaces and tabs around it, holds the string anywhere, in any letter case. One matching header is enough. HTTP.sys answers 400 to a request with two `Range` headers before IIS runs, so a decoy second header cannot hide the value. With a made-up header sent twice, IIS refused the request when either copy held the string (tested on Windows Server 2016 and 2019). Other standard headers have not been measured: a record that uses another name must measure it first. IIS may also refuse a request whose header holds a `%` that is not followed by two hex digits, by Microsoft's documented default. A `Range` header never does, but a cookie or a `Referer` can.
 
 **How the sensor applies it.** For each header rule, the sensor adds one filtering rule at the server level of the IIS configuration, named `zz-limacharlie-mitigation-<id>-r<n>` (the mitigation's id and the rule's position). It scans only that header, never the URL or the query string, and denies only that string. If the server level already has a filtering rule with that name, the sensor refuses (`target_exists`) and writes nothing. Your own filtering rules are left alone. The sensor never locks the entry: a lock would make every site whose `web.config` touches request filtering fail with `500.19`. In tests on Windows Server 2019 and 2022, pages already in HTTP.sys's kernel cache were refused to matching requests too, and no page entered the cache while the rule held.
 
@@ -177,7 +177,7 @@ As with sequences, every site and application must enforce the rule. A site or a
 
 **Blocks, in use and monitor mode.** The W3C log does not record request headers.
 
-- **Blocks are inferred.** A W3C line answered `404.19` is reported as a [`mitigation.blocked` event](events.md) with `kind: web_path`, `server: iis` and `headers: "inferred"`, but only when the mitigation has exactly one header rule and the server level held no other filtering rule when the sensor last read it. Otherwise IIS's substatus cannot tell whose rule refused the request: the line is not reported, and the status shows `block_reporting: partial`.
+- **Blocks are inferred.** A W3C line answered `404.19` is reported as a [`mitigation.blocked` event](events.md) with `kind: web_path`, `server: iis` and `headers: "inferred"`, but only when the mitigation has exactly one header rule and neither the server level nor any site or application had another filtering rule when the sensor last read them. Otherwise IIS's substatus cannot tell whose rule refused the request: the line is not reported, and the status shows `block_reporting: partial`.
 - **In use** is `unknown` for a header rule. IIS answers `206` to a `Range` request whether it asked for one piece or several.
 - **Monitor mode** is not available for a header rule (`monitor_unsupported`), as on Linux.
 
@@ -231,10 +231,10 @@ The sensor checks the IIS configuration file and the `web.config` of each site a
 - Blocks are reported from the W3C logs, within about two minutes.
 - Windows Server 2016 and later, with Request Filtering installed.
 - A header condition refuses its string anywhere in that header's value, on every path and method of every site on the host.
-- Only `Range` has been measured for header conditions (duplicate headers, HTTP/2 and HTTP/3). Windows Server 2025 has not been measured, nor how real clients react to a refused multi-range request.
+- Of the standard headers, only `Range` has been measured for header conditions (HTTP/3 on Windows Server 2022 only). Windows Server 2025 has not been measured, nor how real clients react to a refused multi-range request.
 - Programs that use HTTP.sys without IIS (WinRM, AD FS, SQL Server Reporting Services and others) are not covered by a header condition.
 - A `web.config` in a folder below an application that removes the header rule is found only when a probe requests that folder.
-- Blocks of a header rule are inferred from substatus 19, and are not reported while another filtering rule is in place at the server level.
+- Blocks of a header rule are inferred from substatus 19, and are not reported while the server, a site or an application has another filtering rule. A filtering rule in a folder's own `web.config` is not seen, and its refusals would be reported as this mitigation's.
 
 ## Limits that apply to every server
 
