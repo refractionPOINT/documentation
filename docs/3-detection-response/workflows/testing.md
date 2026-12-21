@@ -95,6 +95,7 @@ def test_shadow_mode_scores_without_saving():
 | `Fault(status, code)` | Raise from a fake to fail that step, for example `Fault("failed", "not_sent")` |
 | `fakes.table_faults["step_id"] = Fault(...)` | Fail a table step |
 | `run.state`, `run.output`, `run.step(id)`, `run.intents`, `run.effects`, `run.logs` | Assertions |
+| `run.detail` | Which value was missing or did not fit its schema, when that ended the run |
 | `run.to_case(ref)`, `write_case(path, run, ref)` | Turn the run into a JSON suite case |
 
 `trigger` takes `kind`, `key`, `source_oid` and, for `kind: "dr"`, `rule`:
@@ -168,12 +169,19 @@ In a JSON suite case, answer the call with an observation:
 }
 ```
 
-`result` can also be `{"status": "failed"}`, `timed_out`, `denied` or
-`unknown`. Leave `request` out to accept any inputs.
+Leave `request` out to accept any inputs. `result` can also be one of these,
+and a `Fault` in pytest does the same:
+
+| `status` | What the parent does |
+| --- | --- |
+| `failed` | The step fails, with the reason `child_outcome`. This stands for any child that failed, timed out, was cancelled or completed in part. |
+| `timed_out` | The step's own `timeout_s` passed before the child ended. The step and the run end `timed_out`. |
+| `denied` | The step and the run end `blocked` |
+| `unknown` | The run ends `needs_resolution` |
 
 - When a case has this observation, it is used everywhere, also in the
   regional build. The build checks the inputs and the value against the
-  child's schemas.
+  child's schemas. Inputs that do not fit fail the run, as in production.
 - When a case has none, the regional build runs the real child. A local run
   reports the case as `not decided locally`, neither passed nor failed. The
   other cases still run, and `workflow test` exits with status 4.

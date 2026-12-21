@@ -28,7 +28,10 @@ score-entity/
   workflow.lock          # compiler, runtime, catalog and adapter pins
 ```
 
-Commit all of it, including both lock files. Keep credentials, captured run
+Commit all of it, including both lock files. The package holds only the
+files that `include` selects, the suite, the project files and the locks.
+Your pytest tests, `conftest.py` and documentation are not part of it, and
+can stay in the project. Keep credentials, captured run
 data, generated bundles and wheel caches out of the paths that `include`
 selects. Secret values belong in [Secrets](../../7-administration/config-hive/secrets.md);
 the deployment records refer to them by name.

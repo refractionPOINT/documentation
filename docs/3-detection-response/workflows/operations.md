@@ -49,6 +49,9 @@ empty and still have a `cursor`: only a missing cursor ends a list. An
 occurrence is its step ID, branch or iteration path and attempt, so a
 repeated label does not identify the same work.
 
+When a step failed because a value was missing or did not fit its schema,
+its job and its event have a `detail` that names the field, never the value.
+
 Each activity job carries its timing: `queue_ms` (waiting for a sandbox),
 `boot_ms`, `dispatch_ms`, `exec_ms` (the code) and `e2e_ms`.
 

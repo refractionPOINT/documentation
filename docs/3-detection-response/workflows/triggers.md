@@ -84,8 +84,10 @@ These policy fields bound keyed starts. All are live controls.
 | `max_events_per_source_hour` | none | The same, per source organization, so one noisy tenant cannot starve the others |
 
 A start over a limit is refused, never dropped silently. The API answers
-`budget_exceeded` (HTTP 429), and a [health event](operations.md#health-events)
-names the limit. A paused workflow refuses keyed events at the gate, so it
+`budget_exceeded` (HTTP 429) with the reason `QUEUE_FULL` or
+`LIMIT_REACHED`, the policy field and its value, for example
+`queue.max_total is reached: 100000 events may wait for the workflow`. A
+[health event](operations.md#health-events) names the limit too. A paused workflow refuses keyed events at the gate, so it
 does not build a queue. When the owner run fails or is cancelled, its
 ownership ends and leftover events start a successor run with
 `trigger.kind = "key"`.
@@ -139,7 +141,11 @@ on one line: a YAML `|` block adds a newline to every key, so saving the rule
 fails. White space around a rendered `delay` or `flush` is ignored.
 
 A refused start sends `workflow_trigger_refused` to the rule's organization
-with the reason. The reasons for values a rule rendered are:
+with the reason. When Workflows refuses it, `reason` is a
+[`reason_code`](api.md#errors) such as `RULE_NOT_ALLOWED`, `NOT_ACTIVE`,
+`POLICY_PAUSED`, `INPUT_INVALID` or `LIMIT_REACHED`. A workflow in a
+[home organization](multi-org.md#send-detections-to-a-home-organization)
+gives fewer reasons. The reasons for values a rule rendered are:
 
 | Reason | Cause |
 | --- | --- |
@@ -216,8 +222,16 @@ The delivery ID identifies the request. An identical delivery returns the
 original receipt, and changed content under the same ID is a conflict. The
 content is the input, key, delay and flush. The timestamp and signature can
 differ.
+
+When a webhook is refused because of the policy, the inputs or a limit, the
+sender gets only the `error_code` and a general sentence. A webhook proves
+the secret, not a permission to read the workflow. To see the policy,
+queues and limits, use `workflow status get` and `workflow queue list` in
+the organization.
+
 One sender IP address can send 36,000 webhooks an hour to an organization,
 and 360,000 an hour to all organizations together.
+
 Reformatting the JSON after signing breaks the signature. A webhook starts
 a run; it is not an approval, a signal or a provider callback.
 

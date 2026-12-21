@@ -58,13 +58,15 @@ region first. A policy with `require_review` waits for a reviewer with
 [Optional review](../../../3-detection-response/workflows/releases.md#optional-review).
 Check the result with `limacharlie workflow status get NAME`.
 
-A push the API refused records of is an error that names each record and
-its reason, one per line:
+When the API refuses a record, the push fails. The error names the record,
+the reason, the field and what is allowed:
 
 ```text
-push refused 1 record(s) and held back 0 that depend on them:
-workflow_policy/score-entity add: PACKAGE_NOT_SUBMITTED (data.package_sha256): ...
+push refused 1 record(s):
+workflow_policy/triage add: invalid (queue.ttl_seconds): queue.ttl_seconds must be a whole number from 300 to 604800
 ```
+
+See [the reasons for policies](../../../3-detection-response/workflows/releases.md#write-the-policy).
 
 Earlier records in the same push can already be written. Fix the cause and
 push again: an equal policy selects the same release. Backups hold package
