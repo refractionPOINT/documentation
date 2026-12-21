@@ -96,9 +96,15 @@ limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --state approval -
 jq '.items[] | {job_id, at, reason}' jobs.json
 ```
 
-`--state` takes one exact [state](#job-states). `--all` follows the pages.
-Without it, continue with the `cursor` until there is none. A cursor works only
-for the same run and the same state.
+`--state` takes one exact [state](#job-states) and looks in the whole run.
+`--all` follows the pages. Without it, continue with the `cursor` until there is
+none. A cursor works only for the same run and the same state. If a later page
+fails, `--all` prints the jobs it has with a `cursor` to continue from, and
+exits with status 4.
+
+If no job is in the state you look for, it can be in a child run. List the
+`subflow` jobs, and look again in the run that `child_run_id` names. To find out
+why a run failed, see [Why a run failed](#why-a-run-failed).
 
 Set `JOB_ID` to the job you want, then save it and its place:
 
@@ -122,6 +128,14 @@ for state in failed blocked timed_out needs_resolution; do
     | jq '.items[] | {step: .at.step_id, state, reason, detail, child_run_id}'
 done
 ```
+
+If a job has a `child_run_id`, repeat this with that run ID. If all four lists
+are empty, look at two more states:
+
+- `subflow`: the step waits for a child run. When the run itself shows
+  `needs_resolution`, that child is the one to resolve. Open its
+  `child_run_id`.
+- `cancelled`: the steps of a run that was cancelled.
 
 A step that failed and then took its `error` route is not a failed job. The
 [run graph](#the-canvas) shows it: its `branches` count `error`.
