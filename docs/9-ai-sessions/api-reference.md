@@ -844,6 +844,8 @@ A `200` response confirms that the credentials were stored, not that AWS accepte
 - `400 invalid_bedrock_config`: missing `region`, missing both credential pair and bearer token, mismatched access-key pair, or `session_token` without the access-key pair
 - `403 not_registered`: user has not called `POST /v1/register` yet
 
+For [SOC Bots](soc-bots.md#bedrock-routing), set the main model separately in the bot configuration. With Bedrock credentials for London, use provider `anthropic` and model `anthropic.claude-opus-5-5` for direct Opus 5.5 inference. Existing bots keep their configured model when you update credentials.
+
 > Storing Bedrock credentials replaces any previously stored API key, OAuth token, or Vertex config. A user holds one Claude credential at a time. See [Alternative AI Providers](alternative-providers.md#amazon-bedrock) for IAM, region, and model ID details.
 
 #### Store Vertex Credentials
