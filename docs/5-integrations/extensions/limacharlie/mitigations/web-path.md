@@ -61,9 +61,9 @@ action:
 
 A rule may now hold any of `path`, `query` and `headers`, and needs at least one. A condition is **presence only**: the request carries that header with a non-empty value. The value `0` counts as present.
 
-- A value condition (equals, starts with) is not offered. A decoy duplicate header bypassed it on every server tested: Apache and nginx 1.23 and later join duplicates with a comma, older nginx reads only the first, and the application behind still receives the attack's value.
-- `name` is 1 to 64 letters, digits and `-`, starting with a letter or digit, compared without regard to case, and distinct in a rule. Refused names are the framing and hop-by-hop headers the server consumes before any rule runs: `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Keep-Alive` and `Proxy-Connection`. `present` must be `true`; any other key is refused.
-- `headers` is refused on a Windows record or with `servers: [iis]`: Request Filtering has no header condition of this kind.
+- A value condition (equals, starts with) is not offered on nginx or Apache. A decoy duplicate header bypassed it on every server tested: Apache and nginx 1.23 and later join duplicates with a comma, older nginx reads only the first, and the application behind still receives the attack's value.
+- `name` is 1 to 64 letters, digits and `-`, starting with a letter or digit, compared without regard to case, and distinct in a rule. Refused names are the framing and hop-by-hop headers the server consumes before any rule runs: `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `TE`, `Trailer`, `Keep-Alive` and `Proxy-Connection`. `present` must be `true`; any other key is refused, and `contains` is refused without `servers: [iis]`.
+- With `servers: [iis]` a header condition takes another form, a string the header must hold, and presence cannot be tested. See [Header conditions on IIS](#header-conditions-on-iis).
 - **Underscores.** Stock nginx drops a header whose name has `_`, so it never reaches the application. Apache forwards the `_` spelling to a proxied application as another header and does not match it. A proxied application that maps both spellings to one name could still receive it.
 
 The sensor probes a header rule by sending each condition's header with a test value. A rule with headers only is probed at a path that does not exist, with those headers. A rule's own `probe` may carry `headers` (a list of names).
@@ -123,7 +123,7 @@ When a log cannot be read or is in another format, the status says `block_report
 
 ## IIS on Windows
 
-On Windows, `web_path_deny` uses IIS Request Filtering. The sensor adds a **deny URL sequence** to the server configuration. IIS then refuses any request whose URL contains the sequence and answers `404.5`. IIS reads the change itself: no restart and no application pool recycle.
+On Windows, `web_path_deny` uses IIS Request Filtering. The sensor adds a **deny URL sequence** to the server configuration. IIS then refuses any request whose URL contains the sequence and answers `404.5`. A rule can instead refuse a request whose header holds a string, answered `404.19` (see [Header conditions on IIS](#header-conditions-on-iis)). IIS reads the change itself: no restart and no application pool recycle.
 
 ### A record for IIS
 
@@ -140,9 +140,50 @@ action:
 ```
 
 - A Windows record must say `servers: [iis]`, and a Linux record must not name `iis`. The engine sends `servers` as written and never fills it in.
-- Every rule is a `path` with `contains` and nothing else. The `probe` is optional. When it is absent, the `contains` text itself is requested.
+- Every rule is either a `path` with `contains` and nothing else, or a single header condition (see [Header conditions on IIS](#header-conditions-on-iis)). The `probe` is optional. When it is absent, the `contains` text itself is requested.
 - `contains` must start with `/`, be 8 to 256 characters of `A-Z a-z 0-9 . _ ~ - / : @ ! , + =`, and have no `//`, no `.` or `..` segment and no `%`. It is compared without regard to case.
 - Refused as `action_args_invalid`: `methods`, `query`, `regex`, `exact`, `prefix`, `allow_from`, `app_ports`, a `status` other than 404, a `probe` with a query, and `contains` on a record for another server.
+
+### Header conditions on IIS
+
+A rule for IIS can refuse a request whose header holds a string, on any path. It was added for an exploited HTTP.sys flaw (CVE-2026-145705) that needs a `Range` header asking for two or more pieces of a file. Microsoft offers no workaround short of the update, and the only machine-wide switch waits for a restart of the HTTP service or a reboot. A rule that refuses a `Range` header holding a comma refused every multi-range form tested, on Windows Server 2016, 2019 and 2022, patched and unpatched, over HTTP/1.1, HTTP/2 and HTTP/3, with no restart. Requests for a single range, and requests with no `Range` header, were served as before.
+
+```yaml
+platforms: [windows]
+action:
+  type: web_path_deny
+  args:
+    servers: [iis]
+    status: 404
+    rules:
+      - headers: [{name: Range, contains: ",", probe_value: "bytes=0-0,2-2"}]
+```
+
+- With `servers: [iis]`, a header condition is `{name, contains, probe_value}`. `present` is refused: Request Filtering refuses a string in a header and cannot test whether one is there.
+- `contains` is 1 to 64 printable ASCII characters, with no space and none of `"` `'` `%` `[` `\` `]`.
+- `probe_value` is the value the sensor's check sends the header with. It is required, is 1 to 128 printable ASCII characters with no space at either end, and must hold `contains` (letter case aside): otherwise the check would prove nothing.
+- `name` follows the same rules and refused names as on Linux.
+- A rule has exactly one header condition and no `path`: Request Filtering cannot require two headers, or a path and a header, together. Write two rules instead. The same header and string twice in one record is refused.
+- A rule's own `probe` may carry `headers`, naming its condition's header, to send it at the probe's path.
+- Everything refused for IIS above stays refused: `methods`, `query`, `allow_from`, `app_ports` and a status other than 404.
+
+**What it matches.** A request is refused when it carries a header of that name (in any letter case) whose value, without the spaces and tabs around it, holds the string anywhere, in any letter case. One matching header is enough. HTTP.sys answers 400 to a request with two `Range` headers before IIS runs, so a decoy second header cannot hide the value. For another header name, how HTTP.sys and IIS treat a duplicated header has not been measured: a record that uses another name must measure it first.
+
+**How the sensor applies it.** For each header rule, the sensor adds one filtering rule at the server level of the IIS configuration, named `zz-limacharlie-mitigation-<id>-r<n>` (the mitigation's id and the rule's position). It scans only that header, never the URL or the query string, and denies only that string. If the server level already has a filtering rule with that name, the sensor refuses (`target_exists`) and writes nothing. Your own filtering rules are left alone. The sensor never locks the entry: a lock would make every site whose `web.config` touches request filtering fail with `500.19`. In tests on Windows Server 2019 and 2022, pages already in HTTP.sys's kernel cache were refused to matching requests too, and no page entered the cache while the rule held.
+
+As with sequences, every site and application must enforce the rule. A site or application whose `web.config` clears the filtering rules, removes this one or changes it does not, so the sensor answers `unsupported` (`enforcement_unavailable`), names it and undoes the change.
+
+**How the sensor verifies it.** The probe is a `GET` for a path that does not exist, sent with the header set to `probe_value`. It passes when the answer is 404 and is proven to be Request Filtering's `404.19`: the body carries `404.19`, or the site's W3C log line for that request has status `404` and substatus `19`. Otherwise the rules for sequences apply: a 404 that proves neither is unprobed (`substatus_unknown`), and on a running IIS where nothing could be proven, the change is undone (`web_probe_unavailable`).
+
+**Blocks, in use and monitor mode.** The W3C log does not record request headers.
+
+- **Blocks are inferred.** A W3C line answered `404.19` is reported as a [`mitigation.blocked` event](events.md) with `kind: web_path`, `server: iis` and `headers: "inferred"`, but only when the mitigation has exactly one header rule and the server level held no other filtering rule when the sensor last read it. Otherwise IIS's substatus cannot tell whose rule refused the request: the line is not reported, and the status shows `block_reporting: partial`.
+- **In use** is `unknown` for a header rule. IIS answers `206` to a `Range` request whether it asked for one piece or several.
+- **Monitor mode** is not available for a header rule (`monitor_unsupported`), as on Linux.
+
+Drift and removal work as for sequences. Removal deletes the filtering rule with its header and string in one step. A sensor that predates header conditions on IIS refuses the rule, and the proposal shows that the sensor is too old: nothing is applied halfway.
+
+**What it breaks.** For `Range`, downloads that ask for several pieces of a file at once (some PDF viewers and download managers) get an error and must fall back to one piece or the whole file. Ordinary pages and single-piece resumes keep working.
 
 ### What IIS needs
 
@@ -189,12 +230,17 @@ The sensor checks the IIS configuration file and the `web.config` of each site a
 - A `web.config` in a folder below an application that removes the sequence is found only when a probe requests that folder.
 - Blocks are reported from the W3C logs, within about two minutes.
 - Windows Server 2016 and later, with Request Filtering installed.
+- A header condition refuses its string anywhere in that header's value, on every path and method of every site on the host.
+- Only `Range` has been measured for header conditions (duplicate headers, HTTP/2 and HTTP/3). Windows Server 2025 has not been measured, nor how real clients react to a refused multi-range request.
+- Programs that use HTTP.sys without IIS (WinRM, AD FS, SQL Server Reporting Services and others) are not covered by a header condition.
+- A `web.config` in a folder below an application that removes the header rule is found only when a probe requests that folder.
+- Blocks of a header rule are inferred from substatus 19, and are not reported while another filtering rule is in place at the server level.
 
 ## Limits that apply to every server
 
 - A server rule judges the path as the server decodes it. An application that decodes it differently, or that is reached on its own port, may still be reached. `app_ports` shows the second case.
 - A query condition (Linux) sees the query string, never the body of a request.
-- A header condition (Linux) tests presence with a non-empty value only. It cannot be monitored, and its blocks are inferred from the logged body size.
+- A header condition on nginx or Apache tests presence with a non-empty value only. On IIS it tests for a string in the header's value. Neither can be monitored, and their blocks are inferred.
 - A stopped server in a custom location, and a server in a container, are not covered.
 - A mitigation closes one known path. It is not a patch.
 
