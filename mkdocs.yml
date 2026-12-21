@@ -437,6 +437,7 @@ nav:
       - Query Console UI: 4-data-queries/query-console-ui.md
       - Query CLI: 4-data-queries/query-cli.md
       - Query Limits & Performance: 4-data-queries/query-limits-and-performance.md
+      - Keep a Year of Logs Searchable: 4-data-queries/keep-a-year-of-security-logs-searchable.md
       - Cross-Tenant IOC Search: 4-data-queries/ioc-search.md
       - Template Strings: 4-data-queries/template-strings.md
       - Template Transforms: 4-data-queries/template-transforms.md

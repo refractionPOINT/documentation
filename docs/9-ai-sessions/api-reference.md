@@ -811,7 +811,7 @@ POST /v1/auth/claude/apikey
 POST /v1/auth/claude/bedrock
 ```
 
-Routes Claude through AWS Bedrock for this user. The body matches the `BedrockConfig` struct used by the org-side `SessionRequest`. Supply either `(access_key_id + secret_access_key)` (with optional `session_token` for STS / SSO temporary credentials) or `bearer_token`. `region` is always required.
+Routes Claude through AWS Bedrock for this user. Send the fields directly in the JSON body, without a surrounding `bedrock` object or `_secret` suffixes. Supply either `(access_key_id + secret_access_key)` (with optional `session_token` for STS / SSO temporary credentials) or `bearer_token`. `region` is always required.
 
 **Request Body:**
 
@@ -825,6 +825,10 @@ Routes Claude through AWS Bedrock for this user. The body matches the `BedrockCo
 ```
 
 `session_token` is optional. To authenticate with a Bedrock API key instead, replace the three credential fields with `"bearer_token": "..."`.
+
+For London, set `region` to `eu-west-2`. Set the Bedrock model separately in the session profile's `model` field, for example `anthropic.claude-sonnet-5-5` for London in-region inference. A geographic or global inference profile can route outside the UK even with this region. See [UK / London setup](alternative-providers.md#uk-london-setup).
+
+A `200` response confirms that the credentials were stored, not that AWS accepted them or that the model is available. Start a new session with the intended profile to verify access. Temporary credentials must be replaced before expiry.
 
 ##### Response: 200 OK
 

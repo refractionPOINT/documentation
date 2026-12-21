@@ -8,6 +8,7 @@ Query and analyze your security telemetry using LimaCharlie Query Language (LCQL
 - [Query Console UI](query-console-ui.md) - Using the web-based query interface
 - [Query with CLI](query-cli.md) - Running queries from the command line
 - [Query Limits & Performance](query-limits-and-performance.md) - Concurrency and timeout limits, and how to write efficient queries
+- [Keep a Year of Logs Searchable](keep-a-year-of-security-logs-searchable.md) - What is kept for 12 months, how to search it, and how other approaches compare
 - [Cross-Tenant IOC Search](ioc-search.md) - Find which sensors saw a hash, domain or IP address, across every organization you can access
 
 ---
