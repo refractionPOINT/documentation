@@ -40,9 +40,10 @@ a refusal without the optional reason code.
 
 Declare `capture_fields` at the top level of `workflow.toml` before building.
 Select a subset in the policy's `capture.fields` and set `retention_seconds`
-and `required` inside `capture`. Set `inspect_fields` and `inspect_seconds`
-separately to allow inspection. `inspect_seconds` is 60 to 604,800, and
-each of the two needs the other. For a package that declares
+and `required` inside `capture`. To let people inspect fields after a run
+begins, set `inspect_fields` and `inspect_seconds` (60 to 604,800).
+`inspect_fields` needs `inspect_seconds`, and `inspect_seconds` needs
+`inspect_fields` or [`inspect_step_values`](#step-values). For a package that declares
 `capture_fields = ["input.flag"]`, this policy keeps the flag for an hour
 and lets authorized users inspect it for an hour:
 
@@ -114,16 +115,18 @@ approved operation.
 `run io` and the run canvas can show each step's input and output. Three
 things are needed:
 
-- The policy sets `inspect_step_values: true`, with `inspect_seconds` and
-  `inspect_fields`. It is a grant, so turning it on is a new release.
+- The policy sets `inspect_step_values: true` and `inspect_seconds`. It is a
+  grant, so turning it on is a new release.
 - The run is inside its `inspect_seconds` window.
 - You hold `workflow.run.get` and `workflow.evidence.get`.
 
 ```yaml
 inspect_step_values: true
 inspect_seconds: 86400
-inspect_fields: [input.flag]
 ```
+
+It does not need `inspect_fields`, which only selects the fields that
+`run inspect` returns.
 
 Otherwise the response has `available: false` and a `reason`:
 `inspection_disabled`, `inspection_expired` or `authorization_revoked`. Each

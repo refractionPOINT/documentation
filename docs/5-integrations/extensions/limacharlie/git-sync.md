@@ -83,8 +83,9 @@ call is needed. Publish the package to each organization before the pull
 that writes its records: a policy whose package the organization does not
 hold is refused with `PACKAGE_NOT_SUBMITTED`, and the organization keeps its
 current release. A refused record ends the pull as `apply_failed` with
-`status: partial`, listing the record, its `reason_code` and the records
-held back because they depend on it.
+`status: partial`, listing the record with its `reason_code`, `field` and
+message, and the records held back because they depend on it. See
+[Records the platform refuses](#records-the-platform-refuses).
 
 Give repository writers `workflow_policy` access only if they should be able
 to grant what a policy grants. For a fleet layout, rendering in CI and
@@ -356,7 +357,7 @@ A pull that refused records ends as a failure, never as a success: it records an
 
 | Field | What it holds |
 | --- | --- |
-| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, else a general one such as `INVALID`. |
+| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, else a general one such as `INVALID`. `error_code`, `reason_code` and `field` are there when the platform gave them. For a Workflows record, `error` says what is allowed in the field. |
 | `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>` (at most 10, then an `and N more` entry). |
 | `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
 
@@ -378,6 +379,12 @@ For example, a repository whose `notify-chat` playbook is refused, and whose `tr
   "refused_count": 1,
   "skipped_count": 1
 }
+```
+
+A refused Workflows record names the field:
+
+```json
+{"hive": "workflow_policy", "key": "triage", "operation": "update", "code": "invalid", "error_code": "invalid", "field": "queue.ttl_seconds", "error": "queue.ttl_seconds must be a whole number from 300 to 604800"}
 ```
 
 This behaviour is always on; there is nothing to configure. The event's `options` show it as `continue_past_refused_records: true`.

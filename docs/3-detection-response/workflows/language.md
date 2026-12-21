@@ -121,7 +121,15 @@ Declare the activity in `workflow.toml` under `[activities.<alias>]`; see
 reads a declared projection through the broker, and
 `ctx.log(level, message, fields)` writes a log line that is kept only when
 the policy captures `activity.log`. The third argument is a dict literal
-whose keys become the inputs, or a value whose fields match the input schema.
+whose keys become the inputs, or a value whose fields match the input schema,
+such as the `item` of a map.
+
+A field that a whole value lacks stays absent in `inputs` when the schema
+does not require it. It is not `None`, so read it with `inputs.get("name")`.
+When the schema requires it, the step fails and `detail` names the field, for
+example ``Step `each/check`: `/host` of `input` is missing.`` You find `detail` in
+`workflow run events`, `workflow run jobs` and, in a test, `run.detail`. It
+never shows a value.
 
 `key` names a read within the step, so a retry of the step reuses the result
 it already has. A step can use up to 8 keys. A failed `ctx.read` ends the
@@ -296,8 +304,12 @@ because its parent stopped waiting.
 info = await w.subflow("enrich", "enrichment", inputs={"host": event["host"]}, timeout_s=600)
 ```
 
-`w.subflow` calls a child workflow and returns its output. A child that does
-not complete fails the step. To set one up:
+`w.subflow` calls a child workflow and returns its output. The step fails
+when the child fails, times out, is cancelled or completes only in part. A
+child that ends `blocked` or `needs_resolution` ends the parent the same way.
+When the step's `timeout_s` passes first, the parent ends `timed_out`.
+
+To set one up:
 
 1. In the child's `workflow.toml`, include `subflow` in `triggers`, and set
    `allow_subflow: true` in its policy.
@@ -349,7 +361,8 @@ codes:
 | `unknown_activity`, `undeclared_read`, `undeclared_child`, `undeclared_table` | Declare the alias in `workflow.toml`. An activity also lists its `reads`. |
 | `read_key_required` | Pass `key=` to `ctx.read`. |
 | `table_write_denied` | Declare the table as `"write"`. |
-| `invalid_project`, `unexpected_file` | Fix `workflow.toml`, or add the file to `include`. |
+| `invalid_project` | Fix `workflow.toml`. |
+| `unexpected_file` | The file is not part of the package. Add it to `include` only if the flow or an activity uses it. Otherwise keep it where it is. |
 | `invalid_package` | A declaration does not match its use, or a schema is not closed. The message names the file and the field. |
 | `invalid_plan` | A reviewed effect has no `approval=`, or a value is out of its limits. |
 | `invalid_pylock`, `invalid_wheel` | Run `limacharlie workflow lock` again. |

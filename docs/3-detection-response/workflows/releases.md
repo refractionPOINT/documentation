@@ -148,7 +148,22 @@ before storing it:
 
 It then freezes the release, with the writer as its author, and the record
 is stored. If a check fails, the write is refused and the record is not
-stored:
+stored. Every refused write of a Workflows record, not only a policy, names
+the field and what is allowed there:
+
+| Refused write | Message |
+| --- | --- |
+| A number out of range | `queue.ttl_seconds must be a whole number from 300 to 604800` |
+| A misspelled field | `max_actve is not a known field; did you mean max_active?` |
+| A table that never expires, without a bound | `max_records is required when ttl_seconds is 0: a table whose rows never expire must be bounded, from 1 to 10000` |
+| A package this organization does not hold | `package_sha256: this package was not submitted for this organization; submit it, then write the policy again (PACKAGE_NOT_SUBMITTED)` |
+
+The message never repeats a value you sent, so a credential pasted into the
+wrong field does not end up in an error. A field name that looks like a
+credential is not shown either: the message then names its parent.
+
+These are the reasons for a policy that is well formed but cannot be
+activated:
 
 | Reason | HTTP | Meaning and fix |
 | --- | --- | --- |
@@ -161,15 +176,17 @@ stored:
 | `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. Write the policy again. |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer. |
-| `GRANT_EXCEEDED` | 422 | The policy grants more than the package declares. |
+| `GRANT_EXCEEDED` | 422 | The package or the profile uses something the policy does not grant, or `capture.fields` lists a field the package does not declare. The message names it. |
 | `CHILD_NOT_READY` | 422 | A child is not active with the pinned package, does not allow subflows, is paused, or waits for a review. |
 | `UNSUPPORTED_VERSION` | 422 | The record is not version 3. |
 | `denied` | 403 | The writer lacks a permission the policy needs. |
 | `unavailable` | 503 | Workflows could not check the write. Retry. |
 
-The error names the field when it can. Git Sync and the Infrastructure
-extension report each refused record with its reason and hold back the
-records that depend on it.
+`limacharlie hive set`, `hive validate`, `sync push` and the `workflow`
+commands show the message. [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#records-the-platform-refuses)
+and the [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md#workflows)
+report each refused record with its reason, field and message. In your own
+client, see [Errors](api.md#errors).
 
 Disabling, deleting or pausing a policy, and changing only live controls or
 metadata, need no check and work even while Workflows is unavailable.

@@ -54,21 +54,102 @@ set a limit in your own client.
 
 ### Errors
 
-An error has an `error_code` and `retryable`, and sometimes
-`retry_after_ms`. A refused policy write also has the
-[reason and the field](releases.md#write-the-policy).
+A refused request says why, what it is about and what is allowed:
+
+```json
+{
+  "error_code": "budget_exceeded",
+  "reason_code": "QUEUE_FULL",
+  "field": "queue.max_total",
+  "message": "queue.max_total is reached: 100000 events may wait for the workflow",
+  "retryable": true
+}
+```
+
+Send `Accept: application/json; errors=detailed` to get `message` and every
+reason. Without it, the answer has no `message` and leaves out most reasons.
+The CLI, both SDKs and the MCP server send it for you.
+
+- Use `error_code`, `reason_code` and `field` in code, and show `message` to
+  people. Accept reasons you do not know: new ones can be added.
+- `field` is a path such as `queue.ttl_seconds` or `dr_rules[3]`. It is
+  absent when the refusal is not about one field. `retry_after_ms` is there
+  when the service knows how long to wait.
+- `message` never repeats a value you sent.
+- `outcome_unknown` and `incomplete` are not refusals and have no reason.
+- A caller without the permission for the route gets HTTP 401 and an `error`
+  that names it, such as `unauthorized: missing permission workflow.exec`.
 
 | `error_code` | HTTP | What to do |
 | --- | --- | --- |
 | `invalid` | 400 | Fix the request |
-| `denied` | 403 | Check the permissions |
+| `denied` | 403 | The policy or your permissions do not allow it, or the workflow is paused or not active |
 | `not_found` | 404 | The object does not exist, or its retention ended |
-| `conflict` | 409 | The state changed, or the workflow is paused or not active. Read it again. |
+| `conflict` | 409 | The state or the revision changed, or the key was used with another request. Read it again. |
 | `incomplete` | 409 | The data is not complete yet, or never will be |
 | `outcome_unknown` | 409, 502 or 504 | The change may have happened. Read the state, then retry with the **same** idempotency key. |
 | `unprocessable` | 422 | The request is well formed but cannot be applied |
 | `budget_exceeded` | 429 | A run, event, queue or monthly limit was reached |
 | `unavailable` | 503 | Wait for `retry_after_ms`, then send the same request with the same idempotency key |
+
+| `reason_code` | Meaning |
+| --- | --- |
+| `REQUEST_INVALID` | The request has a wrong or missing field |
+| `INPUT_INVALID` | The inputs do not match the package's input schema |
+| `KEY_REUSED` | The idempotency key was used with a different request |
+| `REVISION_CHANGED`, `STATE_CHANGED` | The object changed, or its state does not allow this |
+| `NOT_FOUND` | No such object in this organization, or its retention ended |
+| `NOT_ALLOWED` | The caller or the policy does not allow this |
+| `NOT_ACTIVE` | The workflow has no live release |
+| `POLICY_PAUSED`, `POLICY_CHANGED` | The policy pauses the workflow, or no longer allows this for the run |
+| `TRIGGER_NOT_ALLOWED` | The policy or the package does not allow this kind of start, such as `allow_manual` |
+| `RULE_NOT_ALLOWED`, `SOURCE_NOT_ALLOWED` | The rule is not in `dr_rules`, or its organization is not in `source_orgs` |
+| `DECIDER_NOT_ALLOWED` | Another person must decide or review |
+| `LIMIT_REACHED`, `QUEUE_FULL` | A limit or a queue is full. `field` names the limit and `message` has its value. |
+| `CAPACITY_BUSY`, `REGION_PAUSED` | The service is busy, or new work is paused in the region |
+
+A refused policy write has the [reasons for policies](releases.md#write-the-policy).
+A refused read of run fields has [its own reasons](data.md#when-run-fields-are-unavailable).
+
+#### Who sees the reason
+
+Starting a run needs no permission to read the workflow. A caller who can
+start it but not read it gets a general reason and sentence, which names the
+missing permission: `workflow_policy.get`, or `workflow.get` when the inputs
+are wrong.
+
+```json
+{
+  "error_code": "denied",
+  "reason_code": "NOT_ALLOWED",
+  "message": "the workflow cannot be started or continued by this caller now; a caller with workflow_policy.get sees why",
+  "retryable": false
+}
+```
+
+The value of a limit needs `workflow_policy.get` on every request. The sender
+of a signed webhook holds no permission, so it gets the general sentence too.
+Problems with the request itself, such as a reused idempotency key, are
+always explained.
+
+#### Refused configuration writes
+
+A write to a Workflows hive needs no header. The sentence is in `error`, the
+key that Hive clients already read, and ends with the reason when there is
+one:
+
+```json
+{
+  "error_code": "invalid",
+  "field": "queue.ttl_seconds",
+  "retryable": false,
+  "http_status": 400,
+  "error": "queue.ttl_seconds must be a whole number from 300 to 604800"
+}
+```
+
+A few rules are checked when the record is stored. Those answers have only
+`error`, starting with `lc_error_code:INVALID`, and the text names the field.
 
 ## Python SDK
 
@@ -97,8 +178,11 @@ for page in wf.pages("list_runs", workflow="score-entity", state="failed"):
 try:
     wf.rollback_policy("score-entity", back=1)
 except WorkflowsError as err:
-    print(err.error_code, err.reason_code, err.release_sha256)
+    print(err.error_code, err.reason_code, err.field, err.message)
 ```
+
+`reason_code`, `field` and `message` are `None` when the service gave none.
+After a failed rollback, `err.release_sha256` is the release it had chosen.
 
 | Method | Use |
 | --- | --- |
@@ -138,8 +222,9 @@ func printFailedRuns(ctx context.Context, org *lc.Organization) error {
 
 Every paged read has a `...Pages` method like this one. `WorkflowRollback`,
 `WorkflowUsageBySource` and `WorkflowFleetActivationsPages` match the Python
-helpers. When `lc.IsWorkflowOutcomeUnknown(err)` is true, read the state
-before you send the same request again.
+helpers. A refusal is a `*lc.WorkflowError` with `Code`, `Reason`, `Field`
+and `Message`. When `lc.IsWorkflowOutcomeUnknown(err)` is true, read the
+state before you send the same request again.
 
 ## AI assistants (MCP)
 
@@ -158,6 +243,8 @@ offers four profiles. Elsewhere the tools and profiles do not exist.
 - The tools do not return step values, table records or flag values. The one
   exception is `workflow_get_approval`, which shows the fields a person must
   see to decide.
+- A refused call shows the reason, the field and the message, so the
+  assistant can say what to change.
 - The tools do not write, publish or review workflows. To have an AI agent
   write one, install the [Workflows skill](projects.md#build-a-workflow-with-the-assistant).
 - A start, signal, decision or cancel is sent once. When the outcome is

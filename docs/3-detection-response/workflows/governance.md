@@ -44,13 +44,16 @@ hold it.
 | `extensions`, `private_actions` | Extension actions and [private actions](requests.md#private-actions) |
 | `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | AI agents the workflow may ask, and their bounds; see [AI answers](requests.md#ai-answers) |
 | `activity_classes` | Resource classes activities may use |
-| `capture`, `inspect_fields`, `inspect_seconds` | What run data is kept and who may inspect it; see [Run data](data.md) |
-| `inspect_step_values` | Lets `run io` and the canvas show each step's input and output inside the inspect window; see [Step values](data.md#step-values) |
+| `capture` | What evidence is kept, and for how long; see [Run data](data.md#capture-evidence-deliberately) |
+| `inspect_seconds` | How long after a run begins its data can be inspected, 60 to 604,800. Needs `inspect_fields` or `inspect_step_values`. |
+| `inspect_fields` | The fields that can be inspected. Needs `inspect_seconds`. |
+| `inspect_step_values` | Lets `run io` and the canvas show each step's input and output. Needs `inspect_seconds`; see [Step values](data.md#step-values) |
 | `limits` | Per-run resource limits; see below |
 
-A grant never exceeds what the package declares. A larger grant is refused
-with `GRANT_EXCEEDED`. The writer also needs access to the Secrets,
-connections and tables the policy references.
+The policy must grant everything the package uses. If something is missing,
+the write is refused with `GRANT_EXCEEDED`, and the message names it. The
+writer also needs access to the Secrets, connections and tables the policy
+references.
 
 ### Live controls
 

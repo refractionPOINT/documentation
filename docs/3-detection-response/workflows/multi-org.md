@@ -114,9 +114,10 @@ sync_hives:
 
 The next pull writes the records. Writing the enabled policy activates the
 release in that organization, with no other call. The API checks each
-policy write, and Git Sync reports a refused record with its reason in an
-`apply_failed` event (for example `PACKAGE_NOT_SUBMITTED` when the package
-was not published to that organization). Alert on `apply_failed` with a
+policy write, and Git Sync reports a refused record in an `apply_failed`
+event with its reason, field and message (for example
+`PACKAGE_NOT_SUBMITTED` on `package_sha256` when the package was not
+published to that organization). Alert on `apply_failed` with a
 D&R rule. See [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows).
 
 Give repository writers policy access only if they should be able to grant
@@ -197,7 +198,8 @@ pushes the same records without Git Sync. Select the Workflows hives in
 ```
 
 A push can fail after some records were written. Read the error, which
-names each refused record and its reason, then fix the cause and push again.
+names each refused record, the reason, the field and what is allowed, then
+fix the cause and push again.
 Pushing the same records again is safe: an equal policy selects the same
 release.
 
@@ -266,9 +268,13 @@ When the home side refuses a start (the tenant is not in `source_orgs`, the
 rule is not in `dr_rules`, the wrong region, a paused workflow or a limit),
 the tenant organization receives a `workflow_trigger_refused` event in its
 `deployment` stream with `home_oid`, `workflow`, `rule` and `reason`, at most
-once per rule and reason per minute. Reasons include `SOURCE_NOT_ALLOWED`,
-`RULE_NOT_ALLOWED` and `ORG_NOT_IN_REGION`. Limit refusals also produce a
-`workflow_limit_reached` event in the home organization.
+once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,
+`RULE_NOT_ALLOWED`, `ORG_NOT_IN_REGION` or `QUEUE_FULL` when it is about the
+rule, its organization or the queue. Anything else, such as a paused
+workflow, shows only the error code, for example `denied` or
+`budget_exceeded`: the tenant does not see the home organization's policy.
+Limit refusals also produce a `workflow_limit_reached` event in the home
+organization.
 
 For chargeback, list one tenant's runs with
 `limacharlie workflow run list --workflow score-entity --source-oid OID`, and
