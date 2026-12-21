@@ -1,8 +1,8 @@
 # Web Path Blocking
 
-The `web_path_deny` action makes the web server on a host refuse requests for the URL path a vulnerable application exposes. It works on Linux with nginx, OpenResty and Apache, and on Windows with IIS. The sensor writes the rule into the server's own configuration, proves the rule with requests to the server, and takes it out again when the mitigation is removed.
+The `web_path_deny` action makes the web server on a host refuse requests for the URL path a vulnerable application exposes, or requests that carry a given header. It works on Linux with nginx, OpenResty and Apache, and on Windows with IIS. The sensor writes the rule into the server's own configuration, proves the rule with requests to the server, and takes it out again when the mitigation is removed.
 
-This page covers what the action needs on each platform and where it stops. On Linux the action needs sensor version 5.5.0 or later, and header conditions and custom nginx or Apache builds need 5.6.0 or later. On Windows with IIS it needs 5.6.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+This page covers what the action needs on each platform and where it stops. On Linux the action needs sensor version 5.5.0 or later, and header conditions on nginx and Apache, and custom builds of either, need 5.6.0 or later. On Windows with IIS it needs 5.6.0 or later, and header conditions on IIS need a release newer than 5.6.1. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record on Linux
 
@@ -140,13 +140,17 @@ action:
 ```
 
 - A Windows record must say `servers: [iis]`, and a Linux record must not name `iis`. The engine sends `servers` as written and never fills it in.
-- Every rule is either a `path` with `contains` and nothing else, or a single header condition (see [Header conditions on IIS](#header-conditions-on-iis)). The `probe` is optional. When it is absent, the `contains` text itself is requested.
-- `contains` must start with `/`, be 8 to 256 characters of `A-Z a-z 0-9 . _ ~ - / : @ ! , + =`, and have no `//`, no `.` or `..` segment and no `%`. It is compared without regard to case.
+- Every rule is either a `path` with `contains` and nothing else, or a single header condition (see [Header conditions on IIS](#header-conditions-on-iis)). The `probe` is optional. When it is absent, a path rule's `contains` text itself is requested, and a header rule is probed at a path that does not exist.
+- A path's `contains` must start with `/`, be 8 to 256 characters of `A-Z a-z 0-9 . _ ~ - / : @ ! , + =`, and have no `//`, no `.` or `..` segment and no `%`. It is compared without regard to case.
 - Refused as `action_args_invalid`: `methods`, `query`, `regex`, `exact`, `prefix`, `allow_from`, `app_ports`, a `status` other than 404, a `probe` with a query, and `contains` on a record for another server.
 
 ### Header conditions on IIS
 
-A rule for IIS can refuse a request whose header holds a string, on any path. It was added for an exploited HTTP.sys flaw (CVE-2026-145705) that needs a `Range` header asking for two or more pieces of a file. Microsoft offers no workaround short of the update, and the only machine-wide switch waits for a restart of the HTTP service or a reboot. A rule that refuses a `Range` header holding a comma refused every multi-range form tested, on Windows Server 2016, 2019 and 2022 over HTTP/1.1 and HTTP/2, and on 2022 also over HTTP/3 and without the update, with no restart. Requests for a single range, and requests with no `Range` header, were served as before.
+A rule for IIS can refuse a request whose header holds a string, on any path. It was added for an exploited HTTP.sys flaw (CVE-2026-145705) that needs a `Range` header asking for two or more pieces of a file. Microsoft offers no workaround short of the update. The only machine-wide switch, turning HTTP/2 and HTTP/3 off, takes effect only after a restart of the HTTP service or a reboot.
+
+A rule that refuses a `Range` header holding a comma refused every multi-range form tested, on Windows Server 2016, 2019 and 2022 over HTTP/1.1 and HTTP/2, and on 2022 also over HTTP/3 and without the update, with no restart. Requests for a single range, and requests with no `Range` header, were served as before. These tests checked that the requests are refused. They did not run an exploit. Install Microsoft's update as soon as you can.
+
+The rule protects only what IIS serves. Other programs that use HTTP.sys (WinRM, AD FS, SQL Server Reporting Services and others) stay exposed on the same host, and a host without IIS answers `not_applicable` even if it needs the update.
 
 ```yaml
 platforms: [windows]
@@ -163,13 +167,13 @@ action:
 - `contains` is 1 to 64 printable ASCII characters, with no space and none of `"` `'` `%` `[` `\` `]`.
 - `probe_value` is the value the sensor's check sends the header with. It is required, is 1 to 128 printable ASCII characters with no space at either end, and must hold `contains` (letter case aside): otherwise the check would prove nothing.
 - `name` follows the same rules and refused names as on Linux. `User-Agent` and `Accept` are refused too, because the sensor's check sends its own.
-- A rule has exactly one header condition and no `path`: Request Filtering cannot require two headers, or a path and a header, together. Write two rules instead. The same header and string twice in one record is refused.
+- A rule has exactly one header condition and no `path`: Request Filtering cannot require two headers, or a path and a header, together. Two rules are not a substitute: each refuses on its own, so a request that matches either one is refused. A mitigation with two header rules also reports no header blocks (see below). The same header and string twice in one record is refused.
 - A rule's own `probe` may carry `headers`, naming its condition's header, to send it at the probe's path.
 - Everything refused for IIS above stays refused: `methods`, `query`, `allow_from`, `app_ports` and a status other than 404.
 
-**What it matches.** A request is refused when it carries a header of that name (in any letter case) whose value, without the spaces and tabs around it, holds the string anywhere, in any letter case. One matching header is enough. HTTP.sys answers 400 to a request with two `Range` headers before IIS runs, so a decoy second header cannot hide the value. With a made-up header sent twice, IIS refused the request when either copy held the string (tested on Windows Server 2016 and 2019). Other standard headers have not been measured: a record that uses another name must measure it first. IIS may also refuse a request whose header holds a `%` that is not followed by two hex digits, by Microsoft's documented default. A `Range` header never does, but a cookie or a `Referer` can.
+**What it matches.** A request is refused when it carries a header of that name (in any letter case) whose value, without the spaces and tabs around it, holds the string anywhere, in any letter case. One matching header is enough. HTTP.sys answers 400 to a request with two `Range` headers before IIS runs, so a decoy second header cannot hide the value. With a made-up header sent twice, IIS refused the request when either copy held the string (tested on Windows Server 2016 and 2019). How IIS treats two copies of any other standard header has not been measured. Before you write a record for one, test it on your own server. By Microsoft's documentation (we have not tested it), IIS may also refuse a request whose header holds a `%` that is not followed by two hex digits. A valid `Range` header never does, but a cookie or a `Referer` can.
 
-**How the sensor applies it.** For each header rule, the sensor adds one filtering rule at the server level of the IIS configuration, named `zz-limacharlie-mitigation-<id>-r<n>` (the mitigation's id and the rule's position). It scans only that header, never the URL or the query string, and denies only that string. If the server level already has a filtering rule with that name, the sensor refuses (`target_exists`) and writes nothing. Your own filtering rules are left alone. The sensor never locks the entry: a lock would make every site whose `web.config` touches request filtering fail with `500.19`. In tests on Windows Server 2019 and 2022, pages already in HTTP.sys's kernel cache were refused to matching requests too, and no page entered the cache while the rule held.
+**How the sensor applies it.** For each header rule, the sensor adds one filtering rule at the server level of the IIS configuration, named `zz-limacharlie-mitigation-<id>-r<n>` (the mitigation's id and the rule's position in the record, counted from 0). It scans only that header, never the URL or the query string, and denies only that string. If the server level already has a filtering rule with that name, the sensor refuses (`target_exists`) and writes nothing. Your own filtering rules are left alone. The sensor never locks the entry: a lock can make a site whose `web.config` changes request filtering fail with `500.19`. In tests on Windows Server 2019 and 2022, pages already in HTTP.sys's kernel cache were refused to matching requests too, and no page entered the cache while the rule held.
 
 As with sequences, every site and application must enforce the rule. A site or application whose `web.config` clears the filtering rules, removes this one or changes it does not, so the sensor answers `unsupported` (`enforcement_unavailable`), names it and undoes the change.
 
@@ -177,8 +181,8 @@ As with sequences, every site and application must enforce the rule. A site or a
 
 **Blocks, in use and monitor mode.** The W3C log does not record request headers.
 
-- **Blocks are inferred.** A W3C line answered `404.19` is reported as a [`mitigation.blocked` event](events.md) with `kind: web_path`, `server: iis` and `headers: "inferred"`, but only when the mitigation has exactly one header rule and neither the server level nor any site or application had another filtering rule when the sensor last read them. Otherwise IIS's substatus cannot tell whose rule refused the request: the line is not reported, and the status shows `block_reporting: partial`.
-- **In use** is `unknown` for a header rule. IIS answers `206` to a `Range` request whether it asked for one piece or several.
+- **Blocks are inferred.** A W3C line answered `404.19` is reported as a [`mitigation.blocked` event](events.md) with `kind: web_path`, `server: iis` and `headers: "inferred"`, but only when the mitigation has exactly one header rule and neither the server level nor any site or application had another filtering rule when the sensor last read them. Otherwise IIS's substatus cannot tell whose rule refused the request: the line is not reported, and the status shows `block_reporting: partial`. A site or application whose configuration could not be read counts as having another filtering rule. Two mitigations with header rules on one host also hide each other's blocks.
+- **In use** is `unknown` for a header rule. IIS answers `206` to a `Range` request whether it asked for one piece or several. So `when_in_use: skip` never holds a header rule back: read the record's `breaks` text before you approve it.
 - **Monitor mode** is not available for a header rule (`monitor_unsupported`), as on Linux.
 
 Drift and removal work as for sequences. Removal deletes the filtering rule with its header and string in one step. A sensor that predates header conditions on IIS refuses the rule, and the proposal shows that the sensor is too old: nothing is applied halfway.
@@ -197,7 +201,7 @@ A stopped IIS is written and checked, but not probed: the reply carries the warn
 
 ### How the sensor applies it
 
-For each rule, the sensor adds the sequence to the server level of the IIS configuration with `appcmd.exe`. If the server level already has the same sequence, the sensor refuses (`target_exists`) and writes nothing: that entry is yours, and removing the mitigation would remove it. If one write fails, the sensor undoes the ones already made.
+For each path rule, the sensor adds the sequence to the server level of the IIS configuration with `appcmd.exe`. If the server level already has the same sequence, the sensor refuses (`target_exists`) and writes nothing: that entry is yours, and removing the mitigation would remove it. If one write fails, the sensor undoes the ones already made.
 
 After the writes, the sensor checks every site and every application. A site or application whose own `web.config` clears or removes a sequence does not enforce the rule. The sensor does not rewrite a site's configuration, so it answers `unsupported`, names the site, and undoes the change. Fix the site's `web.config`, or leave the host out of the mitigation.
 
@@ -210,21 +214,23 @@ The sensor sends requests to the site bindings on the host (HTTP and HTTPS, on `
 
 A 404 that proves neither is reported as unprobed (`substatus_unknown`). Any other status fails the apply and undoes it (`web_path_not_denied`). At least one probe must pass. On a running IIS: if no binding can be probed, or every probe answered 404 but none could be proven to be `404.5` (custom error pages and no readable W3C log), the sensor undoes the change and answers `unsupported` (`web_probe_unavailable`), naming the bindings: on a running IIS it never reports a block it could not see. The sensor sends at most 48 requests, within 10 seconds.
 
+For header rules, see [Header conditions on IIS](#header-conditions-on-iis).
+
 ### Blocks, in-use checks and monitor mode
 
 All three read the W3C logs of each site: the log directory the site is set to, or the central W3C log when IIS uses one. Only the W3C format is read, and the log needs these fields: `date`, `time`, `cs-method`, `cs-uri-stem`, `sc-status`, `sc-substatus` and `c-ip`. A log without them is not read, and the status shows `block_reporting: partial` or `none`.
 
-- **Blocks.** A request answered `404.5` for a path a rule matches is reported as a [`mitigation.blocked` event](events.md) with `kind: web_path` and `server: iis`. HTTP.sys writes its logs in buffers, so blocks arrive **within about two minutes**.
-- **In use.** A request that a rule matches and that was answered 200 to 399 counts as in use, as on Linux.
-- **Monitor mode.** `web_path_deny` for IIS can run in [monitor mode](monitor.md). The sensor writes nothing to IIS and reads these logs for the requests that would have been refused.
+- **Blocks.** For a path rule, a request answered `404.5` for a path the rule matches is reported as a [`mitigation.blocked` event](events.md) with `kind: web_path` and `server: iis`. HTTP.sys writes its logs in buffers, so blocks arrive **within about two minutes**.
+- **In use.** A request that a path rule matches and that was answered 200 to 399 counts as in use, as on Linux.
+- **Monitor mode.** `web_path_deny` for IIS can run in [monitor mode](monitor.md) when no rule has a header condition. The sensor writes nothing to IIS and reads these logs for the requests that would have been refused.
 
 ### Drift and removal
 
-The sensor checks the IIS configuration file and the `web.config` of each site and application for changes on its regular checks. When one changed, it reads the effective configuration of the sites and applications as they are now (including ones added after the mitigation), and a sequence that is missing anywhere is reported as drift. Removal deletes the sequences the sensor added and no others, then, on a running IIS, waits (up to 15 seconds) until IIS stops answering `404.5` for the probes before it reports the removal. If IIS still answers `404.5` after 15 seconds, the removal is still reported as done (the configuration is restored) and its evidence says `still_denied: true`: IIS serves the change a little later. A sequence that is already gone is reported, not treated as an error. The mitigation survives a reboot and is removed when the sensor is uninstalled.
+The sensor checks the IIS configuration file and the `web.config` of each site and application for changes on its regular checks. When one changed, it reads the effective configuration of the sites and applications as they are now (including ones added after the mitigation), and a sequence that is missing anywhere is reported as drift. Removal deletes the sequences the sensor added and no others, then, on a running IIS, waits (up to 15 seconds) until IIS stops answering `404.5` (or `404.19` for a header rule) for the probes before it reports the removal. If IIS still answers `404.5` or `404.19` after 15 seconds, the removal is still reported as done (the configuration is restored) and its evidence says `still_denied: true`: IIS serves the change a little later. A sequence that is already gone is reported, not treated as an error. The mitigation survives a reboot and is removed when the sensor is uninstalled.
 
 ### Limits on IIS
 
-- Rules are fixed sequences. There are no method, query-string or client conditions, and no patterns.
+- Path rules are fixed sequences, and header rules are fixed strings in one header. There are no method, query-string or client conditions, and no patterns.
 - A sequence matches anywhere in the URL. `/admin/Sync/Handler.asmx` also matches that text inside a longer path, such as under another prefix, so a feature of another application at that path stops working too. A record's `breaks` text says so.
 - A sequence must be at least 8 characters, so that it cannot deny far more than one application.
 - A `web.config` in a folder below an application that removes the sequence is found only when a probe requests that folder.
@@ -238,11 +244,11 @@ The sensor checks the IIS configuration file and the `web.config` of each site a
 
 ## Limits that apply to every server
 
-- A server rule judges the path as the server decodes it. An application that decodes it differently, or that is reached on its own port, may still be reached. `app_ports` shows the second case.
+- A path rule judges the path as the server decodes it. An application that decodes it differently, or that is reached on its own port, may still be reached. `app_ports` shows the second case.
 - A query condition (Linux) sees the query string, never the body of a request.
 - A header condition on nginx or Apache tests presence with a non-empty value only. On IIS it tests for a string in the header's value. Neither can be monitored, and their blocks are inferred.
 - A stopped server in a custom location, and a server in a container, are not covered.
-- A mitigation closes one known path. It is not a patch.
+- A mitigation closes one known way in. It is not a patch.
 
 ## Related pages
 

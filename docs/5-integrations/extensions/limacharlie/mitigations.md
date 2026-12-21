@@ -281,7 +281,7 @@ The numbers can be low until the Vulnerability Reporting extension has finished 
 
 A record's `action.type` is one of the types below. Each type has a page of its own. A monitor request for a type marked **No** is refused with `monitor_unsupported`: the type can only be enforced. On macOS, `file_write_deny` and `file_read_deny` are the only types that can be monitored. See [What can be monitored](mitigations/monitor.md#what-can-be-monitored).
 
-Mitigations need sensor version 5.5.0 or later. On Windows, port blocking and monitor mode need 5.5.1 or later. These need 5.6.0 or later: `file_write_deny`, `file_read_deny`, `kernel_feature_deny`, `service_sandbox`, `rpc_interface_deny`, `url_scheme_disable`, `asr_rule_set`, `web_path_deny` on IIS, and `windows_exec_deny` and `exec_deny` with a [location](mitigations/exec-deny-by-location.md) as the target.
+Mitigations need sensor version 5.5.0 or later. On Windows, port blocking and monitor mode need 5.5.1 or later. These need 5.6.0 or later: `file_write_deny`, `file_read_deny`, `kernel_feature_deny`, `service_sandbox`, `rpc_interface_deny`, `url_scheme_disable`, `asr_rule_set`, `web_path_deny` on IIS (its header conditions need a release newer than 5.6.1), and `windows_exec_deny` and `exec_deny` with a [location](mitigations/exec-deny-by-location.md) as the target.
 
 | Type | Platforms | What it changes | Monitor mode |
 | --- | --- | --- | --- |
@@ -289,7 +289,7 @@ Mitigations need sensor version 5.5.0 or later. On Windows, port blocking and mo
 | [`file_read_deny`](mitigations/file-read-deny.md) | Linux, macOS, Windows | Stops one program reading files under the directories named. | Yes, on all three platforms |
 | [`net_port_deny`](mitigations/net-port-deny.md) | Linux, macOS, Windows | Denies an inbound TCP or UDP port for the whole host, optionally except from the sources the record allows. | Yes, on Linux and Windows |
 | [`file_mode`](mitigations/file-mode.md) | Linux, macOS | Takes access away from a file or directory: removes permission bits, or sets the owner or group to `root`. | On Linux, when the record sets no `owner` or `group` and removes only execute, setuid or setgid bits |
-| [`web_path_deny`](mitigations/web-path.md) | Linux, Windows | Makes the web server on the host refuse requests for a URL path. | Yes, except a rule with header conditions |
+| [`web_path_deny`](mitigations/web-path.md) | Linux, Windows | Makes the web server on the host refuse requests for a URL path or, on IIS, with a given string in one header. | Yes, except a rule with header conditions |
 | [`module_block`](mitigations/module-block.md) | Linux | Blocks a kernel module, and the others the record names with it, from loading. | Yes |
 | [`sysctl_set`](mitigations/sysctl-set.md) | Linux | Sets one kernel parameter (a `sysctl` key), now and at every boot. | No |
 | [`service_disable`](mitigations/service-disable.md) | Linux | Stops and masks a systemd unit, with the other units the record names with it, such as the socket, path and timer units that would start it again. | Yes |
