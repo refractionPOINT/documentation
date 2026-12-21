@@ -272,7 +272,67 @@ never left out, and the command still exits with status 0. If a later page
 fails, the command prints the organizations it has with a `cursor` to
 continue from, and exits with status 4.
 
-In the console, the Workflows fleet page shows the same list.
+In the console, the **Workflows fleet** page shows the same list. Open it with
+**Workflows** in the top navigation or, if it is not there, in your profile
+menu.
+
+### Roll out from the console
+
+Without Git, you can copy a release from one organization to others in the
+console. If Git holds the records, change them there instead: the next sync
+writes the version in Git over a rollout.
+
+1. On the **Workflows fleet** page, select **Roll out to other
+   organizations**. The same link is on a workflow and on a release.
+2. Choose the source organization, the workflow and the release. Choose the
+   destinations by organization group, by name, or with **Import a saved
+   selection**.
+3. Select **Compare**. Nothing is written yet. The page reads each
+   destination and shows what would change, and which organizations are
+   blocked or out of your reach.
+4. Under **Start with**, set the size of the pilot (5 by default) and select
+   **Apply to**. This publishes the package where it is needed and writes the
+   records. An enabled policy can start running at once.
+5. Check the activation and health of the pilot, then select **Continue
+   with**. The second step brings the total to 10% of the changes, when that is
+   more than the pilot, and the last one does the rest.
+
+The rollout runs in your browser, so keep the tab open. **Stop** starts no new
+write, a request already sent can still finish, and what was saved stays. To
+resume, select **Compare again**: organizations that already match are not
+written again.
+
+What is copied depends on the destination:
+
+- **A new destination** gets the profile, the grants and the run limits of the
+  release, and of the [live controls](governance.md#live-controls) only
+  `max_active`, `queue` and `keep_releases`. `source_orgs`, `owner`, `monitor`
+  with its `channel`, `paused` and the hourly limits are never copied: set them
+  in the destination.
+- **A destination that has the workflow** keeps all its own live controls, and
+  `require_review` if it is set. The release replaces its package, grants and run
+  limits, and the profile of the same name in its draft. Other profiles in the
+  draft stay. If the destination has values of its own, read **What changes**
+  before you apply. A disabled record stays disabled and shows as **Blocked**.
+
+The records name Secrets, connections and tables, and do not contain them.
+Create them in the destination first, under the same names. Otherwise the
+policy is refused and the row shows **Draft only** or **Refused**.
+
+To compare, you need `workflow.get` and `workflow_policy.get` in the source and
+in each destination. To apply, you also need `workflow_policy.set` and
+`workflow_policy.set.mtd` in each destination, `workflow.set` and
+`workflow.set.mtd` where the package or the draft is new, and the access that
+[a policy write](index.md#permissions) needs.
+
+**Copy as configuration** copies the two records as JSON, to put in a
+repository instead. Add `"version": 3` at the top level first, because Git Sync
+and `limacharlie sync` refuse a file without it. The button is there only while
+the source's draft still holds the release.
+
+To roll back this way, choose the older release. When the source's draft has
+moved on to another version, only organizations that ran the older release
+before can return to it. The others show as **Blocked**.
 
 ### Roll back the fleet
 

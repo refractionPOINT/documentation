@@ -376,10 +376,12 @@ if result["ok"]:
 
 ## Build a workflow with the Assistant
 
-In the console, open a project and select **Assistant**. Say what the
-workflow should do. The assistant writes the code, and the canvas next to it
-draws the steps as they are written. The canvas is read-only: change the
-workflow by editing the code or by asking the assistant.
+In the console, open **Library**, select **New workflow** and then **Start with
+the assistant**. For a workflow that has a release, open it and select **Studio**,
+then **Assistant**. Say what the workflow should do. The assistant writes the
+code, and the canvas next to it draws the steps as they are written. The canvas
+is read-only: change the workflow by editing the code or by asking the
+assistant.
 
 1. Pick an **AI profile** if you have several. It is one of your
    [AI Sessions](../../9-ai-sessions/index.md) profiles and sets the model,
@@ -391,12 +393,13 @@ workflow by editing the code or by asking the assistant.
    edit them. New steps are marked **New** and the step being written is
    marked **Writing**. When the code does not compile, the last steps that
    did stay on the canvas, faded, and the error links to its line.
-3. Select **Review changes** to compare the files and see which steps were
-   added, changed or removed. Then select **Keep** or **Discard**. If you
+3. Read which steps were added, changed or removed, and select **Review
+   changes** to compare the files. Then select **Keep** or **Discard**. If you
    edited the draft in the meantime, a warning says that **Keep** replaces
    your edits.
-4. Save, build and test the draft. For a Git-managed workflow, commit the
-   files to your repository.
+4. Select **Build & test**, then **Upload private draft and build**. For a
+   Git-managed workflow, select **Download** instead and commit the files to
+   your repository.
 
 The assistant has no access to your organization. It cannot save, publish or
 activate anything. It can run the project's own tests and graph in its

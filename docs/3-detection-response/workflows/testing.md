@@ -38,10 +38,11 @@ and `--junit FILE` writes a report.
 
 - The flow runs in the simulator of the toolchain, the same one the
   regional build uses. Steps end with the same states and reasons as in a live
-  run. One difference: when an activity breaks its output schema, a
+  run, with two differences. When an activity breaks its output schema, a
   [limit of `ctx`](language.md#what-ctx-gives-an-activity) or the reserved name
   `object_id`, the pytest test itself fails. Live, the step fails with
-  `user_error`.
+  `user_error`. And a test does not apply an activity's timeout or memory limit,
+  or the size limits of `ctx.read`. Use a `Fault` to test those outcomes.
 - A test does not know the [limits in your policy](governance.md#run-limits). A
   run in a test ends after 24 hours, also when your policy sets a longer
   `run_seconds`, so let a signal or a timer fire earlier in the test.
@@ -300,6 +301,9 @@ Only a recorded run can be replayed:
   started. Turning `capture` on later does not help an earlier run.
 - The policy is enabled, and its `capture` still has all the fields that the run
   recorded.
+- The policy still grants what the run used. Its connections, tables and child
+  releases were not disabled, recreated or changed, and no
+  [revocation](governance.md#revocation) covers the run.
 - The recording has not expired (`capture.retention_seconds`, the shorter of the
   old and the current value).
 
@@ -319,9 +323,11 @@ lists them and points to the regional replay.
 
 To replay in the region, open the run in the console and select **Replay**
 under **Evidence**, or call `limacharlie workflow run replay --run-id ID
---idempotency-key KEY`. To compare a change, activate it first and enter the
-`artifact_sha256` of the live release as the candidate (`--candidate-sha256`).
-Any other digest is `denied`. Leave it blank to replay the original package.
+--idempotency-key KEY`. This replays the original package.
+
+To compare a change, activate it first. Then select **Compare with current
+release** before **Replay**, or add `--candidate-sha256` with the
+`artifact_sha256` of the live release. Any other digest is refused.
 
 | State | Result |
 | --- | --- |
@@ -332,6 +338,20 @@ Any other digest is `denied`. Leave it blank to replay the original package.
 Compare the proposed changes as well as the final outputs. A candidate can
 return the same summary while proposing a different destination or more
 requests. Replay cannot recover observations that were never captured.
+
+To find a replay again, list the ones you created:
+
+```bash
+limacharlie --oid "$OID" workflow replays list --workflow score-entity
+limacharlie --oid "$OID" workflow replays list --run-id "$RUN_ID"
+```
+
+The newest comes first, with its `state`. `replays get` has the comparison.
+The list holds only replays that the same user or API key created, until their
+`expires_at_ms`, at most 24 hours later. A replay also leaves the list when
+you can no longer read the evidence of its run, or when a
+[revocation](governance.md#revocation) covers that run. In the console, open
+**Tools** and select **Replay**.
 
 ## What a passing test proves
 
