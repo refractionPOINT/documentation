@@ -53,7 +53,9 @@ policy, next to `monitor.failures`:
 When a run starts to wait for an approval, the
 [Feedback](../../5-integrations/extensions/limacharlie/feedback.md) extension
 sends one message to `monitor.channel`, by Slack, email, Telegram or
-Microsoft Teams. The message has a fixed text, the action, the target, the
+Microsoft Teams, with the kind `approval` of
+[`send_notification`](../../5-integrations/extensions/limacharlie/feedback.md#send_notification-parameters).
+The message has a fixed text, the action, the target, the
 deadline, how many approvals wait, and one link that opens the run in the
 console. It has no buttons. The person decides in the console, where their
 own `workflow.approve` permission is checked. Nobody can decide from the
