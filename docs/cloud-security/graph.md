@@ -245,22 +245,27 @@ carries). The facets are cross-filtered: each dimension is counted under every
 *other* selector but not its own, so a value's number tells you how many stores
 you would see if you added it.
 
-A store's exposure is one of three values:
+A store's exposure is one of four values:
 
 | Exposure | Meaning |
 |---|---|
 | **Public** | LimaCharlie read the store's access settings, and anyone can reach it. |
-| **Not public** (`private` in the API) | LimaCharlie read the store's access settings, and it is not public. |
-| **Unknown** | LimaCharlie did not read the settings that decide it, so the store may be public. |
+| **Objects may be public** (`objects_may_be_public` in the API) | The bucket itself is not public, but it allows access lists on single objects. LimaCharlie does not read those lists, so some objects may be public. |
+| **Not public** (`private` in the API) | LimaCharlie found no public access to the store. |
+| **Unknown** | LimaCharlie has not read the settings that decide it, so the store may be public. |
 
-A Google Cloud Storage bucket is Unknown when its access policy could not be
-read. It is also Unknown when its policy is not public but the bucket still
-allows access lists on single objects, which LimaCharlie does not read. To clear
-that, turn on uniform bucket-level access or enforce public access prevention on
-the bucket. The CIS Google Cloud control on public buckets needs the access of
-every bucket to be read; until then it is **Not assessed**. In the API, stores
-with unknown exposure are counted in `exposure_unknown`, outside the `exposure`
-facet.
+**Unknown** and **Objects may be public** apply to Google Cloud Storage buckets.
+A bucket is Unknown until its access policy is read. To clear **Objects may be
+public**, turn on uniform bucket-level access or enforce public access
+prevention on the bucket.
+
+The CIS Google Cloud control on public buckets (5.1) judges the access granted
+on the bucket itself. It needs the access policy of every bucket to be read;
+until then it is **Not assessed**. Access lists on single objects don't change
+its result: the control on uniform bucket-level access (5.2) covers them.
+
+In the API, the two extra values are counted in `exposure_unknown` and
+`exposure_objects_may_be_public`, outside the `exposure` facet.
 
 Sensitivity is your declaration:
 `classification`-policy rules matching on account, name, resource type, label,
