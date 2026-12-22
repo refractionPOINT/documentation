@@ -889,7 +889,7 @@ Key templates support three namespaces:
 
 - `{{ .event.* }}` — fields from the event payload
 - `{{ .routing.* }}` — routing metadata (sid, hostname, etc.)
-- `{{ .mtd.* }}` — metadata from lookup operators (e.g., GeoIP country)
+- `{{ .mtd.* }}` — metadata from lookup operators (e.g., GeoIP country), under a [name taken from the resource](../behavioral-detection.md#metadata-key-naming). Read a name that contains a hyphen with `index`: `{{ (index .mtd "api_ip-geo").country.iso_code }}`
 
 ---
 
@@ -987,7 +987,7 @@ respond:
       keys:
         - 'first-country'
         - '{{ .event.USER_NAME }}'
-        - '{{ .mtd.lcr___api_ip_geo.country.iso_code }}'
+        - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
 #### Threshold Activation
