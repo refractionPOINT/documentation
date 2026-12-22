@@ -323,21 +323,6 @@ The value is supplied via the `path` parameter and the lookup is defined in the 
 
 Supports the [file name](#file-name) and [sub domain](#sub-domain) transforms.
 
-Use the optional `metadata_rules` parameter to match only when the metadata the lookup holds for the value also passes a detection rule. Paths in `metadata_rules` are relative to that metadata:
-
-```yaml
-event: NETWORK_CONNECTIONS
-op: lookup
-path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
-resource: hive://lookup/ip-reputation
-metadata_rules:
-  op: is greater than
-  path: score
-  value: 7
-```
-
-When `path` returns several values, `metadata_rules` is tested on each value found in the lookup, in order, until one passes. The rule matches if any value passes, and the detection's `mtd` holds the metadata of the first one that did. With `not: true`, the rule matches only if no value passes. With an API-based lookup, each value tested can use one request of your quota with that service.
-
 When a rule is run with [Replay](../5-integrations/services/replay.md), its `hive://lookup/` lookups are not read from your Organization: you supply them inline in the Replay request, with sample indicators or empty to only validate the rule. See [Lookups in Replay](../5-integrations/services/replay.md#lookups-in-replay).
 
 > API-based lookups, like VirusTotal and IP Geolocation, work a little bit differently. For more information, see [Using API-based lookups](../5-integrations/api-integrations/index.md).
@@ -359,21 +344,22 @@ When `path` gives several values, such as `event/NETWORK_ACTIVITY/?/DESTINATION/
 
 The optional `metadata_rules` parameter holds detection logic that is evaluated against the metadata of the entry. The operator then matches only if that logic matches too. Paths are relative to the metadata, so write `score`, not `mtd/...`.
 
-`metadata_rules` is applied only to the first value that is in the lookup. If that entry does not pass, the operator does not match, even if a later value would. To test every connection of an event, put the lookup under [`scope`](#scope), which evaluates it once per connection:
-
 ```yaml
 event: NETWORK_CONNECTIONS
-op: scope
-path: event/NETWORK_ACTIVITY/
-rule:
-  op: lookup
-  path: event/DESTINATION/IP_ADDRESS
-  resource: hive://lookup/ip-reputation
-  metadata_rules:
-    op: is greater than
-    path: score
-    value: 7
+op: lookup
+path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
+resource: hive://lookup/ip-reputation
+metadata_rules:
+  op: is greater than
+  path: score
+  value: 7
 ```
+
+When `path` gives several values, `metadata_rules` is tested on each value that is in the lookup, in turn, until one passes:
+
+- The operator matches if any value passes, and `mtd` has the metadata of the first one that did.
+- With `not: true`, it matches only if no value passes.
+- With an API-based lookup, each distinct value tested can use one request of your quota with that service.
 
 ### ask ai
 
