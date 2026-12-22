@@ -347,8 +347,10 @@ reached that step is absent.
 selected and that the current policy still allows. Members with a name such as
 `token` or `password` are never shown. `output_omitted` says why something is
 left out: `not_selected`, also next to the part that is shown, or `too_large`
-when the selection is over 4,096 bytes. To see more of a step's value, add its
-members to `capture_fields` as `<step>.<member>`. A capture field names one
+when the selection is over 4,096 bytes. To see more of a step's value, declare
+its members in `capture_fields` as `<step>.<member>`, select them in the
+policy's [`capture.fields`](data.md#capture-evidence-deliberately), and replay
+a run that started on that release. A capture field names one
 value: an input or config field that is a list or an object can't be captured.
 
 When the candidate reaches a step that the recorded run never answered, such as

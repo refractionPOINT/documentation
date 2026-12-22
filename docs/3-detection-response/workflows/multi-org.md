@@ -247,20 +247,17 @@ keeps running its current release.
 
 ### Parent and child workflows in one sync
 
-Git Sync and `limacharlie sync push` write the `workflow` drafts first, then the
-policies, in the order of their record names. Nothing puts a child before its
-parent. A parent's policy is refused with `CHILD_NOT_READY` (field
-`children.<alias>`) while its child is not active with the package the parent
-pins. So when you add or change a parent and its child together, and the
-parent's name comes first, the first write of the parent is refused:
+A parent's policy is refused with `CHILD_NOT_READY` (field `children.<alias>`)
+while its child is not active with the package the parent pins. Git Sync and
+`limacharlie sync push` write the `workflow` drafts first, then the policies,
+and they activate children first: when the configuration has the parent's
+`workflow` record, a child's policy is written before its parent's, at any
+depth.
 
-- **Git Sync** reports the parent as refused, writes the other records,
-  including the child, and writes the parent again on its next sync, which then
-  succeeds. Meanwhile the organization keeps the parent's previous release, if it
-  had one. To not wait for the schedule, run the `apply` action again.
-- **`sync push`** stops at the refused parent, before the child's policy, and
-  stops there again on every run. Write the child's policy first with
-  `limacharlie hive set`, then push again.
+A configuration that has the policies without the `workflow` records is
+written in the order of the record names. If a new parent's name comes before
+its child's, the parent is refused. Write the child's policy first with
+`limacharlie hive set`, then sync again.
 
 If the child's policy requires review, the parent stays refused until someone
 approves the child's release.
@@ -348,10 +345,9 @@ Create them in the destination first, under the same names. Otherwise the
 policy is refused and the row shows **Draft only** or **Refused**.
 
 To compare, you need `workflow.get` and `workflow_policy.get` in the source and
-in each destination. To apply, you also need `workflow_policy.set` and
-`workflow_policy.set.mtd` in each destination, `workflow.set` and
-`workflow.set.mtd` where the package or the draft is new, and the access that
-[a policy write](index.md#permissions) needs.
+in each destination. To apply, you also need `workflow_policy.set` in each
+destination, `workflow.set` where the package or the draft is new, and the
+access that [a policy write](index.md#permissions) needs.
 
 **Copy as configuration** copies the two records as JSON, to put in a
 repository instead. The button is there only while the source's draft still holds
