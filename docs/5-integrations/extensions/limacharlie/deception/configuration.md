@@ -299,7 +299,7 @@ reader_allowlist:
 - **Set `user`** to the account the program runs as. Anyone can start a System32 program under their own account and control it, and without `user` those reads are approved too. Windows Search reads files as `NT AUTHORITY\SYSTEM`. The name is compared, ignoring case, with the one the sensor reports: if Windows names the account differently on your hosts, use the `user` shown on the hit.
 - `signer`, `file_hash`, `package` and `ancestry` are refused with `match: path`.
 - A program is refused when it is a shell or interpreter (`cmd.exe`, `rundll32.exe`), when it hosts or starts other code (`svchost.exe`, `dllhost.exe`, `mmc.exe`), or when it reads, copies, searches or sends a file a user names (`findstr.exe`, `certutil.exe`, `robocopy.exe`, `notepad.exe`). Approve only a program that reads files on its own, such as an indexer.
-- Windows Search is in the [starter list](#starter-list-of-benign-readers). `list_readers` offers a ready entry for a Windows reader only when the starter list holds that path. Otherwise it says why, and you write the entry by hand.
+- Windows Search is in the [starter list](#starter-list-of-benign-readers). For a Windows reader whose event names no signer, `list_readers` offers a ready path entry only when the starter list holds that path. Otherwise it says why, and you write the entry by hand.
 
 A Windows path entry trusts the path and user the sensor reports. It does not cover an administrator on the host.
 
