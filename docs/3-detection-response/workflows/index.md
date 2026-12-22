@@ -111,7 +111,9 @@ versions and limits.
 | Table record | 8 KiB |
 | Steps in a plan | 512, nested at most 8 scopes deep |
 | Items in one `map` | 256, with results of 512 KiB together |
+| Items of one `map` running at once (`concurrency`) | 16, and at most the policy's `max_parallel_jobs` |
 | `ctx.read` and `ctx.log` calls in one activity attempt | 65, at most 16 of them reads |
+| `ctx.read` results in one step | 64 KiB each, 256 KiB together across attempts |
 | Child workflow depth | 4 |
 | Active runs per workflow (`max_active`) | 1 to 50,000 |
 | Starts per hour (`max_starts_per_hour`) | 1 to 1,000,000 |

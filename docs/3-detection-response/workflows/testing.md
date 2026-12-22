@@ -151,6 +151,12 @@ What a `Fault` can say for each step. The first code is the default:
 | Child workflow | `failed`, `timed_out`, `denied`, `unknown`, with no code |
 | Table step | `failed` (`table_invalid`, `reference_invalid`), `denied` |
 
+To test what the flow does when a destination
+[refuses](actions.md#when-a-destination-refuses), answer the read or the
+effect in the [JSON suite](#the-json-suite) with one of the operation's
+`refusals`: `{"status": "failed", "code": "sensor_not_found"}`. In a settled
+`map`, the item then has `{"state": "failed", "reason": "sensor_not_found"}`.
+
 The plugin also adds the pytest options `--workflow-project`,
 `--workflow-suite` and `--workflow-case SUITE/CASE`, and the fixtures
 `workflow_project` and `workflow_fakes`. To use it from your own pytest
@@ -238,7 +244,14 @@ consumes, then asserts the result.
 - `trigger` is `{kind, source_oid?, key?, rule?}`. `tables` seeds
   `{alias: {key: {value, expires_at_ms?}}}`.
 - Observations of `kind: event` (`offset_ms`, `value`, `flush?`) feed the
-  key queue. `kind: table_fault` makes a table operation fail. Reads,
+  key queue. `kind: table_fault` makes a table operation fail.
+- `kind: table_change` stands for a change that something else makes to a
+  table record while the run goes on: `offset_ms`, `op` (the table's alias),
+  `key`, and `value` `{value, expires_at_ms?}` to write the record. Leave out
+  `value` to delete it. A table step that runs at or after `offset_ms` sees
+  the change.
+- A signal whose `offset_ms` comes before its wait opens is kept, as in a live
+  run: at most 8 per run. One more fails the case. Reads,
   effects, approvals, signals and [child workflows](#child-workflows) are
   observations too, identified by step ID, branch or iteration path, and
   attempt.
@@ -322,7 +335,9 @@ limacharlie workflow replay --package baseline.json --evidence evidence.json --c
 
 `--evidence` takes a file you [exported](data.md#read-export-and-delete-evidence).
 Offline replay refuses mismatched artifacts. When the export is incomplete,
-it names the steps whose values are missing. It does not run activities: it
+it names the steps whose values are missing. A package whose replay needs a
+value that no field of `capture_fields` can select builds with the warning
+`not_replayable`. Its runs cannot be replayed whatever the policy captures. It does not run activities: it
 lists them and points to the regional replay.
 
 To replay in the region, open the run in the console and select **Replay**

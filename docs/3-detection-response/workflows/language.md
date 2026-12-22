@@ -49,7 +49,10 @@ error at its source location.
   the bodies of `w.map`, `w.spawn` and `w.group`. Constants, classes and
   plain helper functions are refused: write a constant where it is used, or
   put it in `config`.
-- A function can also start with a docstring.
+- A function can also start with a docstring. The canvas shows its first
+  line, up to 200 bytes, on the steps of a `w.map`, `w.spawn` or `w.group`
+  body. The first docstring line of an activity's function describes its
+  step the same way.
 - Statements: `x = await w.<op>("step_id", ...)`, `await w.<op>(...)`,
   `x = <expression>`, `if w.branch("step_id", <condition>): ... else: ...`
   and `return <expression>`.
@@ -78,6 +81,12 @@ absent when they do not apply, so read them with a default:
 the organization the event came from, stamped by the platform, so a flow in a
 [home organization](multi-org.md#send-detections-to-a-home-organization)
 knows which tenant it is handling.
+
+`w.run_id` and `w.org` name the run and its organization, for example to
+put a link to the run in what the workflow writes. A replay gives the values
+of the recorded run. A suite case gets a fixed `run_id`, the lowercase hex
+SHA-256 of `<suite id>/<case id>`, and the `org`
+`00000000-0000-0000-0000-000000000000`, so its expected outputs stay the same.
 
 ## Step types
 
@@ -152,9 +161,12 @@ at any depth.
 
 **Reads.** `key` names a read within the step, so a retry of the step reuses the
 result it already has. Always use a key with the same `args`. The result of one
-read is at most 64 KiB, and those of all reads of a step 256 KiB together. Over
-that, the step fails with `infrastructure`. A failed `ctx.read` ends the attempt,
-and the activity cannot catch it.
+read is at most 64 KiB, and those of all reads of a step 256 KiB together,
+across all its attempts. Over that, the step fails with `read_limit`, and
+`retry` does not run it again. A failed `ctx.read` ends the attempt, and the
+activity cannot catch it. A read that the destination
+[refuses](actions.md#when-a-destination-refuses) ends the step with the
+refusal's reason, such as `access_denied`, and `retry` does not apply.
 
 **Limits.** An activity that goes over one of these fails with `user_error`:
 
@@ -171,9 +183,56 @@ and the activity cannot catch it.
 Log one summary, not one line per item: a recording keeps only
 [16 KiB of log lines for each attempt](data.md#capture-evidence-deliberately).
 
+### Page through a list
+
+`sensor.list@1`, `adapter.list@1`, `cases.notes@1` and `search.query@1` return
+one page at a time. A flow cannot loop, so read the pages in an activity with
+`ctx.read` and pass each page's `cursor` back until it is empty:
+
+```toml
+[reads.sensors]
+operation = "sensor.list@1"
+binding = "lc"
+projection = ["/cursor", "/items"]
+max_calls = 8
+
+[activities.offline_hosts]
+entry = "activities.hosts:offline_hosts"
+inputs = "schemas/selector.json"
+outputs = "schemas/hosts.json"
+reads = ["sensors"]
+timeout_seconds = 60
+class = "small"
+```
+
+```python
+def offline_hosts(ctx, inputs):
+    hosts, cursor = [], ""
+    for n in range(8):
+        args = {"selector": inputs["selector"], "limit": 100}
+        if cursor:
+            args["cursor"] = cursor
+        page = ctx.read("sensors", args, key=f"page-{n}")
+        hosts += [s["sid"] for s in page["items"] if not s["online"]]
+        cursor = page["cursor"]
+        if not cursor:
+            break
+    return {"hosts": hosts, "complete": not cursor}
+```
+
+- Each page needs its own `key`, and a retry must read the same `args` with it.
+- One step reads at most `max_calls` pages (8 at most), each up to 64 KiB, and
+  256 KiB in all. Four full pages of 64 KiB use up the step, and the next read
+  fails it with `read_limit`. Ask for smaller pages with `limit` or
+  `page_size` when the items are large.
+- Bound the loop by the pages you may read, and say in the result whether the
+  list ended (`complete` above). Do not treat a partial list as the whole one.
+- Return only what the flow needs. The activity's output is at most 128 KiB.
+
 ## Retry
 
-A `w.activity` or `w.read` step takes `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`.
+A `w.activity` step takes `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`.
+A `w.read` step takes the same without `on`.
 
 | Field | Values |
 | --- | --- |
@@ -194,6 +253,8 @@ What an activity step reports, and when it is retried:
 | The code raised, or broke a [limit](#what-ctx-gives-an-activity) | `failed`, `user_error` | `exception` |
 | A `ctx.read` was refused by the policy | `failed`, `user_error` | `exception` |
 | A `ctx.read` got no usable answer | `failed`, `infrastructure` | `lost` |
+| The `ctx.read` results of the step are over 256 KiB | `failed`, `read_limit` | never |
+| The destination refused a `ctx.read` | `failed`, the [refusal's reason](actions.md#when-a-destination-refuses) | never |
 | The sandbox was lost while the code ran, and again on the platform's reruns | `failed`, `lease_expired` | `lost` |
 | Three sandboxes in a row failed to start, and again on the platform's reruns | `failed`, `infrastructure` | `lost` |
 | The code ran out of memory (`MemoryError`) | `failed`, `oom` | never |
@@ -367,8 +428,15 @@ r2 = await w.group("inline", fn=one, inputs=event, timeout_s=600)
 - `key_pointer` points at a text of 1 to 128 bytes that is different in every
   item. Use `""` when the items themselves are texts. A missing or repeated key
   fails the step, and so the run, with `invalid_fanout` before any item starts.
-- `concurrency` is 1 to 16. The whole run, with its nested maps and child
-  workflows, runs at most 16 items at a time.
+- `concurrency` is 1 to 16. The map also runs no more items at once than the
+  policy's `max_parallel_jobs`. The whole run, with its nested maps and child
+  workflows, runs at most 16 steps at a time.
+- An item that waits for an approval keeps its place until it ends. A map
+  over 40 hosts that each need an approval therefore asks at most
+  `concurrency` approvals at once, and never more than 16 in a run. The next
+  approval is asked when an earlier item ends: approved, denied or out of
+  time. Give the map a `timeout_s` long enough for the approvers to work
+  through all the items.
 
 For more than 256 items, let an activity split the list into parts. Give each
 part a key and a list, `map` over the parts, and `map` over the list in their
@@ -395,7 +463,11 @@ function.
 ```
 
 A completed item has a `value` and no `reason`. Any other item has a `reason`
-and no `value`, and its `state` is `failed` or `timed_out`. `w.join`, `w.group`
+and no `value`, and its `state` is `failed` or `timed_out`. When a destination
+[refused](actions.md#when-a-destination-refuses) the item's step, `reason` is
+the refusal's, such as `case_changed`. With `case_merged`, the item also has
+`merged_into` when Cases names the case that remains:
+`{"state": "failed", "reason": "case_merged", "merged_into": 9}`. `w.join`, `w.group`
 and `w.subflow` return the plain value instead.
 
 `mode` says what failed items do to the map:

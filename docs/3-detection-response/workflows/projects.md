@@ -237,8 +237,11 @@ max_calls = 1
 
 `effects` lists every operation a `w.intent` names, and `approvals` the step
 ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
-`projection` holds the only fields the code sees, and `max_calls` (1 to 8)
-is how many different keys one step can use with `ctx.read`. Some effects also
+`projection` holds the only fields the code sees, sorted and without
+duplicates. A field can be a whole list or object, such as `/items`. At any
+depth, Workflows leaves out of it a member whose name holds a secret word,
+such as `token` or `password`. `max_calls` (1 to 8) is how
+many different keys one step can use with `ctx.read`. Some effects also
 need a read operation on the same connection, such as `okta.user@1` for
 `okta.suspend@1`: the error names it. See the
 [operation catalog](connectors.md) for the adapters and operations.

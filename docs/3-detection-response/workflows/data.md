@@ -57,9 +57,9 @@ inspect_seconds: 3600
 ```
 
 A selector is `input.<field>`, `config.<field>`, `<step_id>.<field>` or
-`activity.log`. Each names one plain value: a field of the input, config or
-activity output schema that is not a list or an object, or a field that a
-declared read returns. For an approval, a signal or a table step,
+`activity.log`. Each names a field of the input, config or activity output
+schema, or a field that a declared read returns. It can be a list or an
+object when the schema bounds its size, such as `/items` of `sensor.list@1`. For an approval, a signal or a table step,
 `<step_id>.value` selects the whole result. A field with a secret in its name
 is never recorded, and a member with such a name is left out of a value kept
 whole. Selectors are checked against the

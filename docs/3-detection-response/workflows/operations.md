@@ -181,7 +181,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `oom` | The activity ran out of memory, or Python raised `MemoryError` | Use a bigger `class`, and allow it in `activity_classes`. `retry` does not run it again. |
 | `output_too_large` | The activity returned more than 128 KiB | Return less |
 | `lease_expired` | The sandbox was lost while the code ran, and the platform's [reruns](language.md#when-the-platform-loses-a-step) were lost too | Start again. `retry` covers this. |
-| `infrastructure` | The sandbox could not start three times in a row, a `ctx.read` got no usable answer or [too much data](language.md#what-ctx-gives-an-activity), or Workflows could not confirm that the run may use a result | Start again. For too much data, read less in one step first. If the step wrote something outside, [check it first](#recover-a-failed-run). |
+| `infrastructure` | The sandbox could not start three times in a row, a `ctx.read` got no usable answer, or Workflows could not confirm that the run may use a result | Start again. If the step wrote something outside, [check it first](#recover-a-failed-run). |
+| `read_limit` | The `ctx.read` results of one step are over 256 KiB together, across its attempts | [Read fewer or smaller pages](language.md#page-through-a-list) in one step. `retry` does not help. |
 
 ### Values and limits
 
@@ -205,7 +206,10 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
 | `send_window_passed` | The platform couldn't send the action in time, and nothing was sent. The permission to send is checked again every 2 seconds. The platform took a new decision and tried again twice, and each time it was too late. | Your workflow sees it as `not_sent`: the error edge and the step's `retry` apply as they do to `not_sent`. Start again. It is safe. |
-| `conflict` | The service refused the change, because the object is not in the expected state | Read the object, then propose a new change with a new `operation_key` |
+| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key` |
+| `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | Read `detail`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
+| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | Your workflow sees it as `not_sent`. Start again later, or give the step more time. |
+| `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer | Start again, or [recover the step](#recover-a-failed-run) |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
 | `operation_conflict` | The same `operation_key` was already used for a different change, through a [connection that changed since](actions.md#business-keys-and-receipts), or for a change that the service refused with `conflict` | Nothing was sent now. Check the destination. Build the key from the event that this change handles, and use a new key for a new change. |
@@ -311,6 +315,11 @@ current one so far, so they cover between one and two hours.
 `counted_since_ms` is the time they start from. The policy's
 [hourly limits](governance.md#live-controls) and `volume_per_hour` count the
 current clock hour alone, so do not compare them with these numbers.
+
+`own_writes_skipped_last_hour` counts the D&R starts of this workflow that
+were skipped in the last hour because the event came from a write of this same
+workflow. Without the skip, such a workflow would start itself again in a
+loop.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With
@@ -524,6 +533,10 @@ value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
 `workflow.exec`. Once the run uses your signal, you
 [cannot approve its writes](#who-can-decide). A signal does not replace an
 approval and does not settle an unknown write.
+
+A signal that arrives before its wait opens is kept for the run: at most 8
+per run, each up to 64 KiB. A wait that opens takes the oldest kept signal of
+its name. One more is refused.
 
 ## Reconcile an unknown write
 
