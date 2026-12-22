@@ -83,10 +83,11 @@ the organization the event came from, stamped by the platform, so a flow in a
 knows which tenant it is handling.
 
 `w.run_id` and `w.org` name the run and its organization, for example to
-put a link to the run in what the workflow writes. A replay gives the values
-of the recorded run. A suite case gets a fixed `run_id`, the lowercase hex
-SHA-256 of `<suite id>/<case id>`, and the `org`
-`00000000-0000-0000-0000-000000000000`, so its expected outputs stay the same.
+put a link to the run in what the workflow writes. A `map` body reads the
+values of its run, and a child workflow reads its own. No step can be named
+`run`. A replay gives the values of the recorded run. A
+[suite case](testing.md#the-json-suite) can set them in `run`. Otherwise it
+gets fixed values, so its expected outputs stay the same.
 
 ## Step types
 
@@ -426,8 +427,10 @@ r2 = await w.group("inline", fn=one, inputs=event, timeout_s=600)
   with `too_many_items`. `detail` names the step, the count and the limit. The
   build refuses a list written in the flow that is too long.
 - `key_pointer` points at a text of 1 to 128 bytes that is different in every
-  item. Use `""` when the items themselves are texts. A missing or repeated key
-  fails the step, and so the run, with `invalid_fanout` before any item starts.
+  item. Use `""` when the items themselves are texts. The build refuses a map
+  whose schema shows keys that are not text, such as objects with
+  `key_pointer=""`. A missing or repeated key fails the step, and so the run,
+  with `invalid_fanout` before any item starts.
 - `concurrency` is 1 to 16. The map also runs no more items at once than the
   policy's `max_parallel_jobs`. The whole run, with its nested maps and child
   workflows, runs at most 16 steps at a time.

@@ -147,15 +147,33 @@ What a `Fault` can say for each step. The first code is the default:
 | Read | `failed` (`unknown`, `not_sent`, `conflict`), `denied` (`denied`, `authorization_revoked`), `timed_out` |
 | Effect | `failed` (`not_sent`, `conflict`), `denied` (`denied`, `authorization_revoked`), `unknown`, `timed_out`. The last two mean that the change may or may not have happened: the run ends `needs_resolution` with `outcome_unknown`. |
 | Approval | `denied`, `timed_out` |
-| Activity | `failed` (`user_error`, `infrastructure`, `lease_expired`, `oom`, `timeout`, `import_error`, `output_too_large`) |
+| Activity | `failed` (`user_error`, `infrastructure`, `lease_expired`, `oom`, `timeout`, `import_error`, `output_too_large`, `read_limit`, `conflict`, and the `refusals` of the reads it declares) |
 | Child workflow | `failed`, `timed_out`, `denied`, `unknown`, with no code |
 | Table step | `failed` (`table_invalid`, `reference_invalid`), `denied` |
 
-To test what the flow does when a destination
-[refuses](actions.md#when-a-destination-refuses), answer the read or the
-effect in the [JSON suite](#the-json-suite) with one of the operation's
-`refusals`: `{"status": "failed", "code": "sensor_not_found"}`. In a settled
-`map`, the item then has `{"state": "failed", "reason": "sensor_not_found"}`.
+A read or an effect also takes, with `failed`, each reason that its operation
+lists under `refusals` in the [catalog](connectors.md). Use it to test what
+the flow does when a destination
+[refuses](actions.md#when-a-destination-refuses):
+
+```python
+def gone(intent):
+    raise Fault("failed", "sensor_not_found")
+
+
+fakes.effects["sensor.isolate@1"] = gone
+```
+
+In a settled `map`, the item then has
+`{"state": "failed", "reason": "sensor_not_found"}`. A code that the operation
+does not list fails the test, and the message lists the codes you can use.
+
+In the [JSON suite](#the-json-suite), a refused read or effect has the result
+`{"status": "failed", "code": "sensor_not_found"}` and no `value`. One
+exception: an effect refused with `case_merged` can name the case that
+remains, `{"status": "failed", "code": "case_merged", "value": {"merged_into": 9}}`,
+and a map item then carries it as `merged_into`. A `Fault` cannot say this:
+write it in the suite.
 
 The plugin also adds the pytest options `--workflow-project`,
 `--workflow-suite` and `--workflow-case SUITE/CASE`, and the fixtures
@@ -243,6 +261,9 @@ consumes, then asserts the result.
 
 - `trigger` is `{kind, source_oid?, key?, rule?}`. `tables` seeds
   `{alias: {key: {value, expires_at_ms?}}}`.
+- `run` is `{run_id, org}`, the values that `w.run_id` and `w.org` read. Without
+  it, the case gets the `run_id` that is the lowercase hex SHA-256 of
+  `<suite id>/<case id>`, and the `org` `00000000-0000-0000-0000-000000000000`.
 - Observations of `kind: event` (`offset_ms`, `value`, `flush?`) feed the
   key queue. `kind: table_fault` makes a table operation fail. Reads,
   effects, approvals, signals and [child workflows](#child-workflows) are
@@ -252,7 +273,8 @@ consumes, then asserts the result.
   table record while the run goes on: `offset_ms`, `op` (the table's alias),
   `key`, and `value` `{value, expires_at_ms?}` to write the record. Leave out
   `value` to delete it. A table step that runs at or after `offset_ms` sees
-  the change.
+  the change, and so do the case's `table` assertions. A change after the run
+  ended, or to a table the workflow does not declare, fails the case.
 - Every observation must be used, and they are listed in time order.
 - An observation of a read, an effect, an approval, a signal or a child needs
   `op`: the operation, the name of the signal or the alias of the child. A
@@ -333,9 +355,7 @@ limacharlie workflow replay --package baseline.json --evidence evidence.json --c
 
 `--evidence` takes a file you [exported](data.md#read-export-and-delete-evidence).
 Offline replay refuses mismatched artifacts. When the export is incomplete,
-it names the steps whose values are missing. A package whose replay needs a
-value that no field of `capture_fields` can select builds with the warning
-`not_replayable`. Its runs cannot be replayed whatever the policy captures. It does not run activities: it
+it names the steps whose values are missing. It does not run activities: it
 lists them and points to the regional replay.
 
 To replay in the region, open the run in the console and select **Replay**

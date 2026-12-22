@@ -364,7 +364,8 @@ limacharlie --oid "$OID" workflow release get --release-sha256 "$RELEASE"
 
 Its `reviews` lists the newest 20 decisions, newest first, each with
 `decision` (`approve`, `deny` or `revoke`), `reviewer`, `revision` and
-`decided_ms`. `submitted_ms` is when the release was frozen and, if it needs a
+`decided_ms`. For a user, `reviewer_label` is the user's email. An API key has
+no label. `submitted_ms` is when the release was frozen and, if it needs a
 review, sent for one. `connections` lists each connection alias of the
 package, with its adapter and the operations the package calls through it. In `history`, each release has `review`, its review state
 (`awaiting_review`, `approved`, `denied` or `revoked`), and `reviewer`, who

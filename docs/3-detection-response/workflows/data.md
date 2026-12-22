@@ -58,8 +58,9 @@ inspect_seconds: 3600
 
 A selector is `input.<field>`, `config.<field>`, `<step_id>.<field>` or
 `activity.log`. Each names a field of the input, config or activity output
-schema, or a field that a declared read returns. It can be a list or an
-object when the schema bounds its size, such as `/items` of `sensor.list@1`. For an approval, a signal or a table step,
+schema, or a field that a declared read returns. In the answer of an action,
+it can also be a list or an object whose size the catalog bounds at every
+depth, such as `tags` of `sensor.tag@1`. Such a value is kept whole. For an approval, a signal or a table step,
 `<step_id>.value` selects the whole result. A field with a secret in its name
 is never recorded, and a member with such a name is left out of a value kept
 whole. Selectors are checked against the
@@ -117,6 +118,10 @@ A draft-read session pins the operator, the `workflow` draft and the active rele
 is limited to the same reviewed operation, resource and projection. Close a
 session when finished. It cannot turn an arbitrary URL or new read into an
 approved operation.
+
+A preview holds at most 16 KiB of the answer. A list read whose page is larger
+is refused with `REQUEST_INVALID`: run the workflow and inspect the step to
+see it.
 
 ## Step values
 
