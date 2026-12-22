@@ -380,9 +380,11 @@ actually fixed.
 
 **Summary & inventory:**
 
-- `cloudsec.sync_completed` — emitted once on the first-ever (or rebuilt)
-  projection in place of a per-finding `created` flood; payload
-  `{total, by_class, by_severity}`.
+- `cloudsec.sync_completed` — emitted once, in place of a per-finding
+  `created` flood, for the findings of an organization's first sync (or a
+  rebuild); payload `{total, by_class, by_severity}`. Not emitted when there
+  are no findings. The first finding of an organization that was already synced
+  and clean is a `cloud_finding.created`.
 - `cloud_resource.created`, `cloud_resource.updated`,
   `cloud_resource.deleted` — inventory change events (off by default).
 

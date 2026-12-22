@@ -272,9 +272,12 @@ is removed or stops matching and releases its findings. Policy and human
 triage are therefore auditable through one stream, and the `actor` field is
 how you separate them.
 
-**Summary:** on the first-ever projection (or a rebuild) the platform emits a
-single `cloudsec.sync_completed` (`{total, by_class, by_severity}`) instead of
-a per-finding `created` flood — first-sync suppression.
+**Summary:** when an organization's inventory first lands (or its findings are
+rebuilt) and there are findings, the platform emits a single
+`cloudsec.sync_completed` (`{total, by_class, by_severity}`) instead of a
+per-finding `created` flood — first-sync suppression. An organization with no
+findings gets no summary. Once it has been synced and is clean, its next
+finding is announced as `cloud_finding.created`, like any other.
 
 !!! warning "The event feed is best-effort"
     Emission is at-most-once: events queue in a bounded buffer and the oldest
