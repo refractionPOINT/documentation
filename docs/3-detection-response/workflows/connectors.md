@@ -29,7 +29,8 @@ an operation.
 | `ioc.prevalence@1` | Read | Count the hosts that saw an indicator, in four time windows |
 | `lookup.get@1` | Read | Read one entry of a lookup |
 | `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |
-| `mail.message@1` | Read | Get a message identity, verdict and update time from Email Security |
+| `mail.message@1` | Read | Get a message identity, verdict and update time from Email Security. A message the organization does not have ends the step as `conflict`. |
+| `mail.message@2` | Read | The same, and `found: false` for a message the organization does not have, or has no longer |
 | `mail.quarantine@1` | Write, needs approval | [Request quarantine after approval](actions.md#review-an-email-and-check-quarantine) under the organization's policy |
 | `mail.action@1` | Read | Check the action audit and evidence of provider placement |
 | `quota.sensor_plan@1` | Read | Check weighted usage and whether a sensor quota increase fits your limits |

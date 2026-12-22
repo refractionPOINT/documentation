@@ -185,6 +185,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `timeout` | The activity ran past its timeout | Raise `timeout_seconds` (at most 120), or give it less work |
 | `oom` | The activity ran out of memory, or Python raised `MemoryError` | Use a bigger `class`, and allow it in `activity_classes`. `retry` does not run it again. |
 | `output_too_large` | The activity returned more than 128 KiB | Return less |
+| `number_too_large` | The activity passed `ctx.read` a number past 2^53-1 (9007199254740991), which JSON cannot carry exactly. Nothing was read. | Send such a number, an ID for example, as text. `retry` does not run it again. |
 | `lease_expired` | The sandbox was lost while the code ran, and the platform's [reruns](language.md#when-the-platform-loses-a-step) were lost too | Start again. `retry` covers this. |
 | `infrastructure` | The sandbox could not start three times in a row, a `ctx.read` got no usable answer, or Workflows could not confirm that the run may use a result | Start again. If the step wrote something outside, [check it first](#recover-a-failed-run). |
 | `read_limit` | The `ctx.read` results of one step are over 256 KiB together, across its attempts | [Read fewer or smaller pages](language.md#page-through-a-list) in one step. `retry` does not help. |

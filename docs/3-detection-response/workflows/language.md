@@ -260,6 +260,7 @@ What an activity step reports, and when it is retried:
 | A `ctx.read` was refused by the policy | `failed`, `user_error` | `exception` |
 | A `ctx.read` got no usable answer | `failed`, `infrastructure` | `lost` |
 | The `ctx.read` results of the step are over 256 KiB | `failed`, `read_limit` | never |
+| The code passed `ctx.read` a number past 2^53-1. Send it as text. | `failed`, `number_too_large` | never |
 | The destination refused a `ctx.read` | `failed`, the [refusal's reason](actions.md#when-a-destination-refuses) | never |
 | The sandbox was lost while the code ran, and again on the platform's reruns | `failed`, `lease_expired` | `lost` |
 | Three sandboxes in a row failed to start, and again on the platform's reruns | `failed`, `infrastructure` | `lost` |
