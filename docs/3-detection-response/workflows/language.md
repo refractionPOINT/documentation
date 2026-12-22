@@ -419,8 +419,201 @@ more = await w.collect("batch", max_items=256, timeout_s=60)
 - In a run started without a key, `collect` returns `[]` and records the
   reason `unkeyed`. After a `collect` that released the key, a later one
   returns `[]` with the reason `released`.
-- Queued inputs are not kept for replay, so a capture of a run that collected
-  events is incomplete.
+- A recording keeps the inputs each `collect` took, within the capture
+  limits, so a run that collected events can be replayed. A batch over those
+  limits marks the capture partial, with the reason.
+
+## Group alerts by a key
+
+Three alerts about one person should give one case, not three. For an MSSP,
+three cases for one incident in each of hundreds of tenants is the noise the
+workflow should remove. Claim a key, such as the user, as the first step. The
+first run owns the group, and later runs hand it their alert and stop. The
+owner opens one case, and alerts that arrive later go into the same case:
+
+```python
+from limacharlie.workflow import workflow
+
+
+async def respond(w, alert):
+    plan = w.intent("isolate", "sensor.isolate@1", connection="lc", target=alert["sid"],
+                    args={"sid": alert["sid"]}, operation_key=alert["detect_id"])
+    try:
+        ok = await w.approval("ask", plan, timeout_s=3600)
+    except Denied:
+        return {"isolated": False}
+    except NoAnswer:
+        return {"isolated": False}
+    await w.effect("apply", plan, approval=ok, timeout_s=60)
+    return {"isolated": True}
+
+
+@workflow
+async def main(w, alert):
+    group = await w.claim("same_user", key=alert["user_key"])
+    if w.branch("already_handled", group["joined"]):
+        return {"result": "joined", "run": group["run_id"]}
+    await w.sleep("gather", seconds=5)
+    first = await w.collect("take_first", max_items=256, release=False, timeout_s=60)
+    text = await w.activity("summary", "describe", {"alert": alert, "more": first})
+    case = w.intent("open", "cases.create@1", connection="cases", target=alert["user_key"],
+                    args={"severity": "high", "summary": text["text"]}, operation_key=w.run_id)
+    filed = await w.effect("open_case", case, timeout_s=30)
+    answer = await w.group("respond", fn=respond, inputs=alert, timeout_s=7200)
+    rest = await w.collect("take_late", max_items=256, timeout_s=60)
+    if w.branch("late_alerts", rest != []):
+        late = await w.activity("late_summary", "describe", {"alert": alert, "more": rest})
+        note = w.intent("note", "cases.note@1", connection="cases", target=filed["case_number"],
+                        args={"case_number": filed["case_number"], "content": late["text"]},
+                        operation_key=alert["detect_id"])
+        await w.effect("add_late", note, timeout_s=30)
+    return {"result": "owner", "run": w.run_id, "isolated": answer["isolated"]}
+```
+
+```python
+# activities/alerts.py
+def describe(ctx, inputs):
+    alerts = [inputs["alert"]] + inputs["more"]
+    names = sorted({a.get("title", "alert") for a in alerts})
+    return {"text": f"{len(alerts)} alerts about {inputs['alert']['user_key']}: " + ", ".join(names)}
+```
+
+```toml
+effects = ["cases.create@1", "cases.note@1", "sensor.isolate@1"]
+approvals = ["ask"]
+
+[connections.lc]
+adapter = "lc@1"
+operations = ["sensor.isolate@1"]
+
+[connections.cases]
+adapter = "cases@1"
+operations = ["cases.create@1", "cases.note@1"]
+
+[activities.describe]
+entry = "activities.alerts:describe"
+inputs = "schemas/describe_in.json"
+outputs = "schemas/describe_out.json"
+reads = []
+timeout_seconds = 10
+class = "small"
+```
+
+The owner runs in this order:
+
+1. `w.claim` makes it the owner. A run that comes later joins it and stops.
+2. `w.sleep` gives the alerts of the same incident a few seconds to arrive.
+3. `w.collect(release=False)` takes them, and the run keeps the key. Alerts
+   that arrive from now on queue for it.
+4. The run opens the case and does the work. Here a person decides on the
+   isolation.
+5. The last `w.collect`, with `release=True` (the default), takes the alerts
+   that came meanwhile and lets go of the key. The note adds them to the same
+   case.
+
+Late alerts reach the case at the end of the run, so after the person has
+answered.
+
+**Claim first.** The claim is what makes later runs join. Do nothing before
+it that you can do after it.
+
+**Give the flow one end.** Every way out after the first `collect` must pass
+the last one. A `return` in between skips it. Put "ask, then act or not" in a
+[`w.group`](#fan-out-and-joins) that returns the answer, as `respond` does
+above. Without the last `collect`, the run ends with the key's alerts still
+waiting. Exactly one new run then starts with them, and it opens a second
+case.
+
+**When the event does not hold the key.** Work it out in an activity, then
+claim at once:
+
+```python
+    who = await w.activity("resolve", "resolve_user", {"alert": alert})
+    group = await w.claim("same_user", key=who["user_key"])
+```
+
+```python
+# activities/users.py
+def resolve_user(ctx, inputs):
+    alert = inputs["alert"]
+    user = alert.get("user") or alert.get("user_name") or alert.get("actor", "")
+    return {"user_key": user.strip().lower()}
+```
+
+Runs that must finish the activity first claim one after the other. When
+the first run has already let go of the key, a later one becomes a new owner
+and opens its own case. Keep that activity short. Each alert still pays for
+its own activity, so when the D&R rule already knows the key, a
+[keyed start](triggers.md#keyed-starts) is cheaper.
+
+### What a claim returns
+
+`w.claim` returns `joined` and `run_id`:
+
+- **Free key.** This run becomes the owner: `joined` is `false` and
+  `run_id` is this run.
+- **Another live run owns the key.** This run's own input goes into the
+  owner's queue: `joined` is `true` and `run_id` is the owner. The owner's
+  `collect` takes it, and a waiting `collect` wakes up.
+- **Events wait under this key for capacity.** This run becomes the owner
+  and collects them.
+
+`w.claim` does not wait and takes no `timeout_s` or `retry`. It needs
+nothing in `workflow.toml`, and it has nothing for `try` to catch: putting
+it in a `try` fails the build with `invalid_try`. The key is 1 to 256 bytes
+with no control character. A constant key that breaks this fails the build
+with `invalid_claim`, and a computed one fails the step with `invalid_input`.
+
+The owner keeps the key until a `w.collect` with `release=True` or the end
+of the run. A `collect` takes what is queued when it runs, so the owner waits
+first, with `w.sleep` or with `until_ms`.
+
+The claim and the end of the owner are ordered, so no alert is lost or taken
+twice. Either the alert is queued before the owner lets go, and the owner or
+its successor takes it, or the joining run becomes the new owner. When the
+owner ends with alerts still queued, a successor starts from the first one,
+claims the same key, finds it owns it, and goes on. A run that fails or is
+cancelled hands its waiting alerts to a new run the same way.
+
+**Limits.**
+
+- Keys are scoped by source organization, like trigger keys, so two tenants
+  never share a group.
+- A run holds one key at a time. A claim of another key lets go of the
+  first, including the key the run started with.
+- The input handed over must fit a queued event, 16 KiB. A key queues up to
+  `queue.max_per_key` alerts, 1,000 unless the
+  [policy](triggers.md#keyed-starts) sets another number. A full queue or a
+  larger input fails the step, and so the run. Nothing is dropped silently.
+- A `collect` takes at most `max_items` alerts, up to 256, and 512 KiB.
+  What the last one leaves goes to a new run, which opens its own case.
+- The queue keeps the order of claims, not event time. Sort by the event's
+  own time in an activity when it matters.
+
+**Who can approve.** Everyone whose input a joining run carried counts as
+someone whose input the owner used, so none of them can approve the owner's
+changes. A joining run that is cancelled after it joined does not take its
+alert back.
+
+An answer from another system can arrive before the owner waits for it.
+See [Send a signal before the wait](operations.md#send-a-signal-before-the-wait).
+
+### Test a group
+
+In pytest, `fakes.claims["same_user"] = {"joined": True, "run_id": "<owner run ID>"}`
+makes the run join. In the JSON suite, give the `w.claim` step a `claim`
+observation:
+
+```json
+{"kind": "claim", "at": {"step_id": "same_user", "path": [], "attempt": 1}, "op": "claim",
+ "offset_ms": 0, "result": {"status": "ok", "value": {"joined": true, "run_id": "<owner run ID>"}}}
+```
+
+Without one, the run owns the key. An `event` observation, such as
+`{"kind": "event", "offset_ms": 1000, "value": {...}}`, is the input of a
+run that joins the owner's queue at that time. To test a late alert, give
+it an offset after the first `collect`, and give the approval a later offset
+than the alert. A `collected` assertion counts what each `collect` took.
 
 ## Tables
 
