@@ -33,7 +33,7 @@ hold it.
 | Field | Grants |
 | --- | --- |
 | `allow_manual`, `allow_schedule`, `allow_subflow` | Starts from the API, the package's schedule, or a parent workflow |
-| `dr_rules` | D&R rules that may start the workflow. A bare name means the `general` namespace. |
+| `dr_rules` | D&R rules that may start the workflow, as `namespace.rule`, such as `general.my-rule`. A bare name means the `general` namespace. |
 | `webhook_secret` | `hive://secret/<name>`: the Secret that signs [webhook](triggers.md#signed-webhooks) starts |
 | `tables` | `{record: read \| write}`, by the name of the `workflow_table` record, for each table the profile binds |
 | `operations` | Operation versions the workflow may call, such as `cases.create@1` |

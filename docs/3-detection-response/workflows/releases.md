@@ -106,7 +106,7 @@ hives:
         profile: default
         profile_sha256: <digest of the default profile>
         allow_manual: true
-        dr_rules: [score-detections]
+        dr_rules: [general.score-detections]
         activity_classes: [small]
         tables: {score-entity-flags: read, score-entity-scores: write}
         max_active: 2000

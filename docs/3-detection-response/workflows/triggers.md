@@ -106,8 +106,17 @@ ownership ends and leftover events start a successor run with
 The `start workflow` response action starts a run, or queues an event for
 one. It needs no `report` and works on every [D&R target](../alternate-targets.md).
 The rule name must be in the policy's `dr_rules`, and the rule's writer
-needs `workflow.exec`. `dr_rules` accepts a bare name for a rule in the
-`general` namespace; other namespaces need the `namespace.rule` form.
+needs `workflow.exec`. Write the full name, such as `general.my-rule`.
+Hive stores that form. A bare name still means the `general` namespace, but
+Git Sync then writes the policy again at every sync, because the stored
+record differs from your file.
+
+Saving the rule does not check that the workflow exists, so check the name.
+When the rule fires for a workflow that does not exist or has no live
+release, no run starts, and the rule's organization gets a
+[`workflow_trigger_refused`](operations.md#health-events) event
+with `reason` `NOT_ACTIVE`. [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows)
+warns about such a rule when it syncs it.
 
 ```yaml
 detect:
