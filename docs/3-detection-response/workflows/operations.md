@@ -51,8 +51,9 @@ limacharlie --oid "$OID" workflow run events --run-id "$RUN_ID"
 
 `run list` returns every retained run that matches, newest first. The
 filters `--workflow`, `--state`, `--release-sha256` and `--source-oid`
-combine. Jobs and events are separate paged reads. `run jobs` returns 50 jobs
-at a time, in the order of their IDs, not of time. A page can be short or
+combine. `--from-ms A --until-ms B` lists the runs created from A until just
+before B, in Unix milliseconds. A cursor belongs to one range. Jobs and events
+are separate paged reads. `run jobs` returns 50 jobs at a time, in the order of their IDs, not of time. A page can be short or
 empty and still have a `cursor`: only a missing cursor ends a list. An
 occurrence is its step ID, branch or iteration path and attempt, so a
 repeated label does not identify the same work.
@@ -284,8 +285,8 @@ still going. A step whose jobs all completed has no `reason`, even if one was
 retried or recovered.
 
 `run io` returns a step's input and output, when the policy allows it; see
-[Step values](data.md#step-values). To review the plan before deploying,
-render it offline with [`workflow graph`](testing.md#render-the-plan).
+[Step values](data.md#step-values). With `--step-id`, it reads another step of
+the same job. To review the plan before deploying, render it offline with [`workflow graph`](testing.md#render-the-plan).
 
 ## Health
 
@@ -323,9 +324,8 @@ the shorter window it states.
 
 `recent_runs` lists up to 20 of the workflow's latest runs, newest first, each
 with `run_id`, `state` and `created_ms`. `health get` has it whenever the
-workflow has a run. In the API, `POST /health/search` has it only when the
-request sets `recent_runs` to a number from 1 to 20, the runs to show per
-workflow.
+workflow has a run. `health list` has it only with `--recent-runs N`, N from 1
+to 20 runs per workflow.
 
 `triggers` lists what can start the workflow now: each trigger that the active
 release declares and the live policy allows. Its `kind` is `manual`, `dr`,
@@ -334,12 +334,22 @@ release declares and the live policy allows. Its `kind` is `manual`, `dr`,
 `workflow_policy.get`. A paused policy has an empty list. Without an active
 release, or when the release can't be read, `triggers` is absent.
 
-`rebuild_required: true` means that the active release was built for a sandbox
-or compiler version that this region no longer supports. New starts are
-refused with `unprocessable` and `UNSUPPORTED_VERSION` (field
-`package_sha256`). A step of a run in flight fails with `unsupported_package`
-as soon as the engine reaches it. Run `limacharlie workflow lock` with a current
-CLI, publish the project again, children first, and write the policy.
+`rebuild_required: true` means that the active release was built for an older
+sandbox or compiler version. Rebuild it: run `limacharlie workflow lock` with a
+current CLI, publish the project again, children first, and write the policy.
+
+- With `rebuild_by_ms`, the region still runs the older version until that
+  time, and the workflow works as before until then.
+- Without it, or after that time, the region no longer runs it. New starts are
+  refused with `unprocessable` and `UNSUPPORTED_VERSION` (field
+  `package_sha256`), and a step of a run in flight fails with
+  `unsupported_package` as soon as the engine reaches it.
+
+A region that runs an older engine than the one that built the release, such
+as after a rollback, refuses starts with `unavailable` and
+`ENGINE_OLDER_THAN_PACKAGE`. Nothing needs a rebuild, and `rebuild_required`
+stays false. Runs in progress wait, and starts work again once the region is
+back on the newer engine.
 
 In the console, open a workflow and select **Health**. The labels show the
 time the numbers start from, such as **Starts since 9:00 AM**.

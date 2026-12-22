@@ -12,6 +12,7 @@ wait longer than 24 hours.
 | --- | --- | --- |
 | A person's yes or no before a change | `w.approval` | **Approvals** in the console, or `run decide` |
 | An answer with a value | `w.signal` | `run signal` or the API |
+| A person to look at a run | A `notice` from the Feedback extension | Nothing to answer: the link opens the run |
 
 ## Ask for an approval
 
@@ -44,6 +45,30 @@ answer = await w.signal("ask_owner", "owner_answer", timeout_s=86400)
 The step returns the JSON value that was sent. The sender can send any value,
 so pass it to an activity, where the input schema checks it. A signal does not
 replace an approval. See [Send a signal](operations.md#send-a-signal).
+
+## Ask someone to look at a run
+
+The [Feedback](../../5-integrations/extensions/limacharlie/feedback.md)
+extension's `send_notification` action sends a message about a run to one of
+its Slack, Telegram, Microsoft Teams or email channels. The kind `notice` asks
+someone to look at a run:
+
+```bash
+limacharlie --oid "$OID" extension request --name ext-feedback \
+  --action send_notification \
+  --data "{\"channel\": \"slack-ops\", \"workflow\": \"score-entity\", \"kind\": \"notice\", \"run_id\": \"$RUN_ID\"}"
+```
+
+- `run_id` is required. `step` is optional, and the message shows it.
+- The text is fixed: "A workflow run asks you to look at it". Its one link,
+  **Open in LimaCharlie**, opens the run in the console.
+- You cannot add your own text or link: any other field is refused, and so is
+  a `web` channel.
+- Nobody can answer or decide from the message. Approvals and signals are
+  answered in the console, the CLI or the API.
+
+The caller needs `ext.request`, and the organization needs the Feedback
+extension with that channel.
 
 ## AI answers
 
