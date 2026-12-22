@@ -38,7 +38,8 @@ delay), `ended_ms`, and for a run that did not succeed its `failed_step` and the
 `attempts` of that step. For a step in a `map`, `failed_step` is the map.
 A run that handled a failure has `handled_failures`: the `count`, and the
 `step_id` and `reason` of the first. List only those runs with
-`handled_failures: true` in the API request. With
+`run list --handled-failures`, or `handled_failures: true` in the API
+request. With
 `workflow.approve`, `run list` also has `pending_approvals`: up to 5 approvals
 that the run waits for, the first to expire first. They include approvals
 inside a map or a group, and those of the child runs it waits for, at any

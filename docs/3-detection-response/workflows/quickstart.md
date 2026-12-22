@@ -47,6 +47,9 @@ limacharlie workflow test --project demo
 that covers both branches. `lock` pins the compiler, runtime and
 dependencies in `workflow.lock`. `test` compiles the flow and runs every
 suite case and pytest test offline, on a virtual clock. Nothing is uploaded.
+`init` also writes `deployment/grants.json`, a start for the policy that
+tells a Feedback channel when a run fails. This guide writes its own
+`grants.json` below.
 
 Render the plan to see what the compiler produced:
 

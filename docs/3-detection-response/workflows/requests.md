@@ -37,6 +37,40 @@ something else instead, such as telling a lead, see
 A message about a pending approval, in chat or by email, does not decide it.
 The person must use the console, the CLI or the API with their own account.
 
+### Tell people an approval waits
+
+An approval that nobody sees times out. Set `monitor.approvals` in the
+policy, next to `monitor.failures`:
+
+```json
+{
+  "identity": "hive://secret/wf-identity",
+  "extensions": ["ext-feedback/send_notification"],
+  "monitor": {"failures": true, "approvals": true, "channel": "soc-alerts"}
+}
+```
+
+When a run starts to wait for an approval, the
+[Feedback](../../5-integrations/extensions/limacharlie/feedback.md) extension
+sends one message to `monitor.channel`, by Slack, email, Telegram or
+Microsoft Teams. The message has a fixed text, the action, the target, the
+deadline, how many approvals wait, and one link that opens the run in the
+console. It has no buttons. The person decides in the console, where their
+own `workflow.approve` permission is checked. Nobody can decide from the
+chat, because the chat account is not a LimaCharlie user.
+
+- Without `monitor.approvals`, nobody is told, and the console says
+  "nobody is told when this waits for approval".
+- Every approval counts, also in a map, a group or a child run. Approvals of
+  one run that start to wait together send one message with their count.
+- Each approval sends at most one message, and a replay sends none.
+- A channel that refuses the message does not delay or fail the run. The
+  rate limit of the other monitor messages applies.
+- The action is the operation's name in the catalog, such as
+  `sensor.isolate@1`. The target is the host name or target ID that the
+  platform knows, never text from the flow. A host name can hold anything,
+  so the extension rewrites it like [workflow text](#send-your-own-text).
+
 ## Ask a question
 
 Use a signal when the workflow needs a value and not a permission:
