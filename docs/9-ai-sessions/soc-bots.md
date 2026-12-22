@@ -15,6 +15,16 @@ Bots act as your own user. They can see and change only what your LimaCharlie pe
 
 Bots run on the AI provider you set up for AI Sessions. See [AI Providers](providers.md) and [Cost Tracking & Savings](cost-tracking.md).
 
+### Change the Claude account or AI provider
+
+To move your bots to another Claude account, for example from a personal account to a company one:
+
+1. Click your profile button at the top right and open **Settings → AI Terminal**.
+2. On the **Claude Code** row, click **Remove credentials** and confirm.
+3. Click **Connect** on the same row and sign in with the other account, or enter its API key.
+
+OpenAI, Google Gemini and OpenRouter have their own rows on the same page. These credentials are yours, not the organization's: the change applies to all your bots and your other AI Sessions, and does not affect other users.
+
 ## Ready-made teams
 
 The quickest way to start is a ready-made team. Pick one on the welcome screen, in **Create group** while you have fewer than two bots, or under **Add a ready-made team** in the corner chat. LimaCharlie creates its bots and their group in one step. Each team comes with suggested first tasks that fill the message box for you to edit and send.
