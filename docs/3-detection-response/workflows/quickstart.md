@@ -9,10 +9,9 @@ true, the workflow takes the `review` branch. Otherwise it takes `skip`.
 Both branches return the original input. Neither contacts a provider.
 
 You need a test organization with Workflows enabled, and a user or API key
-with `workflow.get`, `workflow.set`, `workflow.set.mtd`,
-`workflow_policy.get`, `workflow_policy.set`, `workflow_policy.set.mtd`,
-`workflow.exec`, `workflow.run.get` and `ext.request` in it. Set `OID` to its
-ID.
+with `workflow.get`, `workflow.set`, `workflow_policy.get`,
+`workflow_policy.set`, `workflow.exec`, `workflow.run.get` and `ext.request`
+in it. Set `OID` to its ID.
 
 `sync push` uses the
 [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md).

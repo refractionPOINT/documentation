@@ -149,6 +149,17 @@ run: use `run io` for those. A job that waits for a child run, or ended because
 of one, has a `blocking_child` with that run's ID, state, reason and failed
 step.
 
+For `user_error` and `import_error`, `failure` also has `exception_type`, the
+class name of what the code raised, such as `KeyError` or `SyntaxError`, and
+`frames`: up to 8 lines of your own files that led to it, innermost last, each
+with `path`, `line` and `function`. Lines in the standard library, the SDK or a
+dependency are left out, so an error raised inside a library ends at your call
+into it. A syntax error ends at the line it names, with the `function`
+`<module>`. `oom` and `timeout` have no frames. The report is about the last
+attempt and never has the exception's message: read it with `run io`. When the
+sandbox reports something that does not fit the package, Workflows drops the
+report and the job keeps the same reason.
+
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
 
@@ -185,7 +196,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted, recreated or got new `columns` | [Write the policy again](releases.md#when-to-write-the-policy-again) |
-| `unsupported_package` | The region can no longer open this package | Publish it again and write the policy |
+| `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock` with a current CLI, publish again and write the policy |
 
 ### Calls to other services
 
@@ -304,6 +315,31 @@ current clock hour alone, so do not compare them with these numbers.
 the `value` and `threshold` when it was raised, and `since_ms`. With
 `workflow_policy.get`, they have `monitor_configured`, which says whether the
 policy asks for any alert.
+
+`starts_last_day` and `failures_last_day` count the current UTC clock hour and
+the 23 before it, from `day_counted_since_ms`. For about a day after a region
+starts to keep a full day of counts, that time is later, and the numbers cover
+the shorter window it states.
+
+`recent_runs` lists up to 20 of the workflow's latest runs, newest first, each
+with `run_id`, `state` and `created_ms`. `health get` has it whenever the
+workflow has a run. In the API, `POST /health/search` has it only when the
+request sets `recent_runs` to a number from 1 to 20, the runs to show per
+workflow.
+
+`triggers` lists what can start the workflow now: each trigger that the active
+release declares and the live policy allows. Its `kind` is `manual`, `dr`,
+`webhook`, `schedule` or `subflow`. A `schedule` adds its `cron` and
+`timezone`. A `dr` trigger lists its rules in `rules` only for a caller with
+`workflow_policy.get`. A paused policy has an empty list. Without an active
+release, or when the release can't be read, `triggers` is absent.
+
+`rebuild_required: true` means that the active release was built for a sandbox
+or compiler version that this region no longer supports. New starts are
+refused with `unprocessable` and `UNSUPPORTED_VERSION` (field
+`package_sha256`). A step of a run in flight fails with `unsupported_package`
+as soon as the engine reaches it. Run `limacharlie workflow lock` with a current
+CLI, publish the project again, children first, and write the policy.
 
 In the console, open a workflow and select **Health**. The labels show the
 time the numbers start from, such as **Starts since 9:00 AM**.

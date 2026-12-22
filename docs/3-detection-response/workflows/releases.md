@@ -354,6 +354,19 @@ needed. A denial or revocation sticks to the release: writing the same
 policy again cannot clear it. A new package, profile or grant is a new
 release with its own review.
 
+To see who decided, read the release:
+
+```bash
+limacharlie --oid "$OID" workflow release get --release-sha256 "$RELEASE"
+```
+
+Its `reviews` lists the newest 20 decisions, newest first, each with
+`decision` (`approve`, `deny` or `revoke`), `reviewer`, `revision` and
+`decided_ms`. `submitted_ms` is when the release was frozen and, if it needs a
+review, sent for one. In `history`, each release has `review`, its review state
+(`awaiting_review`, `approved`, `denied` or `revoked`), and `reviewer`, who
+decided last. A release that needs no review and has none has neither.
+
 A release review approves a deployment. An [action approval](operations.md#approvals)
 covers one proposed change during a run. They are separate.
 
