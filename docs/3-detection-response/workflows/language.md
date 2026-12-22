@@ -63,8 +63,8 @@ error at its source location.
   operations and table names are literals too.
 - No loops, no arithmetic and no function calls other than `w.<op>` and
   `.get`. Iterate with `w.map` and compute in an activity. Do not rebind a name inside a
-  branch that was bound before it. A name that both sides of an `if`
-  assign can be used after it, and either side may `return`.
+  branch or an `except` handler that was bound before it. A name that both
+  sides of an `if` assign can be used after it, and either side may `return`.
 - Await every operation except `w.value`, `w.intent` and `w.on_cancel`.
 
 `a["key"]` and `a.key` fail the run when the key is absent. Use
@@ -372,6 +372,11 @@ operations = ["notify.person@1"]
   Using `ok` there fails the build: "`ok` has no value here: the step `ask`
   did not answer." After the `try`, the name has a value only when every
   handler returns.
+- Inside a branch or another handler, a `try` cannot give its step a name
+  bound before that branch or handler. The value would be lost where the
+  block ends, so the build refuses it with `branch_rebinding_unsupported`.
+  Use a new name. A handler that only assigns a name, such as
+  `why = "denied"`, builds.
 - Without the matching `except`, the step ends as before: `blocked` with
   `denied`, or `timed_out`.
 - Cancelling the run, the run's deadline and a revoked permission never go
@@ -892,7 +897,7 @@ codes:
 | `timeout_required`, `invalid_timeout` | Add `timeout_s=<seconds>` to the step, as a literal integer. |
 | `invalid_collect` | Pass `max_items` (1 to 256) and `timeout_s`. `max_items`, `max_bytes` and `release` are literals. |
 | `invalid_table_key`, `invalid_table_op` | Write each key or operation as a dict literal with a literal table alias. |
-| `flow_rebinding`, `branch_rebinding_unsupported` | Bind a new name. |
+| `flow_rebinding`, `branch_rebinding_unsupported` | Bind a new name. A branch or an `except` handler cannot change a value for the steps after it. |
 | `branch_return_unsupported`, `return_after_branch_required`, `unreachable`, `missing_return` | Return once, after the `if`. |
 | `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
