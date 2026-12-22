@@ -101,6 +101,10 @@ the handler sees the last attempt's reason, once.
 `lookup` proved that it did not happen. The handler then runs, if the run
 still has time.
 
+When Workflows sends a write again after a lost answer, and the service
+refuses the second send, a 422 for example, no handler runs. That refusal
+says nothing about the first send, so the step waits for a person.
+
 A read changes nothing, so a read that ends `unknown` is caught. A slow
 service ends a read as `unknown` or as `deadline`, depending on timing, so a
 read with `except Failed` and no `except NoAnswer` catches both. With both
@@ -113,7 +117,7 @@ Any other reason ends the run as it does without a handler.
 
 | What happened | What happens instead |
 | --- | --- |
-| A write may have happened: a timeout, 3xx, 408 or 5xx after sending, a lost connection, a resend that was refused | The step waits for a person (`needs_resolution`) |
+| A write may have happened: a timeout, 3xx, 408 or 5xx after sending, a lost connection, a refused resend | The step waits for a person (`needs_resolution`) |
 | A person denied the change | `except Denied`, or `blocked` |
 | A person denied the same change earlier in the run (`denied_by_person`) | The run fails |
 | A person denied, or cancelled a child, somewhere below a map, group or child | The run ends as it would without a handler. A parent cannot ask again for what a person refused in a child. |
@@ -145,11 +149,11 @@ Any other reason ends the run as it does without a handler.
   it. `raise X` is refused.
 - An effect in the handler with the same operation and the same
   `operation_key` as the step that failed is refused with `reused_key`:
-  "Give the second action its own key". The key is used up by the refusal.
-  The same goes for an effect in a function that the handler runs, when its
-  key is made only of `config`, `trigger`, `w.run_id` and constants.
-  Keys that differ in the code but are equal in the data are still blocked
-  when the run sends: `blocked` with `operation_conflict`.
+  "Give the second action its own key". One key names one action. The same
+  goes for an effect in a function that the handler runs, when its key is
+  made only of `config`, `trigger`, `w.run_id` and constants. Keys that
+  differ in the code but are equal in the data are still blocked when the
+  run sends.
 - An approval covers one send. A handler that sends again with it is
   `blocked` with `approval_mismatch`. Ask for a new approval instead.
 - Every step of a handler passes the policy, the budget and the approval
