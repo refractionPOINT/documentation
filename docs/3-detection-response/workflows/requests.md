@@ -70,6 +70,9 @@ limacharlie --oid "$OID" extension request --name ext-feedback \
 The caller needs `ext.request`, and the organization needs the Feedback
 extension with that channel.
 
+A workflow sends the same notice itself with
+[`notify.person@1`](actions.md#notify-a-person).
+
 ## AI answers
 
 No operation can ask an AI agent today, so the policy fields `ai_agents`,

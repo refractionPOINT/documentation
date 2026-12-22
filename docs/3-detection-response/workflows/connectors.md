@@ -17,12 +17,24 @@ an operation.
 | Operation | Kind | Purpose |
 | --- | --- | --- |
 | `sensor.get@1` | Read | Fetch the permitted sensor observation through `lc@1` |
+| `sensor.get@2` | Read | [Read a sensor](actions.md#sensors): hostname, platform, online state, tags, isolation and when it last connected |
+| `sensor.list@1` | Read | List one page of up to 100 sensors that a selector matches |
+| `sensor.count@1` | Read | Count the sensors a selector matches, up to `at_most` |
+| `sensor.isolate@1` | Write, needs approval | [Isolate a sensor](actions.md#isolate-and-tag-a-sensor) from the network |
+| `sensor.rejoin@1` | Write | Return an isolated sensor to the network |
+| `sensor.tag@1` | Write, needs approval for `acl:` and `lc:` tags | Add or remove tags on a sensor |
+| `detection.get@1` | Read | [Read a detection](actions.md#detections-events-and-searches) by its ID |
+| `event.around@1` | Read | Read the sensor's events around a detection, up to 10 minutes on each side |
+| `search.query@1` | Read | Run a search over a time window, only when it is free |
+| `ioc.prevalence@1` | Read | Count the hosts that saw an indicator, in four time windows |
+| `lookup.get@1` | Read | Read one entry of a lookup |
 | `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |
 | `mail.message@1` | Read | Get a message identity, verdict and update time from Email Security |
 | `mail.quarantine@1` | Write, needs approval | [Request quarantine after approval](actions.md#review-an-email-and-check-quarantine) under the organization's policy |
 | `mail.action@1` | Read | Check the action audit and evidence of provider placement |
 | `quota.sensor_plan@1` | Read | Check weighted usage and whether a sensor quota increase fits your limits |
 | `quota.sensor_raise@1` | Write, needs approval | [Request an approved sensor quota increase](actions.md#request-a-sensor-quota-increase) through `lc@1` |
+| `adapter.list@1` | Read | List one page of cloud adapters and whether each is enabled |
 | `adapter.disable@1` | Write | Turn off a named cloud adapter through `lc@1` |
 | `adapter.enable@1` | Write | Turn on a named cloud adapter through `lc@1` |
 | `okta.user@1` | Read | Check an account by immutable user ID through a shared directory connection |
@@ -31,9 +43,19 @@ an operation.
 | `jira.sync@1` | Write, needs approval | [Apply an approved change](actions.md#sync-a-linked-case-and-jira-issue) in the selected direction |
 | `cases.create@1` | Write | Create a case once per business key |
 | `cases.receipt@1` | Read | Look up a case created earlier with a business key, through `cases@1` |
+| `cases.get@1` | Read | [Read a case](actions.md#cases): status, severity, assignees, tags and the case it was merged into |
+| `cases.notes@1` | Read | Read one page of a case's notes, newest first |
+| `cases.update@1` | Write | Change a case, only if nobody changed it since the workflow read it |
+| `cases.note@1` | Write, needs approval when public | Add a note to a case once per business key |
+| `cases.note_receipt@1` | Read | Look up a note added earlier with a business key |
+| `cases.link@1` | Write | Link a detection to a case |
+| `notify.person@1` | Write | [Send a notice](actions.md#notify-a-person) with a link to the run to a Feedback channel, through `feedback@1` |
 
 These are all the operations there are today. A credential for another service
 does not add one.
+
+An operation keeps its version. A new version, such as `sensor.get@2`, comes
+as a new operation next to the old one, and a project picks one of them.
 
 ## Resolve a host
 
@@ -66,10 +88,13 @@ Each entry in the catalog has:
 - the adapter it uses, such as `lc@1`, and its input and output schemas,
 - whether it reads or writes, and whether a write needs an approval,
 - `receipt`: whether a write can be looked up after a lost reply, and with
-  which operation.
+  which operation,
+- `permissions`: what the identity needs,
+- `refusals`: the reasons the destination may give when it refuses the read
+  or the write. See [When a destination refuses](actions.md#when-a-destination-refuses).
 
-`lc@1` and `cases@1` use the policy's `identity`. `okta@1` and `jira@1` use a
-[shared connection](actions.md#connections).
+`lc@1`, `cases@1` and `feedback@1` use the policy's `identity`. `okta@1` and
+`jira@1` use a [shared connection](actions.md#connections).
 
 ## Use another service
 

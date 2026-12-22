@@ -191,6 +191,10 @@ has no fallback, so use a template for a field that can be missing.
 Health events are also D&R inputs. Do not start the same workflow from its
 own `workflow_*` events; see [Health events](operations.md#health-events).
 
+When the event of a D&R start came from a write of the same workflow, the
+start is skipped, and [health](operations.md#numbers) counts it
+in `own_writes_skipped_last_hour`.
+
 ## Signed webhooks
 
 A sender can start a webhook-enabled workflow with a shared secret of at

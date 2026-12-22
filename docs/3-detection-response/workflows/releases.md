@@ -344,7 +344,9 @@ counts the grants that a release adds and removes compared with the last
 release its workflow ran with, and `other` counts the other fields that differ,
 such as a limit. `review target`
 shows the package, profile, grants, author and `can_review`, plus the proof
-and revision to send with the decision. Use `review deny` or
+and revision to send with the decision. When the package tags sensors with
+`sensor.tag@1`, `constant_tags` lists the tags its steps write as constants,
+and `dynamic_tags: true` says that a step computes its tags. Use `review deny` or
 `review revoke` with the same flags and a different key for another
 decision. In the console, the queue is **Releases to review** under
 **Approvals**.

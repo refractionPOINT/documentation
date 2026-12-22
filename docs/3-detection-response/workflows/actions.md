@@ -10,14 +10,41 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 1. Declare the operation and its connection in
    [`workflow.toml`](projects.md#connections-reads-and-effects).
 2. In the policy, grant the operation in `operations`.
-3. For `lc@1` and `cases@1`, set `identity` in the policy to the Secret that
-   holds the API key. Do not list the alias in the profile. For `okta@1` and
-   `jira@1`, set up a [shared connection](#connections).
+3. For `lc@1`, `cases@1` and `feedback@1`, set `identity` in the policy to the
+   Secret that holds the API key. Do not list the alias in the profile. For
+   `okta@1` and `jira@1`, set up a [shared connection](#connections).
+4. Some operations go through an extension. Grant its action in the policy's
+   `extensions` too:
+
+   | Operation | Extension action |
+   | --- | --- |
+   | `cases.create@1` | `ext-cases/create_case` |
+   | `cases.receipt@1` | `ext-cases/get_create_case_receipt` |
+   | `cases.note@1` | `ext-cases/add_case_note` |
+   | `cases.note_receipt@1` | `ext-cases/get_case_note_receipt` |
+   | `notify.person@1` | `ext-feedback/send_notification` |
+
+   Writing the policy without the grant is refused with `GRANT_EXCEEDED`.
+   `cases.create@1` is the exception: the policy write takes it, and the step
+   ends with `not_sent` when it runs.
 
 ## Reads and writes
 
 A read is one step, `w.read`, or a `ctx.read` in an activity. The code gets
-only the fields listed in the `projection`.
+only the fields listed in the `projection`. A projection can name a whole list
+or object, such as `/items` of `sensor.list@1`. To read a long list page by
+page, see [Page through a list](language.md#page-through-a-list).
+
+Some fields of an answer are optional. When the answer has none, the field is
+absent, never `null`. `merged_into` of `cases.get@1` is there only for a merged
+case, and `status` only when `found` is true. Read such a field with a default,
+`case.get("merged_into", 0)`. The build refuses a step that takes it directly,
+`case["merged_into"]`, and its hint says so. Use `.get` in an activity too. A
+field that the operation requires is always there: an answer without it fails
+the read.
+
+A read of something that does not exist, such as a sensor that is not in the
+organization, answers `found: false` and does not fail.
 
 A write takes two or three steps:
 
@@ -27,10 +54,66 @@ A write takes two or three steps:
    valid for this change only.
 3. `w.effect` checks the permissions and limits again, then sends the change.
 
-Four operations always need an approval: `jira.sync@1`, `mail.quarantine@1`,
-`okta.suspend@1` and `quota.sensor_raise@1`. Approving a release does not
-approve these changes. An activity cannot send a change. It returns data, and
-the flow decides.
+Five operations always need an approval: `jira.sync@1`, `mail.quarantine@1`,
+`okta.suspend@1`, `quota.sensor_raise@1` and `sensor.isolate@1`. Two more need
+one depending on their arguments:
+
+- `sensor.tag@1`, when it adds or removes a tag that starts with `acl:` or
+  `lc:`. Tags are compared trimmed and in lower case.
+- `cases.note@1`, when `public` is true. A customer reads a public note.
+
+The build checks the arguments. When a deciding argument comes from a value,
+such as `"add": [event["tag"]]`, the build cannot tell, so it asks for an
+approval. Write the tags or `public` as constants to go without one. The
+platform checks the actual arguments again before it sends the change. No
+policy setting removes these approvals.
+
+Approving a release does not approve these changes. An activity cannot send a
+change. It returns data, and the flow decides.
+
+## When a destination refuses
+
+A destination can refuse a read or a write for good: it did nothing, and asking
+again gets the same answer. The step fails at once with the reason, and its
+`retry` does not apply. Each operation lists the reasons it may give under
+`refusals` in the [catalog](connectors.md). Any other refusal is `conflict`.
+
+| Reason | Meaning |
+| --- | --- |
+| `access_denied` | The identity lacks a permission, or the organization is on hold |
+| `invalid_request` | The destination does not take these arguments |
+| `case_not_found` | A write names a case that the organization does not have |
+| `case_changed` | `cases.update@1`: the case changed after the workflow read it |
+| `case_merged` | The case was merged into another case |
+| `invalid_transition` | `cases.update@1`: the case cannot go to that status from the one it has |
+| `detection_not_found` | `cases.link@1`: the organization has no such detection |
+| `sensor_not_found` | A sensor write names a sensor that the organization does not have |
+| `unauthorized_acl_tag` | `sensor.tag@1`: the identity may not write that `acl:` tag |
+| `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
+| `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
+| `search_not_free` | `search.query@1`: the search would be billed, so it never started |
+| `tenant_inactive` | `cases.note@1`: the organization is not active in Cases |
+
+In a `map` with `mode="settled"`, the item carries the reason, so the code can
+read again or skip that item: `{"state": "failed", "reason": "case_changed"}`.
+With `case_merged`, the item also has `merged_into`, the number of the case that
+remains, when Cases names one. A `ctx.read` that is refused ends its step with
+the reason, and the activity cannot catch it.
+
+Three more reasons are about timing and versions, not about the request:
+
+- `destination_busy`: the destination asked to be tried later, before it
+  wrote anything. Today this is the per-organization rate limit of
+  `cases.create@1` and `cases.note@1`. Workflows sends the same change again
+  under the same key every 10 seconds, under the same approval while it is
+  valid, and uses no `retry`. Only when the step's time limit comes does the
+  step end with `destination_busy`. Your flow sees it as `not_sent`.
+- `gateway_refused`: the API gateway is older than the engine and does not take
+  the action yet. Nothing was written.
+- `request_refused`: the extension is older than the engine and does not take
+  the action or one of its fields yet. Nothing was written.
+
+The last two end the step at once, and your flow sees them as `conflict`.
 
 ## Business keys and receipts
 
@@ -105,6 +188,155 @@ actively collecting data.
 These operations have no destination receipt lookup. An uncertain update stays
 unresolved and is not automatically sent again. A later read showing the
 desired setting cannot prove which caller changed it.
+
+`adapter.list@1` lists one page of up to 100 adapters, with `name` and
+`enabled`, and needs `cloudsensor.get.mtd`. Pass `cursor` back for the next
+page. It has no last-seen time: `sensor.list@1` has one for the sensor of the
+hostname the adapter reports.
+
+## Sensors
+
+All sensor operations use `lc@1`.
+
+- `sensor.get@2` reads one sensor by `sid`: `hostname`, `platform`,
+  `architecture`, `online`, `tags`, `isolated`, `isolation_requested` and
+  `last_seen_ms`. `last_seen_ms` is when the sensor last connected, not its
+  last event. `tags_complete` is false when the sensor has more than 256 tags.
+  A sensor that is not in the organization is `found: false`. It needs
+  `sensor.get`.
+- `sensor.list@1` lists one page of the sensors a `selector` matches, up to
+  `limit` (1 to 100), with `online_only` if you want. Each item has `sid`,
+  `hostname`, `platform`, `online` and `last_seen_ms`. Pass `cursor` back for
+  the next page. It needs `sensor.list`.
+- `sensor.count@1` counts the sensors a `selector` matches, up to `at_most`
+  (at most 2,000). `more: true` means at least that many match, so the count
+  is not exact. It needs `sensor.list`.
+
+`sensor.get@1` stays as it was. Use `sensor.get@2` in new projects.
+
+### Isolate and tag a sensor
+
+`sensor.isolate@1`, `sensor.rejoin@1` and `sensor.tag@1` take the sensor's
+`sid`, and the intent's `target` must be the same `sid`. They need
+`sensor.get` and `sensor.task`, and `sensor.tag@1` needs `sensor.tag` instead
+of `sensor.task`.
+
+- `sensor.isolate@1` cuts the sensor off the network and always needs an
+  approval. `sensor.rejoin@1` brings it back and needs none. An offline sensor
+  applies either one when it reconnects. The result says what was asked
+  (`requested`), what the sensor reports (`isolated`), and whether this call
+  changed it (`changed`).
+- `sensor.tag@1` adds tags with `add` and removes them with `remove`: 1 to 16
+  tags in all, none in both lists and none with spaces around it. `ttl_s`
+  (1 second to 1 year) makes the added tags expire. Use it only with `add`.
+
+This flow isolates each host of a list once a person approves it. It asks at
+most 4 approvals at once, see [Items of a map](language.md#items-of-a-map):
+
+```python
+async def contain(w, host):
+    """Isolate one host once a person approves it."""
+    plan = w.intent("isolate", "sensor.isolate@1", connection="lc", target=host["sid"],
+                    args={"sid": host["sid"]}, operation_key=host["key"])
+    ok = await w.approval("approve", plan, timeout_s=3600)
+    done = await w.effect("apply", plan, approval=ok, timeout_s=60)
+    return done
+
+
+@workflow
+async def main(w, event):
+    results = await w.map("hosts", fn=contain, items=event["hosts"], key_pointer="/sid",
+                          concurrency=4, mode="settled", timeout_s=86400)
+    return {"hosts": results}
+```
+
+Build each `key` from the event and the host, so a second run for the same
+detection does not ask again.
+
+## Cases
+
+The case operations use `cases@1`. Writes name the case with `case_number`, and
+the intent's `target` must be that same number.
+
+- `cases.get@1` reads a case: `status`, `severity`, `classification`,
+  `assignees`, `summary`, `conclusion`, `tags`, `detections_count` and
+  `last_updated_at`. A case that does not exist is `found: false`, and then
+  `status`, `severity`, `classification` and `last_updated_at` are absent. A
+  merged case has `merged: true` and, when another case remains,
+  `merged_into`. It needs `investigation.get`.
+- `cases.notes@1` reads one page of up to 50 notes, newest first, private
+  notes included. Pass `cursor` back for the next page, or `note_id` alone to
+  read one note. A long note makes a page shorter. A note that a workflow
+  wrote names the workflow and the run in `workflow`. It needs
+  `investigation.get`.
+- `cases.update@1` changes `status`, `severity`, `assignees`,
+  `classification`, `summary`, `conclusion` or `tags` (the whole list), or
+  reopens the case with `reopen: true`. Pass the `last_updated_at` that you
+  read as `expected_last_updated_at`. If someone changed the case since, the
+  update is refused with `case_changed`: read it again and decide again. A
+  reopen takes no `status`; the build refuses both together. It needs
+  `investigation.get` and `investigation.set`.
+- `cases.note@1` adds a note once per operation key, with `content` (up to
+  8 KiB), `note_type` and `public`. A public note needs an approval. It goes
+  through the Cases extension, like `cases.create@1`, and needs `ext.request`.
+  It has a receipt: `cases.note_receipt@1` looks it up by operation key.
+- `cases.link@1` links a detection to a case. A detection can be in several
+  cases. One that is already in this case answers `changed: false`. It needs
+  `insight.det.get`, `investigation.get` and `investigation.set`.
+
+This flow resolves a case only when it exists:
+
+```python
+case = await w.read("case", "case", args={"case_number": event["case_number"]}, timeout_s=10)
+if w.branch("found", case["found"]):
+    close = w.intent("close", "cases.update@1", connection="cases", target=event["case_number"],
+                     args={"case_number": event["case_number"], "status": "resolved",
+                           "expected_last_updated_at": case.get("last_updated_at", "")},
+                     operation_key=event["detect_id"])
+    await w.effect("resolve", close, timeout_s=60)
+return {"found": case["found"]}
+```
+
+`last_updated_at` is optional, so read it with `.get` even inside the branch.
+
+## Detections, events and searches
+
+These reads use `lc@1`.
+
+| Operation | Takes | Returns | Needs |
+| --- | --- | --- | --- |
+| `detection.get@1` | `detection_id` | `cat`, `sid`, `source`, `priority`, `ts_ms`, `detect_mtd`, `routing` and `found` | `insight.det.get` |
+| `event.around@1` | `detection_id`, `before_s` and `after_s` (0 to 600), `limit` (1 to 200) | The sensor's events (`rows`) from before to after the detection, with `sid`, `start_ms`, `end_ms` and `partial` | `insight.det.get`, `insight.evt.get` |
+| `search.query@1` | `query`, `start_ms`, `end_ms`, `stream` (`event`, `detect` or `audit`) and `limit` (1 to 100) | `rows`, `count` and `partial` | `insight.evt.get` |
+| `ioc.prevalence@1` | `type` and `name` of an indicator | Hosts that saw it 0-1, 1-7, 7-30 and 30-365 days ago, and `seen` | `insight.evt.get` |
+| `lookup.get@1` | `lookup` and `key` | `found` and the entry's `value` | `lookup.get`, `lookup.get.mtd` |
+
+- `event.around@1` answers `found: false` when the detection is gone or names
+  no sensor, and `reason` says which.
+- `search.query@1` runs only a search that costs nothing. A search that would
+  be billed is refused with `search_not_free` before it starts.
+- `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
+  host can be in several.
+- `lookup.get@1` refuses a lookup or an entry that is larger than one read
+  returns, with `lookup_too_large` or `lookup_value_too_large`.
+
+## Notify a person
+
+`notify.person@1` sends a fixed notice to a channel of the
+[Feedback extension](../../5-integrations/extensions/limacharlie/feedback.md).
+The notice has a title and a link to the run, or to a step with `step`. It
+holds no text from the workflow: the details are on the run page. This is the
+same notice that [`extension request`](requests.md) sends.
+
+Declare a connection with the adapter `feedback@1`, grant
+`ext-feedback/send_notification` in `extensions`, and give the identity
+`ext.request`. The intent's `target` must be the `channel`:
+
+```python
+tell = w.intent("tell", "notify.person@1", connection="feedback", target="soc",
+                args={"channel": "soc"}, operation_key=event["detect_id"])
+await w.effect("notify", tell, timeout_s=30)
+```
 
 ## Sync a linked case and Jira issue
 

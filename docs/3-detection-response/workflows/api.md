@@ -147,6 +147,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `LIMIT_REACHED`, `QUEUE_FULL` | A limit or a queue is full. `field` names the limit and `message` has its value. |
 | `CAPACITY_BUSY`, `REGION_PAUSED` | The service is busy, or new work is paused in the region |
 | `ENGINE_UNAVAILABLE` | Workflows did not answer. Send the same request again. |
+| `UNSUPPORTED_VERSION` | The region no longer runs the sandbox or compiler that built the live release, and refuses its starts. Health shows [`rebuild_required`](operations.md#numbers). Rebuild the workflow and release it again. |
 | `ENGINE_OLDER_THAN_PACKAGE` | The region runs an older engine than the one that built the package, such as after a rollback. Retry later: nothing needs a rebuild, and runs in progress wait. |
 | `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review) |
 | `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
