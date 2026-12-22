@@ -39,7 +39,7 @@ The person must use the console, the CLI or the API with their own account.
 
 ### Tell people an approval waits
 
-An approval that nobody sees times out. Set `monitor.approvals` in the
+An approval that nobody sees times out. Set `monitor.approvals: true` in the
 policy, next to `monitor.failures`:
 
 ```json
@@ -52,26 +52,37 @@ policy, next to `monitor.failures`:
 
 When a run starts to wait for an approval, the
 [Feedback](../../5-integrations/extensions/limacharlie/feedback.md) extension
-sends one message to `monitor.channel`, by Slack, email, Telegram or
-Microsoft Teams, with the kind `approval` of
+sends a message to `monitor.channel`, by Slack, email, Telegram or Microsoft
+Teams, with the kind `approval` of
 [`send_notification`](../../5-integrations/extensions/limacharlie/feedback.md#send_notification-parameters).
-The message has a fixed text, the action, the target, the
-deadline, how many approvals wait, and one link that opens the run in the
-console. It has no buttons. The person decides in the console, where their
-own `workflow.approve` permission is checked. Nobody can decide from the
-chat, because the chat account is not a LimaCharlie user.
+The message shows the action, such as "Isolate a sensor", the target, how
+many approvals wait, and when they expire. Its one link opens the run in the
+console. It has no buttons: the person decides in the console, where their
+own `workflow.approve` permission is checked. The chat account is not a
+LimaCharlie user, so nobody can decide from the chat.
 
-- Without `monitor.approvals`, nobody is told, and the console says
-  "nobody is told when this waits for approval".
-- Every approval counts, also in a map, a group or a child run. Approvals of
-  one run that start to wait together send one message with their count.
-- Each approval sends at most one message, and a replay sends none.
+- `approvals` is off when it is absent or `false`. It uses the same
+  `channel`, `identity` and grant as `failures`, and is enough on its own
+  for a valid `monitor`.
+- It is a live setting: changing it in the policy needs no new release.
+- Without it, nobody is told, and the console says "nobody is told when
+  this waits for approval".
+- Approvals in a map, a group or a child run count too. For a child run, the
+  child's own policy decides when it sets `approvals`. Otherwise the nearest
+  run above it that sets it decides.
+- Approvals under the same deciding policy, in one tree of runs, that start
+  to wait within 10 seconds send one message with their count. Its link
+  opens the run that asks, or the nearest run that lists them all.
+- An approval that was answered, expired or cancelled before the message
+  leaves is not counted. When none is left, no message goes out.
+- There are no reminders. Decide in the flow what happens when nobody
+  answers: see [Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer).
+- Each approval is in at most one message, and a replay sends none.
 - A channel that refuses the message does not delay or fail the run. The
   rate limit of the other monitor messages applies.
-- The action is the operation's name in the catalog, such as
-  `sensor.isolate@1`. The target is the host name or target ID that the
-  platform knows, never text from the flow. A host name can hold anything,
-  so the extension rewrites it like [workflow text](#send-your-own-text).
+- The target is the host name or target ID that the platform knows, never
+  text from the flow. A host name can hold anything, so the extension
+  rewrites it like [workflow text](#send-your-own-text).
 
 ## Ask a question
 

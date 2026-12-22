@@ -285,7 +285,7 @@ The `monitor` object sets alerts for one workflow. Each alert also emits a
 | Field | Alert when |
 | --- | --- |
 | `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing. |
-| `approvals` | A run starts to wait for an approval. Sent to `channel` only. See [Tell people an approval waits](requests.md#tell-people-an-approval-waits). |
+| `approvals` | A run starts to wait for an approval. Sent to `channel` only, and live: changing it needs no new release. See [Tell people an approval waits](requests.md#tell-people-an-approval-waits). |
 | `silence_seconds` (300 to 2,592,000) | No run started for this long |
 | `slow_seconds` (1 to 86,400) | A run takes longer than this |
 | `volume_per_hour` (1 to 1,000,000) | This many runs started in the current hour |
