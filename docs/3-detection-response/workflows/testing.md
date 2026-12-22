@@ -104,8 +104,9 @@ def test_shadow_mode_scores_without_saving():
 | `Fault(status, code)` | Raise from a fake to fail that step, for example `Fault("failed", "not_sent")`. An `http_refused` also takes `response={"status": 422, "json": {...}}`, what the service answered. |
 | `fakes.table_faults["step_id"] = Fault(...)` | Fail a table step |
 | `run.state`, `run.output`, `run.intents`, `run.effects`, `run.logs` | Assertions |
-| `run.step(id)` | A step that ran: `.state`, `.output`, `.reason`, `.branch` (`"then"` or `"else"`, or `"error"` when an [`except Failed`](failures.md) handler took over) and `.attempts`. Raises `KeyError` for a step that did not run. |
+| `run.step(id)` | A step that ran: `.state`, `.output`, `.reason`, `.branch` (`"then"` or `"else"`, or `"error"` when an [`except Failed`](failures.md) handler took over), `.failure` (the reason then) and `.attempts`. Raises `KeyError` for a step that did not run. |
 | `run.ran(id)` | Whether a step ran, also when it failed: `assert not run.ran("save")` |
+| `run.handled(id)` | What an [`except Failed`](failures.md) handler got from that step, as a dict with `step`, `reason`, `status`, `detail` and `attempts`, or `None` when none took over. A handler that ends in `raise` took over too. |
 | `path=[{"scope": "each", "key": "ws1"}]` | Add it to `run.step` or `run.ran` for one item of a `map`: the ID of the map step and the key of the item |
 | `run.detail` | Which value was missing, did not fit its schema or was over a limit, when that ended the run |
 | `run.to_case(ref)`, `write_case(path, run, ref)` | Turn the run into a JSON suite case |
@@ -298,7 +299,8 @@ consumes, then asserts the result.
 Good suites cover a normal event and one that needs no action, missing and
 malformed observations, both sides of each important branch, a denied or
 expired approval, a lost reply on a write, each `Failed` handler, and
-cancellation while a child or external job is outstanding.
+cancellation while a child or external job is outstanding. `workflow test`
+names the `Failed` handlers that no case ran, as a note that fails nothing.
 
 ## The regional build gate
 

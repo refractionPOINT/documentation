@@ -247,7 +247,8 @@ sensor applies it when it reconnects.
 A run that handled a failure ends `completed`, not plain green:
 
 - The run list says "completed, 1 failure handled", and can list only those
-  runs. The run has `handled_failures`: the `count`, and the `step_id` and
+  runs (`run list --handled-failures`). The run has `handled_failures`: the
+  `count`, and the `step_id` and
   `reason` of the first. A handler that ends in `raise` did not handle its
   failure, and is not counted. A child run counts its own.
 - The canvas shows the failed step in amber, marked "failed, handled", with
@@ -285,8 +286,11 @@ A failure that no handler catches ends the run. Two things report it:
 
 Set both the handler and the alert. The alert reports what no handler can
 catch: a denial, a revoked permission, an unknown outcome, and a failure in
-the handler itself. `limacharlie workflow init` writes the `monitor` block
-into the policy file. In the console, the activation form has **Tell this
+the handler itself. `limacharlie workflow init` writes
+`deployment/grants.json`, a start for the policy with `monitor.failures` and
+the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
+what you don't need: `workflow render` refuses the file while it still has
+the placeholders. In the console, the activation form has **Tell this
 channel when a run fails**, filled in when the organization has exactly one
 Feedback channel. A workflow without the alert shows "nobody is told when
 this fails". Health has `failure_alert_configured` for it.
@@ -297,9 +301,11 @@ message per run. The policy alert has one.
 ## Test a handler
 
 In pytest, make the step fail with a fake that raises a
-[`Fault`](testing.md#write-a-pytest-test). When a handler took over,
-`run.step(id)` of the step that failed has the branch `error`. This tests
-the isolation example above:
+[`Fault`](testing.md#write-a-pytest-test). `run.handled(id)` gives what the
+handler got from that step, the fields of
+[What the handler gets](#what-the-handler-gets), or `None` when no handler
+took over. A handler that ends in `raise` took over too, so check
+`run.state` as well. This tests the isolation example above:
 
 ```python
 from limacharlie.workflow.testing import Fakes, Fault, project
@@ -319,12 +325,13 @@ def test_failed_isolation_pages_and_fails():
     fakes.effects["notify.person@2"] = {"notification_id": "n1"}
     run = wf.run(inputs=EVENT, fakes=fakes)
     assert run.state == "failed", run
-    isolate = run.step("isolate")
-    assert (isolate.state, isolate.reason, isolate.branch) == ("failed", "sensor_not_found", "error")
+    assert run.handled("isolate")["reason"] == "sensor_not_found"
     assert run.ran("page_on_call")
 ```
 
-Without the `raise`, `run.state` would be `completed`. An HTTP refusal can
+Without the `raise`, `run.state` would be `completed`. `run.step("isolate")`
+is `failed` with the reason `sensor_not_found` and the branch `error`. An
+HTTP refusal can
 carry its response:
 `Fault("failed", "http_refused", response={"status": 422, "json": {"error": "closed project"}})`.
 The handler reads it with `failure.get("response", {})`.
@@ -338,7 +345,9 @@ too:
 {"kind": "handled", "at": {"step_id": "open_ticket", "path": [], "attempt": 1}, "equals": "http_refused"}
 ```
 
-See [Tests and local runs](testing.md).
+`workflow test` and pytest name the `Failed` handlers that no test or suite
+case ran, under "workflow handlers that no case ran". It is a note, and
+fails nothing. See [Tests and local runs](testing.md).
 
 ## Older packages and engines
 
