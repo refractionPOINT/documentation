@@ -50,7 +50,8 @@ async def main(w, event):
     return {"tracked_in": "ticket"}
 ```
 
-- `Failed` needs no import, like `Denied` and `NoAnswer`.
+- `Failed` works without an import, like `Denied` and `NoAnswer`. Importing
+  it from `limacharlie.workflow`, or writing `workflow.Failed`, works too.
 - The handler is a path of the plan, like the handlers of
   [`Denied` and `NoAnswer`](language.md#continue-after-a-denial-or-no-answer).
   The reviewer and the canvas see it.
@@ -61,7 +62,8 @@ async def main(w, event):
 
 ## What the handler gets
 
-`failure` is optional: `except Failed:` works too.
+`as failure` is optional: `except Failed:` works too. The name has a value
+inside the handler only.
 
 | Field | Content |
 | --- | --- |
@@ -88,7 +90,7 @@ the handler sees the last attempt's reason, once.
 
 | Step | Reasons |
 | --- | --- |
-| `w.activity` | `user_error`, `import_error`, `timeout`, `oom`, `output_too_large`, `read_limit`, `lease_expired`, `infrastructure` |
+| `w.activity` | `user_error`, `import_error`, `timeout`, `oom`, `output_too_large`, `number_too_large`, `read_limit`, `lease_expired`, `infrastructure` |
 | `w.read`, `w.effect` | Every [refusal](actions.md#when-a-destination-refuses) except `operation_conflict`; `not_sent`, `not_applied`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`, `capacity_busy` |
 | `w.read` | `unknown`, and `deadline` of the step |
 | Table steps, `w.reference` | `table_invalid`, `reference_in_use` |
@@ -99,9 +101,11 @@ the handler sees the last attempt's reason, once.
 `lookup` proved that it did not happen. The handler then runs, if the run
 still has time.
 
-A slow service ends a read as `unknown` or as `deadline`, depending on
-timing. So a read with `except Failed` and no `except NoAnswer` catches
-both. With both handlers, `NoAnswer` keeps the timeouts.
+A read changes nothing, so a read that ends `unknown` is caught. A slow
+service ends a read as `unknown` or as `deadline`, depending on timing, so a
+read with `except Failed` and no `except NoAnswer` catches both. With both
+handlers, `NoAnswer` keeps the timeouts. A write whose outcome is unknown is
+never caught.
 
 ## What no handler catches
 
@@ -116,6 +120,7 @@ Any other reason ends the run as it does without a handler.
 | Nobody answered an approval, signal or collect, or a child timed out | `except NoAnswer`, or `timed_out` |
 | The run was cancelled, reached its deadline, or lost a permission | The run ends |
 | The deadline of a map, group or join | `timed_out`. Items may still be sending, so put the `try` inside the item. |
+| The inputs of a `w.group` are too large | The group fails when it starts, before the step that the `try` holds. The run fails. |
 | The flow is wrong: a missing field, an invalid key, an output that does not fit the schema | The run fails. Read an optional field with `.get("field", default)`. |
 | An approval that was used up or expired (`approval_mismatch`), the run budget, missing evidence, a used operation key | `blocked` or failed |
 
@@ -134,12 +139,15 @@ Any other reason ends the run as it does without a handler.
   For a cancelled run, use `w.on_cancel`.
 - A handler may `return`, and its steps follow the usual rules. After the
   `try`, the step's name has a value only when every handler returns.
-- A bare `raise`, as the last statement of a `Failed` handler, ends the
-  function `failed` with the reason of the step that failed. `raise X` is
-  refused.
+- A bare `raise` ends the function `failed` with the reason of the step that
+  failed. It must be the last statement of the handler itself. Inside an
+  `if` it is refused: return from the branch that goes on, and `raise` after
+  it. `raise X` is refused.
 - An effect in the handler with the same operation and the same
   `operation_key` as the step that failed is refused with `reused_key`:
   "Give the second action its own key". The key is used up by the refusal.
+  The same goes for an effect in a function that the handler runs, when its
+  key is made only of `config`, `trigger`, `w.run_id` and constants.
   Keys that differ in the code but are equal in the data are still blocked
   when the run sends: `blocked` with `operation_conflict`.
 - An approval covers one send. A handler that sends again with it is
@@ -244,8 +252,15 @@ A run that handled a failure ends `completed`, not plain green:
   failure, and is not counted. A child run counts its own.
 - The canvas shows the failed step in amber, marked "failed, handled", with
   its reason, and the edge the run took says "if it fails".
-- In history and traces, the step is `completed` with the branch `error`,
-  and `failure` has its reason.
+- In a test, a replay's trace and `run.step(id)`, the step is `failed` with
+  its reason as `reason`, the branch `error`, and `failure` set to the
+  reason. A read that got no answer in time is `timed_out`, with the branch
+  `timed_out`. Without a handler, `branch` and `failure` are absent.
+- The run's history event for that step says what the run did: it went on,
+  so the event is `completed` with reason `error`, and `failure` has the
+  reason.
+- The handler's first step is `<step>_failed`, and a `raise` is
+  `<step>_raise`.
 - [Health](operations.md#numbers) counts these runs in
   `handled_failures_last_hour` and `handled_failures_last_day`, apart from
   `failures_last_hour` and `failures_last_day`.
@@ -282,9 +297,9 @@ message per run. The policy alert has one.
 ## Test a handler
 
 In pytest, make the step fail with a fake that raises a
-[`Fault`](testing.md#write-a-pytest-test). `run.handled(id)` gives the
-failure a handler took over from that step, or `None`. This tests the
-isolation example above:
+[`Fault`](testing.md#write-a-pytest-test). When a handler took over,
+`run.step(id)` of the step that failed has the branch `error`. This tests
+the isolation example above:
 
 ```python
 from limacharlie.workflow.testing import Fakes, Fault, project
@@ -304,25 +319,26 @@ def test_failed_isolation_pages_and_fails():
     fakes.effects["notify.person@2"] = {"notification_id": "n1"}
     run = wf.run(inputs=EVENT, fakes=fakes)
     assert run.state == "failed", run
+    isolate = run.step("isolate")
+    assert (isolate.state, isolate.reason, isolate.branch) == ("failed", "sensor_not_found", "error")
     assert run.ran("page_on_call")
-    assert run.handled("isolate") is None
 ```
 
-The last line holds because a handler that ends in `raise` did not handle
-its failure. Without the `raise`, `run.handled("isolate").reason` would be
-`sensor_not_found`. An HTTP refusal can carry its response:
-`Fault("failed", "http_refused", status=422, json={"error": "closed project"})`.
+Without the `raise`, `run.state` would be `completed`. An HTTP refusal can
+carry its response:
+`Fault("failed", "http_refused", response={"status": 422, "json": {"error": "closed project"}})`.
+The handler reads it with `failure.get("response", {})`.
 
 A JSON suite fails the step with an observation, and asserts the handler with
 `handled`: `at` names the step that failed, and `equals` its reason, or
-`null` when no handler took over:
+`null` when no handler took over. A handler that ends in `raise` took over
+too:
 
 ```json
 {"kind": "handled", "at": {"step_id": "open_ticket", "path": [], "attempt": 1}, "equals": "http_refused"}
 ```
 
-`workflow test` lists the `Failed` handlers that no case ran. It is a note,
-and does not fail the build. See [Tests and local runs](testing.md).
+See [Tests and local runs](testing.md).
 
 ## Older packages and engines
 
