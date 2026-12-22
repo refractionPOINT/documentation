@@ -262,10 +262,16 @@ A Google Cloud Storage bucket is Unknown for one of two reasons:
   uniform bucket-level access, or enforce public access prevention on the
   bucket.
 
+**Not public** on a bucket rests on the bucket's own access policy. Google Cloud
+also lets you make a single managed folder public. LimaCharlie does not check
+managed folders, so a bucket with a public folder still shows as Not public. To
+block all public access, enforce public access prevention on the bucket.
+
 The CIS Google Cloud control on public buckets (5.1) judges the access granted
 on the bucket itself. It needs the access policy of every bucket to be read;
 until then it is **Not assessed**. Access lists on single objects don't change
-its result: the control on uniform bucket-level access (5.2) covers them.
+its result: the control on uniform bucket-level access (5.2) covers them. Access
+granted on a managed folder isn't checked by either control.
 
 In the API, stores with unknown exposure are counted in `exposure_unknown`,
 outside the `exposure` facet.
