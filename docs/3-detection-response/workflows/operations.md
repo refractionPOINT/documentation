@@ -471,15 +471,17 @@ Credentials in the text show as `[redacted]`, and a text over 2 KiB is cut
 and says so.
 
 An approval of `http.send@1` shows the host, the method and the path
-template, and what the run fills in: `params` and `query`, and the body as
-`json` or `text`. The body is cut at 64 KiB. Each text in `params`, `query`
-and `json` is redacted by itself, and the value under a name such as
-`password` or `access_token` is redacted whole. Only someone who may decide
-the run's approvals sees these fields. The person who started the run or
-sent it input, and their API keys, do not, and the approval then says
-`fields_withheld: true`. The credential and the request's headers are never
-shown. When the platform cannot show the request, reading the approval
-answers `unavailable`, so nobody approves a request they could not read.
+template, and the rest of the request: `params`, `query` and `headers`, and
+the body as `json` or `text`. Nothing is cut. Each text in `params`,
+`query`, `headers` and `json` is redacted by itself, and the value under a
+name such as `password` or `access_token` is redacted whole. Only someone
+who may decide the run's approvals sees these fields. The person who started
+the run or sent it input, and their API keys, do not, and the approval then
+says `fields_withheld: true`. The credential and the headers the platform
+adds, such as `Idempotency-Key`, are never shown. When the platform cannot
+show the whole request, reading the approval answers `unavailable`, so
+nobody approves a request they could not read. A request whose shown text
+would pass 1,000 KiB is one of them.
 
 With the CLI, [save the job](#find-one-job) whose state is `approval`, read
 the approval and decide:

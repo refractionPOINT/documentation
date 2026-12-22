@@ -105,11 +105,20 @@ The author fixes where a call goes. Run data only fills it in.
   build refuses anything else with `invalid_http_call`. A package made
   another way is refused when it is registered and when its release is
   frozen.
+- The path template is ASCII. Write any other character percent-encoded.
+  The build refuses it otherwise.
 - `params` fill the `{name}` placeholders of the path. Each value is
   percent-encoded into one path segment, so data cannot change the endpoint.
-  An empty value is refused `invalid_request` before sending, and so is a
-  value that a server could read as a step in the path once decoded: `.` or
-  `..`, alone or between slashes, also before a `;`.
+  These values are refused `invalid_request` before sending:
+  - An empty value.
+  - A value with `/` or `\`. Many servers read `%2F` as `/`, so an ID of
+    `7/delete` could ask for something you did not write. Write a fixed
+    slash as `%2F` in the template: `/projects/{group}%2F{name}`.
+  - A value that a server could read as a step in the path once decoded:
+    `.` or `..`, alone or between slashes, also before a `;`.
+- A `:` is allowed in a value, because IDs such as `urn:item:7` have one.
+  Some services read what follows a `:` as an action (`/items/7:cancel`).
+  Check a value from an event in the flow before you call such a service.
 - `query` takes up to 32 names.
 - Up to 8 `headers`. Never `Idempotency-Key`, the credential's own
   header, the connection's `idempotency_header`, headers the client sets
@@ -163,12 +172,24 @@ def ticket_states(ctx, inputs):
 ## What a reviewer sees
 
 The [release review](releases.md#optional-review) lists every call the
-release can make in `http_calls`: the connection, host, method and path
-template, with `activity` when an activity's code asks. Workflows computes
-the list when it freezes the release, from the plan, the declared reads and
-the bound connections, so the list is complete. A package that can make
-more than 128 calls is refused. A child workflow's calls are in the child's
-own release and its own review.
+release can make in `http_calls`. Each entry has:
+
+- `connection`, `host`, `method` and `path`, the template.
+- `token_host`, the host that an `oauth2` connection sends its refresh token
+  to.
+- `headers`, names and values, and `query`, a list of `{name, value}`
+  sorted by name. A query entry without `value` is filled by the run.
+- `activity` when an activity's code asks. That code chooses its headers and
+  query itself, so the entry has none, and says
+  `code_chooses: ["headers", "query"]`.
+
+Header and query values that look like a credential show as `[redacted]`.
+Hidden characters are escaped, and nothing is cut. Workflows computes the
+list when it freezes the release, from the plan, the declared reads and the
+bound connections, so the list is complete. A package with more than 128
+calls, or more than 64 KiB of text in them, is refused. An empty list says
+the release calls nothing. A child workflow's calls are in the child's own
+release and its own review.
 
 The host is the one the release bound. If the connection record's host
 changes later, the release is stale, and nothing is sent until a new release
@@ -177,7 +198,8 @@ is frozen and, when the policy requires review, reviewed.
 ## Where it connects
 
 - Only hosts in the policy's `http_hosts`, and only the connection's own
-  host. LimaCharlie's own domains and API hosts are refused.
+  host. LimaCharlie's own domains and API hosts are refused, also as the
+  token URL of an `oauth2` connection.
 - Port 443, TLS with a public certificate for the host, no proxy, and no
   redirect followed.
 - The platform resolves the host itself. If any address in the answer is
@@ -195,8 +217,8 @@ is frozen and, when the policy requires review, reviewed.
 Secret at each send, so a rotated value applies at once, and adds it after
 the request is built, only for the connection's host. Code, suites, logs,
 captures and replays see only the connection name. If a response contains
-the credential, plain or base64, its body is withheld
-(`omitted: withheld`).
+the credential, its body is withheld (`omitted: withheld`). The check finds
+it plain, in base64, and behind URL, HTML or JSON escapes, up to three deep.
 
 `idempotency_header` exists on `workflow_connection` records only, not on a
 policy's inline `connections`. Setting or changing it needs read access to
@@ -218,7 +240,9 @@ organization gets fewer of them, and always one while a place is free. A
 call through an `oauth2` connection counts for the host of its token URL
 too. Over a limit, the step waits, then ends `capacity_busy` with nothing
 sent.
-Responses are not decompressed.
+Responses are not decompressed. Each engine process parses at most four
+response bodies at a time. A read whose body gets no turn in time is lost,
+and its retries apply. It never answers without its body.
 
 ## Outcomes
 
