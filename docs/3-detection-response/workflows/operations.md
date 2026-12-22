@@ -326,6 +326,10 @@ the `value` and `threshold` when it was raised, and `since_ms`. With
 `workflow_policy.get`, they have `monitor_configured`, which says whether the
 policy asks for any alert.
 
+`unmatched_answers_last_hour` counts [answers by reference](requests.md#answer-from-another-system)
+that found no wait. A rising number means another system answers runs that
+have ended or never bound that reference.
+
 `starts_last_day` and `failures_last_day` count the current UTC clock hour and
 the 23 before it, from `day_counted_since_ms`. For about a day after a region
 starts to keep a full day of counts, that time is later, and the numbers cover
@@ -536,6 +540,38 @@ value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
 `workflow.exec`. Once the run uses your signal, you
 [cannot approve its writes](#who-can-decide). A signal does not replace an
 approval and does not settle an unknown write.
+
+### Send a signal before the wait
+
+A run may not have reached its wait when the answer is ready, for example
+when a ticket system replies within seconds and the run is still on an
+earlier step. Send the signal without a step, and the run's next wait of
+that name takes it:
+
+```bash
+limacharlie --oid "$OID" workflow run signal --run-id "$RUN_ID" --name owner_answer \
+  --value-file value.json
+```
+
+The command makes an idempotency key and prints it before it sends, unless
+you give `--idempotency-key`. With the API, leave out `job_id`, `at` and
+`expected_revision`:
+
+```bash
+curl -s -X POST "https://api.limacharlie.io/v1/workflows/$OID/runs/$RUN_ID/signal" \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"name": "owner_answer", "value": {"owner": "finance"}, "idempotency_key": "'"$KEY"'"}'
+```
+
+- The receipt has `kept: true` when no wait was open yet.
+- A run keeps up to 8 early signals of up to 64 KiB each. Its waits take
+  them oldest first. A ninth gets `409 TOO_MANY_WAITING`.
+- Permissions and the [deciding person](#who-can-decide) are checked when
+  the signal arrives, and again when a wait takes it.
+- Early signals the run never used go when it ends.
+- An [answer by reference](requests.md#answer-from-another-system) that
+  arrives after `w.reference` ran, but before its wait opens, is kept the
+  same way.
 
 ## Reconcile an unknown write
 

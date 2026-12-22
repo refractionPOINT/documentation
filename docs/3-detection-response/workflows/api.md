@@ -22,6 +22,7 @@ them with the [Hive](../../7-administration/config-hive/index.md) API.
 | Read a step's values | `POST /runs/{run_id}/jobs/{job_id}/io` | `workflow.run.get`, `workflow.evidence.get` |
 | Cancel a run | `POST /runs/{run_id}/cancel` | `workflow.run.get`, `workflow.cancel` |
 | Send a signal | `POST /runs/{run_id}/signal` | `workflow.run.get`, `workflow.exec` |
+| Answer a waiting run by an outside reference | `POST /answers`, or `POST /answers/webhook` signed with the webhook secret | `workflow.run.get`, `workflow.exec`; none for the signed form |
 | Read or decide an approval | `POST /runs/{run_id}/approvals/{approval_id}`, `POST /runs/{run_id}/decision` | `workflow.run.get`, `workflow.approve` |
 | Read activation status | `GET /activations/{workflow}`, `POST /activations/search` | `workflow_policy.get` |
 | Read release history | `POST /releases/history` | `workflow_policy.get` |
