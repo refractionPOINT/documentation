@@ -210,10 +210,10 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
-| `send_window_passed` | The platform couldn't send the action in time, and nothing was sent. The permission to send is checked again every 2 seconds. The platform took a new decision and tried again twice, and each time it was too late. | Your workflow sees it as `not_sent`: the error edge and the step's `retry` apply as they do to `not_sent`. Start again. It is safe. |
+| `send_window_passed` | The platform couldn't send the action in time, and nothing was sent. The permission to send is checked again every 2 seconds. The platform took a new decision and tried again twice, and each time it was too late. | It counts as `not_sent`, and the run fails. Start again. It is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key` |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | Read `detail`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
-| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | Your workflow sees it as `not_sent`. Start again later, or give the step more time. |
+| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the run fails. Start again later, or give the step more time. |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer | Start again, or [recover the step](#recover-a-failed-run) |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |

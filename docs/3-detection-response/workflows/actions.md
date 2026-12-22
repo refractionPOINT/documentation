@@ -106,13 +106,15 @@ Three more reasons are about timing and versions, not about the request:
   `cases.create@1` and `cases.note@1`. Workflows sends the same change again
   under the same key every 10 seconds, under the same approval while it is
   valid, and uses no `retry`. Only when the step's time limit comes does the
-  step end with `destination_busy`. Your flow sees it as `not_sent`.
+  step end with `destination_busy`. It counts as `not_sent`, and the run
+  fails.
 - `gateway_refused`: the API gateway is older than the engine and does not take
   the action yet. Nothing was written.
 - `request_refused`: the extension is older than the engine and does not take
   the action or one of its fields yet. Nothing was written.
 
-The last two end the step at once, and your flow sees them as `conflict`.
+The last two end the step at once. They count as `conflict`, and the run
+fails.
 
 ## Business keys and receipts
 
