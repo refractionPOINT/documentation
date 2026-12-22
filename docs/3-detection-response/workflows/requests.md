@@ -12,6 +12,7 @@ wait longer than 24 hours.
 | --- | --- | --- |
 | A person's yes or no before a change | `w.approval` | **Approvals** in the console, or `run decide` |
 | An answer with a value | `w.signal` | `run signal` or the API |
+| An answer from a system that knows only its own ID, such as a ticket number | `w.reference`, then `w.signal` | `POST /answers`, or a signed answer |
 | A person to look at a run | A `notice` from the Feedback extension | Nothing to answer: the link opens the run |
 
 ## Ask for an approval
@@ -47,6 +48,127 @@ answer = await w.signal("ask_owner", "owner_answer", timeout_s=86400)
 The step returns the JSON value that was sent. The sender can send any value,
 so pass it to an activity, where the input schema checks it. A signal does not
 replace an approval. See [Send a signal](operations.md#send-a-signal).
+
+## Answer from another system
+
+A ticket system knows its ticket number, not a run ID or a job ID. When one
+workflow opens tickets for hundreds of tenants, the ticket system cannot
+look up which run waits for which ticket. Bind the ticket number to the run
+with `w.reference`, then wait with `w.signal`. The ticket system answers by
+that number:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, event):
+    await w.reference("link_ticket", "ticket", event["ticket"])
+    try:
+        update = await w.signal("wait_ticket", "ticket_update", timeout_s=14400)
+    except NoAnswer:
+        return {"state": "no update"}
+    return {"state": update.get("state", "")}
+```
+
+`await w.reference(id, kind, value)`, or with `kind=` and `value=`, binds
+the workflow, `kind` and `value` to this run. It does not wait and takes no
+`timeout_s` or `retry`. It needs nothing in `workflow.toml`.
+
+- `kind` is fixed text in the code, because an answer names it. A computed
+  kind fails the build with `invalid_reference`.
+- `value` is 1 to 256 bytes with no control character. A constant that
+  breaks this fails the build with `invalid_reference`. A computed value that
+  breaks it fails the step with `invalid_input`.
+- A run binds at most 32 references.
+- In a `w.map` item, the reference binds that item: an answer reaches the
+  item's next `w.signal` of that name. Two items with two tickets never take
+  each other's answers.
+- If another live run holds the same reference, the step fails with
+  `reference_in_use`, and so does the run. Running the same step again binds
+  nothing new.
+- The binding ends with the run.
+- A job that waits in `w.signal` lists `reference_kinds`, the fixed kinds
+  its line bound. An answer to any of them reaches that wait. The values are
+  run data: see them with `run io` on the `w.reference` step, where the
+  policy lets you inspect values.
+- `w.reference` has nothing for `try` to catch. Putting it in a `try` fails
+  the build with `invalid_try`.
+
+The other system answers with an API key that has `workflow.run.get` and
+`workflow.exec`, the permissions of a signal:
+
+```bash
+echo '{"state": "resolved"}' > reply.json
+limacharlie --oid "$OID" workflow run answer --workflow ticket-sync --kind ticket \
+  --reference T-17 --name ticket_update --value-file reply.json
+```
+
+The command makes an idempotency key and prints it before it sends, unless
+you give `--idempotency-key`. When no step waits for the name yet, the
+receipt has `kept: true`, and the command says so. With the API, it is
+`POST /answers`:
+
+```bash
+curl -s -X POST "https://api.limacharlie.io/v1/workflows/$OID/answers" \
+  -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
+  -d '{"workflow": "ticket-sync", "kind": "ticket", "reference": "T-17",
+       "name": "ticket_update", "value": {"state": "resolved"},
+       "idempotency_key": "T-17-resolved-1"}'
+```
+
+`name` is the name in `w.signal`. `value` is any JSON value up to 64 KiB.
+The same idempotency key with the same answer is taken once.
+
+A system without a LimaCharlie key signs the answer with the policy's
+[webhook secret](triggers.md#signed-webhooks) instead.
+`POST /v1/workflows/{oid}/answers/webhook` takes the answer itself as the
+body: one JSON value of at most 64 KiB, `Content-Type: application/json`, no
+compression and no query string. Send these headers once each:
+
+| Header | Value |
+| --- | --- |
+| `X-Workflow-Timestamp` | Unix seconds, within 300 seconds of the current time |
+| `X-Workflow-Id` | A delivery ID, 1 to 128 of `A-Z a-z 0-9 _ -`. It is also the idempotency key. |
+| `X-Workflow-Slug` | The workflow |
+| `X-Workflow-Kind` | The `kind` the workflow bound |
+| `X-Workflow-Reference` | The `value` the workflow bound, with no leading or trailing space or tab |
+| `X-Workflow-Signal` | The name of the wait |
+| `X-Workflow-Signature` | The lowercase hex HMAC-SHA256, keyed by the secret, of the string below |
+
+```text
+a1.<ts>.<oid>.<len(workflow)>:<workflow>.<len(id)>:<id>.<len(kind)>:<kind>.<len(reference)>:<reference>.<len(signal)>:<signal>.<body>
+```
+
+`len(x)` is the UTF-8 byte length in decimal, and `body` the exact request
+bytes. The prefix `a1` differs from the `v2` of a signed start, so a signed
+start can never be used as an answer, and an answer never as a start.
+
+The CLI has no command for a signed answer. In Python, `answer_headers(...)`
+from `limacharlie.sdk.workflows` signs an answer without sending it, and
+`Workflows.answer_webhook(...)` sends one.
+
+**When nothing waits.** The permission or signature is checked first. Then
+an unknown reference, a run that ended, a name the run does not wait for
+and an answer already taken all get the same `404 NO_SUCH_WAIT`, so a guess
+learns nothing. [Health](operations.md#numbers) counts them as
+`unmatched_answers_last_hour`.
+
+**When the answer is early.** An answer that arrives after `w.reference` ran,
+while a wait of that name is still ahead in the run, is kept for that wait,
+as an [early signal](operations.md#send-a-signal-before-the-wait). Its
+receipt then has `kept: true`. An answer that arrives before `w.reference`
+ran gets the 404: let the other system retry it.
+
+To test it, a JSON suite gives the `w.signal` step its answer as a `signal`
+observation. A `reference` observation with
+`{"status": "failed", "code": "reference_in_use"}` tests a reference that
+another run holds.
+
+**What it cannot do.** An answer never decides an approval: that needs a
+person with their own account. An answer is a signal, so once the run uses
+an answer sent with your key, [you cannot approve](operations.md#who-can-decide)
+the run's changes.
 
 ## Ask someone to look at a run
 
