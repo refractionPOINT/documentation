@@ -8,6 +8,7 @@ Query and analyze your security telemetry using LimaCharlie Query Language (LCQL
 - [Query Console UI](query-console-ui.md) - Using the web-based query interface
 - [Query with CLI](query-cli.md) - Running queries from the command line
 - [Query Limits & Performance](query-limits-and-performance.md) - Concurrency and timeout limits, and how to write efficient queries
+- [Keep a Year of Logs Searchable](keep-a-year-of-security-logs-searchable.md) - What is kept for 12 months, how to search it, and how other approaches compare
 - [Cross-Tenant IOC Search](ioc-search.md) - Find which sensors saw a hash, domain or IP address, across every organization you can access
 
 ---
@@ -37,7 +38,7 @@ There is no single search hostname. Each organization's search endpoint lives in
 
     The CLI resolves the search endpoint automatically from your OID; no manual step is required.
 
-The bootstrap API host `https://api.limacharlie.io` is the same for every region and routes to the correct datacenter based on your OID. The REST examples below reuse the `$SEARCH_HOST` variable for the discovered hostname. For reference, the current production search endpoints per region are:
+The bootstrap API host `https://api.limacharlie.io` is the same for every region and routes to the correct datacenter based on your OID. The REST examples below reuse the `$SEARCH_HOST` variable for the discovered hostname. For where each region is, see [Data Residency](../7-administration/data-residency.md). For reference, the current production search endpoints per region are:
 
 | Region | Search endpoint |
 |--------|-----------------|

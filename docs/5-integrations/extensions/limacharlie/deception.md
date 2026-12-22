@@ -1,3 +1,7 @@
+---
+description: Deception plants unique decoy files on endpoints and gives you tokens (links, QR codes, hostnames and documents) to place anywhere. A decoy or token that is read or used is a high-fidelity sign of an intruder, human or AI.
+---
+
 # Deception
 
 Deception plants unique decoys on your endpoints through the LimaCharlie sensor: credential files, service, MCP and LLM configuration files, crypto wallet files, documents, notes naming decoy hostnames, and notes holding phantom cloud accounts. It also gives you **tokens**: links, QR codes, hostnames and documents you put anywhere an intruder would look, such as a wiki page, a ticket or a file share. Nothing legitimate has a reason to touch a decoy, so a decoy that is read or used is a high-fidelity signal.

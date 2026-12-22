@@ -115,7 +115,7 @@ itself does:
 
 - Where the platform's telemetry lake, usage metering and billing systems
   store their data. That is the platform's own residency behavior, described in
-  the general [FAQ](../8-reference/faq/general.md#where-will-my-data-be-processed-and-stored).
+  [Data Residency](../7-administration/data-residency.md).
 - The path a response takes from the datacenter to the person or tool that asked
   for it, through the platform's API gateway. A message you read in the console or
   through the API, including a raw download, is returned over that path.

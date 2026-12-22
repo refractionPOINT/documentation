@@ -329,6 +329,37 @@ When a rule is run with [Replay](../5-integrations/services/replay.md), its `hiv
 >
 > You can create your own lookups and optionally publish them in the add-on marketplace. To learn more, see [Lookups](../7-administration/config-hive/lookups.md) and [Lookup Manager](../5-integrations/extensions/limacharlie/lookup-manager.md).
 
+#### Metadata of the match
+
+On a match, the detection's `mtd` has the metadata of the matching entry under the lookup's name, for example `"mtd": {"malwaredomains": {"category": "c2"}}`. The name is the resource without its `hive://lookup/` or `lcr://` prefix, and with `/` replaced by `_`, so `lcr://api/ip-geo` gives `api_ip-geo`. To use it in a template, see [Metadata Key Naming](../3-detection-response/behavioral-detection.md#metadata-key-naming).
+
+#### Paths with several values
+
+When `path` gives several values, such as `event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS`, they are checked in turn and the operator stops at the first match:
+
+- `mtd` has the metadata of that one entry. It has neither the value that matched nor any other matches. In your own lookups, you can repeat the value in the entry's metadata to see it in the detection.
+- `?` over a list checks the values in the order of the list. With `*` in the path, or `?` over an object, the order is not stable: if several of the values are in the lookup, which one `mtd` describes can change from one evaluation to the next.
+
+#### Filtering on the metadata
+
+The optional `metadata_rules` parameter holds detection logic that is evaluated against the metadata of the entry. The operator then matches only if that logic matches too. Paths are relative to the metadata, so write `score`, not `mtd/...`.
+
+`metadata_rules` is applied only to the first value that is in the lookup. If that entry does not pass, the operator does not match, even if a later value would. To test every connection of an event, put the lookup under [`scope`](#scope), which evaluates it once per connection:
+
+```yaml
+event: NETWORK_CONNECTIONS
+op: scope
+path: event/NETWORK_ACTIVITY/
+rule:
+  op: lookup
+  path: event/DESTINATION/IP_ADDRESS
+  resource: hive://lookup/ip-reputation
+  metadata_rules:
+    op: is greater than
+    path: score
+    value: 7
+```
+
 ### ask ai
 
 Makes one synchronous LLM request using an enabled `ai_agent` Hive record, then evaluates the returned answer with `metadata_rules`. Use it to classify events that have already passed inexpensive checks.
@@ -582,6 +613,8 @@ rule:
       path: event/DESTINATION/PORT
       value: 445
 ```
+
+`scope` stops at the first element that matches. The detection still contains the whole event, not only that element, and does not say which element matched. Templates in the response also see the whole event.
 
 ### cidr
 

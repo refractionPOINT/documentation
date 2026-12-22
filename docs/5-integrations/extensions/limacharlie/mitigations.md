@@ -1,3 +1,7 @@
+---
+description: Mitigations applies small, reversible changes to hosts that are exposed to a known-exploited vulnerability and cannot be patched yet. The sensor confirms each change on the host and removes it when the host is patched, when the mitigation expires or when someone removes it.
+---
+
 # Mitigations
 
 Mitigations applies a small, reversible change to hosts that are exposed to a known-exploited vulnerability and cannot be patched yet. A mitigation can block a kernel module, turn a service off, deny a port, deny a web path, stop a program reading or writing a directory, refuse an RPC interface or a kernel feature, disable a URL scheme, sandbox a service, set a Defender attack surface reduction rule, set a configuration line or a registry value, or refuse to run a program. [Action types](#action-types) lists every type. The sensor applies the change, reads the host back to confirm it, and removes it when the host is patched, when the mitigation expires, or when someone removes it.

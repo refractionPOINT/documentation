@@ -345,7 +345,7 @@ Adapters also bring in logs from security tools and infrastructure you already r
 - Requires: none
 - You provide: An administrator of the tool creates an API credential.
 - Onboarding: `optional`
-- Set up: [Adapters overview](2-sensors-deployment/adapters/index.md), for example [CrowdStrike](2-sensors-deployment/adapters/types/crowdstrike.md), [SentinelOne](2-sensors-deployment/adapters/types/sentinelone.md) or [Microsoft Defender](2-sensors-deployment/adapters/types/microsoft-defender.md)
+- Set up: [Use LimaCharlie with an existing EDR](2-sensors-deployment/adapters/bring-your-own-edr.md), or the adapter page for [CrowdStrike](2-sensors-deployment/adapters/types/crowdstrike.md), [SentinelOne](2-sensors-deployment/adapters/types/sentinelone.md) or [Microsoft Defender](2-sensors-deployment/adapters/types/microsoft-defender.md)
 - CLI: `limacharlie cloud-adapter set`
 - Pricing: `telemetry`
 
@@ -580,9 +580,9 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - What it does: AI agents that run inside LimaCharlie, in the web app or from the CLI. SOC Bots are named specialists, alone or in teams, that triage, investigate and operate the organization.
 - Good fit for: Teams that want AI to take on triage and routine work.
 - Requires: none
-- You provide: An API key for your AI provider, such as Anthropic, stored as a secret.
+- You provide: Credentials for your AI provider, such as an Anthropic API key or AWS Bedrock credentials. For Bedrock, also choose an AWS region and a model or inference profile available there.
 - Onboarding: `optional`
-- Set up: [AI Sessions](9-ai-sessions/index.md), [SOC Bots](9-ai-sessions/soc-bots.md), [AI providers](9-ai-sessions/providers.md)
+- Set up: [AI Sessions](9-ai-sessions/index.md), [SOC Bots](9-ai-sessions/soc-bots.md), [AI providers](9-ai-sessions/providers.md), [Bedrock and Vertex AI setup](9-ai-sessions/alternative-providers.md), [Bedrock routing for the main bot model](9-ai-sessions/soc-bots.md#bedrock-routing)
 - CLI: `limacharlie ai start-session`
 - Pricing: pricing page (session runtime; model usage is billed by your AI provider)
 

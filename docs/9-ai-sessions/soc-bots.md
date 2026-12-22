@@ -76,12 +76,32 @@ To make a group, choose **Create group**, pick two or more bots and choose a coo
 - Mention a bot by its handle, such as `@threat-hunter`, to send a message straight to it.
 - Bots added to a group can read its existing history.
 
+### Bedrock routing
+
+To run the main model in London, first [connect AWS Bedrock](alternative-providers.md#uk-london-setup) with AWS Region `eu-west-2`. The region comes from your saved credentials. A bot export contains the model selection and can be imported by someone using a different AWS region.
+
+1. Create or edit a bot. Open **Advanced configuration** and choose **Anthropic** under **Provider**.
+2. In **Model**, enter `claude-opus-5-5`. Under **Bedrock routing**, select **In-region (eu-west-2)**. Check that **Model** now reads `anthropic.claude-opus-5-5`. You can also paste this full ID directly.
+3. Save the bot and send a test message. Check the requested model ID in AWS if access is denied.
+
+| Routing for the main model | Example saved model | Where inference can run |
+|---|---|---|
+| Automatic (Claude) | `claude-opus-5-5` | Claude chooses the route and can select the EU profile even from London. |
+| In-region | `anthropic.claude-opus-5-5` | London for this model and region. |
+| Geographic (EU) | `eu.anthropic.claude-opus-5-5` | Several European regions, including regions outside the UK. |
+| Global | `global.anthropic.claude-opus-5-5` | Across supported regions worldwide. |
+
+The selector suggests routes for recognized models when you use Bedrock credentials. Check [AWS availability for Opus 5.5](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html) and your account permissions. SOC Bots accept supported model and inference-profile IDs. Application inference profile ARNs are unsupported. If your console does not yet show routing or rejects the full ID, keep your existing in-region setup until the update reaches your account. Removing `anthropic.` changes the route.
+
+**This setting applies only to the main model.** A background task or subagent can use another model. Review separate model and region overrides and keep your [AWS IAM restrictions](alternative-providers.md#iam-permissions) in place if you require UK-only inference.
+
 ## What a bot remembers
 
 A bot keeps its conversation, its working files and its saved notes between messages, however long you leave it. Behind the scenes, LimaCharlie restarts the session a bot runs in from time to time: after it has run for a while, or when you change the bot's configuration or a group's members. The bot carries on with the same conversation and files after a restart.
 
 - **It can look back.** When something was said too long ago for the bot to have it at hand, for example after its history was [summarized](#idle-compaction), it can search the earlier messages of the current chat.
 - **New chat starts clean.** The bot keeps its configuration and saved notes, but not the previous conversation. You can still read past chats.
+- **A turn limit stops the reply, not the conversation.** If you set a maximum number of turns in the bot's usage limits and the bot reaches it, its reply ends there. Your next message continues the same conversation, and the bot starts counting turns from zero again.
 - **You are told when it could not carry on.** If the earlier session cannot be restored, for example after a crash or when you move the bot to another AI provider, a line in the conversation says it continued in a new session. The bot then works from the messages in the conversation, its saved notes and the shared files.
 
 ## Commands and long jobs

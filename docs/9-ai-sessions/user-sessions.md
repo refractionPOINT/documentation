@@ -81,6 +81,8 @@ curl -X POST https://ai.limacharlie.io/v1/auth/claude/code \
 
 Route Claude through your AWS account. The Bedrock model IDs differ from the standard Anthropic IDs (e.g. `us.anthropic.claude-sonnet-4-5-20250929-v1:0`); set the appropriate ID on your profile via the `model` field.
 
+For the UK, use `region: eu-west-2` (London) and a model available there, such as `anthropic.claude-sonnet-5-5` for in-region inference. In the web app, choose **AWS Bedrock** in Claude credential setup, then set **Model** in an **Anthropic (default)** profile and select that profile for the new session. See [UK / London setup](alternative-providers.md#uk-london-setup): the region alone does not guarantee UK-only inference.
+
 You must supply **either** the access-key pair (`access_key_id` + `secret_access_key`, with optional `session_token` for STS / SSO) **or** a `bearer_token`. `region` is always required.
 
 ```bash
@@ -104,9 +106,11 @@ curl -X POST https://ai.limacharlie.io/v1/auth/claude/bedrock \
   }'
 ```
 
+Saving these credentials replaces your previous Claude credential. Temporary credentials must be replaced before they expire. A successful save does not test AWS permissions or model availability; verify them by starting a short session with your chosen profile.
+
 The runner sets `CLAUDE_CODE_USE_BEDROCK=1` and the appropriate `AWS_*` environment variables on the Claude subprocess automatically.
 
-See [Alternative AI Providers: Amazon Bedrock](alternative-providers.md#amazon-bedrock) for the IAM permissions, region selection, and model ID format. Those instructions apply to the user-side flow too; only the credential entry path differs (this endpoint instead of an `ai_agent` Hive record).
+See [Alternative AI Providers: Amazon Bedrock](alternative-providers.md#amazon-bedrock) for the IAM permissions, region selection, and how to choose an exact model ID. For a bot, see [SOC Bots on Bedrock](soc-bots.md#bedrock-routing).
 
 #### Option D: Google Cloud Vertex AI
 

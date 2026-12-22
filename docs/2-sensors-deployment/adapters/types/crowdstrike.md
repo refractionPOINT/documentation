@@ -4,6 +4,8 @@
 
 This Adapter allows you to connect to CrowdStrike Falcon Cloud to stream events as they happen in the CrowdStrike Falcon Console.
 
+Event Streams carries detections, audit events and notifications. For raw endpoint telemetry, use [Falcon Data Replicator](../bring-your-own-edr.md#crowdstrike-raw-telemetry) instead.
+
 ## Deployment Configurations
 
 All adapters support the same `client_options`, which you should always specify if using the binary adapter or creating a webhook adapter. If you use any of the Adapter helpers in the web app, you will not need to specify these values.

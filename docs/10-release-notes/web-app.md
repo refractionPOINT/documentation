@@ -5,6 +5,40 @@ Release notes for the LimaCharlie web application. For the latest releases of ev
 !!! tip "Subscribe"
     Get each release as it ships with the [Web App RSS feed](https://docs.limacharlie.io/10-release-notes/web-app.xml).
 
+## 2026-12-21
+
+### Web App 6.7.4
+
+A search palette for pages and organizations, pinned top-bar pages, your own sidebar menu presets, Network Control for every subscribed organization, Bedrock routing for SOC Bots, and clearer Code Security and Mitigations messages.
+
+#### New Features
+
+- **Search palette**: find console pages and organizations from the search field at the top of the sidebar, or with `/` or Cmd/Ctrl+K. Checkboxes choose whether to search pages, organizations or both. With an empty field, it lists your recent pages. Switching organizations keeps the open page.
+- **Top bar**: the console pages move into a section at the top of the profile menu. Pin up to 5 of them to keep them in the top bar. Organizations, Cloud Security Fleet, Deception, Cases and Help Center are pinned by default.
+- **Sidebar**: Save up to 10 menu presets of your own and switch between them from the menu at the top of the Pinned list. Customize menu has a Presets tab to apply or delete them, and "Hide the rest" hides every page that is not pinned.
+- **SOC Bots**: Claude bots with Bedrock credentials can choose the Bedrock routing for the main model in Advanced configuration. The choices depend on the saved AWS region.
+- **Network Control** is generally available. It shows for every organization subscribed to Application Control, for users with the `app_control.get` permission.
+- **Deception** no longer requires the Artifact extension. The sensor places decoy files itself.
+- **Mitigations** work without the Vulnerability Reporting extension. A banner explains that exposure data is unavailable, and mitigations can still be proposed to every host in scope or to named hosts.
+- **Vulnerabilities**: the affected-hosts table of a vulnerable package shows each host's fix version.
+- **Host Posture**: Overview, Hosts, Results by rule, Standards, Rules and Settings each have their own entry in the sidebar, in place of tabs.
+- **Page headers**: Investigations, Settings and AI Sessions use the shared page header. The REST API page opens the REST API tab of Access Management.
+- **Banners**: messages about the whole app or account, such as maintenance, app updates, MFA enrollment and past-due invoices, show in one strip at the very top of the page. Messages on pages share one alert style.
+- **Internationalization**: Cloud Security and Code Security menu labels and their search keywords are translated into all nine languages.
+
+#### Bug Fixes
+
+- The past-due invoice banner is no longer hidden behind the top navigation.
+- Code Security says when some container images could not be downloaded or scanned, instead of reading as healthy. It no longer suggests adding a registry login for private images outside Google registries.
+- The Cloud Security GitHub setup lists the organization Administration permission as optional. A compliance control that could not read some of its data says "Some data not read".
+- Mitigations say an enforced mitigation is "not counted as protected" on hosts where it may not hold, instead of "still reachable directly".
+- The AI Sessions profile form no longer changes a profile's provider unless you choose one. Picking "Anthropic (default)" resets the provider to the default.
+- Deleting an organization now says that work already underway may finish while cleanup continues in the background.
+- The AWS region hint in the AI credential forms lists London (`eu-west-2`).
+- The Lookup Manager description no longer lists retired feeds, and the Deception "Respond to a hit" help link points to the right section.
+
+---
+
 ## 2026-12-16
 
 ### Web App 6.7.3

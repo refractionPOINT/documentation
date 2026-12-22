@@ -84,13 +84,12 @@ rules:
   - op: is public address
     path: event/NETWORK_ACTIVITY/SOURCE/IP_ADDRESS
 
- # Response
+# Response
 - action: report
-  name: >-
-    SSH from EXTERNAL IP - {{ index (index .event.NETWORK_ACTIVITY 0) "SOURCE" "IP_ADDRESS" }}
+  name: SSH from EXTERNAL IP
 ```
 
-The `report` uses [Go Templates](../4-data-queries/template-strings.md) to include the offending IP address in the detection name.
+The rule matches when any connection in the event has a public source address. The detection contains the whole event and does not mark the connection that matched, so look for the public source addresses in its `NETWORK_ACTIVITY` list.
 
 ### RDP from External IP Address
 
@@ -107,19 +106,25 @@ rules:
   - op: contains
     path: event/COMMAND_LINE
     value: TermService
-  - op: is
-    path: event/NETWORK_ACTIVITY/DESTINATION/PORT
-    value: 3389
-  - op: is public address
-    path: event/NETWORK_ACTIVITY/SOURCE/IP_ADDRESS
+  - op: scope
+    path: event/NETWORK_ACTIVITY/
+    rule:
+      op: and
+      rules:
+        - op: is
+          path: event/DESTINATION/PORT
+          value: 3389
+        - op: is public address
+          path: event/SOURCE/IP_ADDRESS
 
 # Response
 - action: report
-  name: >-
-    RDP from EXTERNAL IP - {{ index (index .event.NETWORK_ACTIVITY 0) "SOURCE" "IP_ADDRESS" }}
+  name: RDP from EXTERNAL IP
 ```
 
-The `report` uses [Go Templates](../4-data-queries/template-strings.md) to include the offending IP address in the detection name.
+The [`scope`](../8-reference/detection-logic-operators.md#scope) operator applies the port and address conditions to the same connection. Without it, an event with an internal RDP connection and an unrelated connection from a public address would also match.
+
+As in the SSH example, the detection contains the whole event. Look in its `NETWORK_ACTIVITY` list for the connections to port 3389 from a public address.
 
 ### Suspicious Windows Executable Names
 

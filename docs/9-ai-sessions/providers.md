@@ -11,6 +11,11 @@ Supported providers:
 | Google Gemini | `google` | Google AI Studio API key, or a Vertex AI service account | `gemini-3.7-flash` |
 | OpenRouter | `openrouter` | OpenRouter API key | `openai/gpt-5-mini` |
 
+The managed Claude default is Claude Opus 5.6. SOC Bots with no model set use it too. On AWS Bedrock the [default can differ](alternative-providers.md#default-opus-model-on-bedrock).
+
+!!! note "Anthropic API keys with zero data retention"
+    Claude Opus 5.6 requires 30-day data retention at Anthropic, unless Anthropic has approved your organization to use it with zero data retention. Without that approval, sessions that name no model or use `opus` fail with an error from Anthropic. Set the model to `claude-opus-5-5`, which does not have this requirement.
+
 Everything on this page applies to **user sessions** (the AI Terminal and user-owned chats). Organization-owned agents started from D&R rules or `ai_agent` Hive records run on Claude by default; the [`ai start-session`](cli.md#limacharlie-ai-start-session) CLI's `--provider` and `--credential` overrides can launch a record's agent on any of the providers above, while storing the provider choice on the record itself is still rolling out. See [D&R-Driven Sessions](dr-sessions.md), and [Alternative AI Providers](alternative-providers.md) for running Claude through AWS Bedrock or Google Cloud Vertex AI.
 
 Credentials are bring-your-own-key: LimaCharlie stores them encrypted, bound to your user identity, and uses them only to run your sessions. You are billed directly by the provider. You can connect several providers at the same time and pick one per session profile.
@@ -186,7 +191,8 @@ When you set no effort, the model runs at its own default. AI Sessions run Claud
 | Model | Default effort |
 |-------|----------------|
 | Claude Fable 5 and Fable 5.1 | `high` |
-| Claude Opus 5.5 (the `opus` alias) | `medium` |
+| Claude Opus 5.6 (the `opus` alias) | `medium` |
+| Claude Opus 5.5 | `medium` |
 | Claude Opus 5 | `high` |
 | Claude Opus 4.8 | `high` |
 | Claude Opus 4.7 | `xhigh` |

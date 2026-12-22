@@ -465,7 +465,7 @@ Anything that's not a LimaCharlie sensor lands via an [Adapter](../2-sensors-dep
 | Identity provider | [Okta](../2-sensors-deployment/adapters/types/okta.md), [Microsoft Entra ID](../2-sensors-deployment/adapters/types/microsoft-entra-id.md), or [Duo](../2-sensors-deployment/adapters/types/duo.md) | This is where your account-takeover detections live. |
 | Cloud control plane | [AWS CloudTrail](../2-sensors-deployment/adapters/types/aws-cloudtrail.md), [Azure Event Hub](../2-sensors-deployment/adapters/types/azure-event-hub.md), [GCP Pub/Sub](../2-sensors-deployment/adapters/types/google-cloud-pubsub.md) | Customers running in a public cloud — connect this on day 1. |
 | Google Workspace | [Google Workspace](../2-sensors-deployment/adapters/types/google-workspace.md) | Same role as M365 for non-Microsoft shops. |
-| Existing EDR | [CrowdStrike](../2-sensors-deployment/adapters/types/crowdstrike.md), [Defender for Endpoint](../2-sensors-deployment/adapters/types/microsoft-defender.md), [SentinelOne](../2-sensors-deployment/adapters/types/sentinelone.md), [Carbon Black](../2-sensors-deployment/adapters/types/carbon-black.md), [Sophos](../2-sensors-deployment/adapters/types/sophos.md) | Customer already has an EDR? Don't fight it — ingest its events as a parallel data source. |
+| Existing EDR | [CrowdStrike](../2-sensors-deployment/adapters/types/crowdstrike.md), [Defender for Endpoint](../2-sensors-deployment/adapters/types/microsoft-defender.md), [SentinelOne](../2-sensors-deployment/adapters/types/sentinelone.md), [Carbon Black](../2-sensors-deployment/adapters/types/carbon-black.md), [Sophos](../2-sensors-deployment/adapters/types/sophos.md) | Customer already has an EDR? Don't fight it — ingest its events as a parallel data source. See [Use LimaCharlie With an Existing EDR](../2-sensors-deployment/adapters/bring-your-own-edr.md). |
 | Network / firewall | [Syslog](../2-sensors-deployment/adapters/types/syslog.md) | Long-tail visibility. Filter at source aggressively. |
 | Anything weird | [JSON adapter](../2-sensors-deployment/adapters/types/json.md), [File adapter](../2-sensors-deployment/adapters/types/file.md), [Webhook adapter tutorial](../2-sensors-deployment/adapters/tutorials/webhook-adapter.md) | If a system can write JSON to disk or HTTP-POST a payload, you can ingest it. |
 
@@ -898,8 +898,10 @@ respond:
       keys:
         - first-country
         - "{{ .event.USER_NAME }}"
-        - "{{ .mtd.lcr___api_ip_geo.country.iso_code }}"
+        - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
+
+The lookup's metadata is under a [name taken from the resource](../3-detection-response/behavioral-detection.md#metadata-key-naming). Copy it exactly: a wrong name still saves, and the country silently drops out of the key.
 
 #### Pattern 8: threat-feed-driven (lookup against a managed feed)
 
@@ -907,7 +909,7 @@ respond:
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/crimeware-ips
 respond:
   - action: report
@@ -1865,7 +1867,7 @@ Every 24 hours the manager re-fetches each feed and updates the corresponding `l
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/tor
 
 respond:
@@ -1875,7 +1877,7 @@ respond:
       level: medium
 ```
 
-The `?` in the path is the wildcard — match any element of the array.
+The `?` in the path is the wildcard — match any element of the array. The rule checks the destination of each connection, so it covers outbound traffic. To check both ends, use `event/NETWORK_ACTIVITY/?/?/IP_ADDRESS`. That form also matches inbound connections from a listed address, which an internet-facing host sees often.
 
 ### Your own block-lists
 
@@ -1908,7 +1910,7 @@ A standing rule:
 detect:
   event: NETWORK_CONNECTIONS
   op: lookup
-  path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+  path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
   resource: hive://lookup/soc-blocked-ips
 
 respond:
