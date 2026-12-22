@@ -18,7 +18,8 @@ an operation.
 | --- | --- | --- |
 | `sensor.get@1` | Read | Fetch the permitted sensor observation through `lc@1` |
 | `sensor.get@2` | Read | [Read a sensor](actions.md#sensors): hostname, platform, online state, tags, isolation and when it last connected |
-| `sensor.list@1` | Read | List one page of up to 100 sensors that a selector matches |
+| `sensor.list@2` | Read | List one page of up to 100 sensors that a selector matches |
+| `sensor.list@1` | Read | Look at up to 100 sensors at a time for a selector. A page can be empty although more match: use `sensor.list@2`. |
 | `sensor.count@1` | Read | Count the sensors a selector matches, up to `at_most` |
 | `sensor.isolate@1` | Write, needs approval | [Isolate a sensor](actions.md#isolate-and-tag-a-sensor) from the network |
 | `sensor.rejoin@1` | Write | Return an isolated sensor to the network |
