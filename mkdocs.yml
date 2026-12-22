@@ -420,6 +420,7 @@ nav:
       - Quickstart: 3-detection-response/workflows/quickstart.md
       - Workflow Projects: 3-detection-response/workflows/projects.md
       - Write a Workflow: 3-detection-response/workflows/language.md
+      - When a Step Fails: 3-detection-response/workflows/failures.md
       - Tests & Local Runs: 3-detection-response/workflows/testing.md
       - Publish & Activate: 3-detection-response/workflows/releases.md
       - Triggers: 3-detection-response/workflows/triggers.md

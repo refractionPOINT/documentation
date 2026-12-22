@@ -257,8 +257,9 @@ no approval. The identity needs `cloudsensor.get.mtd` and
   arrive twice. A webhook adapter whose sender never confirms what it
   received may get all of its unconfirmed events again.
 
-A refusal fails the step, and the run ends `failed` with that reason. A
-flow cannot catch it. Every refusal means the adapter was not touched:
+A refusal fails the step. Without an [`except Failed`](failures.md)
+handler, the run ends `failed` with that reason. Every refusal means the
+adapter was not touched:
 
 | Reason | Meaning |
 | --- | --- |

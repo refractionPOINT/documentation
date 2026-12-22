@@ -369,7 +369,8 @@ operations = ["notify.person@1"]
   `NoAnswer` fits `w.approval`, `w.signal`, `w.collect`, `w.subflow`,
   `w.read` and an effect that waits for a callback.
 - For a read, `NoAnswer` means its time ran out, or it was still lost after
-  its retries. A destination that refuses the read still fails the run.
+  its retries. A destination that refuses the read fails the step. Catch
+  that with [`except Failed`](failures.md).
 - A handler may `return`. Inside a handler, the step's name has no value.
   Using `ok` there fails the build: "`ok` has no value here: the step `ask`
   did not answer." After the `try`, the name has a value only when every
@@ -712,8 +713,8 @@ r2 = await w.group("inline", fn=one, inputs=event, timeout_s=600)
 
 ### Items of a map
 
-- `items` is a list of at most 256. A longer one fails the step, and so the run,
-  with `too_many_items`. `detail` names the step, the count and the limit. The
+- `items` is a list of at most 256. A longer one fails the step with
+  `too_many_items`, which [`except Failed`](failures.md) can catch. `detail` names the step, the count and the limit. The
   build refuses a list written in the flow that is too long.
 - `key_pointer` points at a text of 1 to 128 bytes that is different in every
   item. Use `""` when the items themselves are texts. The build refuses a map
@@ -909,6 +910,8 @@ codes:
 | `branch_return_unsupported`, `return_after_branch_required`, `unreachable`, `missing_return` | Return once, after the `if`. |
 | `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
+| `invalid_try` | Put one awaited step in the `try`. `except Failed` fits only [some steps](failures.md#rules), and `else` and `finally` are refused. |
+| `reused_key` | Give the action in a `Failed` handler its own `operation_key`. |
 | `activity_abi` | Use `def activity(ctx, inputs)` with no defaults or decorators. |
 | `unknown_activity`, `undeclared_read`, `undeclared_child`, `undeclared_table` | Declare the alias in `workflow.toml`. An activity also lists its `reads`. |
 | `read_key_required` | Pass `key=` to `ctx.read`. |
