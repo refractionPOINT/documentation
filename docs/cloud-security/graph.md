@@ -243,7 +243,26 @@ public-*and*-sensitive counts, plus seven facet dimensions — `store_kind`,
 `provider`, `account`, and `data_class` (the classifier labels a store
 carries). The facets are cross-filtered: each dimension is counted under every
 *other* selector but not its own, so a value's number tells you how many stores
-you would see if you added it. Sensitivity is your declaration:
+you would see if you added it.
+
+A store's exposure is one of three values:
+
+| Exposure | Meaning |
+|---|---|
+| **Public** | LimaCharlie read the store's access settings, and anyone can reach it. |
+| **Not public** (`private` in the API) | LimaCharlie read the store's access settings, and it is not public. |
+| **Unknown** | LimaCharlie did not read the settings that decide it, so the store may be public. |
+
+A Google Cloud Storage bucket is Unknown when its access policy could not be
+read. It is also Unknown when its policy is not public but the bucket still
+allows access lists on single objects, which LimaCharlie does not read. To clear
+that, turn on uniform bucket-level access or enforce public access prevention on
+the bucket. The CIS Google Cloud control on public buckets needs the access of
+every bucket to be read; until then it is **Not assessed**. In the API, stores
+with unknown exposure are counted in `exposure_unknown`, outside the `exposure`
+facet.
+
+Sensitivity is your declaration:
 `classification`-policy rules matching on account, name, resource type, label,
 or tag decide what counts as sensitive (the retired `auto_classify` boolean is
 gone, and the `content_class` dimension is accepted but content detection is
