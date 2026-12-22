@@ -22,7 +22,7 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
    | `cases.receipt@1` | `ext-cases/get_create_case_receipt` |
    | `cases.note@1` | `ext-cases/add_case_note` |
    | `cases.note_receipt@1` | `ext-cases/get_case_note_receipt` |
-   | `notify.person@1` | `ext-feedback/send_notification` |
+   | `notify.person@1`, `notify.person@2` | `ext-feedback/send_notification` |
 
    Writing the policy without the grant is refused with `GRANT_EXCEEDED`, and
    so is the start of a run under a policy that lacks it.
@@ -441,6 +441,9 @@ tell = w.intent("tell", "notify.person@1", connection="feedback", target="soc",
                 args={"channel": "soc"}, operation_key=event["detect_id"])
 await w.effect("notify", tell, timeout_s=30)
 ```
+
+`notify.person@2` also sends text that the workflow writes. See
+[Send your own text](requests.md#send-your-own-text).
 
 ## Sync a linked case and Jira issue
 
