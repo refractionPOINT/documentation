@@ -75,7 +75,7 @@ limacharlie workflow render score-entity --project score-entity --profile defaul
 
 ```json
 {
-  "dr_rules": ["score-detections"],
+  "dr_rules": ["general.score-detections"],
   "activity_classes": ["small"],
   "tables": {"score-entity-flags": "read", "score-entity-scores": "write"},
   "max_active": 2000
@@ -151,6 +151,12 @@ event with its reason, field and message (for example
 `PACKAGE_NOT_SUBMITTED` on `package_sha256` when the package was not
 published to that organization). Alert on `apply_failed` with a
 D&R rule. See [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows).
+
+An organization that subscribed to Git Sync before it carried the Workflows
+hives needs a new key once. An Owner runs
+`limacharlie extension rekey --name ext-git-sync`. Without it, the sync
+reports a missing permission, such as `workflow.get.mtd`, and applies only
+part of the records.
 
 Give repository writers policy access only if they should be able to grant
 what the policy grants. A policy that sets `require_review` waits, in each
@@ -463,7 +469,7 @@ version: 3
 package_sha256: <package_sha256>
 profile: default
 profile_sha256: <profile_sha256>
-dr_rules: [score-detections]
+dr_rules: [general.score-detections]
 activity_classes: [small]
 tables: {score-entity-flags: read, score-entity-scores: write}
 source_orgs:

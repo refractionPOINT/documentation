@@ -91,6 +91,20 @@ Give repository writers `workflow_policy` access only if they should be able
 to grant what a policy grants. For a fleet layout, rendering in CI and
 rollback, see [Multiple organizations](../../../3-detection-response/workflows/multi-org.md).
 
+An organization that subscribed to Git Sync before it carried the Workflows
+hives needs a new key once. An Owner runs
+`limacharlie extension rekey --name ext-git-sync`. Without it, the sync
+reports a missing permission, such as `workflow.get.mtd`, and applies only
+part of the records.
+
+The platform accepts a D&R rule that starts a workflow that does not exist,
+because the workflow may come later. Such a rule starts nothing. When the
+`workflow` hive is synced, Git Sync checks each rule it synced that starts a
+workflow in the same organization. It warns when that workflow does not
+exist, has no policy, or has a policy whose `dr_rules` does not list the
+rule. The warnings, at most 20, are in the reply to the sync and in its
+`apply` event, as `warnings`. They do not fail the sync.
+
 ## Repository structure
 
 A pull needs this file for each organization:
@@ -353,7 +367,7 @@ A record that uses a refused one is not written either, so the organization neve
 
 A refused record in the `secret`, `yara` or `lookup` hive still stops the pull where it is, as before: D&R rules, outputs and extensions use those records in ways Git Sync cannot see, so it does not go on without them.
 
-A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more). The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
+A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more), with each platform message cut to 256 characters. The event keeps up to 1,024 characters of each. The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
 
 | Field | What it holds |
 | --- | --- |
