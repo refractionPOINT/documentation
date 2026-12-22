@@ -99,6 +99,15 @@ With `case_merged`, the item also has `merged_into`, the number of the case that
 remains, when Cases names one. A `ctx.read` that is refused ends its step with
 the reason, and the activity cannot catch it.
 
+Some `conflict` and `not_sent` results say why in `detail`, with a
+`detail_code` for a client that shows its own words:
+
+| `detail_code` | Operations | Meaning |
+| --- | --- | --- |
+| `message_not_found` | `mail.message@1`, `mail.action@1`, `mail.quarantine@1` | The organization has no email with this `msg_uuid`, or it has expired |
+| `mail_not_enabled` | Every `mail.` operation | Email Security is not enabled for the organization |
+| `service_not_configured` | `notify.person@1` and `@2` | The notification service is not set up to send. Nothing is wrong with the workflow. |
+
 Three more reasons are about timing and versions, not about the request:
 
 - `destination_busy`: the destination asked to be tried later, before it
@@ -422,6 +431,11 @@ These reads use `lc@1`.
   no sensor, and `reason` says which.
 - `search.query@1` runs only a search that costs nothing. A search that would
   be billed is refused with `search_not_free` before it starts.
+- `search.query@1` and `event.around@1` wait up to 30 seconds for their
+  query; other platform reads have 10. An organization runs at most 8 of
+  them at once on one engine process, and fewer while it is busy. A step
+  over that waits as `ready` with reason `capacity` until its turn, and its
+  own timeout starts when it reads.
 - `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
   host can be in several. Hashes, domains and IPs match in any case.
 - `lookup.get@1` refuses a lookup or an entry that is larger than one read
@@ -479,6 +493,16 @@ Only single-paragraph plain text can transfer between public case notes and
 explicitly public Jira Service Management comments. The Jira APIs must agree
 on the text and visibility. Role-restricted and group-restricted comments
 stay private. Sync cannot create tickets, delete comments or change visibility.
+
+Its writes to Cases name the run that made them, so the workflow does not
+[start again on its own change](triggers.md#avoid-loops). A status change
+carries that source, and a new note goes through the Cases extension's
+`add_case_note` under the sync's operation key. So grant
+`ext-cases/add_case_note` in the policy too: without it, a sync sends
+nothing. An edit of a note's text carries the source as well. An older Cases
+extension ignores it there, and an edit that the sync copies from Jira can
+then start the workflow again. That start finds the pair in step and
+answers `echo`.
 
 Workflows rechecks both records before writing and reads them after delivery.
 Cases checks the previous update time or note edit count on the write. Jira
@@ -549,10 +573,16 @@ Use the three mail operations on the same `lc@1` connection. Grant
 `mailsec.get` to read messages and actions. Quarantine also needs
 `mailsec.act` and an approval for the exact message and request.
 
-1. Call `mail.message@1` with the permanent `msg_uuid`. The workflow gets
+1. Call `mail.message@2` with the permanent `msg_uuid`. The workflow gets
    the message ID, provider, mailbox ID, verdict and update time. Email
    Security can audit this detail read even though the workflow receives
-   no message body.
+   no message body. For a message the organization does not have, or has
+   no longer, it answers `found: false` with `msg_uuid` alone.
+   `mail.message@1` ends the step as `conflict` then. For both, a refusal
+   of the identity ends the step at once (`access_denied` for `@2`,
+   `conflict` for `@1`), and a lost answer is `unknown`, so the step's
+   `retry` applies. Grant either version on the same connection as the
+   other mail operations.
 2. Decide what to recommend. For example, if a user clicked a malicious
    link, prioritize reviewing their sign-in activity. Supply interaction
    evidence from a trusted event. Missing evidence leaves the interaction
