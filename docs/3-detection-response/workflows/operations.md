@@ -469,6 +469,17 @@ select **Approve** or **Deny**.
 Credentials in the text show as `[redacted]`, and a text over 2 KiB is cut
 and says so.
 
+An approval of `http.send@1` shows the host, the method and the path
+template, and what the run fills in: `params` and `query`, and the body as
+`json` or `text`. The body is cut at 64 KiB. Each text in `params`, `query`
+and `json` is redacted by itself, and the value under a name such as
+`password` or `access_token` is redacted whole. Only someone who may decide
+the run's approvals sees these fields. The person who started the run or
+sent it input, and their API keys, do not, and the approval then says
+`fields_withheld: true`. The credential and the request's headers are never
+shown. When the platform cannot show the request, reading the approval
+answers `unavailable`, so nobody approves a request they could not read.
+
 With the CLI, [save the job](#find-one-job) whose state is `approval`, read
 the approval and decide:
 
