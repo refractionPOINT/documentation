@@ -73,10 +73,15 @@ respond:
       keys:
         - 'first-country'
         - '{{ .event.USER_NAME }}'
-        - '{{ .mtd.lcr___api_ip_geo.country.iso_code }}'
+        - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
-The metadata key name is derived from the resource name with special characters replaced by underscores. See [Behavioral Detection](../3-detection-response/behavioral-detection.md) for more patterns.
+The metadata key name is the resource name without its `lcr://` or `hive://lookup/` prefix, and with `/` replaced by `_`: `lcr://api/ip-geo` gives `api_ip-geo`, and `hive://lookup/my-list` gives `my-list`. Read a name that contains a hyphen with `index`, as above.
+
+!!! warning
+    A wrong name is not an error. It renders as the constant text `<no value>`, so the value drops out of the key and different values are suppressed together. See [Metadata Key Naming](../3-detection-response/behavioral-detection.md#metadata-key-naming).
+
+See [Behavioral Detection](../3-detection-response/behavioral-detection.md) for more patterns.
 
 > Supported Time Period Formats
 >

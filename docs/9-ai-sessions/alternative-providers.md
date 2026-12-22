@@ -70,6 +70,18 @@ Use the exact Bedrock model ID or inference-profile ID/ARN available in your AWS
 
 Not every model has the same suffix or inference options. Check the current [Bedrock model catalog](https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html) and the selected model's regional availability instead of constructing an ID from a pattern.
 
+#### Default Opus model on Bedrock
+
+Claude Opus 5.6 is not offered on Bedrock in every region, and your AWS account must have data retention turned on to use it. On Bedrock, the Opus defaults therefore differ from Anthropic's API:
+
+| Model setting | AWS Region | Model that runs |
+|---|---|---|
+| SOC Bot with no model | Any | Claude Opus 5.5 |
+| `opus`, or no model outside SOC Bots | `eu-*` and `ap-*` | Claude Opus 5.5 |
+| `opus`, or no model outside SOC Bots | All others | Claude Opus 5.6, or an older Opus if your account cannot use it |
+
+To run one specific model, set its exact Bedrock ID. An exact ID never falls back to another model: if your account cannot use it, the session fails.
+
 ### UK / London setup
 
 Use `eu-west-2` for **AWS Region**. LimaCharlie accepts this region for both user credentials and organization agent configuration; no separate UK provider or endpoint field is needed.

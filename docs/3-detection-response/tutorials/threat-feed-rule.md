@@ -13,9 +13,13 @@ Once subscribed, you can write a D&R rule to detect whenever there is a match to
 ```yaml
 event: NETWORK_CONNECTIONS
 op: lookup
-path: event/NETWORK_ACTIVITY/?/IP_ADDRESS
+path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
 resource: hive://lookup/crimeware-ips
 ```
+
+`NETWORK_ACTIVITY` is a list of connections, and each one has its addresses under `SOURCE` and `DESTINATION`. This rule checks every destination, so it covers outbound connections. To check both ends, use `event/NETWORK_ACTIVITY/?/?/IP_ADDRESS`. That form also matches inbound connections from a listed address, which an internet-facing host sees often.
+
+When an event has several listed addresses, the detection's metadata describes only the first match. See [Paths with several values](../../8-reference/detection-logic-operators.md#paths-with-several-values).
 
 ## Additional Telemetry Points
 
