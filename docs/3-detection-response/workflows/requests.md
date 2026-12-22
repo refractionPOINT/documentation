@@ -200,9 +200,43 @@ A workflow sends the same notice itself with
 
 ### Send your own text
 
-The kind `message` carries a `text` that you write, for example a summary for
-the tenant's on-call contact. It needs `run_id` and `text`, and `step` is
-optional:
+A fixed notice tells people only to open the run. For an MSSP, the tenant's
+on-call contact often needs one line they can act on without logging in,
+such as which host was isolated. `notify.person@2` sends a `text` that the
+workflow writes:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, event):
+    tell = w.intent("tell", "notify.person@2", connection="feedback", target="soc-lead",
+                    args={"channel": "soc-lead", "text": event["summary"]},
+                    operation_key=event["detect_id"])
+    sent = await w.effect("notify", tell, timeout_s=30)
+    return sent
+```
+
+```toml
+effects = ["notify.person@2"]
+
+[connections.feedback]
+adapter = "feedback@1"
+operations = ["notify.person@2"]
+```
+
+Grant `ext-feedback/send_notification` in the policy's `extensions`, and
+give the identity `ext.request`. The result is `notification_id`. A channel
+that does not allow text refuses the step with `channel_refuses_text`. An
+older Feedback extension refuses it with `request_refused`. A lost reply is
+never sent again: the step waits for a person, who checks the channel and
+[reconciles the step](operations.md#reconcile-an-unknown-write). A test
+report shows the step's `message`, the text as people will read it, next to
+the text the code wrote.
+
+Outside a workflow, the kind `message` of `extension request` does the
+same. It needs `run_id` and `text`, and `step` is optional:
 
 ```bash
 limacharlie --oid "$OID" extension request --name ext-feedback \
@@ -213,7 +247,15 @@ limacharlie --oid "$OID" extension request --name ext-feedback \
 - A channel takes a message only when its configuration sets
   `allow_workflow_text: true`. Every other channel refuses it with
   `CHANNEL_REFUSES_TEXT`, and nothing is sent. The fixed notices keep working
-  either way.
+  either way. Allow it on a new channel or an existing one, and take it back
+  with `--no-allow-workflow-text`:
+
+    ```bash
+    limacharlie --oid "$OID" feedback channel add --name ops-slack --type slack \
+      --output-name slack-soc --allow-workflow-text
+    limacharlie --oid "$OID" feedback channel update --name ops-slack --allow-workflow-text
+    ```
+
 - `text` is plain text of 1 to 1,000 characters. A text with no visible
   character is refused.
 - The message starts with "Written by the workflow *name*, not by
