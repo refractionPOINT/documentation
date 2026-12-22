@@ -534,10 +534,6 @@ value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
 [cannot approve its writes](#who-can-decide). A signal does not replace an
 approval and does not settle an unknown write.
 
-A signal that arrives before its wait opens is kept for the run: at most 8
-per run, each up to 64 KiB. A wait that opens takes the oldest kept signal of
-its name. One more is refused.
-
 ## Reconcile an unknown write
 
 An external service can commit a change even if its reply is lost. Keep the

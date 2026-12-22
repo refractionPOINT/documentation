@@ -249,9 +249,7 @@ consumes, then asserts the result.
   table record while the run goes on: `offset_ms`, `op` (the table's alias),
   `key`, and `value` `{value, expires_at_ms?}` to write the record. Leave out
   `value` to delete it. A table step that runs at or after `offset_ms` sees
-  the change.
-- A signal whose `offset_ms` comes before its wait opens is kept, as in a live
-  run: at most 8 per run. One more fails the case. Reads,
+  the change. Reads,
   effects, approvals, signals and [child workflows](#child-workflows) are
   observations too, identified by step ID, branch or iteration path, and
   attempt.
