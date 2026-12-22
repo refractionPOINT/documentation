@@ -28,3 +28,5 @@ This means a sample scenario around pre-deploying in an enterprise could look so
 Switching to sleeper mode does not change the binary on disk, however, the code running in memory does change. Whether putting an org into sleeper mode or changing versions, the binary on disk remains as-is.
 
 The changes to sleeper mode go into effect without the need for a reboot. In sleeper mode, activities such as read other process' memory (e.g. [YARA](../../5-integrations/extensions/third-party/yara.md)) will stop.
+
+To stop every sensor of one or many organizations in an emergency, see [Emergency Stop](emergency-stop.md).
