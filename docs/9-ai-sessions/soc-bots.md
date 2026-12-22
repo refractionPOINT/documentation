@@ -23,7 +23,7 @@ To move your bots to another Claude account, for example from a personal account
 2. On the **Claude Code** row, click **Remove credentials** and confirm.
 3. Click **Connect** on the same row and sign in with the other account, or enter its API key.
 
-OpenAI, Google Gemini and OpenRouter have their own rows on the same page. These credentials are yours, not the organization's: the change applies to all your bots and your other AI Sessions, and does not affect other users.
+OpenAI, Google Gemini and OpenRouter have their own rows on the same page. These credentials are yours, not the organization's, so the change does not affect other users. It applies to all your bots, from the next message you send them, and to the AI Sessions you start afterwards.
 
 ## Ready-made teams
 
