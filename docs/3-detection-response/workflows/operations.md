@@ -609,8 +609,9 @@ for a late reply saved by Workflows, or to ask the destination. It never
 repeats the original write. `lookup` can confirm:
 
 - `cases.create@1` and `cases.note@1`, by their receipt for the operation key
-- `sensor.isolate@1`, `sensor.rejoin@1`, `sensor.tag@1`, `cases.update@1` and
-  `cases.link@1`, by reading the object back
+- `sensor.isolate@1`, `sensor.rejoin@1`, `sensor.tag@1`, `cases.update@1`,
+  `cases.update@2`, `cases.link@1` and `adapter.restart@1`, by reading the
+  object back
 - any write whose late reply Workflows saved
 
 For any other write it is refused: "this action has no lookup; report what you
