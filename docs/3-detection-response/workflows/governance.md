@@ -183,8 +183,9 @@ new one affects, and asks for a reason before you confirm.
 No revocation names a connection. To stop everything that uses a shared
 connection, such as `okta`, disable its `workflow_connection` record. To see
 what that stops, preview it with the GUID of the record. You need
-`workflow_policy.get.mtd` to read the GUID, `workflow.revoke` for the preview,
-and `workflow_policy.set.mtd` to disable the record:
+`workflow_policy.get` or `workflow_policy.get.mtd` to read the GUID,
+`workflow.revoke` for the preview, and `workflow_policy.set` or
+`workflow_policy.set.mtd` to disable the record:
 
 ```bash
 CONNECTION_GUID=$(limacharlie --oid "$OID" --output json \

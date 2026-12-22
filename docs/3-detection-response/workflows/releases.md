@@ -45,6 +45,11 @@ the records use, and `artifact_sha256`, which names one built package.
   `limacharlie --oid "$OID" workflow builds get --build-id ID --wait 600`.
   A build that did not succeed also exits with status 4, but its `state` is
   `failed` or `cancelled`.
+- **Builds the platform runs again.** If a build loses its sandbox, or its
+  package can't be stored, because of a problem on the platform's side, the
+  build runs again by itself, at most three times in all, within the build's
+  deadline. The build stays `building` while it waits. A compile error or a
+  failed test is the build's result and is not run again.
 - **Interrupted uploads.** Repeat the identical command, with the same
   project, targets and idempotency key, while the upload slots are valid.
   The service checks the size and digest of every uploaded object.

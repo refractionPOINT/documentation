@@ -335,6 +335,29 @@ release** before **Replay**, or add `--candidate-sha256` with the
 | `failed`, `timed_out` | Execution did not produce a comparison |
 | `evaluating` | Python work is still running. Read the same replay with `replays get --replay-id ID`. |
 
+A comparison with another version is `matched` when the candidate does what
+the run did, and `different` when a step ends differently or the candidate
+leaves out steps the run took. Then `first_divergence` is the step where the two
+part, and `divergence` says how each side ended it: `recorded` and
+`candidate`, each with its `state` and, when there is one, its `reason`, its
+`branch` (`next`, `then`, `else` or `error`) and its `output`. A side that never
+reached that step is absent.
+
+`output` holds only the members of the step's value that the run's capture
+selected and that the current policy still allows. Members with a name such as
+`token` or `password` are never shown. `output_omitted` says why something is
+left out: `not_selected`, also next to the part that is shown, or `too_large`
+when the selection is over 4,096 bytes. To see more of a step's value, add its
+members to `capture_fields` as `<step>.<member>`. A capture field names one
+value: an input or config field that is a list or an object can't be captured.
+
+When the candidate reaches a step that the recorded run never answered, such as
+the other side of a branch, the replay stops there and stays `different`.
+`missing` lists that step with the reason `after_divergence`: what the candidate
+would do from there is not known. An `incomplete` replay also lists in `missing`
+what it lacks, up to 32 entries, mostly with the same reasons as an export's
+`omitted`.
+
 Compare the proposed changes as well as the final outputs. A candidate can
 return the same summary while proposing a different destination or more
 requests. Replay cannot recover observations that were never captured.

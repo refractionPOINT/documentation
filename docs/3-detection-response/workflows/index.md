@@ -82,8 +82,9 @@ permissions decide what a caller can do.
 | Read usage and monthly limits | `workflow_policy.get`, plus `workflow_policy.set` to change a limit |
 | Preview, make, list or clear an [emergency revocation](governance.md#revocation) | `workflow.revoke` |
 
-The console lists workflows with `workflow.get.mtd`. Writing record
-metadata, such as `enabled`, also needs the hive's `.mtd` permission.
+The console lists workflows with `workflow.get.mtd`. Writing only a record's
+metadata, such as `enabled`, needs the hive's `.set` or `.set.mtd`
+permission.
 Deleting a draft or a policy needs `workflow.del` or `workflow_policy.del`.
 Shared connections and table definitions use the workflow-policy
 permissions. The optional `workflow_library` Hive uses the workflow

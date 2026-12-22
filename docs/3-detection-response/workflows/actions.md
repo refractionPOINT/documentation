@@ -50,19 +50,28 @@ ID: a second run for the same event would then write again.
   another Secret or recreate it. Workflows does not send the change again. Check
   the destination. If the change is still needed, use a new key.
 - After a lost reply, the write may or may not have happened. Workflows never
-  sends it again by itself. The run, and any parent run, waits as
-  `needs_resolution`: you have to
+  sends it again by itself, except `cases.create@1` (see below). The run, and
+  any parent run, waits as `needs_resolution`: you have to
   [reconcile it](operations.md#reconcile-an-unknown-write).
 
-Only `cases.create@1` can be looked up later, with `cases.receipt@1`. For every
-other write, check the destination yourself after a lost reply.
+`cases.create@1` settles a lost reply on its own. The Cases extension creates
+one case per operation key, so Workflows looks the key up about 35 seconds
+later, and again after 1, 2 and 4 minutes. A receipt is the original result,
+and the step goes on with it. No receipt means that Workflows sends the same
+change again under the same key. Meanwhile the run stays `active`, the step is
+`ready` with the reason `outcome_unknown`, `next_check_ms` on the job says when
+the next check is, and nobody can resolve it by hand. Only when the checks are
+used up, or the run is cancelled, stops or reaches a deadline, does the step
+need a person. For
+every other write, check the destination yourself after a lost reply.
 
 ## Native Cases creation
 
-`cases.create@1` creates a case using a stable operation key. Grant both it and
-`cases.receipt@1`, together with the corresponding extension actions
-`ext-cases/create_case` and `ext-cases/get_create_case_receipt`. The identity must
-have the underlying Cases authority.
+`cases.create@1` creates a case using a stable operation key. Grant it and the
+extension action `ext-cases/create_case`. Reading the receipt of the run's own
+operation key needs no separate grant. Grant `cases.receipt@1` and
+`ext-cases/get_create_case_receipt` only for a workflow that looks up receipts
+itself. The identity must have the underlying Cases authority.
 
 Declare a connection with the adapter `cases@1` in the package. It needs no
 entry in the profile. The case is created in the workflow's own organization
