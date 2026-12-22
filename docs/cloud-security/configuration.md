@@ -251,6 +251,26 @@ Controls which Cloud Security events reach the organization's event stream:
 | `severity_floor` | drop finding events below this severity (`CRITICAL` … `INFO`); the first-sync summary still counts the whole estate | none |
 | `suppress_first_sync` | emit one summary instead of a per-finding flood on the first / rebuild sweep | on |
 
+Which finding events you get for each `severity_floor`:
+
+| `severity_floor` | Container image findings | All other findings |
+|---|---|---|
+| not set | critical and high only, in organizations with a very large number of image findings; every severity in all others | every severity |
+| `INFO` | every severity | every severity |
+| `LOW`, `MEDIUM`, `HIGH` or `CRITICAL` | that severity and above | that severity and above |
+
+- **A value you set always wins over the default.** Set `INFO` to get every
+  event, including those of medium and low image findings.
+- **With several `emission` records, the highest floor applies.** `INFO` is the
+  lowest, so it has no effect next to a record that sets `HIGH`.
+- **`cloud_finding.closed` is always sent under a floor you set**, whatever the
+  severity, so a finding you were told about never stays open in your tools.
+- **When no value is set and only critical and high image findings are sent,** an
+  image finding that rises to high arrives as `cloud_finding.created`. One that
+  falls to medium or low arrives as `cloud_finding.closed` with
+  `closed_reason: below_severity_floor`.
+- **The floor affects events only.** Every finding stays in the console and in the API.
+
 See [Findings are events too](findings.md#findings-are-events-too) for the full
 event taxonomy.
 

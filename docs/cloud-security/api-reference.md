@@ -338,7 +338,9 @@ events are **on** and resource + operational events are **off** — an org gets
 the finding feed without configuring anything, and opts in to the noisier
 families. The policy also takes a `severity_floor` that drops finding events
 below a given severity (the created/updated/closed feed only — the first-sync
-summary still counts the whole estate).
+summary still counts the whole estate). Without one, organizations with a
+very large number of container image findings get single events for critical and
+high image findings only; see the [table](configuration.md#emission-the-event-feed).
 
 **Detection-truth lifecycle** (from the projector):
 
