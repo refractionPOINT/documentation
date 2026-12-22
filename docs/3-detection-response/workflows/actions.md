@@ -191,7 +191,7 @@ desired setting cannot prove which caller changed it.
 `adapter.list@1` lists one page of up to 100 adapters, with `name` and
 `enabled`, and needs `cloudsensor.get.mtd`. Pass `cursor` back for the next
 page. It has no last-seen time: `sensor.list@1` has one for the sensor of the
-hostname the adapter reports.
+hostname the adapter reports. A name in the list can be up to 1,450 bytes.
 
 ## Sensors
 
@@ -200,9 +200,10 @@ All sensor operations use `lc@1`.
 - `sensor.get@2` reads one sensor by `sid`: `hostname`, `platform`,
   `architecture`, `online`, `tags`, `isolated`, `isolation_requested` and
   `last_seen_ms`. `last_seen_ms` is when the sensor last connected, not its
-  last event. `tags_complete` is false when the sensor has more than 256 tags.
-  A sensor that is not in the organization is `found: false`. It needs
-  `sensor.get`.
+  last event. `tags` are in lower case, as LimaCharlie stores them, and
+  `tags_complete` is false when the sensor has more than 256 tags. If the tags
+  cannot be read, the read ends with `unknown`. A sensor that is not in the
+  organization is `found: false`. It needs `sensor.get`.
 - `sensor.list@1` lists one page of the sensors a `selector` matches, up to
   `limit` (1 to 100), with `online_only` if you want. Each item has `sid`,
   `hostname`, `platform`, `online` and `last_seen_ms`. Pass `cursor` back for
@@ -228,6 +229,14 @@ of `sensor.task`.
 - `sensor.tag@1` adds tags with `add` and removes them with `remove`: 1 to 16
   tags in all, none in both lists and none with spaces around it. `ttl_s`
   (1 second to 1 year) makes the added tags expire. Use it only with `add`.
+  LimaCharlie stores tags in lower case, so Workflows lowers both lists before
+  anything else. The approval and the result show the stored form: adding
+  `Demo-Check` answers `demo-check`. Adding `Vip` and removing `vip` in one step
+  is refused with `invalid_operation`, and nothing is sent.
+- Some adapters and USP sensors tagged through their installation key before
+  September 2026 hold tags with capitals. They are listed in lower case, but
+  LimaCharlie cannot remove them: such a removal is refused with
+  `invalid_request` before anything is sent.
 
 This flow isolates each host of a list once a person approves it. It asks at
 most 4 approvals at once, see [Items of a map](language.md#items-of-a-map):
@@ -280,8 +289,11 @@ the intent's `target` must be that same number.
   through the Cases extension, like `cases.create@1`, and needs `ext.request`.
   It has a receipt: `cases.note_receipt@1` looks it up by operation key.
 - `cases.link@1` links a detection to a case. A detection can be in several
-  cases. One that is already in this case answers `changed: false`. It needs
-  `insight.det.get`, `investigation.get` and `investigation.set`.
+  cases. One that is already in this case answers `changed: false`. It never
+  links to a merged case: the step ends with `case_merged`, with `merged_into`
+  when the merges end in a case. It needs `insight.det.get`,
+  `investigation.get` and `investigation.set`. A note can still be added to a
+  merged case.
 
 This flow resolves a case only when it exists:
 
@@ -317,7 +329,9 @@ These reads use `lc@1`.
 - `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
   host can be in several. Hashes, domains and IPs match in any case.
 - `lookup.get@1` refuses a lookup or an entry that is larger than one read
-  returns, with `lookup_too_large` or `lookup_value_too_large`.
+  returns, with `lookup_too_large` or `lookup_value_too_large`. A key that the
+  lookup holds both as a plain and as an optimized entry returns the
+  optimized value, as the rest of the platform does.
 
 ## Notify a person
 

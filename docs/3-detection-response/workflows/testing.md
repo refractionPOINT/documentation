@@ -302,6 +302,10 @@ data. Every organization that publishes the same bytes reuses that result.
 A policy that selects a package whose suite failed is refused with
 `TEST_FAILED`. Infrastructure failures never count as passing.
 
+A build runs at most 64 activities across its whole suite. A suite that needs
+more fails the build with `budget_exceeded`: test the extra cases with pytest
+instead.
+
 Read a build with `limacharlie workflow builds get --build-id ID` and its
 case results with `builds report`, which also needs `workflow_policy.get`. A
 failed build names the phase where it stopped in the diagnostic `step_id`.

@@ -62,8 +62,9 @@ limacharlie --oid "$OID" extension request --name ext-feedback \
 - `run_id` is required. `step` is optional, and the message shows it.
 - The text is fixed: "A workflow run asks you to look at it". Its one link,
   **Open in LimaCharlie**, opens the run in the console.
-- You cannot add your own text or link: any other field is refused, and so is
-  a `web` channel.
+- A `notice` takes no text or link of your own: any other field is refused,
+  and so is a `web` channel. To send your own text, use the kind `message`
+  below.
 - Nobody can answer or decide from the message. Approvals and signals are
   answered in the console, the CLI or the API.
 
@@ -72,6 +73,35 @@ extension with that channel.
 
 A workflow sends the same notice itself with
 [`notify.person@1`](actions.md#notify-a-person).
+
+### Send your own text
+
+The kind `message` carries a `text` that you write, for example a summary for
+the tenant's on-call contact. It needs `run_id` and `text`, and `step` is
+optional:
+
+```bash
+limacharlie --oid "$OID" extension request --name ext-feedback \
+  --action send_notification \
+  --data "{\"channel\": \"soc-lead\", \"workflow\": \"score-entity\", \"kind\": \"message\", \"run_id\": \"$RUN_ID\", \"text\": \"Host desk-42 was isolated.\"}"
+```
+
+- A channel takes a message only when its configuration sets
+  `allow_workflow_text: true`. Every other channel refuses it with
+  `CHANNEL_REFUSES_TEXT`, and nothing is sent. The fixed notices keep working
+  either way.
+- `text` is plain text of 1 to 1,000 characters. A text with no visible
+  character is refused.
+- The message starts with "Written by the workflow *name*, not by
+  LimaCharlie", then the text, then the one link to the run.
+- No link, domain, IP address or mention in the text can be clicked or
+  notifies anyone. The extension rewrites them: `https://evil.example` becomes
+  `hxxps://evil[.]example`, `10.0.0.5` becomes `10[.]0[.]0[.]5` and `@here`
+  becomes `[@]here`. Hidden characters are removed.
+- Mail apps can still link phone numbers, street addresses and dates by
+  themselves.
+- An error that starts with `failed to send` may still have reached people.
+  It is not sent again.
 
 ## AI answers
 

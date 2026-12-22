@@ -142,6 +142,8 @@ The credential fields of those outputs (`slack_api_token`, the email `password`,
 
 A Slack channel also accepts an optional `slack_signing_secret` field to verify button clicks. See [Verifying Slack clicks](#verifying-slack-clicks).
 
+A Slack, email, Telegram or Teams channel can set `allow_workflow_text: true` to accept notifications whose text a workflow's author wrote (the `send_notification` kind `message`). It is off by default. Set it in the extension settings page (**Allow Workflow Text**), in the Hive record or through git-sync. See [Send your own text](../../../3-detection-response/workflows/requests.md#send-your-own-text).
+
 ## Sending Feedback Requests
 
 ### Simple Approval
