@@ -284,6 +284,10 @@ consumes, then asserts the result.
 - `run.to_case` writes the observations and the `intent` assertions for you.
 - An activity runs its real code. When it raises, its step fails with
   `user_error`, and the case needs no observation for it.
+- An approval observation at or after the end of its step is no answer: the
+  step ends `timed_out`, and a denial then refuses nothing later in the run.
+- A `collect` observation with events refuses the case when the run has no
+  key or has released it. Such a run gets an empty list at once.
 - `expect.state` is the final run state. Assertions include `output`,
   `branch`, `reason`, `step_state`, `attempts`, `intent`, `intent_count`,
   `table` (`pointer: /alias/key[/col]`, `equals`) and `collected` (the
@@ -302,9 +306,13 @@ data. Every organization that publishes the same bytes reuses that result.
 A policy that selects a package whose suite failed is refused with
 `TEST_FAILED`. Infrastructure failures never count as passing.
 
-A build runs at most 64 activities across its whole suite. A suite that needs
-more fails the build with `budget_exceeded`: test the extra cases with pytest
-instead.
+A build starts at most 64 activities across its whole suite. A test build
+runs the suite twice, without and with its config, and counts both. A suite
+that needs more fails the build with `budget_exceeded`, and the diagnostic
+names the case and the limit: test the extra cases with pytest instead.
+`workflow test` counts too. Past the limit it fails with "The suite starts 73
+activities, and a build may start 64.", and past half of it a warning says
+that a test build may not hold it. A replay starts at most as many.
 
 Read a build with `limacharlie workflow builds get --build-id ID` and its
 case results with `builds report`, which also needs `workflow_policy.get`. A
@@ -359,7 +367,11 @@ limacharlie workflow replay --package baseline.json --evidence evidence.json --c
 
 `--evidence` takes a file you [exported](data.md#read-export-and-delete-evidence).
 Offline replay refuses mismatched artifacts. When the export is incomplete,
-it names the steps whose values are missing. It does not run activities: it
+it names the steps whose values are missing, and the steps whose recorded
+answer the replay never used (`not_used`). A replay does not wait, but its
+clock is the recorded run's: a step's timeout starts when the recorded step
+began, so a recorded answer is never lost to a timeout, unless the candidate
+gives that step less time than the answer took. It does not run activities: it
 lists them and points to the regional replay.
 
 To replay in the region, open the run in the console and select **Replay**

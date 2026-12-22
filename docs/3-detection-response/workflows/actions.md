@@ -31,7 +31,7 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 
 A read is one step, `w.read`, or a `ctx.read` in an activity. The code gets
 only the fields listed in the `projection`. A projection can name a whole list
-or object, such as `/items` of `sensor.list@1`. To read a long list page by
+or object, such as `/items` of `sensor.list@2`. To read a long list page by
 page, see [Page through a list](language.md#page-through-a-list).
 
 Some fields of an answer are optional. When the answer has none, the field is
@@ -153,9 +153,14 @@ later, and again after 1, 2 and 4 minutes. A receipt is the original result,
 and the step goes on with it. No receipt means that Workflows sends the same
 change again under the same key. Meanwhile the run stays `active`, the step is
 `ready` with the reason `outcome_unknown`, `next_check_ms` on the job says when
-the next check is, and nobody can resolve it by hand. Only when the checks are
-used up, or the run is cancelled, stops or reaches a deadline, does the step
-need a person. For
+the next check is, and nobody can resolve it by hand. A check counts when it
+goes out, so one that is slow or never answers uses up its turn. Nothing is
+sent again later than 15 minutes after the first request, also when the
+engine was away meanwhile. A check that then finds nothing ends the step
+`not_applied`. The step needs a person when the checks are used up, the run
+is cancelled, stops or reaches a deadline, the approval is no longer valid,
+the policy leaves no call for the check, or the 15 minutes passed without an
+answer. For
 every other write, check the destination yourself after a lost reply.
 
 ## Native Cases creation
@@ -165,6 +170,13 @@ extension action `ext-cases/create_case`. Reading the receipt of the run's own
 operation key needs no separate grant. Grant `cases.receipt@1` and
 `ext-cases/get_create_case_receipt` only for a workflow that looks up receipts
 itself. The identity must have the underlying Cases authority.
+
+A workflow that reads `cases.receipt@1` or `cases.note_receipt@1` itself
+passes the `operation_key` as the code wrote it for `cases.create@1` or
+`cases.note@1`, in this workflow or another one of the organization. The
+answer is whatever was written under that key: compare `request_sha256` or
+the case when it matters which. When nothing was written under the key, the
+step ends `unknown`.
 
 Declare a connection with the adapter `cases@1` in the package. It needs no
 entry in the profile. The case is created in the workflow's own organization
@@ -201,7 +213,7 @@ desired setting cannot prove which caller changed it.
 
 `adapter.list@1` lists one page of up to 100 adapters, with `name` and
 `enabled`, and needs `cloudsensor.get.mtd`. Pass `cursor` back for the next
-page. It has no last-seen time: `sensor.list@1` has one for the sensor of the
+page. It has no last-seen time: `sensor.list@2` has one for the sensor of the
 hostname the adapter reports. A name in the list can be up to 1,450 bytes.
 
 ## Restart an adapter
@@ -304,10 +316,21 @@ All sensor operations use `lc@1`.
   `tags_complete` is false when the sensor has more than 256 tags. If the tags
   cannot be read, the read ends with `unknown`. A sensor that is not in the
   organization is `found: false`. It needs `sensor.get`.
-- `sensor.list@1` lists one page of the sensors a `selector` matches, up to
-  `limit` (1 to 100), with `online_only` if you want. Each item has `sid`,
-  `hostname`, `platform`, `online` and `last_seen_ms`. Pass `cursor` back for
-  the next page. It needs `sensor.list`.
+- `sensor.list@2` lists one page of the sensors a `selector` matches, in
+  the order of their IDs, up to `limit` (1 to 100, 100 by default), with
+  `online_only` if you want. Each item has `sid`, `hostname`, `platform`,
+  `online` and `last_seen_ms`. Pass `cursor` back for the next page. It is
+  empty after the last match. A page is shorter when long names do not fit
+  one reply (64 KiB), or when a sensor was just deleted or went offline. The
+  pages reach the first 20,000 matches. When more match, `truncated` is
+  `true` on every page: narrow the selector. A selector that is not valid,
+  or a cursor of another operation, is refused `invalid_request`. It needs
+  `sensor.list` and `sensor.get`.
+- `sensor.list@1` is unchanged. Its `limit` counts the sensors it looks at,
+  not the matches, so in a large organization many pages are empty before
+  the first match. Only an empty `cursor` says that nothing more matches.
+  `build` and `preview` warn about it (`superseded_operation`), unless its
+  selector is `"*"`. A cursor of one version does not work in the other.
 - `sensor.count@1` counts the sensors a `selector` matches, up to `at_most`
   (at most 2,000). `more: true` means at least that many match, so the count
   is not exact. It needs `sensor.list`.
@@ -427,12 +450,19 @@ These reads use `lc@1`.
 | `ioc.prevalence@1` | `type` and `name` of an indicator | Hosts that saw it 0-1, 1-7, 7-30 and 30-365 days ago, and `seen` | `insight.evt.get` |
 | `lookup.get@1` | `lookup` and `key` | `found` and the entry's `value` | `lookup.get`, `lookup.get.mtd` |
 
+- `detection.get@1` answers `found: false` when the organization has no
+  such detection. A detection ID holds the time it was made. Within 10
+  minutes of that, the detection may not be stored yet, so a miss is
+  `unknown` and the step's retry policy applies. An ID from more than 2 days
+  in the future is `found: false`. One from more than a year ago is not
+  looked up and stays `unknown`.
 - `event.around@1` answers `found: false` when the detection is gone or names
-  no sensor, and `reason` says which.
+  no sensor, and `reason` says which, such as `detection_not_found`. A
+  detection ID is checked as for `detection.get@1`.
 - `search.query@1` runs only a search that costs nothing. A search that would
   be billed is refused with `search_not_free` before it starts.
-- `search.query@1` and `event.around@1` wait up to 30 seconds for their
-  query; other platform reads have 10. An organization runs at most 8 of
+- `search.query@1`, `event.around@1` and `sensor.list@2` wait up to 30
+  seconds for their query; other platform reads have 10. An organization runs at most 8 of
   them at once on one engine process, and fewer while it is busy. A step
   over that waits as `ready` with reason `capacity` until its turn, and its
   own timeout starts when it reads.
@@ -499,7 +529,9 @@ Its writes to Cases name the run that made them, so the workflow does not
 carries that source, and a new note goes through the Cases extension's
 `add_case_note` under the sync's operation key. So grant
 `ext-cases/add_case_note` in the policy too: without it, a sync sends
-nothing. An edit of a note's text carries the source as well. An older Cases
+nothing. A run that started under a policy without that grant ends the sync
+step `blocked` with `authorization_revoked`, and the job's detail names the
+grant. Add it, then start the run again. An edit of a note's text carries the source as well. An older Cases
 extension ignores it there, and an edit that the sync copies from Jira can
 then start the workflow again. That start finds the pair in step and
 answers `echo`.

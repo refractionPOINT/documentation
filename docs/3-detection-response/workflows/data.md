@@ -61,7 +61,10 @@ A selector is `input.<field>`, `config.<field>`, `<step_id>.<field>` or
 schema, or a field that a declared read returns. In the answer of an action,
 it can also be a list or an object whose size the catalog bounds at every
 depth, such as `tags` of `sensor.tag@1`. Such a value is kept whole. For an approval, a signal or a table step,
-`<step_id>.value` selects the whole result. A field with a secret in its name
+`<step_id>.value` selects the whole result. The step must run at one place
+of the flow: a function that two `w.group` or `w.map` steps run repeats its
+step IDs, and a selector that names one of them is refused with the places
+where it runs. A field with a secret in its name
 is never recorded, and a member with such a name is left out of a value kept
 whole. Selectors are checked against the
 package and catalog. Activity logs are kept only with `activity.log`.

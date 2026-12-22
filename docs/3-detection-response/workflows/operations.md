@@ -37,8 +37,12 @@ Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 delay), `ended_ms`, and for a run that did not succeed its `failed_step` and the
 `attempts` of that step. For a step in a `map`, `failed_step` is the map. With
 `workflow.approve`, `run list` also has `pending_approvals`: up to 5 approvals
-that the run waits for, the first to expire first. These fields are absent
-when they are not known. Absent never means zero or no.
+that the run waits for, the first to expire first. They include approvals
+inside a map or a group, and those of the child runs it waits for, at any
+depth. An approval of a child run has `run_id`: read and decide it with that
+ID. `more_approvals: true` says that the run waits for more than the list
+holds. These fields are absent when they are not known. Absent never means
+zero or no.
 
 ## Find and inspect runs
 
@@ -483,6 +487,12 @@ show the whole request, reading the approval answers `unavailable`, so
 nobody approves a request they could not read. A request whose shown text
 would pass 1,000 KiB is one of them.
 
+An approval of an action on a sensor (`sensor.isolate@1`, `sensor.rejoin@1`
+or `sensor.tag@1`) also has `target_sensor`: the `sid` that the approval
+binds, and the `hostname` the sensor had when the approval was asked for. A
+sensor chooses its own name and two can share one, so check the ID.
+`hostname` is absent when it could not be read.
+
 With the CLI, [save the job](#find-one-job) whose state is `approval`, read
 the approval and decide:
 
@@ -578,8 +588,17 @@ curl -s -X POST "https://api.limacharlie.io/v1/workflows/$OID/runs/$RUN_ID/signa
 ```
 
 - The receipt has `kept: true` when no wait was open yet.
-- A run keeps up to 8 early signals of up to 64 KiB each. Its waits take
-  them oldest first. A ninth gets `409 TOO_MANY_WAITING`.
+- A run keeps up to 8 early signals of up to 64 KiB each. A ninth gets
+  `409 TOO_MANY_WAITING`. When a wait opens, an answer to the reference of
+  its own line goes first, then the oldest.
+- A wait takes one answer: the first one accepted, from a signal or an
+  [answer by reference](requests.md#answer-from-another-system). A signal
+  that names a wait that already has its answer gets `409 STATE_CHANGED`.
+  One that names no wait is kept for the next.
+- An answer counts when it arrives before the wait's end, which never moves.
+  The wait may end a little after that time, while the sender is checked
+  once more. An answer whose sender may no longer signal the run is dropped,
+  and the wait takes the next one.
 - Permissions and the [deciding person](#who-can-decide) are checked when
   the signal arrives, and again when a wait takes it.
 - Early signals the run never used go when it ends.
@@ -646,10 +665,14 @@ When a `lookup` confirms the write, the child continues, and then the parent:
 you do nothing in the parent. The child ends instead if it was cancelled, ran
 out of time or lost its permission in the meantime.
 
-`lookup` can confirm only the writes [listed above](#reconcile-an-unknown-write). A finding (`applied` or `not_applied`) does not continue the child. The
-parent then waits until its `w.subflow` step or the run is out of time. To stop
-waiting, [cancel the parent](#cancel-a-run). The write in the child keeps its
-state.
+`lookup` can confirm only the writes [listed above](#reconcile-an-unknown-write). A finding (`applied` or `not_applied`) does not continue the child.
+
+The parent waits as long as the child's write is unresolved, also past the
+`timeout_s` of its `w.subflow` step. When that time passes, the platform
+stops the child, and an `except NoAnswer:` handler of the step runs only
+once the child has stopped. Until then the parent stays `needs_resolution`,
+and only its own deadline ends it (`timed_out`). To stop waiting,
+[cancel the parent](#cancel-a-run). The write in the child keeps its state.
 
 `run reconcile` and `run recover` on the parent's job are refused with
 `STATE_CHANGED`, and the message names the child run.
