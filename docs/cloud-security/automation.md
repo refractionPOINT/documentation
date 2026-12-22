@@ -350,7 +350,8 @@ operator/policy disposition).
     - `cloudsec.sync_completed` — the first-sync summary
       (`{total, by_class, by_severity}`) emitted once instead of a
       per-finding `created` flood, so onboarding a large estate is one event,
-      not thousands.
+      not thousands. It is only sent when there are findings: don't wait for
+      it to know that a clean organization has finished syncing.
     - `cloud_resource.created` / `.updated` / `.deleted` — inventory-level
       change events, gated by the [`emission`
       policy](configuration.md#emission-the-event-feed)'s `resource_events`
