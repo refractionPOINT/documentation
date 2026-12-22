@@ -381,7 +381,7 @@ the run did, and `different` when a step ends differently or the candidate
 leaves out steps the run took. Then `first_divergence` is the step where the two
 part, and `divergence` says how each side ended it: `recorded` and
 `candidate`, each with its `state` and, when there is one, its `reason`, its
-`branch` (`next`, `then`, `else` or `error`) and its `output`. A side that never
+`branch` (`next`, `then`, `else`, `denied`, `timed_out` or `error`) and its `output`. A side that never
 reached that step is absent.
 
 `output` holds only the members of the step's value that the run's capture

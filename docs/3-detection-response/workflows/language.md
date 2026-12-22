@@ -310,9 +310,86 @@ done = await w.effect("apply", change, approval=ok, timeout_s=10)
 ```
 
 The [operation catalog](connectors.md) lists which operations need one. A
-denied approval ends the run as `blocked`, and a late one as `timed_out`.
+denied approval ends the run as `blocked`, and a late one as `timed_out`,
+unless the flow [handles them](#continue-after-a-denial-or-no-answer).
 Declare the operation, the connection and the approval's step ID in
 [`workflow.toml`](projects.md#connections-reads-and-effects).
+
+## Continue after a denial or no answer
+
+One workflow runs in hundreds of tenants. In some of them an analyst will
+deny the isolation, and in others nobody will answer overnight. Without
+handling, those runs stop as `blocked` or `timed_out`, and somebody has to
+find them. Catch both cases in the flow and do the next useful thing:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, event):
+    plan = w.intent("isolate", "sensor.isolate@1", connection="lc", target=event["sid"],
+                    args={"sid": event["sid"]}, operation_key=event["detect_id"])
+    try:
+        ok = await w.approval("ask", plan, timeout_s=14400)
+    except Denied:
+        return {"result": "denied"}
+    except NoAnswer:
+        tell = w.intent("tell", "notify.person@1", connection="feedback", target="soc-lead",
+                        args={"channel": "soc-lead"}, operation_key=event["detect_id"])
+        await w.effect("remind", tell, timeout_s=30)
+        return {"result": "no answer"}
+    await w.effect("apply", plan, approval=ok, timeout_s=60)
+    return {"result": "isolated"}
+```
+
+```toml
+effects = ["notify.person@1", "sensor.isolate@1"]
+approvals = ["ask"]
+
+[connections.lc]
+adapter = "lc@1"
+operations = ["sensor.isolate@1"]
+
+[connections.feedback]
+adapter = "feedback@1"
+operations = ["notify.person@1"]
+```
+
+- `Denied` and `NoAnswer` need no import.
+- The `try` holds exactly one awaited step. `Denied` fits only `w.approval`.
+  `NoAnswer` fits `w.approval`, `w.signal`, `w.collect`, `w.subflow`,
+  `w.read` and an effect that waits for a callback.
+- For a read, `NoAnswer` means its time ran out, or it was still lost after
+  its retries. A destination that refuses the read still fails the run.
+- A handler may `return`. Inside a handler, the step's name has no value.
+  Using `ok` there fails the build: "`ok` has no value here: the step `ask`
+  did not answer." After the `try`, the name has a value only when every
+  handler returns.
+- Without the matching `except`, the step ends as before: `blocked` with
+  `denied`, or `timed_out`.
+- Cancelling the run, the run's deadline and a revoked permission never go
+  to a handler. They end the run as before. Keep the step's `timeout_s`
+  shorter than the run's deadline, 24 hours by default, or the deadline
+  comes first.
+- Run history and the canvas show the step as `blocked` (denied) or
+  `timed_out`, and the path the run took.
+
+**A denial holds for the rest of the run.** The platform remembers the
+denied change: its operation, connection, target and arguments, without
+the operation key. A later approval or send of the same change in this run,
+or in any child run it starts, ends `failed` with `denied_by_person` before
+anyone is asked or anything is sent. A new operation key does not get around
+it. A different change, such as tagging the sensor instead, can still be
+asked for. A denial in a child run does not bind its parent. The refused
+job has `denied_at`, the step at which the person denied the change, and
+`denied_run_id` when that was in a run above this one.
+
+To test the handlers, set `fakes.approvals["ask"] = False` for a denial, and
+raise `Fault("timed_out")` from the approval fake for no answer. A signal
+with no fake times out. In a JSON suite, a denial is the approval result
+`{"status": "ok", "value": false}` and no answer is
+`{"status": "timed_out", "code": "deadline"}`.
 
 ## Batch events per key with `collect`
 
