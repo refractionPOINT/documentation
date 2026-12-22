@@ -7,7 +7,7 @@ There are two ways to do it. Which one to use depends on whether you still trust
 | | Put the sensors to sleep | Block the network |
 | --- | --- | --- |
 | Use it when | LimaCharlie works and you control your organization | You cannot reach LimaCharlie, or do not trust it |
-| Who does it | Anyone with the `module.update` permission | Your network or firewall team |
+| Who does it | Someone with the `org.get`, `module.update`, `sensor.list` and `sensor.tag` permissions | Your network or firewall team |
 | What stops | Telemetry, detection, response and the kernel component | All commands from, and all data to, LimaCharlie |
 | What keeps running | The small [on-disk agent](components.md), connected to the cloud | The whole sensor, cut off, until it restarts |
 | How fast | About 10 to 20 minutes for online endpoints. Offline ones when they reconnect | As soon as the block is in place |
@@ -39,6 +39,8 @@ To wake the sensors, set the version you wrote down, without the `lc_sensor_` pr
 limacharlie --oid <OID> sensor set-version --version 5.3.24
 ```
 
+The sensors count toward the organization's quota again, as before the stop. If you lowered the quota in the meantime, raise it first.
+
 ### Many organizations
 
 The [emergency stop script](https://github.com/refractionPOINT/python-limacharlie/blob/master/doc/emergency-stop.md) does all of the above for a list of organizations, an organization group, or every organization you can access. It records the versions and tags in a file, and restores them from that file.
@@ -61,6 +63,7 @@ The first command is also a good drill: it finds missing permissions before they
 - It does not stop adapters, browser sensors or extensions.
 - It does not keep an endpoint isolated. The components that unload also enforce [network isolation](../../8-reference/endpoint-commands.md#segregate_network), so an isolated endpoint can get its network access back.
 - It does not uninstall the sensor, and a sleeping sensor cannot run the `uninstall` command. To [remove the sensors](uninstallation.md) from the cloud, do it before you put them to sleep.
+- It does not hold endpoints that change later. An endpoint that enrolls with a version tag, or gets one from a D&R rule, runs again.
 - It does not stop somebody with access to your organization from waking the sensors. If you suspect stolen credentials, revoke them too.
 
 ## Block the network
