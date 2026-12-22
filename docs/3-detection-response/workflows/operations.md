@@ -52,7 +52,12 @@ limacharlie --oid "$OID" workflow run events --run-id "$RUN_ID"
 `run list` returns every retained run that matches, newest first. The
 filters `--workflow`, `--state`, `--release-sha256` and `--source-oid`
 combine. `--from-ms A --until-ms B` lists the runs created from A until just
-before B, in Unix milliseconds. A cursor belongs to one range. Jobs and events
+before B, in Unix milliseconds.
+
+`run get` says who started the run in `started_by`, the D&R rule in `rule`,
+and, for a child run, its parent in `parent_run_id`. Runs started before the
+region had these fields have none. For a user, `started_by_label` is the
+user's email. An API key has no label: `started_by` names it. A cursor belongs to one range. Jobs and events
 are separate paged reads. `run jobs` returns 50 jobs at a time, in the order of their IDs, not of time. A page can be short or
 empty and still have a `cursor`: only a missing cursor ends a list. An
 occurrence is its step ID, branch or iteration path and attempt, so a
@@ -315,11 +320,6 @@ current one so far, so they cover between one and two hours.
 `counted_since_ms` is the time they start from. The policy's
 [hourly limits](governance.md#live-controls) and `volume_per_hour` count the
 current clock hour alone, so do not compare them with these numbers.
-
-`own_writes_skipped_last_hour` counts the D&R starts of this workflow that
-were skipped in the last hour because the event came from a write of this same
-workflow. Without the skip, such a workflow would start itself again in a
-loop.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With

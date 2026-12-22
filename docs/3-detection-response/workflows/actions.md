@@ -24,9 +24,8 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
    | `cases.note_receipt@1` | `ext-cases/get_case_note_receipt` |
    | `notify.person@1` | `ext-feedback/send_notification` |
 
-   Writing the policy without the grant is refused with `GRANT_EXCEEDED`.
-   `cases.create@1` is the exception: the policy write takes it, and the step
-   ends with `not_sent` when it runs.
+   Writing the policy without the grant is refused with `GRANT_EXCEEDED`, and
+   so is the start of a run under a policy that lacks it.
 
 ## Reads and writes
 
@@ -316,7 +315,7 @@ These reads use `lc@1`.
 - `search.query@1` runs only a search that costs nothing. A search that would
   be billed is refused with `search_not_free` before it starts.
 - `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
-  host can be in several.
+  host can be in several. Hashes, domains and IPs match in any case.
 - `lookup.get@1` refuses a lookup or an entry that is larger than one read
   returns, with `lookup_too_large` or `lookup_value_too_large`.
 

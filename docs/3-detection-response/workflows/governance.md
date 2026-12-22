@@ -199,6 +199,10 @@ This preview has no `generation`. It does not list a release made before the
 connection's `host`, `kind`, `header` or `secret` last changed, because that
 release cannot use the connection any more.
 
+A table works the same way. Preview it with `--selector table` and the GUID of
+its `workflow_table` record to see the retained releases bound to it,
+directly or through a child they pin. No revocation names a table either.
+
 Once the record is disabled, new runs of these workflows are refused with
 `STALE_REFERENCES`. Running runs and their child runs are refused when they next
 use the connection. A `w.read` or `w.effect` step then ends as `blocked`. An
