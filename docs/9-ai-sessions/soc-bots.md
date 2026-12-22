@@ -15,7 +15,7 @@ Bots act as your own user. They can see and change only what your LimaCharlie pe
 
 Bots run on the AI provider you set up for AI Sessions. See [AI Providers](providers.md) and [Cost Tracking & Savings](cost-tracking.md).
 
-### Change the Claude account or AI provider
+### Change the Claude account
 
 To move your bots to another Claude account, for example from a personal account to a company one:
 
@@ -23,7 +23,9 @@ To move your bots to another Claude account, for example from a personal account
 2. On the **Claude Code** row, click **Remove credentials** and confirm.
 3. Click **Connect** on the same row and sign in with the other account, or enter its API key.
 
-OpenAI, Google Gemini and OpenRouter have their own rows on the same page. These credentials are yours, not the organization's, so the change does not affect other users. It applies to all your bots, from the next message you send them, and to the AI Sessions you start afterwards.
+These credentials are yours, not the organization's, so the change does not affect other users. It applies to all your bots that use Claude, from the next message you send them, and to the Claude sessions you start afterwards.
+
+While Claude is connected, connecting OpenAI, Google Gemini or OpenRouter on the same page does not move your bots to that provider. To switch a bot, connect the provider first, then choose it under **Provider** in the bot's **Advanced configuration**. The bot then [continues in a new session](#what-a-bot-remembers).
 
 ## Ready-made teams
 
