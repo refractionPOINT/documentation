@@ -257,18 +257,20 @@ and its retries apply. It never answers without its body.
 | 5xx, timeout, connection lost after sending | Lost: retries, then `timed_out` | Unknown |
 | DNS, connection or TLS failed | Lost | `not_sent`: nothing left, and starting again is safe |
 
-A refusal or `not_sent` fails the step, and the run ends `failed` with that
-reason. A flow cannot catch a failed step. `http_refused` carries the
-response (status and kept body), so the run page shows what the service
-said. Of a read, it holds the status and what the read's `projection`
-selects.
+A refusal or `not_sent` fails the step. Without a handler, the run ends
+`failed` with that reason. [`except Failed`](failures.md) catches it, and
+the handler gets the reason and the HTTP status. `http_refused` carries the
+response (status and kept body), so the handler and the run page see what
+the service said. Of a read, it holds the status and what the read's
+`projection` selects. An unknown outcome is never caught: the step waits for
+a person.
 
 A read that is still lost after its retries ends `timed_out` with the
 reason `unknown`, or `not_sent` when it never went out (DNS, connection or
 TLS failed). It does so with or without a handler. Only such a read, or one
 whose time ran out, can go to an
 [`except NoAnswer:`](language.md#continue-after-a-denial-or-no-answer)
-handler. To tell a missing object from an error, read it first: a 404 from
+handler. Without one, [`except Failed:`](failures.md) catches it too. To tell a missing object from an error, read it first: a 404 from
 `http.get@1` is an answer with `status: 404`, and the flow can branch on it.
 
 ## When the outcome is unknown

@@ -18,7 +18,7 @@ API paths below are relative to `/v1/workflows/{oid}`.
 | `accepted` | Admission acknowledged; execution is not yet complete |
 | `active` | Work can advance |
 | `waiting` | Waiting for a delay, a `collect`, a decision, a signal or a time |
-| `completed` | The run completed successfully |
+| `completed` | The run completed successfully. `handled_failures` says when a [handler](failures.md) took over from a failed step. |
 | `partial` | The run has a partial outcome; inspect jobs and effects |
 | `failed`, `blocked`, `timed_out` | Execution failed, authority or another requirement blocked it, or a deadline ended |
 | `cancelling`, `restoring` | Cancellation or required restoration is still being processed |
@@ -35,7 +35,10 @@ Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 
 `run get` and `run list` also show `started_ms` (when the run began, after any
 delay), `ended_ms`, and for a run that did not succeed its `failed_step` and the
-`attempts` of that step. For a step in a `map`, `failed_step` is the map. With
+`attempts` of that step. For a step in a `map`, `failed_step` is the map.
+A run that handled a failure has `handled_failures`: the `count`, and the
+`step_id` and `reason` of the first. List only those runs with
+`handled_failures: true` in the API request. With
 `workflow.approve`, `run list` also has `pending_approvals`: up to 5 approvals
 that the run waits for, the first to expire first. They include approvals
 inside a map or a group, and those of the child runs it waits for, at any
@@ -215,10 +218,10 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
-| `send_window_passed` | The platform couldn't send the action in time, and nothing was sent. The permission to send is checked again every 2 seconds. The platform took a new decision and tried again twice, and each time it was too late. | It counts as `not_sent`, and the run fails. Start again. It is safe. |
+| `send_window_passed` | The platform couldn't send the action in time, and nothing was sent. The permission to send is checked again every 2 seconds. The platform took a new decision and tried again twice, and each time it was too late. | It counts as `not_sent`, and the step fails. Start again. It is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key` |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
-| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the run fails. Start again later, or give the step more time. |
+| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer | Start again, or [recover the step](#recover-a-failed-run) |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
@@ -329,7 +332,14 @@ current clock hour alone, so do not compare them with these numbers.
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With
 `workflow_policy.get`, they have `monitor_configured`, which says whether the
-policy asks for any alert.
+policy asks for any alert, and `failure_alert_configured`, which says whether
+it sends a message when a run fails. Without it, nobody is told; see
+[When nobody wrote a handler](failures.md#when-nobody-wrote-a-handler).
+
+`handled_failures_last_hour` and `handled_failures_last_day` count top-level
+runs that ended without failing and that a [handler](failures.md) kept going
+after a failed step. `failures_last_hour` and `failures_last_day` do not
+include them.
 
 `unmatched_answers_last_hour` counts [answers by reference](requests.md#answer-from-another-system)
 that found no wait. A rising number means another system answers runs that
@@ -383,6 +393,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | --- | --- |
 | `workflow_run_failed` | A run ends `failed`, `timed_out`, `blocked` or `needs_resolution`. At most 60 per minute per workflow. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap |
+| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
@@ -713,6 +724,8 @@ when all of this is true:
 
 - The step is a read or an activity, it ended `failed` or `blocked`, and it is
   not inside a `map`, `spawn` or `group`.
+- The run did not end by a `raise` in a [`Failed` handler](failures.md). The
+  handler already acted.
 - It has run fewer than 4 times.
 - The run has stopped, was not cancelled, is not a child, and has no unknown
   write or open restore.
