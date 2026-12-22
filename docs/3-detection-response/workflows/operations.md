@@ -212,7 +212,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `not_sent` | Nothing was sent | Start again. It is safe. |
 | `send_window_passed` | The platform couldn't send the action in time, and nothing was sent. The permission to send is checked again every 2 seconds. The platform took a new decision and tried again twice, and each time it was too late. | It counts as `not_sent`, and the run fails. Start again. It is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key` |
-| `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | Read `detail`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
+| `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the run fails. Start again later, or give the step more time. |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer | Start again, or [recover the step](#recover-a-failed-run) |
@@ -555,8 +555,16 @@ limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --at-file at.
 Take `job.json` and `at.json` from the [job](#find-one-job) whose state is
 `needs_resolution` and that has an `effect_id`.
 The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `lookup` to check
-for a late reply saved by Workflows or to request a receipt from an adapter that supports remote lookup. It never
-repeats the original write. For quota increases and ticket sync, Workflows can
+for a late reply saved by Workflows, or to ask the destination. It never
+repeats the original write. `lookup` can confirm:
+
+- `cases.create@1` and `cases.note@1`, by their receipt for the operation key
+- `sensor.isolate@1`, `sensor.rejoin@1`, `sensor.tag@1`, `cases.update@1` and
+  `cases.link@1`, by reading the object back
+- any write whose late reply Workflows saved
+
+For any other write it is refused: "this action has no lookup; report what you
+found with applied or not_applied". For quota increases and ticket sync, Workflows can
 verify a saved late reply against the original request. Neither operation
 supports remote receipt lookup. A missing receipt does not prove that the
 change failed.
@@ -584,8 +592,7 @@ When a `lookup` confirms the write, the child continues, and then the parent:
 you do nothing in the parent. The child ends instead if it was cancelled, ran
 out of time or lost its permission in the meantime.
 
-`lookup` can confirm only `cases.create@1`, or a write whose late reply was
-saved. A finding (`applied` or `not_applied`) does not continue the child. The
+`lookup` can confirm only the writes [listed above](#reconcile-an-unknown-write). A finding (`applied` or `not_applied`) does not continue the child. The
 parent then waits until its `w.subflow` step or the run is out of time. To stop
 waiting, [cancel the parent](#cancel-a-run). The write in the child keeps its
 state.
