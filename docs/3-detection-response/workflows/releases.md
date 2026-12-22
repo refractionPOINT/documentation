@@ -346,7 +346,9 @@ such as a limit. `review target`
 shows the package, profile, grants, author and `can_review`, plus the proof
 and revision to send with the decision. When the package tags sensors with
 `sensor.tag@1`, `constant_tags` lists the tags its steps write as constants,
-and `dynamic_tags: true` says that a step computes its tags. Use `review deny` or
+and `dynamic_tags: true` says that a step computes its tags. `http_calls`
+lists each [call to an outside service](http.md#what-a-reviewer-sees) the
+release can make. Use `review deny` or
 `review revoke` with the same flags and a different key for another
 decision. In the console, the queue is **Releases to review** under
 **Approvals**.

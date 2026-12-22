@@ -604,7 +604,7 @@ new approval before requesting a new increase.
 
 ## Connections
 
-`okta@1` and `jira@1` use a shared connection: a `workflow_connection` record
+`okta@1`, `jira@1` and [`http@1`](http.md) use a shared connection: a `workflow_connection` record
 with the host, the kind of credential and a reference to a
 [Secret](../../7-administration/config-hive/secrets.md). Never put the
 credential itself in the record.

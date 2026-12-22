@@ -98,13 +98,15 @@ Each entry in the catalog has:
 
 ## Use another service
 
-You cannot call a service that is not in the catalog: an activity has no
-network access, and a policy cannot add an operation. You can still involve
-another system:
+An activity has no network access, and a policy cannot add an operation.
+To reach another HTTPS service, use [`http.get@1` and `http.send@1`](http.md)
+with a connection the policy grants. You can also involve another system
+without calling it:
 
 - **It starts the workflow.** Send a [signed webhook](triggers.md#signed-webhooks)
   or call the API.
 - **It answers the workflow.** Wait with `w.signal` and let the other system
-  [send the signal](operations.md#send-a-signal) with an API key.
+  [send the signal](operations.md#send-a-signal) with an API key, or
+  [answer by its own reference](requests.md#answer-from-another-system).
 - **It acts on the result.** Write the result to a [table](data.md#shared-tables)
   and read it with the API, or create a case with `cases.create@1`.
