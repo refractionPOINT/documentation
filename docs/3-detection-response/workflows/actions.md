@@ -375,6 +375,11 @@ the intent's `target` must be that same number.
   update is refused with `case_changed`: read it again and decide again. A
   reopen takes no `status`; the build refuses both together. It needs
   `investigation.get` and `investigation.set`.
+- `cases.update@2` is the same update, with assignees and tags counted in
+  characters, as the Cases API counts them: an assignee is 1 to 256
+  characters and a tag 1 to 128, with no control character. Every value that
+  `cases.get@1` reads can be written back. `cases.update@1` counts bytes and
+  refuses a longer UTF-8 value. Tags that differ only in case are refused.
 - `cases.note@1` adds a note once per operation key, with `content` (up to
   8 KiB), `note_type` and `public`. A public note needs an approval. It goes
   through the Cases extension, like `cases.create@1`, and needs `ext.request`.

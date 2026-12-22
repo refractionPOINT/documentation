@@ -63,7 +63,8 @@ error at its source location.
   operations and table names are literals too.
 - No loops, no arithmetic and no function calls other than `w.<op>` and
   `.get`. Iterate with `w.map` and compute in an activity. Do not rebind a name inside a
-  branch that was bound before it, and return after the `if`, not inside it.
+  branch that was bound before it. A name that both sides of an `if`
+  assign can be used after it, and either side may `return`.
 - Await every operation except `w.value`, `w.intent` and `w.on_cancel`.
 
 `a["key"]` and `a.key` fail the run when the key is absent. Use
@@ -97,7 +98,7 @@ gets fixed values, so its expected outputs stay the same.
 | Run Python | `await w.activity("id", "alias", inputs, timeout_s=..., retry={...})` |
 | Read platform or provider data | `await w.read("id", "alias", args={...}, timeout_s=..., retry={...})` |
 | Change something outside | `w.intent(...)`, then `await w.effect(...)`; `await w.approval(...)` first when the operation needs one |
-| Wait | `await w.signal("id", "name", timeout_s=...)`, `await w.sleep_until("id", epoch_ms, timeout_s=...)` |
+| Wait | `await w.signal("id", "name", timeout_s=...)`, `await w.sleep("id", seconds=...)`, `await w.sleep_until("id", epoch_ms, timeout_s=...)` |
 | Drain the key queue | `await w.collect("id", max_items=..., timeout_s=...)` |
 | Read live flags | `await w.flags("id", table="alias")` |
 | Read or write table records | `await w.table_get(...)`, `await w.table_read(...)`, `await w.table_write(...)` |
@@ -112,6 +113,10 @@ step that waits needs one. The run's own deadline still applies, 24 hours unless
 the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
 what you see in run history, the canvas, `run io`, test failures and suite
 assertions, so keep it stable when you edit the flow.
+
+`w.sleep` waits 1 to 2,592,000 seconds and takes no `timeout_s`. The
+platform stores its due time once, so a retry does not restart the wait.
+Only the run's deadline ends it sooner, as `timed_out` with `deadline`.
 
 An activity's timeout covers only the time its code runs. Waiting for a free
 sandbox does not use it up; see [Steps that wait for a sandbox](operations.md#steps-that-wait-for-a-sandbox).

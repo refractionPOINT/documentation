@@ -307,6 +307,18 @@ complete it.
 A policy that is paused and also waits for review shows `awaiting_review`.
 The console shows `ready` as **Active**.
 
+A blocked release carries `lift`, what brings it back:
+
+| `lift` | Do this |
+| --- | --- |
+| `approve` | Another person approves the release |
+| `save` | Write the policy again, which authorizes it again |
+| `release` | Its references are stale. Publish and release a new version. |
+
+With `blocking_child`, `lift` is about that child workflow. `lift` is absent
+when nothing blocks, while a revocation is in force (clear it first), and
+when the policy is only paused or disabled.
+
 Each status carries the release, intent and package digests and the
 release author. Existing runs keep the release they started with. New runs
 use the release the live policy selects.
@@ -332,6 +344,11 @@ release. `can_review` is then `false` for everyone. Have a user or an API
 key write a changed policy to give the new release a known author. Writing
 the same policy again does not help.
 
+`can_review` says whether you may approve the release, and `can_deny`
+whether you may deny or revoke it. The person who last changed a
+[revocation](governance.md#revocation) that covers the release may not
+approve it, but may still deny it.
+
 ```bash
 limacharlie --oid "$OID" workflow review list
 limacharlie --oid "$OID" workflow review target --release-sha256 "$RELEASE"
@@ -355,7 +372,11 @@ decision. In the console, the queue is **Releases to review** under
 
 Approval activates the release and arms its schedules; no second write is
 needed. A denial or revocation sticks to the release: writing the same
-policy again cannot clear it. A new package, profile or grant is a new
+policy again cannot clear it. When a revocation is cleared, an approved
+release it covered goes back to `awaiting_review` and needs a new review.
+`reviewer` still names who approved it before. This shows when you clear
+the revocation or read the activation status, and otherwise within 10
+minutes. A new package, profile or grant is a new
 release with its own review.
 
 To see who decided, read the release:
