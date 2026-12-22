@@ -263,10 +263,14 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `unverified_restore` | A restore could not be confirmed | Check the destination |
 
 A job in `needs_resolution` can also show what was recorded last:
-`late_receipt` (a late reply is saved, use `lookup`), `operator_finding` (a
-person recorded `applied` or `not_applied`) or `reservation_released` (a person
-released the [hold](#release-a-hold-for-future-changes)). A job that still
-waits shows what it waits for, such as `capacity` or `awaiting_approval`.
+`late_receipt` (a late reply is saved, use `lookup`), `answer_needed` (a
+person found the action applied in the run that sent it, and this step reads
+a field of its answer that nobody entered: [enter it here](#settle-it-as-applied-or-not-applied))
+or `reservation_released` (a person released the
+[hold](#release-a-hold-for-future-changes)). Older jobs can show
+`operator_finding`, a finding that did not move the run. Answer them again.
+A job that still waits shows what it waits for, such as `capacity` or
+`awaiting_approval`.
 
 ## The canvas
 
@@ -626,8 +630,9 @@ run to find out what happened.
 
 Open the original job in **Runs**. Enter an audit ticket ID or another
 reference in **Evidence**. **Look up receipt** checks for a verified result.
-**Applied** and **Not applied** record your finding. Neither a finding nor
-a [hold release](#release-a-hold-for-future-changes) verifies the write.
+**Applied** and **Not applied** [settle the step](#settle-it-as-applied-or-not-applied)
+and move the run. A [hold release](#release-a-hold-for-future-changes) does
+not.
 
 ```bash
 limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --at-file at.json \
@@ -654,10 +659,60 @@ verify a saved late reply against the original request. Neither operation
 supports remote receipt lookup. A missing receipt does not prove that the
 change failed.
 
-Use `applied` or `not_applied` to record a finding with evidence. A finding
-alone cannot resume the original run or turn an uncertain write into a
-verified success. Recovery requires run-read, approval and execute permissions
-and still checks current authority.
+Recovery requires run-read, approval and execute permissions and still
+checks current authority.
+
+### Settle it as applied or not applied
+
+When you checked the destination and know what happened, say so. Your answer
+moves the run:
+
+| Outcome | What happens |
+| --- | --- |
+| `not_applied` | The step fails with the reason `not_applied`. An [`except Failed`](failures.md) handler runs if the flow has one. Otherwise the run fails. The operation key is free again for the same change. |
+| `applied` | The run goes on. The step's answer is what the request already says, such as the `sid` of a tag, plus the fields you enter. |
+
+This holds for every deployed workflow once the region runs an engine of
+generation 4, also for packages built before it.
+
+When the flow reads fields of the action's answer later, enter them. The
+job's `answer_fields` lists them, with `pointer`, `required` and a JSON
+`schema`. An empty list means `applied` needs no answer. Both sides of a
+branch count. A field the flow reads with `.get()` is not required. A flow
+that passes the whole answer on, or reads more than 32 fields, needs all of
+it, with the pointer `""`. Send the API request with two more fields:
+
+- `answer`: one JSON object in the shape of the operation's result, such as
+  `{"json": {"id": "7"}}`, up to 64 KiB. With `applied` only. For an action
+  with a callback, it is the callback's value.
+- `note`: 1 to 512 characters, with `applied` or `not_applied`. The run page
+  and the history show it.
+
+An answer that lacks a required field, or has one that does not fit, is
+refused with `REQUEST_INVALID` on `answer`, and the message names the
+fields. Nothing changes.
+
+The job and its event then have `finding`: `outcome`, `by`, `by_label`,
+`at_ms`, `evidence_ref`, `note`, and `fields`, the names of the fields you
+entered. The values are with the step's output, never in the history. The
+run has `findings`, with `count` and `contradicted`.
+
+- The permissions are those of `run reconcile`. If you entered fields, you
+  gave the run input, so you cannot approve a later step of it.
+- While the request may still be out, or Workflows still checks, the answer
+  is `STATE_CHANGED`.
+- The service's own answer comes first. If it arrived meanwhile
+  (`late_receipt`), `applied` uses it, and `not_applied` is refused.
+- Nothing automatic changes your answer. A reply that comes later is kept.
+  When it disagrees, the finding has `contradicted: true`, and the history
+  gets an event at the step.
+- An action that another run sent under the same operation key is settled
+  in that run, and the refusal names it. The runs that wait for it then go
+  on by themselves. A run that reads a field nobody entered waits with
+  `answer_needed`.
+- The run's deadline keeps running while it waits. An answer after the
+  deadline, or in a cancelled run, is recorded, and the run ends as it would
+  without it. No handler runs.
 
 ### When a child run needs a resolution
 
@@ -677,7 +732,10 @@ When a `lookup` confirms the write, the child continues, and then the parent:
 you do nothing in the parent. The child ends instead if it was cancelled, ran
 out of time or lost its permission in the meantime.
 
-`lookup` can confirm only the writes [listed above](#reconcile-an-unknown-write). A finding (`applied` or `not_applied`) does not continue the child.
+When you [settle the write](#settle-it-as-applied-or-not-applied) as
+`applied`, the child goes on, and so does the parent. When you settle it as
+`not_applied`, the child fails, and the parent can catch that with
+[`except Failed`](failures.md) as `child_outcome`.
 
 The parent waits as long as the child's write is unresolved, also past the
 `timeout_s` of its `w.subflow` step. When that time passes, the platform
@@ -715,6 +773,10 @@ all syncs on one ticket pair. Only the original job shows `held_reservation`
 
 Workflows records the operator, evidence reference and original action. It
 leaves the operation `unknown` and the original run in `needs_resolution`.
+If you know what happened, [settle the step](#settle-it-as-applied-or-not-applied)
+instead: that releases the hold too. `not_applied` gives the quota request
+back or leaves the ticket pair as it was. `applied` counts the quota as
+requested and starts the cooldown, or moves the pair on.
 Releasing the hold never sends the original request again, marks it successful
 or resumes the run. A later reply cannot take ownership of a newer request.
 

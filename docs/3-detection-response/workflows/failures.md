@@ -14,7 +14,8 @@ answer.
     When Workflows cannot know whether a write happened, no handler runs. A
     timeout, a 5xx or a lost connection after the request went out may
     have created the ticket. The run waits for a person, who checks the
-    destination and [reconciles the step](operations.md#reconcile-an-unknown-write).
+    destination and [settles the step](operations.md#settle-it-as-applied-or-not-applied).
+    If they answer `not_applied`, the handler runs then.
     So `except Failed` covers "refused" and "could not connect", not every
     outage. With an [`idempotency_header`](http.md#when-the-outcome-is-unknown)
     on the connection, Workflows sends the same request again for about 8
@@ -97,13 +98,15 @@ the handler sees the last attempt's reason, once.
 | Any of them | `input_too_large` |
 | `w.map`, `w.group`, `w.join`, `w.subflow` | `too_many_items`, `result_limit` of the map, `child_outcome` |
 
-`not_applied` is a write whose outcome was unknown, until a person or a
-`lookup` proved that it did not happen. The handler then runs, if the run
-still has time.
+`not_applied` is a write whose outcome was unknown, until a person
+[answered](operations.md#settle-it-as-applied-or-not-applied) that it did not
+happen, or a check proved it. The handler then runs, if the run still has
+time.
 
 When Workflows sends a write again after a lost answer, and the service
-refuses the second send, a 422 for example, no handler runs. That refusal
-says nothing about the first send, so the step waits for a person.
+refuses the second send, a 422 for example, that says nothing about the
+first send. The step waits for a person, and the handler runs only after
+they answer `not_applied`.
 
 A read changes nothing, so a read that ends `unknown` is caught. A slow
 service ends a read as `unknown` or as `deadline`, depending on timing, so a
