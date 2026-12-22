@@ -512,6 +512,9 @@ cannot tell who sent one of the inputs, nobody can decide its approvals and
 they wait until they expire. Keep people who approve out of the group that
 sends keyed events by hand.
 
+The event of each vote and decision names who cast it in `decided_by`:
+`user:<uid>` or `apikey:<key-id>`, with `decided_by_label` for display.
+
 An old approval cannot authorize a changed intent, another branch or a later
 run. A denied, expired or cancelled approval does not permit the effect to run.
 A release review and a run approval are separate decisions.
