@@ -195,6 +195,95 @@ desired setting cannot prove which caller changed it.
 page. It has no last-seen time: `sensor.list@1` has one for the sensor of the
 hostname the adapter reports. A name in the list can be up to 1,450 bytes.
 
+## Restart an adapter
+
+A cloud adapter that stops sending, for example after its API token was
+rotated, usually needs a restart. An MSSP runs hundreds of such adapters,
+and turning one off and on again leaves a window in which a failure keeps
+it off. `adapter.restart@1` never turns the adapter off. It asks the host
+that runs the adapter to let go of it, and a host takes it again:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, event):
+    plan = w.intent("restart", "adapter.restart@1", connection="lc", target=event["adapter"],
+                    args={"name": event["adapter"]}, operation_key=event["detect_id"])
+    done = await w.effect("do_restart", plan, timeout_s=600)
+    return done
+```
+
+```toml
+effects = ["adapter.restart@1"]
+
+[connections.lc]
+adapter = "lc@1"
+operations = ["adapter.restart@1"]
+```
+
+The result is `{"name": ..., "restarted_at_ms": ...}`. The operation needs
+no approval. The identity needs `cloudsensor.get.mtd` and
+`cloudsensor.set.mtd`. Use the exact record name as both the target and the
+`name` argument.
+
+- The record stays enabled, and its configuration and etag do not change,
+  so infrastructure as code sees no difference.
+- It works on cloud adapters only, not on adapters that run on a customer's
+  machine.
+- Old and new can overlap while the old one drains, so a few events can
+  arrive twice. A webhook adapter whose sender never confirms what it
+  received may get all of its unconfirmed events again.
+
+A refusal fails the step, and the run ends `failed` with that reason. A
+flow cannot catch it. Every refusal means the adapter was not touched:
+
+| Reason | Meaning |
+| --- | --- |
+| `adapter_disabled` | Somebody turned it off. A restart never turns it on. |
+| `just_started` | It started less than 30 seconds ago. This stops restart loops. |
+| `adapter_changing` | A configuration edit is replacing it right now, and that edit restarts it anyway. |
+| `adapter_runs_once` | An adapter that its host deletes when it stops cannot be restarted. |
+| `adapter_not_found` | The record is missing, expired or not visible to the identity. |
+| `access_denied` | The identity lacks a permission. |
+| `gateway_refused` | The region's API gateway does not take this action yet. Nothing was sent. |
+
+`destination_busy` (too many writes to the record) is not final: the step
+waits and sends again within its deadline.
+
+**When the reply is lost.** The restart is sent once and never again: a
+second send could answer `just_started` for the restart that worked. The
+platform notes which host held the adapter before it sent, then checks
+after 35 seconds, 1, 2 and 4 minutes:
+
+- A different holder means the restart was applied.
+- The same holder at the end means it was not applied (`not_applied`), and
+  the adapter never stopped.
+- No holder at the end means a person has to look. The job's detail says
+  "no host has taken the adapter yet; it stays on offer to every host", with
+  `detail_code` `adapter_unheld` for a client that shows its own words. The
+  hosts keep offering it, so another host normally takes it. Check that
+  the adapter sends events again, then
+  [reconcile the step](operations.md#reconcile-an-unknown-write). A
+  `lookup` reads the lease again.
+
+Cancelling the run, its deadline or a platform rollback never leaves the
+adapter off: the restart either finishes by itself or never began.
+
+**Outside a workflow.** The CLI restarts an adapter and shows who runs it,
+with the same permissions:
+
+```bash
+limacharlie --oid "$OID" cloud-adapter restart --key my-webhook
+limacharlie --oid "$OID" cloud-adapter lease --key my-webhook
+```
+
+`restart` answers with `holder_before` and says only that the restart was
+asked for. It is done once `lease` shows `is_held: true` with another
+`holder` than `holder_before`, usually within a minute. When no clear
+answer comes, do not send it again: look at the lease.
+
 ## Sensors
 
 All sensor operations use `lc@1`.
