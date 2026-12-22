@@ -556,6 +556,7 @@ The extension sends an HTML email containing the feedback question and a **Respo
 | `request_simple_approval` | Yes | Send a feedback request with Approve/Deny buttons |
 | `request_acknowledgement` | Yes | Send a feedback request with an Acknowledge button |
 | `request_question` | Yes | Send a question with a free-form text input |
+| `send_notification` | Yes | Tell people that a workflow run needs them. Nobody can answer from the message. |
 | `process_response` | No | Internal: processes a response received via webhook |
 
 ### request_simple_approval Parameters
@@ -600,3 +601,45 @@ The extension sends an HTML email containing the feedback question and a **Respo
 | `ai_agent_name` | When destination is `ai_agent` | Name of the `ai_agent` hive record to start a session with |
 | `timeout_seconds` | No | Auto-answer after this many seconds if no response (minimum 60) |
 | `timeout_content` | When `timeout_seconds` is set | JSON data used as the automatic answer on timeout (required for question type) |
+
+### send_notification Parameters
+
+Workflows sends its notices and alerts with this action. The message has a
+fixed title per kind, the workflow, step and run, and one link that opens
+the run in the console. Nobody can answer, approve or change anything from
+it. Every field is a string, and any other field is refused.
+
+| Parameter | Required | Description |
+|-----------|:--------:|-------------|
+| `channel` | Yes | A `slack`, `email`, `telegram` or `ms_teams` channel. A `web` channel is refused. |
+| `workflow` | Yes | The workflow name |
+| `kind` | Yes | `question`, `approval`, `reminder` or `escalation`, which need `run_id` and `step`. `notice`, which needs `run_id`. `message`, which needs `run_id` and `text`. `failure`, `silence`, `slow` or `volume`. |
+| `run_id` | Per kind | The run: 64 lower-case hex characters |
+| `step` | Per kind | The step ID, only with `run_id` |
+| `text` | Kind `message` | 1 to 1,000 characters. See [Send your own text](../../../3-detection-response/workflows/requests.md#send-your-own-text). |
+| `operation` | No | Kinds `approval` and `reminder`. The catalog name with its version, such as `sensor.isolate@1`. Shown as "Action: Isolate a sensor". |
+| `target` | No | Kinds `approval` and `reminder`. A host name or ID of 1 to 253 characters. Shown as "On: WEB-01". |
+| `count` | No | Kinds `approval` and `reminder`. A whole number from 1 to 1000. Shown as "Approvals waiting: 3". |
+| `expires_at` | No | Kinds `approval` and `reminder`. An RFC 3339 time. Shown as "Decide before: December 22, 2026 16:00 UTC", always in UTC and without seconds. |
+
+The response is `{"notification_id": "<uuid>"}`. A `feedback_notification`
+event with the same fields, without the text, goes to the organization's
+ext-feedback adapter for audit.
+
+`operation`, `target`, `count` and `expires_at` say what waits for an
+approval. They come first in the message. Without them, the message is the
+fixed one.
+
+- With any other kind they are refused.
+- For a message about several approvals, send only what they share. A
+  `target` next to a `count` of 3 reads as three approvals for that target.
+  `expires_at` is then the earliest deadline.
+- The platform fills them in, not the workflow's author, so the channel does
+  not need `allow_workflow_text`. A host name can hold anything, so `target` is
+  rewritten like workflow text and kept on one line: `web01.corp.example`
+  is shown as `web01[.]corp[.]example`.
+- An operation that the extension has no words for is shown by its name,
+  such as `sensor[.]new[@]1`.
+- A value in the wrong format, or an empty one, is refused with a message
+  such as `count must be a whole number from 1 to 1000` or
+  `expires_at must be an RFC 3339 time such as 2026-01-31T18:00:00Z`.
