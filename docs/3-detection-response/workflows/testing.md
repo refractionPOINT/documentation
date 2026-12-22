@@ -289,6 +289,11 @@ consumes, then asserts the result.
   step ends `timed_out`, and a denial then refuses nothing later in the run.
 - A `collect` observation with events refuses the case when the run has no
   key or has released it. Such a run gets an empty list at once.
+- An `effect` observation with `result.status: "ok"` and
+  `result.by_person: true` stands for an answer that a person
+  [entered](operations.md#settle-it-as-applied-or-not-applied). Its value may
+  hold only some fields. The suite is refused when it lacks one that the flow
+  reads.
 - `expect.state` is the final run state. Assertions include `output`,
   `branch`, `reason`, `step_state`, `attempts`, `intent`, `intent_count`,
   `table` (`pointer: /alias/key[/col]`, `equals`), `collected` (the
