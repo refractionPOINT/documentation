@@ -497,7 +497,9 @@ To set one up:
    `allow_subflow: true` in its policy.
 2. Publish the child to every organization that gets the parent, and activate
    it there. `workflow publish` prints its `artifact_sha256`. This is not the
-   `package_sha256` that the records use.
+   `package_sha256` that the records use. A parent built where the child is
+   missing is refused with `CHILD_PACKAGE_MISSING` (field `children.<alias>`),
+   which does not say which organization lacks it.
 3. In the parent's `workflow.toml`, add the child under `[children]`. The
    alias is the child's workflow name:
    `enrichment = "<artifact_sha256 of the child>"`. Then run

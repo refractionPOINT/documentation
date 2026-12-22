@@ -137,7 +137,8 @@ It does not need `inspect_fields`, which only selects the fields that
 `run inspect` returns.
 
 Otherwise the response has `available: false` and a `reason`:
-`inspection_disabled`, `inspection_expired` or `authorization_revoked`. Each
+`inspection_disabled`, `inspection_expired` or `authorization_revoked`, or
+`not_evaluated` when the step did not run or did not end with a value there. Each
 value is up to 64 KiB. A longer one is cut, and `input_truncated` or
 `output_truncated` is `true`.
 

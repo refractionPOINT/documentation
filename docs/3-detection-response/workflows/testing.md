@@ -300,7 +300,8 @@ Only a recorded run can be replayed:
 - Its policy had [`capture`](data.md#capture-evidence-deliberately) when the run
   started. Turning `capture` on later does not help an earlier run.
 - The policy is enabled, and its `capture` still has all the fields that the run
-  recorded.
+  recorded. Fields added since do not matter: a run recorded before them can
+  still be replayed, against its own release and the new one.
 - The policy still grants what the run used. Its connections, tables and child
   releases were not disabled, recreated or changed, and no
   [revocation](governance.md#revocation) covers the run.
@@ -309,8 +310,11 @@ Only a recorded run can be replayed:
 
 Without a recording, `run replay` answers `not_found`. It answers `denied` when
 the run has not ended, the recording has expired, or the policy no longer allows
-the replay. The CLI prints
-a `hint` with what to check.
+the replay. The reason says which: `POLICY_CHANGED` when the live policy no
+longer captures or grants what the run used, `NOT_ACTIVE` when the workflow has
+no live release, and `STATE_CHANGED` when another release was selected after
+you created the replay: create a new one. The CLI prints a `hint` with what to
+check.
 
 ```bash
 limacharlie workflow replay --package baseline.json --evidence evidence.json --candidate candidate.json
@@ -350,8 +354,9 @@ left out: `not_selected`, also next to the part that is shown, or `too_large`
 when the selection is over 4,096 bytes. To see more of a step's value, declare
 its members in `capture_fields` as `<step>.<member>`, select them in the
 policy's [`capture.fields`](data.md#capture-evidence-deliberately), and replay
-a run that started on that release. A capture field names one
-value: an input or config field that is a list or an object can't be captured.
+a run that started on that release. Older runs did not record those values. A
+capture field names one value: an input or config field that is a list or an
+object can't be captured.
 
 When the candidate reaches a step that the recorded run never answered, such as
 the other side of a branch, the replay stops there and stays `different`.
@@ -372,6 +377,9 @@ limacharlie --oid "$OID" workflow replays list --run-id "$RUN_ID"
 ```
 
 The newest comes first, with its `state`. `replays get` has the comparison.
+A finished replay stays readable after you release a new version or change the
+policy. Its `output` then leaves out what the live policy no longer selects
+(`not_selected`).
 The list holds only replays that the same user or API key created, until their
 `expires_at_ms`, at most 24 hours later. A replay also leaves the list when
 you can no longer read the evidence of its run, or when a
