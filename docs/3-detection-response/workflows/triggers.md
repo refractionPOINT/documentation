@@ -36,6 +36,9 @@ A start with a `key` batches events per entity. The key space is
 `(workflow, source organization, key)`. Each key has a queue, and at most
 one run owns a key at a time.
 
+To group alerts into one case in the workflow itself, also when the event
+does not carry the key, [claim the key](language.md#group-alerts-by-a-key).
+
 - If a run owns the key, the event's inputs join that run's queue. The
   receipt's `outcome` is `queued` and carries the owner's `run_id`.
 - If no run owns the key, a new run starts and becomes the owner. `outcome`
