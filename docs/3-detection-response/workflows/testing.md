@@ -244,15 +244,15 @@ consumes, then asserts the result.
 - `trigger` is `{kind, source_oid?, key?, rule?}`. `tables` seeds
   `{alias: {key: {value, expires_at_ms?}}}`.
 - Observations of `kind: event` (`offset_ms`, `value`, `flush?`) feed the
-  key queue. `kind: table_fault` makes a table operation fail.
+  key queue. `kind: table_fault` makes a table operation fail. Reads,
+  effects, approvals, signals and [child workflows](#child-workflows) are
+  observations too, identified by step ID, branch or iteration path, and
+  attempt.
 - `kind: table_change` stands for a change that something else makes to a
   table record while the run goes on: `offset_ms`, `op` (the table's alias),
   `key`, and `value` `{value, expires_at_ms?}` to write the record. Leave out
   `value` to delete it. A table step that runs at or after `offset_ms` sees
-  the change. Reads,
-  effects, approvals, signals and [child workflows](#child-workflows) are
-  observations too, identified by step ID, branch or iteration path, and
-  attempt.
+  the change.
 - Every observation must be used, and they are listed in time order.
 - An observation of a read, an effect, an approval, a signal or a child needs
   `op`: the operation, the name of the signal or the alias of the child. A
