@@ -191,15 +191,15 @@ Log one summary, not one line per item: a recording keeps only
 
 ### Page through a list
 
-`sensor.list@1`, `adapter.list@1`, `cases.notes@1` and `search.query@1` return
+`sensor.list@2`, `adapter.list@1`, `cases.notes@1` and `search.query@1` return
 one page at a time. A flow cannot loop, so read the pages in an activity with
 `ctx.read` and pass each page's `cursor` back until it is empty:
 
 ```toml
 [reads.sensors]
-operation = "sensor.list@1"
+operation = "sensor.list@2"
 binding = "lc"
-projection = ["/cursor", "/items"]
+projection = ["/cursor", "/items", "/truncated"]
 max_calls = 8
 
 [activities.offline_hosts]
@@ -223,7 +223,7 @@ def offline_hosts(ctx, inputs):
         cursor = page["cursor"]
         if not cursor:
             break
-    return {"hosts": hosts, "complete": not cursor}
+    return {"hosts": hosts, "complete": not cursor and not page["truncated"]}
 ```
 
 - Each page needs its own `key`, and a retry must read the same `args` with it.
@@ -233,6 +233,8 @@ def offline_hosts(ctx, inputs):
   `page_size` when the items are large.
 - Bound the loop by the pages you may read, and say in the result whether the
   list ended (`complete` above). Do not treat a partial list as the whole one.
+  `sensor.list@2` reaches the first 20,000 matches, and sets `truncated` on
+  every page when more match.
 - Return only what the flow needs. The activity's output is at most 128 KiB.
 
 ## Retry
@@ -598,6 +600,12 @@ cancelled hands its waiting alerts to a new run the same way.
   larger input fails the step, and so the run. Nothing is dropped silently.
 - A `collect` takes at most `max_items` alerts, up to 256, and 512 KiB.
   What the last one leaves goes to a new run, which opens its own case.
+- A `collect` takes the alerts of the key the run held when it began to
+  wait. If the run lets go of that key meanwhile, the `collect` returns an
+  empty list at once. Alerts of the new key stay queued for a later
+  `collect`. A run without a key gets an empty list at once too.
+- A claim of a key that no run owns takes the alerts waiting there, except
+  those older than `queue.ttl_seconds`, which are dropped.
 - The queue keeps the order of claims, not event time. Sort by the event's
   own time in an activity when it matters.
 

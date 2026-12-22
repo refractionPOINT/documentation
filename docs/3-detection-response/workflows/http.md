@@ -282,7 +282,10 @@ the same for every send of that key.
   seconds, then 1, 2 and 4 minutes. The first success settles it. A refusal
   of a repeated request says nothing about the first one: the service
   promises to apply a key once, not to repeat its first answer. The outcome
-  then stays unknown, and after the last attempt a person decides.
+  then stays unknown, and after the last attempt a person decides. Nothing
+  is sent again later than 15 minutes after the first request, also when
+  the engine was away meanwhile: a person decides then too, because a
+  service may keep a key for a limited time.
 - **Without it.** The request is never sent again. The step waits for a
   person as `needs_resolution`.
 
