@@ -57,8 +57,12 @@ inspect_seconds: 3600
 ```
 
 A selector is `input.<field>`, `config.<field>`, `<step_id>.<field>` or
-`activity.log`. `<step_id>.value` selects a result that is a single value,
-or the whole result of a table step. Selectors are checked against the
+`activity.log`. Each names one plain value: a field of the input, config or
+activity output schema that is not a list or an object, or a field that a
+declared read returns. For an approval, a signal or a table step,
+`<step_id>.value` selects the whole result. A field with a secret in its name
+is never recorded, and a member with such a name is left out of a value kept
+whole. Selectors are checked against the
 package and catalog. Activity logs are kept only with `activity.log`.
 
 Omitting capture does not mean capture everything: such a run is not recorded,
@@ -79,8 +83,9 @@ The evidence of one run is bounded:
 
 A value that does not fit is left out, and the rest is kept. The evidence is
 then `incomplete`, and the export lists each missing value under `omitted`
-with its step and a `reason`: `too_large`, `too_many`, `evidence_full` or
-`unavailable`. With `required: true`, the step is blocked instead.
+with its step, the field and a `reason`, such as `too_large`, `too_many`,
+`evidence_full` or `not_selected`. With `required: true`, the step is blocked
+instead.
 
 Capture cannot create provider receipt guarantees. Minimal operational receipts
 and user-readable replay observations serve different purposes.

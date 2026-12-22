@@ -166,9 +166,9 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `user_error` | The activity raised, returned a value that does not fit its output schema, broke a [limit of `ctx`](language.md#what-ctx-gives-an-activity), used the reserved key `object_id`, or made a `ctx.read` that the policy refused | Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
 | `import_error` | The activity module could not be imported | Add the missing file to `include` or the missing package to the lock |
 | `timeout` | The activity ran past its timeout | Raise `timeout_seconds` (at most 120), or give it less work |
-| `oom` | The activity ran out of memory | Use a bigger `class`, and allow it in `activity_classes` |
+| `oom` | The activity ran out of memory, or Python raised `MemoryError` | Use a bigger `class`, and allow it in `activity_classes`. `retry` does not run it again. |
 | `output_too_large` | The activity returned more than 128 KiB | Return less |
-| `lease_expired` | The sandbox was lost while the code ran | Start again. `retry` covers this. |
+| `lease_expired` | The sandbox was lost while the code ran, and the platform's [reruns](language.md#when-the-platform-loses-a-step) were lost too | Start again. `retry` covers this. |
 | `infrastructure` | The sandbox could not start three times in a row, a `ctx.read` got no usable answer or [too much data](language.md#what-ctx-gives-an-activity), or Workflows could not confirm that the run may use a result | Start again. For too much data, read less in one step first. If the step wrote something outside, [check it first](#recover-a-failed-run). |
 
 ### Values and limits
@@ -192,6 +192,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
+| `send_window_passed` | The platform couldn't send the action in time, and nothing was sent. The permission to send is checked again every 2 seconds. The platform took a new decision and tried again twice, and each time it was too late. | Your workflow sees it as `not_sent`: the error edge and the step's `retry` apply as they do to `not_sent`. Start again. It is safe. |
 | `conflict` | The service refused the change, because the object is not in the expected state | Read the object, then propose a new change with a new `operation_key` |
 | `unknown` | A read got no usable answer | Start again, or [recover the step](#recover-a-failed-run) |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |

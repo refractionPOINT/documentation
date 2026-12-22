@@ -245,6 +245,26 @@ Publish before the records reach an organization. A policy that names a
 package the organization does not hold is refused, and the organization
 keeps running its current release.
 
+### Parent and child workflows in one sync
+
+Git Sync and `limacharlie sync push` write the `workflow` drafts first, then the
+policies, in the order of their record names. Nothing puts a child before its
+parent. A parent's policy is refused with `CHILD_NOT_READY` (field
+`children.<alias>`) while its child is not active with the package the parent
+pins. So when you add or change a parent and its child together, and the
+parent's name comes first, the first write of the parent is refused:
+
+- **Git Sync** reports the parent as refused, writes the other records,
+  including the child, and writes the parent again on its next sync, which then
+  succeeds. Meanwhile the organization keeps the parent's previous release, if it
+  had one. To not wait for the schedule, run the `apply` action again.
+- **`sync push`** stops at the refused parent, before the child's policy, and
+  stops there again on every run. Write the child's policy first with
+  `limacharlie hive set`, then push again.
+
+If the child's policy requires review, the parent stays refused until someone
+approves the child's release.
+
 To stage a rollout, keep one rendered file per ring, such as
 `global/hives/workflow-score-entity-canary.yaml` and
 `global/hives/workflow-score-entity.yaml`, and include the canary file from

@@ -194,10 +194,37 @@ What an activity step reports, and when it is retried:
 | The code raised, or broke a [limit](#what-ctx-gives-an-activity) | `failed`, `user_error` | `exception` |
 | A `ctx.read` was refused by the policy | `failed`, `user_error` | `exception` |
 | A `ctx.read` got no usable answer | `failed`, `infrastructure` | `lost` |
-| The sandbox was lost while the code ran | `failed`, `lease_expired` | `lost` |
-| Three sandboxes in a row failed to start | `failed`, `infrastructure` | `lost` |
+| The sandbox was lost while the code ran, and again on the platform's reruns | `failed`, `lease_expired` | `lost` |
+| Three sandboxes in a row failed to start, and again on the platform's reruns | `failed`, `infrastructure` | `lost` |
+| The code ran out of memory (`MemoryError`) | `failed`, `oom` | never |
 | The code ran past its timeout | `failed`, `timeout` | never |
 | The run reached its deadline first | `timed_out`, `deadline` | never |
+
+### When the platform loses a step
+
+Sometimes the platform loses an activity on its own side: no sandbox starts,
+the machine running the sandbox goes away, or the sandbox stops without
+answering. The platform then runs the same attempt again, with the same
+inputs, the same `ctx.clock` and random numbers, and the reads that the lost
+attempt already made. It does this at most twice per step, after 1 minute and
+then after 2 more, and only when that still fits before the step's and the
+run's deadlines. These reruns don't count against `max_attempts` or the
+policy's `max_activity_attempts`. The run's history shows them as `ready` with
+the reason `platform_rerun`. If the reruns are lost too, the step fails as the
+table says, and your `retry` applies.
+
+The platform never reruns what your code did: an exception, a `MemoryError`, a
+timeout, an output that is too large, a module that did not import, or a
+`ctx.read` that failed. One exception: the platform can't tell a lost machine
+from code that ends its own process, or that the kernel stops for memory
+before Python raises `MemoryError`. Both end without an answer, so both run
+again, up to twice.
+
+A step that changes something outside is never rerun this way. An action that
+may have gone out stays `outcome_unknown`.
+
+In a test case, a `lease_expired` or `infrastructure` fault stands for a loss
+that the reruns didn't recover. Tests don't add the time the reruns would take.
 
 ## Change something outside
 
