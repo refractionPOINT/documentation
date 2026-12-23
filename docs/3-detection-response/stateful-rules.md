@@ -73,7 +73,7 @@ with events:
 The top-level rule filters down meaningful events to `WEL` ones sent from Windows sensors using the `is windows` operator, and then it declares a stateful rule inside `with events`. It uses `count` and `within` to declare a suitable timespan to evaluate matching events. See [Counting Events](#counting-events) for how the two work.
 
 !!! note "Process exits reset `with events`"
-    When any process exits on the sensor, `with events` forgets what it matched so far, except a `count` that has a `within`. To detect one event followed by a different one some time later, use a [sensor variable](sensor-variables.md) with a `ttl` instead.
+    When any process exits on the sensor, `with events` forgets what it matched so far. The exception is a rule like the one above, where the only thing under `with events` is a single `count` with a `within`. A count combined with another event, such as 5 failed logons and then a successful one, is still forgotten. To detect one event followed by a different one some time later, use a [sensor variable](sensor-variables.md) with a `ttl` instead.
 
 ## Stateful Rules
 

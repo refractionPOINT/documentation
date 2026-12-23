@@ -1693,7 +1693,14 @@ respond:
   - action: start ai agent
     definition: hive://ai_agent/l1-triage-bot
     debounce_key: "brute-force-{{ .routing.sid }}"
+    suppression:
+      max_count: 1
+      period: 1h
+      keys:
+        - brute-force-triage
 ```
+
+During an attack the rule matches again for as long as the failed logins continue. The `suppression` starts at most one agent session per hour on each sensor. The `debounce_key` alone does not limit how many run: it holds a new request until the active session ends, then starts it.
 
 ---
 
