@@ -85,6 +85,7 @@ These bounds apply when you write the record:
 | `queue.max_total` | 1 to 1,000,000 | 100,000 |
 | `queue.ttl_seconds` | 300 to 604,800 | 86,400 |
 | `keep_releases` | 1 to 100 | 10 |
+| `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). 0 refuses every late start. | 7,200 |
 | `owner` | who is responsible, shown with monitor alerts: 1 to 128 bytes, with no control characters or outer spaces | none |
 | `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
 
