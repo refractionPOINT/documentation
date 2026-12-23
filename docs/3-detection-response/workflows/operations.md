@@ -114,6 +114,40 @@ run is cancelled. A signal counts as answered once it is accepted.
 `--until-ms` combine with it, and each run's `pending_approvals` says what you
 can approve.
 
+`--waits-for approval` lists only the runs that wait for an approval. `signal`
+and `outcome` (a write to settle) work the same, and the option can be
+repeated. A run with two kinds of wait is in the list of each. `--wait-counts`
+adds `wait_counts`: how many runs wait for each kind, and for
+`approval_or_outcome`, where a run with both counts once. Both options set
+`--state needs_person`. `run list` and `run get` show each run's kinds in
+`waits_for`. With these options a page can be short, or empty, and still have
+a `cursor`: read on while there is one. The counts look at the newest 20,000
+waits. With more, they have `incomplete: true` and say "at least". They
+follow the other filters, but not `--waits-for`.
+
+```bash
+limacharlie --oid "$OID" workflow run list --waits-for approval --wait-counts --top-level
+```
+
+To answer the oldest wait first, sort the list by when the waits began:
+
+```bash
+limacharlie --oid "$OID" workflow run list --order wait_oldest --top-level
+```
+
+`--order wait_oldest` lists first the run whose oldest wait began first.
+`--order wait_newest` lists first the run whose newest wait began last. Both
+set `--state needs_person`, and with any other state they are refused with
+`invalid` on `order`. Each run then has `waiting_since_ms`, when the wait at
+which it is listed began. A wait begins when its step starts to ask, or when
+the run starts to need a write settled. Runs whose waits began at the same
+time come in the order of their IDs. A cursor belongs to one order.
+
+A page sorts the newest 20,000 waits, those of the runs created last. When
+there are more, the answer has `incomplete: true`, and a run whose waits are
+all older is on no page. Narrow the list with `--workflow`, `--from-ms` or
+`--until-ms` to see it.
+
 `run get` says who started the run in `started_by`, the D&R rule in `rule`,
 and, for a child run, its parent in `parent_run_id`. Runs started before the
 region had these fields have none. For a user, `started_by_label` is the
@@ -131,12 +165,18 @@ longer.
 For the reasons `invalid_input`, `input_schema`, `invalid_output`,
 `result_limit`, `too_many_items`, `invalid_fanout` and `invalid_timer`, the job
 and its event also have a `detail`. It says which field or limit, never the
-value. There is none when a `map` got something that is not a list. Other
-reasons, such as `user_error` and `input_too_large`, have none. The run itself
-has only the `reason`.
+value. There is none when a `map` got something that is not a list. For
+`table_invalid`, `detail` names the table, and the column when the step names
+one. For `deadline`, `detail` says so when the policy could not be checked in
+time. Other reasons, such as `user_error` and `input_too_large`, have none.
+The run itself has only the `reason`.
 
 Each activity job carries its timing: `queue_ms` (waiting for a sandbox),
 `boot_ms`, `dispatch_ms`, `exec_ms` (the code) and `e2e_ms`.
+
+`ended_ms` of a job says when its current step ended. It is absent while the
+step goes on, and on a job that [recovery](#recover-a-failed-run) made ready
+again, until it ends again.
 
 ### Steps that wait for a sandbox
 
@@ -297,7 +337,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `denied` | A person denied the approval, or the policy does not allow the operation | Read the approval job, then the policy |
-| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time. When none does before the deadline, the job ends as at a deadline, and `detail` says that the policy could not be checked. | Run `workflow status get`. `STALE_REFERENCES`: enable the record if it is disabled, otherwise [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. Then start a new run. |
+| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time; see `deadline` when none does. | Run `workflow status get`. `STALE_REFERENCES`: enable the record if it is disabled, otherwise [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. Then start a new run. |
 | `denied_by_person` | A person denied the same action earlier, in this run or a run above it. Nothing was asked or sent. | Read the earlier denial. Propose a different change, or start a new run once the reason is gone. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
 | `budget_exceeded` | The run, or a parent run, reached a value of the policy's [`limits`](governance.md#run-limits) or the platform cap. What a child uses counts for its parents too. | Raise the limit if it is below the cap, or do less in one run |
@@ -307,7 +347,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 | Reason | What happened | What to do |
 | --- | --- | --- |
-| `deadline` | The step or the run ran out of time | Raise the step's `timeout_s` or [`limits.run_seconds`](governance.md#run-limits) |
+| `deadline` | The step or the run ran out of time. Also when no check of the policy answered in time before the deadline: then `detail` says that the policy could not be checked in time, and a write whose outcome nobody knows waits for a person instead (`needs_resolution`). | Raise the step's `timeout_s` or [`limits.run_seconds`](governance.md#run-limits). For a policy that could not be checked, start a new run. |
 | `cancelled` | Someone cancelled the run | Nothing |
 | `ancestor_stopped` | The `map`, `group` or parent run around this step ended first | Look at the step that ended it |
 | `child_outcome` | A child workflow did not complete, or an item of a fan-out was blocked or too few of them completed | For a child, open the run in the job's `child_run_id` and read its reason. For an item, read the reason of its own job. |
@@ -361,8 +401,32 @@ limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
 
 `run graph` lists the steps with `states` (a count per state), `queued`,
 `attempts`, `branches`, the average `timing`, a `reason`, up to 5 `job_ids`
-and, for a child workflow, up to 5 `child_run_ids`. The jobs that need a
-resolution come first, and so do the child runs that failed or need one.
+and, for a child workflow, up to 5 `child_run_ids`. `child_runs` says how many
+runs the step started in all. The jobs that need a resolution come first, and
+so do the child runs that failed or need one.
+
+To list every run that a run started itself:
+
+```bash
+limacharlie --oid "$OID" workflow run list --parent-run-id "$RUN_ID" --all
+```
+
+It lists the child runs of that run, not theirs, each once, in the order of
+the run's history: the runs of one step come together, and a step that ran
+again lists its next run after the one before. `--parent-run-id` goes with no
+other filter: with one, the request is refused with `REQUEST_INVALID`, and
+`field` names the other filter. A page reads at most 4,000 events of the
+history, so it can be short, or empty, and still have a `cursor`. A run that
+the parent starts while you page may be missed: read again from the first page
+to see it. `not_kept` counts the child runs whose own record is no longer
+kept, which the list leaves out. With `--all` it is the sum of all pages.
+
+The history of a run is kept for 90 days. For a run that began earlier, the
+list is refused with `not_found` and the reason `HISTORY_GONE`, never answered
+short or empty, and `run graph` has `incomplete: true`: every count of the
+graph is at least what it says. The refusal can also come after the first page
+when an older version of the platform wrote part of the history. It voids the
+pages before it.
 
 The `reason` of a step is the reason of one of its jobs: one that failed or
 needs a resolution if there is one, then a cancelled one, then one that is
@@ -623,6 +687,24 @@ and says for each one whether the action uses it.
 A `conflict` means that the job changed: read it again. Use one
 idempotency key per decision, and the same key when you repeat it.
 
+When the approval no longer waits, `run approval` is refused with `denied` and
+a reason:
+
+| Reason | `field` | Why |
+| --- | --- | --- |
+| `APPROVAL_DECIDED` | `approval_id` | A decision was recorded, approved or denied. A vote short of the quorum is not one. A decision wins over whatever happened to the run afterwards. |
+| `RUN_CANCELLED` | `run_id` | The run was cancelled before the approval's time passed |
+| `RUN_ENDED` | `run_id` | The run ended in another way first: it failed, timed out, reached its deadline, lost its package, or reached its end while its other steps still stopped |
+| `APPROVAL_EXPIRED` | `approval_id` | Its time passed with no decision, before the run was cancelled or ended |
+
+The answer does not change as the run settles. The reason goes only to a
+caller with `workflow.approve` who passes what an open approval asks of the
+run: the policy still allows it, and no revocation covers its release or the
+runs above it. That includes the person who started the run. Anyone else gets
+`denied` with no reason, for an open approval and for a closed one alike.
+`denied` with no reason can also mean that the approval no longer waits and
+none of these cases holds: read the run's jobs.
+
 ### Who can decide
 
 A user or an API key with `workflow.run.get` and `workflow.approve` can
@@ -745,6 +827,15 @@ repeats the original write. `lookup` can confirm:
   `cases.update@2`, `cases.link@1` and `adapter.restart@1`, by reading the
   object back
 - any write whose late reply Workflows saved
+
+For an `http.send@1`, the job also has `address`: the path and query that went
+out, in parts, as the approval of the step showed them. Look the request up at
+the service with it. `filled` marks a part that the run filled in, and a
+credential is `[REDACTED]`, with `hidden`. `run jobs` shows the address below
+the table. It needs `workflow.approve`: without it, the job has
+`address_withheld: true` instead. The addresses of one page share 256 KiB. A
+job past that has `address_omitted: true`: read the jobs with `--all --limit 1`
+to see each one.
 
 For any other write it is refused: "this action has no lookup; report what you
 found with applied or not_applied". For quota increases and ticket sync, Workflows can

@@ -248,7 +248,7 @@ activated:
 | `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. |
 | `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. [Write the policy again](#when-to-write-the-policy-again). |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
-| `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer. |
+| `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer, or a step writes a column that its table lacks; see [Table writes checked on save](#table-writes-checked-on-save). |
 | `GRANT_EXCEEDED` | 422 | The package or the profile uses something the policy does not grant, or `capture.fields` lists a field the package does not declare. The message names it. |
 | `CHILD_NOT_READY` | 422 | A child is not active with the pinned package, does not allow subflows, is paused, or waits for a review. |
 | `UNSUPPORTED_VERSION` | 422 | The record is not version 3, or the release was made in a format that is no longer supported. `review list` leaves such releases out, and a review of one is refused. Write the policy again to make a new release. |
@@ -333,7 +333,7 @@ complete it.
 | `ready` | New runs start on the selected release |
 | `awaiting_review` | The policy requires review and nobody has approved this release yet |
 | `paused` | The policy sets `paused` |
-| `disabled` | The policy record is disabled |
+| `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. |
 | `denied` | A reviewer denied this release |
 | `revoked` | The release was revoked, or a [revocation](governance.md#revocation) covers it |
 | `blocked` | A check failed after the write; read `reason` |
@@ -352,6 +352,20 @@ A blocked release carries `lift`, what brings it back:
 With `blocking_child`, `lift` is about that child workflow. `lift` is absent
 when nothing blocks, while a revocation is in force (clear it first), and
 when the policy is only paused or disabled.
+
+With the reason `STALE_REFERENCES`, `stale_reference` names the record that
+changed, was removed or was disabled since the release was prepared: `kind`
+is `connection`, `table` or `secret`, and `name` is the record's name. A
+target's API key is a Secret, so a target reports `secret`. Only the policy's
+own records are named. When a child's record went stale, the parent names the
+child in `blocking_child`, and the child's status names the record.
+`status get`, `status list`, `fleet status` and `release get` have the field.
+
+A start of such a release is refused with `STALE_REFERENCES`, `field`
+`<kind>s.<name>`, such as `tables.notes`, and a message such as "The table
+`notes` changed, was removed or was disabled since this release was prepared.
+Enable or restore it, or save the policy again to accept the change."
+`field` and the message need `workflow_policy.get`.
 
 Each status carries the release, intent and package digests and the
 release author. Existing runs keep the release they started with. New runs
@@ -462,6 +476,36 @@ policy was written but its status could not be read.
 - With Git-managed records, revert both records in Git instead. The next
   sync writes the older policy, which selects the retained release the same
   way.
+
+### Table writes checked on save
+
+A policy write is refused with `REFERENCE_INVALID`, `field`
+`steps.<step>.ops[<i>]`, when a table write of the workflow fails in every
+run: a `put` or `merge` that names a column the table does not have, or gives
+a column a literal of the wrong type or over 8,192 bytes, and an `incr` of a
+column that is missing or does not hold numbers. The message names the step,
+the column and the table:
+
+```text
+Step `note_restart` writes the column `restarted_at_ms`, which the table
+`demo-adapter-restarts` does not have. Add the column to the table first; in a
+batch, write the table in an earlier request.
+```
+
+Git Sync, `limacharlie sync push`, a dry run and a single write all show it.
+Only a write that every run reaches is checked: a step of the workflow's own
+function on every way from the start to the end, with no `except Failed` of
+its own. A branch that reads only the profile's `config` follows the config.
+A value from data or an activity is left to the run, as are writes in a
+function that `w.map`, `w.spawn` or a child workflow runs. A paused policy,
+one with no triggers, a policy that is already live, and a rollback to a
+retained release whose package or profile no longer matches the draft are not
+checked. A write that the check leaves
+fails at its step with `table_invalid`, and the job's `detail` names the table
+and the column.
+
+When a name may be a credential, the message leaves it out, and `field` is
+`steps` when the step's name is hidden.
 
 ### When a rollback is refused
 

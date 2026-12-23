@@ -258,7 +258,12 @@ while its child is not active with the package the parent pins. Git Sync and
 `limacharlie sync push` write the `workflow` drafts first, then the policies,
 and they activate children first: when the configuration has the parent's
 `workflow` record, a child's policy is written before its parent's, at any
-depth.
+depth. So one push can carry a new child and its parent: the child comes
+first, and the parent follows in the same push.
+
+A Hive batch (`POST /hive`) is different: every entry is checked before any of
+it is written. Write the records that a policy uses, and a child's policy, in
+an earlier request.
 
 A configuration that has the policies without the `workflow` records is
 written in the order of the record names. If a new parent's name comes before
@@ -427,7 +432,10 @@ The revocations can stay: they cover only the bad build. Clear them once you
 no longer need the record; see [Revoke and clear](governance.md#revoke-and-clear).
 
 To stop a workflow without a fix ready, put `paused: true` in the policy in Git
-and apply it. It stops new runs and lets the running ones finish. Revoke with
+and apply it. It stops new runs and lets the running ones finish. A pause set
+by hand with `workflow policy update` lasts only until the next pull writes
+the policy from Git again. A revocation is not a record, so a pull leaves it
+in force. Revoke with
 the `workflow` selector instead when the running ones must stop too. After you
 clear a `workflow` revocation, [write each policy again](#after-you-change-a-shared-record):
 Git Sync skips a policy that did not change.
