@@ -520,8 +520,8 @@ What there is:
 - `limacharlie workflow fleet status --all` shows each organization's
   activation: state, release and package. It says nothing about runs.
 - `workflow health list` and `workflow run list --state failed_any` (or
-  `needs_person`) answer for one organization at a time. Over 800
-  organizations that is one call per organization and command.
+  `needs_person`) answer for one organization at a time: one call per
+  organization and command.
 - Each organization writes [health events](operations.md#health-events), such
   as `workflow_run_failed`, into its `deployment` stream. Deploy an
   [output](../../5-integrations/outputs/index.md) with `stream: deployment` to

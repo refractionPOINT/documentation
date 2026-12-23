@@ -403,7 +403,8 @@ the schedule goes on with its next slot.
 `run get` shows the same `late_ms`. A few seconds are normal, so treat a run
 as late only from a minute on. A daily report that catches up late finds its
 day from it: pass the number to the first step, where `ctx.clock` minus
-`late_ms` is the slot.
+`late_ms` is the slot. Declare `report_day` as an activity whose input schema
+has an integer `late_ms`:
 
 ```python
 from limacharlie.workflow import workflow
