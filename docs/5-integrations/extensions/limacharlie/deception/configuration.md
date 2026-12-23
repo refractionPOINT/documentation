@@ -255,8 +255,9 @@ An allowlist entry approves a reader of decoys. It is never matched by process n
 ```yaml
 reader_allowlist:
   - platform: windows
-    image_path: 'C:\Windows\System32\SearchIndexer.exe'
-    signer: 'C=US, S=Washington, L=Redmond, O=Microsoft Corporation, CN=Microsoft Windows'
+    image_path: 'C:\Windows\System32\SearchProtocolHost.exe'
+    match: path
+    user: 'NT AUTHORITY\SYSTEM'
     comment: Windows Search
   - platform: linux
     image_path: /usr/libexec/tracker-miner-fs-3
@@ -265,9 +266,9 @@ reader_allowlist:
 ```
 
 - `image_path` is a full absolute path with no wildcards.
-- Windows entries need the code `signer`, written the way LimaCharlie renders a certificate subject (take it from `list_readers`). A macOS entry is a `match: path` entry: a macOS read names its reader by path only, with no signer, so a `signer` entry approves no macOS reader (see [macOS program paths](#macos-program-paths)).
+- A Windows entry is either `match: path`, for a program in `System32` or `SysWOW64` (see [Windows program paths](#windows-program-paths)), or the code `signer`, written the way LimaCharlie renders a certificate subject. A Windows file read names its reader by path and user, with no signer, so a `signer` entry approves no file read today, even when it holds the signer a `CODE_IDENTITY` event shows for that program. A macOS entry is a `match: path` entry: a macOS read names its reader by path only, with no signer, so a `signer` entry approves no macOS reader (see [macOS program paths](#macos-program-paths)).
 - A Linux entry is either `match: path` or the image's SHA-256 in `file_hash` (Linux has no code signer). No Linux event carries the image's hash, so a `file_hash` entry approves no Linux read today: use `match: path`.
-- `match: path` (Linux and macOS; [macOS program paths](#macos-program-paths) has the macOS rule, and the rest of this bullet and the next are the Linux rule) approves a program by its exact path (on Linux, case-sensitive), with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader, never a process the sensor reports in a container, and only on hosts whose sensor release reports the reading process.
+- `match: path` ([Windows program paths](#windows-program-paths) and [macOS program paths](#macos-program-paths) have their own rules, and the rest of this bullet and the next are the Linux rule) approves a program by its exact path (on Linux, case-sensitive), with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader, never a process the sensor reports in a container, and only on hosts whose sensor release reports the reading process.
 - A path entry trusts the path the sensor reports. A local user can sometimes make their own program report an approved path (with user-space mounts, or user namespaces where ordinary users may create them), and code injected into an approved program is approved with it. Approve only programs you would trust with the file. A program that reads files named on its command line, such as a backup tool, should carry a `user`. For a path under `/opt`, make sure the program and every folder above it are root-owned and not writable by group, others or the vendor's service account.
 - A shared interpreter (Python, Node, a shell, PowerShell and similar) is only approved when you also set `user` and `ancestry`, the image paths of at least one required ancestor (the service that launches it). An ancestry entry may not itself be a shared interpreter.
 - `package` (Linux), `user` and `ancestry` narrow the match further. Every field you set must match.
@@ -279,7 +280,28 @@ The organization-wide `reader_allowlist` applies to every decoy. A policy's `rea
 
 An approved reader's read or modification is dropped, in either mode, and never becomes a hit. A decoy **use** is never dropped by the allowlist.
 
-**An entry can only match what the event names.** On Windows a reader is approved by its code signer, and many sensor file events carry the acting process's path and user but no signer. On Linux and macOS a reader is approved by its path (`match: path`); on Linux only when the file event names it. Reads that carry nothing an entry can match cannot be approved by any entry: they keep alerting, and `list_readers` shows them with the reason (`not_approvable_reason`). A plain file-read event that names no process at all is never approvable.
+**An entry can only match what the event names.** Sensor file events carry the acting process's path and user, but no signer or hash, so a reader is approved by its path (`match: path`); on Linux only when the file event names it. On Windows that covers programs in `System32` and `SysWOW64`: a program anywhere else, such as Microsoft Defender or a backup agent, needs a `signer` entry, and its file reads keep alerting until the event names the signer. Reads that carry nothing an entry can match cannot be approved by any entry: they keep alerting, and `list_readers` shows them with the reason (`not_approvable_reason`). A plain file-read event that names no process at all is never approvable.
+
+### Windows program paths
+
+A Windows entry with `match: path` approves a Windows program by its path, ignoring case:
+
+```yaml
+reader_allowlist:
+  - platform: windows
+    image_path: 'C:\Windows\System32\SearchProtocolHost.exe'
+    match: path
+    user: 'NT AUTHORITY\SYSTEM'
+    comment: Windows Search
+```
+
+- The program must be an `.exe` directly in `C:\Windows\System32` or `C:\Windows\SysWOW64`, where writing takes administrator rights. Subfolders are refused, because users can write to some of them, and so are other drives. The file name holds only letters, digits and `. _ + -` (no space).
+- **Set `user`** to the account the program runs as. Anyone can start a System32 program under their own account and control it, and without `user` those reads are approved too. Windows Search reads files as `NT AUTHORITY\SYSTEM`. The name is compared, ignoring case, with the one the sensor reports: if Windows names the account differently on your hosts, use the `user` shown on the hit.
+- `signer`, `file_hash`, `package` and `ancestry` are refused with `match: path`.
+- A program is refused when it is a shell or interpreter (`cmd.exe`, `rundll32.exe`), when it hosts or starts other code (`svchost.exe`, `dllhost.exe`, `mmc.exe`), or when it reads, copies, searches or sends a file a user names (`findstr.exe`, `certutil.exe`, `robocopy.exe`, `notepad.exe`). Approve only a program that reads files on its own, such as an indexer.
+- Windows Search is in the [starter list](#starter-list-of-benign-readers). For a Windows reader whose event names no signer, `list_readers` offers a ready path entry only when the starter list holds that path. Otherwise it says why, and you write the entry by hand.
+
+A Windows path entry trusts the path and user the sensor reports. It does not cover an administrator on the host.
 
 ### macOS program paths
 
@@ -312,8 +334,7 @@ An approved read or modification is recorded as a `deception_read_allowed` event
   "oid": "…", "decoy_id": "…", "kind": "file", "template": "aws-credentials-backup", "policy": "workstations",
   "layer": "read", "sid": "…", "hostname": "ws-17", "platform": "windows",
   "reader_key": "r_…",
-  "process": {"image_path": "C:\\Windows\\System32\\SearchIndexer.exe", "signer": "C=US, …", "sha256": "…",
-              "user": "SYSTEM", "ancestry": ["C:\\Windows\\System32\\services.exe"]},
+  "process": {"image_path": "C:\\Windows\\System32\\SearchProtocolHost.exe", "user": "NT AUTHORITY\\SYSTEM"},
   "allowed_by": {"scope": "policy", "policy": "workstations", "index": 0, "comment": "Windows Search"},
   "day": "2026-11-20",
   "time": "2026-11-20T14:03:11.512Z"
@@ -345,10 +366,11 @@ backup-agent-linux:
   image_path: /opt/backup/bin/agent
   match: path
   comment: nightly backup, folder checked root-owned
-av-scanner-windows:
+windows-search:
   platform: windows
-  image_path: C:\Program Files\AV\scanner.exe
-  signer: <signer as list_readers shows it>
+  image_path: C:\Windows\System32\SearchProtocolHost.exe
+  match: path
+  user: NT AUTHORITY\SYSTEM
 ```
 
 - A reference sets `lookup` (letters, digits and `. _ : -`, starting with a letter or digit, up to 128 characters) and an optional `comment`, and nothing else. At most 8 references per allowlist, each Lookup once.
@@ -363,7 +385,7 @@ av-scanner-windows:
 
 ### Starter list of benign readers
 
-`list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`, with entries ready to paste), Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). It also holds macOS Spotlight as [program path entries](#macos-program-paths), under `/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/`: `mds` (the metadata server), `mds_stores` (the index store) and `mdworker_shared` (the importer worker). Spotlight reads the files of every indexed folder, the home folder included, so it reads the decoys planted there. These Linux and macOS paths are the only path entries `list_readers` offers; any other Linux or macOS program is written by hand. A Windows reader that has a signer is offered a signer entry.
+`list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`) as [program path entries](#windows-program-paths) for the `NT AUTHORITY\SYSTEM` account, Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`; it needs a `signer` entry, which approves no file read today), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). It also holds macOS Spotlight as [program path entries](#macos-program-paths), under `/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/`: `mds` (the metadata server), `mds_stores` (the index store) and `mdworker_shared` (the importer worker). Spotlight reads the files of every indexed folder, the home folder included, so it reads the decoys planted there. These paths are the only path entries `list_readers` offers; an entry for any other program is written by hand. A Windows reader whose event does name a signer is offered a signer entry.
 
 Approving `mdworker_shared` carries a risk the other two do not: importer plugins run inside it, a user-installed one included, and read as it (see [macOS program paths](#macos-program-paths)). Approve `mds` and `mds_stores` only if that matters to you.
 
