@@ -27,11 +27,20 @@ API paths below are relative to `/v1/workflows/{oid}`.
 
 A run ends only once everything it started has stopped. When its own steps
 are over while a call of it is still on its way, a write of it has an
-unknown outcome, or a child run it started has not stopped, it waits. It
+unknown outcome, or a child run it started has not stopped, it waits. A run
+that was cancelled, or stopped by its parent or because its package is gone,
+also waits until Workflows has looked at each of its jobs. Meanwhile it
 shows `cancelling`, with the reason `awaiting_child` while a child run has
-not stopped, or `needs_resolution`. `ends_as` says the end it will have. It
-still counts as an active run for `max_active`. The last of these to stop
-ends it.
+not stopped, and counts as an active run for `max_active`. Or it shows
+`needs_resolution`, which does not count. `ends_as` says the end it will have.
+
+The first end it reached stays. A run that shows `ends_as` and is then
+cancelled, while a write of it is unknown for example, still ends as `ends_as`
+says. Its history shows the cancel and who asked for it, in `decided_by` of
+the root job's `cancelling` event. Such a run has let go of its key already.
+A run whose own steps are over while items of its maps, joins or spawned
+functions still run keeps its key: new events of that key queue until those
+items stopped. The last of these to stop ends the run.
 
 A run state alone is not proof that every external change was undone.
 Inspect unresolved effects and restore obligations before closing an
@@ -557,8 +566,10 @@ and says so.
 An approval of `http.send@1` shows the host, the method and the path
 template, and the rest of the request: `params`, `query` and `headers`, and
 the body as `json` or `text`. Nothing is cut. Each text in `params`,
-`query`, `headers` and `json` is redacted by itself, and the value under a
-name such as `password` or `access_token` is redacted whole. Only someone
+`query`, `headers` and `json` that looks like a credential is redacted by
+itself. Outside `params`, the value under a name such as `password` or
+`access_token` is redacted whole. A value of `params` is redacted by its form
+only, because it says what the call acts on, as in `/tokens/{token}`. Only someone
 who may decide the run's approvals sees these fields. The person who started
 the run or sent it input, and their API keys, do not, and the approval then
 says `fields_withheld: true`. The credential and the headers the platform
@@ -566,6 +577,18 @@ adds, such as `Idempotency-Key`, are never shown. When the platform cannot
 show the whole request, reading the approval answers `unavailable`, so
 nobody approves a request they could not read. A request whose shown text
 would pass 1,000 KiB is one of them.
+
+The same people also see `address`: the path and the query exactly as they
+are sent, percent-encoded, as a list of `{text, filled?, hidden?}`. After
+`https://` and the host, the texts in a row are the URL. `filled: true` marks
+a value of `params` or `query`; the rest is the author's. `hidden: true`
+marks a piece that looks like a credential, or a `query` value whose name is
+one, and its text is `[redacted]`. Read `hidden`, not the text, to tell.
+Check `address` for what goes out. In `params` and `query` an invisible
+character shows escaped, so U+202E looks like a value that holds the six
+characters `\u202e`, while `address` has `%E2%80%AE` for the one and
+`%5Cu202e` for the other. Someone who may decide and gets no `address` reads
+a request that would be refused with `invalid_request`, and nothing is sent.
 
 An approval of an action on a sensor (`sensor.isolate@1`, `sensor.rejoin@1`
 or `sensor.tag@1`) also has `target_sensor`: the `sid` that the approval

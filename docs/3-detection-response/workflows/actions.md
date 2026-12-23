@@ -218,6 +218,12 @@ write was applied. Only once the write is known not to have happened does it
 send, with 15 minutes of its own. For every other write, check the
 destination yourself after a lost reply.
 
+One known limit: when the map or join of the step ran out of time, or the
+run was stopped, the write goes to a person as soon as the first lookup finds
+no receipt, although a request may still be on its way. Workflows does not
+look once more, as it does when it is too late to send again. Check the case
+before you settle it.
+
 ## Native Cases creation
 
 `cases.create@1` creates a case using a stable operation key. Grant it and the
