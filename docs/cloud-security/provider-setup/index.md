@@ -33,6 +33,10 @@ extension (step 1 of
 | [1Password](onepassword.md) | Identity | SCIM bridge URL + bearer token (optionally a Connect server) |
 | [Auth0](auth0.md) | Identity | M2M application authorized on the Management API with read scopes |
 | [Cloudflare](cloudflare.md) | SaaS | One scoped read-only API token + the account ID |
+| [ServiceNow](servicenow.md) | SaaS | OAuth client limited to reading the Table API, acting as a read-only integration user |
+| [SAP BTP](sap-btp.md) | SaaS | Cloud Management service key + one read-only API credential per subaccount to assess |
+| [CrowdStrike Falcon](crowdstrike.md) | EDR settings | An API client with only **Read** scopes, plus the cloud and the customer ID |
+| [SentinelOne](sentinelone.md) | EDR settings | API token of a service user with a view-only role |
 | [GitHub](github.md) | Source control | A GitHub App installed on the org, read-only by default (write access optional, for pull-request checks and AutoFix) |
 | [GitLab](gitlab.md) | Source control | A group/project access token with `read_api` + `read_repository` |
 | [Bitbucket Cloud](bitbucket.md) | Source control | An Atlassian API token with three read scopes; the account must be a workspace member |
@@ -41,7 +45,7 @@ extension (step 1 of
 | [LimaCharlie](limacharlie.md) | LimaCharlie | An org or user API key with read permissions |
 
 [Connecting Providers](../providers.md) is the conceptual overview of the same
-sixteen connectors — what each collects and why.
+twenty connectors — what each collects and why.
 
 ## Use these guides with the wizard
 
@@ -220,6 +224,10 @@ Only once both pass does `auth` actually reach the platform.
 | [1Password](onepassword.md) | `{"scim_url": "...", "scim_token": "..."}` *(optional `connect_url`, `connect_token`)* |
 | [Auth0](auth0.md) | `{"client_id": "...", "client_secret": "..."}` |
 | [Cloudflare](cloudflare.md) | `{"api_token": "..."}` *(optional `user_api_token`)* |
+| [ServiceNow](servicenow.md) | `{"client_id": "...", "client_secret": "..."}`, or `{"username": "...", "password": "..."}` |
+| [SAP BTP](sap-btp.md) | `{"cis": {…service key…}, "global_account": {…API credential…}, "subaccounts": [{…API credential…}]}` *(only `cis` is required)* |
+| [CrowdStrike Falcon](crowdstrike.md) | `{"client_id": "...", "client_secret": "..."}` |
+| [SentinelOne](sentinelone.md) | `{"api_token": "..."}` |
 | [GitHub](github.md) | `{"private_key": "-----BEGIN RSA PRIVATE KEY-----…"}` |
 | [OpenAI](openai.md) | `{"admin_api_key": "sk-admin-..."}` |
 | [Anthropic](anthropic.md) | `{"admin_api_key": "sk-ant-admin01-..."}` and/or `{"compliance_api_key": "sk-ant-api01-..."}` |

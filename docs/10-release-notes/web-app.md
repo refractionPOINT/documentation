@@ -5,6 +5,36 @@ Release notes for the LimaCharlie web application. For the latest releases of ev
 !!! tip "Subscribe"
     Get each release as it ships with the [Web App RSS feed](https://docs.limacharlie.io/10-release-notes/web-app.xml).
 
+## 2026-12-23
+
+### Web App 6.7.5
+
+Phone layouts for Cases, service support and internet exposure in Crypto Readiness, rule tests from historical scan hits, path-based Deception readers on Windows and macOS, and notices when access scopes may hide results.
+
+#### New Features
+
+- **Cases on phones**: the Overview, the case list and the case page have a phone layout. The list shows open cases as cards, newest first, with a "Load more" button.
+- **Crypto Readiness**:
+  - The network worklist says whether each of your services supports post-quantum key exchange, and lists the services that already use it.
+  - Internet-facing services, hosts and cloud resources are marked. New Exposure and Protocol filters narrow the lists.
+  - Services and connections that still use weak or deprecated crypto get a fix that names what is weak, such as the key exchange, host key, certificate, signature or cipher.
+- **D&R rules**: a hit in a historical scan can be saved as a test, either as "Should match" or as "False positive". False positive rules have the same choice, as "Right to suppress" or "Should not be suppressed".
+- **Deception**: approved readers on Windows and macOS can be recognized by program path, for programs in the system folders.
+- **Cloud Security**:
+  - Cloud Security pages, the printed report and Crypto Readiness say when your access scopes may hide some results.
+  - The Overview and the printed report say when their totals are earlier ones, and how old they are. The Overview updates when the new totals are ready.
+- **Mitigations**: web rules that match a file name ending or a string in a request header are shown in plain words, in the mitigation details and in the catalog update comparison.
+- **Vulnerabilities**: a host's page says when its last scan could not finish a package list, because findings kept from an earlier scan can be out of date.
+- **SOC Bots**: a new link opens your AI provider accounts. The bot form shows Claude Opus 5.6 as the default model for Anthropic.
+
+#### Bug Fixes
+
+- "Build D&R rule" on an event opens the rule editor instead of the testing window. The detection can be tested while the Response is still empty.
+- Saving a scan hit or an event as a test no longer overwrites existing tests that cannot be read.
+- Tables in Cases, Email Security, Cloud Security and Vulnerabilities keep the column widths you set.
+
+---
+
 ## 2026-12-21
 
 ### Web App 6.7.4

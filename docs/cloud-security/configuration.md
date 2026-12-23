@@ -31,7 +31,7 @@ Common fields (all provider types):
 
 | Field | Meaning |
 |---|---|
-| `provider_type` | `gcp` \| `aws` \| `azure` \| `oci` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
+| `provider_type` | `gcp` \| `aws` \| `azure` \| `oci` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `servicenow` \| `sap_btp` \| `crowdstrike` \| `sentinelone` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
 | `credentials` | A `hive://secret/<name>` reference. The credential itself lives in the secret Hive — it is **not** stored inline. |
 | `compliance_credentials` | Optional second `hive://secret/<name>` reference for providers with a second credential plane (today: Anthropic's compliance/analytics key). |
 | `internal_domains` | Your own email domains (bare domains, no `@`) beyond the discoverable primary — human identities outside this set are classified external. |
@@ -53,6 +53,10 @@ Per-provider scope fields:
 | `1password` | `onepassword_scim_url` — the SCIM bridge URL; the credential is the SCIM bearer token |
 | `auth0` | `auth0_domain` — the canonical tenant domain (`*.auth0.com`); the credential is an M2M app authorized for the Management API |
 | `cloudflare` | `cloudflare_account_id` — the 32-hex account id |
+| `servicenow` | `servicenow_instance` — the instance's own host name (`*.service-now.com`, or `*.servicenowservices.com` for the US government cloud), not a custom URL. The credential is an OAuth client or an integration user |
+| `sap_btp` | `sap_btp_global_account` — the GUID of the global account. The credential holds the Cloud Management service key and the read-only API credentials |
+| `crowdstrike` | `crowdstrike_cloud` — `us-1`, `us-2`, `eu-1`, `us-gov-1` or `us-gov-2` — and `crowdstrike_cid`, the customer ID (32 hexadecimal characters, with or without the checksum). The credential is an API client with read scopes |
+| `sentinelone` | `sentinelone_console` — the console host name (`*.sentinelone.net`). The credential is the API token of a service user |
 | `github` | `github_org`, `github_app_id`, `github_installation_id` — a GitHub App installed on the org; the App private key is the credential. Optional `github_actions_app_id`, `github_actions_installation_id` and `actions_credentials`, set together, name a separate GitHub App for Code Security's writes (pull-request checks and AutoFix); without them the connection's own App is used |
 | `gitlab` | `gitlab_namespace` — the group's full path (or a user namespace); optional `gitlab_base_url` — the https root of a self-managed instance. The credential is an access token with `read_api` + `read_repository` |
 | `bitbucket` | `bitbucket_workspace` — the Bitbucket Cloud workspace slug. The credential is an Atlassian API token with `read:repository:bitbucket`, `read:workspace:bitbucket` and `read:user:bitbucket` |

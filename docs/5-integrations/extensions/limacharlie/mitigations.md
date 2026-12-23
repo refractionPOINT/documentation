@@ -77,6 +77,16 @@ A user API key follows its user's permissions. An organization API key keeps the
 
 ## Before your first audit or proposal
 
+**Check the sensor version.** Mitigations need sensor version **5.5.0 or later**, on every platform. Some types need a later one: see [Action types](#action-types). As of December 22, 2026, the **stable** version label is 5.3.24, which has no mitigations. An organization on stable has to move the hosts it wants to protect to a newer version: set the organization to **latest** or to a specific version, or put the `lc:latest` tag on those sensors first. See [Versioning and upgrades](../../../2-sensors-deployment/endpoint-agent/versioning-upgrades.md).
+
+A sensor that is too old takes the request and never answers. Mitigations reads each sensor's version and leaves such a host out before anyone approves:
+
+- An audit, a proposal and automatic proposals exclude it with the reason `sensor_too_old`, and say which version it runs and which one it needs.
+- The `exposure` request shows `sensor_version` for each host and counts the hosts that are too old under `sensors_too_old`.
+- If a host was approved before its version was known, nothing is sent to it and it shows **Unsupported** with that reason. If the change was already sent, it shows **Not reached** with that reason: update the sensor, remove the mitigation from the host, then propose it again.
+
+A version that LimaCharlie does not know does not exclude a host. It keeps a sensor's version for 30 days after the sensor last started.
+
 We recommend that you subscribe to [Vulnerability Reporting](vulnerability-reporting.md) (`ext-vulnerability-reporting`) and check that it has assessed the host. Mitigations then checks for a matching exposure even when you select a sensor explicitly. You can also use Mitigations without it, with less automation: see [Without Vulnerability Reporting](#without-vulnerability-reporting).
 
 Subscribe to [Reliable Tasking](reliable-tasking.md) (`ext-reliable-tasking`). It is required. Mitigations sends its changes and removals to sensors through it, so that a host that is offline gets them when it reconnects. Subscribing to Mitigations does not add either extension for you.
@@ -281,7 +291,7 @@ The numbers can be low until the Vulnerability Reporting extension has finished 
 
 A record's `action.type` is one of the types below. Each type has a page of its own. A monitor request for a type marked **No** is refused with `monitor_unsupported`: the type can only be enforced. On macOS, `file_write_deny` and `file_read_deny` are the only types that can be monitored. See [What can be monitored](mitigations/monitor.md#what-can-be-monitored).
 
-Mitigations need sensor version 5.5.0 or later. On Windows, port blocking and monitor mode need 5.5.1 or later. These need 5.6.0 or later: `file_write_deny`, `file_read_deny`, `kernel_feature_deny`, `service_sandbox`, `rpc_interface_deny`, `url_scheme_disable`, `asr_rule_set`, `web_path_deny` on IIS, and `windows_exec_deny` and `exec_deny` with a [location](mitigations/exec-deny-by-location.md) as the target.
+Mitigations need sensor version 5.5.0 or later (the stable label is [older than that](#before-your-first-audit-or-proposal)). On Windows, port blocking and monitor mode need 5.5.1 or later. These need 5.6.0 or later: `file_write_deny`, `file_read_deny`, `kernel_feature_deny`, `service_sandbox`, `rpc_interface_deny`, `url_scheme_disable`, `asr_rule_set`, `web_path_deny` on IIS, and `windows_exec_deny` and `exec_deny` with a [location](mitigations/exec-deny-by-location.md) as the target.
 
 | Type | Platforms | What it changes | Monitor mode |
 | --- | --- | --- | --- |
