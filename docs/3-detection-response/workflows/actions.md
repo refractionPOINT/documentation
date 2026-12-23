@@ -536,6 +536,18 @@ These reads use `lc@1`.
   rows, and the read fails. Validate a query with
   `limacharlie search validate` first.
 
+- `search.query@1`, `event.around@1` and `sensor.list@2` wait up to 30
+  seconds for their query; other platform reads have 10. An organization runs at most 8 of
+  them at once on one engine process, and fewer while it is busy. A step
+  over that waits as `ready` with reason `capacity` until its turn, and its
+  own timeout starts when it reads.
+- `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
+  host can be in several. Hashes, domains and IPs match in any case.
+- `lookup.get@1` refuses a lookup or an entry that is larger than one read
+  returns, with `lookup_too_large` or `lookup_value_too_large`. A key that the
+  lookup holds both as a plain and as an optimized entry returns the
+  optimized value, as the rest of the platform does.
+
 For example, an activity that lists the hosts that ran a file in the last
 day. A flow cannot build text, so the activity writes the query, and checks
 the hash before it puts it there:
@@ -544,7 +556,7 @@ the hash before it puts it there:
 [reads.search]
 operation = "search.query@1"
 binding = "lc"
-projection = ["/rows", "/partial"]
+projection = ["/partial", "/rows"]
 max_calls = 1
 ```
 
@@ -574,17 +586,6 @@ fields and `mtd.projection` is `true`:
            "data": {"host": "ws1", "sid": "..."}}],
  "count": 1, "partial": false}
 ```
-- `search.query@1`, `event.around@1` and `sensor.list@2` wait up to 30
-  seconds for their query; other platform reads have 10. An organization runs at most 8 of
-  them at once on one engine process, and fewer while it is busy. A step
-  over that waits as `ready` with reason `capacity` until its turn, and its
-  own timeout starts when it reads.
-- `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
-  host can be in several. Hashes, domains and IPs match in any case.
-- `lookup.get@1` refuses a lookup or an entry that is larger than one read
-  returns, with `lookup_too_large` or `lookup_value_too_large`. A key that the
-  lookup holds both as a plain and as an optimized entry returns the
-  optimized value, as the rest of the platform does.
 
 ## Notify a person
 

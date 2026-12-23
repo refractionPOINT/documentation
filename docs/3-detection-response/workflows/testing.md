@@ -122,6 +122,30 @@ fields in the `projection`. To see the shape of one, run
 `limacharlie workflow schema SensorOutput | jq '."$defs".SensorOutput'`. A fake that returns something that is not JSON, or an
 activity output that does not fit its schema, fails the test.
 
+### Run again later
+
+One `Fakes` keeps its tables between runs. To run again an hour later, move
+its clock before the next run: `fakes.clock_ms` is when the next run starts,
+and `fakes.now_ms` is where the last run ended. Records whose TTL passed are
+gone then. For the [quiet-hour recipe](language.md#one-case-until-an-hour-of-quiet),
+where `fakes()` defines the table and fakes the two writes:
+
+```python
+def test_a_new_case_after_an_hour_of_quiet():
+    f = fakes()
+    first = wf.run(inputs=ALERT, trigger=KEYED, fakes=f)
+    f.clock_ms = f.now_ms + 30 * 60_000
+    again = wf.run(inputs={**ALERT, "detect_id": "d2"}, trigger=KEYED, fakes=f)
+    assert again.output["case_number"] == first.output["case_number"]
+    f.clock_ms = f.now_ms + 2 * 3_600_000
+    later = wf.run(inputs={**ALERT, "detect_id": "d3"}, trigger=KEYED, fakes=f)
+    assert later.output["new_case"] is True
+```
+
+A new `Fakes()` starts with empty tables. Test the half-hour case too: a test
+that only checks "a new case after two hours" also passes when the table is
+never read.
+
 The table fake applies the same TTL, preconditions, `merge`, `incr` and
 `max_records` rules as the platform; both are held to one shared set of
 conformance vectors. A raising activity fails its step, and `repr(run)`

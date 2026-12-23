@@ -368,6 +368,52 @@ projects with wheels. There are no source builds and no dependency
 installation at activity runtime. `limacharlie workflow vendor` copies the
 verified wheel closure to a new directory.
 
+### Shared code in a private wheel
+
+A project holds only its own files: a symlink or a path outside it is
+refused. To share helpers between workflows, build them as a wheel and lock
+it in each project. A layout for one Git repository:
+
+```text
+shared/mspkit/        the helper package, with its own pyproject.toml
+wheels/               the built wheels
+workflows/noisy-host/ a workflow project that uses mspkit
+```
+
+1. Build a pure-Python wheel: `pip wheel --no-deps -w wheels shared/mspkit`.
+   It must be `py3-none-any`, or built for CPython 3.13 on Linux.
+2. In the project's `pyproject.toml`, name it with an exact version:
+   `dependencies = ["mspkit==1.0.0"]`. No `[build-system]`, extras,
+   markers or URLs.
+3. Write `pylock.toml` by hand. The file that `pip lock` writes has `path`
+   or `url`, which is refused. Give each wheel its file name, its size in
+   bytes and its SHA-256 (`stat -c %s` and `sha256sum`):
+
+    ```toml
+    lock-version = "1.0"
+
+    [[packages]]
+    name = "mspkit"
+    version = "1.0.0"
+    wheels = [{name = "mspkit-1.0.0-py3-none-any.whl", size = 1151, hashes = {sha256 = "<sha256 of the file>"}}]
+    ```
+
+    List each package once, sorted by name, with exactly one wheel. A package
+    that another one needs goes in its `dependencies` as
+    `[{name = "other"}]`, and must be listed too. Every listed package must be
+    needed.
+
+4. Lock with the wheels: `limacharlie workflow lock --wheels-dir ../../wheels`.
+   Pass the same `--wheels-dir` to `publish`, `render` and `package-sha256`.
+5. Activities run in your own Python during tests, so install the wheel
+   there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. In
+   pytest, give the project the wheels:
+   `project(".", wheels_dir="../../wheels")`. For the JSON suite, run
+   `limacharlie workflow test -- --workflow-wheels-dir ../../wheels`.
+
+A new version of the wheel changes the digest of every project that locks
+it. Lock and publish them all again, children before parents.
+
 ## The package digest
 
 `package_sha256` is a SHA-256 over the sorted path, role, size and digest of

@@ -701,14 +701,15 @@ and move the run. A [hold release](#release-a-hold-for-future-changes) does
 not.
 
 ```bash
-limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --at-file at.json \
-  --job-id "$(jq -r .job_id job.json)" --effect-id "$(jq -r .effect_id job.json)" \
-  --expected-revision "$(jq -r .revision job.json)" \
-  --outcome lookup --evidence-ref TICKET-123 --idempotency-key "$KEY"
+limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" \
+  --outcome lookup --evidence-ref TICKET-123
 ```
 
-Take `job.json` and `at.json` from the [job](#find-one-job) whose state is
-`needs_resolution` and that has an `effect_id`.
+The command reads the job, its step, its action and its revision from the
+run. When the outcome of several actions is unknown, add `--step` with the
+step ID, or `--job-id` for one item of a map. It prints the idempotency key
+it made on stderr: pass it with `--idempotency-key` to send the same request
+again.
 The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `lookup` to check
 for a late reply saved by Workflows, or to ask the destination. It never
 repeats the original write. `lookup` can confirm:
@@ -753,15 +754,12 @@ it, with the pointer `""`. Send the API request with two more fields:
 - `note`: 1 to 512 characters, with `applied` or `not_applied`. The run page
   and the history show it.
 
-With the CLI, put the answer in a file:
+With the CLI, give the answer with `--answer`, or in a file with
+`--answer-file`:
 
 ```bash
-echo '{"json": {"id": "7"}}' > answer.json
-limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --at-file at.json \
-  --job-id "$(jq -r .job_id job.json)" --effect-id "$(jq -r .effect_id job.json)" \
-  --expected-revision "$(jq -r .revision job.json)" \
-  --outcome applied --answer-file answer.json --note "Ticket 7 exists" \
-  --evidence-ref TICKET-123 --idempotency-key "$KEY"
+limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --outcome applied \
+  --answer '{"json": {"id": "7"}}' --note "Ticket 7 exists" --evidence-ref TICKET-123
 ```
 
 An answer that lacks a required field, or has one that does not fit, is
