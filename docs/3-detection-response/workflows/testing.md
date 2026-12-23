@@ -463,9 +463,13 @@ parent's evidence. A replay ends the step the same way and at the same time,
 and does not run the child. `matched` then speaks of what the parent
 decided, not of the child, such as whether an action of the child was
 applied. A `map`, spawned function or `join` that ran out of time is
-recorded too, and its items run again in the replay. One case stays
-`incomplete`: a `join` that times out inside a map item while the spawned
-function still waits for a signal or an approval.
+recorded too, and its items run again in the replay.
+
+When a run or a map item ended while a spawned function still waited, as
+after a `join` that ran out of time, that wait has no answer to record. A
+replay leaves the wait open and ends as the run did. A candidate that waits
+longer than the run did, or asks for something else, needs an answer that
+nobody has: the comparison is `incomplete` and names the wait.
 
 A run that waits for a person to settle a write in a child run keeps
 recording its evidence until then, so it has no replay yet.

@@ -312,8 +312,9 @@ the handler itself. `limacharlie workflow init` writes
 what you don't need: `workflow render` refuses the file while it still has
 the placeholders. In the console, the activation form has **Tell this
 channel when a run fails**, filled in when the organization has exactly one
-Feedback channel. A workflow without the alert shows "nobody is told when
-this fails". Health has `failure_alert_configured` for it.
+Feedback channel. A workflow shows "nobody is told when this fails" unless
+a message would really go out: the channel, the identity and the Feedback
+grant are all set. Health has `failure_alert_configured` for it.
 
 The handler's own message has no rate limit: during an outage, it sends one
 message per run. The policy alert has one.

@@ -21,9 +21,17 @@ API paths below are relative to `/v1/workflows/{oid}`.
 | `completed` | The run completed successfully. `handled_failures` says when a [handler](failures.md) took over from a failed step. |
 | `partial` | The run has a partial outcome; inspect jobs and effects |
 | `failed`, `blocked`, `timed_out` | Execution failed, authority or another requirement blocked it, or a deadline ended |
-| `cancelling`, `restoring` | Cancellation or required restoration is still being processed |
+| `cancelling`, `restoring` | Cancellation or required restoration is still being processed, or the run's own steps are over and something it started has not stopped yet |
 | `cancelled` | The run stopped through cancellation |
 | `needs_resolution` | An outcome or obligation of this run, or of a child run, still needs reconciliation |
+
+A run ends only once everything it started has stopped. When its own steps
+are over while a call of it is still on its way, a write of it has an
+unknown outcome, or a child run it started has not stopped, it waits. It
+shows `cancelling`, with the reason `awaiting_child` while a child run has
+not stopped, or `needs_resolution`. `ends_as` says the end it will have. It
+still counts as an active run for `max_active`. The last of these to stop
+ends it.
 
 A run state alone is not proof that every external change was undone.
 Inspect unresolved effects and restore obligations before closing an
@@ -384,7 +392,9 @@ current clock hour alone, so do not compare them with these numbers.
 the `value` and `threshold` when it was raised, and `since_ms`. With
 `workflow_policy.get`, they have `monitor_configured`, which says whether the
 policy asks for any alert, and `failure_alert_configured`, which says whether
-it sends a message when a run fails. Without it, nobody is told; see
+it sends a message when a run fails. It is `true` only when the message can
+go out: `monitor.failures`, a `channel`, an `identity` and the Feedback
+grant are all set. Otherwise nobody is told; see
 [When nobody wrote a handler](failures.md#when-nobody-wrote-a-handler).
 
 Child runs are not in the failure counts. A run counts once, when it first
@@ -765,8 +775,9 @@ run has `findings`, with `count` and `contradicted`.
 
 - The permissions are those of `run reconcile`. If you entered fields, you
   gave the run input, so you cannot approve a later step of it.
-- While the request may still be out, or Workflows still checks, the answer
-  is `STATE_CHANGED`.
+- While the request, a lookup or a resend of it may still be out, from any
+  run, or Workflows still checks, the answer is `STATE_CHANGED`. Try again
+  after `next_check_ms`.
 - The service's own answer comes first. If it arrived meanwhile
   (`late_receipt`), `applied` uses it, and `not_applied` is refused.
 - Nothing automatic changes your answer. A reply that comes later is kept.
