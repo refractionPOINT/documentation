@@ -379,6 +379,11 @@ names the case and the limit: test the extra cases with pytest instead.
 activities, and a build may start 64.", and past half of it a warning says
 that a test build may not hold it. A replay starts at most as many.
 
+The answers of the steps of one case, with the requests and receipts of its
+actions, hold at most 32 MiB together. A case above that fails the suite with
+`budget_exceeded` and names the step. A replay of a run above it ends
+`failed`.
+
 Read a build with `limacharlie workflow builds get --build-id ID` and its
 case results with `builds report`, which also needs `workflow_policy.get`. A
 failed build names the phase where it stopped in the diagnostic `step_id`.

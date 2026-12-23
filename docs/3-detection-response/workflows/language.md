@@ -354,9 +354,12 @@ answer that meets it. A poll works for every declared read.
   `every_s`. Both are numbers in the source.
 - One poll makes at most 1,000 checks, so `timeout_s` divided by `every_s`
   can be at most 1,000. A poll takes no `retry`.
-- The time starts when Workflows first looks at the step. Waiting for a
-  place among the run's parallel jobs, or for its turn to call, uses it up
-  too, so a poll can end `timed_out` without a single check.
+- The time starts when the poll first has a place among the run's parallel
+  jobs. Until then only the run's own deadline counts, so the poll keeps its
+  whole `timeout_s` however long it waits for that first place. After that,
+  waiting for a place again or for its turn to call uses the time up, so a
+  poll whose connection is at its limits can end `timed_out` without a
+  check.
 - While it waits, the poll uses no worker, sandbox or call, and takes no place
   among the run's parallel jobs. The wait survives an engine restart. A check
   that was under way is made again.
