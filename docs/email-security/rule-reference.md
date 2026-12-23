@@ -382,12 +382,20 @@ note" conditions.
 | `rewritten_url` | string | Non-empty |
 | `unverified_hint` | boolean | Non-empty |
 | `hint_mismatch` | boolean | Non-empty |
+| `gateway_stand_in` | boolean | Non-empty |
 | `redirects_resolved` | array of string | Non-empty |
 
 `unverified_hint` marks a destination derived from an author-controlled hint,
 rather than decoded from a gateway wrapper. It is a lead to investigate, not
 proof of where a click goes. `hint_mismatch` marks disagreement between that hint
 and a decoded destination; when both links are emitted, it is set on both.
+
+`gateway_stand_in` marks an address that was not in the message. Some gateways
+(Mimecast) keep the full destination on their own servers and show only its host
+name, so the parser adds an address for that host next to the gateway's own link.
+Domain checks run on the added address. Link detonation opens the gateway's link,
+because that one leads to the real page. Only the parser sets this field, and
+messages processed before it existed do not carry it.
 
 ### URLInfo
 
