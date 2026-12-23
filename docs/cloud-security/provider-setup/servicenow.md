@@ -93,8 +93,8 @@ secrets and tokens are never requested.
 | Table | Why | Preflight check |
 |---|---|---|
 | `sys_properties` | About 35 security settings, by name | `properties`, `properties_complete` |
-| `sys_user_has_role` | Who holds the `admin` and `security_admin` roles, and the roles of guest accounts | `role_assignments` |
-| `sys_user` | Name, email, status and last sign-in of administrators and integration users | `users` |
+| `sys_user_has_role`, `sys_user_role` | Who holds the `admin` and `security_admin` roles, and the roles of guest accounts | `role_assignments` |
+| `sys_user` | Name, email, status, last sign-in and integration flags of administrators and integration users. All these columns must be readable | `users` |
 
 ## Optional access
 
@@ -107,7 +107,7 @@ Everything else still works.
 | `sysevent_script_action` | Account lockout | `login_lockout` |
 | `multi_factor_criteria` | Multi-factor authentication for administrator roles | `mfa_criteria` |
 | `ip_access` | IP address rules | `ip_access` |
-| `sys_user_role_contains`, `sys_user_role` | Roles that contain `admin` | `role_inheritance` |
+| `sys_user_role_contains` | Roles that contain `admin` | `role_inheritance` |
 | `sys_ws_operation` | API endpoints without authentication | `scripted_rest` |
 | `sys_security_acl_role`, `sys_security_acl` | Sensitive tables open to the public role | `access_controls` |
 | `oauth_entity` | Lifetime of access tokens | `oauth_clients` |
@@ -128,7 +128,7 @@ tables can only be read by an administrator. There are two ways to give access.
 | | Roles | Trade-off |
 |---|---|---|
 | **A. Read-only administrator** | `admin` together with `snc_read_only` | Quick to set up. `snc_read_only` blocks every create, update and delete, even for an administrator. The account can still **read** all data, so limit it to the Table API as described below. |
-| **B. Custom role** | A new role with a read access control on each table above and its columns | The least access. It needs someone who knows ServiceNow access controls, and a new release can need changes. |
+| **B. Custom role** | A new role with a read access control on each table above and its columns. Also include it in the read roles of the `sys_properties` records that have some. Otherwise settings that are absent cannot be told from hidden ones, and are not assessed | The least access. It needs someone who knows ServiceNow access controls, and a new release can need changes. |
 
 With option A, LimaCharlie does not report its own account as an administrator,
 because `snc_read_only` stops it from changing anything.
@@ -251,7 +251,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 
 | `provider test` result | Cause | Fix |
 |---|---|---|
-| `the instance host must be <name>.service-now.com or <name>.servicenowservices.com` | The value is a custom URL, or has a port | Use the instance's own host name |
+| `the instance host must be a bare host name under service-now.com or servicenowservices.com` | The value is a custom URL, or has `https://`, a path or a port | Use the instance's own host name only |
 | `auth` fails on the OAuth token request | The client id or secret is wrong, the grant type is not enabled, or the client has no application user | Check steps 1, 5 and 7 of [Create the OAuth client](#create-the-oauth-client) |
 | `HTTP 403` on every table | The auth scope does not include the Table API with GET, or an API access policy blocks the client | Check step 2 of [Create the OAuth client](#create-the-oauth-client) |
 | `access controls hide the rest from this account` | The account sees only part of the table | Give it read access to the whole table |

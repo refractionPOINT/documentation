@@ -105,7 +105,7 @@ page.
 |---|---|---|
 | `Users.view` | Reads who the token belongs to, its scope and its expiry. Also the console users. | `auth`, `users` |
 | `Accounts.view` | The list of accounts. Not needed for a Site token. | `accounts` |
-| `Policy.view` | The agent policies | `policies`, `global_policy`, `site_policies` |
+| `Policy.view` | The agent policies | `policies`, `global_policy`, `site_policies`, `group_policies` |
 
 A Site token also requires `Sites.view`.
 
@@ -196,6 +196,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `sites` | No (Yes for a Site token) | Policies set on sites and groups, and expired sites, are not assessed. |
 | `site_policies` | No | Policies set on sites are not assessed. |
 | `groups` | No | Policies set on single groups are not assessed. |
+| `group_policies` | No | The groups are visible but their policies are not. They are not assessed. |
 | `exclusions` | No | Exclusions are not assessed. |
 | `users` | No | Console users and their two-factor authentication are not assessed. |
 | `service_users` | No | Service users and the age of their tokens are not assessed. |
@@ -211,5 +212,5 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `auth` fails: `the console rejected the API token` | The token is wrong, revoked or expired | Create a new token for the service user and update the secret |
 | A check fails: `add the "..." permission` | The role lacks that View permission, or the token's scope is too small for the setting | Add the permission to the role. If it is already there, the setting needs an Account or Global token |
 | `users` or `service_users` says the list is empty | There are none at this scope, or the role cannot see them | Compare with the console, then check the permission |
-| Policies are reported as not all read | A single account has more than about 5,000 sites and groups with their own policy | What was read is assessed, and nothing already stored is removed. Contact support if you need the rest |
+| Policies are reported as not all read | The policy of a listed site or group cannot be read, or a single account has more than about 5,000 sites and groups with their own policy | What was read is assessed, and nothing already stored is removed. Check `Policy.view`. Contact support if you need the rest |
 | Results stop updating | The token expired | Create a new token and update the secret |

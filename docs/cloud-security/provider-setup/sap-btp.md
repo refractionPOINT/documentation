@@ -51,7 +51,8 @@ the finding links to it.
 - More than two administrators of the global account, or of a subaccount, sign
   in through the default identity provider. Two are allowed as emergency access.
 - A custom role collection lets its holders manage users and roles.
-- Users have not signed in for more than 180 days.
+- Users last signed in more than 180 days ago. A user without a recorded sign-in is
+  not counted.
 
 **Tokens, secrets and applications**:
 
@@ -82,6 +83,9 @@ Not checked:
 - Members of identity provider groups that are mapped to a role collection. Only
   the number of mappings is visible.
 - Entitlements, destinations, service bindings and the audit log.
+- More than 100,000 applications or 25,000 administrators in one connection. An
+  administrator is counted once for each subaccount. What is beyond that is shown
+  as not assessed.
 
 ## Prerequisites
 
@@ -114,7 +118,8 @@ else still works.
 | Read-only API credential of a **subaccount**, one for each | Every check of that subaccount except beta features and production use | `subaccount_credentials`, `subaccount_coverage` |
 
 One connection holds up to 500 subaccount credentials. A subaccount without one
-is listed as not assessed, never as clean.
+is listed as not assessed, never as clean. If you remove a subaccount's credential
+later, its last results stay until you add a new one or the subaccount is deleted.
 
 !!! info "No write access"
     The connector only sends read requests. It refuses an API credential that was
@@ -162,8 +167,8 @@ wait and run that command again.
 
 You can also do this in the SAP BTP cockpit. Open the subaccount, go to
 **Services → Instances and Subscriptions**, create an instance of
-**Cloud Management Service** with the plan **central-viewer**, and add a binding or
-service key. Save its JSON as `cis.json`.
+**Cloud Management Service** with the plan **central-viewer**, select **Other** as
+the runtime environment, and add a binding. Save its JSON as `cis.json`.
 
 ### 2. API credential of the global account
 
@@ -240,6 +245,10 @@ jq -n --slurpfile cis cis.json --slurpfile ga global.json \
   --slurpfile subs <(cat subaccount-*.json) \
   '{cis: $cis[0], global_account: $ga[0], subaccounts: $subs}' > sap-btp-secret.json
 ```
+
+If you skipped step 2, leave out `--slurpfile ga global.json` and
+`global_account: $ga[0],`. If you skipped step 3, leave out the `subs` line and
+`subaccounts: $subs`.
 
 For CLI setup, store it:
 

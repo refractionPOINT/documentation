@@ -84,6 +84,7 @@ Not checked:
 - Certificate-based and application abuse exclusions.
 - Exclusion patterns that can be read in more than one way, for example `*.exe`
   without a leading path. They are listed as not assessed.
+- The roles of more than 25,000 console users. The rest are shown as not assessed.
 
 ## Prerequisites
 
@@ -100,7 +101,7 @@ Not checked:
 
     Falcon shows the API address (**Base URL**) when you create the API client.
 
-- Your **customer ID** (CID), 32 letters and digits. It can be followed by a dash
+- Your **customer ID** (CID), 32 hexadecimal characters. It can be followed by a dash
   and a two-character checksum. Both forms are accepted.
 
 !!! note "Falcon Flight Control"
