@@ -151,6 +151,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `GRANT_EXCEEDED` | The live policy no longer grants something the release needs, such as an extension action in `extensions`. Write the policy with the grant. |
 | `UNSUPPORTED_VERSION` | The region no longer runs the sandbox or compiler that built the live release, and refuses its starts. Health shows [`rebuild_required`](operations.md#numbers). Rebuild the workflow and release it again. |
 | `ENGINE_OLDER_THAN_PACKAGE` | The region runs an older engine than the one that built the package, such as after a rollback. Retry later: nothing needs a rebuild, and runs in progress wait. |
+| `NEWER_ENGINE` | A newer engine than the region runs now wrote the run's state, such as before a rollback. A signal, an answer, a cancel or a settle of that run is refused, and nothing was done. Retry once the region runs that engine again. |
 | `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review) |
 | `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
 | `STALE_REFERENCES` | A record that the release uses was recreated, or a connection or a table's `columns` changed. [Write the policy again](releases.md#when-to-write-the-policy-again). If the record is disabled, enable it instead. |

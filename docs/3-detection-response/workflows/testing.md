@@ -449,6 +449,27 @@ would do from there is not known. An `incomplete` replay also lists in `missing`
 what it lacks, up to 32 entries, mostly with the same reasons as an export's
 `omitted`.
 
+When the flow reads `trigger`, the evidence keeps how the run started: its
+`kind`, `key`, `source_oid`, `rule` and `late_ms`, and an export holds them
+too. A key holds whatever the rule or caller put in it, such as a host or a
+user name, so treat it like the rest of the evidence. A replay gives the
+candidate those values. Evidence recorded without them, before the evidence
+kept them or from a version that did not read `trigger`, replays a version
+that reads it as `incomplete`, and `missing` has `{"kind": "run", "field":
+"trigger", "reason": "not_recorded"}`.
+
+A child workflow step that ran out of its time is recorded as that, in the
+parent's evidence. A replay ends the step the same way and at the same time,
+and does not run the child. `matched` then speaks of what the parent
+decided, not of the child, such as whether an action of the child was
+applied. A `map`, spawned function or `join` that ran out of time is
+recorded too, and its items run again in the replay. One case stays
+`incomplete`: a `join` that times out inside a map item while the spawned
+function still waits for a signal or an approval.
+
+A run that waits for a person to settle a write in a child run keeps
+recording its evidence until then, so it has no replay yet.
+
 Compare the proposed changes as well as the final outputs. A candidate can
 return the same summary while proposing a different destination or more
 requests. Replay cannot recover observations that were never captured.

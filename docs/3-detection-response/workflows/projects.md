@@ -103,8 +103,7 @@ open:
 open object declares is still checked, it may leave out `properties`, and the
 size limit of an activity's inputs still applies. The activity reads what it
 needs and returns that. The top level stays closed, and so does every other
-schema: an activity's outputs, and a workflow's inputs, outputs and config. An
-open object needs a package built with generation 4 of the catalog.
+schema: an activity's outputs, and a workflow's inputs, outputs and config.
 
 | Resource class | Memory | CPU |
 | --- | --- | --- |

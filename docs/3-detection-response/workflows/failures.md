@@ -152,12 +152,14 @@ Any other reason ends the run as it does without a handler.
   `if` it is refused: return from the branch that goes on, and `raise` after
   it. `raise X` is refused.
 - An effect in the handler with the same operation and the same
-  `operation_key` as the step that failed is refused with `reused_key`:
-  "Give the second action its own key". One key names one action. The same
-  goes for an effect in a function that the handler runs, when its key is
-  made only of `config`, `trigger`, `w.run_id` and constants. Keys that
-  differ in the code but are equal in the data are still blocked when the
-  run sends.
+  `operation_key` as the step that failed, but another intent, is refused
+  with `reused_key`. One key names one action. Give the second action its own
+  key, or send the same intent again: after a
+  [refusal with a reason](actions.md#business-keys-and-receipts), the key is
+  free for the same change. The same goes for an effect in a function that
+  the handler runs, when its key is made only of `config`, `trigger`,
+  `w.run_id` and constants. Keys that differ in the code but are equal in the
+  data are still blocked when the run sends.
 - An approval covers one send. A handler that sends again with it is
   `blocked` with `approval_mismatch`. Ask for a new approval instead.
 - Every step of a handler passes the policy, the budget and the approval
@@ -278,6 +280,12 @@ A run that handled a failure ends `completed`, not plain green:
   `count`. One D&R rule on it covers every tenant.
 - No policy alert is sent for a handled failure. The author decided what to
   do.
+- A [capture](data.md#capture-evidence-deliberately) keeps the reason of the
+  failed step, and a replay enters the handler with it. What the service said
+  in an `http_refused` is kept as far as `capture_fields` names
+  `<step>.status` and `<step>.json`, and the case of a `case_merged` when it
+  names `<step>.merged_into`. Without them the replay is `incomplete` and
+  names the step.
 
 ## When nobody wrote a handler
 
@@ -357,10 +365,8 @@ too:
 case ran, under "workflow handlers that no case ran". It is a note, and
 fails nothing. See [Tests and local runs](testing.md).
 
-## Older packages and engines
+## Older packages
 
-`except Failed` needs a package built with generation 4 of the catalog.
-Rebuild the workflow to use it. A package of an older generation keeps
-running as it is, and one that has a handler node is refused when it is
-opened. An engine older than generation 4 answers a start of such a package
-`ENGINE_OLDER_THAN_PACKAGE`: new starts are refused, and open runs wait.
+To use `except Failed` in a workflow built before it existed, lock and build
+it again with a current `limacharlie` CLI. Until then, the old package keeps
+running as it is.

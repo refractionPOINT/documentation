@@ -55,8 +55,10 @@ When a run starts to wait for an approval, the
 sends a message to `monitor.channel`, by Slack, email, Telegram or Microsoft
 Teams, with the kind `approval` of
 [`send_notification`](../../5-integrations/extensions/limacharlie/feedback.md#send_notification-parameters).
-The message shows the action, such as "Isolate a sensor", the target, how
-many approvals wait, and when they expire. Its one link opens the run in the
+The message shows the action, such as "Isolate a sensor", the sensor's
+name (or its ID), how many approvals wait, and when the first one expires.
+None of it is the author's text, and it never holds the action's arguments
+or the run's inputs. Its one link opens the run in the
 console. It has no buttons: the person decides in the console, where their
 own `workflow.approve` permission is checked. The chat account is not a
 LimaCharlie user, so nobody can decide from the chat.
@@ -64,7 +66,12 @@ LimaCharlie user, so nobody can decide from the chat.
 - `approvals` is off when it is absent or `false`. It uses the same
   `channel`, `identity` and grant as `failures`, and is enough on its own
   for a valid `monitor`.
-- It is a live setting: changing it in the policy needs no new release.
+- It is a live setting: changing it in the policy needs no new release, and
+  applies to runs already under way. A paused policy sends no message.
+- Without a `channel`, there is no message. Workflows still records a
+  `workflow_monitor_alert` event and a monitor entry with the reason
+  `approval`.
+- A channel that refuses or does not answer never delays or fails the run.
 - Without it, nobody is told, and the console says "nobody is told when
   this waits for approval".
 - Approvals in a map, a group or a child run count too. For a child run, the

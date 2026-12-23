@@ -168,7 +168,7 @@ a replay.
   that key selects its own part.
 
 Without a `projection`, the flow gets the whole answer. No other action takes
-one. A send projection needs a package built with generation 4 of the catalog.
+one.
 
 To ask the service again until a job is done, use
 [`w.poll`](language.md#ask-until-it-is-ready).
