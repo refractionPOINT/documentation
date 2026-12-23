@@ -304,11 +304,11 @@ respond:
       note: '{{ "Finding closed: condition no longer detected by sweep" }}'
 ```
 
-This rule resolves the case on every `cloud_finding.closed`. Some findings close
-without being fixed, and their event carries a `closed_reason`. For example,
-`below_severity_floor` can mean that an image finding fell to a severity you get
-no [events](configuration.md#emission-the-event-feed) for, while it is still open
-in the console. To leave those cases open, use this `detect` block instead:
+This rule resolves the case on every `cloud_finding.closed`, whatever its
+`closed_reason`. One reason, `below_severity_floor`, can mean that a container
+image finding fell to a severity you get no
+[events](configuration.md#emission-the-event-feed) for, while it is still open in
+the console. To leave its case open, use this `detect` block instead:
 
 ```yaml
 detect:
@@ -317,10 +317,16 @@ detect:
   rules:
     - op: exists
       path: event/fingerprint
-    - op: exists
+    - op: is
       path: event/closed_reason
+      value: below_severity_floor
       not: true
 ```
+
+The same reason is sent when you raise the
+[Code Security severity floor](code-security/policy.md#severity-floor), and those
+findings really are closed. The event does not tell the two apart, so with this
+variant you close the cases of those code findings by hand.
 
 **Reopen a case that was closed while the cloud wasn't actually fixed:**
 

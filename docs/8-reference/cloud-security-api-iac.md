@@ -305,8 +305,8 @@ respond:
       note: '{{ "Finding closed: condition no longer detected by sweep" }}'
 ```
 
-This also matches findings that closed without being fixed, which carry a
-`closed_reason`. To leave those cases open, see
+This also resolves the case of an image finding that only fell below the severity
+you get events for. To leave that case open, see
 [the variant](../cloud-security/automation.md#findings-cases-automation).
 
 **Reopen a case that was closed while the cloud wasn't actually fixed:**

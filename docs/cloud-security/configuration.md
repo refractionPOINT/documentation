@@ -248,7 +248,7 @@ Controls which Cloud Security events reach the organization's event stream:
 | `resource_events` | `cloud_resource.*` inventory change events | off |
 | `finding_events` | `cloud_finding.*` lifecycle events | on |
 | `ops_events` | operational events — `cloudsec.sweep_failed` and the [Code Security events](code-security/reference.md#events) | off |
-| `severity_floor` | drop finding events below this severity (`CRITICAL` … `INFO`); the first-sync summary still counts the whole estate | none; for container image findings, see the table below |
+| `severity_floor` | drop `cloud_finding.created` and `.updated` events below this severity (`CRITICAL` … `INFO`); `.closed` is always sent, and the first-sync summary still counts the whole estate | none; for container image findings, see the table below |
 | `suppress_first_sync` | emit one summary instead of a per-finding flood on the first / rebuild sweep | on |
 
 Which finding events you get for each `severity_floor`:
@@ -272,7 +272,7 @@ Which finding events you get for each `severity_floor`:
 - **Under the default limit,** an image finding that rises to high arrives as `cloud_finding.created`. One that
   falls to medium or low arrives as `cloud_finding.closed` with
   `closed_reason: below_severity_floor`, although it is still open. If a rule
-  closes cases on that event, see
+  resolves cases on that event, see
   [the variant that skips it](automation.md#findings-cases-automation).
 - **The floor affects events only.** Every finding stays in the console and in the API.
 
