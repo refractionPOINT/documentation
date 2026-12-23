@@ -344,10 +344,23 @@ inputs = { flag = true }
 
 Use a five-field cron expression of digits, `*`, `/`, `,` and `-` only:
 names such as `MON-FRI` or `JAN`, `?`, `L` and `@daily` are refused. Write
-`1-5` for Monday to Friday. Use an IANA time zone, such as
-`Europe/Paris`, and inputs that match the input schema. Publishing checks
-neither: activating the release refuses a wrong schedule with
-`CONFIG_INVALID` and the field `schedule`. `missed = "skip"` drops slots missed during an
+`1-5` for Monday to Friday. The day of the week goes from 0 to 6, with 0 for
+Sunday, and `7` is refused. When both the day of the month and the day of the
+week are set, a day that matches either one counts. Use an IANA time zone,
+such as `Europe/Paris`, and inputs that match the input schema.
+
+`limacharlie workflow lock`, `validate`, `build` and `test` check the schedule
+as the service does. `lock` and `validate` print the next three starts on
+stderr:
+
+```text
+Next starts, in America/Los_Angeles: Mon 2026-12-28 09:00 (2026-12-28 17:00 UTC), ...
+```
+
+Without time zone data on your computer, they say that the zone is not
+checked; `pip install tzdata` adds it. Publishing does not check the
+schedule: activating the release refuses a wrong one with `CONFIG_INVALID`
+and the field `schedule`. `missed = "skip"` drops slots missed during an
 interruption; `once` runs one catch-up. Publish, then set
 `allow_schedule: true` in the policy. A policy write that passes the platform's
 check arms, moves or stops the schedule about 2 seconds later. If the release

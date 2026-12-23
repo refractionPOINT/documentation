@@ -385,9 +385,12 @@ workflows/noisy-host/ a workflow project that uses mspkit
 2. In the project's `pyproject.toml`, name it with an exact version:
    `dependencies = ["mspkit==1.0.0"]`. No `[build-system]`, extras,
    markers or URLs.
-3. Write `pylock.toml` by hand. The file that `pip lock` writes has `path`
-   or `url`, which is refused. Give each wheel its file name, its size in
-   bytes and its SHA-256 (`stat -c %s` and `sha256sum`):
+3. Start `pylock.toml` with `lock-version = "1.0"` and run
+   `limacharlie workflow lock --wheels-dir ../../wheels`. It refuses the
+   missing package and prints the entry to add, with the wheel's file name,
+   size and SHA-256. Paste it and lock again. The file that `pip lock` writes
+   names a local wheel with `archive`, which the service does not read. The
+   result:
 
     ```toml
     lock-version = "1.0"
@@ -403,13 +406,12 @@ workflows/noisy-host/ a workflow project that uses mspkit
     `[{name = "other"}]`, and must be listed too. Every listed package must be
     needed.
 
-4. Lock with the wheels: `limacharlie workflow lock --wheels-dir ../../wheels`.
-   Pass the same `--wheels-dir` to `publish`, `render` and `package-sha256`.
+4. Pass the same `--wheels-dir` to `publish`, `render` and `package-sha256`.
 5. Activities run in your own Python during tests, so install the wheel
-   there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. In
-   pytest, give the project the wheels:
-   `project(".", wheels_dir="../../wheels")`. For the JSON suite, run
-   `limacharlie workflow test -- --workflow-wheels-dir ../../wheels`.
+   there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. Then
+   run `limacharlie workflow test --wheels-dir ../../wheels`: the JSON suite
+   and `project(".")` in your tests both get the wheels. In your own pytest
+   command, add `-p limacharlie.workflow.testing.plugin --workflow-wheels-dir ../../wheels`.
 
 A new version of the wheel changes the digest of every project that locks
 it. Lock and publish them all again, children before parents.
