@@ -211,8 +211,8 @@ hours late. Change it like any [live control](governance.md#live-controls).
   began. It is absent for a run that began on time.
 
 A flow reads the same number as `trigger["late_ms"]`. It is always a number:
-0 for a run that began on time, for every start that does not come from a
-D&R rule, and in a child run. Use it to skip an action that is no use any
+0 for a run that began on time, for every start that neither comes from a
+D&R rule nor from a [schedule](#late-and-missed-slots), and in a child run. Use it to skip an action that is no use any
 more. This flow pages the on-call person only when the alert is less than 10
 minutes old:
 
@@ -233,7 +233,7 @@ async def main(w, alert):
 Read it by that name. A flow that returns or passes on the whole `trigger`
 finds `late_ms` there only when it also reads `trigger["late_ms"]`. A replay
 gives the value of the recorded run. In a test, set `late_ms` in the trigger
-of a `dr` start; see [Write a pytest test](testing.md#write-a-pytest-test).
+of a `dr` or `schedule` start; see [Write a pytest test](testing.md#write-a-pytest-test).
 
 ### Fields that can be missing
 
@@ -360,24 +360,71 @@ Next starts, in America/Los_Angeles: Mon 2026-12-28 09:00 (2026-12-28 17:00 UTC)
 Without time zone data on your computer, they say that the zone is not
 checked; `pip install tzdata` adds it. Publishing does not check the
 schedule: activating the release refuses a wrong one with `CONFIG_INVALID`
-and the field `schedule`. `missed = "skip"` drops slots missed during an
-interruption; `once` runs one catch-up. Publish, then set
+and the field `schedule`. `missed` says what happens to a late slot; see
+[Late and missed slots](#late-and-missed-slots). Publish, then set
 `allow_schedule: true` in the policy. A policy write that passes the platform's
 check arms, moves or stops the schedule about 2 seconds later. If the release
 is not live yet, Workflows looks again 7, 22 and 82 seconds after the write.
-A rescan about every 10 minutes catches a write that skipped the check. Read
+Any other policy write, such as a pause, a resume, a disable or a delete,
+reaches Workflows within seconds. If that notice is lost, a rescan about
+every 10 minutes catches it. Read
 the schedule with
 `limacharlie workflow schedule get --workflow NAME`: its `state` is
 `scheduled` or `disabled`, also right after the first write.
 Each slot has a stable delivery identity, and admission limits still apply.
 
 A scheduled run gets the `inputs` of `[schedule]`, the same for every slot.
-It does not know which slot started it: `trigger["late_ms"]` is 0, and
-`ctx.clock` is when the run started. With `missed = "skip"`, a slot starts
-only within a minute of its time, so the start time is the slot. With
-`missed = "once"`, a catch-up can start hours later. A report that names a
-day should then take its period from a table record that the run writes when
-it is done, not from the clock.
+
+### Late and missed slots
+
+A slot is a time at which the schedule is due. Workflows can reach it late:
+after an outage, or because many organizations share the time. `missed`
+says what happens then:
+
+- `once`: the run always starts, however late. After several missed slots
+  there is one run, for the first of them, and the next run is at the next
+  slot.
+- `skip`: a slot still starts while it is at most 15 minutes late, or half the
+  time to the next slot if that is less. That is 15 minutes for a daily or
+  hourly schedule, 5 minutes for one every 10 minutes, and 30 seconds for one
+  every minute. Later than that, the slot is skipped, and Workflows goes on
+  with the first slot that is not too late, which may be one of just now.
+
+Skipped slots are reported. The organization gets one
+[`workflow_starts_late`](operations.md#health-events) event with
+`trigger: "schedule"` and `too_old`, the number of slots skipped in a row.
+Past 1,000, it means at least 1,000. `max_start_delay_seconds` and
+`START_TOO_OLD` never apply to a schedule.
+
+A paused or disabled policy has no slots, so a resume makes up for nothing:
+the schedule goes on with its next slot.
+
+`trigger["late_ms"]` of a scheduled run is its start minus its slot, and
+`run get` shows the same `late_ms`. A few seconds are normal, so treat a run
+as late only from a minute on. A daily report that catches up late finds its
+day from it: pass the number to the first step, where `ctx.clock` minus
+`late_ms` is the slot.
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, inputs):
+    day = await w.activity("day", "report_day", {"late_ms": trigger["late_ms"]})
+    return day
+```
+
+```python
+import datetime
+
+
+def report_day(ctx, inputs):
+    slot = datetime.datetime.fromtimestamp((ctx.clock - inputs["late_ms"]) / 1000, datetime.UTC)
+    return {"day": (slot - datetime.timedelta(days=1)).date().isoformat()}
+```
+
+A replay reads the same `late_ms`.
 
 ## Subflows
 

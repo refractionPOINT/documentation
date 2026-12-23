@@ -82,8 +82,8 @@ Three names are always in scope: the input parameter, `config` (the
 release's frozen profile configuration) and `trigger`. `trigger["kind"]`
 is `manual`, `dr`, `webhook`, `schedule`, `key` (a successor started by
 leftover keyed events) or `subflow`. `trigger["late_ms"]` is how
-many milliseconds later than asked a D&R start began, and 0 for every other
-run; see [When a start can't begin at once](triggers.md#when-a-start-cant-begin-at-once).
+many milliseconds later than asked a D&R start or a scheduled run began, and
+0 for every other run; see [When a start can't begin at once](triggers.md#when-a-start-cant-begin-at-once).
 `key`, `source_oid` and `rule` are absent when they do not apply, so read them with a default:
 `trigger.get("key", "") != ""` is true only in a keyed run. `source_oid` is
 the organization the event came from, stamped by the platform, so a flow in a
