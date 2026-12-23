@@ -251,7 +251,7 @@ case sensitive: false
 
 **Note**: The `matches` operator defaults to **case-insensitive** matching unless `case sensitive: true` is explicitly set. This is the opposite of other operators like `is` and `contains`, which default to case-sensitive.
 
-Supports the `file name` and `sub domain` transforms.
+The `file name` and `sub domain` transforms have no effect on `matches`. The expression is always tested on the whole value.
 
 ### Logical Operations
 
@@ -348,6 +348,8 @@ value: 1000
 length of: true
 ```
 
+`value` must be a plain number, not a quoted one, or a lookback to a number. Sensor variables are not supported.
+
 #### `string distance` - Levenshtein Distance
 
 Measures string similarity using edit distance. The `value` parameter can be a single string or a list of strings.
@@ -358,8 +360,10 @@ path: event/DOMAIN_NAME
 value:
   - onephoton.com
   - www.onephoton.com
-max: 2
+max: 3
 ```
+
+The distance must be **lower than** `max`, so `max: 3` matches values that are 1 or 2 edits away. The exact same string never matches.
 
 Supports the `file name` and `sub domain` transforms.
 
@@ -425,6 +429,8 @@ op: is tagged
 tag: "critical_server"
 ```
 
+Tags are stored in lowercase. The case of `tag` in the rule does not matter.
+
 #### `lookup` - External Resource Integration
 
 Looks up a value against a lookup resource such as a threat feed.
@@ -471,7 +477,7 @@ Slice notation examples:
 - `0:2` — first 2 components: `aa.bb` from `aa.bb.cc.dd`
 - `-1` — last component: `cc` from `aa.bb.cc`
 - `1:` — all from index 1: `bb.cc` from `aa.bb.cc`
-- `:` — test each component individually
+- `-2:` — last 2 components: `bb.cc` from `aa.bb.cc` (the whole domain is tested too)
 
 #### `is older than` - Age Comparison
 
@@ -570,9 +576,11 @@ with events:
 
 #### Stateful Parameters
 
-- `count`: Required number of matches (default: 1)
-- `within`: Time window in seconds
+- `count`: Required number of matches, a plain number of 1 or more (default: 1)
+- `within`: Time window in seconds, a plain number. Set it every time you use `count`: with `with events`, a count without a window restarts when any process exits on the host.
 - `report latest event: true`: Report the final event in the chain instead of the initial event
+
+Every nested rule needs its own `event:`. When you count events that must meet several conditions, add `is stateless: true` to the `and` or `or` that holds them. See [Counting Events](../stateful-rules.md#counting-events).
 
 ### Time-Based Parameters
 
@@ -607,11 +615,11 @@ Within a stateful rule (`with child`, `with descendant`), forces an operator and
 
 ```yaml
 with child:
+  event: NEW_PROCESS
   op: and
   is stateless: true
   rules:
     - op: ends with
-      event: NEW_PROCESS
       path: event/FILE_PATH
       value: evil.exe
       case sensitive: false
@@ -662,7 +670,7 @@ path: event/FILE_PATH
 value: '[[known-good-processes]]'
 ```
 
-Variables are set using the `add var` response action and can hold multiple values. The operator checks if the value at `path` matches **any** value in the variable.
+Variables are set using the `add var` response action and can hold multiple values. The operator checks if the value at `path` matches **any** value in the variable. This works with `is`, `contains`, `starts with` and `ends with`, on text fields.
 
 ---
 
@@ -691,7 +699,7 @@ Creates a detection (alert) that is sent to the detection output stream, the Det
 - `metadata`: Free-form key-value data (appears as `detect_mtd` in the detection)
 - `detect_data`: Free-form field for extracting specific elements into a known format
 
-The `name`, `metadata`, and `detect_data` parameters support [template strings](../../4-data-queries/template-transforms.md). Note that the template context is the detection itself, so use `.detect.event.USER_NAME` not `.event.USER_NAME`.
+The `name`, `metadata`, and `detect_data` parameters support [template strings](../../4-data-queries/template-transforms.md). They do not read the same data. `name` reads the event, so use `{{ .event.USER_NAME }}`. `metadata` and `detect_data` read the detection, so use `{{ .detect.event.USER_NAME }}`.
 
 ### `output` - Data Routing
 
@@ -732,9 +740,9 @@ Manages sensor tags for organization and targeting.
 
 **Parameters:**
 
-- `tag`: Tag name
-- `ttl`: Optional, seconds until the tag expires
-- `entire_device`: Optional boolean; when `true`, applies the tag to all sensors sharing the same Device ID
+- `tag`: Tag name, stored in lowercase
+- `ttl`: Optional, seconds until the tag expires, as a plain number (`86400`, not `"86400"` or `24h`)
+- `entire_device`: Optional boolean; when `true`, applies the tag to all sensors sharing the same Device ID. Nothing happens if the sensor that matched already has the tag.
 
 ### `add var` / `del var` - Sensor Variables
 
@@ -750,8 +758,8 @@ Manages sensor-specific variables for cross-rule state tracking.
 **Parameters:**
 
 - `name`: Variable name
-- `value`: Value to store (supports lookback `<<path>>` syntax)
-- `ttl`: Optional, seconds until the variable expires
+- `value`: Text to store (supports lookback `<<path>>` syntax)
+- `ttl`: Seconds until the value expires, as a plain number. Always set it: without it, the value lasts about one second.
 
 Variables set here can be referenced in detection rules using `[[variable_name]]` syntax. See [Sensor Variables](../sensor-variables.md) for detailed usage.
 
@@ -882,7 +890,7 @@ All response actions support `suppression` to manage repetitive or noisy alerts.
 - `min_count`: Minimum threshold before executing (requires both `min_count` and `max_count`)
 - `period` (required): Time window as a duration string from `1s` to `720h`, such as `30m`, `1h` or `168h` (units `ns`, `us`, `ms`, `s`, `m`, `h`; no `d`). Never a number: `period: 3600` is rejected, unlike `ttl` on `add tag`, which is seconds.
 - `is_global`: `true` for organization-wide suppression, `false` (default) for per-sensor
-- `keys` (required): Non-empty list of strings that form the uniqueness key (supports templates)
+- `keys` (required): Non-empty list of strings that form the uniqueness key (supports templates). The values are joined with nothing between them, so put a constant such as `'|'` between two templates.
 - `count_path`: Path to an integer in the event for variable-count increments
 
 Key templates support three namespaces:
@@ -912,6 +920,7 @@ case sensitive: false
 with child:
   event: NEW_PROCESS
   op: and
+  is stateless: true
   rules:
     - op: ends with
       path: event/FILE_PATH
@@ -1009,7 +1018,7 @@ Templates enable dynamic content generation in response actions using Go templat
 
 ```yaml
 - action: report
-  name: "detected {{ .detect.event.FILE_PATH }} on {{ .routing.hostname }}"
+  name: "detected {{ .event.FILE_PATH }} on {{ .routing.hostname }}"
   metadata:
     sensor_id: "{{ .routing.sid }}"
 ```
@@ -1040,17 +1049,17 @@ resource: hive://lookup/threat_intel
 case sensitive: false
 ```
 
-#### YARA Resources (Artifact Target)
+#### YARA Resources
 
-Apply YARA rules to artifact content:
+There is no YARA operator in detections. Run a YARA rule from the response instead, with the [`yara_scan`](../../8-reference/endpoint-commands.md#yara_scan) command. This scans the executable of the process that matched:
 
 ```yaml
-target: artifact
-artifact type: file
-detect:
-  op: yara
-  resource: hive://yara/malware_rules
+- action: task
+  command: yara_scan hive://yara/malware_rules -f "{{ .event.FILE_PATH }}"
+  investigation: yara-scan
 ```
+
+A match comes back as a [`YARA_DETECTION`](../../8-reference/edr-events.md#yara_detection) event, which another rule can detect. See [YARA rules](../../7-administration/config-hive/yara.md) to store the rule.
 
 ---
 
@@ -1546,6 +1555,7 @@ detect:
   with descendant:
     event: NEW_PROCESS
     op: or
+    is stateless: true
     rules:
       - op: and
         rules:
@@ -1604,6 +1614,7 @@ detect:
   with child:
     event: NEW_PROCESS
     op: or
+    is stateless: true
     rules:
       - op: and
         rules:
@@ -1732,7 +1743,7 @@ path: event/NETWORK_ACTIVITY/?/SIGNATURES/?/ISSUER
 
 #### Stateless Where Possible
 
-Use `is stateless: true` within stateful rules when correlation isn't needed for a specific sub-rule.
+Use `is stateless: true` within stateful rules when all the conditions of a sub-rule must be met by the same event.
 
 ### Suppression Best Practices
 
@@ -1743,9 +1754,10 @@ Use specific, meaningful suppression keys:
 ```yaml
 suppression:
   keys:
-    - '{{ .routing.sid }}'
-    - '{{ .event.FILE_PATH }}'
     - 'my-rule-name'
+    - '{{ .event.USER_NAME }}'
+    - '|'
+    - '{{ .event.FILE_PATH }}'
   max_count: 5
   period: 1h
 ```
@@ -1816,7 +1828,7 @@ suppression:
 #### Template Errors
 
 - Validate Go template syntax.
-- Remember that `report` templates operate on the detection context (`.detect.event.*`), not the raw event (`.event.*`).
+- In `report`, `name` reads the event (`.event.*`), while `metadata` and `detect_data` read the detection (`.detect.event.*`).
 - Use conditional logic for optional fields: `{{ if .event.FIELD }}{{ .event.FIELD }}{{ end }}`.
 - Test secret and variable references are properly configured.
 

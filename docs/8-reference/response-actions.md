@@ -48,6 +48,16 @@ A suppression descriptor has these fields:
 
 The `keys` parameter is a list of strings that support [templating](../4-data-queries/template-transforms.md). Together, the unique combination of values of all those strings (ANDed) will be the uniqueness key this suppression rule uses. By adding to the keys the `{{ .event.FILE_PATH }}` template, we indicate that the `FILE_PATH` of the event generating this `report` is part of the key, while the constant string `evil process-detected` is just a convenient way for us to specify a value related to this specific detection. If the `evil process-detected` component of the key was not specified, then *all* actions that also just specify the `{{ .event.FILE_PATH }}` would be contained in this suppression. This means that using `is_global: true` and a complex key set, it is possible to suppress some actions across multiple Actions across multiple D&R rules.
 
+The values are joined with nothing between them, so two different sets of values can give the same key: `10.0.0.1` followed by `1443` is the same key as `10.0.0.11` followed by `443`. When two templates follow each other, put a constant between them:
+
+```yaml
+keys:
+  - 'new-connection'
+  - '{{ .event.IP_ADDRESS }}'
+  - '|'
+  - '{{ .event.PORT }}'
+```
+
 Key templates support three namespaces:
 
 - `{{ .event.* }}` — fields from the event payload
@@ -154,13 +164,17 @@ Actions allow you to specify "what" happens after a detection is found.
   ttl: 30 # optional
 ```
 
-Adds or removes Tags on the sensor.
+Adds or removes Tags on the sensor. Tags are stored in lowercase, whatever the case used in the rule.
+
+`add tag` does nothing when the sensor already has the tag, so it does not restart the `ttl` of an existing tag. `remove tag` does nothing when the sensor does not have it.
 
 #### Optional Parameters
 
-The `add tag` action can optionally take a `ttl` parameter that is a number of seconds the tag should remain applied to the sensor.
+The `add tag` action can optionally take a `ttl` parameter that is a number of seconds the tag should remain applied to the sensor. Write a plain number, such as `ttl: 300`. Any other form, such as `ttl: "300"` or `ttl: 5m`, is ignored and the tag stays on the sensor as if there was no `ttl`.
 
 The `add tag` action can optionally have the `entire_device` parameter set to `true`. When enabled, the new tag will apply to the entire Device ID, meaning that every sensor that shares this Device ID will have the tag applied (and relevant TTL). If a Device ID is unavailable for the sensor, it will still be tagged.
+
+With `entire_device`, only the tags of the sensor that matched the rule decide whether the action runs. If that sensor already has the tag, the other sensors of the device are not tagged.
 
 This can be used as a mechanism to synchronize and operate changes across an entire device. A D&R rule could detect a behavior and then tag all sensors on the device so they may act accordingly, like start doing full pcap.
 
@@ -181,10 +195,10 @@ Add or remove a value from the [sensor variables](../3-detection-response/sensor
 - action: add var
   name: my-variable
   value: <<event/VOLUME_PATH>>
-  ttl: 30 # optional
+  ttl: 3600 # in seconds, always set it
 ```
 
-The `add var` action can optionally take a `ttl` parameter that is a number of seconds the variable should remain in state for the sensor. The `value` parameter supports lookback syntax (`<<path>>`) to extract values from the triggering event.
+The `ttl` parameter is the number of seconds the value stays set for the sensor. Always set it, as a plain number: without it, the value lasts about one second. The `value` parameter supports lookback syntax (`<<path>>`) to extract values from the triggering event.
 
 For detailed usage, including how to read variables in detection rules, see [Sensor Variables](../3-detection-response/sensor-variables.md).
 
@@ -495,7 +509,7 @@ Pass event fields to the session in `data:`, not by interpolating them into `pro
 |-----------|-------------|
 | `name` | Session name. Supports template strings. (Inline mode only.) |
 | `lc_uid_secret` | LimaCharlie User ID. Required when `lc_api_key_secret` is a user API key. Use `hive://secret/<name>`. (Inline mode only.) |
-| `idempotent_key` | Unique key to prevent duplicate sessions. Supports template strings. (Inline mode only.) |
+| `idempotent_key` | Unique key to prevent duplicate sessions. Supports template strings. Check that the field it uses exists, see [Idempotent Sessions](../9-ai-sessions/dr-sessions.md#idempotent-sessions). (Inline mode only.) |
 | `debounce_key` | Serializes sessions: only one active session per key. New requests queue behind the active session and re-fire when it ends. Supports template strings. (Both modes.) |
 | `data` | Extract event fields to include in the prompt as JSON. Values follow the same [transform rules](#writing-the-request-values) as `extension request`: use `{{ }}` templates. The platform marks this block as untrusted; event fields interpolated into `prompt` are not marked. See [Untrusted event data](../9-ai-sessions/dr-sessions.md#untrusted-event-data). (Both modes; in definition mode it is merged with the record's own `data`.) |
 | `profile` | Inline session configuration (tools, model, limits, external MCP servers). (Inline mode only.) |

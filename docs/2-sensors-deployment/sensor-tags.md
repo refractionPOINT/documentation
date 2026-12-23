@@ -1,6 +1,6 @@
 # Sensor Tags
 
-Tags in LimaCharlie are simple strings that can be associated with any number of sensors. A Sensor can also have an arbitrary number of tags associated with it.
+Tags in LimaCharlie are simple strings that can be associated with any number of sensors. A Sensor can also have an arbitrary number of tags associated with it. Tags are stored in lowercase.
 
 Tags appear in every event coming from a sensor under the `routing` component of the event. This greatly simplifies the writing of detection and response rules based on the presence of specific tags, at the cost of including more non-unique data per event.
 Tags can be used for a variety of purposes, including:
@@ -30,11 +30,11 @@ By having endpoints tagged in this manner you can easily identify endpoints and 
 
 You can use tags to automate detection and response.
 
-For example, you can create a detection & response rule so that when a specific user logs in on a device, the box is tagged as `VIP-sales` and the sensor starts collecting an extended list of events from that box.
+For example, you can create a detection & response rule so that when a specific user logs in on a device, the box is tagged as `vip-sales` and the sensor starts collecting an extended list of events from that box.
 
 ### Creating workflows
 
-You can use tags to create workflows and automations. For instance, you can configure an output (forwarder) to send all detections containing `VIP-sales` tag to Slack so that you can review them asap, while detections tagged as `sales` can be sent to an email address.
+You can use tags to create workflows and automations. For instance, you can configure an output (forwarder) to send all detections containing `vip-sales` tag to Slack so that you can review them asap, while detections tagged as `sales` can be sent to an email address.
 
 ### Trigger Automations
 
@@ -54,11 +54,11 @@ Issue a `POST` to `/{sid}/tags` REST endpoint
 
 ### Detection & Response
 
-In detection and response rules. To achieve this, in the response part of the detection & response rule, specify the add tag action. For example, to tag a device as DESKTOP, you would say:
+In detection and response rules. To achieve this, in the response part of the detection & response rule, specify the add tag action. For example, to tag a device as `desktop`, you would say:
 
 ```yaml
 - action: add tag
-tag: DESKTOP
+  tag: desktop
 ```
 
 ## Removing Tags

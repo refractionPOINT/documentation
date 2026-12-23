@@ -35,6 +35,10 @@ path: event/PARENT/PROCESS_ID
 value: 9999
 ```
 
+The types must agree: `value: 9999` matches the number `9999` in the event and not the text `"9999"`. Look at a real event to see which one the field holds.
+
+`is` compares numbers without their decimals: `value: 7` matches `7.5`, and `value: 7.5` never matches. For a field with decimals, use [`is greater than` and `is lower than`](#is-greater-than-is-lower-than).
+
 ### exists
 
 Tests if any elements exist at the given path (regardless of its value).
@@ -74,7 +78,7 @@ would NOT match.
 The `contains` checks if a substring can be found in the value at the path.
 
 An optional parameter `count: 3` can be specified to only match if the given
- substring is found *at least* 3 times in path.
+ substring is found *at least* 3 times in path. In a [stateful rule](../3-detection-response/stateful-rules.md#counting-with-contains), `count` also has another meaning.
 
 An optional parameter `case sensitive: false` can be specified to perform case-insensitive matching (defaults to `true`).
 
@@ -105,13 +109,15 @@ Check to see if a value is greater or lower (numerically) than a value in the ev
 They both use the `path` and `value` parameters. They also both support the `length of` parameter as a boolean (true or false). If set to true, instead of comparing
  the value at the specified path, it compares the length of the value at that path.
 
+`value` must be a plain number (`value: 1000`, not `value: "1000"`) or a [lookback](#lookbacks) to a number. [Sensor variables](#sensor-variables) are not supported. A number stored as text in the event never matches.
+
 ### matches
 
 The `matches` op compares the value at `path` with a regular expression supplied in the `re` parameter. Under the hood, this uses the Golang's `regexp` [package](https://golang.org/pkg/regexp/), which also enables you to apply the regexp to log files.
 
 **Note**: Unlike other operators, `matches` defaults to **case-insensitive** matching unless `case sensitive: true` is explicitly set.
 
-Supports the [file name](#file-name) and [sub domain](#sub-domain) transforms.
+The [file name](#file-name) and [sub domain](#sub-domain) transforms have no effect on `matches`. The expression is always tested on the whole value.
 
 Example:
 
@@ -147,7 +153,9 @@ This can be used to find variations of file names or domain names that could be 
 
 Suppose your company is `onephoton.com`. Looking for the Levenshtein Distance between all `DOMAIN_NAME` in `DNS_REQUEST` events, compared to `onephoton.com` it could detect an attacker using `onephot0n.com` in a phishing email domain.
 
-The operator takes a `path` parameter indicating which field to compare, a `max` parameter indicating the maximum Levenshtein Distance to match and a `value` parameter that is either a string or a list of strings that represent the value(s) to compare to. Note that although `string distance` supports the `value` to be a list, most other operators do not.
+The operator takes a `path` parameter indicating which field to compare, a `max` parameter and a `value` parameter that is either a string or a list of strings that represent the value(s) to compare to. Note that although `string distance` supports the `value` to be a list, most other operators do not.
+
+`max` is exclusive: the distance must be **lower than** `max`. With `max: 2` only a distance of 1 matches, and `max: 1` never matches. A distance of 0, the exact same string, never matches either.
 
 Supports the [file name](#file-name) and [sub domain](#sub-domain) transforms.
 
@@ -160,10 +168,10 @@ path: event/DOMAIN_NAME
 value:
   - onephoton.com
   - www.onephoton.com
-max: 2
+max: 3
 ```
 
-This would match `onephotom.com` and `0nephotom.com` but NOT `0neph0tom.com`.
+This would match `onephotom.com` (distance 1) and `0nephotom.com` (distance 2) but NOT `0neph0tom.com` (distance 3).
 
 Using the [file name](#file-name) transform to apply to a file name in a path:
 
@@ -175,7 +183,7 @@ file name: true
 value:
   - svchost.exe
   - csrss.exe
-max: 2
+max: 3
 ```
 
 This would match `svhost.exe` and `csrss32.exe` but NOT `csrsswin32.exe`.
@@ -304,6 +312,13 @@ Note: Platform names are case-sensitive and should be lowercase.
 ### is tagged
 
 Determines if the Tag supplied in the `tag` parameter is already associated with the sensor that the event under evaluation is from.
+
+```yaml
+op: is tagged
+tag: vip
+```
+
+Tags are stored in lowercase. The case of the tag in the rule does not matter: `tag: VIP` also finds `vip`.
 
 ### lookup
 
@@ -783,6 +798,8 @@ path: event/NETWORK_ACTIVITY/SOURCE/IP_ADDRESS
 
 Transforms are transformations applied to the value being evaluated in an event, prior to the evaluation.
 
+`file name` and `sub domain` work with `is`, `contains`, `starts with`, `ends with`, `string distance` and `lookup`.
+
 ### file name
 
 Sample: `file name: true`
@@ -800,7 +817,7 @@ Some examples:
 - `0:2` means the first 2 components of the domain: `aa.bb` for `aa.bb.cc.dd`.
 - `-1` means the last component of the domain: `cc` for `aa.bb.cc`.
 - `1:` means all components starting at 1: `bb.cc` for `aa.bb.cc`.
-- `:` means to test the operator to every component individually.
+- `-2:` means the last 2 components: `bb.cc` for `aa.bb.cc`. With a negative start and no end, the operator also tests the whole domain, so this matches on either `bb.cc` or `aa.bb.cc`.
 
 ### is older than
 
@@ -821,7 +838,7 @@ where the example above would match on a `login-attempt` event that occurred mor
 
 All operators support an optional parameter named `times`. When specified, it must contain a list of Time Descriptors when the accompanying operator is valid. Your rule can mix-and-match multiple Time Descriptors as part of a single rule on per-operator basis.
 
-Here's an example rule that matches a Chrome process starting between 11PM and 5AM, Monday through Friday, Pacific Time:
+Here's an example rule that matches a Chrome process starting between 10PM and 5AM, Monday through Friday, Pacific Time:
 
 ```yaml
 event: NEW_PROCESS
@@ -848,11 +865,11 @@ The `tz` should match a TZ database name from the [Time Zones Database](https://
 
 ## Value Modifiers
 
-Several operators (`is`, `contains`, `starts with`, `ends with`, `is greater than`, `is lower than`) support special syntax in the `value` parameter to dynamically resolve values at evaluation time.
+Several operators support special syntax in the `value` parameter to dynamically resolve values at evaluation time.
 
 ### Lookbacks
 
-Use `<<path>>` to compare against a value from elsewhere in the same event:
+Use `<<path>>` to compare against a value from elsewhere in the same event. It works with `is`, `contains`, `starts with`, `ends with`, `is greater than` and `is lower than`:
 
 ```yaml
 op: is
@@ -862,7 +879,7 @@ value: <<event/SOURCE/IP_ADDRESS>>
 
 ### Sensor Variables
 
-Use `[[variable_name]]` to compare against values stored in a [sensor variable](../3-detection-response/sensor-variables.md). Variables are set using the [`add var` response action](response-actions.md#add-var-del-var) and can hold multiple values. The operator checks if the value at `path` matches **any** value in the variable.
+Use `[[variable_name]]` to compare against values stored in a [sensor variable](../3-detection-response/sensor-variables.md). Variables are set using the [`add var` response action](response-actions.md#add-var-del-var) and can hold multiple values. The operator checks if the value at `path` matches **any** value in the variable. It works with `is`, `contains`, `starts with` and `ends with`, on text fields only.
 
 ```yaml
 op: is

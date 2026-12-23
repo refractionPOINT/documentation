@@ -188,7 +188,7 @@ Double-quoted values are case-insensitive; single-quoted values are case-sensiti
 - Contains (case-insensitive): `event/FILE_PATH contains "temp"`
 - Contains (case-sensitive): `event/FILE_PATH contains 'Temp'`
 - Prefix / suffix: `event/FILE_PATH starts with "c:\\windows"` and `event/FILE_PATH ends with ".exe"`
-- Regular expression: `event/COMMAND_LINE matches "(?i)invoke-\\w+"`
+- Regular expression: `event/COMMAND_LINE matches "invoke-\\w+"`. `matches` ignores case with both kinds of quotes. Start the expression with `(?-i)` to make it case-sensitive: `event/COMMAND_LINE matches "(?-i)Invoke-\\w+"`
 - Negation: `event/FILE_PATH not contains "system32"`
 
 Combined example - executables launched from outside `system32`:
@@ -260,6 +260,13 @@ cmd.exe --> firefox.exe --> calc.exe    (no match)
 ```lcql
 -6h | plat == windows | NEW_PROCESS | event/COMMAND_LINE contains "sekurlsa" with events (event/COMMAND_LINE contains "psexec")
 ```
+
+!!! warning "Put the conditions on the first event before the stateful operator"
+    `with child`, `with descendant` and `with events` apply to every term that follows them, even after the closing parenthesis. `scope` does too. In `A with child (B) and C`, the term `C` is tested on the child. To test it on the parent, write `A and C with child (B)`:
+
+    ```lcql
+    -6h | plat == windows | NEW_PROCESS | event/COMMAND_LINE contains "/c" and event/FILE_PATH ends with "cmd.exe" with child (event/FILE_PATH ends with "calc.exe")
+    ```
 
 !!! tip "Repetition thresholds (count / within)"
     To match *repeated* events - for example 5 failed logons within 60 seconds - use the `count` and `within` modifiers. Those are available in [D&R stateful rules](../3-detection-response/stateful-rules.md) (YAML), which use the same `with child` / `with descendant` / `with events` model and include additional sample data.

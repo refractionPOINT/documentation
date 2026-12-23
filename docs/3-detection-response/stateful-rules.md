@@ -70,11 +70,22 @@ with events:
   within: 60
 ```
 
-The top-level rule filters down meaningful events to `WEL` ones sent from Windows sensors using the `is windows` operator, and then it declares a stateful rule inside `with events`. It uses `count` and `within` to declare a suitable timespan to evaluate matching events.
+The top-level rule filters down meaningful events to `WEL` ones sent from Windows sensors using the `is windows` operator, and then it declares a stateful rule inside `with events`. It uses `count` and `within` to declare a suitable timespan to evaluate matching events. See [Counting Events](#counting-events) for how the two work.
+
+!!! note "Process exits reset `with events`"
+    When any process exits on the sensor, `with events` forgets what it matched so far, except a `count` that has a `within`. To detect one event followed by a different one some time later, use a [sensor variable](sensor-variables.md) with a `ttl` instead.
 
 ## Stateful Rules
 
 Stateful rules — the rules declared within `with child`, `with descendant` or `with events` — have full range. They can do anything a normal rule might do, including declaring nested stateful rules or using `and`/`or` operators to write more complex rules.
+
+### Name the Event in Every Nested Rule
+
+Set `event` (or `events`) on the nested rule, or on each branch of its `and`/`or`, as every example on this page does.
+
+On live traffic, a nested rule with no `event` is only given process start and exit events, sensor start and stop events, and the event types named elsewhere in the rule. [Replay](../5-integrations/services/replay.md) gives it every event, so the same rule can match in Replay and never match live.
+
+### Combining Conditions
 
 Here's a stateful rule that uses `and` to detect a specific combination of child events:
 
@@ -107,9 +118,46 @@ outlook.exe
 |--+--> .ps1 file
 ```
 
+The two conditions are met by two different events. When both must be true of the same event, add [`is stateless: true`](#flipping-back-to-stateless).
+
+### Chains of Three or More Processes
+
+A `with child` rule only looks at direct children, so a `with child` nested in another `with child` never sees the third process. Use `with descendant` at every level but the last. This detects `outlook.exe --> cmd.exe --> powershell.exe`:
+
+```yaml
+event: NEW_PROCESS
+op: ends with
+path: event/FILE_PATH
+value: outlook.exe
+case sensitive: false
+with descendant:
+  event: NEW_PROCESS
+  op: ends with
+  path: event/FILE_PATH
+  value: cmd.exe
+  case sensitive: false
+  with child:
+    event: NEW_PROCESS
+    op: ends with
+    path: event/FILE_PATH
+    value: powershell.exe
+    case sensitive: false
+```
+
+It also matches when other processes sit between `outlook.exe` and `cmd.exe`.
+
 ### Counting Events
 
-Rules declared using `with child` or `with descendant` also have the ability to use `count` and `within` to help scope the events it will statefully match.
+Nested rules can use `count` and `within` to match only when enough events occur close together:
+
+| Parameter | Description |
+|---|---|
+| `count` | How many events must match, `1` or more. Defaults to `1`. |
+| `within` | Number of seconds in which they must all occur. |
+
+Write both as plain numbers. A quoted value such as `count: "5"` or `within: "60"` is ignored without an error: the first rule then matches on a single event, and the second has no time limit.
+
+Always set `within` next to `count`. Without it the count has no time limit, and under `with events` it goes back to zero each time a process exits on the sensor.
 
 For example, a rule that matches on Outlook writing 5 new `.ps1` documents within 60 seconds:
 
@@ -127,6 +175,48 @@ with child:
   case sensitive: false
   count: 5
   within: 60
+```
+
+#### Counting Events That Match Several Conditions
+
+To count events with an `and` or an `or`, add `is stateless: true` next to `count`. This matches on 5 failed remote desktop logons within 60 seconds:
+
+```yaml
+event: WEL
+op: is windows
+with events:
+  event: WEL
+  op: and
+  is stateless: true
+  count: 5
+  within: 60
+  rules:
+    - op: is
+      path: event/EVENT/System/EventID
+      value: '4625'
+    - op: is
+      path: event/EVENT/EventData/LogonType
+      value: '10'
+```
+
+!!! warning "Without `is stateless: true`, unrelated events are counted"
+    In a nested rule, a condition that was met once stays met. After one failed remote desktop logon both conditions above are met, and any `WEL` event that follows adds one to the count. One failed logon and four unrelated events would match.
+
+#### Counting with `contains`
+
+The [`contains`](../8-reference/detection-logic-operators.md#contains) operator has a `count` of its own: the number of times the text must appear in the value. In a nested rule, one `count` on a `contains` sets both. To count events, put the `contains` in an `and` and set `count` there:
+
+```yaml
+with child:
+  event: NEW_PROCESS
+  op: and
+  is stateless: true
+  count: 3
+  within: 60
+  rules:
+    - op: contains
+      path: event/COMMAND_LINE
+      value: -enc
 ```
 
 ### Choosing Event to Report
@@ -186,11 +276,13 @@ with child:
       value: evil.exe
       case sensitive: false
     - op: contains
-      event: COMMAND_LINE
-      path: event/FILE_PATH
+      event: NEW_PROCESS
+      path: event/COMMAND_LINE
       value: something-else
       case sensitive: false
 ```
+
+This matches one `evil.exe` process whose own command line contains `something-else`. Without `is stateless: true` it would also match `evil.exe` and another child with `something-else` in its command line. All the conditions are tested on one event, so give them all the same `event`.
 
 ## Caveats
 
