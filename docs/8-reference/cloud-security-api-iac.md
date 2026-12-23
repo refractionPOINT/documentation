@@ -244,7 +244,7 @@ promote-to-detection phase, but nothing consumes it yet.
 Cloud findings emit lifecycle events into the organization's own event stream via
 the internally-provisioned `cloudsec` webhook adapter: `cloud_finding.created`
 (carries the full finding under `finding`), `cloud_finding.closed`
-(`{finding_id, fingerprint, finding_class}`), and `cloud_finding.still_open`
+(`{finding_id, fingerprint, finding_class, closed_reason?}`), and `cloud_finding.still_open`
 (re-asserted at most once per day for open findings with a linked ticket, carrying
 that `ticket` in the payload). D&R rules match these like any event; the Cases
 extension actions close the loop.
@@ -304,6 +304,10 @@ respond:
       status: '{{ "resolved" }}'
       note: '{{ "Finding closed: condition no longer detected by sweep" }}'
 ```
+
+This also matches findings that closed without being fixed, which carry a
+`closed_reason`. To leave those cases open, see
+[the variant](../cloud-security/automation.md#findings-cases-automation).
 
 **Reopen a case that was closed while the cloud wasn't actually fixed:**
 
