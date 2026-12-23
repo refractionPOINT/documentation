@@ -128,8 +128,14 @@ fails.
 ## Business keys and receipts
 
 The `operation_key` of an intent stops the same change from being sent twice.
-Build it from the event you handle, such as the detection ID. Do not use a run
-ID: a second run for the same event would then write again.
+Build it from the event you handle, such as the detection ID. With a run ID, a
+second run for the same event writes again. Use one only when each run should
+make its own change, such as its own message.
+
+A key belongs to the organization, the account that the connection acts as,
+and the operation, not to one workflow. Two workflows that send the same operation
+through the same account with the same key share it. An `http.send@1` key is
+the exception: it belongs to one workflow.
 
 - The same key with the same request returns the first result.
 - The same key with a different request is refused, and the step ends with

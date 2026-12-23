@@ -57,9 +57,13 @@ async def main(w, event):
   [`Denied` and `NoAnswer`](language.md#continue-after-a-denial-or-no-answer).
   The reviewer and the canvas see it.
 - The run ends `completed`, and the run list shows that it handled a failure.
-- The messages use `w.run_id` as their key. Outside HTTP, a key is shared by
-  every workflow of the organization, so two workflows that notify about the
-  same detection would otherwise block each other.
+- The case and the message use `w.run_id` as their key, so a new run for the
+  same detection opens its own case and sends its own message. For at most
+  one case per detection, also across runs, use the detection ID instead.
+  That key is then [shared](actions.md#business-keys-and-receipts) with
+  every other workflow of the organization that opens a case through the
+  same account: one that sends other content under it ends with
+  `operation_conflict`.
 
 ## What the handler gets
 
