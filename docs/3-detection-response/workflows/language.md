@@ -54,8 +54,13 @@ error at its source location.
   body. The first docstring line of an activity's function describes its
   step the same way.
 - Statements: `x = await w.<op>("step_id", ...)`, `await w.<op>(...)`,
-  `x = <expression>`, `if w.branch("step_id", <condition>): ... else: ...`
-  and `return <expression>`.
+  `x = <expression>`, `if w.branch("step_id", <condition>): ...` with or
+  without `else: ...`, and `return <expression>`.
+- `try:` around one awaited step, with `except Denied:`, `except NoAnswer:`
+  or `except Failed:` handlers. See
+  [Continue after a denial or no answer](#continue-after-a-denial-or-no-answer)
+  and [When a step fails](failures.md#rules). A bare `raise` may end a
+  `Failed` handler.
 - Expressions: literals, names, `a["key"]`, `a.key` or `a.get("key", default)`
   with literal keys, dicts with literal string keys, lists, one comparison
   (`==`, `!=`, `<`, `<=`, `>`, `>=`), `not`, and `and` or `or` of two operands.
