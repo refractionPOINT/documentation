@@ -117,8 +117,8 @@ Revoke to stop a workflow in an emergency. The releases that the revocation
 covers show `revoked`, new runs are refused, and runs that already started end
 as `blocked` with `authorization_revoked` at their next step. A Python step
 that was just starting may still start within 2 seconds of the revocation.
-Its reads are refused, and it is stopped within 5 seconds, or about 14 when
-the platform cannot reach it. A request that was
+Reads it asks for after the revocation are refused, and it is normally
+stopped within 5 seconds, or about 14 when the platform cannot reach it. A request that was
 already sent cannot be recalled: check it and
 [reconcile it](operations.md#reconcile-an-unknown-write).
 
