@@ -94,6 +94,7 @@ the handler sees the last attempt's reason, once.
 | `w.activity` | `user_error`, `import_error`, `timeout`, `oom`, `output_too_large`, `number_too_large`, `read_limit`, `lease_expired`, `infrastructure` |
 | `w.read`, `w.effect` | Every [refusal](actions.md#when-a-destination-refuses) except `operation_conflict`; `not_sent`, `not_applied`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`, `capacity_busy` |
 | `w.read` | `unknown`, and `deadline` of the step |
+| `w.poll` | What `w.read` catches, and `not_ready` when the time ran out, unless an `except NoAnswer` comes first |
 | Table steps, `w.reference` | `table_invalid`, `reference_in_use` |
 | Any of them | `input_too_large` |
 | `w.map`, `w.group`, `w.join`, `w.subflow` | `too_many_items`, `result_limit` of the map, `child_outcome` |
@@ -294,8 +295,8 @@ A failure that no handler catches ends the run. Two things report it:
 Set both the handler and the alert. The alert reports what no handler can
 catch: a denial, a revoked permission, an unknown outcome, and a failure in
 the handler itself. `limacharlie workflow init` writes
-`deployment/grants.json`, a start for the policy with `monitor.failures` and
-the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
+`deployment/grants.json`, a start for the policy with `monitor.failures`,
+`monitor.approvals` and the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
 what you don't need: `workflow render` refuses the file while it still has
 the placeholders. In the console, the activation form has **Tell this
 channel when a run fails**, filled in when the organization has exactly one

@@ -307,6 +307,30 @@ expired approval, a lost reply on a write, each `Failed` handler, and
 cancellation while a child or external job is outstanding. `workflow test`
 names the `Failed` handlers that no case ran, as a note that fails nothing.
 
+### Tests of a poll
+
+For a [`w.poll`](language.md#ask-until-it-is-ready), `at.attempt` of a read
+observation is the check that got that answer. This observation says that the
+third check, a minute after the first, found the verdict:
+
+```json
+{"kind": "read", "op": "http.get@1", "offset_ms": 60000,
+ "at": {"step_id": "wait_for_verdict", "path": [], "attempt": 3},
+ "request": {"path": "/v1/jobs/{id}", "params": {"id": "j-7"}},
+ "result": {"status": "ok", "value": {"status": 200, "json": {"state": "done", "verdict": "malicious"}}}}
+```
+
+- Checks before it that have no observation of their own were not ready.
+- An answer that does not meet the condition is a check that was not ready.
+  `failed` with `unknown` or `not_sent` is a check that was lost.
+- When no observation is left, the poll is never ready and ends `timed_out`
+  with `not_ready`. In the example, a `reason` assertion at attempt 60 checks
+  that.
+- A poll without any observation is refused, as every read is.
+- Evidence keeps the last check only, and a replay does not wait. A version
+  whose condition the recorded answer does not meet replays as `incomplete`:
+  what the service said later is not known.
+
 ## The regional build gate
 
 When you [publish](releases.md#publish-the-package), the region compiles

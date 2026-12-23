@@ -97,6 +97,7 @@ gets fixed values, so its expected outputs stay the same.
 | Name a value, choose a branch | `w.value("id", expr)`, `w.branch("id", condition)` |
 | Run Python | `await w.activity("id", "alias", inputs, timeout_s=..., retry={...})` |
 | Read platform or provider data | `await w.read("id", "alias", args={...}, timeout_s=..., retry={...})` |
+| Read again until an answer is ready | `await w.poll("id", "alias", args={...}, until=..., every_s=..., timeout_s=...)` |
 | Change something outside | `w.intent(...)`, then `await w.effect(...)`; `await w.approval(...)` first when the operation needs one |
 | Wait | `await w.signal("id", "name", timeout_s=...)`, `await w.sleep("id", seconds=...)`, `await w.sleep_until("id", epoch_ms, timeout_s=...)` |
 | Drain the key queue | `await w.collect("id", max_items=..., timeout_s=...)` |
@@ -295,6 +296,71 @@ may have gone out stays `outcome_unknown`.
 
 In a test case, a `lease_expired` or `infrastructure` fault stands for a loss
 that the reruns didn't recover. Tests don't add the time the reruns would take.
+
+## Ask until it is ready
+
+A sandbox, a scan or an export answers "running" at first. `w.poll` asks a
+declared read again until the answer meets a condition. This flow submits a
+file and waits up to 30 minutes for the verdict, checking every 30 seconds:
+
+```toml
+[reads.job]
+operation = "http.get@1"
+binding = "sandbox"
+projection = ["/json", "/status"]
+max_calls = 1
+```
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, event):
+    submit = w.intent("submit", "http.send@1", connection="sandbox", target=event["sha256"],
+                      args={"method": "POST", "path": "/v1/jobs", "json": {"sha256": event["sha256"]}},
+                      operation_key=event["detect_id"])
+    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=30)
+    try:
+        report = await w.poll("wait_for_verdict", "job",
+                              args={"path": "/v1/jobs/{id}", "params": {"id": job["json"]["id"]}},
+                              until=lambda answer: answer["json"]["state"] == "done",
+                              every_s=30, timeout_s=1800)
+    except NoAnswer:
+        return {"verdict": "none in 30 minutes"}
+    return {"verdict": report.get("json", {}).get("verdict", "unknown")}
+```
+
+`until` is a condition over the answer, which it reads under the step's own
+ID, and over values the flow already has. The step's value is the first
+answer that meets it. A poll works for every declared read.
+
+- `every_s` is the time from an answer to the next check, 5 to 86,400
+  seconds. `timeout_s` covers all checks together and must be longer than
+  `every_s`. Both are numbers in the source.
+- One poll makes at most 1,000 checks, so `timeout_s` divided by `every_s`
+  can be at most 1,000. A poll takes no `retry`.
+- While it waits, the poll uses no worker, sandbox or call, and takes no place
+  among the run's parallel jobs. The wait survives an engine restart. A check
+  that was under way is made again.
+- Each check asks the live policy and counts as one provider call against the
+  run's limit. A revoked permission ends the step.
+- A check without a usable answer, a 429 or a full call limit is not the end:
+  the next check asks again, later if the service said so in `Retry-After`.
+  Any other refusal fails the step at once.
+- A field that the answer lacks, or that holds another type, means not ready.
+- When the next check does not fit in the time left, the step ends
+  `timed_out` at once. The reason is `not_ready` when a check got a usable
+  answer, else `unknown`. Both go to `except NoAnswer`, or without it to
+  `except Failed`. The job's `detail` names a field that the last answer
+  lacked, never a value.
+
+The console shows one step. `at.attempt` is the number of the check, up to
+1,000, and the job's `next_check_ms` says when the next one is. The history
+has the first wait and the end of the step, not every check.
+
+A poll needs a package built with generation 4 of the catalog. To test one,
+see [Tests of a poll](testing.md#tests-of-a-poll).
 
 ## Change something outside
 
@@ -908,7 +974,8 @@ codes:
 | `invalid_table_key`, `invalid_table_op` | Write each key or operation as a dict literal with a literal table alias. |
 | `flow_rebinding`, `branch_rebinding_unsupported` | Bind a new name. A branch or an `except` handler cannot change a value for the steps after it. |
 | `branch_return_unsupported`, `return_after_branch_required`, `unreachable`, `missing_return` | Return once, after the `if`. |
-| `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`. |
+| `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`, and a poll takes no `retry`. |
+| `invalid_every` | Write `every_s` of `w.poll` as an integer from 5 to 86,400. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
 | `invalid_try` | Put one awaited step in the `try`. `except Failed` fits only [some steps](failures.md#rules), and `else` and `finally` are refused. |
 | `reused_key` | Give the action in a `Failed` handler its own `operation_key`. |
