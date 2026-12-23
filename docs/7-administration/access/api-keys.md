@@ -76,7 +76,7 @@ You may also use a User API Key to get the list of organizations available to it
 
 The response is a JSON object with an `orgs` list, each entry carrying the requested `oid` and `name`. Use `offset` and `limit` to page through large lists.
 
-User API keys are managed from your user settings in the web app. The CLI and the REST routes documented here manage Organization API keys only. Rotate a user key the same way as an Organization key: create a new one, switch your clients over, delete the old one.
+User API keys are managed from your user settings in the web app. The CLI and the REST routes under [Programmatic Management](#programmatic-management) manage Organization API keys only. To limit a User API key to an IP range, create it through the REST API, see [Allowed IP Range](#allowed-ip-range). Rotate a user key the same way as an Organization key: create a new one, switch your clients over, delete the old one.
 
 A User API key cannot create other User API keys. Key creation needs a signed-in session: a request made with a JWT obtained from an API key (including the tokens AI Sessions give their agents) is refused with `HTTP 403`.
 
@@ -123,7 +123,29 @@ The following flairs are currently supported:
 
 ## Allowed IP Range
 
-When creating an API key, you can optionally include an `allowed_ip_range`, which should be a [CIDR notation](https://aws.amazon.com/what-is/cidr/) IP range from which the API key can be used. Any use of the API key from a different IP address will fail. This is currently only configurable when creating an API key via the API and not in the UI.
+When creating an API key, you can optionally include an `allowed_ip_range`, which should be a [CIDR notation](https://aws.amazon.com/what-is/cidr/) IP range from which the API key can be used. For a single address, use a `/32` (IPv4) or `/128` (IPv6). This works for both Organization and User API keys, and is currently only configurable when creating the key via the API, not in the UI. The range of an existing key cannot be changed: create a new key instead.
+
+The range is written into every JWT obtained from the key. The REST API at `https://api.limacharlie.io` refuses a request with an `HTTP 401` when it comes from an address outside the range. Services with their own hostname, such as Replay, do not check the range.
+
+=== "Organization API key"
+
+    ```bash
+    curl -s -X POST "https://api.limacharlie.io/v1/orgs/YOUR_OID/keys" \
+      -H "Authorization: Bearer $LC_JWT" \
+      -d "key_name=ci-key&perms=dr.list,dr.set&allowed_ip_range=203.0.113.7/32"
+    ```
+
+=== "User API key"
+
+    ```bash
+    # $LC_JWT must come from a signed-in session, not from an API key.
+    curl -s -X POST "https://api.limacharlie.io/v1/user/keys" \
+      -H "Authorization: Bearer $LC_JWT" \
+      -H "Content-Type: application/json" \
+      -d '{"name": "my-key", "allowed_ip_range": "203.0.113.7/32"}'
+    ```
+
+A User API key with a value that is not a valid CIDR range is refused with an `HTTP 400`. To check the range on your User API keys, list them with `GET https://api.limacharlie.io/v1/user/keys`: `allowed_ip_range` is empty for a key that works from any address.
 
 In LimaCharlie, an Organization represents a tenant within the Agentic SecOps Workspace, providing a self-contained environment to manage security data, configurations, and assets independently. Each Organization has its own sensors, detection rules, data sources, and outputs, offering complete control over security operations. This structure enables flexible, multi-tenant setups, ideal for managed security providers or enterprises managing multiple departments or clients.
 
