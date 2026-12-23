@@ -118,6 +118,10 @@ and `late_ms` is 0 when you leave it out. It also takes `delay_seconds` or
 `start_at_ms` (at most 7 days ahead) or `flush`, which say how long the
 start is held.
 
+Without `trigger`, the run is a `manual` start. A kind that is not in
+`triggers` of `workflow.toml` is refused, so a workflow without `manual`
+needs a trigger such as `{"kind": "dr"}` in its tests.
+
 A read or effect fake returns the operation's **full** result, not only the
 fields in the `projection`. For a write that worked, `fakes.ok` builds that
 result from the request, receipt included, so it always fits:
