@@ -945,7 +945,10 @@ limacharlie --oid "$OID" workflow run cancel --run-id "$RUN_ID" \
   --idempotency-key "$KEY"
 ```
 
-No new step starts. A call that was already sent can still complete, and
+No new step is scheduled. A Python step that was just starting may still
+start within 2 seconds of the cancel. Its reads are refused, its result does
+not move the run on, and it is stopped within 5 seconds, or about 14 when the
+platform cannot reach it. A call that was already sent can still complete, and
 cancelling does not undo what the run changed. Check the jobs with an
 `effect_id` and undo by hand what you need to. No operation can
 [restore automatically](actions.md#restores-and-callbacks) today.

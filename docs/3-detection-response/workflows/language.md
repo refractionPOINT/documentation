@@ -287,12 +287,17 @@ What an activity step reports, and when it is retried:
 
 ### When the platform loses a step
 
-Sometimes the platform loses an activity on its own side: no sandbox starts,
-the machine running the sandbox goes away, or the sandbox stops without
-answering. The platform then runs the same attempt again, with the same
-inputs, the same `ctx.clock` and random numbers, and the reads that the lost
-attempt already made. It does this at most twice per step, after 1 minute and
-then after 2 more, and only when that still fits before the step's and the
+Sometimes the platform loses an activity on its own side. When a sandbox
+fails to start, or the platform fails before the step's code could start,
+the step is offered again at once as the same attempt, up to three starts in
+all. These starts are not reruns and don't wait. A step that waits for a
+free sandbox uses none of them.
+
+When three starts fail, the machine running the sandbox goes away, or the
+sandbox stops without answering, the platform runs the same attempt again,
+with the same inputs, the same `ctx.clock` and random numbers, and the reads
+that the lost attempt already made. It does this at most twice per step,
+after 1 minute and then after 2 more, and only when that still fits before the step's and the
 run's deadlines. These reruns don't count against `max_attempts` or the
 policy's `max_activity_attempts`. The run's history shows them as `ready` with
 the reason `platform_rerun`. If the reruns are lost too, the step fails as the
