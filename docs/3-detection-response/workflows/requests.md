@@ -82,6 +82,10 @@ LimaCharlie user, so nobody can decide from the chat.
   opens the run that asks, or the nearest run that lists them all.
 - An approval that was answered, expired or cancelled before the message
   leaves is not counted. When none is left, no message goes out.
+- Right before the message goes out, Workflows checks the run, the runs
+  above it and each approval again. A run that was stopped sends nothing. When
+  one of the approvals ends before the message could go out, the message is
+  made again without it.
 - There are no reminders. Decide in the flow what happens when nobody
   answers: see [Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer).
 - Each approval is in at most one message, and a replay sends none.

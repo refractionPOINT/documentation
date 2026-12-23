@@ -64,9 +64,12 @@ depth, such as `tags` of `sensor.tag@1`. Such a value is kept whole. For an appr
 `<step_id>.value` selects the whole result. The step must run at one place
 of the flow: a function that two `w.group` or `w.map` steps run repeats its
 step IDs, and a selector that names one of them is refused with the places
-where it runs. A field with a secret in its name
-is never recorded, and a member with such a name is left out of a value kept
-whole. Selectors are checked against the
+where it runs. The build refuses a selector with a `/` or a `~`, and one whose
+name holds, in any case, `auth`, `token`, `password`, `passwd`, `secret`,
+`cookie`, `credential`, `api_key`, `private_key`, `header`, `body`,
+`signature` or `session_id`, so `author` and `apiToken` are refused too. In a
+value kept whole, a member with a secret in its name, such as `apiToken`, is
+left out, while `author` and `max_tokens` are kept. Selectors are checked against the
 package and catalog. Activity logs are kept only with `activity.log`.
 
 Omitting capture does not mean capture everything: such a run is not recorded,

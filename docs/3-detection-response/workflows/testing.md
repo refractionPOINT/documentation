@@ -495,7 +495,7 @@ decided, not of the child, such as whether an action of the child was
 applied. A `map`, spawned function or `join` that ran out of time is
 recorded too, and its items run again in the replay. One case stays
 `incomplete`: a `join` that times out while the spawned function still waits
-for a signal or an approval. That wait has no recorded answer, and `missing`
+for a signal, an approval or a read. That wait has no recorded answer, and `missing`
 names it.
 
 A run that waits for a person to settle a write in a child run keeps
