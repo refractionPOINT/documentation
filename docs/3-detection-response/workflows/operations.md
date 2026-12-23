@@ -249,7 +249,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `input_schema` | The inputs of an activity or a child do not fit its schema | Read `detail`. Make the field optional, or send it. |
 | `invalid_input` | A value that a step uses is missing or has the wrong type | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
-| `input_too_large` | The input of a step is over 512 KiB | Pass less |
+| `input_too_large` | The input of a step is over 512 KiB, or its expressions measure and compare more than 64 MiB of values, such as hundreds of `==` between values of 100 KiB | Pass less, or compare a smaller value |
 | `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
 | `result_limit` | The output of the workflow is over 128 KiB, or the results of one `map` are over 512 KiB together | Read `detail`. Return less, or save the values in a table. |
 | `too_many_items` | A `map` got more than 256 items | Read `detail`, which has the count. [Split the list](language.md#items-of-a-map). |
@@ -394,7 +394,9 @@ the `value` and `threshold` when it was raised, and `since_ms`. With
 policy asks for any alert, and `failure_alert_configured`, which says whether
 it sends a message when a run fails. It is `true` only when the message can
 go out: `monitor.failures`, a `channel`, an `identity` and the Feedback
-grant are all set. Otherwise nobody is told; see
+grant are all set. It does not check the secret that `identity` names: when
+that secret is missing or disabled, it still says `true`, and no message goes
+out. Otherwise nobody is told; see
 [When nobody wrote a handler](failures.md#when-nobody-wrote-a-handler).
 
 Child runs are not in the failure counts. A run counts once, when it first
@@ -746,8 +748,9 @@ When the flow reads fields of the action's answer later, enter them. The
 job's `answer_fields` lists them, with `pointer`, `required` and a JSON
 `schema`. An empty list means `applied` needs no answer. Both sides of a
 branch count. A field the flow reads with `.get()` is not required. A flow
-that passes the whole answer on, or reads more than 32 fields, needs all of
-it, with the pointer `""`. Send the API request with two more fields:
+that passes the whole answer on, reads more than 32 fields, or reads it in
+ways that can each pick another part (one value from more than 64 places of
+the answer, or more than 4,096 member names in one step), needs all of it, with the pointer `""`. Send the API request with two more fields:
 
 - `answer`: one JSON object in the shape of the operation's result, such as
   `{"json": {"id": "7"}}`, up to 64 KiB. With `applied` only. For an action

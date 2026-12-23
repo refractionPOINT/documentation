@@ -159,6 +159,10 @@ a replay.
 - A member that this answer lacks is left out. The write was made, so that is
   no failure. Read a member that may be missing with `.get()`.
 - The build refuses a flow that reads a member its projection does not name.
+  It also refuses one that reads the answer in too many ways to check: one
+  value from more than 64 places of the answer, which takes `if`/`else` after
+  `if`/`else` that each pick another part, or more than 4,096 member names
+  in one step.
 - `capture_fields` may name exactly the members of the projection, such as
   `submit_file.json.id`, and `submit_file.status`. With all of them, a replay of
   the run is complete. A member whose name has a `.`, a `/` or a `~` cannot

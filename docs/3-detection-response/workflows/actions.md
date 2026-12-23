@@ -521,6 +521,10 @@ These reads use `lc@1`.
   `unknown` and the step's retry policy applies. An ID from more than 2 days
   in the future is `found: false`. One from more than a year ago is not
   looked up and stays `unknown`.
+- Nothing is named `.` or `..`. As a detection ID or a lookup name,
+  `detection.get@1` and `lookup.get@1` answer `found: false`, `cases.link@1`
+  refuses `detection_not_found`, and `cases.notes@1` refuses such a `note_id`
+  with `invalid_request`.
 - `event.around@1` answers `found: false` when the detection is gone or names
   no sensor, and `reason` says which, such as `detection_not_found`. A
   detection ID is checked as for `detection.get@1`.
