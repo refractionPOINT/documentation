@@ -391,21 +391,27 @@ release in this order:
    was just starting.
 
     ```bash
+    LIST=orgs-usa.txt
     ARTIFACT=<artifact_sha256 of the bad build>
     : > failed.txt
     while read -r oid || [ -n "$oid" ]; do
-      gen=$(limacharlie --oid "$oid" --output json workflow policy preview-revocation \
-              --selector artifact --value "$ARTIFACT" | jq -r .generation) &&
-        limacharlie --oid "$oid" workflow policy revoke --selector artifact --value "$ARTIFACT" \
-          --reason "INC-42 bad release" --expected-generation "$gen" \
-          --idempotency-key "inc-42-$oid" ||
+      preview=$(limacharlie --oid "$oid" --output json workflow policy preview-revocation \
+                  --selector artifact --value "$ARTIFACT") &&
+        { [ "$(jq -r .denied <<< "$preview")" = true ] ||
+          limacharlie --oid "$oid" workflow policy revoke --selector artifact --value "$ARTIFACT" \
+            --reason "INC-42 bad release" \
+            --expected-generation "$(jq -r .generation <<< "$preview")" \
+            --idempotency-key "inc-42-$oid"; } ||
         echo "$oid" >> failed.txt
     done < "$LIST"
     test ! -s failed.txt
     ```
 
-    The idempotency key is per organization, so you can run the loop again
-    for `failed.txt` without revoking twice.
+    An organization whose preview shows `denied: true` is revoked already, and
+    the loop skips it. So a revocation whose reply was lost is not sent again
+    with a new generation under the same key. The last line fails the job when
+    an organization is in `failed.txt`. To retry, run `mv failed.txt retry.txt`,
+    set `LIST=retry.txt` and run the loop again.
 
 2. **Put the previous version back in Git**, with `git revert`, and let Git
    Sync apply it, or apply it at once with
@@ -470,18 +476,26 @@ while, so the old and the new credential must both work until the last one is
 done:
 
 1. At the service, create the new credential. Keep the old one valid.
-2. Write the new value into the Secret of each organization. Keep the file
-   out of Git and delete it at the end:
+2. Write the new value into the Secret of each organization. `read -rs`
+   reads it without echoing it, so it stays out of the command line, the shell
+   history and any file. In CI, set `TOKEN` from your secret store instead.
 
     ```bash
-    echo '{"secret": "<new token>"}' > new-token.json
+    LIST=orgs-usa.txt
+    read -rs TOKEN
     : > failed.txt
     while read -r oid || [ -n "$oid" ]; do
-      limacharlie --oid "$oid" hive set --hive-name secret --key ticket-token \
-        --input-file new-token.json || echo "$oid" >> failed.txt
+      jq -n --arg s "$TOKEN" '{secret: $s}' |
+        limacharlie --oid "$oid" secret set --key ticket-token --enabled ||
+        echo "$oid" >> failed.txt
     done < "$LIST"
-    test ! -s failed.txt && rm new-token.json
+    unset TOKEN
+    test ! -s failed.txt
     ```
+
+    `--enabled` keeps the Secret enabled. To retry the organizations in
+    `failed.txt`, run `mv failed.txt retry.txt`, set `LIST=retry.txt` and run
+    the block again.
 
 3. [Check the connection](actions.md#check-a-connection) in a few
    organizations.
