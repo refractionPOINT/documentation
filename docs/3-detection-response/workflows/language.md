@@ -210,7 +210,6 @@ and pass each page's `cursor` back until it is empty. `search.query@1` has no
 cursor: it returns at most 100 rows, and `partial: true` says that more
 matched. Narrow the query or the time window instead.
 
-
 ```toml
 [reads.sensors]
 operation = "sensor.list@2"
@@ -729,6 +728,89 @@ Without one, the run owns the key. An `event` observation, such as
 run that joins the owner's queue at that time. To test a late alert, give
 it an offset after the first `collect`, and give the approval a later offset
 than the alert. A `collected` assertion counts what each `collect` took.
+
+## One case until an hour of quiet
+
+A noisy rule fires on one host all afternoon. You want one case while it
+keeps firing, and a new one when it fires again after an hour of quiet. A
+single run cannot wait for that: a flow has no loop, and `collect` waits for
+a fixed time. Keep the open case in a table record instead, and let the TTL
+end it:
+
+```yaml
+hives:
+  workflow_table:
+    noisy-host-open-cases:
+      data:
+        columns: {case_number: number}
+        ttl_seconds: 3600
+        ttl_from: write
+      usr_mtd:
+        enabled: true
+```
+
+Start the workflow with a [keyed start](triggers.md#keyed-starts) whose key
+is the host, such as `key: '{{ .routing.hostname }}'`. Alerts for one host then
+queue for one run at a time:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, alert):
+    await w.sleep("gather", seconds=60)
+    more = await w.collect("batch", max_items=256, release=False, timeout_s=60)
+    text = await w.activity("summary", "describe", {"alert": alert, "more": more})
+    seen = await w.table_get("look_up", "open_cases", trigger["key"])
+    if w.branch("case_is_open", seen["value"] != {}):
+        number = seen["value"]["case_number"]
+        note = w.intent("note", "cases.note@1", connection="cases", target=number,
+                        args={"case_number": number, "content": text["text"]}, operation_key=w.run_id)
+        await w.effect("add_alerts", note, timeout_s=30)
+        await w.table_write("keep_open", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
+                                               "value": {"case_number": number}}])
+        return {"case_number": number, "new_case": False}
+    case = w.intent("open", "cases.create@1", connection="cases", target=alert["hostname"],
+                    args={"severity": "medium", "summary": text["text"]}, operation_key=w.run_id)
+    filed = await w.effect("open_case", case, timeout_s=30)
+    await w.table_write("remember", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
+                                          "value": {"case_number": filed["case_number"]}}])
+    return {"case_number": filed["case_number"], "new_case": True}
+```
+
+```toml
+triggers = ["dr"]
+effects = ["cases.create@1", "cases.note@1"]
+
+[connections.cases]
+adapter = "cases@1"
+operations = ["cases.create@1", "cases.note@1"]
+
+[tables]
+open_cases = "write"
+```
+
+- `w.sleep` lets the alerts of the next minute arrive, and `collect` takes
+  them, so a burst gives one note, not one per alert. A run that follows
+  another starts without the rule's `delay`, which is why the wait is a
+  `w.sleep`.
+- `release=False` keeps the key until the run ends. Alerts that come
+  meanwhile start the next run only after this one wrote the table, so two
+  runs never open two cases.
+- Every write of the record restarts its hour (`ttl_from: write`). An hour
+  without alerts lets it expire, and the next alert opens a new case.
+- An analyst may close the case within the hour. To start a new one then,
+  read the case with `cases.get@1` and branch on its `status`.
+
+To test the hour, run again on the same `Fakes` with a later clock; see
+[Run again later](testing.md#run-again-later).
+
+**Which grouping to use.** Use this table recipe for "one case per host, or
+per user, while it keeps firing": it is the recommended way to stop a noisy
+rule from opening a case per alert. Use [Group alerts by a key](#group-alerts-by-a-key)
+when one run must decide something for the whole incident, such as an
+approval to isolate, and the group ends with that run.
 
 ## Tables
 

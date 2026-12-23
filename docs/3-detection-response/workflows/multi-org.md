@@ -376,6 +376,54 @@ policy, and the next pull writes the version in Git back. In an emergency,
 run it and commit the matching change to Git before the next pull. See
 [Roll back](releases.md#roll-back).
 
+### Stop a bad release everywhere
+
+Git Sync writes what Git holds whenever the live record differs. So a change
+made by hand to a record that Git holds lasts only until the next pull: a
+`paused: true` set with `workflow policy update`, or a `workflow rollback`.
+A revocation is not a record in Git, so a pull leaves it alone. Stop a bad
+release in this order:
+
+1. **Revoke the bad build in each organization.** Use the `artifact` selector
+   with the build's `artifact_sha256`: it covers only that build. New runs are
+   refused at once, and runs under way end `blocked` at their next step.
+
+    ```bash
+    ARTIFACT=<artifact_sha256 of the bad build>
+    : > failed.txt
+    while read -r oid || [ -n "$oid" ]; do
+      gen=$(limacharlie --oid "$oid" --output json workflow policy preview-revocation \
+              --selector artifact --value "$ARTIFACT" | jq -r .generation) &&
+        limacharlie --oid "$oid" workflow policy revoke --selector artifact --value "$ARTIFACT" \
+          --reason "INC-42 bad release" --expected-generation "$gen" \
+          --idempotency-key "inc-42-$oid" ||
+        echo "$oid" >> failed.txt
+    done < "$LIST"
+    test ! -s failed.txt
+    ```
+
+    The idempotency key is per organization, so you can run the loop again
+    for `failed.txt` without revoking twice.
+
+2. **Put the previous version back in Git**, with `git revert`, and let Git
+   Sync apply it, or apply it at once with
+   `limacharlie extension request --name ext-git-sync --action apply`. The
+   previous build has another `artifact_sha256`, so the revocation does not
+   cover it, and it runs again as soon as its policy is live.
+3. **[Check the fleet](#check-the-fleet)** until every organization shows the
+   previous package as `active`.
+4. Requests that the bad release already sent stay sent. Look for runs in
+   `needs_resolution` and [reconcile them](operations.md#reconcile-an-unknown-write).
+
+The revocations can stay: they cover only the bad build. Clear them once you
+no longer need the record; see [Revoke and clear](governance.md#revoke-and-clear).
+
+To stop a workflow without a fix ready, put `paused: true` in the policy in Git
+and apply it. It stops new runs and lets the running ones finish. Revoke with
+the `workflow` selector instead when the running ones must stop too. After you
+clear a `workflow` revocation, [write each policy again](#after-you-change-a-shared-record):
+Git Sync skips a policy that did not change.
+
 ### After you change a shared record
 
 A new value in a Secret needs nothing else, in any organization. The next read
@@ -411,6 +459,36 @@ The key needs `workflow_policy.get` and `workflow_policy.set` in each
 organization. An organization whose release was not affected keeps it. At the
 end, [check the fleet](#check-the-fleet) for `blocked` and `awaiting_review`.
 
+### Rotate a shared credential
+
+A connection reads its credential from a Secret in each organization. A new
+value needs no release and no policy write: the next read or write uses it,
+also in runs that already started. Over many organizations the change takes a
+while, so the old and the new credential must both work until the last one is
+done:
+
+1. At the service, create the new credential. Keep the old one valid.
+2. Write the new value into the Secret of each organization. Keep the file
+   out of Git and delete it at the end:
+
+    ```bash
+    echo '{"secret": "<new token>"}' > new-token.json
+    : > failed.txt
+    while read -r oid || [ -n "$oid" ]; do
+      limacharlie --oid "$oid" hive set --hive-name secret --key ticket-token \
+        --input-file new-token.json || echo "$oid" >> failed.txt
+    done < "$LIST"
+    test ! -s failed.txt && rm new-token.json
+    ```
+
+3. [Check the connection](actions.md#check-a-connection) in a few
+   organizations.
+4. Once `failed.txt` is empty, revoke the old credential at the service.
+
+Recreating the Secret or the connection record, rather than writing a new
+value, needs a policy write; see
+[After you change a shared record](#after-you-change-a-shared-record).
+
 ### Infrastructure extension
 
 The [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md#workflows)
@@ -433,6 +511,28 @@ fix the cause and push again.
 Pushing the same records again is safe: a record that has not changed is
 skipped. To write a policy again on purpose, see
 [After you change a shared record](#after-you-change-a-shared-record).
+
+## A view over all organizations
+
+There is no page or command today that lists runs across organizations.
+What there is:
+
+- `limacharlie workflow fleet status --all` shows each organization's
+  activation: state, release and package. It says nothing about runs.
+- `workflow health list` and `workflow run list --state failed_any` (or
+  `needs_person`) answer for one organization at a time. Over 800
+  organizations that is one call per organization and command.
+- Each organization writes [health events](operations.md#health-events), such
+  as `workflow_run_failed`, into its `deployment` stream. Deploy an
+  [output](../../5-integrations/outputs/index.md) with `stream: deployment` to
+  every organization with the rest of your IaC, and send them all to one
+  place, such as your SIEM or a webhook. This is the way to see failures,
+  runs that wait for a person (`needs_resolution`) and refused starts of
+  every organization in one place, as they happen.
+- A workflow that never starts sends no event. Set `monitor.silence_seconds`
+  in its policy when it should start regularly. For a workflow that waits for
+  a rare event, compare `starts_last_hour` of `health list` across
+  organizations instead.
 
 ## Send detections to a home organization
 
