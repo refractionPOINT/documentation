@@ -198,15 +198,20 @@ change again under the same key. Meanwhile the run stays `active`, the step is
 the next check is, and nobody can resolve it by hand. A check counts when it
 goes out, so one that is slow or never answers uses up its turn. Nothing is
 sent again later than 15 minutes after the first request, also when the
-engine was away meanwhile. A check that then finds nothing ends the step
-`not_applied`. The step needs a person when the checks are used up, the run
+engine was away meanwhile. Workflows then looks once more, and ends the step
+`not_applied` only when nothing is found and no request can still arrive:
+Cases ends every request within 5 minutes. The step needs a person when the checks are used up, the run
 is cancelled, stops or reaches a deadline, the approval is no longer valid,
 the policy of the run or of a parent run leaves no call for the check, or the
 15 minutes passed without an answer. A check that cannot be made now, for
 example because the policy cannot be read, is tried again until the step's
 or the run's deadline.
 
-The 15 minutes belong to the write, whichever run sent it last. A step that
+The 15 minutes count from the first request, for every run that began to
+wait for the write within them, whichever run sent it last. A later run never
+adds time. When the write turns up, every run that waits for it gets the
+receipt; a run that was cancelled or ran out of time meanwhile gets no result
+and starts no step. A step that
 starts later with the same key never repeats a write whose outcome is
 unknown: it waits for the same answer, and gets the first receipt when the
 write was applied. Only once the write is known not to have happened does it

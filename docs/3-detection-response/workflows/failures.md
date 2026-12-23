@@ -148,6 +148,8 @@ Any other reason ends the run as it does without a handler.
   - `w.restore` must leave the run failed when the change was not undone.
   - `w.spawn` reports at its `w.join`, so put the `try` around the join.
 - `else` and `finally` are refused. Steps after the `try` run on both paths.
+- `return await` inside a `try` is refused too. Name the step inside the
+  `try`, and return it after the `try`.
   For a cancelled run, use `w.on_cancel`.
 - A handler may `return`, and its steps follow the usual rules. After the
   `try`, the step's name has a value only when every handler returns.

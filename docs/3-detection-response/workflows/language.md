@@ -354,6 +354,9 @@ answer that meets it. A poll works for every declared read.
   `every_s`. Both are numbers in the source.
 - One poll makes at most 1,000 checks, so `timeout_s` divided by `every_s`
   can be at most 1,000. A poll takes no `retry`.
+- The time starts when Workflows first looks at the step. Waiting for a
+  place among the run's parallel jobs, or for its turn to call, uses it up
+  too, so a poll can end `timed_out` without a single check.
 - While it waits, the poll uses no worker, sandbox or call, and takes no place
   among the run's parallel jobs. The wait survives an engine restart. A check
   that was under way is made again.
@@ -957,7 +960,8 @@ whatever its mode:
   and the results of the finished items are lost. For a map inside an item of
   another map, only that item ends this way. Give the map more time than its
   slowest items need, with their retries. The items stop first: each at its
-  next step, an item with a call on its way when the answer comes. No step
+  next step, an item with a call on its way when the answer comes, and an
+  item with a write nobody knows once a person settled it. No step
   after the map runs before they all stopped. A `join` that runs out of time
   stops its spawned function the same way.
 - Results over 512 KiB together fail the step with `result_limit`.
@@ -1092,7 +1096,7 @@ codes:
 | `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`, and a poll takes no `retry`. |
 | `invalid_every` | Write `every_s` of `w.poll` as an integer from 5 to 86,400. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
-| `invalid_try` | Put one awaited step in the `try`. `except Failed` fits only [some steps](failures.md#rules), and `else` and `finally` are refused. |
+| `invalid_try` | Put one awaited step in the `try`. Give it a name there and return it after the `try`: `return await` inside a `try` is refused. `except Failed` fits only [some steps](failures.md#rules), and `else` and `finally` are refused. |
 | `reused_key` | Give another action in a `Failed` handler its own `operation_key`, or send the same intent again. |
 | `activity_abi` | Use `def activity(ctx, inputs)` with no defaults or decorators. |
 | `unknown_activity`, `undeclared_read`, `undeclared_child`, `undeclared_table` | Declare the alias in `workflow.toml`. An activity also lists its `reads`. |

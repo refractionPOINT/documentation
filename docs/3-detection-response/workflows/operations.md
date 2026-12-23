@@ -258,7 +258,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted, recreated or got new `columns` | [Write the policy again](releases.md#when-to-write-the-policy-again) |
 | `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock` with a current CLI, publish again and write the policy |
-| `package_gone` | The run waited for the outcome of a write, which is settled now, but its package is no longer in the region or no longer accepted there | Release the workflow again and start a new run |
+| `package_gone` | The run cannot go on: its package, or that of a child workflow it was about to start, is no longer in the region or no longer accepted there. Work it had under way is settled | Release the workflow again and start a new run |
 
 ### Calls to other services
 
@@ -436,7 +436,8 @@ current CLI, publish the project again, children first, and write the policy.
 - Without it, or after that time, the region no longer runs it. New starts are
   refused with `unprocessable` and `UNSUPPORTED_VERSION` (field
   `package_sha256`), and a step of a run in flight fails with
-  `unsupported_package` as soon as the engine reaches it.
+  `unsupported_package` as soon as the engine reaches it. A schedule of such
+  a release ends at its next slot, and only another release arms it again.
 
 A region that runs an older engine than the one that built the release, such
 as after a rollback, refuses starts with `unavailable` and
@@ -773,24 +774,29 @@ run has `findings`, with `count` and `contradicted`.
 
 - The permissions are those of `run reconcile`. If you entered fields, you
   gave the run input, so you cannot approve a later step of it.
-- While the request, a lookup or a resend of it may still be out, from any
-  run, or Workflows still checks, the answer is `STATE_CHANGED`. Try again
-  after `next_check_ms`.
-- The service's own answer comes first. If it arrived meanwhile
-  (`late_receipt`), `applied` uses it, and `not_applied` is refused.
+- While the request, a lookup or a resend of it may still bring the answer,
+  from any run, you cannot settle the action: the answer is `STATE_CHANGED`,
+  and the message says until when. Try again then.
+- Until you settle it, the service's own answer comes first. If it arrived
+  meanwhile (`late_receipt`), or a callback came before the reply, `applied`
+  uses it, and `not_applied` is refused.
 - Nothing automatic changes your answer. A reply that comes later is kept.
   When it disagrees, the finding has `contradicted: true`, and the history
   gets an event at the step.
 - An action that another run sent under the same operation key is settled
   in that run, and the refusal names it. The runs that wait for it then go
   on by themselves. A run that reads a field nobody entered waits with
-  `answer_needed` until the deadline of its run or its map. Then, or when it
+  `answer_needed`: enter what is missing there, and what is known already
+  stays. It waits until the deadline of its run or its map. Then, or when it
   is cancelled, it ends by itself, and the action counts as applied.
 - When the region can no longer open the run's package, you can still settle
   the write, by `lookup` or with what you found. Without the package nobody
   reads an `answer`, so leave it out. The run then ends `failed` with
   `unsupported_package` or `package_gone`. When the package cannot be opened
   just now, the answer is `unavailable`: try again.
+- When the rest of `run reconcile` fails after a lookup, for example with
+  `unavailable`, send the same command again. It goes on with what the lookup
+  found, and nothing is looked up or charged a second time.
 - The run's deadline keeps running while it waits. An answer after the
   deadline, or in a cancelled run, is recorded, and the run ends as it would
   without it. No handler runs.

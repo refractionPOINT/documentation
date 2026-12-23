@@ -135,7 +135,9 @@ The response is `status`, `content_type`, and the body in `json`
 (`application/json` or `+json`) or `text` (`text/*`). Any other type keeps
 its status and sets `omitted: unsupported_type`. JSON nested deeper than 32
 levels keeps its status and sets `omitted: too_deep`. A read keeps only the
-fields its `projection` selects.
+fields its `projection` selects. `capture_fields` can name `<step>.status`
+of an `http.get@1` read even when the projection leaves the status out: a
+refusal always has it.
 
 ### Keep only part of a send's answer
 
@@ -159,7 +161,8 @@ a replay.
 - The build refuses a flow that reads a member its projection does not name.
 - `capture_fields` may name exactly the members of the projection, such as
   `submit_file.json.id`, and `submit_file.status`. With all of them, a replay of
-  the run is complete. A member whose name has a `.` cannot be captured.
+  the run is complete. A member whose name has a `.`, a `/` or a `~` cannot
+  be captured.
 - The `response` of an `http_refused` has the members of the projection that
   the refusal has, and always the status. Select the service's error field too
   when a handler reads it.
@@ -325,8 +328,10 @@ the same operation key.
   next send does not fit in it, the step ends at once with `rate_limited`.
   `retry` does not apply.
 - When the approval runs out first, the step ends with `rate_limited` too.
-- A `Retry-After`, also on a 503 or on a read, holds every call of the
-  organization through that connection for up to a minute.
+- A `Retry-After` holds every call of the organization through that
+  connection for up to a minute. One that comes with a 503, on a read, or on
+  a request sent again after its reply was lost counts too. The outcome of
+  such a request stays unknown.
 - While it waits, the step uses no worker and takes no place among the calls
   in flight or the run's parallel jobs.
 - A 503 stays an unknown outcome: the service may have acted before it
