@@ -23,6 +23,21 @@ PAGE = ROOT / "docs" / "3-detection-response" / "workflows" / "operation-referen
 
 UUID = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 MAX_SAFE = 9007199254740991
+RECONCILE = "[Reconcile an unknown write](operations.md#reconcile-an-unknown-write)"
+
+# Writes whose unknown outcome `lookup` settles by reading the object back. The
+# catalog has no field for this. tests/test_workflow_operations.py checks that
+# this list matches the reconcile section of operations.md.
+READ_BACK = (
+    "sensor.isolate@1",
+    "sensor.rejoin@1",
+    "sensor.tag@1",
+    "cases.update@1",
+    "cases.update@2",
+    "cases.link@1",
+    "adapter.restart@1",
+)
+KINDS = ("read", "effect")
 
 HEAD = """---
 description: Every Workflows operation, with the arguments it takes, the fields it returns, their limits, the permissions it needs and the reasons it can refuse.
@@ -93,7 +108,9 @@ def describe(defs, schema):
             return "time in milliseconds since 1970"
         if hi is None or hi >= MAX_SAFE:
             return "whole number" if lo is None else f"whole number, {number(lo)} or more"
-        return f"whole number, {number(lo if lo is not None else 0)} to {number(hi)}"
+        if lo is None:
+            return f"whole number, up to {number(hi)}"
+        return f"whole number, {number(lo)} to {number(hi)}"
     if t == "number":
         return "number"
     if t == "string":
@@ -114,7 +131,7 @@ def describe(defs, schema):
             text += f", at least {number(lo)} character" + ("s" if lo > 1 else "")
         extra = s.get("x-maxBytes")
         if extra is not None and extra != hi:
-            text += f" and {number(extra)} bytes"
+            text += f" and {number(extra)} bytes" if hi is not None else f", up to {number(extra)} bytes"
         return text
     if t == "array":
         item = describe(defs, s.get("items", {}))
@@ -138,7 +155,7 @@ def describe(defs, schema):
     return "value"
 
 
-def rows(defs, schema, prefix="", depth=0, required_marks=True):
+def rows(defs, schema, prefix="", depth=0):
     _, s = resolve(defs, schema)
     out = []
     required = set(s.get("required", []))
@@ -176,6 +193,9 @@ def kind(op):
 def generate():
     catalog, defs = load()
     ops = catalog["operations"]
+    unknown = sorted(n for n, o in ops.items() if o["kind"] not in KINDS)
+    if unknown:
+        raise ValueError(f"operations of an unknown kind: {unknown}; add the kind to this script")
     out = [HEAD]
     for group, title in (("read", "Reads"), ("effect", "Writes")):
         out.append(f"## {title}\n\n")
@@ -188,9 +208,11 @@ def generate():
                 facts.append("- Permissions: " + ", ".join(f"`{p}`" for p in op["permissions"]))
             if op["kind"] == "effect":
                 if op.get("lookup"):
-                    facts.append(f"- A lost reply is looked up with `{op['lookup']}`")
+                    facts.append(f"- A lost reply is looked up with `{op['lookup']}`, see {RECONCILE}")
+                elif name in READ_BACK:
+                    facts.append(f"- A lost reply is confirmed by reading the object back, see {RECONCILE}")
                 else:
-                    facts.append("- A lost reply cannot be looked up")
+                    facts.append(f"- A lost reply is not looked up at the destination, see {RECONCILE}")
             if op.get("refusals"):
                 facts.append("- Refusals: " + ", ".join(f"`{r}`" for r in op["refusals"]))
             out.append("\n".join(facts) + "\n\n")

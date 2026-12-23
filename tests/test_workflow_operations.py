@@ -59,3 +59,18 @@ def test_refusal_table_names_operations_that_give_each_reason():
         assert set(re.findall(r"`([a-z0-9_]+)`", reasons)) == set(catalog[operation].get("refusals", [])), operation
     expected = {name for name, op in catalog.items() if op.get("refusals")}
     assert {operation for operation, _ in rows} == expected
+
+
+def test_lookup_notes_match_the_reconcile_section():
+    """The writes the reference says `lookup` confirms are those operations.md lists"""
+    catalog = json.loads((FIXTURES / "catalog.json").read_text(encoding="utf-8"))["operations"]
+    page = (WORKFLOWS / "operations.md").read_text(encoding="utf-8")
+    section = page.split("`lookup` can confirm:", 1)[1].split("For any other write", 1)[0]
+    bullets = [" ".join(b.split()) for b in re.split(r"^- ", section, flags=re.M)[1:]]
+    receipt = [b for b in bullets if "receipt" in b]
+    read_back = [b for b in bullets if "reading the object back" in b]
+    assert len(receipt) == 1 and len(read_back) == 1, bullets
+    names = lambda text: set(re.findall(r"`([a-z_.]+@\d+)`", text))
+    assert names(receipt[0]) == {n for n, o in catalog.items() if o.get("lookup")}
+    assert names(read_back[0]) == set(_generator().READ_BACK)
+    assert set(_generator().READ_BACK) <= {n for n, o in catalog.items() if o["kind"] == "effect"}

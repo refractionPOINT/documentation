@@ -685,7 +685,7 @@ Stop an adapter (cloud sensor) from collecting by disabling its record.
 - Kind: Write
 - Adapter: `lc@1`
 - Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`AdapterInput`):
 
@@ -708,7 +708,7 @@ Start an adapter (cloud sensor) collecting again by enabling its record.
 - Kind: Write
 - Adapter: `lc@1`
 - Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`AdapterInput`):
 
@@ -731,7 +731,7 @@ Restart a cloud adapter: its host lets go of it and a host takes it again; never
 - Kind: Write
 - Adapter: `lc@1`
 - Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
-- A lost reply cannot be looked up
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `adapter_changing`, `adapter_disabled`, `adapter_not_found`, `adapter_runs_once`, `destination_busy`, `gateway_refused`, `just_started`, `not_applied`
 
 Takes (`AdapterInput`):
@@ -754,7 +754,7 @@ Open a case, or return the case that already holds the detection.
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `ext.request`
-- A lost reply is looked up with `cases.receipt@1`
+- A lost reply is looked up with `cases.receipt@1`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`CaseInput`):
 
@@ -790,7 +790,7 @@ Link a detection to a case. A detection can be in several cases; one already in 
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `insight.det.get`, `investigation.get`, `investigation.set`
-- A lost reply cannot be looked up
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `detection_not_found`, `invalid_request`
 
 Takes (`CaseLinkInput`):
@@ -815,7 +815,7 @@ Add a note to a case, once. A public note, which a customer reads, needs an appr
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `ext.request`
-- A lost reply is looked up with `cases.note_receipt@1`
+- A lost reply is looked up with `cases.note_receipt@1`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive`
 
 Takes (`CaseNoteInput`):
@@ -850,7 +850,7 @@ Change a case status, severity, assignees, classification, summary, conclusion o
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `investigation.get`, `investigation.set`
-- A lost reply cannot be looked up
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition`
 
 Takes (`CaseUpdateInput`):
@@ -883,7 +883,7 @@ Change a case status, severity, assignees, classification, summary, conclusion o
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `investigation.get`, `investigation.set`
-- A lost reply cannot be looked up
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition`
 
 Takes (`CaseUpdateInput2`):
@@ -915,7 +915,7 @@ POST, PUT, PATCH or DELETE to a host the policy lists, with a shared connection'
 
 - Kind: Write
 - Adapter: `http@1`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited`
 
 Takes (`HttpSendInput`):
@@ -946,7 +946,7 @@ Copy a case's status or comment to its linked Jira issue, once.
 
 - Kind: Write, needs approval
 - Adapter: `jira@1`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`TicketSync`):
 
@@ -994,7 +994,7 @@ Move an email to quarantine under the organization's mail policy.
 - Kind: Write, needs approval
 - Adapter: `lc@1`
 - Permissions: `mailsec.act`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`MailQuarantineInput`):
 
@@ -1023,7 +1023,7 @@ Send a fixed notice with a link to this run to a feedback channel. The message h
 - Kind: Write
 - Adapter: `feedback@1`
 - Permissions: `ext.request`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `destination_busy`, `invalid_request`, `request_refused`
 
 Takes (`NotifyInput`):
@@ -1046,7 +1046,7 @@ Send the workflow's own text, marked as written by it, with a link to this run, 
 - Kind: Write
 - Adapter: `feedback@1`
 - Permissions: `ext.request`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `channel_refuses_text`, `destination_busy`, `invalid_request`, `request_refused`
 
 Takes (`NotifyMessageInput`):
@@ -1069,7 +1069,7 @@ Suspend an active Okta user, if the user has not changed since it was read.
 
 - Kind: Write, needs approval
 - Adapter: `okta@1`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`OktaSuspendInput`):
 
@@ -1099,7 +1099,7 @@ Raise the sensor quota to the planned value.
 - Kind: Write, needs approval
 - Adapter: `lc@1`
 - Permissions: `billing.ctrl`, `sensor.list`
-- A lost reply cannot be looked up
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`QuotaRaiseInput`):
 
@@ -1127,7 +1127,7 @@ Isolate a sensor from the network. An offline sensor applies it when it reconnec
 - Kind: Write, needs approval
 - Adapter: `lc@1`
 - Permissions: `sensor.get`, `sensor.task`
-- A lost reply cannot be looked up
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found`
 
 Takes (`SensorRef`):
@@ -1152,7 +1152,7 @@ Return an isolated sensor to the network. An offline sensor applies it when it r
 - Kind: Write
 - Adapter: `lc@1`
 - Permissions: `sensor.get`, `sensor.task`
-- A lost reply cannot be looked up
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found`
 
 Takes (`SensorRef`):
@@ -1177,7 +1177,7 @@ Add or remove tags on a sensor. Tags starting with acl: or lc: need an approval 
 - Kind: Write
 - Adapter: `lc@1`
 - Permissions: `sensor.get`, `sensor.tag`
-- A lost reply cannot be looked up
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found`, `unauthorized_acl_tag`
 
 Takes (`SensorTagInput`):
