@@ -861,7 +861,10 @@ whatever its mode:
 - When the map's `timeout_s` passes, the run ends `timed_out` with `deadline`,
   and the results of the finished items are lost. For a map inside an item of
   another map, only that item ends this way. Give the map more time than its
-  slowest items need, with their retries.
+  slowest items need, with their retries. The items stop first: each at its
+  next step, an item with a call on its way when the answer comes. No step
+  after the map runs before they all stopped. A `join` that runs out of time
+  stops its spawned function the same way.
 - Results over 512 KiB together fail the step with `result_limit`.
 - An item with a write whose outcome is unknown holds the map. The run is
   `needs_resolution` until you
