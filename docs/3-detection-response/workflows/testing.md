@@ -95,6 +95,7 @@ def test_shadow_mode_scores_without_saving():
 | `Fakes(clock_ms=...)` | Holds `reads`, `effects`, `approvals`, `activities`, `children`, `signals`, `events`, `tables` and `table_faults` |
 | `fakes.reads["alias"] = fn_or_value` | Answer a read. A function receives the arguments. |
 | `fakes.effects["cases.create@1"] = value` | Answer an effect by operation |
+| `fakes.ok("cases.create@1", case_number=7)` | Answer a write as the platform does when it worked. It returns the fakes, so calls chain. `help(Fakes.ok)` lists the fields a test can choose for each write. |
 | `fakes.approvals["step_id"] = value` | Answer an approval by step ID |
 | `fakes.activities["alias"] = fn_or_value` | Replace an activity instead of running its code |
 | `fakes.children["alias"] = fn_or_value` | Answer a [child workflow](#child-workflows). A function receives the child's inputs. |
@@ -118,19 +119,35 @@ leave it out. It also takes `delay_seconds` or
 start is held.
 
 A read or effect fake returns the operation's **full** result, not only the
-fields in the `projection`. To see the shape of one, run
-`limacharlie workflow schema SensorOutput | jq '."$defs".SensorOutput'`. A fake that returns something that is not JSON, or an
-activity output that does not fit its schema, fails the test.
+fields in the `projection`. For a write that worked, `fakes.ok` builds that
+result from the request, receipt included, so it always fits:
+
+```python
+fakes = Fakes().ok("cases.create@1", case_number=7).ok("http.send@1", json={"id": "7"})
+```
+
+Every write has a ready answer except one with a callback: set
+`fakes.effects[operation]` to what the service calls back with. To see the
+shape of any result, run `limacharlie workflow schema cases.create@1`, which
+needs no account. A fake that the platform could not give fails at once and
+names the field, for example "`CaseCreateResult: replayed is required`". So
+does a fake that is not JSON, or an activity output that does not fit its
+schema.
 
 ### Run again later
 
 One `Fakes` keeps its tables between runs. To run again an hour later, move
 its clock before the next run: `fakes.clock_ms` is when the next run starts,
 and `fakes.now_ms` is where the last run ended. Records whose TTL passed are
-gone then. For the [quiet-hour recipe](language.md#one-case-until-an-hour-of-quiet),
-where `fakes()` defines the table and fakes the two writes:
+gone then. For the [quiet-hour recipe](language.md#one-case-until-an-hour-of-quiet):
 
 ```python
+def fakes():
+    f = Fakes().ok("cases.create@1", case_number=7).ok("cases.note@1")
+    f.tables.define("open_cases", {"columns": {"case_number": "number"}, "ttl_seconds": 3600, "ttl_from": "write"})
+    return f
+
+
 def test_a_new_case_after_an_hour_of_quiet():
     f = fakes()
     first = wf.run(inputs=ALERT, trigger=KEYED, fakes=f)
@@ -142,7 +159,8 @@ def test_a_new_case_after_an_hour_of_quiet():
     assert later.output["new_case"] is True
 ```
 
-A new `Fakes()` starts with empty tables. Test the half-hour case too: a test
+A new `Fakes()` starts with empty tables. To give it the records of another
+run, share them: `later.tables = first.tables`. Test the half-hour case too: a test
 that only checks "a new case after two hours" also passes when the table is
 never read.
 
@@ -400,7 +418,8 @@ limacharlie workflow graph --project . --format mermaid
 ```
 
 `graph` compiles the project offline and prints the plan as a Mermaid
-`flowchart`, with one subgraph per scope. Paste it into a pull request so
+`flowchart`, with one subgraph per scope and an edge from each step to the
+next. Paste it into a pull request so
 reviewers see the control flow next to the code. `--format json` prints the
 model the console canvas draws.
 

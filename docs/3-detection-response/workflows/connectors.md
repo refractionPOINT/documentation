@@ -9,7 +9,11 @@ operation and check its inputs, outputs, approval requirement and receipt
 support before adding it to a project.
 
 `limacharlie workflow catalog` prints the same list, with the limits of your
-region. See [Actions and connectors](actions.md) for how to declare and grant
+region. Without an account, or with `--offline`, it prints the catalog that
+ships with the CLI. `limacharlie workflow schema cases.create@1` shows one
+operation offline: its inputs and outputs, the permissions of the API key,
+the extension that the policy must grant, its limits, refusals and failures.
+Without `@1` it shows the newest version. See [Actions and connectors](actions.md) for how to declare and grant
 an operation.
 
 ## Native operations

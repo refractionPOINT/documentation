@@ -158,6 +158,40 @@ holds only the grants and live controls; the renderer adds `version`,
 grant nothing. In Python, `limacharlie.sdk.workflows.render` returns the
 same document as a dictionary for `Configs.push`.
 
+### Check the policy and the rules offline
+
+The platform refuses a policy that grants less than the package uses. To
+know before you push:
+
+```bash
+limacharlie workflow policy draft --project score-entity --profile-file profile.json --rules rules --out grants.json
+limacharlie workflow validate --project score-entity --profile-file profile.json --policy-file grants.json --rules rules
+```
+
+- `policy draft` writes the smallest policy that the package needs: the
+  operations, extensions, activity classes and tables it declares. On stderr
+  it lists what only you know, such as the secret for `identity`. It never
+  writes over a file. `render` and `validate` refuse its `change-me`
+  placeholders until you fill them in.
+- `validate` exits with code 4 when the policy does not grant an operation,
+  extension, activity class, table, connection or target that the package
+  uses (`grant_exceeded`), when the profile's config does not fit the config
+  schema (`config_invalid`), or when the profile does not name a table of the
+  package (`reference_invalid`). `render` writes its file and reports the
+  same as warnings in `diagnostics`.
+- Both read the YAML files of the project, and of each `--rules PATH`, for
+  D&R rules whose `start workflow` names this workflow (`name` in
+  `workflow.toml`, or the name that `render` takes). A rule in a sync file,
+  under `hives: dr-general: my-rule`, goes into the draft's `dr_rules` as
+  `general.my-rule`. They warn when the rule's `inputs` do not fit the input
+  schema (`rule_inputs`), when the policy's `dr_rules` lacks the rule
+  (`rule_not_granted`), and when nothing starts the workflow (`never_starts`).
+  A template such as `"{{ .detect_id }}"` always gives a text. The value of
+  `{$path: priority}` is known only when an event comes, so it is not
+  compared.
+- To see what one operation needs, run `limacharlie workflow schema cases.create@1`.
+  None of these commands needs an account.
+
 ## Write the policy
 
 Push the records with the CLI, [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows),

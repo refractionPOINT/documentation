@@ -35,7 +35,8 @@ description: Every Workflows operation, with the arguments it takes, the fields 
 This page lists every operation of the catalog: what a step passes in `args`,
 what the step's value holds, and the limits of each field. It is generated
 from the catalog that ships with the `limacharlie` Python package. The type
-names in parentheses are those that `limacharlie workflow schema TYPE` prints. See
+names in parentheses are those that `limacharlie workflow schema TYPE` prints, and
+`limacharlie workflow schema cases.create@1` prints one operation offline. See
 [Operation catalog](connectors.md) for what each operation is for, and
 [Actions and connectors](actions.md) for how to declare and grant one.
 
