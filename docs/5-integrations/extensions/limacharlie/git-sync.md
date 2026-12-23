@@ -90,8 +90,8 @@ message, and the records held back because they depend on it. See
 A pull writes children before parents, so one push can carry a new child
 workflow and its parent. A pause set by hand with
 `limacharlie workflow policy update` lasts only until the next pull writes the
-policy from Git again. A revocation is not a record, so a pull leaves it in
-force. See [Stop a bad release everywhere](../../../3-detection-response/workflows/multi-org.md#stop-a-bad-release-everywhere).
+policy from Git again. An emergency stop and a revocation are not records, so
+a pull leaves them in force. See [Stop a bad release everywhere](../../../3-detection-response/workflows/multi-org.md#stop-a-bad-release-everywhere).
 
 Give repository writers `workflow_policy` access only if they should be able
 to grant what a policy grants. For a fleet layout, rendering in CI and

@@ -76,6 +76,8 @@ class = "small"
 | `[activities.<alias>]` | One Python activity: entry point, schemas, declared reads, timeout (at most 120 seconds) and resource class |
 | `[connections]`, `[reads]`, `effects`, `approvals` | What the project reads and changes outside; see [below](#connections-reads-and-effects) |
 | `[children]` | Child workflows by alias; see [Subflow](language.md#subflow) |
+| `[about]` | What a run is about; see [below](#what-a-run-is-about) |
+| `[asks.<alias>]` | A question to an AI agent; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
 | `[schedule]` | A schedule; see [Schedules](triggers.md#schedules) |
 
 Declare exactly what the project uses, and keep every list sorted. A missing
@@ -110,6 +112,35 @@ schema: an activity's outputs, and a workflow's inputs, outputs and config.
 | `small` | 1 GiB | 0.5 |
 | `standard` | 2 GiB | 1 |
 | `large` | 4 GiB | 2 |
+
+### What a run is about
+
+```toml
+[about]
+subject = "Isolate {input.hostname} for {trigger.rule}"
+sensor = "input.sid"
+detection = "input.detect_id"
+case = "input.case_number"
+```
+
+People see the subject in the list of runs, on approvals and in the run's
+health events, and [find the run](operations.md#find-a-run-by-what-it-is-about)
+by it.
+
+- A place in the subject is `{input.FIELD}`, `{trigger.key}` or
+  `{trigger.rule}`. The field is a text or a whole number at the top level of
+  the input schema. `sensor`, `detection` and `case` name one such value,
+  without braces.
+- The subject has at most 160 bytes, and each value at most 100. Longer ones
+  are cut, and characters that cannot be seen are taken out of a value.
+- When a value of the subject is missing, the run takes the subject of the run
+  that started it, else the host of the event that started it, else its key.
+  `subject_from` says which. Without `[about]` it does the same.
+- A run that a D&R rule started takes its sensor and detection from the event
+  when `[about]` names none. A value that is not a sensor ID, a detection ID
+  or a case number is left out. A missing or bad value never fails a run.
+- Everybody who can see runs sees the subject. A field with the name of a
+  secret is refused.
 
 ### The rest of the example
 

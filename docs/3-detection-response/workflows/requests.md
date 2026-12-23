@@ -1,5 +1,5 @@
 ---
-description: Ask a person to approve a change, wait for an answer from a person or another system, and know what AI agents, private actions and callbacks can do today.
+description: Ask a person to approve a change and say why, choose who may approve, remind and escalate, ask your own AI agent, and wait for an answer from a person or another system.
 ---
 
 # People and external decisions
@@ -14,6 +14,7 @@ wait longer than 24 hours.
 | An answer with a value | `w.signal` | `run signal` or the API |
 | An answer from a system that knows only its own ID, such as a ticket number | `w.reference`, then `w.signal` | `POST /answers`, or a signed answer |
 | A person to look at a run | A `notice` from the Feedback extension | Nothing to answer: the link opens the run |
+| The opinion of an AI model on some data | `w.ask` | Your organization's AI agent |
 
 ## Ask for an approval
 
@@ -36,6 +37,63 @@ something else instead, such as telling a lead, see
 
 A message about a pending approval, in chat or by email, does not decide it.
 The person must use the console, the CLI or the API with their own account.
+
+### Say why the run asks
+
+The person sees what the change is. `reason` tells them why the run wants it:
+
+```python
+ok = await w.approval("ask", change, timeout_s=86400,
+                      reason="Suspend {user}: {count} sign-ins from new countries in an hour.",
+                      facts={"user": event["login"], "count": judged["count"]})
+```
+
+- `reason` is text in the code, at most 300 bytes. Values of the run come in
+  only through `facts`: at most 8, each a text, a number or a boolean. Each
+  fact has a `{place}` in the reason, and each place has a fact. Write `{{`
+  and `}}` for braces. The build refuses anything else with `invalid_reason`.
+- Workflows makes the text once, when it asks. A value is cut at 100 bytes and
+  the whole text at 1,000. The console shows each value in quotes, apart from
+  the author's words, so text from an event cannot pass for them.
+- The reason is part of what the person approves. No message carries it: chat
+  and email show only the fixed notice.
+- `run approval` has it in `reason`: the `text`, and its `parts` in order. A
+  part with a `name` is a value of the run. For people with
+  `workflow.approve`, `run list` has the text in `pending_approvals`.
+- In a test, `run.step("ask").approval_reason` is the text that the person reads.
+
+### Choose who may approve
+
+By default everybody with `workflow.approve` may decide, except the person who
+started the run or gave it input. `approvers` in the policy narrows that to
+named people:
+
+```json
+{"approvers": ["lead@example.com", "oncall@example.com", "key:3f2a9c"]}
+```
+
+- An entry is a user's email address, or `key:<id>` for an API key of the
+  organization, up to 32. Addresses match in any case. A user's address also
+  covers the API keys of that user.
+- The list only narrows. Each person still needs `workflow.approve`, and the
+  person who started the run is still refused.
+- It is a live control: a change needs no new release or review, and holds for
+  approvals that wait already. A vote that was cast stays, also when its voter
+  leaves the list.
+- A child run uses the list of its own policy. Without one, it uses the list
+  of the nearest run above it that has one. Two lists are never joined.
+- When the list has fewer entries than the approval needs votes, the step ends
+  with `too_few_approvers`, and nobody is asked.
+- Somebody not on the list is refused with `DECIDER_NOT_ALLOWED`. The
+  approval's `deciders` lists who may decide, and says whether you may now
+  (`may_decide`).
+
+```bash
+limacharlie --oid "$OID" workflow policy update contain-host \
+  --approver lead@example.com --approver oncall@example.com
+```
+
+`--approver` sets the whole list, and `--unset approvers` removes it.
 
 ### Tell people an approval waits
 
@@ -65,7 +123,8 @@ LimaCharlie user, so nobody can decide from the chat.
 
 - `approvals` is off when it is absent or `false`. It uses the same
   `channel`, `identity` and grant as `failures`, and is enough on its own
-  for a valid `monitor`.
+  for a valid `monitor`. `approval_channel` sends these messages to another
+  channel.
 - It is a live setting: changing it in the policy needs no new release, and
   applies to runs already under way. A paused policy sends no message.
 - Without a `channel`, there is no message. Workflows still records a
@@ -86,14 +145,62 @@ LimaCharlie user, so nobody can decide from the chat.
   above it and each approval again. A run that was stopped sends nothing. When
   one of the approvals ends before the message could go out, the message is
   made again without it.
-- There are no reminders. Decide in the flow what happens when nobody
-  answers: see [Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer).
+- To tell people again, or to tell someone else later, see
+  [Remind and escalate](#remind-and-escalate). Decide in the flow what
+  happens when nobody answers in the end: see
+  [Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer).
 - Each approval is in at most one message, and a replay sends none.
 - A channel that refuses the message does not delay or fail the run. The
   rate limit of the other monitor messages applies.
 - The target is the host name or target ID that the platform knows, never
   text from the flow. A host name can hold anything, so the extension
   rewrites it like [workflow text](#send-your-own-text).
+
+### Remind and escalate
+
+```json
+{
+  "approvers": ["oncall@example.com"],
+  "monitor": {
+    "approvals": true,
+    "channel": "soc-alerts",
+    "approval_channel": "soc-approvals",
+    "approval_reminders_seconds": [3600, 14400],
+    "approval_escalation": {"after_seconds": 28800, "channel": "soc-leads",
+                            "approvers": ["lead@example.com"]}
+  }
+}
+```
+
+- `approval_channel` takes every message about approvals and questions.
+  Without it they go to `channel`.
+- `approval_reminders_seconds` are up to 5 times, in seconds after the
+  request, each later than the one before. At each one, an approval that still
+  waits is told again, with the reason `reminder`.
+- `approval_escalation` tells its `channel` `after_seconds` after the request,
+  with the reason `escalation`. Its `approvers` may decide from then on, along
+  with the policy's `approvers`, whether or not the message went out. They
+  need the policy's `approvers`: without that list, everybody may decide from
+  the start.
+- Reminders and the escalation need `approvals: true`. The policy write
+  refuses a setting that could have no effect, and says what it needs.
+- Each message goes out at most once, and only while the approval waits. While
+  the policy is paused nothing goes out, and what falls due then is skipped.
+  Disabling the policy, or turning `approvals` off, ends the reminders and the
+  escalation of what waits.
+- Reminders that fall due together, for example after an outage, are one
+  message. An escalation replaces a reminder due at the same time in the same
+  channel. A message leaves up to about 10 seconds after its time.
+- A new time or channel holds for approvals that wait already, unless their
+  first message went out before the policy had reminders or an escalation.
+
+`questions` does for the waits of `w.signal` what `approvals` does for
+approvals. It names up to 16 signals, and their messages have the reason
+`question`:
+
+```json
+{"monitor": {"approvals": true, "questions": ["owner_answer"], "channel": "soc-alerts"}}
+```
 
 ## Ask a question
 
@@ -329,13 +436,104 @@ limacharlie --oid "$OID" extension request --name ext-feedback \
 - An error that starts with `failed to send` may still have reached people.
   It is not sent again.
 
-## AI answers
+## Ask an AI agent
 
-No operation can ask an AI agent today, so the policy fields `ai_agents`,
-`ai_max_steps` and `ai_max_budget_usd` have no effect yet. To use the answer of
-a model, have your own agent start the workflow with its answer as input, or
-send it as a signal. Check the answer in an activity before you act on it, and
-keep an approval in front of the change.
+`w.ask` sends one question to an AI agent of your organization and gives the
+flow an answer in the form of your schema. The question runs on the provider,
+the API key and the model of an `ai_agent` record that you set up, never on
+another one. Your provider bills you for it. LimaCharlie adds no charge for
+the question.
+
+```python
+try:
+    said = await w.ask("judge", "verdict", data={"host": event["hostname"], "command": event["command"]},
+                       timeout_s=60, retry={"max_attempts": 3, "backoff_s": 5})
+except Failed as failure:
+    return {"verdict": "unsure", "why": failure.reason}
+if w.branch("is_bad", said["verdict"] == "malicious"):
+    ...
+```
+
+Declare the question in `workflow.toml`:
+
+```toml
+include = ["flow.py", "prompts/*.md", "schemas/*.json"]
+
+[asks.verdict]
+agent = "analyst"
+instructions = "prompts/verdict.md"
+answer = "schemas/verdict.json"
+max_output_tokens = 400
+```
+
+- `agent` is a name of your own. The profile binds it to the record:
+  `"agents": {"analyst": "soc-analyst"}`.
+- `instructions` is a file of UTF-8 text, at most 16,384 bytes. Put what
+  changes from run to run in `data`, never in the instructions.
+- `answer` is a JSON schema of at most 8,192 bytes that describes an object.
+  Every field is in `required`, a text has `maxLength` or `enum`, and a list
+  has `maxItems`. Use `enum` for a value that a branch compares.
+- `max_output_tokens` is 1 to 32,768. Both files must match `include`.
+- `data` is an object of at most 65,536 bytes, and the answer has at most
+  16,384. The model has no tools and does not remember earlier questions.
+  `timeout_s` is 1 to 60, and 60 by default.
+
+The policy allows the question:
+
+```json
+{
+  "identity": "hive://secret/workflow-key",
+  "operations": ["ai.ask@1"],
+  "ai_agents": ["soc-analyst"],
+  "limits": {"ai_tokens": 40000}
+}
+```
+
+- The API key in `identity` needs `ai_agent.exec`.
+- `limits.ai_tokens` is the most tokens that one run may use. Before a
+  question goes out, Workflows sets aside one token for each byte that it
+  sends (the instructions, the schema, the data and the record's own prompt),
+  2,048 more, and `max_output_tokens`. It then corrects that with what the
+  provider counted. A question that does not fit in what is left fails with
+  `ai_limit_reached`, and nothing is sent. When the provider's count never
+  comes, what was set aside stays used.
+- `limacharlie workflow policy draft` writes these fields, with a limit that
+  is enough to ask each question once. `limacharlie workflow validate` says
+  what is missing.
+- The release pins the record as it is then. When somebody changes, disables
+  or recreates the record, the release is `blocked` with `STALE_REFERENCES`
+  until the policy is written again, so a reviewed workflow never runs on
+  another model without a new release. A run under way ends at the question
+  with `agent_changed`.
+
+**The answer is data**, like the answer of an HTTP call. Your code decides
+what to do with it. `data` can hold text that someone outside wrote, such as a
+command line or an email subject, and that text can talk the model into an
+answer. Say in the instructions that the data is untrusted, keep the choices
+few, and put a `w.approval` before a change that hurts when the answer is
+wrong. The [release review](releases.md#optional-review) lists the changes
+that may depend on an answer in `ai_steps`, and each job and
+[change](operations.md#see-what-a-run-changed) names its questions in
+`ai_asks`.
+
+| `reason` | What happened | Asked again |
+| --- | --- | --- |
+| `rate_limited` | The provider was busy for as long as the step could wait | Within the step's time, then with `retry` |
+| `ai_unavailable` | The provider did not answer in time, or had an error | With `retry` |
+| `ai_answer_invalid` | The answer does not fit the schema | With `retry` |
+| `ai_answer_cut` | The answer reached `max_output_tokens` | No |
+| `ai_refused` | The model declined to answer | No |
+| `ai_request_refused` | The provider refused the request, for example for an unknown model, or the record names none | No |
+| `ai_key_rejected` | The provider refused the record's key | No |
+| `ai_limit_reached` | The run could pass `limits.ai_tokens`. Nothing was sent. | No |
+| `agent_not_found`, `agent_disabled`, `agent_changed` | The record is gone, turned off, or not the one that the release pinned | No |
+| `access_denied` | The identity lacks `ai_agent.exec` | No |
+
+Every attempt uses tokens. `except Failed` takes each of these reasons, and
+`except NoAnswer` a question that still got no answer after its retries. Write
+one of them: a provider is sometimes down, and the run then fails. No test
+asks a real model: `fakes.asks` answers the question, see
+[Write a pytest test](testing.md#write-a-pytest-test).
 
 ## Private actions
 

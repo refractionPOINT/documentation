@@ -35,6 +35,9 @@ READ_BACK = (
     "cases.update@1",
     "cases.update@2",
     "cases.link@1",
+    "cases.merge@1",
+    "cases.add_entity@1",
+    "mail.quarantine_copies@1",
     "adapter.restart@1",
 )
 KINDS = ("read", "effect")

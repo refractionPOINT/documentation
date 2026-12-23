@@ -98,6 +98,7 @@ the handler sees the last attempt's reason, once.
 | `w.activity` | `user_error`, `import_error`, `timeout`, `oom`, `output_too_large`, `number_too_large`, `read_limit`, `lease_expired`, `infrastructure` |
 | `w.read`, `w.effect` | Every [refusal](actions.md#when-a-destination-refuses) except `operation_conflict`; `not_sent`, `not_applied`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`, `capacity_busy` |
 | `w.read` | `unknown`, and `deadline` of the step |
+| `w.ask` | What `w.read` catches, and the reasons of [Ask an AI agent](requests.md#ask-an-ai-agent) |
 | `w.poll` | What `w.read` catches, and `not_ready` when the time ran out, unless an `except NoAnswer` comes first |
 | Table steps, `w.reference` | `table_invalid`, `reference_in_use` |
 | Any of them | `input_too_large` |
@@ -138,7 +139,7 @@ Any other reason ends the run as it does without a handler.
 
 ## Rules
 
-- A `try` holds exactly one awaited step: `w.activity`, `w.read`,
+- A `try` holds exactly one awaited step: `w.activity`, `w.read`, `w.ask`,
   `w.effect`, `w.map`, `w.group`, `w.join`, `w.subflow`, `w.table_read`,
   `w.table_get`, `w.table_write`, `w.flags` or `w.reference`. Around any
   other step the build refuses `Failed` with `invalid_try`:

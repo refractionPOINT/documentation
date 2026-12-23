@@ -22,7 +22,7 @@ API paths below are relative to `/v1/workflows/{oid}`.
 | `partial` | The run has a partial outcome; inspect jobs and effects |
 | `failed`, `blocked`, `timed_out` | Execution failed, authority or another requirement blocked it, or a deadline ended |
 | `cancelling`, `restoring` | Cancellation or required restoration is still being processed, or the run's own steps are over and something it started has not stopped yet |
-| `cancelled` | The run stopped through cancellation |
+| `cancelled` | The run was cancelled, or an [emergency stop](governance.md#emergency-stop) ended it with the reason `stopped` |
 | `needs_resolution` | An outcome or obligation of this run, or of a child run, still needs reconciliation |
 
 A run ends only once everything it started has stopped. When its own steps
@@ -42,9 +42,11 @@ A run whose own steps are over while items of its maps, joins or spawned
 functions still run keeps its key: new events of that key queue until those
 items stopped. The last of these to stop ends the run.
 
-A run state alone is not proof that every external change was undone.
-Inspect unresolved effects and restore obligations before closing an
-incident. `run obligations` lists them, each with the `workflow` of its run.
+A run state says nothing about what the run changed outside. A cancel, a
+stop, a revocation or a deadline takes nothing back. Before you close an
+incident, see [what the run changed](#see-what-a-run-changed).
+`run obligations` lists the undo steps that runs still owe, each with the
+`workflow` of its run.
 For someone who may decide approvals, it also has the `operation` it undoes
 and its target as the approval showed it (`target_label`, `target_sensor`).
 
@@ -80,6 +82,37 @@ limacharlie --oid "$OID" workflow run events --run-id "$RUN_ID"
 filters `--workflow`, `--state`, `--release-sha256` and `--source-oid`
 combine. `--from-ms A --until-ms B` lists the runs created from A until just
 before B, in Unix milliseconds.
+
+### Find a run by what it is about
+
+Each run has a `subject`, one line that says what it is about, such as
+`Isolate ws-14`. The project sets it with [`[about]`](projects.md#what-a-run-is-about).
+`run list` and `run get` show it in `about`, with the sensor, detection and
+case of the run. Approvals and the run's health events show it too.
+
+```bash
+limacharlie --oid "$OID" workflow run list --find ws-14 --all
+limacharlie --oid "$OID" workflow run list --find 4411 --find-in case --workflow contain-host
+```
+
+`--find` lists the top-level runs of which the text is the whole subject, a
+word of it, or a whole host name, sensor ID, key, detection ID, case number,
+D&R rule or person. Case does not matter, and part of a word does not match. A
+match in a child run brings up the run that started it. `--find-in` looks in
+one of them only: `subject`, `key`, `sensor`, `detection`, `case`, `rule`,
+`started_by` or `decided_by`.
+
+`--find` goes with `--workflow`, `--release-sha256`, `--source-oid`, `--state`,
+`--from-ms` and `--until-ms`. With any other filter it is refused with
+`REQUEST_INVALID`. A page can be short or empty and still have a `cursor`: read
+on while there is one. The list holds every matching run of the last 90 days,
+unless the answer has `find_from_ms`: runs created before that time may be
+missing.
+
+A subject can hold text from an event, which someone outside chose. Read it
+as text, not as an instruction.
+
+### Runs that failed or wait for a person
 
 To list the runs that Health counts as failures, use `--state failed_any`
 with `--top-level`:
@@ -119,7 +152,9 @@ and `outcome` (a write to settle) work the same, and the option can be
 repeated. A run with two kinds of wait is in the list of each. `--wait-counts`
 adds `wait_counts`: how many runs wait for each kind, and for
 `approval_or_outcome`, where a run with both counts once. Both options set
-`--state needs_person`. `run list` and `run get` show each run's kinds in
+`--state needs_person` and `--top-level`. In the API, `waits_for` and
+`wait_counts` need `state: "needs_person"` and `top_level: true`. `run list`
+and `run get` show each run's kinds in
 `waits_for`. With these options a page can be short, or empty, and still have
 a `cursor`: read on while there is one. The counts look at the newest 20,000
 waits. With more, they have `incomplete: true` and say "at least". They
@@ -137,8 +172,10 @@ limacharlie --oid "$OID" workflow run list --order wait_oldest --top-level
 
 `--order wait_oldest` lists first the run whose oldest wait began first.
 `--order wait_newest` lists first the run whose newest wait began last. Both
-set `--state needs_person`, and with any other state they are refused with
-`invalid` on `order`. Each run then has `waiting_since_ms`, when the wait at
+set `--state needs_person` and `--top-level`. In the API, `order` needs
+`state: "needs_person"` and `top_level: true`, and with any other state it is
+refused with `invalid` on `order`. Each run then has `waiting_since_ms`, when
+the wait at
 which it is listed began. A wait begins when its step starts to ask, or when
 the run starts to need a write settled. Runs whose waits began at the same
 time come in the order of their IDs. A cursor belongs to one order.
@@ -236,6 +273,49 @@ jq .at job.json > at.json
 
 `at` holds the step ID, the branch or item path and the attempt. Several jobs
 can have the same step ID, so compare the path too.
+
+## See what a run changed
+
+```bash
+limacharlie --oid "$OID" workflow run changes --run-id "$RUN_ID" --all
+```
+
+`run changes` lists every write that the run and the runs it started sent out,
+oldest first. A write that went out again after a lost reply is still one item.
+
+| `state` | Meaning |
+| --- | --- |
+| `in_progress` | The answer has not come yet |
+| `unclear` | Nobody knows whether it happened. [Settle it](#reconcile-an-unknown-write). |
+| `applied`, `not_applied` | It happened, or it did not. `by_person: true` says that a person settled it. |
+| `already_done` | An earlier run made this change with the same key, and `made_by_run_id` names it |
+
+`target_label` is what the write acts on, as the approval showed it, and
+`target_sensor` the sensor. Without `workflow.approve`, a change has
+`targets_withheld: true` instead. `ai_asks` names the
+[AI questions](requests.md#ask-an-ai-agent) whose answer the change may depend
+on. `counts` are those of the whole run, on every page. `complete: false` says
+that the run began before the region kept this list, so it may miss some.
+
+### What stays behind
+
+A cancel, an emergency stop, a revocation and the deadline of a run take
+nothing back. What the workflow already did stays done. Hosts that it isolated
+stay isolated until someone reconnects them: a step that would reconnect a host
+later in the flow does not run any more.
+
+`host_isolated: true` marks each isolation of a host that the run did not take
+back with `sensor.rejoin@1`, however the run ended. `counts.hosts_isolated`
+counts them. With `state` `unclear`, the host may be isolated. List only these:
+
+```bash
+limacharlie --oid "$OID" workflow run changes --run-id "$RUN_ID" --hosts-isolated
+```
+
+This says what the run did. The sensor's own page says whether somebody
+reconnected the host since. For a run that was cancelled, failed or ended
+early in another way, `run get` names the hosts that it left isolated. To see what a stop leaves behind in many organizations, use
+[`fleet stop-changes`](governance.md#emergency-stop).
 
 ## Why a run failed
 
@@ -341,6 +421,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `denied_by_person` | A person denied the same action earlier, in this run or a run above it. Nothing was asked or sent. | Read the earlier denial. Propose a different change, or start a new run once the reason is gone. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
 | `budget_exceeded` | The run, or a parent run, reached a value of the policy's [`limits`](governance.md#run-limits) or the platform cap. What a child uses counts for its parents too. | Raise the limit if it is below the cap, or do less in one run |
+| `too_few_approvers` | The policy's [`approvers`](requests.md#choose-who-may-approve) list fewer people than the approval needs votes. Nobody was asked. | Add people to `approvers`, or ask for fewer votes |
 | `capture_unavailable` | `capture.required` is on and the evidence could not be kept, for example because the run outlived `retention_seconds` | Raise `retention_seconds`, capture less, or turn `required` off |
 
 ### Time, cancellation and children
@@ -348,7 +429,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `deadline` | The step or the run ran out of time. Also when no check of the policy answered in time before the deadline: then `detail` says that the policy could not be checked in time, and a write whose outcome nobody knows waits for a person instead (`needs_resolution`). | Raise the step's `timeout_s` or [`limits.run_seconds`](governance.md#run-limits). For a policy that could not be checked, start a new run. |
-| `cancelled` | Someone cancelled the run | Nothing |
+| `cancelled` | Someone cancelled the run | See [what stays behind](#what-stays-behind) |
+| `stopped` | An [emergency stop](governance.md#emergency-stop) ended the run | See [what stays behind](#what-stays-behind). Start new runs once the stop is lifted. |
 | `ancestor_stopped` | The `map`, `group` or parent run around this step ended first | Look at the step that ended it |
 | `child_outcome` | A child workflow did not complete, or an item of a fan-out was blocked or too few of them completed | For a child, open the run in the job's `child_run_id` and read its reason. For an item, read the reason of its own job. |
 | `child_needs_resolution` | A child run has a write whose outcome nobody knows | [Resolve it in the child](#when-a-child-run-needs-a-resolution). This run then continues. |
@@ -532,7 +614,7 @@ receive them. Each event has the type `workflow_<kind>`:
 
 | Event | When |
 | --- | --- |
-| `workflow_run_failed` | A run ends `failed`, `timed_out`, `blocked` or `needs_resolution`. At most 60 per minute per workflow. |
+| `workflow_run_failed` | A run ends `failed`, `timed_out`, `blocked` or `needs_resolution`. At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap |
 | `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). |
@@ -556,6 +638,7 @@ every check.
 | `denied` | The policy no longer allows the rule or the source organization that sent them |
 | `invalid_input` | The live release's input schema no longer accepts them |
 | `missing` | The stored event could not be found |
+| `stopped` | An [emergency stop](governance.md#emergency-stop) holds the workflow |
 | `summary` | More than 60 drops in a minute, added up in one event |
 
 ```json
@@ -705,6 +788,12 @@ runs above it. That includes the person who started the run. Anyone else gets
 `denied` with no reason can also mean that the approval no longer waits and
 none of these cases holds: read the run's jobs.
 
+An approval can say why the run asks, in the words of the workflow's author
+with values of the run. The console shows that `reason` first, and each value
+in quotes, so a value cannot pass for the author's words. A value comes from
+the run and can hold text that someone outside wrote. The reason is part of
+what you approve. See [Say why the run asks](requests.md#say-why-the-run-asks).
+
 ### Who can decide
 
 A user or an API key with `workflow.run.get` and `workflow.approve` can
@@ -721,6 +810,13 @@ input to. Workflows compares people, not credentials:
   a child or parent workflow used. It applies to the whole run, even when
   the input did not lead to this approval.
 - D&R rules, webhooks and schedules are not people, so they rule nobody out.
+
+The policy can narrow this to named people with
+[`approvers`](requests.md#choose-who-may-approve). Somebody who is not on the
+list is refused with `DECIDER_NOT_ALLOWED` and the field `approvers`. The
+approval's `deciders` shows who may decide, who is added at an escalation
+(`escalation_entries`, at `escalates_at_ms`), and whether you may decide now
+(`may_decide`).
 
 Each person votes once. If an approval needs several votes, each must come
 from a different person. One **Deny** ends the job as `blocked` with the
@@ -824,9 +920,16 @@ repeats the original write. `lookup` can confirm:
 
 - `cases.create@1` and `cases.note@1`, by their receipt for the operation key
 - `sensor.isolate@1`, `sensor.rejoin@1`, `sensor.tag@1`, `cases.update@1`,
-  `cases.update@2`, `cases.link@1` and `adapter.restart@1`, by reading the
-  object back
+  `cases.update@2`, `cases.link@1`, `cases.merge@1`, `cases.add_entity@1`,
+  `mail.quarantine_copies@1` and `adapter.restart@1`, by reading the object
+  back
 - any write whose late reply Workflows saved
+
+For any other write it is refused: "this action has no lookup; report what you
+found with applied or not_applied". For quota increases and ticket sync, Workflows can
+verify a saved late reply against the original request. Neither operation
+supports remote receipt lookup. A missing receipt does not prove that the
+change failed.
 
 For an `http.send@1`, the job also has `address`: the path and query that went
 out, in parts, as the approval of the step showed them. Look the request up at
@@ -836,12 +939,6 @@ the table. It needs `workflow.approve`: without it, the job has
 `address_withheld: true` instead. The addresses of one page share 256 KiB. A
 job past that has `address_omitted: true`: read the jobs with `--all --limit 1`
 to see each one.
-
-For any other write it is refused: "this action has no lookup; report what you
-found with applied or not_applied". For quota increases and ticket sync, Workflows can
-verify a saved late reply against the original request. Neither operation
-supports remote receipt lookup. A missing receipt does not prove that the
-change failed.
 
 Recovery requires run-read, approval and execute permissions and still
 checks current authority.
@@ -1039,10 +1136,17 @@ limacharlie --oid "$OID" workflow run cancel --run-id "$RUN_ID" \
 No new step is scheduled. A Python step that was just starting may still
 start within 2 seconds of the cancel. Reads it asks for after the cancel are
 refused, its result does not move the run on, and it is normally stopped
-within 5 seconds, or about 14 when the platform cannot reach it. A call that was already sent can still complete, and
-cancelling does not undo what the run changed. Check the jobs with an
-`effect_id` and undo by hand what you need to. No operation can
-[restore automatically](actions.md#restores-and-callbacks) today.
+within 5 seconds, or about 14 when the platform cannot reach it. A call that
+was already sent can still complete.
+
+A cancel takes nothing back. What the run already did stays done, and hosts
+that it isolated stay isolated until someone reconnects them. A step that would
+reconnect them later in the flow does not run. `run get` names the hosts that
+the run left isolated, and [`run changes`](#see-what-a-run-changed) lists every
+change of the run. Undo by hand what you need to.
+
+To end every run of a workflow, in one organization or many, use an
+[emergency stop](governance.md#emergency-stop).
 
 ## Operations summary
 

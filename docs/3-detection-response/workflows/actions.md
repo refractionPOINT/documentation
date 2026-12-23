@@ -19,10 +19,10 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
    | Operation | Extension action |
    | --- | --- |
    | `cases.create@1` | `ext-cases/create_case` |
-   | `cases.receipt@1` | `ext-cases/get_create_case_receipt` |
+   | `cases.receipt@1`, `cases.receipt@2` | `ext-cases/get_create_case_receipt` |
    | `cases.note@1` | `ext-cases/add_case_note` |
-   | `cases.note_receipt@1` | `ext-cases/get_case_note_receipt` |
-   | `notify.person@1`, `notify.person@2` | `ext-feedback/send_notification` |
+   | `cases.note_receipt@1`, `cases.note_receipt@2` | `ext-cases/get_case_note_receipt` |
+   | `notify.person@1`, `notify.person@2`, `notify.fleet@1` | `ext-feedback/send_notification` |
 
    Writing the policy without the grant is refused with `GRANT_EXCEEDED`, and
    so is the start of a run under a policy that lacks it.
@@ -53,9 +53,10 @@ A write takes two or three steps:
    valid for this change only.
 3. `w.effect` checks the permissions and limits again, then sends the change.
 
-Five operations always need an approval: `jira.sync@1`, `mail.quarantine@1`,
-`okta.suspend@1`, `quota.sensor_raise@1` and `sensor.isolate@1`. Two more need
-one depending on their arguments:
+Seven operations always need an approval: `cases.merge@1`, `jira.sync@1`,
+`mail.quarantine@1`, `mail.quarantine_copies@1`, `okta.suspend@1`,
+`quota.sensor_raise@1` and `sensor.isolate@1`. Two more need one depending on
+their arguments:
 
 - `sensor.tag@1`, when it adds or removes a tag that starts with `acl:` or
   `lc:`. Tags are compared trimmed and in lower case.
@@ -92,6 +93,12 @@ again gets the same answer. The step fails at once with the reason, and its
 | `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
 | `search_not_free` | `search.query@1`: the search would be billed, so it never started |
 | `tenant_inactive` | `cases.note@1`: the organization is not active in Cases |
+| `case_closed` | `cases.merge@1`: one of the cases is closed. Nothing was merged. |
+| `merge_too_large` | `cases.merge@1`: the source cases hold more than 3,000 detections together. Nothing was merged. |
+| `mail_not_enabled` | `mail.copies@1`, `mail.copies_action@1`, `mail.quarantine_copies@1`: Email Security is not set up in the organization |
+| `not_one_group` | `mail.quarantine_copies@1`: the listed messages are not copies of one email. Nothing was quarantined. |
+| `too_many_copies` | `mail.quarantine_copies@1`: the email has more than 5,000 copies, and the listed ones are not all among the newest. Nothing was quarantined. |
+| `agent_not_found`, `agent_disabled`, `agent_changed`, and those that start with `ai_` | `ai.ask@1`; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
 
 In a `map` with `mode="settled"`, the item carries the reason, so the code can
 read again or skip that item: `{"state": "failed", "reason": "case_changed"}`.
@@ -135,16 +142,27 @@ operation, and the error lists the codes it takes.
 | Operation | Refusals |
 | --- | --- |
 | `adapter.restart@1` | `access_denied`, `adapter_changing`, `adapter_disabled`, `adapter_not_found`, `adapter_runs_once`, `destination_busy`, `gateway_refused`, `just_started`, `not_applied` |
+| `ai.ask@1` | `access_denied`, `agent_changed`, `agent_disabled`, `agent_not_found`, `ai_answer_cut`, `ai_answer_invalid`, `ai_key_rejected`, `ai_limit_reached`, `ai_refused`, `ai_request_refused`, `ai_unavailable`, `rate_limited` |
+| `cases.add_entity@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `request_refused` |
+| `cases.find_by_entity@1` | `access_denied`, `invalid_request` |
 | `cases.get@1` | `access_denied` |
 | `cases.link@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `detection_not_found`, `invalid_request` |
+| `cases.list@1` | `access_denied`, `invalid_request`, `request_refused` |
+| `cases.merge@1` | `access_denied`, `case_closed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused` |
 | `cases.note@1` | `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive` |
 | `cases.notes@1` | `access_denied`, `invalid_request` |
 | `cases.update@1` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
 | `cases.update@2` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
+| `event.around@2` | `access_denied` |
 | `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
 | `lookup.get@1` | `lookup_too_large`, `lookup_value_too_large` |
+| `mail.copies@1` | `access_denied`, `mail_not_enabled`, `request_refused` |
+| `mail.copies_action@1` | `access_denied`, `mail_not_enabled` |
 | `mail.message@2` | `access_denied` |
+| `mail.message@3` | `access_denied` |
+| `mail.quarantine_copies@1` | `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `not_one_group`, `request_refused`, `too_many_copies` |
+| `notify.fleet@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
 | `notify.person@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
 | `notify.person@2` | `access_denied`, `channel_refuses_text`, `destination_busy`, `invalid_request`, `request_refused` |
 | `search.query@1` | `search_not_free` |
@@ -493,6 +511,37 @@ the intent's `target` must be that same number.
   when the merges end in a case. It needs `insight.det.get`,
   `investigation.get` and `investigation.set`. A note can still be added to a
   merged case.
+- `cases.find_by_entity@1` lists up to 100 cases that hold an entity, newest
+  first, by its `type` (such as `ip`, `hash` or `user`) and `value`. IPs,
+  domains, hashes and email addresses match in lower case, and `value` in the
+  answer has that form. `more: true` says that there may be older ones. It
+  needs `investigation.get`.
+- `cases.list@1` reads one page of the cases created from `created_from_ms` up
+  to, and without, `created_until_ms`, newest first. `severity`, `status` and
+  `tag` narrow it. Pass `cursor` back for the next page: a page can have fewer
+  cases than `limit` (1 to 100, 100 by default), and only an empty `cursor`
+  ends the list. Merged cases are left out. It needs `investigation.get`.
+- `cases.add_entity@1` adds an entity to a case, with a `verdict` and a `note`
+  if you want. An entity that the case has already keeps its verdict and note,
+  and the answer has `changed: false`. A merged case takes none
+  (`case_merged`). It needs `investigation.get` and `investigation.set`.
+- `cases.merge@1` moves the detections of 1 to 20 cases
+  (`source_case_numbers`) into the case `case_number` and closes them, all or
+  none. Notes, entities and files stay in the closed cases. It always needs an
+  approval, and **cannot be undone**. A source that is in the target already
+  is left out. When all of them are, nothing is sent (`changed: false`). It
+  refuses a closed case (`case_closed`), a merged one (`case_merged`), and
+  sources that hold more than 3,000 detections together (`merge_too_large`).
+  It needs `investigation.get` and `investigation.set`.
+- Cases records the workflow and the run as the source of a merge or an
+  entity. After a lost reply, Workflows looks the write up and never sends it
+  again: all sources in the target prove a merge, and the entity with its
+  verdict proves an entity. What it cannot prove stays `unknown` for a person
+  to [settle](operations.md#reconcile-an-unknown-write).
+- `cases.receipt@2` and `cases.note_receipt@2` are version 1 with `found`. A
+  key without a receipt is an answer, `found: false`, and not a failure.
+  `found: false` speaks of now: while the write may still be on its way, it
+  proves nothing.
 
 This flow resolves a case only when it exists:
 
@@ -517,6 +566,7 @@ These reads use `lc@1`.
 | --- | --- | --- | --- |
 | `detection.get@1` | `detection_id` | `cat`, `sid`, `source`, `priority`, `ts_ms`, `detect_mtd`, `routing` and `found` | `insight.det.get` |
 | `event.around@1` | `detection_id`, `before_s` and `after_s` (0 to 600), `limit` (1 to 200) | The sensor's events (`rows`) from before to after the detection, with `sid`, `start_ms`, `end_ms` and `partial` | `insight.det.get`, `insight.evt.get` |
+| `event.around@2` | The same, and `event_types` (up to 4) | The sensor's events closest to the detection, with `complete_from_ms` and `complete_until_ms` | `insight.det.get`, `insight.evt.get` |
 | `search.query@1` | `query`, `start_ms`, `end_ms`, `stream` (`event`, `detect` or `audit`) and `limit` (1 to 100) | `rows`, `count` and `partial` | `insight.evt.get` |
 | `ioc.prevalence@1` | `type` and `name` of an indicator | Hosts that saw it 0-1, 1-7, 7-30 and 30-365 days ago, and `seen` | `insight.evt.get` |
 | `lookup.get@1` | `lookup` and `key` | `found` and the entry's `value` | `lookup.get`, `lookup.get.mtd` |
@@ -542,6 +592,16 @@ These reads use `lc@1`.
   `partial` is `true`: the newest events are the ones cut. On a busy host, a
   wide `before_s` can cut the detection's own events, so keep the window
   small and check `partial`.
+- `event.around@2` returns the sensor's events closest to the detection, in
+  the order of their time. Every event from `complete_from_ms` up to, and
+  without, `complete_until_ms` is in `rows`. Outside that range nothing is
+  said. `partial: true` means that the range is shorter than the window you
+  asked for. On a very busy sensor, one side can end at the detection: name
+  the `event_types` that matter, up to 4, and the read reaches much further.
+  An event stored late is found up to 10 minutes after it happened on a quiet
+  sensor, and up to 3 minutes on a busy one. A window that has not passed yet
+  ends now: read again later for the rest. `found: false` has the `reason`
+  `detection_not_found` or `detection_has_no_sensor`. Use it in new projects.
 - `search.query@1` runs only a search that costs nothing. A search is free
   when its window starts within the last 31 days less one hour, and the
   search service prices it at zero when Workflows asks before it runs it. A
@@ -622,6 +682,12 @@ await w.effect("notify", tell, timeout_s=30)
 
 `notify.person@2` also sends text that the workflow writes. See
 [Send your own text](requests.md#send-your-own-text).
+
+`notify.fleet@1` sends a fixed notice that a workflow needs attention, with a
+link to the [page of all organizations](multi-org.md#a-view-over-all-organizations)
+in place of one run. `kind` is `failure`, `approval` or `limit`, and
+`workflow` names the workflow. It goes through the same connection and grant
+as `notify.person@1`, and the intent's `target` must be the `channel`.
 
 ## Sync a linked case and Jira issue
 
@@ -742,8 +808,11 @@ Use the three mail operations on the same `lc@1` connection. Grant
    `mail.message@1` ends the step as `conflict` then. For both, a refusal
    of the identity ends the step at once (`access_denied` for `@2`,
    `conflict` for `@1`), and a lost answer is `unknown`, so the step's
-   `retry` applies. Grant either version on the same connection as the
-   other mail operations.
+   `retry` applies. `mail.message@3` also returns `sender`, `sender_domain`
+   and `subject` as the message claims them. Anybody can write those, so do
+   not decide on them alone. A long subject is cut (`subject_cut: true`), and
+   a sender that is too long or holds control characters is left out. Grant
+   any version on the same connection as the other mail operations.
 2. Decide what to recommend. For example, if a user clicked a malicious
    link, prioritize reviewing their sign-in activity. Supply interaction
    evidence from a trusted event. Missing evidence leaves the interaction
@@ -766,6 +835,43 @@ message may have moved since. `already_quarantined` means the message was
 already there. `fallback` describes the configured folder path.
 `unconfirmed` leaves placement unresolved, even when the action returned
 `ok`.
+
+### Quarantine every copy of an email
+
+A phishing email often reaches many mailboxes. `mail.copies@1` lists its
+copies, and `mail.quarantine_copies@1` quarantines exactly the listed ones
+after one approval. All three need Email Security in the organization, else
+they refuse with `mail_not_enabled`. The reads need `mailsec.get`, and the
+quarantine `mailsec.act` and `mailsec.get`.
+
+1. Read the copies with `mail.copies@1` and the `msg_uuid` of one of them. It
+   lists up to 200: the one you asked for first, then the newest. `total`
+   counts them all, and `more: true` says that the list does not have every
+   one. An email without a `group_id` has no known copies, and the list holds
+   only itself. Quarantine it with `mail.quarantine@1`.
+2. Propose `mail.quarantine_copies@1` with the `copies` as listed, the
+   `group_id`, a `reason` and a stable `event_id`. The intent's `target` is
+   the `group_id`, and its `operation_key` is the `event_id`. The approval
+   covers exactly that list, with every mailbox, placement and version.
+   Another list, also the same in another order, needs another approval, and
+   a copy that arrives later is not in it.
+3. Before the job starts, Workflows checks the list against Email Security:
+   copies of one email (`not_one_group`), in the mailboxes that the reviewer
+   saw (`invalid_request`). It looks for them among the 5,000 newest copies
+   (`too_many_copies`). For an email with more, use the group action of Email
+   Security.
+4. The result says that Email Security accepted the job (`bulk_id`), not that
+   an email moved. Read `mail.copies_action@1` with the `bulk_id` until its
+   `state` is no longer `running`. Each copy is `ok`, `skipped` (nothing to
+   do), `changed` (it changed after it was listed, and was left alone),
+   `failed`, `alert_only` (the organization's email policy moved nothing,
+   which is not a success), `not_found` or `pending`. `stalled` means that
+   the job makes no progress, and `interrupted` that it ended early: the
+   copies still `pending` were not done.
+
+After a lost reply, Workflows looks up the job of this list and never sends it
+again. When it cannot find it, the write stays `unknown` for a person to
+[settle](operations.md#reconcile-an-unknown-write).
 
 ## Request a sensor quota increase
 
@@ -864,6 +970,8 @@ and accepts the credential. It does not prove that a write will be accepted.
 
 No operation supports an automatic restore or a callback today. `w.on_cancel`
 and `w.restore` exist in the language for operations that will. To undo a
-change, add a step that makes the opposite change, such as
-`adapter.enable@1` after `adapter.disable@1`. To wait for another system, use a
-[signal](operations.md#send-a-signal).
+change, add a step that makes the opposite change, such as `sensor.rejoin@1`
+after `sensor.isolate@1`. That step is part of the flow: it does not run after
+a cancel, an emergency stop, a revocation or the run's deadline. See
+[What stays behind](operations.md#what-stays-behind). To wait for another
+system, use a [signal](operations.md#send-a-signal).

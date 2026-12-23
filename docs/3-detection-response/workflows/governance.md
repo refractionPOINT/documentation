@@ -1,5 +1,5 @@
 ---
-description: Every workflow policy field, grants versus live controls, optional review, revocation, admission and monthly limits, monitors and shared resources.
+description: Every workflow policy field, grants versus live controls, optional review, emergency stop, revocation, admission and monthly limits, monitors and shared resources.
 ---
 
 # Governance
@@ -44,7 +44,7 @@ hold it.
 | `identity` | `hive://secret/<name>`: the identity used for native operations in this organization |
 | `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case` |
 | `private_actions` | Reserved for [private actions](requests.md#private-actions). No effect yet. |
-| `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | Reserved for [AI answers](requests.md#ai-answers). No effect yet. |
+| `ai_agents` | The `ai_agent` records that [`w.ask`](requests.md#ask-an-ai-agent) may use. Needs `limits.ai_tokens`. |
 | `activity_classes` | Resource classes activities may use: `small`, `standard`, `large`. List the class of every activity in the package. There is no default. |
 | `capture` | What evidence is kept, and for how long; see [Run data](data.md#capture-evidence-deliberately) |
 | `inspect_seconds` | How long after a run begins its data can be inspected, 60 to 604,800. Needs `inspect_fields` or `inspect_step_values`. |
@@ -69,7 +69,7 @@ These bounds apply when you write the record:
 | `inspect_fields` | 64. Each has at least two parts separated by a dot, and none can name a credential or a raw body. |
 | `capture.fields` | 1 to 256 |
 | `capture.retention_seconds` | 60 to 2,592,000 |
-| `ai_agents`, `ai_max_steps`, `ai_max_budget_usd` | Set all three or none. 1 to 16 steps, and more than 0 up to 100 USD. |
+| `ai_agents` | Needs `limits.ai_tokens`. `ai_max_steps` and `ai_max_budget_usd` are refused: `limits.ai_tokens` bounds what a run may use. |
 
 ### Live controls
 
@@ -87,6 +87,7 @@ These bounds apply when you write the record:
 | `keep_releases` | 1 to 100 | 10 |
 | `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). 0 refuses every late start. | 7,200 |
 | `owner` | who is responsible, shown with monitor alerts: 1 to 128 bytes, with no control characters or outer spaces | none |
+| `approvers` | up to 32 email addresses or `key:<id>`: who may [decide approvals](requests.md#choose-who-may-approve) | everybody with `workflow.approve` |
 | `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
 
 "None" means the policy sets no bound of its own. The regional ceilings and
@@ -111,9 +112,122 @@ Review the release, not a source label: the package and profile, the
 resolved Secret and connection references, the operations and hosts, the
 child releases, the capture settings and the limits.
 
+## Emergency stop
+
+A stop ends the runs of a workflow that are under way and refuses new ones,
+until someone lifts it. One command stops it in one organization or in
+thousands. It needs `workflow.revoke` in each organization.
+
+```bash
+limacharlie workflow fleet stop --workflow contain-host --group "$GROUP" \
+  --reason "isolates the wrong hosts" --dry-run
+limacharlie workflow fleet stop --workflow contain-host --group "$GROUP" \
+  --reason "isolates the wrong hosts"
+```
+
+- `--workflow` stops every version of a workflow, `--package-sha256` every
+  workflow made from one package, and `--everything` every workflow. A workflow
+  that pins a stopped child, at any depth, is stopped too.
+- Name the organizations with `--group ID`, `--oid OID` (repeat it) or
+  `--oids FILE`, with one organization ID per line. An organization that joins
+  the group later is not covered. Use a user API key or a login: an
+  organization API key works in its own organization only.
+- Everybody who sees the status of the workflow sees `--reason`.
+- The command prints the stop ID before it sends anything, shows in how many
+  organizations it stops and how many runs end, and asks. `--dry-run` only
+  shows that. In a script, add `--yes`.
+
+What a stop does:
+
+- A run under way ends `cancelled` with the reason `stopped`. A write whose
+  outcome nobody knows leaves the run in `needs_resolution`, as a cancel does.
+  A stop is not a failure: it sends no `workflow_run_failed` event and no
+  monitor alert.
+- Starts, signals and answers are refused with `WORKFLOW_STOPPED`. Nothing is
+  kept for later: keyed events that wait in the queue are dropped
+  (`workflow_events_dropped` with the reason `stopped`), and a schedule skips
+  its slots.
+- The [activation status](releases.md#check-activation-status) has `stop`:
+  who stopped the workflow, when and why. Its `state` is `revoked` with the
+  reason `RELEASE_REVOKED`, so read `stop` first to tell a stop from a
+  revocation. A workflow that is `disabled` or `denied` stays so. The
+  `workflow_activation_changed` event comes within about 10 minutes. The stop
+  itself does not wait for it.
+
+**A stop takes nothing back.** What the workflow already did stays done.
+Hosts that it isolated stay isolated until someone reconnects them: a step
+that would reconnect them later in the flow does not run. Before it asks, and
+again with its result, `fleet stop` lists what stays behind in `left_behind`,
+the isolated hosts of all organizations first. That list needs
+`workflow.run.get`, and the targets in it need `workflow.approve`. With
+`--yes`, the list comes only with the result, so that the stop does not wait
+for it.
+
+To see the list again, also after the lift:
+
+```bash
+limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --all
+```
+
+`items` has the hosts that stay isolated first, over all organizations, then
+every other change that went out. `top_run_id` is the run to open, and
+`change` is a change as [`run changes`](operations.md#see-what-a-run-changed)
+shows it. `totals` and `orgs` count them. `ending: true` says that the stop is
+still ending runs: ask again. Hosts may also be isolated in the organizations
+in `unknown`, whose region did not answer (exit status 3), and in
+`not_allowed`, where you lack `workflow.run.get` (exit status 4). With
+`--workflow`, `--package-sha256` or `--everything` in place of `--stop-id`, it
+shows what a stop would leave behind now.
+
+<!-- Screenshot: the console's stop dialog with the list of what stays behind, once the console page is final. -->
+
+### Results of a stop
+
+`counts` and `results` say what happened in each organization:
+
+| `result` | Meaning |
+| --- | --- |
+| `stopped` | The stop holds now |
+| `already_stopped` | A stop of the same target holds already, this one or an earlier one. `stop` says which, and only its ID lifts it. |
+| `lifted` | After `fleet stop`: this stop was lifted before, so nothing was stopped. Use a new stop ID. |
+| `not_stopped` | After `fleet lift`: there was no such stop |
+| `other_stop` | After `fleet lift`: this stop is lifted, and another one still holds |
+| `not_allowed` | You lack `workflow.revoke` there |
+| `unknown` | Without a `reason`, or with `SITE_UNAVAILABLE`, nobody knows: send the same command again. With another reason nothing was done. `KEY_REUSED`: the stop ID belongs to a stop of another target. `LIMIT_REACHED`: 200 stops are in force there. `NOT_SUPPORTED`: the region does not support stops yet. |
+
+The command also prints how to send the same stop again. Sending it again
+does nothing twice. It exits with status 0 when all is done, 3
+when nobody knows the result in some organization, and 4 when it was refused
+or failed in some.
+
+### Lift a stop
+
+```bash
+limacharlie workflow fleet lift --stop-id "$STOP_ID" --group "$GROUP" \
+  --reason "fixed in the new release"
+```
+
+A lift ends only the stop with that ID, and needs `workflow.revoke`. New runs
+start at once on the same release, with no new review and no policy write. The
+runs that the stop ended do not come back. An organization can have 200 stops
+in force, and its status shows the widest. `fleet status` names the stop ID of
+each stopped workflow.
+
+### Pause, stop or revoke
+
+| | Pause | Emergency stop | Revocation |
+| --- | --- | --- | --- |
+| Runs under way | Go on | End | End at their next step |
+| Covers | One workflow | A workflow, a package or everything, in many organizations | A workflow, a build, a set of bindings or the organization |
+| Ends with | `paused: false` | A lift, by stop ID | A clear, then a policy write |
+| Kept in Git | Yes, it is a policy field | No | No |
+
+None of them takes back what the runs already did.
+
 ## Revocation
 
-Revoke to stop a workflow in an emergency. The releases that the revocation
+Revoke to block a build, a set of bindings, a workflow or the whole
+organization until someone clears it. The releases that the revocation
 covers show `revoked`, new runs are refused, and runs that already started end
 as `blocked` with `authorization_revoked` at their next step. A Python step
 that was just starting may still start within 2 seconds of the revocation.
@@ -121,6 +235,10 @@ Reads it asks for after the revocation are refused, and it is normally
 stopped within 5 seconds, or about 14 when the platform cannot reach it. A request that was
 already sent cannot be recalled: check it and
 [reconcile it](operations.md#reconcile-an-unknown-write).
+
+A revocation takes nothing back: hosts that the runs isolated stay isolated
+until someone reconnects them. [`run changes`](operations.md#what-stays-behind)
+lists them for each run.
 
 A revocation names one scope. Previewing, revoking, listing and clearing need
 only `workflow.revoke`, as a user or with an API key.
@@ -289,7 +407,11 @@ The `monitor` object sets alerts for one workflow. Each alert also emits a
 | Field | Alert when |
 | --- | --- |
 | `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing. |
-| `approvals` | A run starts to wait for an approval. Sent to `channel` only, and live: changing it needs no new release. See [Tell people an approval waits](requests.md#tell-people-an-approval-waits). |
+| `approvals` | A run starts to wait for an approval. Live: changing it needs no new release. See [Tell people an approval waits](requests.md#tell-people-an-approval-waits). |
+| `questions` | A run starts to wait for one of these signals, up to 16 names |
+| `approval_channel` | Send the messages about approvals and questions to this channel instead of `channel` |
+| `approval_reminders_seconds` | Up to 5 rising times after the request, 1 to 2,592,000 seconds, at which an approval that waits is told again. Needs `approvals`. |
+| `approval_escalation` | `after_seconds` after the request, tell `channel`, and let `approvers` decide too. Needs `approvals`. See [Remind and escalate](requests.md#remind-and-escalate). |
 | `silence_seconds` (300 to 2,592,000) | No run started for this long |
 | `slow_seconds` (1 to 86,400) | A run takes longer than this |
 | `volume_per_hour` (1 to 1,000,000) | This many runs started in the current hour |

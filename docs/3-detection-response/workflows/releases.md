@@ -335,7 +335,7 @@ complete it.
 | `paused` | The policy sets `paused` |
 | `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. |
 | `denied` | A reviewer denied this release |
-| `revoked` | The release was revoked, or a [revocation](governance.md#revocation) covers it |
+| `revoked` | The release was revoked, a [revocation](governance.md#revocation) covers it, or an [emergency stop](governance.md#emergency-stop) holds it. A stop also adds `stop`: read it first. |
 | `blocked` | A check failed after the write; read `reason` |
 
 A policy that is paused and also waits for review shows `awaiting_review`.
@@ -347,15 +347,17 @@ A blocked release carries `lift`, what brings it back:
 | --- | --- |
 | `approve` | Another person approves the release |
 | `save` | Write the policy again, which authorizes it again |
-| `release` | Its references are stale. Publish and release a new version. |
+| `release` | A record that it uses changed, or the region no longer runs its package. For `STALE_REFERENCES`, enable the record if it is disabled, or [write the policy again](#when-to-write-the-policy-again), which makes a new release; [`fleet save-policies`](multi-org.md#after-you-change-a-shared-record) does it in many organizations. A package that the region no longer runs needs a new build: publish and release a new version. |
 
 With `blocking_child`, `lift` is about that child workflow. `lift` is absent
-when nothing blocks, while a revocation is in force (clear it first), and
-when the policy is only paused or disabled.
+when nothing blocks, while a revocation or a stop is in force (clear or lift
+it first), and when the policy is only paused or disabled.
 
 With the reason `STALE_REFERENCES`, `stale_reference` names the record that
 changed, was removed or was disabled since the release was prepared: `kind`
-is `connection`, `table` or `secret`, and `name` is the record's name. A
+is `connection`, `table`, `secret` or `ai_agent`, and `name` is the record's
+name. A run under way that asks a changed AI agent ends at the question with
+`agent_changed`. A
 target's API key is a Secret, so a target reports `secret`. Only the policy's
 own records are named. When a child's record went stale, the parent names the
 child in `blocking_child`, and the child's status names the record.

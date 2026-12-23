@@ -52,6 +52,53 @@ Returns (`AdapterPage`):
 | `items[].enabled` | yes | true or false |
 | `items[].name` | yes | text, 1 to 1,450 characters |
 
+### `ai.ask@1`
+
+Ask the organization's own AI agent record one question and get an answer in the form of the package's schema. It uses the record's provider, key and model.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `ai_agent.exec`
+- Refusals: `access_denied`, `agent_changed`, `agent_disabled`, `agent_not_found`, `ai_answer_cut`, `ai_answer_invalid`, `ai_key_rejected`, `ai_limit_reached`, `ai_refused`, `ai_request_refused`, `ai_unavailable`, `rate_limited`
+
+Takes (`AskInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `data` | yes | object |
+
+Returns (`AskAnswer`):
+
+Returns an empty object.
+
+### `cases.find_by_entity@1`
+
+List up to 100 cases that hold an entity, such as an IP, a hash or a user, newest first. more: true means there may be older ones.
+
+- Kind: Read
+- Adapter: `cases@1`
+- Permissions: `investigation.get`
+- Refusals: `access_denied`, `invalid_request`
+
+Takes (`CaseEntityQuery`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `type` | yes | one of `ip`, `domain`, `hash`, `url`, `user`, `email`, `file`, `process`, `registry`, `other` |
+| `value` | yes | text, 1 to 1,024 characters and 4,096 bytes |
+
+Returns (`CaseEntityHits`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `items` | yes | list of objects (up to 100) |
+| `items[].added_at` | yes | text, 1 to 35 characters |
+| `items[].case_number` | yes | whole number, 1 or more |
+| `items[].status` | yes | one of `new`, `in_progress`, `resolved`, `closed` |
+| `items[].verdict` | optional | one of `malicious`, `suspicious`, `benign`, `unknown`, `informational` |
+| `more` | yes | true or false |
+| `value` | yes | text, 1 to 1,024 characters and 4,096 bytes |
+
 ### `cases.get@1`
 
 Read a case: status, severity, classification, assignees, summary, conclusion, tags and version. found: false when there is no such case. A merged case names merged_into, unless none survives.
@@ -85,6 +132,42 @@ Returns (`CaseView`):
 | `summary` | yes | text |
 | `tags` | yes | list of text, 1 to 128 characters and 512 bytes (up to 50) |
 
+### `cases.list@1`
+
+List one page of the cases created in a time range, newest first; pass the cursor back for the next. Merged cases are left out. A long page ends early.
+
+- Kind: Read
+- Adapter: `cases@1`
+- Permissions: `investigation.get`
+- Refusals: `access_denied`, `invalid_request`, `request_refused`
+
+Takes (`CaseListInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `created_from_ms` | yes | time in milliseconds since 1970 |
+| `created_until_ms` | yes | time in milliseconds since 1970 |
+| `cursor` | no | text, up to 2,048 characters |
+| `limit` | no | whole number, 1 to 100 |
+| `severity` | no | list of one of `critical`, `high`, `medium`, `low`, `info` (at least 1, up to 5) |
+| `status` | no | list of one of `new`, `in_progress`, `resolved`, `closed` (at least 1, up to 4) |
+| `tag` | no | text, 1 to 128 characters and 512 bytes |
+
+Returns (`CasePage`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `cursor` | yes | text, up to 2,048 characters |
+| `items` | yes | list of objects (up to 100) |
+| `items[].case_number` | yes | whole number, 1 or more |
+| `items[].classification` | yes | one of `pending`, `true_positive`, `false_positive` |
+| `items[].created_ms` | yes | time in milliseconds since 1970 |
+| `items[].detections_count` | yes | whole number, 0 or more |
+| `items[].severity` | yes | one of `critical`, `high`, `medium`, `low`, `info` |
+| `items[].status` | yes | one of `new`, `in_progress`, `resolved`, `closed` |
+| `items[].summary` | yes | text |
+| `items[].tags` | yes | list of text, 1 to 128 characters and 512 bytes (up to 50) |
+
 ### `cases.note_receipt@1`
 
 Read the receipt of a case note by its operation key.
@@ -113,6 +196,36 @@ Returns (`CaseNoteLookupResult`):
 | `receipt.request_sha256` | yes | SHA-256, lower-case hex |
 | `receipt.version` | yes | `1` |
 | `resource_state` | yes | one of `present`, `deleted` |
+
+### `cases.note_receipt@2`
+
+Read the receipt of a case note by its operation key. found: false when nothing is stored under the key now.
+
+- Kind: Read
+- Adapter: `cases@1`
+- Permissions: `ext.request`
+
+Takes (`CaseLookup`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `operation_key` | yes | text, 1 to 128 characters |
+
+Returns (`CaseNoteReceiptRecord`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `found` | yes | true or false |
+| `receipt` | optional | object |
+| `receipt.case_id` | yes | text |
+| `receipt.case_number` | yes | whole number, 0 or more |
+| `receipt.committed_at` | yes | text |
+| `receipt.event_id` | yes | text |
+| `receipt.operation_id` | yes | SHA-256, lower-case hex |
+| `receipt.outcome` | yes | `"created"` |
+| `receipt.request_sha256` | yes | SHA-256, lower-case hex |
+| `receipt.version` | yes | `1` |
+| `resource_state` | optional | one of `present`, `deleted` |
 
 ### `cases.notes@1`
 
@@ -178,6 +291,35 @@ Returns (`CaseLookupResult`):
 | `receipt.request_sha256` | yes | SHA-256, lower-case hex |
 | `receipt.version` | yes | `1` |
 | `resource_state` | yes | one of `present`, `deleted` |
+
+### `cases.receipt@2`
+
+Read the receipt of a case creation by its operation key. found: false when nothing is stored under the key now.
+
+- Kind: Read
+- Adapter: `cases@1`
+- Permissions: `ext.request`
+
+Takes (`CaseLookup`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `operation_key` | yes | text, 1 to 128 characters |
+
+Returns (`CaseReceiptRecord`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `found` | yes | true or false |
+| `receipt` | optional | object |
+| `receipt.case_id` | yes | text |
+| `receipt.case_number` | yes | whole number, 0 or more |
+| `receipt.committed_at` | yes | text |
+| `receipt.operation_id` | yes | SHA-256, lower-case hex |
+| `receipt.outcome` | yes | one of `created`, `existing_detection` |
+| `receipt.request_sha256` | yes | SHA-256, lower-case hex |
+| `receipt.version` | yes | `1` |
+| `resource_state` | optional | one of `present`, `deleted` |
 
 ### `detection.get@1`
 
@@ -261,6 +403,40 @@ Returns (`EventWindow`):
 
 | Field | Always there | Value |
 | --- | --- | --- |
+| `end_ms` | yes | whole number, 0 or more |
+| `found` | yes | true or false |
+| `partial` | yes | true or false |
+| `reason` | optional | one of `detection_not_found`, `detection_has_no_sensor` |
+| `rows` | yes | list of objects (up to 200) |
+| `sid` | optional | UUID, lower case |
+| `start_ms` | yes | whole number, 0 or more |
+
+### `event.around@2`
+
+Read the sensor's events closest to a detection, up to 10 minutes on each side. complete_from_ms and complete_until_ms say how far the rows reach.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `insight.det.get`, `insight.evt.get`
+- Refusals: `access_denied`
+
+Takes (`EventAroundInput2`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `after_s` | no | whole number, 0 to 600 |
+| `before_s` | no | whole number, 0 to 600 |
+| `detection_id` | yes | text, 1 to 128 characters |
+| `event_types` | no | list of text, 1 to 128 characters (at least 1, up to 4) |
+| `limit` | no | whole number, 1 to 200 |
+
+Returns (`EventWindow2`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `complete_from_ms` | yes | whole number, 0 or more |
+| `complete_until_ms` | yes | whole number, 0 or more |
+| `detected_ms` | optional | time in milliseconds since 1970 |
 | `end_ms` | yes | whole number, 0 or more |
 | `found` | yes | true or false |
 | `partial` | yes | true or false |
@@ -411,6 +587,72 @@ Returns (`MailObservation`):
 | `placement` | yes | one of `unconfirmed`, `fallback`, `already_quarantined`, `quarantine_observed` |
 | `result` | yes | one of `pending`, `ok`, `skipped`, `alert_only`, `failed` |
 
+### `mail.copies@1`
+
+List up to 200 copies of one email in the mailboxes of the organization. more: true means there are more.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `mailsec.get`
+- Refusals: `access_denied`, `mail_not_enabled`, `request_refused`
+
+Takes (`MailInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `msg_uuid` | yes | UUID, lower case |
+
+Returns (`MailCopies`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `found` | yes | true or false |
+| `group_id` | optional | SHA-256, lower-case hex |
+| `items` | yes | list of objects (up to 200) |
+| `items[].mailbox_address` | optional | text, 1 to 320 characters and 1,280 bytes |
+| `items[].mailbox_id` | yes | text |
+| `items[].msg_uuid` | yes | UUID, lower case |
+| `items[].placement` | yes | one of `delivered`, `quarantined`, `trashed`, `restored`, `bannered`, `spam`, `unknown` |
+| `items[].provider` | yes | one of `m365`, `gworkspace`, `imap` |
+| `items[].updated_at` | yes | text |
+| `more` | yes | true or false |
+| `total` | yes | whole number, 0 or more |
+
+### `mail.copies_action@1`
+
+Read what a quarantine of copies has done so far, for each copy.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `mailsec.get`
+- Refusals: `access_denied`, `mail_not_enabled`
+
+Takes (`MailCopiesActionInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `bulk_id` | yes | 32 lower-case hex digits |
+
+Returns (`MailCopiesAction`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `bulk_id` | yes | 32 lower-case hex digits |
+| `counts` | optional | object |
+| `counts.alert_only` | yes | whole number, 0 or more |
+| `counts.changed` | yes | whole number, 0 or more |
+| `counts.failed` | yes | whole number, 0 or more |
+| `counts.not_found` | yes | whole number, 0 or more |
+| `counts.ok` | yes | whole number, 0 or more |
+| `counts.pending` | yes | whole number, 0 or more |
+| `counts.skipped` | yes | whole number, 0 or more |
+| `counts.total` | yes | whole number, 0 or more |
+| `found` | yes | true or false |
+| `items` | yes | list of objects (up to 200) |
+| `items[].msg_uuid` | yes | UUID, lower case |
+| `items[].result` | yes | one of `pending`, `ok`, `skipped`, `changed`, `failed`, `alert_only`, `not_found` |
+| `state` | optional | one of `running`, `complete`, `interrupted`, `stalled` |
+
 ### `mail.message@1`
 
 Read an email's verdict and mailbox, without its content.
@@ -458,6 +700,36 @@ Returns (`MailRecord`):
 | `mailbox_id` | optional | text |
 | `msg_uuid` | yes | UUID, lower case |
 | `provider` | optional | one of `m365`, `gworkspace`, `imap` |
+| `updated_at` | optional | text |
+| `verdict` | optional | one of `malicious`, `suspicious`, `graymail`, `benign`, `unknown`, `error` |
+
+### `mail.message@3`
+
+Read an email's verdict, mailbox, sender and subject, as the message claims them. Never the body.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `mailsec.get`
+- Refusals: `access_denied`
+
+Takes (`MailInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `msg_uuid` | yes | UUID, lower case |
+
+Returns (`MailRecord3`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `found` | yes | true or false |
+| `mailbox_id` | optional | text |
+| `msg_uuid` | yes | UUID, lower case |
+| `provider` | optional | one of `m365`, `gworkspace`, `imap` |
+| `sender` | optional | text, 1 to 320 characters and 1,280 bytes |
+| `sender_domain` | optional | text, 1 to 253 characters and 1,012 bytes |
+| `subject` | optional | text, up to 500 characters and 2,000 bytes |
+| `subject_cut` | optional | true or false |
 | `updated_at` | optional | text |
 | `verdict` | optional | one of `malicious`, `suspicious`, `graymail`, `benign`, `unknown`, `error` |
 
@@ -747,6 +1019,36 @@ Returns (`AdapterRestartResult`):
 | `name` | yes | text, 1 to 1,024 characters |
 | `restarted_at_ms` | yes | time in milliseconds since 1970 |
 
+### `cases.add_entity@1`
+
+Add an entity to a case. One that the case already has stays as it is, with changed: false.
+
+- Kind: Write
+- Adapter: `cases@1`
+- Permissions: `investigation.get`, `investigation.set`
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `request_refused`
+
+Takes (`CaseEntityInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `case_number` | yes | whole number, 1 or more |
+| `note` | no | text, 1 to 2,048 characters and 8,192 bytes |
+| `type` | yes | one of `ip`, `domain`, `hash`, `url`, `user`, `email`, `file`, `process`, `registry`, `other` |
+| `value` | yes | text, 1 to 1,024 characters and 4,096 bytes |
+| `verdict` | no | one of `malicious`, `suspicious`, `benign`, `unknown`, `informational` |
+
+Returns (`CaseEntityResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `case_number` | yes | whole number, 1 or more |
+| `changed` | yes | true or false |
+| `type` | yes | one of `ip`, `domain`, `hash`, `url`, `user`, `email`, `file`, `process`, `registry`, `other` |
+| `value` | yes | text, 1 to 1,024 characters and 4,096 bytes |
+| `verdict` | optional | one of `malicious`, `suspicious`, `benign`, `unknown`, `informational` |
+
 ### `cases.create@1`
 
 Open a case, or return the case that already holds the detection.
@@ -807,6 +1109,32 @@ Returns (`CaseLinkResult`):
 | `case_number` | yes | whole number, 1 or more |
 | `changed` | yes | true or false |
 | `linked` | yes | true or false |
+
+### `cases.merge@1`
+
+Move the detections of up to 20 cases into one case and close them. Notes, entities and files stay in the closed cases. This cannot be undone.
+
+- Kind: Write, needs approval
+- Adapter: `cases@1`
+- Permissions: `investigation.get`, `investigation.set`
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `case_closed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused`
+
+Takes (`CaseMergeInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `case_number` | yes | whole number, 1 or more |
+| `source_case_numbers` | yes | list of whole number, 1 or more (at least 1, up to 20) |
+
+Returns (`CaseMergeResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `case_number` | yes | whole number, 1 or more |
+| `changed` | yes | true or false |
+| `last_updated_at` | yes | text, 1 to 35 characters |
+| `merged` | yes | list of whole number, 1 or more (up to 20) |
 
 ### `cases.note@1`
 
@@ -1015,6 +1343,62 @@ Returns (`MailDispatch`):
 | `action_id` | yes | 32 lower-case hex digits |
 | `msg_uuid` | yes | UUID, lower case |
 | `result` | yes | one of `pending`, `ok`, `skipped`, `alert_only`, `failed` |
+
+### `mail.quarantine_copies@1`
+
+Quarantine exactly the listed copies of one email. A copy that changed since it was listed is left alone. mail.copies_action@1 tells the outcome.
+
+- Kind: Write, needs approval
+- Adapter: `lc@1`
+- Permissions: `mailsec.act`, `mailsec.get`
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `not_one_group`, `request_refused`, `too_many_copies`
+
+Takes (`MailCopiesQuarantineInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `copies` | yes | list of objects (at least 1, up to 200) |
+| `copies[].mailbox_address` | no | text, 1 to 320 characters and 1,280 bytes |
+| `copies[].mailbox_id` | yes | text |
+| `copies[].msg_uuid` | yes | UUID, lower case |
+| `copies[].placement` | yes | one of `delivered`, `quarantined`, `trashed`, `restored`, `bannered`, `spam`, `unknown` |
+| `copies[].provider` | yes | one of `m365`, `gworkspace`, `imap` |
+| `copies[].updated_at` | yes | text |
+| `event_id` | yes | text, 1 to 128 characters |
+| `group_id` | yes | SHA-256, lower-case hex |
+| `reason` | yes | text, up to 1,024 characters |
+
+Returns (`MailCopiesDispatch`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `accepted` | yes | true or false |
+| `bulk_id` | yes | 32 lower-case hex digits |
+
+### `notify.fleet@1`
+
+Send a fixed notice that a workflow needs attention in one or more organizations, with a link to the page of all organizations.
+
+- Kind: Write
+- Adapter: `feedback@1`
+- Permissions: `ext.request`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `destination_busy`, `invalid_request`, `request_refused`
+
+Takes (`NotifyFleetInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `channel` | yes | text, 1 to 256 characters |
+| `kind` | yes | one of `failure`, `approval`, `limit` |
+| `workflow` | yes | text |
+
+Returns (`NotifyResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `notification_id` | yes | text, 1 to 256 characters |
 
 ### `notify.person@1`
 

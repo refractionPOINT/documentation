@@ -30,12 +30,17 @@ an operation.
 | `sensor.tag@1` | Write, needs approval for `acl:` and `lc:` tags | Add or remove tags on a sensor |
 | `detection.get@1` | Read | [Read a detection](actions.md#detections-events-and-searches) by its ID |
 | `event.around@1` | Read | Read the sensor's events around a detection, up to 10 minutes on each side |
+| `event.around@2` | Read | [Read the sensor's events closest to a detection](actions.md#detections-events-and-searches), and how far they reach |
 | `search.query@1` | Read | Run a search over a time window, only when it is free |
 | `ioc.prevalence@1` | Read | Count the hosts that saw an indicator, in four time windows |
 | `lookup.get@1` | Read | Read one entry of a lookup |
 | `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |
 | `mail.message@1` | Read | Get a message identity, verdict and update time from Email Security. A message the organization does not have ends the step as `conflict`. |
 | `mail.message@2` | Read | The same, and `found: false` for a message the organization does not have, or has no longer |
+| `mail.message@3` | Read | The same, with the sender and the subject as the message claims them |
+| `mail.copies@1` | Read | [List up to 200 copies](actions.md#quarantine-every-copy-of-an-email) of one email in the organization's mailboxes |
+| `mail.quarantine_copies@1` | Write, needs approval | Quarantine exactly the listed copies of one email |
+| `mail.copies_action@1` | Read | Read what a quarantine of copies did with each copy |
 | `mail.quarantine@1` | Write, needs approval | [Request quarantine after approval](actions.md#review-an-email-and-check-quarantine) under the organization's policy |
 | `mail.action@1` | Read | Check the action audit and evidence of provider placement |
 | `quota.sensor_plan@1` | Read | Check weighted usage and whether a sensor quota increase fits your limits |
@@ -50,15 +55,23 @@ an operation.
 | `jira.sync@1` | Write, needs approval | [Apply an approved change](actions.md#sync-a-linked-case-and-jira-issue) in the selected direction |
 | `cases.create@1` | Write | Create a case once per business key |
 | `cases.receipt@1` | Read | Look up a case created earlier with a business key, through `cases@1` |
+| `cases.receipt@2` | Read | The same, with `found: false` for a key without a receipt |
+| `cases.list@1` | Read | List one page of the cases created in a time range |
+| `cases.find_by_entity@1` | Read | List up to 100 cases that hold an entity, such as an IP, a hash or a user |
 | `cases.get@1` | Read | [Read a case](actions.md#cases): status, severity, assignees, tags and the case it was merged into |
 | `cases.notes@1` | Read | Read one page of a case's notes, newest first |
 | `cases.update@1` | Write | Change a case, only if nobody changed it since the workflow read it |
 | `cases.update@2` | Write | [The same change](actions.md#cases), with assignees and tags counted in characters |
 | `cases.note@1` | Write, needs approval when public | Add a note to a case once per business key |
 | `cases.note_receipt@1` | Read | Look up a note added earlier with a business key |
+| `cases.note_receipt@2` | Read | The same, with `found: false` for a key without a receipt |
 | `cases.link@1` | Write | Link a detection to a case |
+| `cases.add_entity@1` | Write | [Add an entity to a case](actions.md#cases) |
+| `cases.merge@1` | Write, needs approval | Merge up to 20 cases into one. It cannot be undone. |
 | `notify.person@1` | Write | [Send a notice](actions.md#notify-a-person) with a link to the run to a Feedback channel, through `feedback@1` |
 | `notify.person@2` | Write | [Send the workflow's own text](actions.md#notify-a-person), marked as written by it, with a link to the run |
+| `notify.fleet@1` | Write | Send a notice that a workflow needs attention, with a link to the page of all organizations |
+| `ai.ask@1` | Read | [Ask an AI agent](requests.md#ask-an-ai-agent) of the organization one question, with `w.ask` |
 | `http.get@1` | Read | [Read from an outside HTTPS service](http.md) with a shared connection's credential |
 | `http.send@1` | Write | [Send to an outside HTTPS service](http.md): `POST`, `PUT`, `PATCH` or `DELETE` |
 

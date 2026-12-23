@@ -105,6 +105,7 @@ gets fixed values, so its expected outputs stay the same.
 | Run Python | `await w.activity("id", "alias", inputs, timeout_s=..., retry={...})` |
 | Read platform or provider data | `await w.read("id", "alias", args={...}, timeout_s=..., retry={...})` |
 | Read again until an answer is ready | `await w.poll("id", "alias", args={...}, until=..., every_s=..., timeout_s=...)` |
+| Ask an AI agent of the organization | `await w.ask("id", "alias", data={...}, timeout_s=..., retry={...})`; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
 | Change something outside | `w.intent(...)`, then `await w.effect(...)`; `await w.approval(...)` first when the operation needs one |
 | Wait | `await w.signal("id", "name", timeout_s=...)`, `await w.sleep("id", seconds=...)`, `await w.sleep_until("id", epoch_ms, timeout_s=...)` |
 | Drain the key queue | `await w.collect("id", max_items=..., timeout_s=...)` |
@@ -112,10 +113,11 @@ gets fixed values, so its expected outputs stay the same.
 | Read or write table records | `await w.table_get(...)`, `await w.table_read(...)`, `await w.table_write(...)` |
 | Fan out | `await w.map(...)`, `await w.spawn(...)` with `await w.join(...)`, `await w.group(...)` |
 | Call another workflow | `await w.subflow("id", "child_alias", inputs=..., timeout_s=...)` |
-| Compensation | `w.on_cancel("id", intent)`, `await w.restore("id", intent, timeout_s=...)` |
+| Take a change back | The opposite action as its own step, such as `sensor.rejoin@1` after `sensor.isolate@1`. It does not run after a cancel, a stop, a revocation or the run's deadline. |
 
 `timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
-effects, flags and table steps default to 10 seconds. An activity defaults to
+effects, flags and table steps default to 10 seconds. `w.ask` defaults to 60,
+its most. An activity defaults to
 its `timeout_seconds` in `workflow.toml` and cannot be given more. Every other
 step that waits needs one. The run's own deadline still applies, 24 hours unless
 the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
@@ -403,11 +405,14 @@ A reviewed operation needs an approval, which waits for a person and is
 passed to the effect:
 
 ```python
-ok = await w.approval("ask", change, timeout_s=3600)
+ok = await w.approval("ask", change, timeout_s=3600,
+                      reason="Isolate {host}: it ran {name}.",
+                      facts={"host": event["hostname"], "name": event["file"]})
 done = await w.effect("apply", change, approval=ok, timeout_s=10)
 ```
 
-`w.approval` tells nobody by itself. The request waits in **Approvals** in the
+`reason` and `facts` tell the person why the run asks; see
+[Say why the run asks](requests.md#say-why-the-run-asks). `w.approval` tells nobody by itself. The request waits in **Approvals** in the
 console, in `run list` and in `pending_approvals`, until someone looks. To
 send a message when a run starts to wait, set
 [`monitor.approvals`](requests.md) in the policy, with a channel.
@@ -462,7 +467,7 @@ operations = ["notify.person@1"]
 - `Denied` and `NoAnswer` need no import.
 - The `try` holds exactly one awaited step. `Denied` fits only `w.approval`.
   `NoAnswer` fits `w.approval`, `w.signal`, `w.collect`, `w.subflow`,
-  `w.read` and an effect that waits for a callback.
+  `w.read`, `w.ask` and an effect that waits for a callback.
 - For a read, `NoAnswer` means its time ran out, or it was still lost after
   its retries. A destination that refuses the read fails the step. Catch
   that with [`except Failed`](failures.md).
@@ -1108,6 +1113,9 @@ codes:
 | `reused_key` | Give another action in a `Failed` handler its own `operation_key`, or send the same intent again. |
 | `activity_abi` | Use `def activity(ctx, inputs)` with no defaults or decorators. |
 | `unknown_activity`, `undeclared_read`, `undeclared_child`, `undeclared_table` | Declare the alias in `workflow.toml`. An activity also lists its `reads`. |
+| `undeclared_ask` | Declare the question under `[asks.ALIAS]`, and ask it with `w.ask`, not `w.read`. |
+| `invalid_ask` | Pass `data` as an object, and `timeout_s` from 1 to 60. |
+| `invalid_reason` | Write the `reason` of an approval as text in the code. Each `{place}` has a fact, and each fact a place. |
 | `read_key_required` | Pass `key=` to `ctx.read`. |
 | `table_write_denied` | Declare the table as `"write"`. |
 | `invalid_project` | Fix `workflow.toml`. |

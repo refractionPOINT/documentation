@@ -54,9 +54,12 @@ and `--junit FILE` writes a report.
   `monkeypatch` work. Run tests only on code you trust: the plugin imports
   your activity modules. A Python version other than the runtime's 3.13 is
   allowed locally.
-- Reads, effects, approvals, signals, child workflows, keyed events and
-  tables come from in-memory fakes. An unfaked read, effect or child fails
-  the test with its step ID. A signal with no fake times out, which is how
+- Reads, questions to an AI, effects, approvals, signals, child workflows,
+  keyed events and tables come from in-memory fakes. No test asks a real
+  model. An unfaked read, question, effect or child fails the test with its
+  step ID.
+- `workflow test` ends with the steps of your tests whose host stays
+  isolated: those that isolate a host that the run does not reconnect. A signal with no fake times out, which is how
   you test that branch.
 
 It needs `pytest` and a machine that is [set up](projects.md#set-up).
@@ -91,9 +94,10 @@ def test_shadow_mode_scores_without_saving():
 | API | Use |
 | --- | --- |
 | `project(path=".", *, package=None, wheels_dir=None)` | Build once, then call `.run(...)` |
-| `Project.run(workflow=None, *, inputs, trigger=None, config=None, fakes=None, seed=1)` | One offline run. See `trigger` below. |
-| `Fakes(clock_ms=...)` | Holds `reads`, `effects`, `approvals`, `activities`, `children`, `signals`, `events`, `tables` and `table_faults` |
+| `Project.run(workflow=None, *, inputs, trigger=None, config=None, fakes=None, seed=1, cause=None)` | One offline run. See `trigger` below. `cause={"sid": ..., "hostname": ..., "detect_id": ...}` is the event of a `dr` start: the flow does not see it, and `run.about` does. |
+| `Fakes(clock_ms=...)` | Holds `reads`, `asks`, `effects`, `approvals`, `activities`, `children`, `signals`, `events`, `tables` and `table_faults` |
 | `fakes.reads["alias"] = fn_or_value` | Answer a read. A function receives the arguments. |
+| `fakes.asks["alias"] = fn_or_value` | Answer a [`w.ask`](requests.md#ask-an-ai-agent). A function receives `data`. The answer must fit the question's schema. Test a wrong answer too, and a `Fault("failed", "ai_answer_invalid")`. |
 | `fakes.effects["cases.create@1"] = value` | Answer an effect by operation |
 | `fakes.ok("cases.create@1", case_number=7)` | Answer a write as the platform does when it worked. It returns the fakes, so calls chain. `help(Fakes.ok)` lists the fields a test can choose for each write. |
 | `fakes.approvals["step_id"] = value` | Answer an approval by step ID |
@@ -110,6 +114,9 @@ def test_shadow_mode_scores_without_saving():
 | `run.handled(id)` | What an [`except Failed`](failures.md) handler got from that step, as a dict with `step`, `reason`, `status`, `detail` and `attempts`, or `None` when none took over. A handler that ends in `raise` took over too. |
 | `path=[{"scope": "each", "key": "ws1"}]` | Add it to `run.step` or `run.ran` for one item of a `map`: the ID of the map step and the key of the item |
 | `run.detail` | Which value was missing, did not fit its schema or was over a limit, when that ended the run |
+| `run.subject`, `run.about` | What people read of the run: its subject, and its sensor, detection, case and event |
+| `run.changes` | What the run changed outside, with the `state` of each change. `host_isolated` marks the isolation of each host that the run did not reconnect. |
+| `run.step(id).approval_reason` | The text that the person reads on that approval |
 | `run.to_case(ref)`, `write_case(path, run, ref)` | Turn the run into a JSON suite case |
 
 `trigger` takes `kind`, `key`, `source_oid`, `rule` for `kind: "dr"`, and
@@ -323,7 +330,8 @@ consumes, then asserts the result.
   key queue. `kind: table_fault` makes a table operation fail. Reads,
   effects, approvals, signals and [child workflows](#child-workflows) are
   observations too, identified by step ID, branch or iteration path, and
-  attempt.
+  attempt. A `w.ask` is a `read` with `op` `ai.ask@1`, `request`
+  `{"data": {...}}` and the answer as `value`.
 - `kind: table_change` stands for a change that something else makes to a
   table record while the run goes on: `offset_ms`, `op` (the table's alias),
   `key`, and `value` `{value, expires_at_ms?}` to write the record. Leave out
@@ -351,9 +359,11 @@ consumes, then asserts the result.
 - `expect.state` is the final run state. Assertions include `output`,
   `branch`, `reason`, `step_state`, `attempts`, `intent`, `intent_count`,
   `table` (`pointer: /alias/key[/col]`, `equals`), `collected` (the
-  number of events a `collect` step returned) and `handled` (the reason of
+  number of events a `collect` step returned), `handled` (the reason of
   the failure that an [`except Failed`](failures.md) handler took over at
-  that step, or `null` when none did).
+  that step, or `null` when none did), `subject` (`equals` the run's subject
+  when `[about]` gives one) and `approval_reason` (`at` the approval step,
+  `equals` the text that the person reads).
 
 Good suites cover a normal event and one that needs no action, missing and
 malformed observations, both sides of each important branch, a denied or

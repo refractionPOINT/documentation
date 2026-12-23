@@ -386,59 +386,49 @@ run it and commit the matching change to Git before the next pull. See
 Git Sync writes what Git holds whenever the live record differs. So a change
 made by hand to a record that Git holds lasts only until the next pull: a
 `paused: true` set with `workflow policy update`, or a `workflow rollback`.
-A revocation is not a record in Git, so a pull leaves it alone. Stop a bad
-release in this order:
+An [emergency stop](governance.md#emergency-stop) is not a record in Git, so a
+pull leaves it alone. Stop a bad release in this order:
 
-1. **Revoke the bad build in each organization.** Use the `artifact` selector
-   with the build's `artifact_sha256`: it covers only that build. New runs are
-   refused at once, and runs under way end `blocked` at their next step.
-   [Revocation](governance.md#revocation) says what happens to a step that
-   was just starting.
+1. **Stop the bad version everywhere.** `--package-sha256` covers only the
+   workflows made from that package. Runs under way end at once, and new ones
+   are refused.
 
     ```bash
-    LIST=orgs-usa.txt
-    ARTIFACT=<artifact_sha256 of the bad build>
-    : > failed.txt
-    while read -r oid || [ -n "$oid" ]; do
-      preview=$(limacharlie --oid "$oid" --output json workflow policy preview-revocation \
-                  --selector artifact --value "$ARTIFACT") &&
-        { [ "$(jq -r .denied <<< "$preview")" = true ] ||
-          limacharlie --oid "$oid" workflow policy revoke --selector artifact --value "$ARTIFACT" \
-            --reason "INC-42 bad release" \
-            --expected-generation "$(jq -r .generation <<< "$preview")" \
-            --idempotency-key "inc-42-$oid"; } ||
-        echo "$oid" >> failed.txt
-    done < "$LIST"
-    test ! -s failed.txt
+    limacharlie workflow fleet stop --package-sha256 "$BAD_PACKAGE" --group "$GROUP" \
+      --reason "INC-42 bad release" --dry-run
+    limacharlie workflow fleet stop --package-sha256 "$BAD_PACKAGE" --group "$GROUP" \
+      --reason "INC-42 bad release"
     ```
 
-    An organization whose preview shows `denied: true` is revoked already, and
-    the loop skips it. So a revocation whose reply was lost is not sent again
-    with a new generation under the same key. The last line fails the job when
-    an organization is in `failed.txt`. To retry, run `mv failed.txt retry.txt`,
-    set `LIST=retry.txt` and run the loop again.
+    The command prints the stop ID before it sends anything. If it fails in
+    some organizations, send it again with `--stop-id` and that ID: it does
+    nothing twice.
 
 2. **Put the previous version back in Git**, with `git revert`, and let Git
    Sync apply it, or apply it at once with
    `limacharlie extension request --name ext-git-sync --action apply`. The
-   previous build has another `artifact_sha256`, so the revocation does not
-   cover it, and it runs again as soon as its policy is live.
+   previous package has another digest, so the stop does not cover it, and it
+   runs again as soon as its policy is live.
 3. **[Check the fleet](#check-the-fleet)** until every organization shows the
    previous package as `active`.
-4. Requests that the bad release already sent stay sent. Look for runs in
-   `needs_resolution` and [reconcile them](operations.md#reconcile-an-unknown-write).
+4. **Clean up after the bad version.** The stop takes nothing back: what the
+   bad version did stays done, and hosts that it isolated stay isolated until
+   someone reconnects them. With the stop ID from step 1, list what stays
+   behind, the isolated hosts of all organizations first, and reconcile the
+   runs in `needs_resolution`:
 
-The revocations can stay: they cover only the bad build. Clear them once you
-no longer need the record; see [Revoke and clear](governance.md#revoke-and-clear).
+    ```bash
+    limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --all
+    ```
 
-To stop a workflow without a fix ready, put `paused: true` in the policy in Git
-and apply it. It stops new runs and lets the running ones finish. A pause set
-by hand with `workflow policy update` lasts only until the next pull writes
-the policy from Git again. A revocation is not a record, so a pull leaves it
-in force. Revoke with
-the `workflow` selector instead when the running ones must stop too. After you
-clear a `workflow` revocation, [write each policy again](#after-you-change-a-shared-record):
-Git Sync skips a policy that did not change.
+The stop can stay: it covers only the bad version. Lift it with
+[`fleet lift`](governance.md#lift-a-stop) once you no longer need it.
+
+To stop new runs without a fix ready, put `paused: true` in the policy in Git
+and apply it. The running ones finish. A pause set by hand with
+`workflow policy update` lasts only until the next pull writes the policy from
+Git again. Stop with `--workflow` instead when the running ones must end too.
+A lift needs no policy write.
 
 ### After you change a shared record
 
@@ -453,27 +443,26 @@ your change but skips the policy, because the policy did not change. Once the
 change has reached every organization, write the policies again:
 
 ```bash
-LIST=orgs-usa.txt
-: > failed.txt
-while read -r oid || [ -n "$oid" ]; do
-  limacharlie --oid "$oid" hive get --hive-name workflow_policy --key score-entity > policy.json &&
-    limacharlie --oid "$oid" hive set --hive-name workflow_policy --key score-entity --input-file policy.json ||
-    echo "$oid" >> failed.txt
-done < "$LIST"
-test ! -s failed.txt
+limacharlie workflow fleet save-policies --workflow score-entity --group "$GROUP" --results saved.csv
 ```
 
-The last line fails the job when an organization is in `failed.txt`. To retry,
-run `mv failed.txt retry.txt`, set `LIST=retry.txt` and run the loop again.
-Never read from `failed.txt` in the loop that writes it.
+`fleet save-policies` writes the policy of the workflow back as it is, then
+those of the workflows that start it. It shows first what it would write, and
+asks; add `--yes` in a script. Run it once for each workflow that uses the
+record.
 
-Run the loop once for each workflow that uses the record, and for each parent of
-those workflows. Do children before parents; see
-[When to write the policy again](releases.md#when-to-write-the-policy-again).
+- A policy with `require_review` waits for a review again. When a child waits
+  for its review, its parent fails with `CHILD_NOT_READY`: approve the child,
+  then send the command again.
+- `--results` keeps the result of each organization in a CSV file. The same
+  command with the same file goes on with those that are not `done`.
+- It exits with status 0 when all is done, 3 when the result is unknown in
+  some organization, and 4 when it was refused or failed in some.
+- It needs `workflow.get`, `workflow_policy.get` and `workflow_policy.set` in
+  each organization. An organization whose release was not affected keeps it.
 
-The key needs `workflow_policy.get` and `workflow_policy.set` in each
-organization. An organization whose release was not affected keeps it. At the
-end, [check the fleet](#check-the-fleet) for `blocked` and `awaiting_review`.
+At the end, [check the fleet](#check-the-fleet) for `blocked` and
+`awaiting_review`.
 
 ### Rotate a shared credential
 
@@ -484,30 +473,31 @@ while, so the old and the new credential must both work until the last one is
 done:
 
 1. At the service, create the new credential. Keep the old one valid.
-2. Write the new value into the Secret of each organization. `read -rs`
-   reads it without echoing it, so it stays out of the command line, the shell
-   history and any file. In CI, set `TOKEN` from your secret store instead.
+2. Write the new value into the Secret of each organization:
 
     ```bash
-    LIST=orgs-usa.txt
-    read -rs TOKEN
-    : > failed.txt
-    while read -r oid || [ -n "$oid" ]; do
-      jq -n --arg s "$TOKEN" '{secret: $s}' |
-        limacharlie --oid "$oid" secret set --key ticket-token --enabled ||
-        echo "$oid" >> failed.txt
-    done < "$LIST"
-    unset TOKEN
-    test ! -s failed.txt
+    limacharlie workflow fleet set-secret --name ticket-token --value-file token.txt \
+      --group "$GROUP" --results rotated.csv
     ```
 
-    `--enabled` keeps the Secret enabled. To retry the organizations in
-    `failed.txt`, run `mv failed.txt retry.txt`, set `LIST=retry.txt` and run
-    the block again.
+    `--value-file` holds one value for all organizations. `--values keys.csv`
+    has one organization ID and its value on each line instead. The value is
+    never an option and never printed. Write the file where only you can read
+    it, and delete it when you are done. `--value-file -` reads the value from
+    stdin, but then `--results` cannot go on later, because it cannot tell the
+    value from another one.
+
+    - A Secret that is not there is `not_found`, unless you add `--create`.
+      One that somebody changed in the meantime is `conflict`, and is left
+      alone.
+    - `--results` keeps the result of each organization. The same command with
+      the same file goes on with those that are not `done`.
+    - It needs `secret.get.mtd` and `secret.set` in each organization.
 
 3. [Check the connection](actions.md#check-a-connection) in a few
    organizations.
-4. Once `failed.txt` is empty, revoke the old credential at the service.
+4. Once every organization is `done` in `rotated.csv`, revoke the old
+   credential at the service.
 
 Recreating the Secret or the connection record, rather than writing a new
 value, needs a policy write; see
@@ -538,14 +528,41 @@ skipped. To write a policy again on purpose, see
 
 ## A view over all organizations
 
-There is no page or command today that lists runs across organizations.
-What there is:
+`fleet attention` lists the runs that need a person, in every organization you
+can read:
 
-- `limacharlie workflow fleet status --all` shows each organization's
-  activation: state, release and package. It says nothing about runs.
-- `workflow health list` and `workflow run list --state failed_any` (or
-  `needs_person`) answer for one organization at a time: one call per
-  organization and command.
+```bash
+limacharlie workflow fleet attention --all
+limacharlie workflow fleet attention --kind waiting --workflow contain-host --group "$GROUP"
+limacharlie workflow fleet attention --since 7d --all --output json
+```
+
+- `failed` are the runs that failed in the last 24 hours, or since `--since`,
+  up to 90 days. `waiting` are the runs that wait for an approval or an
+  answer, and `unclear` those with a change that nobody knows happened. These
+  two are listed however old they are.
+- Each row has the organization, the workflow, the top-level run and its
+  `subject`, or else its host. A run whose child failed or waits is listed
+  too.
+- When the region of an organization does not answer, the command asks again
+  for some seconds. Then it names the organization in `unknown` and exits
+  with status 3, because its rows are missing.
+- It needs `workflow.run.get` in each organization. Name the organizations
+  with `--group`, `--oid` or `--oids FILE`. Without them it covers every
+  organization you can read. `--all` follows every page.
+
+`fleet status --health` adds to each row the workflow's last run
+(`last_run_ms`, `last_state`) and its `open_alerts`. Without
+`workflow.run.get` in an organization, the row has `health_withheld`.
+`health_unsupported` means that the region cannot tell yet, so a missing last
+run does not mean that the workflow never ran. A row with `stop` is a workflow
+that an [emergency stop](governance.md#emergency-stop) holds.
+
+<!-- Screenshot: the Needs attention list of all organizations in the console, once the console page is final. -->
+
+A workflow can point people to this view with
+[`notify.fleet@1`](actions.md#notify-a-person).
+
 - Each organization writes [health events](operations.md#health-events), such
   as `workflow_run_failed`, into its `deployment` stream. Deploy an
   [output](../../5-integrations/outputs/index.md) with `stream: deployment` to
@@ -647,6 +664,7 @@ read the runs and events of every tenant for a month with
 | --- | --- |
 | Targets per publish | 2,048, same region |
 | Organizations per fleet status call | 10,000 explicit OIDs, a group, or both; 2,048 per page |
+| Stops in force per organization | 200 |
 | `source_orgs` per policy | 10,000 |
 | Active runs per workflow | 50,000 |
 | Starts per hour | 1,000,000 |
