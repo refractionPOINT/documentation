@@ -112,9 +112,9 @@ def test_shadow_mode_scores_without_saving():
 | `run.detail` | Which value was missing, did not fit its schema or was over a limit, when that ended the run |
 | `run.to_case(ref)`, `write_case(path, run, ref)` | Turn the run into a JSON suite case |
 
-`trigger` takes `kind`, `key`, `source_oid` and, for `kind: "dr"`, `rule`
-and `late_ms`: the flow sees these in `trigger`, and `late_ms` is 0 when you
-leave it out. It also takes `delay_seconds` or
+`trigger` takes `kind`, `key`, `source_oid`, `rule` for `kind: "dr"`, and
+`late_ms` for `kind: "dr"` or `"schedule"`: the flow sees these in `trigger`,
+and `late_ms` is 0 when you leave it out. It also takes `delay_seconds` or
 `start_at_ms` (at most 7 days ahead) or `flush`, which say how long the
 start is held.
 
@@ -309,8 +309,8 @@ consumes, then asserts the result.
 }
 ```
 
-- `trigger` is `{kind, source_oid?, key?, rule?, late_ms?}`. `rule` and
-  `late_ms` go only with `kind: dr`. `tables` seeds
+- `trigger` is `{kind, source_oid?, key?, rule?, late_ms?}`. `rule` goes
+  only with `kind: dr`, and `late_ms` only with `kind: dr` or `schedule`. `tables` seeds
   `{alias: {key: {value, expires_at_ms?}}}`.
 - `run` is `{run_id, org}`, the values that `w.run_id` and `w.org` read. Without
   it, the case gets the `run_id` that is the lowercase hex SHA-256 of
@@ -400,7 +400,8 @@ that a test build may not hold it. A replay starts at most as many.
 The answers of the steps of one case, with the requests and receipts of its
 actions, hold at most 32 MiB together. A case above that fails the suite with
 `budget_exceeded` and names the step. A replay of a run above it ends
-`failed`.
+`incomplete`, with `{at, kind: step, field, reason: too_large}` in `missing`,
+or `different` when the candidate differed before that step.
 
 Read a build with `limacharlie workflow builds get --build-id ID` and its
 case results with `builds report`, which also needs `workflow_policy.get`. A

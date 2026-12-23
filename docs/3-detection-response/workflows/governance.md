@@ -295,8 +295,10 @@ The `monitor` object sets alerts for one workflow. Each alert also emits a
 | `lag_seconds` (10 to 86,400) | The oldest due step or pending key is this old |
 | `channel` | Also send alerts to this [Feedback](../../5-integrations/extensions/limacharlie/feedback.md) channel. The policy also needs `identity`, and `ext-feedback/send_notification` in `extensions`. |
 
-The platform checks `backlog_runs`, `queue_depth` and `lag_seconds` every
-minute. Reaching one emits `workflow_backlog`, `workflow_queue_full` (with
+The platform checks `backlog_runs`, `queue_depth` and `lag_seconds` every 5
+minutes while none is reached, and every minute while one is. `window_s` in
+the event is the time since the previous check. A policy write changes the
+thresholds within seconds. Reaching one emits `workflow_backlog`, `workflow_queue_full` (with
 `reason: queue_depth`) or `workflow_lag` once. Going back under emits
 `workflow_backlog_cleared`, `workflow_limit_cleared` (with
 `limit: queue_full` and `reason: queue_depth`) or `workflow_lag_cleared`
