@@ -791,6 +791,10 @@ nav:
           - 1Password: cloud-security/provider-setup/onepassword.md
           - Auth0: cloud-security/provider-setup/auth0.md
           - Cloudflare: cloud-security/provider-setup/cloudflare.md
+          - ServiceNow: cloud-security/provider-setup/servicenow.md
+          - SAP BTP: cloud-security/provider-setup/sap-btp.md
+          - CrowdStrike Falcon: cloud-security/provider-setup/crowdstrike.md
+          - SentinelOne: cloud-security/provider-setup/sentinelone.md
           - GitHub: cloud-security/provider-setup/github.md
           - GitLab: cloud-security/provider-setup/gitlab.md
           - Bitbucket Cloud: cloud-security/provider-setup/bitbucket.md

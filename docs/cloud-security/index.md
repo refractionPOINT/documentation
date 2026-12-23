@@ -34,14 +34,17 @@ rules, Cases, and Outputs you already use.
 
 ## Supported providers
 
-Sixteen connectors across six surfaces, all agentless and read-only by default:
+Twenty connectors across seven surfaces, all agentless and read-only by default:
 
 - **Cloud infrastructure** — Google Cloud (`gcp`, including folders/organizations),
   AWS (`aws`, including multi-account AWS Organizations), Azure (`azure`),
   Oracle Cloud (`oci`).
 - **Identity** — Okta (`okta`), Microsoft Entra ID (`entra`), Google Workspace
   (`google_workspace`), 1Password (`1password`), Auth0 (`auth0`).
-- **SaaS** — Cloudflare (`cloudflare`).
+- **SaaS** — Cloudflare (`cloudflare`), ServiceNow (`servicenow`), SAP Business
+  Technology Platform (`sap_btp`).
+- **EDR settings** — CrowdStrike Falcon (`crowdstrike`), SentinelOne
+  (`sentinelone`). How the console is configured, not the computers it protects.
 - **Source control** — GitHub (`github`), GitLab.com and self-managed GitLab
   (`gitlab`), Bitbucket Cloud (`bitbucket`). These drive
   [Code Security](code-security/index.md). A GitHub App can optionally be granted
@@ -76,6 +79,9 @@ provider. The list is by category, not by rule. It grows as new checks ship.
 | **GitLab, Bitbucket** | Repository inventory for [Code Security](code-security/index.md). GitLab also reports whether the group enforces two-factor authentication. | Organization and branch protection checks. |
 | **Okta, Google Workspace, 1Password, Auth0** | Generic identity checks, plus identity attack paths. Okta, Google Workspace and Auth0: users without MFA and privileged accounts with no sign-in for 90 days or more. Okta also checks API tokens that are too old, and Google Workspace app-specific passwords that are too old. Auth0 also flags a tenant MFA policy that is off. 1Password: the user and group directory, and vaults when you connect 1Password Connect, feed the identity graph. | Okta sign-on, password and authenticator policies. Google Workspace tenant policies such as 2-step enforcement. Auth0 attack protection and session lifetimes. 1Password MFA state and sign-in activity. |
 | **Cloudflare** | Zone TLS and SSL mode, minimum TLS version, DNSSEC, origin addresses exposed by unproxied records, public R2 buckets, API tokens without expiry or too old, members without two-factor authentication. Cloudflare Security Center insights appear as findings. | |
+| **ServiceNow** | Security settings of the instance: missing sign-in on REST, SOAP and exports, scripts and tables open to the public role, script injection protections, password, lockout and multi-factor settings, impersonation. Administrators and integration users with too much access. See [ServiceNow](provider-setup/servicenow.md#what-we-check). | Public UI pages, inbound API keys, conditions and scripts in access controls. |
+| **SAP BTP** | Settings of the global account and its subaccounts: token lifetimes, trusted domains, identity providers, administrators, old or full-access API credentials. See [SAP BTP](provider-setup/sap-btp.md#what-we-check). | S/4HANA and ECC systems, Cloud Foundry roles, Kyma clusters, subaccounts without a credential. |
+| **CrowdStrike Falcon, SentinelOne** | Protection that is off or only detects, weak tamper protection, exclusions that are too broad, assigned policies that do not enforce, console administrators. See [CrowdStrike Falcon](provider-setup/crowdstrike.md#what-we-check) and [SentinelOne](provider-setup/sentinelone.md#what-we-check). | The protected computers. Use [CAASM](caasm.md) to find computers without an agent. |
 | **OpenAI, Anthropic** | Keys older than 90 days, keys owned by people who left, pending invites (listed as staged seats), audit-log availability. OpenAI also reports keys never used, admin keys never used, and active mTLS certificates past expiry. Anthropic also reports keys that are not limited to a workspace. With an Anthropic Compliance key: SSO not enforced, SCIM off, no IP allowlist, unbounded retention, no domain capture. | Anthropic key usage, so a key that was never used is not flagged. |
 | **LimaCharlie** | MFA not required at sign-in, users without MFA, API keys with no IP restriction, keys created by people who left the organization, telemetry outputs over unencrypted transport, enrollment keys that are old and unused, configuration records that fail to apply, stored secrets with no expiry. | |
 
@@ -184,7 +190,7 @@ organization you manage.
 - [Free Tier and Limits](free-tier.md) — Cloud Security is free forever for
   small environments such as a home lab: what is included, what counts toward
   the limits and what happens at them.
-- [Connecting Providers](providers.md) — the sixteen connectors, their
+- [Connecting Providers](providers.md) — the twenty connectors, their
   credentials, and what each collects.
 - [Code Security](code-security/index.md) — scan repositories, check pull requests,
   ingest SARIF or CycloneDX, and run the workflow in GitHub Actions.
