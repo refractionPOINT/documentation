@@ -172,6 +172,11 @@ at any depth.
   when that item started. Waiting for a sandbox does not change it.
 - A retry gets a new `ctx.clock`, but the same random numbers. An ID that you
   make with `ctx.random` stays the same when the step runs again.
+- The sandbox runs in UTC and has no system time zone data. For
+  `zoneinfo.ZoneInfo("Europe/Paris")`, add the `tzdata` package to the
+  project's [dependencies](projects.md#dependencies): `zoneinfo` reads it
+  when the system has none. A local test uses your machine's data, so it
+  passes without `tzdata` and the release then fails.
 
 **Reads.** `key` names a read within the step, so a retry of the step reuses the
 result it already has. Always use a key with the same `args`. The result of one
@@ -199,9 +204,12 @@ Log one summary, not one line per item: a recording keeps only
 
 ### Page through a list
 
-`sensor.list@2`, `adapter.list@1`, `cases.notes@1` and `search.query@1` return
-one page at a time. A flow cannot loop, so read the pages in an activity with
-`ctx.read` and pass each page's `cursor` back until it is empty:
+`sensor.list@2`, `adapter.list@1` and `cases.notes@1` return one page at a
+time. A flow cannot loop, so read the pages in an activity with `ctx.read`
+and pass each page's `cursor` back until it is empty. `search.query@1` has no
+cursor: it returns at most 100 rows, and `partial: true` says that more
+matched. Narrow the query or the time window instead.
+
 
 ```toml
 [reads.sensors]
@@ -388,6 +396,11 @@ passed to the effect:
 ok = await w.approval("ask", change, timeout_s=3600)
 done = await w.effect("apply", change, approval=ok, timeout_s=10)
 ```
+
+`w.approval` tells nobody by itself. The request waits in **Approvals** in the
+console, in `run list` and in `pending_approvals`, until someone looks. To
+send a message when a run starts to wait, set
+[`monitor.approvals`](requests.md) in the policy, with a channel.
 
 The [operation catalog](connectors.md) lists which operations need one. A
 denied approval ends the run as `blocked`, and a late one as `timed_out`,
@@ -946,7 +959,8 @@ To set one up:
 1. In the child's `workflow.toml`, include `subflow` in `triggers`, and set
    `allow_subflow: true` in its policy.
 2. Publish the child to every organization that gets the parent, and activate
-   it there. `workflow publish` prints its `artifact_sha256`. This is not the
+   it there. `workflow build` and `workflow validate` print its
+   `artifact_sha256` offline, and so does `workflow publish`. This is not the
    `package_sha256` that the records use. A parent built where the child is
    missing is refused with `CHILD_PACKAGE_MISSING` (field `children.<alias>`),
    which does not say which organization lacks it.

@@ -125,6 +125,34 @@ Three more reasons are about timing and versions, not about the request:
 The last two end the step at once. They count as `conflict`, and the run
 fails.
 
+### Refusals of each operation
+
+These are the reasons each operation may give. An operation that is not in
+the list never refuses for good: it ends `conflict`, `not_sent` or
+`unknown`. In pytest, `Fault("failed", code)` takes only these codes for the
+operation, and the error lists the codes it takes.
+
+| Operation | Refusals |
+| --- | --- |
+| `adapter.restart@1` | `access_denied`, `adapter_changing`, `adapter_disabled`, `adapter_not_found`, `adapter_runs_once`, `destination_busy`, `gateway_refused`, `just_started`, `not_applied` |
+| `cases.get@1` | `access_denied` |
+| `cases.link@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `detection_not_found`, `invalid_request` |
+| `cases.note@1` | `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive` |
+| `cases.notes@1` | `access_denied`, `invalid_request` |
+| `cases.update@1` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
+| `cases.update@2` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
+| `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
+| `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
+| `lookup.get@1` | `lookup_too_large`, `lookup_value_too_large` |
+| `mail.message@2` | `access_denied` |
+| `notify.person@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
+| `notify.person@2` | `access_denied`, `channel_refuses_text`, `destination_busy`, `invalid_request`, `request_refused` |
+| `search.query@1` | `search_not_free` |
+| `sensor.isolate@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found` |
+| `sensor.list@2` | `invalid_request` |
+| `sensor.rejoin@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found` |
+| `sensor.tag@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found`, `unauthorized_acl_tag` |
+
 ## Business keys and receipts
 
 The `operation_key` of an intent stops the same change from being sent twice.
@@ -208,6 +236,15 @@ A new value in it needs nothing.
 
 A receipt proves that the case was created. It does not say whether the case
 is still open: an analyst may have changed it since.
+
+**The case that Cases opens by itself.** In its default `all`
+[ingestion mode](../../5-integrations/extensions/limacharlie/cases.md#ingestion-mode),
+Cases already opens a case for every detection of the organization. A case
+that the workflow opens is then a second one. Only when the request passes
+that `detection` and Cases already holds it does `cases.create@1` return the
+existing case, with `created: 0` and the outcome `existing_detection`. To let
+the workflow decide which detections become cases, set `ingestion_mode` to
+`tailored`: Cases then opens cases only for what is sent to it.
 
 ## Turn adapters off or on
 
@@ -482,8 +519,61 @@ These reads use `lc@1`.
 - `event.around@1` answers `found: false` when the detection is gone or names
   no sensor, and `reason` says which, such as `detection_not_found`. A
   detection ID is checked as for `detection.get@1`.
-- `search.query@1` runs only a search that costs nothing. A search that would
-  be billed is refused with `search_not_free` before it starts.
+- `event.around@1` returns the sensor's events from `before_s` before the
+  detection to `after_s` after it, 60 seconds on each side when both are 0.
+  Each row is one event as the sensor sent it, with `routing` (such as
+  `event_type`, `event_time`, `this` and `parent`) and `event`. The rows come
+  oldest first. They stop at `limit` (100 by default) or at 48 KiB, and then
+  `partial` is `true`: the newest events are the ones cut. On a busy host, a
+  wide `before_s` can cut the detection's own events, so keep the window
+  small and check `partial`.
+- `search.query@1` runs only a search that costs nothing. A search is free
+  when its window starts within the last 31 days less one hour, and the
+  search service prices it at zero when Workflows asks before it runs it. A
+  search that would be billed is refused with `search_not_free` before it
+  starts. `query` is LCQL without the time range: `start_ms` and `end_ms` give
+  it. A query that aggregates, such as with `COUNT` or `GROUP BY`, returns no
+  rows, and the read fails. Validate a query with
+  `limacharlie search validate` first.
+
+For example, an activity that lists the hosts that ran a file in the last
+day. A flow cannot build text, so the activity writes the query, and checks
+the hash before it puts it there:
+
+```toml
+[reads.search]
+operation = "search.query@1"
+binding = "lc"
+projection = ["/rows", "/partial"]
+max_calls = 1
+```
+
+```python
+import re
+
+
+def hosts_that_ran(ctx, inputs):
+    sha256 = inputs["hash"].lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        return {"hosts": [], "complete": False}
+    query = (f'plat == windows | CODE_IDENTITY | event/HASH == "{sha256}" '
+             '| routing/hostname as host routing/sid as sid')
+    found = ctx.read("search", {"query": query, "start_ms": ctx.clock - 86_400_000,
+                               "end_ms": ctx.clock, "limit": 100}, key="hosts")
+    hosts = sorted({(row["data"]["host"], row["data"]["sid"]) for row in found["rows"]})
+    return {"hosts": [{"host": h, "sid": s} for h, s in hosts], "complete": not found["partial"]}
+```
+
+Each row has `mtd`, with the event's `id`, its time `ts` in milliseconds and
+its `stream`, and `data`. Without the last part of the query, `data` is the
+whole event, with `routing` and `event`. With it, `data` holds the named
+fields and `mtd.projection` is `true`:
+
+```json
+{"rows": [{"mtd": {"id": "...", "ts": 1767225600000, "stream": "event", "projection": true},
+           "data": {"host": "ws1", "sid": "..."}}],
+ "count": 1, "partial": false}
+```
 - `search.query@1`, `event.around@1` and `sensor.list@2` wait up to 30
   seconds for their query; other platform reads have 10. An organization runs at most 8 of
   them at once on one engine process, and fewer while it is busy. A step

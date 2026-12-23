@@ -430,6 +430,7 @@ nav:
       - Multiple Organizations: 3-detection-response/workflows/multi-org.md
       - Actions & Connectors: 3-detection-response/workflows/actions.md
       - Operation Catalog: 3-detection-response/workflows/connectors.md
+      - Operation Reference: 3-detection-response/workflows/operation-reference.md
       - HTTP to Outside Services: 3-detection-response/workflows/http.md
       - People & External Decisions: 3-detection-response/workflows/requests.md
       - API, SDKs & MCP: 3-detection-response/workflows/api.md
