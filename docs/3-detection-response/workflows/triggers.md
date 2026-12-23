@@ -93,7 +93,8 @@ not dropped. When no run owns the key, the event expires after
 the key, whichever is later. A run lets go when it ends or at a
 [`collect` that releases the key](language.md#batch-events-per-key-with-collect). A `workflow_events_dropped` health
 event then says how many were dropped. The queue stays bounded by
-`max_per_key` and `max_total`: a full queue refuses new events.
+`max_per_key` and `max_total`: a full queue refuses new events. A change of these
+settings applies to events that arrive after it.
 
 A start over a limit is refused, never dropped silently. The API answers
 `budget_exceeded` (HTTP 429) with the reason `QUEUE_FULL` or

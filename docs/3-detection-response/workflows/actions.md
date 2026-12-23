@@ -148,13 +148,16 @@ ID: a second run for the same event would then write again.
   another Secret or recreate it. Workflows does not send the change again. Check
   the destination. If the change is still needed, use a new key.
 - After a lost reply, the write may or may not have happened. Workflows never
-  sends it again by itself, except `cases.create@1` (see below). The run, and
+  sends it again by itself, except `cases.create@1` and `cases.note@1` (see
+  below), and an `http.send@1` whose connection names an
+  [`idempotency_header`](http.md#when-the-outcome-is-unknown). The run, and
   any parent run, waits as `needs_resolution`: you have to
   [reconcile it](operations.md#reconcile-an-unknown-write).
 
-`cases.create@1` settles a lost reply on its own. The Cases extension creates
-one case per operation key, so Workflows looks the key up about 35 seconds
-later, and again after 1, 2 and 4 minutes. A receipt is the original result,
+`cases.create@1` and `cases.note@1` settle a lost reply on their own. The
+Cases extension creates one case, or adds one note, per operation key, so
+Workflows looks the key up about 35 seconds later, and again after 1, 2 and
+4 minutes. A receipt is the original result,
 and the step goes on with it. No receipt means that Workflows sends the same
 change again under the same key. Meanwhile the run stays `active`, the step is
 `ready` with the reason `outcome_unknown`, `next_check_ms` on the job says when
@@ -164,9 +167,17 @@ sent again later than 15 minutes after the first request, also when the
 engine was away meanwhile. A check that then finds nothing ends the step
 `not_applied`. The step needs a person when the checks are used up, the run
 is cancelled, stops or reaches a deadline, the approval is no longer valid,
-the policy leaves no call for the check, or the 15 minutes passed without an
-answer. For
-every other write, check the destination yourself after a lost reply.
+the policy of the run or of a parent run leaves no call for the check, or the
+15 minutes passed without an answer. A check that cannot be made now, for
+example because the policy cannot be read, is tried again until the step's
+or the run's deadline.
+
+The 15 minutes belong to the write, whichever run sent it last. A step that
+starts later with the same key never repeats a write whose outcome is
+unknown: it waits for the same answer, and gets the first receipt when the
+write was applied. Only once the write is known not to have happened does it
+send, with 15 minutes of its own. For every other write, check the
+destination yourself after a lost reply.
 
 ## Native Cases creation
 

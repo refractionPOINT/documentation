@@ -27,7 +27,9 @@ API paths below are relative to `/v1/workflows/{oid}`.
 
 A run state alone is not proof that every external change was undone.
 Inspect unresolved effects and restore obligations before closing an
-incident.
+incident. `run obligations` lists them, each with the `workflow` of its run.
+For someone who may decide approvals, it also has the `operation` it undoes
+and its target as the approval showed it (`target_label`, `target_sensor`).
 
 Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 `key` or `subflow`), and for keyed starts its `key`, its `source_oid` and
@@ -78,6 +80,23 @@ select a range of that time. They don't combine with `--from-ms` and
 `counted_since_ms` to list exactly the runs behind `failures_last_day` or
 `failures_last_hour`.
 
+To list the top-level runs that wait for a person now, use `--state
+needs_person` with `--top-level`:
+
+```bash
+limacharlie --oid "$OID" workflow run list --state needs_person --top-level
+```
+
+A run is in this list while it, or a child run at any depth, waits for an
+approval or a signal, or has a write to settle (`needs_resolution`). A sleep,
+a call to a service, a callback, a `collect` or the items of a map do not
+count by themselves. A run is listed once, however many waits it has, newest
+first. It leaves the list when the last wait is answered or expires, or the
+run is cancelled. A signal counts as answered once it is accepted.
+`--workflow`, `--release-sha256`, `--source-oid`, `--from-ms` and
+`--until-ms` combine with it, and each run's `pending_approvals` says what you
+can approve.
+
 `run get` says who started the run in `started_by`, the D&R rule in `rule`,
 and, for a child run, its parent in `parent_run_id`. Runs started before the
 region had these fields have none. For a user, `started_by_label` is the
@@ -124,9 +143,11 @@ child workflow), `joining` (the items of a fan-out) or `restore_wait`.
 `ready`, `executing`, `delayed` and `runner` (waiting for a sandbox or running
 in one) mean that the step is in progress. `reason` gives the cause.
 
-A job that started a child workflow has the child's run ID in `child_run_id`.
-It stays there when the child ends the job, and goes away when the job moves to
-its next step.
+A job that started a child workflow has the child's run ID in `child_run_id`,
+and the child's workflow in `child_workflow`. They stay there when the child
+ends the job, and go away when the job moves to its next step. The run graph
+still has the workflow of each child, in the step's `child_workflows`, for as
+long as that child run is kept.
 
 ### Find one job
 
@@ -229,6 +250,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted, recreated or got new `columns` | [Write the policy again](releases.md#when-to-write-the-policy-again) |
 | `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock` with a current CLI, publish again and write the policy |
+| `package_gone` | The run waited for the outcome of a write, which is settled now, but its package is no longer in the region or no longer accepted there | Release the workflow again and start a new run |
 
 ### Calls to other services
 
@@ -240,9 +262,11 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
-| `unknown` | A read got no usable answer | Start again, or [recover the step](#recover-a-failed-run) |
+| `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
+| `not_ready` | A `w.poll` ran out of time, and no answer met its condition | Give the poll more time, or check the service |
+| `rate_limited` | The service answered 429, and the step had no time left to [wait and send again](http.md#when-the-service-says-429) | Give the step more time, or send less often |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
-| `operation_conflict` | The same `operation_key` was already used for a different change, through a [connection that changed since](actions.md#business-keys-and-receipts), or for a change that the service refused with `conflict` | Nothing was sent now. Check the destination. Build the key from the event that this change handles, and use a new key for a new change. |
+| `operation_conflict` | The same `operation_key` was already used for a different change, through a [connection that changed since](actions.md#business-keys-and-receipts), or for a change that the service refused without a reason (`conflict`) | Nothing was sent now. Check the destination. Build the key from the event that this change handles, and use a new key for a new change. |
 | `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the `w.intent` |
 | `operation_unavailable` | The region does not offer this operation now | Check the [catalog](connectors.md) |
 
@@ -251,7 +275,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `denied` | A person denied the approval, or the policy does not allow the operation | Read the approval job, then the policy |
-| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again) | Run `workflow status get`. `STALE_REFERENCES`: enable the record if it is disabled, otherwise [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. Then start a new run. |
+| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time. When none does before the deadline, the job ends as at a deadline, and `detail` says that the policy could not be checked. | Run `workflow status get`. `STALE_REFERENCES`: enable the record if it is disabled, otherwise [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. Then start a new run. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
 | `budget_exceeded` | The run, or a parent run, reached a value of the policy's [`limits`](governance.md#run-limits) or the platform cap. What a child uses counts for its parents too. | Raise the limit if it is below the cap, or do less in one run |
 | `capture_unavailable` | `capture.required` is on and the evidence could not be kept, for example because the run outlived `retention_seconds` | Raise `retention_seconds`, capture less, or turn `required` off |
@@ -356,6 +380,10 @@ the `value` and `threshold` when it was raised, and `since_ms`. With
 policy asks for any alert, and `failure_alert_configured`, which says whether
 it sends a message when a run fails. Without it, nobody is told; see
 [When nobody wrote a handler](failures.md#when-nobody-wrote-a-handler).
+
+Child runs are not in the failure counts. A run counts once, when it first
+reaches `failed`, `timed_out`, `blocked` or `needs_resolution`. To list those
+runs, see [Find and inspect runs](#find-and-inspect-runs).
 
 `handled_failures_last_hour` and `handled_failures_last_day` count top-level
 runs that ended without failing and that a [handler](failures.md) kept going
@@ -539,6 +567,10 @@ limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.jso
   --decision approve --idempotency-key "$KEY"
 ```
 
+A job in the state `approval` has `approval_expires_at_ms`. For someone who
+may decide, it also has `voted`: whether they voted on it already, with any of
+their keys. A second vote by the same person is refused.
+
 `run approval` lists in `failed_inputs` the steps of the run that ended without
 a value, and `feeds_action` says whether the action is computed from them.
 `inputs_checked: true` means that Workflows looked: only then does a missing
@@ -622,8 +654,9 @@ curl -s -X POST "https://api.limacharlie.io/v1/workflows/$OID/runs/$RUN_ID/signa
 
 - The receipt has `kept: true` when no wait was open yet.
 - A run keeps up to 8 early signals of up to 64 KiB each. A ninth gets
-  `409 TOO_MANY_WAITING`. When a wait opens, an answer to the reference of
-  its own line goes first, then the oldest.
+  `409 TOO_MANY_WAITING`. One that an open wait already has does not
+  count. When a wait opens, an answer to the reference of its own line goes
+  first, then the oldest.
 - A wait takes one answer: the first one accepted, from a signal or an
   [answer by reference](requests.md#answer-from-another-system). A signal
   that names a wait that already has its answer gets `409 STATE_CHANGED`.
@@ -689,8 +722,7 @@ moves the run:
 | `not_applied` | The step fails with the reason `not_applied`. An [`except Failed`](failures.md) handler runs if the flow has one. Otherwise the run fails. The operation key is free again for the same change. |
 | `applied` | The run goes on. The step's answer is what the request already says, such as the `sid` of a tag, plus the fields you enter. |
 
-This holds for every deployed workflow once the region runs an engine of
-generation 4, also for packages built before it.
+This works for every deployed workflow, without a new build.
 
 When the flow reads fields of the action's answer later, enter them. The
 job's `answer_fields` lists them, with `pointer`, `required` and a JSON
@@ -704,6 +736,17 @@ it, with the pointer `""`. Send the API request with two more fields:
   with a callback, it is the callback's value.
 - `note`: 1 to 512 characters, with `applied` or `not_applied`. The run page
   and the history show it.
+
+With the CLI, put the answer in a file:
+
+```bash
+echo '{"json": {"id": "7"}}' > answer.json
+limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --at-file at.json \
+  --job-id "$(jq -r .job_id job.json)" --effect-id "$(jq -r .effect_id job.json)" \
+  --expected-revision "$(jq -r .revision job.json)" \
+  --outcome applied --answer-file answer.json --note "Ticket 7 exists" \
+  --evidence-ref TICKET-123 --idempotency-key "$KEY"
+```
 
 An answer that lacks a required field, or has one that does not fit, is
 refused with `REQUEST_INVALID` on `answer`, and the message names the
@@ -726,7 +769,13 @@ run has `findings`, with `count` and `contradicted`.
 - An action that another run sent under the same operation key is settled
   in that run, and the refusal names it. The runs that wait for it then go
   on by themselves. A run that reads a field nobody entered waits with
-  `answer_needed`.
+  `answer_needed` until the deadline of its run or its map. Then, or when it
+  is cancelled, it ends by itself, and the action counts as applied.
+- When the region can no longer open the run's package, you can still settle
+  the write, by `lookup` or with what you found. Without the package nobody
+  reads an `answer`, so leave it out. The run then ends `failed` with
+  `unsupported_package` or `package_gone`. When the package cannot be opened
+  just now, the answer is `unavailable`: try again.
 - The run's deadline keeps running while it waits. An answer after the
   deadline, or in a cancelled run, is recorded, and the run ends as it would
   without it. No handler runs.
@@ -758,8 +807,8 @@ The parent waits as long as the child's write is unresolved, also past the
 `timeout_s` of its `w.subflow` step. When that time passes, the platform
 stops the child, and an `except NoAnswer:` handler of the step runs only
 once the child has stopped. Until then the parent stays `needs_resolution`,
-and only its own deadline ends it (`timed_out`). To stop waiting,
-[cancel the parent](#cancel-a-run). The write in the child keeps its state.
+also after it is cancelled or reaches its own deadline. Only once the write
+is settled does the parent end, or run its handler.
 
 `run reconcile` and `run recover` on the parent's job are refused with
 `STATE_CHANGED`, and the message names the child run.

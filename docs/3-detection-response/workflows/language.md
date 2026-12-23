@@ -361,8 +361,7 @@ The console shows one step. `at.attempt` is the number of the check, up to
 1,000, and the job's `next_check_ms` says when the next one is. The history
 has the first wait and the end of the step, not every check.
 
-A poll needs a package built with generation 4 of the catalog. To test one,
-see [Tests of a poll](testing.md#tests-of-a-poll).
+To test a poll, see [Tests of a poll](testing.md#tests-of-a-poll).
 
 ## Change something outside
 
@@ -655,7 +654,10 @@ twice. Either the alert is queued before the owner lets go, and the owner or
 its successor takes it, or the joining run becomes the new owner. When the
 owner ends with alerts still queued, a successor starts from the first one,
 claims the same key, finds it owns it, and goes on. A run that fails or is
-cancelled hands its waiting alerts to a new run the same way.
+cancelled hands its waiting alerts to a new run the same way. The successor
+starts only if the policy still allows every start that the alert came by:
+the rule, the person, the parent workflow, also through earlier claims.
+Otherwise the alert is dropped.
 
 **Limits.**
 
@@ -677,6 +679,13 @@ cancelled hands its waiting alerts to a new run the same way.
   those older than `queue.ttl_seconds`, which are dropped.
 - The queue keeps the order of claims, not event time. Sort by the event's
   own time in an activity when it matters.
+- An alert keeps at most 16 starts that it came by, besides that of the run
+  that holds it. Each rule counts as one, and every other kind of start as
+  one. A claim that would hand on an alert with more fails the step with
+  `budget_exceeded`, and `detail` says why. The run keeps the alert, and
+  nothing is dropped.
+- The input of a child run counts as sent by its parent workflow, not by what
+  started the parent.
 
 **Who can approve.** Everyone whose input a joining run carried counts as
 someone whose input the owner used, so none of them can approve the owner's
@@ -980,7 +989,7 @@ codes:
 | `invalid_every` | Write `every_s` of `w.poll` as an integer from 5 to 86,400. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
 | `invalid_try` | Put one awaited step in the `try`. `except Failed` fits only [some steps](failures.md#rules), and `else` and `finally` are refused. |
-| `reused_key` | Give the action in a `Failed` handler its own `operation_key`. |
+| `reused_key` | Give another action in a `Failed` handler its own `operation_key`, or send the same intent again. |
 | `activity_abi` | Use `def activity(ctx, inputs)` with no defaults or decorators. |
 | `unknown_activity`, `undeclared_read`, `undeclared_child`, `undeclared_table` | Declare the alias in `workflow.toml`. An activity also lists its `reads`. |
 | `read_key_required` | Pass `key=` to `ctx.read`. |
