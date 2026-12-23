@@ -137,6 +137,42 @@ its status and sets `omitted: unsupported_type`. JSON nested deeper than 32
 levels keeps its status and sets `omitted: too_deep`. A read keeps only the
 fields its `projection` selects.
 
+### Keep only part of a send's answer
+
+`http.send@1` takes a `projection` too, where the flow sends it. It uses the
+same words as a read's projection:
+
+```python
+job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=30)
+```
+
+The step's value then has these members only, in a live run, in a suite and in
+a replay.
+
+- The list is fixed text with 1 to 32 members: `/status`, `/content_type`,
+  `/text`, `/omitted`, `/json` or a member below it. An item of a list has no
+  name, so select the whole list.
+- A protected name, such as one with `token` or `secret`, is refused. Protected
+  members inside a selected object are left out.
+- A member that this answer lacks is left out. The write was made, so that is
+  no failure. Read a member that may be missing with `.get()`.
+- The build refuses a flow that reads a member its projection does not name.
+- `capture_fields` may name exactly the members of the projection, such as
+  `submit_file.json.id`, and `submit_file.status`. With all of them, a replay of
+  the run is complete. A member whose name has a `.` cannot be captured.
+- The `response` of an `http_refused` has the members of the projection that
+  the refusal has, and always the status. Select the service's error field too
+  when a handler reads it.
+- A suite gives the whole answer, as the service does.
+- The engine keeps the whole first answer for the operation key. Each step with
+  that key selects its own part.
+
+Without a `projection`, the flow gets the whole answer. No other action takes
+one. A send projection needs a package built with generation 4 of the catalog.
+
+To ask the service again until a job is done, use
+[`w.poll`](language.md#ask-until-it-is-ready).
+
 ### From an activity
 
 An activity's code handles untrusted data too. A read of `http.get@1` that
@@ -252,7 +288,7 @@ and its retries apply. It never answers without its body.
 | 3xx | Refused `redirect_refused` | Unknown: the service may have acted |
 | 404 | The response, with `status: 404` | Refused `http_refused` |
 | 408 | Lost: retries apply | Unknown |
-| 429 | Lost: retries apply | Refused `rate_limited` |
+| 429 | Lost: retries apply | [Sent again after a wait](#when-the-service-says-429), or refused `rate_limited` |
 | Other 4xx | Refused `http_refused` | Refused `http_refused` |
 | 5xx, timeout, connection lost after sending | Lost: retries, then `timed_out` | Unknown |
 | DNS, connection or TLS failed | Lost | `not_sent`: nothing left, and starting again is safe |
@@ -261,9 +297,10 @@ A refusal or `not_sent` fails the step. Without a handler, the run ends
 `failed` with that reason. [`except Failed`](failures.md) catches it, and
 the handler gets the reason and the HTTP status. `http_refused` carries the
 response (status and kept body), so the handler and the run page see what
-the service said. Of a read, it holds the status and what the read's
-`projection` selects. An unknown outcome is never caught: the step waits for
-a person.
+the service said. Of a read, and of a send with a `projection`, it holds the
+status and what the projection selects. A selected field that this body
+lacks is left out. An unknown outcome is never caught: the step waits for a
+person.
 
 A read that is still lost after its retries ends `timed_out` with the
 reason `unknown`, or `not_sent` when it never went out (DNS, connection or
@@ -272,6 +309,35 @@ whose time ran out, can go to an
 [`except NoAnswer:`](language.md#continue-after-a-denial-or-no-answer)
 handler. Without one, [`except Failed:`](failures.md) catches it too. To tell a missing object from an error, read it first: a 404 from
 `http.get@1` is an answer with `status: 404`, and the flow can branch on it.
+
+## When the service says 429
+
+A 429 means the service has not applied the request. So Workflows waits and
+sends the identical `http.send@1` again by itself, under the same approval and
+the same operation key.
+
+- It waits as long as `Retry-After` says, in seconds or as a date. Without
+  one, it waits 10 seconds, then twice as long each time, up to a minute. In a
+  step that has already waited a long time, each pause grows to a twentieth of
+  that time. A random part of up to half the pause is added, so runs that were
+  refused together do not come back together.
+- The step's `timeout_s` is the limit, and the wait does not renew it. When the
+  next send does not fit in it, the step ends at once with `rate_limited`.
+  `retry` does not apply.
+- When the approval runs out first, the step ends with `rate_limited` too.
+- A `Retry-After`, also on a 503 or on a read, holds every call of the
+  organization through that connection for up to a minute.
+- While it waits, the step uses no worker and takes no place among the calls
+  in flight or the run's parallel jobs.
+- A 503 stays an unknown outcome: the service may have acted before it
+  answered.
+
+While the step waits, it is `ready` with the reason `rate_limited`, and the
+job's `resend` says what happens: `reason`, `sends` (how often it went out),
+`sent_ms` (the last time), `again_ms` (when it goes out again) and
+`approval_id`, when a person approved it. The same holds for a step that waits
+because the destination was busy. The run's history has an event for each
+send. A suite and a replay do not wait: they show only how the step ended.
 
 ## When the outcome is unknown
 

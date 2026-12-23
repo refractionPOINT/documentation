@@ -86,6 +86,26 @@ The JSON schemas are a closed subset of JSON Schema: `type`, `properties`,
 `maxLength`. Every object needs `properties` and
 `"additionalProperties": false`, and every array needs `items`.
 
+The inputs of an activity are the one exception. An answer from outside, or the
+entries of a map, can have any shape, so a member below the top level may be
+open:
+
+```json
+{"type": "object", "additionalProperties": false, "required": ["results"],
+ "properties": {
+   "results": {"type": "array", "items": {"type": "object", "additionalProperties": true}},
+   "said": {"type": "object", "additionalProperties": true, "required": ["status"],
+            "properties": {"status": {"type": "integer"}}}}}
+```
+
+`results` takes the entries of a settled map as they are, and `said` takes the
+`response` of an `http_refused`, as `failure.get("response", {})`. What an
+open object declares is still checked, it may leave out `properties`, and the
+size limit of an activity's inputs still applies. The activity reads what it
+needs and returns that. The top level stays closed, and so does every other
+schema: an activity's outputs, and a workflow's inputs, outputs and config. An
+open object needs a package built with generation 4 of the catalog.
+
 | Resource class | Memory | CPU |
 | --- | --- | --- |
 | `small` | 1 GiB | 0.5 |

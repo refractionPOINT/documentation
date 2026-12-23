@@ -134,8 +134,13 @@ ID: a second run for the same event would then write again.
 - The same key with the same request returns the first result.
 - The same key with a different request is refused, and the step ends with
   `operation_conflict`.
-- After the service refused a change with `conflict`, its key cannot be used
-  again. Use a new key for the next proposal.
+- When the destination refused a change with a reason of its own, such as
+  `http_refused`, `gateway_refused` or `request_refused`, it did nothing. The
+  key is then free for the same change: a later step, map item or run with
+  the same key and the same request sends it. A later step needs an approval
+  of its own.
+- After a refusal with `conflict`, which gives no reason, the key cannot be
+  used again. Use a new key for the next proposal.
 - The connection is part of the request. If you changed its `host`, `kind`,
   `header` or `secret`, or recreated it or its Secret, and wrote the policy
   again, a key used before that also ends with `operation_conflict`, even for
