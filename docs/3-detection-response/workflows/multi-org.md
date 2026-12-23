@@ -387,6 +387,8 @@ release in this order:
 1. **Revoke the bad build in each organization.** Use the `artifact` selector
    with the build's `artifact_sha256`: it covers only that build. New runs are
    refused at once, and runs under way end `blocked` at their next step.
+   [Revocation](governance.md#revocation) says what happens to a step that
+   was just starting.
 
     ```bash
     ARTIFACT=<artifact_sha256 of the bad build>
