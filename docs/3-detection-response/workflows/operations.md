@@ -62,6 +62,22 @@ filters `--workflow`, `--state`, `--release-sha256` and `--source-oid`
 combine. `--from-ms A --until-ms B` lists the runs created from A until just
 before B, in Unix milliseconds.
 
+To list the runs that Health counts as failures, use `--state failed_any`
+with `--top-level`:
+
+```bash
+limacharlie --oid "$OID" workflow run list --workflow score-entity --state failed_any --top-level
+```
+
+A top-level run is in this list once it reached `failed`, `timed_out`,
+`blocked` or `needs_resolution`. It stays there with the state it has now,
+also after somebody resolved it and it completed. The list is newest first by
+the time the run first failed. `--failed-from-ms` and `--failed-until-ms`
+select a range of that time. They don't combine with `--from-ms` and
+`--until-ms`. Set `--failed-from-ms` to Health's `day_counted_since_ms` or
+`counted_since_ms` to list exactly the runs behind `failures_last_day` or
+`failures_last_hour`.
+
 `run get` says who started the run in `started_by`, the D&R rule in `rule`,
 and, for a child run, its parent in `parent_run_id`. Runs started before the
 region had these fields have none. For a user, `started_by_label` is the
@@ -406,6 +422,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_lag`, `workflow_lag_cleared` | The lag reached `monitor.lag_seconds`, or went back under it |
 | `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
+| `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. One per workflow and outage, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. |
 | `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`, at most once a minute per rule and reason. |
 
 Failure events cover runs you or a trigger started; a failed child shows in

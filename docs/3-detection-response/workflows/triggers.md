@@ -183,6 +183,57 @@ document that fired it, so a re-evaluated detection does not queue twice.
 A match on content restricted by a resource ACL cannot start a workflow.
 See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
 
+### When a start can't begin at once
+
+An alert whose workflow can't start right away is not lost. When the
+workflow engine does not answer, Workflows keeps the start and runs it later,
+once the engine is back.
+
+The policy's `max_start_delay_seconds` says how late a start may still begin:
+0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. With 0, a start
+that could not begin on time is refused. No start ever begins more than 6
+hours late. Change it like any [live control](governance.md#live-controls).
+
+- A late start is checked when it arrives, against the policy, release,
+  limits and budgets in force then. A paused or inactive workflow, or a rule
+  that is no longer allowed, refuses it. Lifting a pause does not bring back
+  the starts refused during it.
+- `delay_seconds` counts from the match, not from the late arrival. A start
+  whose delay is not over yet begins on time.
+- A start older than `max_start_delay_seconds` is refused with the reason
+  `START_TOO_OLD`. The rule's organization gets a
+  [`workflow_trigger_refused`](operations.md#health-events) event for it.
+- The workflow's organization gets one
+  [`workflow_starts_late`](operations.md#health-events) event per workflow
+  and outage, not one per start.
+- `run get` shows `late_ms`, how many milliseconds later than asked the run
+  began. It is absent for a run that began on time.
+
+A flow reads the same number as `trigger["late_ms"]`. It is always a number:
+0 for a run that began on time, for every start that does not come from a
+D&R rule, and in a child run. Use it to skip an action that is no use any
+more. This flow pages the on-call person only when the alert is less than 10
+minutes old:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, alert):
+    page = w.intent("page", "http.send@1", connection="pager", target=alert["host"],
+                    args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
+                    operation_key=alert["detect_id"])
+    if w.branch("fresh", trigger["late_ms"] < 600000):
+        await w.effect("page_on_call", page, timeout_s=30)
+    return {"paged": trigger["late_ms"] < 600000}
+```
+
+Read it by that name. A flow that returns or passes on the whole `trigger`
+finds `late_ms` there only when it also reads `trigger["late_ms"]`. A replay
+gives the value of the recorded run. In a test, set `late_ms` in the trigger
+of a `dr` start; see [Write a pytest test](testing.md#write-a-pytest-test).
+
 ### Fields that can be missing
 
 Not every detection has a hostname. A template that names a field the event
