@@ -188,7 +188,12 @@ fine.
 
 ## Child workflows
 
-A local test never runs a child workflow. In pytest, fake it by alias:
+A local test runs a child workflow when you give it the child's project:
+`limacharlie workflow test --child ../enrichment` (repeat it for more
+children), `project(".", children=["../enrichment"])` in pytest, or
+`--workflow-child ../enrichment` in plain pytest. The child must build the
+package that the parent's lock pins, and it runs with the same fakes. To test
+what the parent does with each answer, fake the child by alias instead:
 
 ```python
 fakes.children["enrichment"] = {"owner": "finance"}
@@ -221,8 +226,9 @@ and a `Fault` in pytest does the same:
   regional build. The build checks the inputs and the value against the
   child's schemas. Inputs that do not fit fail the run, as in production.
 - When a case has none, the regional build runs the real child. A local run
-  reports the case as `not decided locally`, neither passed nor failed. The
-  other cases still run, and `workflow test` exits with status 4.
+  runs it too when `--child` gives its project. Without that, it reports the
+  case as `not decided locally`, neither passed nor failed. The other cases
+  still run, and `workflow test` exits with status 4.
 
 Fake a child to test what the parent does when it fails. Keep at least one
 case that runs the real child: only that shows the two fit together.

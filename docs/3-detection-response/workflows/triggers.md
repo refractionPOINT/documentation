@@ -342,8 +342,12 @@ missed = "skip"
 inputs = { flag = true }
 ```
 
-Use a five-field cron expression, an IANA time zone and inputs that match
-the input schema. `missed = "skip"` drops slots missed during an
+Use a five-field cron expression of digits, `*`, `/`, `,` and `-` only:
+names such as `MON-FRI` or `JAN`, `?`, `L` and `@daily` are refused. Write
+`1-5` for Monday to Friday. Use an IANA time zone, such as
+`Europe/Paris`, and inputs that match the input schema. Publishing checks
+neither: activating the release refuses a wrong schedule with
+`CONFIG_INVALID` and the field `schedule`. `missed = "skip"` drops slots missed during an
 interruption; `once` runs one catch-up. Publish, then set
 `allow_schedule: true` in the policy. A policy write that passes the platform's
 check arms, moves or stops the schedule about 2 seconds later. If the release
@@ -353,6 +357,14 @@ the schedule with
 `limacharlie workflow schedule get --workflow NAME`: its `state` is
 `scheduled` or `disabled`, also right after the first write.
 Each slot has a stable delivery identity, and admission limits still apply.
+
+A scheduled run gets the `inputs` of `[schedule]`, the same for every slot.
+It does not know which slot started it: `trigger["late_ms"]` is 0, and
+`ctx.clock` is when the run started. With `missed = "skip"`, a slot starts
+only within a minute of its time, so the start time is the slot. With
+`missed = "once"`, a catch-up can start hours later. A report that names a
+day should then take its period from a table record that the run writes when
+it is done, not from the clock.
 
 ## Subflows
 

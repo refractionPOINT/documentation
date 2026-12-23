@@ -146,8 +146,10 @@ the workflow, `kind` and `value` to this run. It does not wait and takes no
   its line bound. An answer to any of them reaches that wait. The values are
   run data: see them with `run io` on the `w.reference` step, where the
   policy lets you inspect values.
-- `w.reference` has nothing for `try` to catch. Putting it in a `try` fails
-  the build with `invalid_try`.
+- To continue when another run holds the reference, put `w.reference` in a
+  `try` with `except Failed`: the handler gets `reference_in_use`. A `try`
+  around it with only `except NoAnswer` or `except Denied` fails the build
+  with `invalid_try`: a reference never waits for an answer.
 
 The other system answers with an API key that has `workflow.run.get` and
 `workflow.exec`, the permissions of a signal:

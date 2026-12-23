@@ -39,6 +39,7 @@ an operation.
 | `adapter.list@1` | Read | List one page of cloud adapters and whether each is enabled |
 | `adapter.disable@1` | Write | Turn off a named cloud adapter through `lc@1` |
 | `adapter.enable@1` | Write | Turn on a named cloud adapter through `lc@1` |
+| `adapter.restart@1` | Write | [Restart a cloud adapter](actions.md#restart-an-adapter) without turning it off |
 | `okta.user@1` | Read | Check an account by immutable user ID through a shared directory connection |
 | `okta.suspend@1` | Write, needs approval | [Request an account suspension](actions.md#review-an-account-suspension) after approval |
 | `jira.inspect@1` | Read | Compare one status or public comment on a linked case and Jira issue |
@@ -48,13 +49,19 @@ an operation.
 | `cases.get@1` | Read | [Read a case](actions.md#cases): status, severity, assignees, tags and the case it was merged into |
 | `cases.notes@1` | Read | Read one page of a case's notes, newest first |
 | `cases.update@1` | Write | Change a case, only if nobody changed it since the workflow read it |
+| `cases.update@2` | Write | [The same change](actions.md#cases), with assignees and tags counted in characters |
 | `cases.note@1` | Write, needs approval when public | Add a note to a case once per business key |
 | `cases.note_receipt@1` | Read | Look up a note added earlier with a business key |
 | `cases.link@1` | Write | Link a detection to a case |
 | `notify.person@1` | Write | [Send a notice](actions.md#notify-a-person) with a link to the run to a Feedback channel, through `feedback@1` |
+| `notify.person@2` | Write | [Send the workflow's own text](actions.md#notify-a-person), marked as written by it, with a link to the run |
+| `http.get@1` | Read | [Read from an outside HTTPS service](http.md) with a shared connection's credential |
+| `http.send@1` | Write | [Send to an outside HTTPS service](http.md): `POST`, `PUT`, `PATCH` or `DELETE` |
 
 These are all the operations there are today. A credential for another service
-does not add one.
+does not add one: reach other services with `http.get@1` and `http.send@1`. The
+[operation reference](operation-reference.md) lists the arguments, results,
+limits, permissions and refusals of each one.
 
 An operation keeps its version. A new version, such as `sensor.get@2`, comes
 as a new operation next to the old one, and a project picks one of them.
