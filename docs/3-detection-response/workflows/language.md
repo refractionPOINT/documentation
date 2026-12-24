@@ -290,16 +290,19 @@ What an activity step reports, and when it is retried:
 
 ### When the platform loses a step
 
-Sometimes the platform loses an activity on its own side. When a sandbox
-fails to start, or the platform fails before the step's code could start,
+The platform can lose an activity on its own side, also when it is updated or
+scaled, not only when something breaks. When a sandbox fails to start, or the platform fails before the step's code could start,
 the step is offered again at once as the same attempt, up to three starts in
 all. These starts are not reruns and don't wait. A step that waits for a
 free sandbox uses none of them.
 
 When three starts fail, the machine running the sandbox goes away, or the
 sandbox stops without answering, the platform runs the same attempt again,
-with the same inputs, the same `ctx.clock` and random numbers, and the reads
-that the lost attempt already made. It does this at most twice per step,
+with the same attempt number, the same inputs, the same `ctx.clock` and
+random numbers, and the answers to the reads that the lost attempt already
+made. A read that was still under way can be sent again. Only a step whose
+code had not delivered its result yet runs again: a delivered result counts
+once. It does this at most twice per step,
 after 1 minute and then after 2 more, and only when that still fits before the step's and the
 run's deadlines. These reruns don't count against `max_attempts` or the
 policy's `max_activity_attempts`. The run's history shows them as `ready` with
@@ -313,8 +316,13 @@ from code that ends its own process, or that the kernel stops for memory
 before Python raises `MemoryError`. Both end without an answer, so both run
 again, up to twice.
 
-A step that changes something outside is never rerun this way. An action that
-may have gone out stays `outcome_unknown`.
+So the code of a step can run twice. It has no network of its own, so it
+cannot change anything outside twice. A step that changes something outside
+is never rerun this way. An action that may have gone out stays
+`outcome_unknown`.
+
+Give the run a few minutes more than its activities need, so that a rerun
+still fits before the run's deadline.
 
 In a test case, a `lease_expired` or `infrastructure` fault stands for a loss
 that the reruns didn't recover. Tests don't add the time the reruns would take.
