@@ -220,7 +220,7 @@ stop would leave behind now.
 | `not_stopped` | After `fleet lift`: there was no such stop |
 | `other_stop` | After `fleet lift`: this stop is lifted, and another one still holds |
 | `not_allowed` | You lack `workflow.revoke` there |
-| `unknown` | Without a `reason`, or with `SITE_UNAVAILABLE`, nobody knows: send the same command again. With another reason nothing was done, and sending again gets the same answer. `KEY_REUSED`: the stop ID belongs to a stop of another target. `LIMIT_REACHED`: 200 stops are in force there. `NOT_OPEN`: Workflows is not open in its region. `NOT_SUPPORTED`: its region cannot stop workflows yet, so what runs there goes on. See [Why an organization is unknown](multi-org.md#why-an-organization-is-unknown). |
+| `unknown` | Without a `reason`, or with `SITE_UNAVAILABLE`, nobody knows: send the same command again. With another reason nothing was done, and sending again gets the same answer. `KEY_REUSED`: the stop ID belongs to a stop of another target. `LIMIT_REACHED`: 200 stops are in force there, or 1,000 stops of different targets were made there within 120 days, lifted ones included. Lifting old stops frees room only under the first limit. `NOT_OPEN`: Workflows is not open in its region. `NOT_SUPPORTED`: its region cannot stop workflows yet, so what runs there goes on. See [Why an organization is unknown](multi-org.md#why-an-organization-is-unknown). |
 
 The command also prints how to send the same stop again. Sending it again
 does nothing twice. It exits with status 0 when all is done, also where

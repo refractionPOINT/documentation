@@ -91,6 +91,9 @@ named people:
 - It is a live control: a change needs no new release or review, and holds for
   approvals that wait already. A vote that was cast stays, also when its voter
   leaves the list.
+- So whoever may write the policy (`workflow_policy.set`) administers the
+  workflow: they can change who approves, and whether a new release needs a
+  review.
 - A child run uses the list of its own policy. Without one, it uses the list
   of the nearest run above it that has one. Two lists are never joined, so a
   child's list can let in people whom the parent's list does not name.

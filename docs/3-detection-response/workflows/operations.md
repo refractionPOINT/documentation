@@ -846,6 +846,10 @@ input to. Workflows compares people, not credentials:
   a child or parent workflow used. It applies to the whole run, even when
   the input did not lead to this approval.
 - D&R rules, webhooks and schedules are not people, so they rule nobody out.
+  The author of a rule may approve a run that the rule started.
+
+For a strict separation between who starts a run and who approves it, name
+the people in [`approvers`](requests.md#choose-who-may-approve).
 
 The policy can narrow this to named people with
 [`approvers`](requests.md#choose-who-may-approve). Somebody who is not on the
@@ -856,7 +860,9 @@ approval's `deciders` shows who may decide, who is added at an escalation
 
 Each person votes once. If an approval needs several votes, each must come
 from a different person. One **Deny** ends the job as `blocked` with the
-reason `denied`. If more than 64 people gave input to a run, or Workflows
+reason `denied`. A vote that was cast stays, also when its voter leaves
+`approvers` or loses `workflow.approve` later. To take a vote back before the
+last one, deny. If more than 64 people gave input to a run, or Workflows
 cannot tell who sent one of the inputs, nobody can decide its approvals and
 they wait until they expire. Keep people who approve out of the group that
 sends keyed events by hand.

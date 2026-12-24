@@ -736,8 +736,10 @@ max_active: 20000
   others.
 
 **Same region only.** Home and tenant must be in the same region. The home
-organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, and
-no data leaves the region. Keep one home organization per region. A separate
+organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, so the
+start itself stays in the region. What the steps send elsewhere depends on the
+steps: Cases and notifications run in the United States. Keep one home
+organization per region. A separate
 staging home organization keeps staging traffic from competing with
 production.
 
