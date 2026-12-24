@@ -693,7 +693,23 @@ LIMIT <N>
 -1h | * | NEW_PROCESS | event/FILE_PATH ends with ".exe" LIMIT 100
 ```
 
-`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection.
+`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection. A negative `LIMIT` is rejected; leave the `LIMIT` out to get every result.
+
+What `LIMIT` does depends on the query:
+
+| Query | What `LIMIT N` returns | Does it scan less? |
+|-------|------------------------|--------------------|
+| Filter, or a projection that only selects fields | The first `N` matching events found. | Yes. The search can stop once it has `N` events. |
+| `ORDER BY` | The first `N` rows of the whole time range, in sorted order. | No |
+| Aggregation (`COUNT`, `SUM`, `GROUP BY`, and similar) | `N` finished groups. Every count, sum and other value covers the whole time range. | No |
+
+`LIMIT` never changes the values of an aggregation. This query returns one row, with the count of every matching event, with or without the `LIMIT`:
+
+```lcql
+-1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT == 443 | COUNT(event) as Connections LIMIT 5
+```
+
+A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns `N` of the groups, in no particular order. Add an `ORDER BY` to choose which ones you get.
 
 ### Top N Noisiest Destination Ports
 

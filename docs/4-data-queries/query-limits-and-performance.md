@@ -515,6 +515,8 @@ When you do not know the IDs, select by attribute instead - for example `plat ==
 
 For "top N" style questions, always add `ORDER BY(...) LIMIT N` so the result set is capped instead of returning every matching row. See [Sorting and Limiting Results](lcql-examples.md#sorting-and-limiting-results) for the full syntax.
 
+With an `ORDER BY` or an aggregation, `LIMIT` makes the result smaller, not the scan. The query still reads and bills for the whole time range, because the top `N` rows are only known once every matching event has been read. To make such a query faster or cheaper, [narrow its scope](#narrow-the-scope-early). Without a sort or an aggregation, `LIMIT` does reduce the scan: the search can stop once it has enough events.
+
 ### Aggregate Instead of Pulling Raw Events
 
 When you only need counts or summaries, use `COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, and `GROUP BY` rather than downloading raw events and counting, adding up or comparing them yourself. Aggregating in the query returns a small summary instead of a large event stream.
