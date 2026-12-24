@@ -247,6 +247,11 @@ before you settle it.
 
 ## Native Cases creation
 
+Cases runs in the United States and stores its data there. A workflow in
+an organization of another region that uses one of these operations sends
+that step's data to the United States. See
+[Where data runs](index.md#where-data-runs).
+
 `cases.create@1` creates a case using a stable operation key. Grant it and the
 extension action `ext-cases/create_case`. Reading the receipt of the run's own
 operation key needs no separate grant. Grant `cases.receipt@1` and
@@ -483,6 +488,11 @@ detection does not ask again.
 
 ## Cases
 
+Cases runs in the United States and stores its data there. A workflow in
+an organization of another region that uses one of these operations sends
+that step's data to the United States. See
+[Where data runs](index.md#where-data-runs).
+
 The case operations use `cases@1`. Writes name the case with `case_number`, and
 the intent's `target` must be that same number.
 
@@ -690,6 +700,10 @@ fields and `mtd.projection` is `true`:
 
 ## Notify a person
 
+The Feedback extension runs in the United States. A workflow in an
+organization of another region that sends a message sends its contents to
+the United States. See [Where data runs](index.md#where-data-runs).
+
 `notify.person@1` sends a fixed notice to a channel of the
 [Feedback extension](../../5-integrations/extensions/limacharlie/feedback.md).
 The notice has a title and a link to the run, or to a step with `step`. It
@@ -716,6 +730,12 @@ in place of one run. `kind` is `failure`, `approval` or `limit`, and
 as `notify.person@1`, and the intent's `target` must be the `channel`.
 
 ## Sync a linked case and Jira issue
+
+`jira.inspect@1` and `jira.sync@1` read the linked case.
+Cases runs in the United States and stores its data there. A workflow in
+an organization of another region that uses one of these operations sends
+that step's data to the United States. See
+[Where data runs](index.md#where-data-runs).
 
 Use this when an existing LimaCharlie case and Jira Cloud issue should share a
 status change or a public note. Each run transfers one change in one direction.

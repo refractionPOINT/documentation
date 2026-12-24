@@ -92,6 +92,33 @@ Shared connections and table definitions use the workflow-policy
 permissions. The optional `workflow_library` Hive uses the workflow
 permissions.
 
+## Where data runs
+
+A workflow's runs, packages, history and captures are stored in your
+organization's region, and its activities run there. Requests to outside
+services, through `http@1` and the other connectors, go from that region
+straight to the hosts that your policy allows. `w.ask` sends its question from
+that region straight to your organization's AI provider.
+
+Most platform steps reach LimaCharlie services through the LimaCharlie API, as
+the console and the CLI do. Organizations in India, the UK
+and Canada have no API gateway in their region today. Their API traffic,
+workflow contents included, passes through a gateway in another region, as it
+does for other LimaCharlie products.
+
+Two kinds of steps run in the United States only, whatever the region of your
+organization:
+
+- **Cases.** Every `cases.*` operation, and `jira.inspect@1` and
+  `jira.sync@1`, which read the linked case. Cases stores its data in the
+  United States.
+- **Messages through the Feedback extension.** `notify.person@1`,
+  `notify.person@2` and `notify.fleet@1`, and the messages of the policy's
+  `monitor`: failures, approvals, questions, reminders and escalations.
+
+A workflow in an organization of another region that uses one of these steps
+sends that step's data to the United States.
+
 ## Limits
 
 Read the catalog with `limacharlie workflow catalog` or

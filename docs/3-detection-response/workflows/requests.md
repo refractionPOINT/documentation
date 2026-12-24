@@ -130,6 +130,10 @@ it needs `workflow.get` too. go-limacharlie does the same from commit
 
 ### Tell people an approval waits
 
+The Feedback extension runs in the United States. A workflow in an
+organization of another region that sends a message sends its contents to
+the United States. See [Where data runs](index.md#where-data-runs).
+
 An approval that nobody sees times out. Set `monitor.approvals: true` in the
 policy, next to `monitor.failures`:
 

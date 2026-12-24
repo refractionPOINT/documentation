@@ -861,8 +861,8 @@ approval's `deciders` shows who may decide, who is added at an escalation
 Each person votes once. If an approval needs several votes, each must come
 from a different person. One **Deny** ends the job as `blocked` with the
 reason `denied`. A vote that was cast stays, also when its voter leaves
-`approvers` or loses `workflow.approve` later. To take a vote back before the
-last one, deny. If more than 64 people gave input to a run, or Workflows
+`approvers` or loses `workflow.approve` later. A vote cannot be withdrawn. The
+only way to undo it is to deny, which ends the approval for everyone. If more than 64 people gave input to a run, or Workflows
 cannot tell who sent one of the inputs, nobody can decide its approvals and
 they wait until they expire. Keep people who approve out of the group that
 sends keyed events by hand.

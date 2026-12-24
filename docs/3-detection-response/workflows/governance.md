@@ -437,7 +437,9 @@ that sent work, and reads all the pages. To read one page at a time, add
 ## Monitors and health thresholds
 
 The `monitor` object sets alerts for one workflow. Each alert also emits a
-`workflow_monitor_alert` health event.
+`workflow_monitor_alert` health event. The messages go through the Feedback
+extension, which runs in the United States: see
+[Where data runs](index.md#where-data-runs).
 
 | Field | Alert when |
 | --- | --- |
