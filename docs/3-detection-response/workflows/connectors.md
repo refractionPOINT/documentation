@@ -40,6 +40,7 @@ an operation.
 | `mail.message@3` | Read | The same, with the sender and the subject as the message claims them |
 | `mail.copies@1` | Read | [List up to 200 copies](actions.md#quarantine-every-copy-of-an-email) of one email in the organization's mailboxes |
 | `mail.quarantine_copies@1` | Write, needs approval | Quarantine exactly the listed copies of one email |
+| `mail.quarantine_copies@2` | Write, needs approval | The same, and `message_changed` when the message whose verdict was read [changed meanwhile](actions.md#when-what-was-approved-changed) |
 | `mail.copies_action@1` | Read | Read what a quarantine of copies did with each copy |
 | `mail.quarantine@1` | Write, needs approval | [Request quarantine after approval](actions.md#review-an-email-and-check-quarantine) under the organization's policy |
 | `mail.quarantine@2` | Write, needs approval | The same quarantine. A refusal says why, and nothing was moved. |
@@ -47,10 +48,13 @@ an operation.
 | `quota.sensor_plan@1` | Read | Check weighted usage and whether a sensor quota increase fits your limits |
 | `quota.sensor_raise@1` | Write, needs approval | [Request an approved sensor quota increase](actions.md#request-a-sensor-quota-increase) through `lc@1` |
 | `adapter.list@1` | Read | List one page of cloud adapters and whether each is enabled |
+| `adapter.get@1` | Read | Read whether one cloud adapter is enabled, and the version of its record |
 | `adapter.disable@1` | Write | Turn off a named cloud adapter through `lc@1` |
 | `adapter.disable@2` | Write | Turn off a named cloud adapter. A refusal says why, and nothing was changed. |
+| `adapter.disable@3` | Write | The same, only if nobody [changed the adapter](actions.md#when-what-was-approved-changed) since the workflow read its version |
 | `adapter.enable@1` | Write | Turn on a named cloud adapter through `lc@1` |
 | `adapter.enable@2` | Write | Turn on a named cloud adapter. A refusal says why, and nothing was changed. |
+| `adapter.enable@3` | Write | The same, only if nobody [changed the adapter](actions.md#when-what-was-approved-changed) since the workflow read its version |
 | `adapter.restart@1` | Write | [Restart a cloud adapter](actions.md#restart-an-adapter) without turning it off |
 | `okta.user@1` | Read | Check an account by immutable user ID through a shared directory connection |
 | `okta.suspend@1` | Write, needs approval | [Request an account suspension](actions.md#review-an-account-suspension) after approval |
@@ -72,6 +76,7 @@ an operation.
 | `cases.link@1` | Write | Link a detection to a case |
 | `cases.add_entity@1` | Write | [Add an entity to a case](actions.md#cases) |
 | `cases.merge@1` | Write, needs approval | Merge up to 20 cases into one. It cannot be undone. |
+| `cases.merge@2` | Write, needs approval | The same, only if none of the cases [changed](actions.md#when-what-was-approved-changed) since the workflow read them |
 | `notify.person@1` | Write | [Send a notice](actions.md#notify-a-person) with a link to the run to a Feedback channel, through `feedback@1` |
 | `notify.person@2` | Write | [Send the workflow's own text](actions.md#notify-a-person), marked as written by it, with a link to the run |
 | `notify.fleet@1` | Write | Send a notice that a workflow needs attention, with a link to the page of all organizations |

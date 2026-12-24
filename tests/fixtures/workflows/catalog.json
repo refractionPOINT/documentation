@@ -333,6 +333,28 @@
       ],
       "version": "1"
     },
+    "adapter.disable@3": {
+      "adapter": "lc",
+      "approval": false,
+      "description": "Stop an adapter (cloud sensor) from collecting by disabling its record, if nobody changed it since the workflow read its version.",
+      "inputs": "AdapterSwitchInput",
+      "kind": "effect",
+      "outputs": "AdapterResult",
+      "permissions": [
+        "cloudsensor.get.mtd",
+        "cloudsensor.set.mtd"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "access_denied",
+        "adapter_changed",
+        "adapter_not_found",
+        "destination_busy",
+        "invalid_request",
+        "unauthorized_acl_tag"
+      ],
+      "version": "1"
+    },
     "adapter.enable@1": {
       "adapter": "lc",
       "approval": false,
@@ -366,6 +388,44 @@
         "destination_busy",
         "invalid_request",
         "unauthorized_acl_tag"
+      ],
+      "version": "1"
+    },
+    "adapter.enable@3": {
+      "adapter": "lc",
+      "approval": false,
+      "description": "Start an adapter (cloud sensor) collecting again by enabling its record, if nobody changed it since the workflow read its version.",
+      "inputs": "AdapterSwitchInput",
+      "kind": "effect",
+      "outputs": "AdapterResult",
+      "permissions": [
+        "cloudsensor.get.mtd",
+        "cloudsensor.set.mtd"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "access_denied",
+        "adapter_changed",
+        "adapter_not_found",
+        "destination_busy",
+        "invalid_request",
+        "unauthorized_acl_tag"
+      ],
+      "version": "1"
+    },
+    "adapter.get@1": {
+      "adapter": "lc",
+      "approval": false,
+      "description": "Read whether an adapter (cloud sensor) is enabled, and the version of its record. found: false when there is no such adapter.",
+      "inputs": "AdapterInput",
+      "kind": "read",
+      "outputs": "AdapterView",
+      "permissions": [
+        "cloudsensor.get.mtd"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "access_denied"
       ],
       "version": "1"
     },
@@ -560,6 +620,32 @@
       "refusals": [
         "access_denied",
         "case_closed",
+        "case_merged",
+        "case_not_found",
+        "destination_busy",
+        "invalid_request",
+        "merge_too_large",
+        "request_refused"
+      ],
+      "version": "1"
+    },
+    "cases.merge@2": {
+      "adapter": "cases",
+      "approval": true,
+      "description": "Move the detections of up to 20 cases into one case and close them, if none of the cases changed since the workflow read it. Notes, entities and files stay in the closed cases. This cannot be undone.",
+      "inputs": "CaseMergeInput2",
+      "kind": "effect",
+      "outputs": "CaseMergeResult",
+      "permissions": [
+        "investigation.get",
+        "investigation.set"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "access_denied",
+        "case_changed",
+        "case_closed",
+        "case_got_detections",
         "case_merged",
         "case_not_found",
         "destination_busy",
@@ -1037,6 +1123,30 @@
         "destination_busy",
         "invalid_request",
         "mail_not_enabled",
+        "not_one_group",
+        "request_refused",
+        "too_many_copies"
+      ],
+      "version": "1"
+    },
+    "mail.quarantine_copies@2": {
+      "adapter": "lc",
+      "approval": true,
+      "description": "Quarantine the listed copies of one email, if the one whose verdict was read (decided_on) has not changed since. A copy that changed later is left alone. mail.copies_action@1 tells the outcome.",
+      "inputs": "MailCopiesQuarantineInput",
+      "kind": "effect",
+      "outputs": "MailCopiesDispatch",
+      "permissions": [
+        "mailsec.act",
+        "mailsec.get"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "access_denied",
+        "destination_busy",
+        "invalid_request",
+        "mail_not_enabled",
+        "message_changed",
         "not_one_group",
         "request_refused",
         "too_many_copies"

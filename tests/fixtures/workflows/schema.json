@@ -366,6 +366,44 @@
       ],
       "type": "object"
     },
+    "AdapterSwitchInput": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_version": {
+          "$ref": "#/$defs/adapter_version"
+        },
+        "name": {
+          "$ref": "#/$defs/adapter_name"
+        }
+      },
+      "required": [
+        "name",
+        "expected_version"
+      ],
+      "type": "object"
+    },
+    "AdapterView": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "$ref": "#/$defs/b"
+        },
+        "found": {
+          "$ref": "#/$defs/b"
+        },
+        "name": {
+          "$ref": "#/$defs/adapter_name"
+        },
+        "version": {
+          "$ref": "#/$defs/adapter_version"
+        }
+      },
+      "required": [
+        "name",
+        "found"
+      ],
+      "type": "object"
+    },
     "AddReviewRequest": {
       "additionalProperties": false,
       "properties": {
@@ -1919,6 +1957,31 @@
       ],
       "type": "object"
     },
+    "CaseMergeInput2": {
+      "additionalProperties": false,
+      "properties": {
+        "case_number": {
+          "$ref": "#/$defs/case_number"
+        },
+        "expected_last_updated_at": {
+          "$ref": "#/$defs/case_time"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/CaseMergeSource"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "case_number",
+        "expected_last_updated_at",
+        "sources"
+      ],
+      "type": "object"
+    },
     "CaseMergeResult": {
       "additionalProperties": false,
       "properties": {
@@ -1943,6 +2006,22 @@
         "case_number",
         "merged",
         "last_updated_at"
+      ],
+      "type": "object"
+    },
+    "CaseMergeSource": {
+      "additionalProperties": false,
+      "properties": {
+        "case_number": {
+          "$ref": "#/$defs/case_number"
+        },
+        "expected_last_updated_at": {
+          "$ref": "#/$defs/case_time"
+        }
+      },
+      "required": [
+        "case_number",
+        "expected_last_updated_at"
       ],
       "type": "object"
     },
@@ -5273,6 +5352,14 @@
         },
         "connection": {
           "$ref": "#/$defs/s"
+        },
+        "filled_headers": {
+          "items": {
+            "$ref": "#/$defs/s"
+          },
+          "maxItems": 8,
+          "minItems": 0,
+          "type": "array"
         },
         "headers": {
           "additionalProperties": {
@@ -13563,6 +13650,12 @@
       "pattern": "^([^\\x00-\\x1f\\x7f]*[^.\\x00-\\x1f\\x7f][^\\x00-\\x1f\\x7f]*|[.]{3,})$",
       "type": "string",
       "x-maxBytes": 1450
+    },
+    "adapter_version": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[!-~]+$",
+      "type": "string"
     },
     "agent_name": {
       "maxLength": 256,

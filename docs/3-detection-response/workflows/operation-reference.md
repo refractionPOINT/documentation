@@ -28,6 +28,30 @@ names in parentheses are those that `limacharlie workflow schema TYPE` prints, a
 
 ## Reads
 
+### `adapter.get@1`
+
+Read whether an adapter (cloud sensor) is enabled, and the version of its record. found: false when there is no such adapter.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `cloudsensor.get.mtd`
+- Refusals: `access_denied`
+
+Takes (`AdapterInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `name` | yes | text, 1 to 1,024 characters |
+
+Returns (`AdapterView`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `enabled` | optional | true or false |
+| `found` | yes | true or false |
+| `name` | yes | text, 1 to 1,024 characters |
+| `version` | optional | text, 1 to 128 characters |
+
 ### `adapter.list@1`
 
 List one page of adapters (cloud sensors) and whether each is enabled. No last-seen time: sensor.list@2 has it for the sensors of the hostname the adapter reports.
@@ -1001,6 +1025,31 @@ Returns (`AdapterResult`):
 | `enabled` | yes | true or false |
 | `name` | yes | text, 1 to 1,024 characters |
 
+### `adapter.disable@3`
+
+Stop an adapter (cloud sensor) from collecting by disabling its record, if nobody changed it since the workflow read its version.
+
+- Kind: Write
+- Adapter: `lc@1`
+- Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag`
+
+Takes (`AdapterSwitchInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `expected_version` | yes | text, 1 to 128 characters |
+| `name` | yes | text, 1 to 1,024 characters |
+
+Returns (`AdapterResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `changed` | yes | true or false |
+| `enabled` | yes | true or false |
+| `name` | yes | text, 1 to 1,024 characters |
+
 ### `adapter.enable@1`
 
 Start an adapter (cloud sensor) collecting again by enabling its record.
@@ -1038,6 +1087,31 @@ Takes (`AdapterInput`):
 
 | Field | Required | Value |
 | --- | --- | --- |
+| `name` | yes | text, 1 to 1,024 characters |
+
+Returns (`AdapterResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `changed` | yes | true or false |
+| `enabled` | yes | true or false |
+| `name` | yes | text, 1 to 1,024 characters |
+
+### `adapter.enable@3`
+
+Start an adapter (cloud sensor) collecting again by enabling its record, if nobody changed it since the workflow read its version.
+
+- Kind: Write
+- Adapter: `lc@1`
+- Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag`
+
+Takes (`AdapterSwitchInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `expected_version` | yes | text, 1 to 128 characters |
 | `name` | yes | text, 1 to 1,024 characters |
 
 Returns (`AdapterResult`):
@@ -1178,6 +1252,35 @@ Takes (`CaseMergeInput`):
 | --- | --- | --- |
 | `case_number` | yes | whole number, 1 or more |
 | `source_case_numbers` | yes | list of whole number, 1 or more (at least 1, up to 20) |
+
+Returns (`CaseMergeResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `case_number` | yes | whole number, 1 or more |
+| `changed` | optional | true or false |
+| `last_updated_at` | yes | text, 1 to 35 characters |
+| `merged` | yes | list of whole number, 1 or more (up to 20) |
+
+### `cases.merge@2`
+
+Move the detections of up to 20 cases into one case and close them, if none of the cases changed since the workflow read it. Notes, entities and files stay in the closed cases. This cannot be undone.
+
+- Kind: Write, needs approval
+- Adapter: `cases@1`
+- Permissions: `investigation.get`, `investigation.set`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `case_changed`, `case_closed`, `case_got_detections`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused`
+
+Takes (`CaseMergeInput2`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `case_number` | yes | whole number, 1 or more |
+| `expected_last_updated_at` | yes | text, 1 to 35 characters |
+| `sources` | yes | list of objects (at least 1, up to 20) |
+| `sources[].case_number` | yes | whole number, 1 or more |
+| `sources[].expected_last_updated_at` | yes | text, 1 to 35 characters |
 
 Returns (`CaseMergeResult`):
 
@@ -1470,6 +1573,41 @@ Quarantine the listed copies of one email. decided_on is the one whose verdict w
 - Permissions: `mailsec.act`, `mailsec.get`
 - A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `not_one_group`, `request_refused`, `too_many_copies`
+
+Takes (`MailCopiesQuarantineInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `copies` | yes | list of objects (at least 1, up to 200) |
+| `copies[].mailbox_address` | no | text, 1 to 320 characters and 1,280 bytes |
+| `copies[].mailbox_id` | yes | text |
+| `copies[].msg_uuid` | yes | UUID, lower case |
+| `copies[].placement` | yes | one of `delivered`, `quarantined`, `trashed`, `restored`, `bannered`, `spam`, `unknown` |
+| `copies[].provider` | yes | one of `m365`, `gworkspace`, `imap` |
+| `copies[].updated_at` | yes | text |
+| `decided_on` | yes | object |
+| `decided_on.msg_uuid` | yes | UUID, lower case |
+| `decided_on.updated_at` | yes | text |
+| `event_id` | yes | text, 1 to 128 characters |
+| `group_id` | yes | SHA-256, lower-case hex |
+| `reason` | yes | text, up to 1,024 characters |
+
+Returns (`MailCopiesDispatch`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `accepted` | yes | true or false |
+| `bulk_id` | yes | 32 lower-case hex digits |
+
+### `mail.quarantine_copies@2`
+
+Quarantine the listed copies of one email, if the one whose verdict was read (decided_on) has not changed since. A copy that changed later is left alone. mail.copies_action@1 tells the outcome.
+
+- Kind: Write, needs approval
+- Adapter: `lc@1`
+- Permissions: `mailsec.act`, `mailsec.get`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `message_changed`, `not_one_group`, `request_refused`, `too_many_copies`
 
 Takes (`MailCopiesQuarantineInput`):
 

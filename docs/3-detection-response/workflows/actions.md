@@ -53,8 +53,8 @@ A write takes two or three steps:
    valid for this change only.
 3. `w.effect` checks the permissions and limits again, then sends the change.
 
-Seven operations always need an approval: `cases.merge@1`, `jira.sync@1`,
-`mail.quarantine@1` and `@2`, `mail.quarantine_copies@1`, `okta.suspend@1`,
+These operations always need an approval: `cases.merge@1` and `@2`, `jira.sync@1`,
+`mail.quarantine@1` and `@2`, `mail.quarantine_copies@1` and `@2`, `okta.suspend@1`,
 `quota.sensor_raise@1` and `sensor.isolate@1`. Two more need one depending on
 their arguments:
 
@@ -83,25 +83,26 @@ again gets the same answer. The step fails at once with the reason, and its
 | `access_denied` | The identity lacks a permission, or the organization is on hold |
 | `invalid_request` | The destination does not take these arguments |
 | `case_not_found` | A write names a case that the organization does not have |
-| `case_changed` | `cases.update@1`: the case changed after the workflow read it |
+| `case_changed` | `cases.update@1`, `cases.merge@2`: a case changed after the workflow read it |
+| `case_got_detections` | `cases.merge@2`: a case got new detections after the workflow read it, and nothing else changed as far as Cases can tell. Nothing was merged. |
 | `case_merged` | The case was merged into another case. Nothing was written. |
 | `invalid_transition` | `cases.update@1`: the case cannot go to that status from the one it has |
 | `detection_not_found` | `cases.link@1`: the organization has no such detection |
 | `sensor_not_found` | A sensor write names a sensor that the organization does not have |
-| `unauthorized_acl_tag` | `sensor.tag@1`, `adapter.disable@2`, `adapter.enable@2`: the change touches an `acl:` tag the identity may not write |
+| `unauthorized_acl_tag` | `sensor.tag@1`, `adapter.disable` and `adapter.enable` (`@2`, `@3`): the change touches an `acl:` tag the identity may not write |
 | `adapter_not_found` | The organization has no adapter with that name |
-| `adapter_changed` | `adapter.disable@2`, `adapter.enable@2`: the adapter changed at the same moment. Check it, then try again. |
+| `adapter_changed` | `adapter.disable@2`, `adapter.enable@2`: the adapter changed at the same moment. Check it, then try again. `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. |
 | `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
 | `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
 | `search_not_free` | `search.query@1`: the search would be billed, so it never started |
 | `tenant_inactive` | `cases.note@1` and `@2`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
-| `case_closed` | `cases.merge@1`: one of the cases is closed. Nothing was merged. |
-| `merge_too_large` | `cases.merge@1`: the source cases hold more than 3,000 detections together. Nothing was merged. |
-| `mail_not_enabled` | `mail.copies@1`, `mail.copies_action@1`, `mail.quarantine@2`, `mail.quarantine_copies@1`: Email Security is not set up in the organization |
+| `case_closed` | `cases.merge@1` and `@2`: one of the cases is closed. Nothing was merged. |
+| `merge_too_large` | `cases.merge@1` and `@2`: the source cases hold more than 3,000 detections together. Nothing was merged. |
+| `mail_not_enabled` | `mail.copies@1`, `mail.copies_action@1`, `mail.quarantine@2`, `mail.quarantine_copies@1` and `@2`: Email Security is not set up in the organization |
 | `message_not_found` | `mail.quarantine@2`: the organization has no such email, or has it no longer. Nothing was moved. |
 | `message_changed` | `mail.quarantine@2`: the email changed after the workflow read it. Read it again. Nothing was moved. |
-| `not_one_group` | `mail.quarantine_copies@1`: the listed messages are not copies of one email. Nothing was quarantined. |
-| `too_many_copies` | `mail.quarantine_copies@1`: the email has more than 5,000 copies, and the listed ones are not all among the newest. Nothing was quarantined. |
+| `not_one_group` | `mail.quarantine_copies@1` and `@2`: the listed messages are not copies of one email. Nothing was quarantined. |
+| `too_many_copies` | `mail.quarantine_copies@1` and `@2`: the email has more than 5,000 copies, and the listed ones are not all among the newest. Nothing was quarantined. |
 | `agent_not_found`, `agent_disabled`, `agent_changed`, and those that start with `ai_` | `ai.ask@1`; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
 
 In a `map` with `mode="settled"`, the item carries the reason, so the code can
@@ -141,6 +142,108 @@ Three more reasons are about timing and versions, not about the request:
 The last two end the step at once. They count as `conflict`, and the run
 fails.
 
+### When what was approved changed
+
+An approval can wait for hours, and a case, an email or an adapter can
+change meanwhile. These operations send the versions that the workflow read,
+and the destination refuses the change when one of them is no longer the
+same. Nothing is done then, and the step fails with the reason:
+
+| Operation | Takes | Reason |
+| --- | --- | --- |
+| `cases.merge@2` | `expected_last_updated_at` of the target case and of each case in `sources`, from `cases.get@1` | `case_got_detections` when the cases only got new detections, `case_changed` for any other change or when Cases cannot tell |
+| `mail.quarantine_copies@2` | The arguments of version 1 | `message_changed` when the message in `decided_on` changed after the decision, or is gone |
+| `adapter.disable@3`, `adapter.enable@3` | `expected_version`, from `adapter.get@1` | `adapter_changed`, also when somebody else already switched the adapter |
+
+Each of them does what the version before does: they share its operation
+keys, and what a person denied to one version is denied to the other. Use
+them in new workflows.
+
+To go on, read again and ask again. This flow merges a duplicate case. When a
+case changed during the approval, it reads both cases again and asks once
+more:
+
+```python
+from limacharlie.workflow import Failed, Flow, workflow
+
+
+async def read_and_merge(w, asked):
+    # The versions that were read are part of what the person approves.
+    cases = await w.activity("read_cases", "read_cases", asked)
+    merge = w.intent(
+        "describe_merge",
+        "cases.merge@2",
+        connection="cases",
+        target=asked["case_number"],
+        args=cases["args"],
+        operation_key=cases["key"],
+    )
+    approved = await w.approval("approve_merge", merge, timeout_s=14400)
+    try:
+        await w.effect("merge", merge, approval=approved, timeout_s=60)
+    except Failed as failure:
+        # Nothing was merged: a case changed while the approval was open.
+        if w.branch("cases_changed", failure.reason in ("case_changed", "case_got_detections")):
+            return "changed"
+        raise
+    return "merged"
+
+
+@workflow
+async def merge_duplicate(w: Flow, asked: dict) -> dict:
+    first = {"request": asked["request"], "case_number": asked["case_number"], "duplicate": asked["duplicate"], "attempt": 1}
+    outcome = await w.group("merge_cases", fn=read_and_merge, inputs=first, timeout_s=15000)
+    if w.branch("ask_again", outcome == "changed"):
+        # Reads the cases again and asks a person again, with a key of its own.
+        second = {"request": asked["request"], "case_number": asked["case_number"], "duplicate": asked["duplicate"], "attempt": 2}
+        outcome = await w.group("merge_cases_again", fn=read_and_merge, inputs=second, timeout_s=15000)
+    return {"outcome": outcome}
+```
+
+The activity reads both cases and builds the arguments and the key:
+
+```python
+def read_cases(ctx, inputs):
+    target = ctx.read("case", {"case_number": inputs["case_number"]}, key="target")
+    source = ctx.read("case", {"case_number": inputs["duplicate"]}, key="source")
+    if not target["found"] or not source["found"]:
+        raise ValueError("one of the cases does not exist")
+    return {
+        "args": {
+            "case_number": inputs["case_number"],
+            "expected_last_updated_at": target["last_updated_at"],
+            "sources": [{"case_number": inputs["duplicate"], "expected_last_updated_at": source["last_updated_at"]}],
+        },
+        # Other versions are another request, so each attempt has its own key.
+        "key": f"merge/{inputs['request']}/{inputs['attempt']}",
+    }
+```
+
+- Give the second try an operation key of its own. The versions are part of
+  the request, so the old key with new versions ends the step with
+  `operation_conflict`, which `except Failed` does not catch.
+- Read the cases after the workflow's own last note or change to them. Every
+  write to a case, also the workflow's own, gives it a new `last_updated_at`.
+- When every source is in the target already, nothing is sent and nothing is
+  compared: `changed: false`, as in version 1. When only some of them are,
+  somebody else merged them, and the step ends with `case_changed`.
+- A person's denial is different: the same merge is then refused for the rest
+  of the run, also with newer versions. See
+  [Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer).
+- Limit the tries. A case that keeps getting detections can change during
+  every approval.
+- For an adapter, read it with `adapter.get@1` before the approval, and again
+  right after `adapter.disable@3`, because the switch does not return the new
+  version. Pass that second version to `adapter.enable@3`. A change between
+  the switch and that read is not noticed.
+- The `version` that `adapter.get@1` answers means nothing by itself: compare
+  it or pass it on, never take it apart. Every change of the adapter's record
+  gives a new one, also a change that was undone again, and so does a restart.
+  `adapter.get@1` needs `cloudsensor.get.mtd`, and answers `found: false` for
+  an adapter that is not there.
+- An older Cases service that cannot compare versions refuses the merge with
+  `request_refused`. It never merges without the comparison.
+
 ### Refusals of each operation
 
 These are the reasons each operation may give. An operation that is not in
@@ -151,7 +254,10 @@ operation, and the error lists the codes it takes.
 | Operation | Refusals |
 | --- | --- |
 | `adapter.disable@2` | `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag` |
+| `adapter.disable@3` | `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag` |
 | `adapter.enable@2` | `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag` |
+| `adapter.enable@3` | `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag` |
+| `adapter.get@1` | `access_denied` |
 | `adapter.restart@1` | `access_denied`, `adapter_changing`, `adapter_disabled`, `adapter_not_found`, `adapter_runs_once`, `destination_busy`, `gateway_refused`, `just_started`, `not_applied` |
 | `ai.ask@1` | `access_denied`, `agent_changed`, `agent_disabled`, `agent_not_found`, `ai_answer_cut`, `ai_answer_invalid`, `ai_key_rejected`, `ai_limit_reached`, `ai_refused`, `ai_request_refused`, `ai_unavailable`, `rate_limited` |
 | `cases.add_entity@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `request_refused` |
@@ -160,6 +266,7 @@ operation, and the error lists the codes it takes.
 | `cases.link@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `detection_not_found`, `invalid_request` |
 | `cases.list@1` | `access_denied`, `invalid_request`, `request_refused` |
 | `cases.merge@1` | `access_denied`, `case_closed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused` |
+| `cases.merge@2` | `access_denied`, `case_changed`, `case_closed`, `case_got_detections`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused` |
 | `cases.note@1` | `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive` |
 | `cases.note@2` | `case_merged`, `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive` |
 | `cases.note_receipt@2` | `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive` |
@@ -177,6 +284,7 @@ operation, and the error lists the codes it takes.
 | `mail.message@3` | `access_denied` |
 | `mail.quarantine@2` | `access_denied`, `destination_busy`, `mail_not_enabled`, `message_changed`, `message_not_found` |
 | `mail.quarantine_copies@1` | `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `not_one_group`, `request_refused`, `too_many_copies` |
+| `mail.quarantine_copies@2` | `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `message_changed`, `not_one_group`, `request_refused`, `too_many_copies` |
 | `notify.fleet@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
 | `notify.person@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
 | `notify.person@2` | `access_denied`, `channel_refuses_text`, `destination_busy`, `invalid_request`, `request_refused` |
@@ -334,7 +442,10 @@ A refusal of version 2 says why, and then nothing was changed:
 moment, `access_denied`, `unauthorized_acl_tag` or `invalid_request`. The step
 ends at once. `destination_busy` is sent again within the step's time limit.
 Version 1 does the same change and ends `conflict` or `not_sent` for each of
-these, without a reason. Use version 2 in new workflows.
+these, without a reason. Version 3 also refuses the change when the adapter
+changed after the workflow read it: see
+[When what was approved changed](#when-what-was-approved-changed). Use
+version 3 in new workflows.
 
 These operations have no destination receipt lookup. An uncertain update stays
 unresolved and is not automatically sent again. A later read showing the
@@ -977,6 +1088,8 @@ quarantine `mailsec.act` and `mailsec.get`.
      new approval, with an `event_id` and an operation key of their own, for
      example with the new `updated_at` in them. With the old ones the step ends
      `operation_conflict`, which `except Failed` does not catch.
+     `mail.quarantine_copies@2` ends with the reason `message_changed` there
+     instead.
 4. The result says that Email Security accepted the job (`bulk_id`), not that
    an email moved. Read `mail.copies_action@1` with the `bulk_id` until its
    `state` is no longer `running`. Each copy is `ok`, `skipped` (nothing to
