@@ -442,8 +442,10 @@ To test a poll, see [Tests of a poll](testing.md#tests-of-a-poll).
 ## Change something outside
 
 ```python
-off = w.intent("turn_off", "adapter.disable@2", connection="lc",
-               target=event["adapter"], args={"name": event["adapter"]},
+adapter = await w.read("read_adapter", "adapter", args={"name": event["adapter"]}, timeout_s=10)
+off = w.intent("turn_off", "adapter.disable@3", connection="lc",
+               target=event["adapter"],
+               args={"name": event["adapter"], "expected_version": adapter.get("version", "")},
                operation_key=event["detect_id"])
 done = await w.effect("do_turn_off", off, timeout_s=10)
 ```
@@ -649,7 +651,7 @@ async def main(w, alert):
     rest = await w.collect("take_late", max_items=256, timeout_s=60)
     if w.branch("late_alerts", rest != []):
         late = await w.activity("late_summary", "describe", {"alert": alert, "more": rest})
-        note = w.intent("note", "cases.note@1", connection="cases", target=filed["case_number"],
+        note = w.intent("note", "cases.note@2", connection="cases", target=filed["case_number"],
                         args={"case_number": filed["case_number"], "content": late["text"]},
                         operation_key=alert["detect_id"])
         await w.effect("add_late", note, timeout_s=30)
@@ -665,7 +667,7 @@ def describe(ctx, inputs):
 ```
 
 ```toml
-effects = ["cases.create@1", "cases.note@1", "sensor.isolate@1"]
+effects = ["cases.create@1", "cases.note@2", "sensor.isolate@1"]
 approvals = ["ask"]
 
 [connections.lc]
@@ -674,7 +676,7 @@ operations = ["sensor.isolate@1"]
 
 [connections.cases]
 adapter = "cases@1"
-operations = ["cases.create@1", "cases.note@1"]
+operations = ["cases.create@1", "cases.note@2"]
 
 [activities.describe]
 entry = "activities.alerts:describe"
@@ -853,7 +855,7 @@ async def main(w, alert):
     seen = await w.table_get("look_up", "open_cases", trigger["key"])
     if w.branch("case_is_open", seen["value"] != {}):
         number = seen["value"]["case_number"]
-        note = w.intent("note", "cases.note@1", connection="cases", target=number,
+        note = w.intent("note", "cases.note@2", connection="cases", target=number,
                         args={"case_number": number, "content": text["text"]}, operation_key=w.run_id)
         await w.effect("add_alerts", note, timeout_s=30)
         await w.table_write("keep_open", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
@@ -869,11 +871,11 @@ async def main(w, alert):
 
 ```toml
 triggers = ["dr"]
-effects = ["cases.create@1", "cases.note@1"]
+effects = ["cases.create@1", "cases.note@2"]
 
 [connections.cases]
 adapter = "cases@1"
-operations = ["cases.create@1", "cases.note@1"]
+operations = ["cases.create@1", "cases.note@2"]
 
 [tables]
 open_cases = "write"

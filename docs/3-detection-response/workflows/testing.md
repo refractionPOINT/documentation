@@ -162,7 +162,7 @@ gone then. For the [quiet-hour recipe](language.md#one-case-until-an-hour-of-qui
 
 ```python
 def fakes():
-    f = Fakes().ok("cases.create@1", case_number=7).ok("cases.note@1")
+    f = Fakes().ok("cases.create@1", case_number=7).ok("cases.note@2")
     f.tables.define("open_cases", {"columns": {"case_number": "number"}, "ttl_seconds": 3600, "ttl_from": "write"})
     return f
 

@@ -268,20 +268,20 @@ limacharlie workflow test --project score-entity
 
 ### Connections, reads and effects
 
-A flow that turns off a cloud adapter and reads a sensor declares both
+A flow that reads a cloud adapter and turns it off declares both
 operations, the connection they use and the fields the code may see:
 
 ```toml
-effects = ["adapter.disable@2"]
+effects = ["adapter.disable@3"]
 
 [connections.lc]
 adapter = "lc@1"
-operations = ["adapter.disable@2", "sensor.get@1"]
+operations = ["adapter.disable@3", "adapter.get@1"]
 
-[reads.sensor]
-operation = "sensor.get@1"
+[reads.adapter]
+operation = "adapter.get@1"
 binding = "lc"
-projection = ["/hostname"]
+projection = ["/enabled", "/version"]
 max_calls = 1
 ```
 

@@ -32,12 +32,11 @@ READ_BACK = (
     "sensor.isolate@1",
     "sensor.rejoin@1",
     "sensor.tag@1",
-    "cases.update@1",
     "cases.update@2",
     "cases.link@1",
-    "cases.merge@1",
+    "cases.merge@2",
     "cases.add_entity@1",
-    "mail.quarantine_copies@1",
+    "mail.quarantine_copies@2",
     "adapter.restart@1",
 )
 KINDS = ("read", "effect")

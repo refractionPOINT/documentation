@@ -245,6 +245,10 @@ release can make in `http_calls`. Each entry has:
 - `connection`, `host`, `method` and `path`, the template.
 - `token_host`, the host that an `oauth2` connection sends its refresh token
   to.
+- `host_readable` and `token_host_readable`, the same hosts in their own
+  letters when they are international names. `host` stays the `xn--` form
+  that is called: read it first, because a readable name can look like
+  another one.
 - `headers`, names and values, and `query`, a list of `{name, value}`
   sorted by name. A query entry without `value` is filled by the run.
 - `filled_headers`, the sorted names of the headers whose value the run
@@ -262,6 +266,9 @@ calls, or more than 64 KiB of text in them, is refused. An empty list says
 the release calls nothing. A child workflow's calls are in the child's own
 release and its own review.
 
+An approval of an `http.send@1` shows the same `host_readable`, and for an
+`oauth2` connection `token_host` and `token_host_readable` too.
+
 The host is the one the release bound. If the connection record's host
 changes later, the release is stale, and nothing is sent until a new release
 is frozen and, when the policy requires review, reviewed.
@@ -269,7 +276,11 @@ is frozen and, when the policy requires review, reviewed.
 ## Where it connects
 
 - Only hosts in the policy's `http_hosts`, and only the connection's own
-  host. LimaCharlie's own domains and API hosts are refused, also as the
+  host. Write an international name in its `xn--` form, also in a
+  `token_url`. A name in other letters is refused when the release is
+  frozen, and the refusal gives the form to write, for example
+  `write it as "xn--bcher-kva.example"`. An `xn--` label that is not a valid
+  international name is refused. LimaCharlie's own domains and API hosts are refused, also as the
   token URL of an `oauth2` connection.
 - Port 443, TLS with a public certificate for the host, no proxy, and no
   redirect followed.

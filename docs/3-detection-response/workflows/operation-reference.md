@@ -194,35 +194,6 @@ Returns (`CasePage`):
 | `items[].summary` | yes | text |
 | `items[].tags` | yes | list of text, 1 to 128 characters and 512 bytes (up to 50) |
 
-### `cases.note_receipt@1`
-
-Read the receipt of a case note by its operation key.
-
-- Kind: Read
-- Adapter: `cases@1`
-- Permissions: `ext.request`
-
-Takes (`CaseLookup`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `operation_key` | yes | text, 1 to 128 characters |
-
-Returns (`CaseNoteLookupResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `receipt` | yes | object |
-| `receipt.case_id` | yes | text |
-| `receipt.case_number` | yes | whole number, 0 or more |
-| `receipt.committed_at` | yes | text |
-| `receipt.event_id` | yes | text |
-| `receipt.operation_id` | yes | SHA-256, lower-case hex |
-| `receipt.outcome` | yes | `"created"` |
-| `receipt.request_sha256` | yes | SHA-256, lower-case hex |
-| `receipt.version` | yes | `1` |
-| `resource_state` | yes | one of `present`, `deleted` |
-
 ### `cases.note_receipt@2`
 
 Read the receipt of a case note by its operation key. found: false when nothing is stored under the key now.
@@ -290,34 +261,6 @@ Returns (`CaseNotesPage`):
 | `notes[].text` | yes | text, 1 to 8,192 characters |
 | `notes[].type` | yes | one of `general`, `analysis`, `remediation`, `recommendation`, `escalation`, `handoff`, `to_stakeholder`, `from_stakeholder` |
 | `notes[].workflow` | optional | object |
-
-### `cases.receipt@1`
-
-Read the receipt of a case creation by its operation key.
-
-- Kind: Read
-- Adapter: `cases@1`
-- Permissions: `ext.request`
-
-Takes (`CaseLookup`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `operation_key` | yes | text, 1 to 128 characters |
-
-Returns (`CaseLookupResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `receipt` | yes | object |
-| `receipt.case_id` | yes | text |
-| `receipt.case_number` | yes | whole number, 0 or more |
-| `receipt.committed_at` | yes | text |
-| `receipt.operation_id` | yes | SHA-256, lower-case hex |
-| `receipt.outcome` | yes | one of `created`, `existing_detection` |
-| `receipt.request_sha256` | yes | SHA-256, lower-case hex |
-| `receipt.version` | yes | `1` |
-| `resource_state` | yes | one of `present`, `deleted` |
 
 ### `cases.receipt@2`
 
@@ -409,35 +352,6 @@ Returns (`EntityResult`):
 | `possible_count` | yes | whole number, 0 to 16 |
 | `source_count` | yes | whole number, 0 to 32 |
 | `stale_source_count` | yes | whole number, 0 to 32 |
-
-### `event.around@1`
-
-Read the sensor's events from before to after a detection (each side up to 10 minutes). found: false when the detection is gone or names no sensor; reason says which.
-
-- Kind: Read
-- Adapter: `lc@1`
-- Permissions: `insight.det.get`, `insight.evt.get`
-
-Takes (`EventAroundInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `after_s` | no | whole number, 0 to 600 |
-| `before_s` | no | whole number, 0 to 600 |
-| `detection_id` | yes | text, 1 to 128 characters |
-| `limit` | no | whole number, 1 to 200 |
-
-Returns (`EventWindow`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `end_ms` | yes | whole number, 0 or more |
-| `found` | yes | true or false |
-| `partial` | yes | true or false |
-| `reason` | optional | one of `detection_not_found`, `detection_has_no_sensor` |
-| `rows` | yes | list of objects (up to 200) |
-| `sid` | optional | UUID, lower case |
-| `start_ms` | yes | whole number, 0 or more |
 
 ### `event.around@2`
 
@@ -681,33 +595,9 @@ Returns (`MailCopiesAction`):
 | `items[].result` | yes | one of `pending`, `ok`, `skipped`, `changed`, `failed`, `alert_only`, `not_found` |
 | `state` | optional | one of `running`, `complete`, `interrupted`, `stalled` |
 
-### `mail.message@1`
-
-Read an email's verdict and mailbox, without its content.
-
-- Kind: Read
-- Adapter: `lc@1`
-- Permissions: `mailsec.get`
-
-Takes (`MailInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `msg_uuid` | yes | UUID, lower case |
-
-Returns (`MailMessage`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `mailbox_id` | yes | text |
-| `msg_uuid` | yes | UUID, lower case |
-| `provider` | yes | one of `m365`, `gworkspace`, `imap` |
-| `updated_at` | yes | text |
-| `verdict` | yes | one of `malicious`, `suspicious`, `graymail`, `benign`, `unknown`, `error` |
-
 ### `mail.message@2`
 
-Read an email's verdict and mailbox, without its content. found: false when the organization has no such email, or has it no longer.
+Read an email's verdict and mailbox, and nothing its sender wrote: take it over mail.message@3 when a sender or subject must not reach the workflow or an AI. found: false when there is no such email.
 
 - Kind: Read
 - Adapter: `lc@1`
@@ -865,27 +755,6 @@ Returns (`SensorCount`):
 | `count` | yes | whole number, 0 or more |
 | `more` | yes | true or false |
 
-### `sensor.get@1`
-
-Read a sensor's hostname.
-
-- Kind: Read
-- Adapter: `lc@1`
-- Permissions: `sensor.get`
-
-Takes (`SensorInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `sid` | yes | text, 1 to 128 characters |
-
-Returns (`SensorOutput`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `hostname` | yes | text |
-| `sid` | yes | text, 1 to 128 characters |
-
 ### `sensor.get@2`
 
 Read a sensor: hostname, platform, online state, tags, isolation and last_seen_ms, when it last connected (not its last event). A sensor not in the organization is found: false.
@@ -915,35 +784,6 @@ Returns (`SensorRecord`):
 | `sid` | yes | UUID, lower case |
 | `tags` | yes | list of text, 1 to 128 characters and 512 bytes (up to 256) |
 | `tags_complete` | yes | true or false |
-
-### `sensor.list@1`
-
-Read the sensors a selector matches, looking at limit (up to 100) sensors of the organization at a time: a page can be empty although more match. Use sensor.list@2, whose pages hold matches.
-
-- Kind: Read
-- Adapter: `lc@1`
-- Permissions: `sensor.list`
-
-Takes (`SensorListInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `cursor` | no | text, up to 2,048 characters |
-| `limit` | no | whole number, 1 to 100 |
-| `online_only` | no | true or false |
-| `selector` | yes | text, 1 to 4,096 characters |
-
-Returns (`SensorPage`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `cursor` | yes | text, up to 2,048 characters |
-| `items` | yes | list of objects (up to 100) |
-| `items[].hostname` | yes | text, up to 256 characters and 1,024 bytes |
-| `items[].last_seen_ms` | yes | whole number, 0 or more |
-| `items[].online` | yes | true or false |
-| `items[].platform` | yes | text, 1 to 40 characters |
-| `items[].sid` | yes | UUID, lower case |
 
 ### `sensor.list@2`
 
@@ -978,53 +818,6 @@ Returns (`SensorPage2`):
 
 ## Writes
 
-### `adapter.disable@1`
-
-Stop an adapter (cloud sensor) from collecting by disabling its record.
-
-- Kind: Write
-- Adapter: `lc@1`
-- Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
-- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-
-Takes (`AdapterInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `name` | yes | text, 1 to 1,024 characters |
-
-Returns (`AdapterResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `changed` | yes | true or false |
-| `enabled` | yes | true or false |
-| `name` | yes | text, 1 to 1,024 characters |
-
-### `adapter.disable@2`
-
-Stop an adapter (cloud sensor) from collecting by disabling its record. A refusal says why, and then nothing was changed.
-
-- Kind: Write
-- Adapter: `lc@1`
-- Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
-- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-- Refusals: `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag`
-
-Takes (`AdapterInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `name` | yes | text, 1 to 1,024 characters |
-
-Returns (`AdapterResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `changed` | yes | true or false |
-| `enabled` | yes | true or false |
-| `name` | yes | text, 1 to 1,024 characters |
-
 ### `adapter.disable@3`
 
 Stop an adapter (cloud sensor) from collecting by disabling its record, if nobody changed it since the workflow read its version.
@@ -1040,53 +833,6 @@ Takes (`AdapterSwitchInput`):
 | Field | Required | Value |
 | --- | --- | --- |
 | `expected_version` | yes | text, 1 to 128 characters |
-| `name` | yes | text, 1 to 1,024 characters |
-
-Returns (`AdapterResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `changed` | yes | true or false |
-| `enabled` | yes | true or false |
-| `name` | yes | text, 1 to 1,024 characters |
-
-### `adapter.enable@1`
-
-Start an adapter (cloud sensor) collecting again by enabling its record.
-
-- Kind: Write
-- Adapter: `lc@1`
-- Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
-- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-
-Takes (`AdapterInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `name` | yes | text, 1 to 1,024 characters |
-
-Returns (`AdapterResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `changed` | yes | true or false |
-| `enabled` | yes | true or false |
-| `name` | yes | text, 1 to 1,024 characters |
-
-### `adapter.enable@2`
-
-Start an adapter (cloud sensor) collecting again by enabling its record. A refusal says why, and then nothing was changed.
-
-- Kind: Write
-- Adapter: `lc@1`
-- Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
-- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-- Refusals: `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag`
-
-Takes (`AdapterInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
 | `name` | yes | text, 1 to 1,024 characters |
 
 Returns (`AdapterResult`):
@@ -1182,7 +928,7 @@ Open a case, or return the case that already holds the detection.
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `ext.request`
-- A lost reply is looked up with `cases.receipt@1`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- A lost reply is looked up with `cases.receipt@2`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`CaseInput`):
 
@@ -1236,32 +982,6 @@ Returns (`CaseLinkResult`):
 | `changed` | yes | true or false |
 | `linked` | yes | true or false |
 
-### `cases.merge@1`
-
-Move the detections of up to 20 cases into one case and close them. Notes, entities and files stay in the closed cases. This cannot be undone.
-
-- Kind: Write, needs approval
-- Adapter: `cases@1`
-- Permissions: `investigation.get`, `investigation.set`
-- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-- Refusals: `access_denied`, `case_closed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused`
-
-Takes (`CaseMergeInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `case_number` | yes | whole number, 1 or more |
-| `source_case_numbers` | yes | list of whole number, 1 or more (at least 1, up to 20) |
-
-Returns (`CaseMergeResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `case_number` | yes | whole number, 1 or more |
-| `changed` | optional | true or false |
-| `last_updated_at` | yes | text, 1 to 35 characters |
-| `merged` | yes | list of whole number, 1 or more (up to 20) |
-
 ### `cases.merge@2`
 
 Move the detections of up to 20 cases into one case and close them, if none of the cases changed since the workflow read it. Notes, entities and files stay in the closed cases. This cannot be undone.
@@ -1269,7 +989,7 @@ Move the detections of up to 20 cases into one case and close them, if none of t
 - Kind: Write, needs approval
 - Adapter: `cases@1`
 - Permissions: `investigation.get`, `investigation.set`
-- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `case_changed`, `case_closed`, `case_got_detections`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused`
 
 Takes (`CaseMergeInput2`):
@@ -1291,41 +1011,6 @@ Returns (`CaseMergeResult`):
 | `last_updated_at` | yes | text, 1 to 35 characters |
 | `merged` | yes | list of whole number, 1 or more (up to 20) |
 
-### `cases.note@1`
-
-Add a note to a case, once. A public note, which a customer reads, needs an approval by default.
-
-- Kind: Write
-- Adapter: `cases@1`
-- Permissions: `ext.request`
-- A lost reply is looked up with `cases.note_receipt@1`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-- Refusals: `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive`
-
-Takes (`CaseNoteInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `case_number` | yes | whole number, 1 or more |
-| `content` | yes | text, 1 to 8,192 characters |
-| `note_type` | no | one of `general`, `analysis`, `remediation`, `recommendation`, `escalation`, `handoff`, `to_stakeholder`, `from_stakeholder` |
-| `public` | no | true or false |
-
-Returns (`CaseNoteResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `receipt` | yes | object |
-| `receipt.case_id` | yes | text |
-| `receipt.case_number` | yes | whole number, 0 or more |
-| `receipt.committed_at` | yes | text |
-| `receipt.event_id` | yes | text |
-| `receipt.operation_id` | yes | SHA-256, lower-case hex |
-| `receipt.outcome` | yes | `"created"` |
-| `receipt.request_sha256` | yes | SHA-256, lower-case hex |
-| `receipt.version` | yes | `1` |
-| `replayed` | yes | true or false |
-| `resource_state` | yes | one of `present`, `deleted` |
-
 ### `cases.note@2`
 
 Add a note to a case, once. A merged case is refused, and the refusal names the one that is left. A public note, which a customer reads, needs an approval by default.
@@ -1333,7 +1018,7 @@ Add a note to a case, once. A merged case is refused, and the refusal names the 
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `ext.request`
-- A lost reply is looked up with `cases.note_receipt@1`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- A lost reply is looked up with `cases.note_receipt@2`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `case_merged`, `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive`
 
 Takes (`CaseNoteInput`):
@@ -1360,39 +1045,6 @@ Returns (`CaseNoteResult`):
 | `receipt.version` | yes | `1` |
 | `replayed` | yes | true or false |
 | `resource_state` | yes | one of `present`, `deleted` |
-
-### `cases.update@1`
-
-Change a case status, severity, assignees, classification, summary, conclusion or tags (the whole list), or reopen it, only if the case is still at the version that was read.
-
-- Kind: Write
-- Adapter: `cases@1`
-- Permissions: `investigation.get`, `investigation.set`
-- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-- Refusals: `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition`
-
-Takes (`CaseUpdateInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `assignees` | no | list of text, 1 to 256 characters (up to 16) |
-| `case_number` | yes | whole number, 1 or more |
-| `classification` | no | one of `pending`, `true_positive`, `false_positive` |
-| `conclusion` | no | text, up to 8,192 characters |
-| `expected_last_updated_at` | yes | text, 1 to 35 characters |
-| `reopen` | no | true or false |
-| `severity` | no | one of `critical`, `high`, `medium`, `low`, `info` |
-| `status` | no | one of `new`, `in_progress`, `resolved`, `closed` |
-| `summary` | no | text, up to 8,192 characters |
-| `tags` | no | list of text, 1 to 128 characters (up to 50) |
-
-Returns (`CaseUpdateResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `case_number` | yes | whole number, 1 or more |
-| `changed` | yes | true or false |
-| `last_updated_at` | yes | text, 1 to 35 characters |
 
 ### `cases.update@2`
 
@@ -1505,35 +1157,6 @@ Returns (`TicketReceipt`):
 | `note_id` | yes | text, up to 36 characters |
 | `origin` | yes | one of `cases`, `jira` |
 
-### `mail.quarantine@1`
-
-Move an email to quarantine under the organization's mail policy.
-
-- Kind: Write, needs approval
-- Adapter: `lc@1`
-- Permissions: `mailsec.act`
-- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-
-Takes (`MailQuarantineInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `event_id` | yes | text, 1 to 128 characters |
-| `expected_updated_at` | yes | text |
-| `mailbox_id` | yes | text |
-| `msg_uuid` | yes | UUID, lower case |
-| `placement` | yes | `"organization_policy"` |
-| `provider` | yes | one of `m365`, `gworkspace`, `imap` |
-| `reason` | yes | text, up to 1,024 characters |
-
-Returns (`MailDispatch`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `action_id` | yes | 32 lower-case hex digits |
-| `msg_uuid` | yes | UUID, lower case |
-| `result` | yes | one of `pending`, `ok`, `skipped`, `alert_only`, `failed` |
-
 ### `mail.quarantine@2`
 
 Move an email to quarantine under the organization's mail policy. A refusal says why, and then nothing was moved.
@@ -1564,41 +1187,6 @@ Returns (`MailDispatch`):
 | `msg_uuid` | yes | UUID, lower case |
 | `result` | yes | one of `pending`, `ok`, `skipped`, `alert_only`, `failed` |
 
-### `mail.quarantine_copies@1`
-
-Quarantine the listed copies of one email. decided_on is the one whose verdict was read, at that version. A copy that changed later is left alone. mail.copies_action@1 tells the outcome.
-
-- Kind: Write, needs approval
-- Adapter: `lc@1`
-- Permissions: `mailsec.act`, `mailsec.get`
-- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
-- Refusals: `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `not_one_group`, `request_refused`, `too_many_copies`
-
-Takes (`MailCopiesQuarantineInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `copies` | yes | list of objects (at least 1, up to 200) |
-| `copies[].mailbox_address` | no | text, 1 to 320 characters and 1,280 bytes |
-| `copies[].mailbox_id` | yes | text |
-| `copies[].msg_uuid` | yes | UUID, lower case |
-| `copies[].placement` | yes | one of `delivered`, `quarantined`, `trashed`, `restored`, `bannered`, `spam`, `unknown` |
-| `copies[].provider` | yes | one of `m365`, `gworkspace`, `imap` |
-| `copies[].updated_at` | yes | text |
-| `decided_on` | yes | object |
-| `decided_on.msg_uuid` | yes | UUID, lower case |
-| `decided_on.updated_at` | yes | text |
-| `event_id` | yes | text, 1 to 128 characters |
-| `group_id` | yes | SHA-256, lower-case hex |
-| `reason` | yes | text, up to 1,024 characters |
-
-Returns (`MailCopiesDispatch`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `accepted` | yes | true or false |
-| `bulk_id` | yes | 32 lower-case hex digits |
-
 ### `mail.quarantine_copies@2`
 
 Quarantine the listed copies of one email, if the one whose verdict was read (decided_on) has not changed since. A copy that changed later is left alone. mail.copies_action@1 tells the outcome.
@@ -1606,7 +1194,7 @@ Quarantine the listed copies of one email, if the one whose verdict was read (de
 - Kind: Write, needs approval
 - Adapter: `lc@1`
 - Permissions: `mailsec.act`, `mailsec.get`
-- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- A lost reply is confirmed by reading the object back, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 - Refusals: `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `message_changed`, `not_one_group`, `request_refused`, `too_many_copies`
 
 Takes (`MailCopiesQuarantineInput`):
@@ -1660,7 +1248,7 @@ Returns (`NotifyResult`):
 
 ### `notify.person@1`
 
-Send a fixed notice with a link to this run to a feedback channel. The message holds no text of the author: the details are on the run page.
+Send a fixed notice with a link to this run to a feedback channel. It holds no text of yours, so it reaches channels that do not allow workflow text; for your own text take notify.person@2.
 
 - Kind: Write
 - Adapter: `feedback@1`

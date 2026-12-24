@@ -411,7 +411,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `input_schema` | The inputs of an activity or a child do not fit its schema | Read `detail`. Make the field optional, or send it. |
 | `invalid_input` | A value that a step uses is missing or has the wrong type | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
-| `decision_outdated` | The message in `decided_on` of `mail.quarantine_copies@1` is not among the listed copies at that version: it changed since its verdict was read, or it is not in the list. Nobody was asked and nothing was sent. | Read the message and decide again. See [Quarantine every copy of an email](actions.md#quarantine-every-copy-of-an-email). |
+| `decision_outdated` | The message in `decided_on` of `mail.quarantine_copies@2` is not among the listed copies at that version: it changed since its verdict was read, or it is not in the list. Nobody was asked and nothing was sent. | Read the message and decide again. See [Quarantine every copy of an email](actions.md#quarantine-every-copy-of-an-email). |
 | `input_too_large` | The input of a step is over 512 KiB, or its expressions measure and compare more than 64 MiB of values, such as hundreds of `==` between values of 100 KiB | Pass less, or compare a smaller value |
 | `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
 | `result_limit` | The output of the workflow is over 128 KiB, or the results of one `map` are over 512 KiB together | Read `detail`. Return less, or save the values in a table. |
@@ -1007,11 +1007,11 @@ The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `loo
 for a late reply saved by Workflows, or to ask the destination. It never
 repeats the original write. `lookup` can confirm:
 
-- `cases.create@1`, `cases.note@1` and `cases.note@2`, by their receipt for
-  the operation key
-- `sensor.isolate@1`, `sensor.rejoin@1`, `sensor.tag@1`, `cases.update@1`,
-  `cases.update@2`, `cases.link@1`, `cases.merge@1`, `cases.add_entity@1`,
-  `mail.quarantine_copies@1` and `adapter.restart@1`, by reading the object
+- `cases.create@1` and `cases.note@2`, by their receipt for the operation
+  key
+- `sensor.isolate@1`, `sensor.rejoin@1`, `sensor.tag@1`, `cases.update@2`,
+  `cases.link@1`, `cases.merge@2`, `cases.add_entity@1`,
+  `mail.quarantine_copies@2` and `adapter.restart@1`, by reading the object
   back
 - any write whose late reply Workflows saved
 

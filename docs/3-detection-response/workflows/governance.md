@@ -36,7 +36,7 @@ hold it.
 | `dr_rules` | D&R rules that may start the workflow, as `namespace.rule`, such as `general.my-rule`. A bare name means the `general` namespace. |
 | `webhook_secret` | `hive://secret/<name>`: the Secret that signs [webhook](triggers.md#signed-webhooks) starts |
 | `tables` | `{record: read \| write}`, by the name of the `workflow_table` record, for each table the profile binds |
-| `operations` | Operation versions the workflow may call, such as `cases.create@1` |
+| `operations` | Operation versions the workflow may call, such as `cases.create@1`. A name that the [catalog](connectors.md) does not have is refused with the field `operations[<i>]`, and the error lists the versions there are. A policy that starts nothing, because it is paused or has no triggers, is taken with such a name, so you can always close a workflow. |
 | `shared_connections` | `{alias: record}`: the `workflow_connection` records the operations may use; see [Connections](actions.md#connections) |
 | `connections` | Inline connections. Every operation refuses them today: use `shared_connections`. |
 | `http_hosts` | Exact hostnames a connection may reach |
