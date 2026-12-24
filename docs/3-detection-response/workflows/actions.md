@@ -119,6 +119,7 @@ Some `conflict` and `not_sent` results say why in `detail`, with a
 | `mail_not_enabled` | Every `mail.` operation | Email Security is not enabled for the organization |
 | `service_not_configured` | `notify.person@1` and `@2`, `notify.fleet@1` | The notification service is not set up to send. Nothing is wrong with the workflow. |
 | `identity_denied` | A read that does not give `access_denied`, and the read that `mail.quarantine@1` makes first | The workflow's identity lacks a permission that the step needs, or the organization is on hold. Grant the permission to the identity's API key. |
+| `decision_stale` | `mail.quarantine_copies@1` | The message in `decided_on` changed after the decision, so nothing was moved. Read it and decide again. |
 | `maker_unknown` | `cases.merge@1`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
 
 Three more reasons are about timing and versions, not about the request:
@@ -968,6 +969,13 @@ quarantine `mailsec.act` and `mailsec.get`.
    saw (`invalid_request`). It looks for them among the 5,000 newest copies
    (`too_many_copies`). For an email with more, use the group action of Email
    Security.
+   - It also reads the message in `decided_on` again, also after a long
+     approval. When it changed or is gone, no copy moves: the step ends
+     `conflict` with the `detail_code` `decision_stale`, and an `except Failed`
+     around the effect catches it. Read the message, decide again and ask for a
+     new approval, with an `event_id` and an operation key of their own, for
+     example with the new `updated_at` in them. With the old ones the step ends
+     `operation_conflict`, which `except Failed` does not catch.
 4. The result says that Email Security accepted the job (`bulk_id`), not that
    an email moved. Read `mail.copies_action@1` with the `bulk_id` until its
    `state` is no longer `running`. Each copy is `ok`, `skipped` (nothing to

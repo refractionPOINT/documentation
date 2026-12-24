@@ -328,8 +328,12 @@ What an activity step reports, and when it is retried:
 
 ### When the platform loses a step
 
-The platform can lose an activity on its own side, also when it is updated or
-scaled, not only when something breaks. When a sandbox fails to start, or the platform fails before the step's code could start,
+An update or a change of scale of the platform normally makes no reruns: the
+platform starts no new steps on a part that is told to stop, and lets those
+that run end where they are, with their reads, writes and questions to an AI.
+What is lost without notice, such as a crash or a lost machine, runs again.
+
+When a sandbox fails to start, or the platform fails before the step's code could start,
 the step is offered again at once as the same attempt, up to three starts in
 all. These starts are not reruns and don't wait. A step that waits for a
 free sandbox uses none of them.

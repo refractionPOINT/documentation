@@ -437,7 +437,10 @@ failed build names the phase where it stopped in the diagnostic `step_id`.
 `limacharlie workflow package test` runs the suite again for one organization
 with a chosen non-secret `config` and child releases. It needs
 `workflow.get`, `workflow.set` and `workflow_policy.get`. It is an optional
-diagnostic and is never required for activation.
+diagnostic and is never required for activation. The policy of each child, at
+any level, must allow the test and later its report. While one refuses the
+report, or gives no answer, `builds get` says that a case failed but not which
+one, because the case can name a step of a child.
 
 ## Render the plan
 
