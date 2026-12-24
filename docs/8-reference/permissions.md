@@ -172,7 +172,7 @@ Saving a D&R rule that has the
 [`start ai agent`](response-actions.md#start-ai-agent) action also needs
 `ai_agent.exec`, on top of the permission to write the rule, because the rule
 starts sessions on its author's behalf. It is checked when a rule is created and
-when its `detect` or `respond` changes. Enabling, disabling or tagging a rule, or
+when its `detect` or `respond` changes. Enabling, disabling, tagging or renaming a rule, or
 saving it again unchanged, does not need it, and rules that already exist keep
 running.
 

@@ -31,6 +31,7 @@ Template strings also support some LimaCharlie-specific functions:
 - `dir`: return the base directory path from a file path.
 - `pivot`: look up one value for an identifier in your organization's Entities and render it as a string, like `{{ pivot "sensor_id" .routing.sid "owner.email" }}`. Several values are joined with `,`.
 - `pivots`: same lookup, but returns a list to use with `range`, `index`, `join` and `json`.
+- `secret`: in a D&R rule, return the value of a [secret](../7-administration/config-hive/secrets.md#permissions), like `{{ secret "my-secret-name" }}`. Saving such a rule needs `secret.get`.
 
 `pivot` and `pivots` require Cloud Security and take literal `from` and `to` strings. See [Pivots in Rules and Outputs](../cloud-security/rule-pivots.md) for where they work, which permissions saving needs, and what happens when a lookup cannot be answered.
 
