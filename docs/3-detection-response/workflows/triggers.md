@@ -276,9 +276,11 @@ suppression, can count a repeated one twice.
 An event that a sensor or an adapter sends again after a lost connection can
 also start a second run.
 
-So give every write a [business key](actions.md#business-keys-and-receipts)
-made from the event's own content, such as the ticket number or a hash, not
-from the time or the detection ID. The second run then writes nothing again.
+A [business key](actions.md#business-keys-and-receipts) made from the
+detection ID stops a second write for the same detection. A resent event
+can make a new detection with a new ID, though. Where that matters, build the key
+from the event's own content, such as the ticket number or a hash, never from
+the time. The second run then writes nothing again.
 
 ## Signed webhooks
 

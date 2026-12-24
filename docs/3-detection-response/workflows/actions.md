@@ -187,7 +187,10 @@ operation, and the error lists the codes it takes.
 ## Business keys and receipts
 
 The `operation_key` of an intent stops the same change from being sent twice.
-Build it from the event you handle, such as the detection ID. With a run ID, a
+Build it from the event you handle, such as the detection ID. An event that a
+sensor or adapter sends again can make a new detection, so where that matters use
+the event's own content; see [What can start twice](triggers.md#what-can-start-twice).
+With a run ID, a
 second run for the same event writes again. Use one only when each run should
 make its own change, such as its own message.
 
