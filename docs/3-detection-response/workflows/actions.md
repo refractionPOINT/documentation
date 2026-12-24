@@ -931,7 +931,9 @@ quarantine `mailsec.act` and `mailsec.get`.
 1. Read the copies with `mail.copies@1` and the `msg_uuid` of one of them. It
    lists up to 200: the one you asked for first, then the newest. `total`
    counts them all, and `more: true` says that the list does not have every
-   one. An email without a `group_id` has no known copies, and the list holds
+   one. `mailbox_id` and `mailbox_address` are in lower case. To leave a
+   mailbox out, compare in lower case too (`mailbox.lower()`): an ID in mixed
+   case matches nothing, and that mailbox is quarantined as well. An email without a `group_id` has no known copies, and the list holds
    only itself. Quarantine it with `mail.quarantine@2`.
 2. Propose `mail.quarantine_copies@1` with the `copies` as listed, the
    `group_id`, a `reason`, a stable `event_id`, and `decided_on`: the
