@@ -493,12 +493,18 @@ operations = ["notify.person@1"]
 **A denial holds for the rest of the run.** The platform remembers the
 denied change: its operation, connection, target and arguments, without
 the operation key. A later approval or send of the same change in this run,
-or in any child run it starts, ends `failed` with `denied_by_person` before
-anyone is asked or anything is sent. A new operation key does not get around
-it. A different change, such as tagging the sensor instead, can still be
-asked for. A denial in a child run does not bind its parent. The refused
-job has `denied_at`, the step at which the person denied the change, and
+or in any run it starts (its children, their children, and so on), ends
+`failed` with `denied_by_person` before anyone is asked or anything is sent.
+A new operation key does not make it another change. A different change, such
+as tagging the sensor instead, can still be asked for. The refused job has
+`denied_at`, the step at which the person denied the change, and
 `denied_run_id` when that was in a run above this one.
+
+**A denial in a child does not bind the run that started it.** The parent can
+still ask for the same change, or send it if that step needs no approval. When
+the parent must respect the child's answer, have the child return it and check
+it in the parent. When one answer must hold for all children, ask for the
+approval in the parent, before it starts them.
 
 To test the handlers, set `fakes.approvals["ask"] = False` for a denial, and
 raise `Fault("timed_out")` from the approval fake for no answer. A signal

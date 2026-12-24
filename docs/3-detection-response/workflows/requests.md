@@ -31,7 +31,8 @@ done = await w.effect("apply", change, approval=ok, timeout_s=10)
 
 The person sees the operation, the target, the arguments and the business key.
 The approval is valid for this change in this run only. If they deny it, the
-run ends `blocked`. If nobody answers in time, it ends `timed_out`. To do
+run ends `blocked`, and the same change is refused later in this run and in
+the runs it starts. If nobody answers in time, it ends `timed_out`. To do
 something else instead, such as telling a lead, see
 [Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer). See
 [Approvals](operations.md#approvals) for how to decide and who can.
