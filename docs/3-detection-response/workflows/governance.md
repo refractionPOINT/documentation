@@ -179,14 +179,14 @@ shows it. `totals` and `orgs` count them. The list is one moment, that of its
 first page. A page can be short or empty and still go on: read until a page
 has no `--cursor`. A `--cursor` works for about 50 minutes, and an older one is
 refused: start again without `--cursor`. Counts that stopped early have
-`at_least`. `ending: true` says that the stop is
-still ending runs: read the list again from the start. Hosts may also be
-isolated in the organizations in `unknown`, whose region did not answer (exit
-status 3), and in `not_allowed`, where you lack `workflow.run.get` (exit
-status 4). The first page has `asked`, the number of organizations that the
-list is about, and `not_allowed_count`. With
-`--workflow`, `--package-sha256` or `--everything` in place of `--stop-id`, it
-shows what a stop would leave behind now.
+`at_least`. `ending: true` says that the stop is still ending runs: read the
+list again from the start. Hosts may also be isolated in the organizations in
+`unknown`, whose region did not answer or cannot tell yet (exit status 3), and
+in `not_allowed`, where you lack `workflow.run.get` (exit status 4). `NOT_OPEN`
+is no failure. The first page has `asked`, the number of organizations that
+the list is about, and `not_allowed_count`. With `--workflow`,
+`--package-sha256` or `--everything` in place of `--stop-id`, it shows what a
+stop would leave behind now.
 
 <!-- Screenshot: the console's stop dialog with the list of what stays behind, once the console page is final. -->
 
@@ -202,12 +202,13 @@ shows what a stop would leave behind now.
 | `not_stopped` | After `fleet lift`: there was no such stop |
 | `other_stop` | After `fleet lift`: this stop is lifted, and another one still holds |
 | `not_allowed` | You lack `workflow.revoke` there |
-| `unknown` | Without a `reason`, or with `SITE_UNAVAILABLE`, nobody knows: send the same command again. With another reason nothing was done. `KEY_REUSED`: the stop ID belongs to a stop of another target. `LIMIT_REACHED`: 200 stops are in force there. `NOT_SUPPORTED`: the region does not support stops yet. |
+| `unknown` | Without a `reason`, or with `SITE_UNAVAILABLE`, nobody knows: send the same command again. With another reason nothing was done, and sending again gets the same answer. `KEY_REUSED`: the stop ID belongs to a stop of another target. `LIMIT_REACHED`: 200 stops are in force there. `NOT_OPEN`: Workflows is not open in its region. `NOT_SUPPORTED`: its region cannot stop workflows yet, so what runs there goes on. See [Why an organization is unknown](multi-org.md#why-an-organization-is-unknown). |
 
 The command also prints how to send the same stop again. Sending it again
-does nothing twice. It exits with status 0 when all is done, 3
-when nobody knows the result in some organization, and 4 when it was refused
-or failed in some.
+does nothing twice. It exits with status 0 when all is done, also where
+Workflows is not open (`NOT_OPEN`), 3 when nobody knows the result in some
+organization, and 4 when it was refused or failed in some. When both apply, 3
+wins.
 
 ### Lift a stop
 

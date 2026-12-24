@@ -309,10 +309,10 @@ and `not_allowed_count` counts them all. The permission is
   first page.
 - The command says on stderr how many organizations it left out. With
   `asked: 0` it says that nothing was asked, and prints no totals.
-- `fleet status` and `fleet attention` exit with status 4 when nothing was
-  asked, or when you named organizations or a group and some were left out.
-  Over every organization you can access, left-out ones alone keep it at 0.
-  `fleet stop-changes` exits with status 4 whenever some are left out.
+- The lists exit with status 4 when nothing was asked, or when you named
+  organizations or a group and some were left out. Over every organization
+  you can access, left-out ones alone keep it at 0. `fleet stop-changes`
+  exits with status 4 whenever some are left out.
 - Against an older service the three fields are missing, and the command says
   that it cannot tell.
 - In go-limacharlie, the three pages have `Asked`, `NotAllowed` and
@@ -327,13 +327,42 @@ workflow keeps this one `blocked` or `revoked`, `blocking_child` names it by
 its alias. Check that child's activation next.
 
 With `--all`, an organization whose datacenter does not answer is asked again
-up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. An
-organization whose region does not have Workflows yet is listed as `unknown`
-with `NOT_SUPPORTED`. Neither says that the workflow failed. Such an
-organization is never missing from the list, and they do not change the exit
-status. If a later page
-fails, the command prints the organizations it has with a `cursor` to
-continue from, and exits with status 4.
+up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. Such an
+organization is never missing from the list. If a later page fails, the
+command prints the organizations it has with a `cursor` to continue from.
+For the exit status, see
+[Why an organization is unknown](#why-an-organization-is-unknown).
+
+#### Why an organization is unknown
+
+Fleet status, `fleet attention`, `fleet stop`, `fleet lift` and
+`fleet stop-changes` give each organization that they could not ask the
+state `unknown` with one of these reasons:
+
+| Reason | Meaning | Send again? | Exit status of the lists | Exit status of `fleet stop`, `fleet lift` |
+| --- | --- | --- | --- | --- |
+| `SITE_UNAVAILABLE` | Its region did not answer | Yes, the same request | 3 | 3 |
+| `NOT_SUPPORTED` | Workflows is open there, but its region cannot answer this call yet. It may have workflows that nobody read, so never take it as all clear. After a stop, what runs there goes on. | No | 3 | 4 |
+| `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began | No | 3 | 4 |
+| `NOT_OPEN` | Workflows is not open in its region, so nothing is missing and there is nothing to stop | No | 0 | 0 |
+
+The lists are fleet status, `fleet attention` and `fleet stop-changes`. Status
+3 says that nobody read an organization, so the list is not complete. The
+lists also exit with status 4 when a list is not about what you asked for: a
+later page failed, nothing was asked, or you lack the permission in some of
+the organizations or the group that you named.
+
+`fleet stop` and `fleet lift` exit with status 3 also when an organization
+has no reason: nobody knows whether it worked, so send the same again. They
+exit with status 4 also for `KEY_REUSED`, `LIMIT_REACHED` and where you lack
+`workflow.revoke`.
+
+When both apply, 3 wins. The command names each unknown organization on
+stderr, `NOT_OPEN` ones too, also with `--quiet`.
+
+A call for one organization answers as before: `404` in a region where
+Workflows is not open, and `503` with `NOT_SUPPORTED` where the region cannot
+do it yet.
 
 In the console, the **Workflows fleet** page shows the same list. Open it with
 **Workflows** in the top navigation or, if it is not there, in your profile
@@ -579,8 +608,8 @@ limacharlie workflow fleet attention --since 7d --all --output json
   ends without an answer.
 - When the region of an organization does not answer, the command asks again
   for some seconds. Then it names the organization in `unknown` and exits
-  with status 3, because its rows are missing. `NOT_SUPPORTED` there means
-  that its region does not have this list yet, not that a run failed.
+  with status 3, because its rows are missing. For the other reasons, see
+  [Why an organization is unknown](#why-an-organization-is-unknown).
 - It needs `workflow.run.get` in each organization. Name the organizations
   with `--group`, `--oid` or `--oids FILE`. Without them it covers every
   organization you can access. `--all` follows every page.

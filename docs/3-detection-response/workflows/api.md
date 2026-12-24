@@ -155,7 +155,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review) |
 | `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
 | `WORKFLOW_STOPPED` | An [emergency stop](governance.md#emergency-stop) holds the workflow. Starts, signals and answers are refused, and nothing is kept for later. It ends when someone lifts the stop. |
-| `NOT_SUPPORTED` | The region does not support this request yet, such as a stop, `find` or the changes of a run |
+| `NOT_SUPPORTED` | The region does not support this request yet, such as a stop, `find` or the changes of a run. Sending it again does not help. |
 | `STALE_REFERENCES` | A record that the release uses was recreated, a connection or a table's `columns` changed, or an `ai_agent` record changed. [Write the policy again](releases.md#when-to-write-the-policy-again). If the record is disabled, enable it instead. |
 | `ORG_NOT_IN_REGION` | The organization is in another region |
 | `POLICY_DISABLED` | The policy record is disabled. You see it in the activation status. |
