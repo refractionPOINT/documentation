@@ -263,6 +263,21 @@ write a change that names one of these runs as its source, and so skip a
 start. Loops across two workflows are still possible, and their start limits
 bound them.
 
+### What can start twice
+
+A health event of Workflows, such as `workflow_run_failed`, can arrive twice.
+A rule that starts a workflow from it, or from a detection made from it, still
+starts one run, unless the inputs hold a value that differs each time, such as
+the detection's `gen_time`. A rule that counts events, a stateful rule or a
+suppression, can count a repeated one twice.
+
+An event that a sensor or an adapter sends again after a lost connection can
+also start a second run.
+
+So give every write a [business key](actions.md#business-keys-and-receipts)
+made from the event's own content, such as the ticket number or a hash, not
+from the time or the detection ID. The second run then writes nothing again.
+
 ## Signed webhooks
 
 A sender can start a webhook-enabled workflow with a shared secret of at
