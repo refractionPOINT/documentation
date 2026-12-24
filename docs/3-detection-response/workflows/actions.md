@@ -128,8 +128,9 @@ Three more reasons are about timing and versions, not about the request:
   wrote anything, such as the per-organization rate limit of
   `cases.create@1` and `cases.note@1` and `@2`, or a busy adapter or mail
   service for the version 2 operations. Workflows sends the same change again
-  under the same key every 10 seconds, under the same approval while it is
-  valid, and uses no `retry`. Only when the step's time limit comes does the
+  under the same key, under the same approval while it is valid, and uses no
+  `retry`. It waits as it does for a [429](http.md#when-the-service-says-429):
+  10 seconds first, then longer each time. Only when the step's time limit comes does the
   step end with `destination_busy`. It counts as `not_sent`, and the run
   fails.
 - `gateway_refused`: the API gateway is older than the engine and does not take
