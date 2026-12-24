@@ -190,6 +190,12 @@ not in `workflow run get`. It never shows a value.
 of its input, its output, or the `args` or result of a `ctx.read` has that name,
 at any depth.
 
+An activity cannot write files, also not in `/tmp`. Opening a file to write,
+create, truncate or append fails with `PermissionError`, and so does a library
+that writes a cache or a temporary file. Keep data in memory and return it,
+read with `ctx.read`, and keep state between runs in a [table](#tables). Reading
+the files of the package works.
+
 ### What `ctx` gives an activity
 
 | Member | Use |

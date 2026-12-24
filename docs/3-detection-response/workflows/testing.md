@@ -43,6 +43,8 @@ and `--junit FILE` writes a report.
   `object_id`, the pytest test itself fails. Live, the step fails with
   `user_error`. And a test does not apply an activity's timeout or memory limit,
   or the size limits of `ctx.read`. Use a `Fault` to test those outcomes.
+  Nor does it stop an activity from writing a file: one that works in a test
+  fails live with `PermissionError` (see [Activities](language.md#activities)).
 - A test does not know the [limits in your policy](governance.md#run-limits). A
   run in a test ends after 24 hours, also when your policy sets a longer
   `run_seconds`, so let a signal or a timer fire earlier in the test.
