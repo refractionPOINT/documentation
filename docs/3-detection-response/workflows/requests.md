@@ -586,7 +586,7 @@ that may depend on an answer in `ai_steps`, and each job and
 | --- | --- | --- |
 | `rate_limited` | The provider was busy for as long as the step could wait | Within the step's time, then with `retry` |
 | `ai_unavailable` | The provider did not answer in time, or had an error | With `retry` |
-| `ai_answer_invalid` | The answer does not fit the schema | With `retry` |
+| `ai_answer_invalid` | The answer does not fit the schema, also after the step [asked once more](#when-an-answer-does-not-fit) | With `retry` |
 | `ai_answer_cut` | The answer reached `max_output_tokens` | No |
 | `ai_refused` | The model declined to answer | No |
 | `ai_request_refused` | The provider refused the request, for example for an unknown model, or the record names none | No |
@@ -600,6 +600,35 @@ Every attempt uses tokens. `except Failed` takes each of these reasons, and
 one of them: a provider is sometimes down, and the run then fails. No test
 asks a real model: `fakes.asks` answers the question, see
 [Write a pytest test](testing.md#write-a-pytest-test).
+
+### When an answer does not fit
+
+Workflows checks every answer against your schema. Most AI providers hold
+their model to the fields, the types and the values of an `enum`, but not to
+`maxLength`, and some not to `maxItems`. So a model can write a text that is
+too long. Workflows never cuts it. The step asks the model once more, and
+tells it which field broke which limit.
+
+- The second question uses your tokens like the first one, and counts toward
+  `limits.ai_tokens`. It does not use up a `retry`, but it has to fit in the
+  time of the same attempt.
+- A step asks once more only once, also when it has a `retry`. The questions
+  of later retries also tell the model what was wrong.
+- When the second answer does not fit either, or when no tokens, no call or
+  at most 10 seconds are left for it, the step ends with `ai_answer_invalid`.
+  The run's history says which field broke which limit, for example "`/why`
+  has 342 characters, and at most 300 are allowed", and never shows the
+  answer itself.
+- When the second question gets no answer for another reason, such as
+  `rate_limited`, the step ends with that reason, and its detail in the
+  history starts with "asked again because".
+- In an `except Failed` handler, `failure.detail` stays the fixed sentence of
+  the reason.
+
+Leave room in your limits. Say in the instructions how long a text should
+be, and set `maxLength` to about twice that: for a reason of about 300
+characters, set 600. When you set `limits.ai_tokens`, leave room for the
+second question.
 
 ## Private actions
 
