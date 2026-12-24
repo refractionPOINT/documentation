@@ -11,35 +11,36 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
    [`workflow.toml`](projects.md#connections-reads-and-effects).
 2. In the policy, grant the operation in `operations`.
 3. For `lc@1`, `cases@1` and `feedback@1`, set `identity` in the policy to the
-   Secret that holds the API key. Do not list the alias in the profile. For
-   `okta@1` and `jira@1`, set up a [shared connection](#connections).
+    Secret that holds the API key. Do not list the alias in the profile. For
+    `okta@1` and `jira@1`, set up a [shared connection](#connections).
 
-   One command makes the key and stores it as an enabled Secret. It needs
-   `apikey.ctrl` and `secret.set`. The [catalog](operation-reference.md)
-   lists the permissions of each operation:
+    One command makes the key and stores it as an enabled Secret. It needs
+    `apikey.ctrl` and `secret.set`. The [operation reference](operation-reference.md)
+    lists the permissions of each operation:
 
     ```bash
     limacharlie --oid "$OID" api-key create --name wf-identity \
       --permissions "org.get,sensor.get,insight.det.get" --store-secret wf-identity
     ```
 
-   Then use `"identity": "hive://secret/wf-identity"`. Whoever writes the
-   policy needs `secret.get`. A Secret that you make with
-   `limacharlie secret set` is disabled until you add `--enabled`, and a
-   policy that names a disabled Secret is refused.
+    Then use `"identity": "hive://secret/wf-identity"`. Whoever writes the
+    policy needs `secret.get`. A Secret that you make with
+    `limacharlie secret set` is disabled until you add `--enabled`, and a
+    policy that names a disabled Secret is refused.
+
 4. Some operations go through an extension. Grant its action in the policy's
-   `extensions` too:
+    `extensions` too:
 
-   | Operation | Extension action |
-   | --- | --- |
-   | `cases.create@1` | `ext-cases/create_case` |
-   | `cases.receipt@1`, `cases.receipt@2` | `ext-cases/get_create_case_receipt` |
-   | `cases.note@1` | `ext-cases/add_case_note` |
-   | `cases.note_receipt@1`, `cases.note_receipt@2` | `ext-cases/get_case_note_receipt` |
-   | `notify.person@1`, `notify.person@2`, `notify.fleet@1` | `ext-feedback/send_notification` |
+    | Operation | Extension action |
+    | --- | --- |
+    | `cases.create@1` | `ext-cases/create_case` |
+    | `cases.receipt@1`, `cases.receipt@2` | `ext-cases/get_create_case_receipt` |
+    | `cases.note@1` | `ext-cases/add_case_note` |
+    | `cases.note_receipt@1`, `cases.note_receipt@2` | `ext-cases/get_case_note_receipt` |
+    | `notify.person@1`, `notify.person@2`, `notify.fleet@1` | `ext-feedback/send_notification` |
 
-   Writing the policy without the grant is refused with `GRANT_EXCEEDED`, and
-   so is the start of a run under a policy that lacks it.
+    Writing the policy without the grant is refused with `GRANT_EXCEEDED`, and
+    so is the start of a run under a policy that lacks it.
 
 ## Reads and writes
 
@@ -797,8 +798,8 @@ These reads use `lc@1`.
                           timeout_s=60, retry={"max_attempts": 6, "backoff_s": 30})
     ```
 
-  What the rule passes in `inputs`, such as the host name or the command
-  line, is there at once and needs no read.
+    What the rule passes in `inputs`, such as the host name or the command
+    line, is there at once and needs no read.
 - Nothing is named `.` or `..`. As a detection ID or a lookup name,
   `detection.get@1` and `lookup.get@1` answer `found: false`, `cases.link@1`
   refuses `detection_not_found`, and `cases.notes@1` refuses such a `note_id`
