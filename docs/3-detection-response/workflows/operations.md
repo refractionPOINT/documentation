@@ -624,7 +624,12 @@ sandbox or compiler version. Rebuild it: run `limacharlie workflow lock` with a
 current CLI, publish the project again, children first, and write the policy.
 
 - With `rebuild_by_ms`, the region still runs the older version until that
-  time, and the workflow works as before until then.
+  time, and the workflow works as before until then. A workflow can run on
+  an older version for 90 days before it must be rebuilt, and a region keeps
+  up to 4 older versions. With many organizations, rebuild once in Git and
+  [release it to the fleet](multi-org.md#release-a-new-version) well before
+  the date. Then check that no organization is left with
+  `fleet status --expect`.
 - Without it, or after that time, the region no longer runs it. New starts are
   refused with `unprocessable` and `UNSUPPORTED_VERSION` (field
   `package_sha256`), and a step of a run in flight fails with
