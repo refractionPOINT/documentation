@@ -111,8 +111,8 @@ then everybody with `workflow.approve` may decide.
 From that release on, the CLI and the Python SDK never remove a field that
 they do not know: a write that would is refused, names the field and says to
 update. `limacharlie workflow save` reads the stored record first for this, so
-it needs `workflow.get` too.
-<!-- Before publishing: add the go-limacharlie commit that refuses unknown fields. -->
+it needs `workflow.get` too. go-limacharlie does the same from commit
+`a9283f8` on, with `WorkflowLaterFieldsError`.
 
 ### Tell people an approval waits
 

@@ -309,7 +309,8 @@ oldest first. A write that went out again after a lost reply is still one item.
 on. `counts` are those of the whole run, the same on every page. Counting
 stops after 10,000 rows of writes, where the promise to undo a write is a row
 of its own, and after 10,000 hosts. `at_least` then says that there may be
-more, also with a count of 0. `complete: false` says that the list may miss
+more, also with a count of 0. The CLI then says "at least", and `run get` says
+that hosts may stay isolated. `complete: false` says that the list may miss
 some, because the run began before the region kept this list. With
 `--hosts-isolated`, a page can be short or empty and still have a `cursor`:
 only a page without one is the last.

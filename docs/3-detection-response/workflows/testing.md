@@ -528,9 +528,10 @@ that reads it as `incomplete`, and `missing` has `{"kind": "run", "field":
 "trigger", "reason": "not_recorded"}`.
 
 An approval with a `reason` is recorded with a digest of its text, because a
-person decided on that text. A candidate that asks with another reason has no
-answer for it: `missing` has `{"kind": "step", "reason": "reason_changed"}`
-with the step and the field. A replay does not compare the
+person decided on that text. When the candidate asks with another reason than
+the person saw, the recorded decision does not count for the new text, so the
+replay stops there as `incomplete`. `missing` has the step and the field, with
+the reason `reason_changed`. A replay does not compare the
 [subject](projects.md#what-a-run-is-about) of a run, because the evidence
 has neither the subject nor the cause of the start. Check the subject in a
 test with an assertion of kind `subject`.
