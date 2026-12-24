@@ -508,9 +508,9 @@ To see the alerts of a workflow and what became of their messages:
 limacharlie --oid "$OID" workflow monitors --workflow contain-host
 ```
 
-`message` is `waiting`, `sent` (Feedback took it), `not_sent`, or
-`unconfirmed` when no answer came back. An unconfirmed message is not sent
-again. Without a channel for the alert there is no `message`.
+`message` is `waiting`, `sent` (Feedback took it), `not_sent`, also when
+[nobody got it](actions.md#when-a-message-reaches-nobody), or `unconfirmed`
+when no clear answer came back. An unconfirmed message is not sent again. Without a channel for the alert there is no `message`.
 
 The newest alert comes first, and the list keeps that order over all its
 pages. With `--output yaml`, each alert also shows `raised_ms`, when it was

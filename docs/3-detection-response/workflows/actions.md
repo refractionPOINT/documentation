@@ -120,6 +120,12 @@ Some `conflict` and `not_sent` results say why in `detail`, with a
 | `mail_not_enabled` | Every `mail.` operation | Email Security is not enabled for the organization |
 | `service_not_configured` | `notify.person@1` and `@2`, `notify.fleet@1` | The notification service is not set up to send. Nothing is wrong with the workflow. |
 | `identity_denied` | A read that does not give `access_denied`, and the read that `mail.quarantine@1` makes first | The workflow's identity lacks a permission that the step needs, or the organization is on hold. Grant the permission to the identity's API key. |
+| `channel_login_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the channel's service refused the login. Check the login, token or webhook URL in the channel's output. |
+| `channel_sender_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the mail server does not take the sender. Set `from_email` in the channel's output to an address that it may send for. |
+| `channel_recipient_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the recipient was refused. Check the recipient in the channel's output, and that it takes messages from this sender. |
+| `channel_message_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service does not take it. Check its length, and the sender and recipient in the channel's output. |
+| `channel_unreachable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service could not be reached. Check the address and the port in the channel's output, or try again later. |
+| `channel_busy` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service takes no messages at the moment. Workflows [sends it again](#when-a-message-reaches-nobody). |
 | `decision_stale` | `mail.quarantine_copies@1` | The message in `decided_on` changed after the decision, so nothing was moved. Read it and decide again. |
 | `maker_unknown` | `cases.merge@1`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
 
@@ -127,11 +133,13 @@ Three more reasons are about timing and versions, not about the request:
 
 - `destination_busy`: the destination asked to be tried later, before it
   wrote anything, such as the per-organization rate limit of
-  `cases.create@1` and `cases.note@1` and `@2`, or a busy adapter or mail
-  service for the version 2 operations. Workflows sends the same change again
-  under the same key, under the same approval while it is valid, and uses no
-  `retry`. It waits as it does for a [429](http.md#when-the-service-says-429):
-  10 seconds first, then longer each time. Only when the step's time limit comes does the
+  `cases.create@1` and `cases.note@1` and `@2`, a busy adapter or mail
+  service for the version 2 operations, or a channel that takes no messages
+  at the moment (`channel_busy`) for the `notify.` operations. Workflows sends
+  the same change again under the same key, under the same approval while it
+  is valid, and uses no `retry`. It waits as it does for a
+  [429](http.md#when-the-service-says-429): 10 seconds first, then longer
+  each time. Only when the step's time limit comes does the
   step end with `destination_busy`. It counts as `not_sent`, and the run
   fails.
 - `gateway_refused`: the API gateway is older than the engine and does not take
@@ -877,6 +885,30 @@ link to the [page of all organizations](multi-org.md#a-view-over-all-organizatio
 in place of one run. `kind` is `failure`, `approval` or `limit`, and
 `workflow` names the workflow. It goes through the same connection and grant
 as `notify.person@1`, and the intent's `target` must be the `channel`.
+
+### When a message reaches nobody
+
+When the Feedback extension knows that nobody got a message, for example
+after a refused login or recipient, `notify.person@1`, `notify.person@2` and
+`notify.fleet@1` end at once with `not_sent`, and no person has to settle
+them. The [`detail_code`](#when-a-destination-refuses) says what to check.
+The operation key stays free, so the same message can go out again once the
+cause is fixed.
+
+- `channel_busy` is different: Workflows sends the same message again within
+  the step's time limit, under the same approval while it is valid, and the
+  step ends `destination_busy` only when the time runs out. It never sends
+  again after a send whose outcome was unclear.
+- Any other failure, or an answer that takes longer than 10 seconds, leaves
+  the outcome unknown: people may have got the message, and a person has to
+  [settle it](operations.md#reconcile-an-unknown-write).
+- A mail that some of its recipients got counts as sent.
+- An alert or an approval message that reached nobody shows
+  `message: not_sent` in [`workflow monitors`](governance.md#monitors-and-health-thresholds).
+  It is not sent again, except the notice about workflows that need a
+  rebuild, and the approval waits on.
+- Workflows keeps only the code and its sentence, not what the service
+  answered, because that can hold addresses.
 
 ## Sync a linked case and Jira issue
 
