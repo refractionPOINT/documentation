@@ -208,7 +208,10 @@ limacharlie --oid "$OID" workflow records get --table score-entity-scores --key 
 limacharlie --oid "$OID" workflow records list --table score-entity-scores
 ```
 
-Both need `workflow_policy.get`. `POST /records/search` takes the table, an
+Both need `workflow_policy.get` and `workflow.evidence.get`, because a
+record holds what the workflow wrote. A workflow reading and writing its
+own tables needs neither.
+`POST /records/search` takes the table, an
 optional key, a cursor and a limit. Follow the cursor; a page is not a
 frozen snapshot. A record of a never-expiring table has no `expires_at_ms`.
 
@@ -221,7 +224,9 @@ limacharlie --oid "$OID" workflow records incr --table counters --key scored --c
 limacharlie --oid "$OID" workflow records delete --table score-entity-scores --key ws1 --if-etag "$ETAG"
 ```
 
-Changes need `workflow_policy.get` and `workflow_policy.set`. `--set
+Changes need `workflow_policy.get`, `workflow_policy.set` and
+`workflow.evidence.get`. Without one of them the request is refused, and the
+refusal names the permission. `--set
 COLUMN=VALUE` parses the value as JSON when it can (`true`, `5`) and as a
 string otherwise; `--value-file` takes the whole value. `--if-etag` and
 `--if-absent` make the write conditional. A failed condition writes nothing

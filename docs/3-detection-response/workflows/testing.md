@@ -294,10 +294,10 @@ The file named by `suite` in `workflow.toml` uses format
 clock, the trigger, initial table state and the observations the flow
 consumes, then asserts the result.
 
-The suite needs at least one case before the first `workflow lock`. Start
-from the case that `workflow init` writes. In a project made another way,
-write a stub case with your suite name and any inputs, then replace it with
-`write_case` once a pytest test passes.
+`workflow lock` takes a suite with no case yet: the first run of a test
+writes one. A build and a publication need at least one case. Start from
+the case that `workflow init` writes, or write one with `write_case` once a
+pytest test passes.
 
 ```json
 {

@@ -42,12 +42,15 @@ an operation.
 | `mail.quarantine_copies@1` | Write, needs approval | Quarantine exactly the listed copies of one email |
 | `mail.copies_action@1` | Read | Read what a quarantine of copies did with each copy |
 | `mail.quarantine@1` | Write, needs approval | [Request quarantine after approval](actions.md#review-an-email-and-check-quarantine) under the organization's policy |
+| `mail.quarantine@2` | Write, needs approval | The same quarantine. A refusal says why, and nothing was moved. |
 | `mail.action@1` | Read | Check the action audit and evidence of provider placement |
 | `quota.sensor_plan@1` | Read | Check weighted usage and whether a sensor quota increase fits your limits |
 | `quota.sensor_raise@1` | Write, needs approval | [Request an approved sensor quota increase](actions.md#request-a-sensor-quota-increase) through `lc@1` |
 | `adapter.list@1` | Read | List one page of cloud adapters and whether each is enabled |
 | `adapter.disable@1` | Write | Turn off a named cloud adapter through `lc@1` |
+| `adapter.disable@2` | Write | Turn off a named cloud adapter. A refusal says why, and nothing was changed. |
 | `adapter.enable@1` | Write | Turn on a named cloud adapter through `lc@1` |
+| `adapter.enable@2` | Write | Turn on a named cloud adapter. A refusal says why, and nothing was changed. |
 | `adapter.restart@1` | Write | [Restart a cloud adapter](actions.md#restart-an-adapter) without turning it off |
 | `okta.user@1` | Read | Check an account by immutable user ID through a shared directory connection |
 | `okta.suspend@1` | Write, needs approval | [Request an account suspension](actions.md#review-an-account-suspension) after approval |
@@ -63,6 +66,7 @@ an operation.
 | `cases.update@1` | Write | Change a case, only if nobody changed it since the workflow read it |
 | `cases.update@2` | Write | [The same change](actions.md#cases), with assignees and tags counted in characters |
 | `cases.note@1` | Write, needs approval when public | Add a note to a case once per business key |
+| `cases.note@2` | Write, needs approval when public | The same note. A merged case is refused with `case_merged`, which names the case that is left. |
 | `cases.note_receipt@1` | Read | Look up a note added earlier with a business key |
 | `cases.note_receipt@2` | Read | The same, with `found: false` for a key without a receipt |
 | `cases.link@1` | Write | Link a detection to a case |

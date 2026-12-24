@@ -130,21 +130,26 @@ limacharlie workflow fleet stop --workflow contain-host --group "$GROUP" \
   that pins a stopped child, at any depth, is stopped too.
 - Name the organizations with `--group ID`, `--oid OID` (repeat it) or
   `--oids FILE`, with one organization ID per line, up to 10,000 in one
-  command. A stop never covers all your organizations by itself, also with
-  `--everything`, and the global `--oid` does not count. An organization that
-  joins the group later is not covered. Use a user API key or a login: an
+  command, or with `--all-orgs` for every organization you can access.
+  Without one of them the command refuses to run, also with
+  `--everything`, and the global `--oid` does not count. `--all-orgs` reads
+  the whole list first and says how many there are: when it cannot read all
+  of it, it stops, and nothing was changed. An organization that joins the
+  group later is not covered. Use a user API key or a login: an
   organization API key works in its own organization only.
+- The organizations are sent in parts of 1,000, and the command adds up the
+  results.
 - Everybody who sees the status of the workflow sees `--reason`.
 - The command prints the stop ID before it sends anything, shows in how many
-  organizations it stops and how many runs end, and asks. `--dry-run` only
-  shows that. In a script, add `--yes`.
-
-`limacharlie group list` shows the IDs of your groups. Keep a current list of
-your organizations at hand for an incident:
+  organizations it stops and how many runs end, and asks. A preview that
+  fails, or takes over 15 seconds, does not block the stop: the command says
+  what it could not read and asks all the same. `--dry-run` only shows that.
+- In an emergency or a script, add `--yes`: the stop is then the first
+  request, with no preview.
 
 ```bash
-limacharlie auth list-orgs --output json | jq -r '.[].oid' > orgs.txt
-limacharlie workflow fleet stop --everything --oids orgs.txt --reason "INC-42" --dry-run
+limacharlie workflow fleet stop --everything --all-orgs --reason "INC-42" --dry-run
+limacharlie workflow fleet stop --everything --all-orgs --reason "INC-42" --yes
 ```
 
 What a stop does:
@@ -177,8 +182,12 @@ the isolated hosts of all organizations first. That list needs
 for it.
 
 To reconnect a host, check it first: somebody may have isolated it again for
-another reason. Then reconnect it, one sensor at a time. Each item has the
-organization in `oid` and the sensor in `change.target_sensor`:
+another reason. Then reconnect it, one sensor at a time. A stop prints the
+command that reconnects each host that stays isolated, and `--reconnect-file
+FILE` on `fleet stop` and `fleet stop-changes` writes them all to a file,
+with the host, the organization and the run above each. Nothing is
+reconnected for you. Each item has the organization in `oid` and the sensor
+in `change.target_sensor`:
 
 ```bash
 limacharlie --oid "$OID" endpoint-policy rejoin --sid "$SID"
@@ -398,6 +407,17 @@ with `budget_exceeded` (HTTP 429), and a `workflow_limit_reached`
 [health event](operations.md#health-events) names the limit;
 a keyed event at `max_active` waits as a pending key instead.
 
+A region can also set a shared start limit: how many runs an hour an
+organization starts over all its workflows that set no
+`max_starts_per_hour`. A workflow that sets one goes by its own number
+alone, so setting it is how to give a workflow more room. The hour is a UTC
+clock hour. Once the shared number is reached, starts by rules, webhooks,
+people and API keys are refused with `LIMIT_REACHED` on
+`max_starts_per_hour`. Schedules and child runs are not refused, and
+accepted keyed events wait for the next hour. The notice is
+`workflow_limit_reached` with `reason: organization`, once for each hour,
+for up to three of the workflows that started the most.
+
 A [child run](language.md#subflow) is admitted like any other run. It counts
 toward the child workflow's own `max_active` and `max_starts_per_hour`, and
 toward the monthly run limits.
@@ -413,7 +433,9 @@ committed, so check before acting. A new key can create a second run.
 Read `GET /budgets?period=YYYY-MM` for the organization's limit, or add
 `workflow` for one workflow (`limacharlie workflow budget get --period
 YYYY-MM [--workflow NAME]`). The period is a UTC calendar month. Both
-limits must allow a new start.
+limits must allow a new start. A start counts once code of the run ran or
+something was sent, also when the platform lost the run after that. A run
+the platform lost before either does not count.
 
 An unconfigured scope has revision `"0"` and limit `"0"`, with its current
 usage. A configured zero limit at a nonzero revision blocks new starts.

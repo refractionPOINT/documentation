@@ -272,11 +272,11 @@ A flow that turns off a cloud adapter and reads a sensor declares both
 operations, the connection they use and the fields the code may see:
 
 ```toml
-effects = ["adapter.disable@1"]
+effects = ["adapter.disable@2"]
 
 [connections.lc]
 adapter = "lc@1"
-operations = ["adapter.disable@1", "sensor.get@1"]
+operations = ["adapter.disable@2", "sensor.get@1"]
 
 [reads.sensor]
 operation = "sensor.get@1"

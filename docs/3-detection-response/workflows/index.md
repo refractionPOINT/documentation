@@ -70,7 +70,7 @@ permissions decide what a caller can do.
 | Save a D&R rule that starts a workflow | `workflow.exec` in the rule's organization, and in the home organization when the rule sets `org` |
 | Read runs, jobs, history, key queues and health | `workflow.run.get` |
 | Read step input and output values | `workflow.run.get`, `workflow.evidence.get` |
-| Read or change table records and flags | `workflow_policy.get`, plus `workflow_policy.set` to change them |
+| Read or change table records and flags | `workflow_policy.get`, `workflow.evidence.get`, plus `workflow_policy.set` to change them |
 | Decide a run approval. [Not for a run you started or gave input to](operations.md#who-can-decide). An organization API key counts as its own person and can give one of the votes of a `quorum`: give keys `workflow.approve` only when automation should approve. | `workflow.approve`, `workflow.run.get` |
 | Reconcile a write, release a hold or recover a job | `workflow.run.get`, `workflow.approve`, `workflow.exec` |
 | Cancel a run | `workflow.cancel`, `workflow.run.get` |

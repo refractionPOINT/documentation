@@ -229,7 +229,10 @@ LimaCharlie user, so nobody can decide from the chat.
 - The policy write refuses reminders and an escalation without
   `approvals: true`, and escalation `approvers` without the policy's
   `approvers`. It does not compare the times with the approval's `timeout_s`:
-  what falls due after the approval has ended is never sent.
+  what falls due after the approval has ended is never sent. `workflow
+  validate` and `workflow render` warn about it (`no_effect`), and about
+  more votes than `approvers` has people, or a run limit that ends before
+  a step stops waiting.
 - `workflow policy update` has no options for reminders, the escalation or
   `questions`. Set them in the policy file, or pass the whole `monitor` with
   `policy update --file`.
@@ -253,8 +256,9 @@ approvals. It names up to 16 signals, and their messages have the reason
 
 The message has fixed text: it does not show the question or the form of the
 answer. Send the question itself with
-[`notify.person@2`](#send-your-own-text) before the wait. Nothing checks the
-names in `questions` against the flow, so a misspelled name gets no message.
+[`notify.person@2`](#send-your-own-text) before the wait. `workflow validate`
+and `workflow render` refuse a name in `questions` that no `w.signal` of
+the flow waits for (`question_unknown`).
 
 ## Ask a question
 

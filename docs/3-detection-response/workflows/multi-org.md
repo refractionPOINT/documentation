@@ -142,17 +142,34 @@ that you do not render again keeps its organization on the old release, and
 nothing reports an error.
 
 Keep only the differences, one small JSON file per organization in
-`deploy/orgs/`, and merge each with `deploy/grants.json`:
+`deploy/orgs/`, named by its ID:
+
+```json
+{"max_active": 50, "monitor": {"channel": "soc-emea"}, "profile": {"config": {"threshold": 80}}}
+```
+
+One command renders the shared file and the file of each organization:
 
 ```bash
-for f in deploy/orgs/*.json; do
-  oid=$(basename "$f" .json)
-  jq -s '.[0] * .[1]' deploy/grants.json "$f" > "grants-$oid.json"
-  limacharlie workflow render score-entity --project score-entity --profile default \
-    --profile-file deploy/profile.json --policy-file "grants-$oid.json" \
-    --out "orgs/$oid/workflow-score-entity.yaml"
-done
+limacharlie workflow render score-entity --project score-entity --profile default \
+  --profile-file deploy/profile.json --policy-file deploy/grants.json \
+  --out global/hives/workflow-score-entity.yaml \
+  --org-values deploy/orgs/ --org-out 'orgs/{oid}/workflow-score-entity.yaml'
 ```
+
+- An object is merged with the shared policy's, and a list or a value
+  replaces it. `null` removes it. `profile` is merged with `--profile-file`
+  the same way.
+- All files get the same package. When one of them is wrong, nothing is
+  written. Leave out `--out` when every organization has values of its own.
+- The command warns with `other_package` when a folder that `--org-out`
+  names holds a policy of this workflow on another package, such as a copy,
+  or the file of an organization whose values you removed.
+- In CI, run the same command with `--check`. It writes nothing, and fails
+  when a file is not what the command would write (`not_rendered`) or such
+  a policy is there. Add `--strict` to make every warning an error.
+- `sync push` says so when a file has a draft and a policy of one workflow
+  on different packages. The policy is the one that runs.
 
 Live controls, such as `max_active`, `paused` or `monitor`, never make a new
 release. A different `config` in an organization's profile does, and with
@@ -317,6 +334,16 @@ or up to 10,000 explicit `--oid` values. You can combine a group and explicit
 IDs, and without either you get every organization you can read. Filtering
 happens on the server, and a policy write shows up on the next call. Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
+
+To check a rollout, add `--expect` with the package you released:
+
+```bash
+limacharlie workflow fleet status --workflow score-entity --expect "$PACKAGE_SHA256" --all
+```
+
+Each row on another package has `behind: true`, `behind_count` counts them,
+stderr names them, and the exit status is 4. An organization without the
+workflow has no row: stderr says how many of those asked these are.
 
 The first page says which organizations the list is about. `asked` counts the
 organizations of the selection where you hold the permission, also those that
@@ -644,6 +671,14 @@ limacharlie workflow fleet attention --since 7d --all --output json
   for some seconds. Then it names the organization in `unknown` and exits
   with status 3, because its rows are missing. For the other reasons, see
   [Why an organization is unknown](#why-an-organization-is-unknown).
+- `--ends-first` lists what waits, the wait that ends first at the top.
+  `--by-workflow` lists one row for each workflow that failed in an
+  organization: its newest failed run, with their number in `runs`, which
+  stops at 100 (`runs_at_least`). For these lists a region reads a bounded
+  number of runs. An organization with more is in `incomplete`: its rows
+  are right, but others may be missing, also one that belongs at the top.
+  stderr names it, and the exit status is 4. The same list with `--oid` for
+  that organization alone reads more.
 - It needs `workflow.run.get` in each organization. Name the organizations
   with `--group`, `--oid` or `--oids FILE`. Without them it covers every
   organization you can access. `--all` follows every page.

@@ -977,6 +977,30 @@ Returns (`AdapterResult`):
 | `enabled` | yes | true or false |
 | `name` | yes | text, 1 to 1,024 characters |
 
+### `adapter.disable@2`
+
+Stop an adapter (cloud sensor) from collecting by disabling its record. A refusal says why, and then nothing was changed.
+
+- Kind: Write
+- Adapter: `lc@1`
+- Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag`
+
+Takes (`AdapterInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `name` | yes | text, 1 to 1,024 characters |
+
+Returns (`AdapterResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `changed` | yes | true or false |
+| `enabled` | yes | true or false |
+| `name` | yes | text, 1 to 1,024 characters |
+
 ### `adapter.enable@1`
 
 Start an adapter (cloud sensor) collecting again by enabling its record.
@@ -985,6 +1009,30 @@ Start an adapter (cloud sensor) collecting again by enabling its record.
 - Adapter: `lc@1`
 - Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
 - A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+
+Takes (`AdapterInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `name` | yes | text, 1 to 1,024 characters |
+
+Returns (`AdapterResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `changed` | yes | true or false |
+| `enabled` | yes | true or false |
+| `name` | yes | text, 1 to 1,024 characters |
+
+### `adapter.enable@2`
+
+Start an adapter (cloud sensor) collecting again by enabling its record. A refusal says why, and then nothing was changed.
+
+- Kind: Write
+- Adapter: `lc@1`
+- Permissions: `cloudsensor.get.mtd`, `cloudsensor.set.mtd`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag`
 
 Takes (`AdapterInput`):
 
@@ -1175,6 +1223,41 @@ Returns (`CaseNoteResult`):
 | `replayed` | yes | true or false |
 | `resource_state` | yes | one of `present`, `deleted` |
 
+### `cases.note@2`
+
+Add a note to a case, once. A merged case is refused, and the refusal names the one that is left. A public note, which a customer reads, needs an approval by default.
+
+- Kind: Write
+- Adapter: `cases@1`
+- Permissions: `ext.request`
+- A lost reply is looked up with `cases.note_receipt@1`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `case_merged`, `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive`
+
+Takes (`CaseNoteInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `case_number` | yes | whole number, 1 or more |
+| `content` | yes | text, 1 to 8,192 characters |
+| `note_type` | no | one of `general`, `analysis`, `remediation`, `recommendation`, `escalation`, `handoff`, `to_stakeholder`, `from_stakeholder` |
+| `public` | no | true or false |
+
+Returns (`CaseNoteResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `receipt` | yes | object |
+| `receipt.case_id` | yes | text |
+| `receipt.case_number` | yes | whole number, 0 or more |
+| `receipt.committed_at` | yes | text |
+| `receipt.event_id` | yes | text |
+| `receipt.operation_id` | yes | SHA-256, lower-case hex |
+| `receipt.outcome` | yes | `"created"` |
+| `receipt.request_sha256` | yes | SHA-256, lower-case hex |
+| `receipt.version` | yes | `1` |
+| `replayed` | yes | true or false |
+| `resource_state` | yes | one of `present`, `deleted` |
+
 ### `cases.update@1`
 
 Change a case status, severity, assignees, classification, summary, conclusion or tags (the whole list), or reopen it, only if the case is still at the version that was read.
@@ -1327,6 +1410,36 @@ Move an email to quarantine under the organization's mail policy.
 - Adapter: `lc@1`
 - Permissions: `mailsec.act`
 - A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+
+Takes (`MailQuarantineInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `event_id` | yes | text, 1 to 128 characters |
+| `expected_updated_at` | yes | text |
+| `mailbox_id` | yes | text |
+| `msg_uuid` | yes | UUID, lower case |
+| `placement` | yes | `"organization_policy"` |
+| `provider` | yes | one of `m365`, `gworkspace`, `imap` |
+| `reason` | yes | text, up to 1,024 characters |
+
+Returns (`MailDispatch`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `action_id` | yes | 32 lower-case hex digits |
+| `msg_uuid` | yes | UUID, lower case |
+| `result` | yes | one of `pending`, `ok`, `skipped`, `alert_only`, `failed` |
+
+### `mail.quarantine@2`
+
+Move an email to quarantine under the organization's mail policy. A refusal says why, and then nothing was moved.
+
+- Kind: Write, needs approval
+- Adapter: `lc@1`
+- Permissions: `mailsec.act`, `mailsec.get`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `destination_busy`, `mail_not_enabled`, `message_changed`, `message_not_found`
 
 Takes (`MailQuarantineInput`):
 

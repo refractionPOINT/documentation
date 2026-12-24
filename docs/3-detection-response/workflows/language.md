@@ -62,15 +62,22 @@ error at its source location.
   and [When a step fails](failures.md#rules). A bare `raise` may end a
   `Failed` handler.
 - Expressions: literals, names, `a["key"]`, `a.key` or `a.get("key", default)`
-  with literal keys, dicts with literal string keys, lists, one comparison
-  (`==`, `!=`, `<`, `<=`, `>`, `>=`), `not`, and `and` or `or` of two operands.
+  with literal keys, a fixed index such as `a[0]`, dicts with literal string
+  keys, lists, one comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), `x is None`
+  and `x is not None`, `x in [...]` and `x not in [...]`, `not`, `and` and
+  `or`. See [Conditions](#conditions).
 - Every step ID is a literal string, unique in its scope. Aliases,
   operations and table names are literals too.
 - No loops, no arithmetic and no function calls other than `w.<op>` and
-  `.get`. Iterate with `w.map` and compute in an activity. Do not rebind a name inside a
-  branch or an `except` handler that was bound before it. A name that both
-  sides of an `if` assign can be used after it. One side may `return`. When
-both do, nothing can follow: let one side go on, and return after the `if`.
+  `.get`. Iterate with `w.map` and compute in an activity.
+- A side of an `if` may give a name from before it a new value. A name that
+  only one side assigns has no value after the `if`, unless it had one
+  before. Both sides may `return`, also with `elif`. Then nothing can follow
+  the `if`.
+- An `except` handler cannot give a name from before it a new value, also
+  not in a `try` or branch inside it: the build refuses it with
+  `branch_rebinding_unsupported`. Use a new name, or choose the value in an
+  activity. The flow's input parameter is never assigned again.
 - Await every operation except `w.value`, `w.intent` and `w.on_cancel`.
 
 `a["key"]` and `a.key` fail the run when the key is absent. Use
@@ -97,6 +104,29 @@ values of its run, and a child workflow reads its own. No step can be named
 `run`. A replay gives the values of the recorded run. A
 [suite case](testing.md#the-json-suite) can set them in `run`. Otherwise it
 gets fixed values, so its expected outputs stay the same.
+
+### Conditions
+
+- `and` and `or` stop at the first side that decides, as in Python:
+  `m is not None and m["score"] > 3` reads no score when `m` is `None`.
+  Chain as many sides as you need.
+- Each side of `and`, `or` and `not` is a condition, `True` or `False`. A
+  side that is another value, such as `event.get("a") or "b"`, fails the
+  build when the build can see it, and fails the run otherwise. For a
+  default, write `event.get("a", "b")`. For a value that must be set,
+  compare it: `m.get("verdict", "") == "bad"`.
+- `is` compares only with `None`.
+- `in` and `not in` take a list written in the code, of 1 to 64 texts,
+  numbers, `True`, `False` or `None`: `event["severity"] in ["high",
+  "critical"]`. A list from data needs an activity.
+- `True` is not `1` and `False` is not `0`, in `==` and in `in`.
+- `a[0]` reads the first item of a list. A flow counts from the start
+  only: there is no negative index and no slice. An index past the end
+  fails the run, and so does an index on text. On an object, `a[0]`
+  reads the key `"0"`.
+
+Older packages keep the rules they were built with until you build them
+again.
 
 ## Step types
 
@@ -400,7 +430,7 @@ To test a poll, see [Tests of a poll](testing.md#tests-of-a-poll).
 ## Change something outside
 
 ```python
-off = w.intent("turn_off", "adapter.disable@1", connection="lc",
+off = w.intent("turn_off", "adapter.disable@2", connection="lc",
                target=event["adapter"], args={"name": event["adapter"]},
                operation_key=event["detect_id"])
 done = await w.effect("do_turn_off", off, timeout_s=10)
@@ -484,11 +514,10 @@ operations = ["notify.person@1"]
   Using `ok` there fails the build: "`ok` has no value here: the step `ask`
   did not answer." After the `try`, the name has a value only when every
   handler returns.
-- Inside a branch or another handler, a `try` cannot give its step a name
-  bound before that branch or handler. The value would be lost where the
-  block ends, so the build refuses it with `branch_rebinding_unsupported`.
-  Use a new name. A handler that only assigns a name, such as
-  `why = "denied"`, builds.
+- Inside a handler, a `try` cannot give its step a name bound before the
+  handler. The value would be lost where the handler ends, so the build
+  refuses it with `branch_rebinding_unsupported`. Use a new name. A handler
+  that assigns a new name, such as `why = "denied"`, builds.
 - Without the matching `except`, the step ends as before: `blocked` with
   `denied`, or `timed_out`.
 - Cancelling the run, the run's deadline and a revoked permission never go
@@ -498,15 +527,31 @@ operations = ["notify.person@1"]
 - Run history and the canvas show the step as `blocked` (denied) or
   `timed_out`, and the path the run took.
 
-**A denial holds for the rest of the run.** The platform remembers the
-denied change: its operation, connection, target and arguments, without
-the operation key. A later approval or send of the same change in this run,
-or in any run it starts (its children, their children, and so on), ends
-`failed` with `denied_by_person` before anyone is asked or anything is sent.
-A new operation key does not make it another change. A different change, such
-as tagging the sensor instead, can still be asked for. The refused job has
-`denied_at`, the step at which the person denied the change, and
-`denied_run_id` when that was in a run above this one.
+**A denial holds for the rest of the run.** A later approval or send of the
+same action in this run, or in any run it starts (its children, their
+children, and so on), ends `failed` with `denied_by_person` before anyone is
+asked or anything is sent. The refused job has `denied_at`, the step at
+which the person denied the change, and `denied_run_id` when that was in a
+run above this one. The same action is:
+
+- the same operation, in any version;
+- the same destination: for LimaCharlie's own services, the organization's
+  service, through whatever connection or identity; for an outside service,
+  the host and the Secret;
+- the same arguments that say what is done, as the service reads them.
+
+These do not make another action: the connection name, the target shown to
+the reviewer, the operation key, the state the step read before (such as
+`expected_last_updated_at`, a revision or an expected status), the `reason`
+of a quarantine and the `ai_client` of a new case. Any other changed value
+makes another action, and a different change, such as tagging the sensor
+instead, can still be asked for.
+
+The target of `cases.create@1` and `http.send@1` is only a label. A workflow
+that opens a case for each host must name the host in the case's summary or
+detection. Otherwise denying the case of one host refuses those of the
+other hosts that were not sent yet. In a test, two connections of an outside
+service are two destinations.
 
 **A denial in a child does not bind the run that started it.** The parent can
 still ask for the same change, or send it if that step needs no approval. When
@@ -1112,15 +1157,17 @@ codes:
 | `unknown_operation`, `invalid_arguments` | Check the call against this page. |
 | `invalid_module` | Keep only a docstring, imports and `async def name(w, inputs)` in the module. |
 | `undefined_name` | Use the input, `config`, `trigger` or a name assigned above. |
-| `branch_name` | Assign the name on both sides of the branch (`else:` included) to use it after the branch, or use it only inside. |
+| `branch_name` | The name is assigned on one side of a branch or in an `except` handler only. Assign it on both sides (`else:` included), or before the branch, to use it after. |
 | `invalid_get` | Use `x.get("key", default)` with a literal key and a literal default. |
 | `duplicate_step` | Give every step in a scope its own ID. |
 | `reserved_name` | `input`, `config` and `trigger` are taken. Pick another step ID or name. |
 | `timeout_required`, `invalid_timeout` | Add `timeout_s=<seconds>` to the step, as a literal integer. |
 | `invalid_collect` | Pass `max_items` (1 to 256) and `timeout_s`. `max_items`, `max_bytes` and `release` are literals. |
 | `invalid_table_key`, `invalid_table_op` | Write each key or operation as a dict literal with a literal table alias. |
-| `flow_rebinding`, `branch_rebinding_unsupported` | Bind a new name. A branch or an `except` handler cannot change a value for the steps after it. |
-| `branch_return_unsupported`, `return_after_branch_required`, `unreachable`, `missing_return` | One side of an `if` may return. When both do, nothing can follow: let one side fall through, and return after the `if`. |
+| `flow_rebinding` | The flow's input parameter cannot be assigned again. Use another name. |
+| `branch_rebinding_unsupported` | An `except` handler cannot change a value for the steps after it. Use a new name inside it, or choose the value in an activity. |
+| `unreachable` | The statement comes after a `return` or a `raise`, or after an `if` whose sides all return. Remove it or move it before. |
+| `missing_return` | End the flow with `return <value>`. |
 | `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`, and a poll takes no `retry`. |
 | `invalid_every` | Write `every_s` of `w.poll` as an integer from 5 to 86,400. |
 | `invalid_group` | `fn=` names another `async def` in the module. |

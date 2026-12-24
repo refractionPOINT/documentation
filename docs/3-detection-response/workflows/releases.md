@@ -49,7 +49,10 @@ the records use, and `artifact_sha256`, which names one built package.
   package can't be stored, because of a problem on the platform's side, the
   build runs again by itself, at most three times in all, within the build's
   deadline. The build stays `building` while it waits. A compile error or a
-  failed test is the build's result and is not run again.
+  failed test is the build's result and is not run again. A compiler that
+  runs over its 15 seconds says nothing about the source, since the host may
+  be busy: the build tries 3 times in all, a minute or two apart, then fails
+  with `timed_out` and a message that says so.
 - **Interrupted uploads.** Repeat the identical command, with the same
   project, targets and idempotency key, while the upload slots are valid.
   The service checks the size and digest of every uploaded object.

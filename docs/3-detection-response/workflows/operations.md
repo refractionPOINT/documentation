@@ -110,8 +110,9 @@ running run takes from its queue later is found only by its key.
 
 The sensors and cases that a run only wrote to are found too when you hold
 `workflow.approve`. Without it, `sensor`, `case` and `--find` do not find a run
-by them, and nothing in the answer says so. An empty answer then means that no
-run is about this host or case, not that no run changed it. A `cursor` works
+by them, and every page of the answer has `changes_not_searched: true`. An
+empty answer then means that no run is about this host or case, not that no
+run changed it. A `cursor` works
 only for a caller with the same permission.
 
 `--find` goes with `--workflow`, `--release-sha256`, `--source-oid`, `--state`,
@@ -630,6 +631,39 @@ current CLI, publish the project again, children first, and write the policy.
   `unsupported_package` as soon as the engine reaches it. A schedule of such
   a release ends at its next slot, and only another release arms it again.
 
+Before `rebuild_by_ms`, the organization is told without any setting, by one
+`workflow_rebuild_required` event for all its workflows:
+
+- `state` is `first` when the first live workflow needs a rebuild, then
+  `14_days` and `3_days` before the date. `added` names workflows that came
+  to need one since the last event, such as when a pause ended, at most once
+  a day.
+- `workflows` names them, at most 100, and `workflow` is the first of them.
+  `count` is how many there are, and stops at 1,000. `rebuild_by_ms` is when
+  they stop.
+- Only workflows that run are named, also when only a child that they pin is
+  old. Paused, disabled, stopped, blocked and rebuilt ones are not.
+- When the date moves, no step comes again, and the next event has the new
+  date.
+- A policy with a `monitor.channel`, an `identity` and the grant
+  `ext-feedback/send_notification` also gets one message in that channel for
+  all its workflows. `list_monitors` shows it with `reason: rebuild`. When the
+  Feedback extension does not take this message yet, the entry says
+  `message: not_sent`.
+
+Do what `rebuild_required` asks for each workflow named. To be alerted:
+
+```yaml
+detect:
+  target: deployment
+  event: workflow_rebuild_required
+  op: exists
+  path: event/rebuild_by_ms
+respond:
+  - action: report
+    name: workflows-need-a-rebuild
+```
+
 A region that runs an older engine than the one that built the release, such
 as after a rollback, refuses starts with `unavailable` and
 `ENGINE_OLDER_THAN_PACKAGE`. Nothing needs a rebuild, and `rebuild_required`
@@ -661,6 +695,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
 | `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. One per workflow and outage, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
+| `workflow_rebuild_required` | Live workflows of the organization must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
 | `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`, at most once a minute per rule and reason. |
 
 Failure events cover runs you or a trigger started; a failed child shows in
@@ -895,6 +930,10 @@ value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
 [cannot approve its writes](#who-can-decide). A signal does not replace an
 approval and does not settle an unknown write.
 
+The run's history says who answered: `decided_by` on the `completed` event of
+the `w.signal` step, and `run events` shows "answered by" there. It names
+nobody when a webhook sent the answer.
+
 ### Send a signal before the wait
 
 A run may not have reached its wait when the answer is ready, for example
@@ -963,7 +1002,8 @@ The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `loo
 for a late reply saved by Workflows, or to ask the destination. It never
 repeats the original write. `lookup` can confirm:
 
-- `cases.create@1` and `cases.note@1`, by their receipt for the operation key
+- `cases.create@1`, `cases.note@1` and `cases.note@2`, by their receipt for
+  the operation key
 - `sensor.isolate@1`, `sensor.rejoin@1`, `sensor.tag@1`, `cases.update@1`,
   `cases.update@2`, `cases.link@1`, `cases.merge@1`, `cases.add_entity@1`,
   `mail.quarantine_copies@1` and `adapter.restart@1`, by reading the object

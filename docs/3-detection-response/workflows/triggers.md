@@ -258,10 +258,12 @@ own `workflow_*` events; see [Health events](operations.md#health-events).
 A start from a D&R rule whose event a run of this same workflow caused,
 such as a case update it wrote, is skipped. Health counts these as
 `own_writes_skipped_last_hour`. The start is skipped only when that run
-exists and belongs to this workflow. Anybody who may edit cases can also
-write a change that names one of these runs as its source, and so skip a
-start. Loops across two workflows are still possible, and their start limits
-bound them.
+exists, belongs to this workflow, and still runs or ended at most 7 hours
+ago. The mark that names the run is written by whoever wrote the event:
+anybody who may edit cases can write a change that names a recent run as
+its source, and so skip a start. A workflow that must see every change
+should not start from such a rule. Loops across two workflows are still
+possible, and their start limits bound them.
 
 ### What can start twice
 

@@ -27,8 +27,8 @@ them with the [Hive](../../7-administration/config-hive/index.md) API.
 | Read activation status | `GET /activations/{workflow}`, `POST /activations/search` | `workflow_policy.get` |
 | Read release history | `POST /releases/history` | `workflow_policy.get` |
 | Read health and key queues | `GET /health/{workflow}`, `POST /health/search`, `POST /queues/search` | `workflow.run.get` |
-| Read table records | `POST /records/search` | `workflow_policy.get` |
-| Change table records | `POST /records/change` | `workflow_policy.get`, `workflow_policy.set` |
+| Read table records | `POST /records/search` | `workflow_policy.get`, `workflow.evidence.get` |
+| Change table records | `POST /records/change` | `workflow_policy.get`, `workflow_policy.set`, `workflow.evidence.get` |
 | Preview a revocation or list those in force | `POST /revocations/preview`, `POST /revocations/search` | `workflow.revoke` |
 | List the replays you created | `POST /replays/search` | `workflow.get`, `workflow.evidence.get` |
 | Read usage | `POST /usage` | `workflow_policy.get` |
@@ -101,6 +101,10 @@ The CLI, both SDKs and the MCP server send it for you.
 
 - Use `error_code`, `reason_code` and `field` in code, and show `message` to
   people. Accept reasons you do not know: new ones can be added.
+- Many fields of a reply, such as a `state` or a `kind`, have a fixed list of
+  values, and new values can be added. Accept a value you do not know: show
+  it as text, and decide nothing by it, neither that something worked nor
+  that it is over.
 - `field` is a path such as `queue.ttl_seconds` or `dr_rules[3]`. It is
   absent when the refusal is not about one field. `retry_after_ms` is there
   when the service knows how long to wait.
@@ -146,7 +150,8 @@ The CLI, both SDKs and the MCP server send it for you.
 | `RULE_NOT_ALLOWED`, `SOURCE_NOT_ALLOWED` | The rule is not in `dr_rules`, or its organization is not in `source_orgs` |
 | `DECIDER_NOT_ALLOWED` | Another person must decide or review |
 | `LIMIT_REACHED`, `QUEUE_FULL` | A limit or a queue is full. `field` names the limit and `message` has its value. |
-| `CAPACITY_BUSY`, `REGION_PAUSED` | The service is busy, or new work is paused in the region |
+| `CAPACITY_BUSY` | The service was too busy and did nothing. Send the same request again with the same idempotency key after `retry_after_ms`. |
+| `REGION_PAUSED` | New work is paused in the region |
 | `ENGINE_UNAVAILABLE` | Workflows did not answer: send the same request again. A start by a caller without `workflow_policy.get` also gets it in place of the real reason, and `message` names that permission: sending again does not help, so ask for the permission. A signed webhook start gets it without the name, so a webhook sender should stop after a few tries. |
 | `GRANT_EXCEEDED` | The live policy no longer grants something the release needs, such as an extension action in `extensions`. Write the policy with the grant. |
 | `UNSUPPORTED_VERSION` | The region no longer runs the sandbox or compiler that built the live release, and refuses its starts. Health shows [`rebuild_required`](operations.md#numbers). Rebuild the workflow and release it again. |
