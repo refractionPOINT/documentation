@@ -28,6 +28,8 @@ The `secret` hive requires the following permissions for the various operations:
 - `secret.get.mtd`
 - `secret.set.mtd`
 
+A D&R rule that reads the value of a secret in a template also needs `secret.get`, on the user or API key that creates the rule or changes its `detect` or `respond`. A `hive://secret/<name>` reference does not need it.
+
 ## Secret Management
 
 Over time, and with enough integrations, you may need to create and/or update secrets on demand. We provide quick options for both via either the LimaCharlie CLI or web app.

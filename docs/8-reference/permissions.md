@@ -147,7 +147,7 @@ Unlike most hive permissions, these have no per-record form: `acl.set.<scope>` g
 | ai\_agent.del | Delete AI agents |
 | ai\_agent.get.mtd | View AI agent metadata only |
 | ai\_agent.set.mtd | Modify AI agent metadata only |
-| ai_agent.exec | Launch a configured AI agent through a UI action |
+| ai_agent.exec | Launch a configured AI agent through a UI action, and save D&R rules that start AI sessions |
 | ai_agent.operate | Allow an AI agent to operate on this organization using the authenticated identity's permissions |
 
 #### `ai_agent.exec`: launch a configured agent
@@ -168,10 +168,16 @@ it has no direct response privileges. Review the agent's prompt and credentials
 before granting execution access. [Resource ACLs](../7-administration/access/resource-acls.md)
 can additionally restrict access to a particular agent record.
 
-This permission specifically covers launching a configured agent through a UI
-action. It is not a blanket requirement for every way of creating a session;
-[user sessions](../9-ai-sessions/user-sessions.md) and
-[D&R-driven sessions](../9-ai-sessions/dr-sessions.md) have their own setup and
+Saving a D&R rule that has the
+[`start ai agent`](response-actions.md#start-ai-agent) action also needs
+`ai_agent.exec`, on top of the permission to write the rule, because the rule
+starts sessions on its author's behalf. It is checked when a rule is created and
+when its `detect` or `respond` changes. Enabling, disabling or tagging a rule, or
+saving it again unchanged, does not need it, and rules that already exist keep
+running.
+
+This permission is not a blanket requirement for every way of creating a session:
+[user sessions](../9-ai-sessions/user-sessions.md) have their own setup and
 authentication requirements.
 
 #### `ai_agent.operate`: allow agent access to an organization
@@ -211,7 +217,7 @@ replace the normal permissions enforced by the REST API.
 | Analyst launches an existing agent UI action | `ai_agent.exec` | `ai_agent.operate` plus permissions for the configured workflow |
 | User works interactively in an AI Session | Follow the user-session authentication setup | `ai_agent.operate` on each target organization plus task permissions |
 | External AI assistant connects through MCP | Follow the MCP authentication setup | `ai_agent.operate` plus permissions for the requested tools |
-| D&R rule starts an automated agent | Follow the D&R session setup | `ai_agent.operate` plus task permissions on the configured LimaCharlie credentials |
+| D&R rule starts an automated agent | `ai_agent.exec` on the user or API key that saves the rule | `ai_agent.operate` plus task permissions on the configured LimaCharlie credentials |
 
 Neither permission implies the other. An agent does not need `ai_agent.exec`
 merely to read detections through MCP, and a caller's `ai_agent.exec` does not
@@ -222,6 +228,7 @@ supply `ai_agent.operate` to the credentials inside a launched session.
 | Symptom | What to check |
 | --- | --- |
 | Launching an agent UI action is denied | Check `ai_agent.exec` on the caller in the target organization, and any Resource ACL on the agent record. |
+| Saving a D&R rule is refused with "this rule starts an AI session" | Check `ai_agent.exec` on the user or API key that saves the rule, including the key used by Git Sync or another infrastructure as code tool. |
 | A session opens, but the agent refuses organization operations | Check `ai_agent.operate` on the credentials actually used inside the session, for that specific organization. |
 | MCP reports missing `ai_agent.operate` | Check the MCP connection's API key or authenticated user's permissions in the target organization. |
 | The agent passes the AI permission check, but an operation is denied | Check the operation's normal API permission and any applicable Resource ACL. |
