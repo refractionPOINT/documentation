@@ -130,7 +130,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `outcome_unknown` | 409, 502 or 504 | The change may have happened. Read the state, then retry with the **same** idempotency key. |
 | `unprocessable` | 422 | The request is well formed but cannot be applied |
 | `budget_exceeded` | 429 | A run, event, queue or monthly limit was reached |
-| `unavailable` | 502, 503 or 504 | Wait for `retry_after_ms` when it is there, then send the same request with the same idempotency key |
+| `unavailable` | 502, 503 or 504 | Wait for `retry_after_ms` when it is there, then send the same request with the same idempotency key. Not with the reason `NOT_SUPPORTED`; see below. |
 
 | `reason_code` | Meaning |
 | --- | --- |
@@ -147,7 +147,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `DECIDER_NOT_ALLOWED` | Another person must decide or review |
 | `LIMIT_REACHED`, `QUEUE_FULL` | A limit or a queue is full. `field` names the limit and `message` has its value. |
 | `CAPACITY_BUSY`, `REGION_PAUSED` | The service is busy, or new work is paused in the region |
-| `ENGINE_UNAVAILABLE` | Workflows did not answer. Send the same request again. |
+| `ENGINE_UNAVAILABLE` | Workflows did not answer. Send the same request again. A start by a caller without `workflow_policy.get` also gets it in place of the real reason, and `message` names that permission. A signed webhook start gets it without the name. |
 | `GRANT_EXCEEDED` | The live policy no longer grants something the release needs, such as an extension action in `extensions`. Write the policy with the grant. |
 | `UNSUPPORTED_VERSION` | The region no longer runs the sandbox or compiler that built the live release, and refuses its starts. Health shows [`rebuild_required`](operations.md#numbers). Rebuild the workflow and release it again. |
 | `ENGINE_OLDER_THAN_PACKAGE` | The region runs an older engine than the one that built the package, such as after a rollback. Retry later: nothing needs a rebuild, and runs in progress wait. |
@@ -155,9 +155,9 @@ The CLI, both SDKs and the MCP server send it for you.
 | `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review) |
 | `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
 | `WORKFLOW_STOPPED` | An [emergency stop](governance.md#emergency-stop) holds the workflow. Starts, signals and answers are refused, and nothing is kept for later. It ends when someone lifts the stop. |
-| `NOT_SUPPORTED` | The region does not support this request yet, such as a stop, `find` or the changes of a run. Sending it again does not help. |
+| `NOT_SUPPORTED` | Comes with `unavailable` and 503. Nothing was done: the region cannot do this yet, such as a stop, `find` or the changes of a run. Sending the request again right away does not help; try again after the region was updated. `retryable: false` does not single it out, because a region that did not answer has it too: only `reason_code` tells them apart, so send the `Accept` header above. |
 | `STALE_REFERENCES` | A record that the release uses was recreated, a connection or a table's `columns` changed, or an `ai_agent` record changed. [Write the policy again](releases.md#when-to-write-the-policy-again). If the record is disabled, enable it instead. |
-| `ORG_NOT_IN_REGION` | The organization is in another region |
+| `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began |
 | `POLICY_DISABLED` | The policy record is disabled. You see it in the activation status. |
 
 A refused policy write has the [reasons for policies](releases.md#write-the-policy).

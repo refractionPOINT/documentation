@@ -342,7 +342,7 @@ state `unknown` with one of these reasons:
 | Reason | Meaning | Send again? | Exit status of the lists | Exit status of `fleet stop`, `fleet lift` |
 | --- | --- | --- | --- | --- |
 | `SITE_UNAVAILABLE` | Its region did not answer | Yes, the same request | 3 | 3 |
-| `NOT_SUPPORTED` | Workflows is open there, but its region cannot answer this call yet. It may have workflows that nobody read, so never take it as all clear. After a stop, what runs there goes on. | No | 3 | 4 |
+| `NOT_SUPPORTED` | Workflows is open there, but its region cannot answer this call yet. It may have workflows that nobody read, so never take it as all clear. After a stop, what runs there goes on. | Not right away: after the region was updated | 3 | 4 |
 | `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began | No | 3 | 4 |
 | `NOT_OPEN` | Workflows is not open in its region, so nothing is missing and there is nothing to stop | No | 0 | 0 |
 
@@ -361,8 +361,9 @@ When both apply, 3 wins. The command names each unknown organization on
 stderr, `NOT_OPEN` ones too, also with `--quiet`.
 
 A call for one organization answers as before: `404` in a region where
-Workflows is not open, and `503` with `NOT_SUPPORTED` where the region cannot
-do it yet.
+Workflows is not open, and `503` with `error_code` `unavailable` and
+`reason_code` `NOT_SUPPORTED` where the region cannot do it yet. See
+[Errors](api.md#errors).
 
 In the console, the **Workflows fleet** page shows the same list. Open it with
 **Workflows** in the top navigation or, if it is not there, in your profile

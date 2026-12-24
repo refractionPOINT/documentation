@@ -104,6 +104,17 @@ one of them only: `subject`, `key`, `sensor`, `detection`, `case`, `rule`,
 API key. The email address that the console shows for a person who started a
 run is not searchable. `decided_by` also finds the email address of a voter.
 
+A run is also found by the host, sensor and detection that started it, by the
+D&R rule of the queued event that it started with, and by each key that it
+had: the one it started with and those that it claimed. An event that a
+running run takes from its queue later is found only by its key.
+
+The sensors and cases that a run only wrote to are found too when you hold
+`workflow.approve`. Without it, `sensor`, `case` and `--find` do not find a run
+by them, and nothing in the answer says so. An empty answer then means that no
+run is about this host or case, not that no run changed it. A `cursor` works
+only for a caller with the same permission.
+
 `--find` goes with `--workflow`, `--release-sha256`, `--source-oid`, `--state`,
 `--from-ms` and `--until-ms`. With any other filter it is refused with
 `REQUEST_INVALID`. A page can be short or empty and still have a `cursor`: read
@@ -205,11 +216,15 @@ its health events and messages were made from. To every reader the run is then
 `not_found`. A run that is still open, or whose outcome waits for a person,
 keeps what it needs, and its 90 days begin when it ends. After that, `run
 obligations` still lists what the run owes, without `target_label` and
-`target_sensor`. The
-names in `approvers` are only in the live policy: a run and a release that is
-no longer live keep the policy without them. Exports, replays and
-builds are kept for 90 days after their last change. Approvals and the details
-of external writes are kept for 32 days. Export what you need for longer.
+`target_sensor`. The names in `approvers` are only in the live policy: a run
+and a release that is no longer live keep the policy without them.
+
+A health event that was sent stays an event of the organization: whoever reads
+the `deployment` stream, or gets it from an output, sees its subject for as
+long as the organization keeps its events, also after the 90 days. Exports,
+replays and builds are kept for 90 days after their last change. Approvals and
+the details of external writes are kept for 32 days. Export what you need for
+longer.
 
 For the reasons `invalid_input`, `input_schema`, `invalid_output`,
 `result_limit`, `too_many_items`, `invalid_fanout` and `invalid_timer`, the job
