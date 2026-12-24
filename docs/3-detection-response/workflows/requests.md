@@ -43,6 +43,11 @@ ok = await w.approval("ask", change, timeout_s=3600, quorum=2)
 ```
 
 Each vote must come from a different person. One denial ends the approval.
+An organization API key counts as a person of its own. So automation can give
+one of the votes, and somebody who has both a login and an organization API
+key with `workflow.approve` can vote twice. Give organization API keys
+`workflow.approve` only when automation should approve, or name the people in
+[`approvers`](#choose-who-may-approve).
 
 A message about a pending approval, in chat or by email, does not decide it.
 The person must use the console, the CLI or the API with their own account.
@@ -92,8 +97,9 @@ named people:
   approvals that wait already. A vote that was cast stays, also when its voter
   leaves the list.
 - So whoever may write the policy (`workflow_policy.set`) administers the
-  workflow: they can change who approves, and whether a new release needs a
-  review.
+  workflow: they can name themselves in `approvers`, and turn off the review
+  of new releases. Give `workflow_policy.set` only to those who may decide
+  that.
 - A child run uses the list of its own policy. Without one, it uses the list
   of the nearest run above it that has one. Two lists are never joined, so a
   child's list can let in people whom the parent's list does not name.

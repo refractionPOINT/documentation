@@ -63,7 +63,7 @@ permissions decide what a caller can do.
 | --- | --- |
 | Read or write `workflow` drafts and publish packages | `workflow.get`, `workflow.set` |
 | Publish to other organizations | `workflow.set` in every target organization |
-| Write a policy (activate, pause, roll back) | `workflow_policy.get`, `workflow_policy.set`, plus access to the Secrets, connections and tables it grants |
+| Write a policy (activate, pause, roll back). An admin right: whoever holds it can turn off `require_review` or name themselves in `approvers`, so give it only to those who may decide that. | `workflow_policy.get`, `workflow_policy.set`, plus access to the Secrets, connections and tables it grants |
 | Read activation status, release history and fleet status | `workflow_policy.get` |
 | Approve, deny or revoke a release (only when the policy sets `require_review`). [Not your own](releases.md#optional-review). | `workflow.approve` |
 | Start a run | `workflow.exec` |
@@ -71,7 +71,7 @@ permissions decide what a caller can do.
 | Read runs, jobs, history, key queues and health | `workflow.run.get` |
 | Read step input and output values | `workflow.run.get`, `workflow.evidence.get` |
 | Read or change table records and flags | `workflow_policy.get`, plus `workflow_policy.set` to change them |
-| Decide a run approval. [Not for a run you started or gave input to](operations.md#who-can-decide). | `workflow.approve`, `workflow.run.get` |
+| Decide a run approval. [Not for a run you started or gave input to](operations.md#who-can-decide). An organization API key counts as its own person and can give one of the votes of a `quorum`: give keys `workflow.approve` only when automation should approve. | `workflow.approve`, `workflow.run.get` |
 | Reconcile a write, release a hold or recover a job | `workflow.run.get`, `workflow.approve`, `workflow.exec` |
 | Cancel a run | `workflow.cancel`, `workflow.run.get` |
 | Inspect selected fields | `workflow.evidence.get`, `workflow.run.get`, `workflow_policy.get` |

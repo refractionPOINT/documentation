@@ -391,6 +391,10 @@ organization API key is its own person, so when CI writes the policy with an
 organization key, any person or another organization key with
 `workflow.approve` can review it.
 
+Whoever may write the policy (`workflow_policy.set`) can also set
+`require_review: false`, or name themselves in `approvers`. Give
+`workflow_policy.set` only to those who may decide that.
+
 If Workflows cannot tell who wrote the policy, nobody can approve the
 release. `can_review` is then `false` for everyone. Have a user or an API
 key write a changed policy to give the new release a known author. Writing
