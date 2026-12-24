@@ -100,8 +100,8 @@ If the service checks a version that the request carries, read the resource
 first with `http.get@1` and pass its version in `params`, `query` or the body.
 The service then refuses the send when the resource changed while the
 approval was open, usually with HTTP 412 or 409, and the step fails with
-`http_refused`. A header value is fixed text in a flow step, so a version
-that the run reads cannot go in an `If-Match` header.
+`http_refused`. A header cannot carry the version: a header value is fixed
+text in a flow step, and headers that start with `If-` are always refused.
 
 ## What the code can send
 
@@ -130,11 +130,15 @@ The author fixes where a call goes. Run data only fills it in.
 - `query` takes up to 32 names.
 - Up to 8 `headers`. Never `Idempotency-Key`, the credential's own
   header, the connection's `idempotency_header`, headers the client sets
-  itself (`Host`, `Connection`), headers that control how the request is read
-  (`Content-*`, `Accept*`, `If-*`, `Proxy-*`, `Forwarded`, `X-Forwarded-*`,
-  method overrides), headers that say who calls (`Remote-User`,
-  `X-Remote-*`, `Impersonate-*`), or authentication headers (`Authorization`, `Cookie`,
-  `X-Api-Key`, and names with `auth`, `token`, `secret` or `session`).
+  itself (`Host`, `Connection`, `Expect`), headers that control how the
+  request is routed, read or answered (`Content-*`, `Accept*`, `If-*`,
+  `Range`, `Cache-Control`, `Pragma`, `Date`, `User-Agent`, `Via`, `Origin`,
+  `Referer`, `Proxy*`, `Forwarded`, `X-Forwarded*`, `X-Real-Ip`, `Sec-*`,
+  `X-Lc-*`, method overrides and URL rewrites), headers that say who calls
+  (`Remote-User`, `X-Remote-*`, `Impersonate-*`), or authentication headers
+  (`Authorization`, `Cookie`, and names with `auth`, `password`, `passphrase`,
+  `secret`, `token`, `apikey`, `api-key`, `cookie`, `credential`,
+  `private-key`, `signature`, `session` or `jwt`).
   `_` counts as `-` in these names.
 - `http.send@1` takes `POST`, `PUT`, `PATCH` or `DELETE`, and a body in
   either `json` or `text`, never both. `http.get@1` sends no body.
