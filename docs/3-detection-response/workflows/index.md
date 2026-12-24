@@ -7,7 +7,7 @@ description: Write automation as a tested Python project, deploy it as two Hive 
 Use Workflows to automate a response that spans several steps or needs to
 wait. A workflow can batch the detections of one host for 15 minutes, score
 them in Python, read a feature flag, ask an analyst to approve a quarantine
-and record the result in a table. Workflows stores progress durably, so a
+and record the result in a table. Workflows saves each step's progress, so a restart loses nothing and a
 run can wait for hours, or for up to 30 days when its policy
 [allows it](governance.md#run-limits).
 

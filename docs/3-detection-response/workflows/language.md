@@ -5,8 +5,8 @@ description: The Python subset a flow supports, every step type with its argumen
 # Write a workflow
 
 A project has two kinds of code. `flow.py` holds the orchestration: the
-compiler parses it, never imports it, and lowers it to a durable plan of
-named steps. Activities hold ordinary Python and run in an isolated
+compiler reads it without running it and turns it into a plan of named
+steps that survives restarts. Activities hold ordinary Python and run in an isolated
 sandbox. Put decisions about *when* things happen in the flow, and
 computation in activities.
 
@@ -933,8 +933,8 @@ if w.branch("lost_race", not res["ok"]):
 - The write commits in the same transaction as the step, so table state and
   run progress move together, exactly once.
 - A per-operation `ttl_seconds` (at least 60) can only shorten the table's TTL.
-- One key serializes its writers. Keep a key under about 10 writes per
-  second, or shard a counter across several keys.
+- Writers to one key take turns. Keep a key under about 10 writes per
+  second, or split a counter across several keys.
 
 ## Flags
 

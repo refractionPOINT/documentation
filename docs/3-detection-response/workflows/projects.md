@@ -302,10 +302,9 @@ and aliases. Run it again after changing either.
 
 ## Orchestration and activities
 
-The compiler parses `flow.py` without importing it and lowers it to a plan
-of named steps. The platform runs the plan durably: timers, key queues,
-retries, approvals and table writes survive restarts, and each step has a
-stable ID in history, tests and the canvas. See [Write a workflow](language.md)
+The compiler reads `flow.py` without running it and turns it into a plan
+of named steps. Timers, key queues, retries, approvals and table writes
+survive restarts, and each step has a stable ID in history, tests and the canvas. See [Write a workflow](language.md)
 for the supported Python subset and every step type.
 
 An activity is ordinary Python, `def activity(ctx, inputs)`, that returns
