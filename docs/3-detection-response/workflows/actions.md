@@ -92,7 +92,7 @@ again gets the same answer. The step fails at once with the reason, and its
 | `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
 | `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
 | `search_not_free` | `search.query@1`: the search would be billed, so it never started |
-| `tenant_inactive` | `cases.note@1`: the organization is not active in Cases |
+| `tenant_inactive` | `cases.note@1`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
 | `case_closed` | `cases.merge@1`: one of the cases is closed. Nothing was merged. |
 | `merge_too_large` | `cases.merge@1`: the source cases hold more than 3,000 detections together. Nothing was merged. |
 | `mail_not_enabled` | `mail.copies@1`, `mail.copies_action@1`, `mail.quarantine_copies@1`: Email Security is not set up in the organization |
@@ -114,6 +114,7 @@ Some `conflict` and `not_sent` results say why in `detail`, with a
 | `message_not_found` | `mail.message@1`, `mail.action@1`, `mail.quarantine@1` | The organization has no email with this `msg_uuid`, or it has expired |
 | `mail_not_enabled` | Every `mail.` operation | Email Security is not enabled for the organization |
 | `service_not_configured` | `notify.person@1` and `@2` | The notification service is not set up to send. Nothing is wrong with the workflow. |
+| `maker_unknown` | `cases.merge@1`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
 
 Three more reasons are about timing and versions, not about the request:
 
@@ -144,13 +145,15 @@ operation, and the error lists the codes it takes.
 | `adapter.restart@1` | `access_denied`, `adapter_changing`, `adapter_disabled`, `adapter_not_found`, `adapter_runs_once`, `destination_busy`, `gateway_refused`, `just_started`, `not_applied` |
 | `ai.ask@1` | `access_denied`, `agent_changed`, `agent_disabled`, `agent_not_found`, `ai_answer_cut`, `ai_answer_invalid`, `ai_key_rejected`, `ai_limit_reached`, `ai_refused`, `ai_request_refused`, `ai_unavailable`, `rate_limited` |
 | `cases.add_entity@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `request_refused` |
-| `cases.find_by_entity@1` | `access_denied`, `invalid_request` |
+| `cases.find_by_entity@1` | `access_denied`, `invalid_request`, `request_refused` |
 | `cases.get@1` | `access_denied` |
 | `cases.link@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `detection_not_found`, `invalid_request` |
 | `cases.list@1` | `access_denied`, `invalid_request`, `request_refused` |
 | `cases.merge@1` | `access_denied`, `case_closed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused` |
 | `cases.note@1` | `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive` |
+| `cases.note_receipt@2` | `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive` |
 | `cases.notes@1` | `access_denied`, `invalid_request` |
+| `cases.receipt@2` | `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive` |
 | `cases.update@1` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
 | `cases.update@2` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
 | `event.around@2` | `access_denied` |
@@ -516,6 +519,18 @@ the intent's `target` must be that same number.
   domains, hashes and email addresses match in lower case, and `value` in the
   answer has that form. `more: true` says that there may be older ones. It
   needs `investigation.get`.
+  - In place of a merged case it returns the case that is left, over up to 16
+    merges, with that case's status now. `merged_from` lists the numbers of
+    the merged cases that led to it, or is empty. Two merged cases that lead
+    to the same case are one item. `verdict` and `added_at` are those of the
+    case that is left when it holds the entity itself, else those of the
+    newest merged case.
+  - `merged: true` marks a merged case of which nothing is left: the case it
+    went into was deleted, or the merges form a circle. It comes back as
+    itself, and `cases.add_entity@1` on it, for example, is refused with
+    `case_merged`.
+  - Without `merged`, the Cases service is too old to say. A closed case may
+    then be a merged one: read it with `cases.get@1` before you write to it.
 - `cases.list@1` reads one page of the cases created from `created_from_ms` up
   to, and without, `created_until_ms`, newest first. `severity`, `status` and
   `tag` narrow it. Pass `cursor` back for the next page: a page can have fewer
@@ -534,10 +549,16 @@ the intent's `target` must be that same number.
   sources that hold more than 3,000 detections together (`merge_too_large`).
   It needs `investigation.get` and `investigation.set`.
 - Cases records the workflow and the run as the source of a merge or an
-  entity. After a lost reply, Workflows looks the write up and never sends it
-  again: all sources in the target prove a merge, and the entity with its
-  verdict proves an entity. What it cannot prove stays `unknown` for a person
-  to [settle](operations.md#reconcile-an-unknown-write).
+  entity. After a lost reply, Workflows reads the case and never sends the
+  write again. The step succeeds only when the case is as the step asked:
+  all sources in the target for a merge, the entity with its verdict for an
+  entity. What it cannot prove stays `unknown` for a person to
+  [settle](operations.md#reconcile-an-unknown-write).
+- `changed` then says who made the change, from the events of Cases: `true`
+  when they name this run, `false` when they name somebody else, and absent
+  when they don't say. An absent `changed` means that the case is as asked and
+  nobody can tell who made it. The step has `detail_code: maker_unknown`.
+  Read `changed` with `.get`: the build refuses anything else.
 - `cases.receipt@2` and `cases.note_receipt@2` are version 1 with `found`. A
   key without a receipt is an answer, `found: false`, and not a failure.
   `found: false` speaks of now: while the write may still be on its way, it
@@ -850,11 +871,30 @@ quarantine `mailsec.act` and `mailsec.get`.
    one. An email without a `group_id` has no known copies, and the list holds
    only itself. Quarantine it with `mail.quarantine@1`.
 2. Propose `mail.quarantine_copies@1` with the `copies` as listed, the
-   `group_id`, a `reason` and a stable `event_id`. The intent's `target` is
-   the `group_id`, and its `operation_key` is the `event_id`. The approval
-   covers exactly that list, with every mailbox, placement and version.
-   Another list, also the same in another order, needs another approval, and
-   a copy that arrives later is not in it.
+   `group_id`, a `reason`, a stable `event_id`, and `decided_on`: the
+   `msg_uuid` and `updated_at` of the message whose verdict you judged, as
+   `mail.message@3` read them. The intent's `target` is the `group_id`, and
+   its `operation_key` is the `event_id`. The approval covers exactly that
+   list, with every mailbox, placement and version. Another list, also the
+   same in another order, needs another approval, and a copy that arrives
+   later is not in it.
+   - `mail.copies@1` lists no verdicts and is read after the verdict. When
+     its list does not have the judged message at exactly that version, the
+     message changed since you judged it. Any change counts, also a move by
+     its owner. That is normal: nobody is asked and nothing is sent. When the
+     plan has both as fixed values, the build says so. Workflows checks it where `w.intent(...)` builds the
+     action, before the approval, so a `try` around the step does not see it.
+   - Compare the `updated_at` of the message with the one in the list in the
+     activity that prepares the arguments, and branch on it in the flow: read
+     and judge the message again, or ask a person.
+   - In a `w.map` with `mode="settled"`, only that item ends, with the reason
+     `decision_outdated`. An `except Failed` around a `w.group` or `w.subflow`
+     that builds the intent runs its handler, with the reason `child_outcome`.
+   - Otherwise the run fails with `decision_outdated`, also in a test, where
+     `run.detail` says why.
+   - The approval has `decided_on` in its `fields`, and
+     `copies_without_verdict`: how many of the listed copies have no verdict
+     that anybody read.
 3. Before the job starts, Workflows checks the list against Email Security:
    copies of one email (`not_one_group`), in the mailboxes that the reviewer
    saw (`invalid_request`). It looks for them among the 5,000 newest copies
@@ -965,6 +1005,8 @@ The release must be live, and its package must declare that read on the
 connection. You need `workflow.get`, `workflow_policy.get`, `workflow.exec`
 and `workflow.evidence.get`. A successful check proves that the host answers
 and accepts the credential. It does not prove that a write will be accepted.
+A check is refused while an [emergency stop](governance.md#emergency-stop)
+holds the workflow.
 
 ## Restores and callbacks
 

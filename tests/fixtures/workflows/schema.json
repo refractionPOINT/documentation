@@ -976,6 +976,12 @@
           "minItems": 0,
           "type": "array"
         },
+        "missing_oids": {
+          "items": {
+            "$ref": "#/$defs/oid"
+          },
+          "type": "array"
+        },
         "through": {
           "$ref": "#/$defs/AttentionPosition"
         }
@@ -1624,6 +1630,17 @@
         "case_number": {
           "$ref": "#/$defs/case_number"
         },
+        "merged": {
+          "$ref": "#/$defs/b"
+        },
+        "merged_from": {
+          "items": {
+            "$ref": "#/$defs/case_number"
+          },
+          "maxItems": 100,
+          "type": "array",
+          "uniqueItems": true
+        },
         "status": {
           "$ref": "#/$defs/case_status"
         },
@@ -1634,7 +1651,8 @@
       "required": [
         "case_number",
         "status",
-        "added_at"
+        "added_at",
+        "merged_from"
       ],
       "type": "object"
     },
@@ -1726,8 +1744,7 @@
       "required": [
         "case_number",
         "type",
-        "value",
-        "changed"
+        "value"
       ],
       "type": "object"
     },
@@ -1910,7 +1927,6 @@
       "required": [
         "case_number",
         "merged",
-        "changed",
         "last_updated_at"
       ],
       "type": "object"
@@ -2691,6 +2707,9 @@
         },
         "applied": {
           "$ref": "#/$defs/u"
+        },
+        "at_least": {
+          "$ref": "#/$defs/b"
         },
         "hosts_isolated": {
           "$ref": "#/$defs/u"
@@ -3510,6 +3529,9 @@
     "Event": {
       "additionalProperties": false,
       "properties": {
+        "ask": {
+          "$ref": "#/$defs/JobAsk"
+        },
         "at": {
           "$ref": "#/$defs/Occurrence"
         },
@@ -4198,6 +4220,9 @@
       "properties": {
         "after": {
           "$ref": "#/$defs/StopChangePosition"
+        },
+        "as_of_ms": {
+          "$ref": "#/$defs/epoch"
         },
         "counts": {
           "$ref": "#/$defs/b"
@@ -4998,8 +5023,14 @@
     "HealthEventBody": {
       "additionalProperties": false,
       "properties": {
+        "at": {
+          "$ref": "#/$defs/Occurrence"
+        },
         "count": {
           "$ref": "#/$defs/u"
+        },
+        "effect_id": {
+          "$ref": "#/$defs/hash"
         },
         "event_id": {
           "$ref": "#/$defs/hash"
@@ -5025,6 +5056,9 @@
             "run_budget",
             "queue_full"
           ]
+        },
+        "obligation_id": {
+          "$ref": "#/$defs/hash"
         },
         "package_sha256": {
           "$ref": "#/$defs/hash"
@@ -5066,6 +5100,9 @@
         },
         "too_old": {
           "$ref": "#/$defs/u"
+        },
+        "top_run_id": {
+          "$ref": "#/$defs/hash"
         },
         "trigger": {
           "enum": [
@@ -5135,7 +5172,9 @@
             "workflow_monitor_alert",
             "workflow_trigger_refused",
             "workflow_starts_late",
-            "workflow_failure_handled"
+            "workflow_failure_handled",
+            "workflow_run_unclear",
+            "workflow_run_unclear_cleared"
           ]
         },
         "oid": {
@@ -6393,6 +6432,9 @@
           "type": "array",
           "uniqueItems": true
         },
+        "decided_on": {
+          "$ref": "#/$defs/MailDecision"
+        },
         "event_id": {
           "$ref": "#/$defs/key"
         },
@@ -6406,6 +6448,7 @@
       "required": [
         "group_id",
         "copies",
+        "decided_on",
         "reason",
         "event_id"
       ],
@@ -6455,6 +6498,22 @@
       "required": [
         "msg_uuid",
         "result"
+      ],
+      "type": "object"
+    },
+    "MailDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "msg_uuid": {
+          "$ref": "#/$defs/mail_id"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/mail_time"
+        }
+      },
+      "required": [
+        "msg_uuid",
+        "updated_at"
       ],
       "type": "object"
     },
@@ -6799,6 +6858,14 @@
       "properties": {
         "changed_ms": {
           "$ref": "#/$defs/u"
+        },
+        "message": {
+          "enum": [
+            "waiting",
+            "sent",
+            "not_sent",
+            "unconfirmed"
+          ]
         },
         "reason": {
           "$ref": "#/$defs/s"
@@ -11008,6 +11075,9 @@
         },
         "made_by_run_id": {
           "$ref": "#/$defs/hash"
+        },
+        "maker_unknown": {
+          "$ref": "#/$defs/b"
         },
         "operation": {
           "$ref": "#/$defs/s"

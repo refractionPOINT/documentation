@@ -298,14 +298,16 @@ A run that handled a failure ends `completed`, not plain green:
 
 A failure that no handler catches ends the run. Two things report it:
 
-- Every top-level run that ends `failed`, `timed_out`, `blocked` or
-  `needs_resolution` emits `workflow_run_failed` into the `deployment`
-  stream, with no setting. A child's failure shows in its parent.
+- Every top-level run that ends `failed`, `timed_out` or `blocked` emits
+  `workflow_run_failed` into the `deployment` stream, with no setting. A
+  child's failure shows in its parent. A run whose action has an outcome that
+  nobody knows has not failed: it emits `workflow_run_unclear`.
 - With `monitor.failures` and `monitor.channel` in the policy, one message
   per failed run goes to a [Feedback](../../5-integrations/extensions/limacharlie/feedback.md)
   channel. The policy also needs `identity`, and
-  `ext-feedback/send_notification` in `extensions`. See
-  [Monitors](governance.md#monitors-and-health-thresholds).
+  `ext-feedback/send_notification` in `extensions`. The same channel hears
+  when [a person has to settle an action](governance.md#when-a-person-has-to-settle-an-action).
+  See [Monitors](governance.md#monitors-and-health-thresholds).
 
 Set both the handler and the alert. The alert reports what no handler can
 catch: a denial, a revoked permission, an unknown outcome, and a failure in

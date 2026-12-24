@@ -81,7 +81,8 @@ named people:
   approvals that wait already. A vote that was cast stays, also when its voter
   leaves the list.
 - A child run uses the list of its own policy. Without one, it uses the list
-  of the nearest run above it that has one. Two lists are never joined.
+  of the nearest run above it that has one. Two lists are never joined, so a
+  child's list can let in people whom the parent's list does not name.
 - When the list has fewer entries than the approval needs votes, the step ends
   with `too_few_approvers`, and nobody is asked.
 - Somebody not on the list is refused with `DECIDER_NOT_ALLOWED`. The
@@ -94,6 +95,24 @@ limacharlie --oid "$OID" workflow policy update contain-host \
 ```
 
 `--approver` sets the whole list, and `--unset approvers` removes it.
+
+In an organization that [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows)
+manages, set `approvers` in the policy file in Git. The file in Git wins: a
+list set with the CLI or in the console lasts only until the next pull writes
+the policy again. Without the list, everybody with `workflow.approve` may decide
+again.
+
+`approvers` needs a recent client. Use the first release of the Python SDK and
+CLI after 5.24.0, or go-limacharlie from commit `8ffd262` on. Version 5.24.0
+and earlier cannot write such a policy. A CLI built from the main branch
+between the two can remove the list during a rollback without saying so, and
+then everybody with `workflow.approve` may decide.
+
+From that release on, the CLI and the Python SDK never remove a field that
+they do not know: a write that would is refused, names the field and says to
+update. `limacharlie workflow save` reads the stored record first for this, so
+it needs `workflow.get` too.
+<!-- Before publishing: add the go-limacharlie commit that refuses unknown fields. -->
 
 ### Tell people an approval waits
 
@@ -490,21 +509,29 @@ The policy allows the question:
 ```
 
 - The API key in `identity` needs `ai_agent.exec`.
-- `limits.ai_tokens` is the most tokens that one run may use. Before a
+- `limits.ai_tokens` is the most tokens that one run may use, up to
+  2,147,483,647. The platform sets no cap of its own. Before a
   question goes out, Workflows sets aside one token for each byte that it
   sends (the instructions, the schema, the data and the record's own prompt),
   2,048 more, and `max_output_tokens`. It then corrects that with what the
   provider counted. A question that does not fit in what is left fails with
   `ai_limit_reached`, and nothing is sent. When the provider's count never
   comes, what was set aside stays used.
+- Each job shows its last question in `ask`: the agent, the model that
+  answered and the tokens it used. The run's events have one entry for every
+  attempt that may have reached the provider, also one that failed or whose
+  reply was lost. `estimated: true` says that the count is what Workflows set
+  aside, because the provider's count never came. Neither holds the data, the
+  instructions or the answer.
 - `limacharlie workflow policy draft` writes these fields, with a limit that
   is enough to ask each question once. `limacharlie workflow validate` says
   what is missing.
-- The release pins the record as it is then. When somebody changes, disables
-  or recreates the record, the release is `blocked` with `STALE_REFERENCES`
-  until the policy is written again, so a reviewed workflow never runs on
-  another model without a new release. A run under way ends at the question
-  with `agent_changed`.
+- The release pins the record as it is then. When somebody changes the record
+  in any way, tags and comment included, or recreates it, the release is
+  `blocked` with `STALE_REFERENCES` until the policy is written again, so a
+  reviewed workflow never runs on another model without a new release. A
+  disabled record blocks it until somebody enables it again. A run under way
+  ends at the question with `agent_changed` or `agent_disabled`.
 
 **The answer is data**, like the answer of an HTTP call. Your code decides
 what to do with it. `data` can hold text that someone outside wrote, such as a

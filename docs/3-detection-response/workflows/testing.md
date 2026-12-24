@@ -527,6 +527,14 @@ kept them or from a version that did not read `trigger`, replays a version
 that reads it as `incomplete`, and `missing` has `{"kind": "run", "field":
 "trigger", "reason": "not_recorded"}`.
 
+An approval with a `reason` is recorded with a digest of its text, because a
+person decided on that text. A candidate that asks with another reason has no
+answer for it: `missing` has `{"kind": "step", "reason": "reason_changed"}`
+with the step and the field. A replay does not compare the
+[subject](projects.md#what-a-run-is-about) of a run, because the evidence
+has neither the subject nor the cause of the start. Check the subject in a
+test with an assertion of kind `subject`.
+
 A child workflow step that ran out of its time is recorded as that, in the
 parent's evidence. A replay ends the step the same way and at the same time,
 and does not run the child. `matched` then speaks of what the parent

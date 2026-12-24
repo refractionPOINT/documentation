@@ -88,9 +88,12 @@ message, and the records held back because they depend on it. See
 [Records the platform refuses](#records-the-platform-refuses).
 
 A pull writes children before parents, so one push can carry a new child
-workflow and its parent. A pause set by hand with
-`limacharlie workflow policy update` lasts only until the next pull writes the
-policy from Git again. An emergency stop and a revocation are not records, so
+workflow and its parent. A pause or an
+[`approvers` list](../../../3-detection-response/workflows/requests.md#choose-who-may-approve)
+set by hand with `limacharlie workflow policy update` or in the console lasts
+only until the next pull writes the policy from Git again. Without the list,
+everybody with `workflow.approve` may decide approvals again, so keep
+`approvers` in the policy file in Git. An emergency stop and a revocation are not records, so
 a pull leaves them in force. See [Stop a bad release everywhere](../../../3-detection-response/workflows/multi-org.md#stop-a-bad-release-everywhere).
 
 Give repository writers `workflow_policy` access only if they should be able

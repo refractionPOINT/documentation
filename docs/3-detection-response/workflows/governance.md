@@ -142,9 +142,12 @@ What a stop does:
 - A run under way ends `cancelled` with the reason `stopped`. A write whose
   outcome nobody knows leaves the run in `needs_resolution`, as a cancel does.
   A stop is not a failure: it sends no `workflow_run_failed` event and no
-  monitor alert.
-- Starts, signals and answers are refused with `WORKFLOW_STOPPED`. Nothing is
-  kept for later: keyed events that wait in the queue are dropped
+  failure alert. The actions that a person has to settle are told as always,
+  in one message with their count.
+- Starts, signals and answers are refused with `WORKFLOW_STOPPED`, and so are
+  [read previews](data.md#preview-one-read) and
+  [connection checks](actions.md#check-a-connection). Nothing is kept for
+  later: keyed events that wait in the queue are dropped
   (`workflow_events_dropped` with the reason `stopped`), and a schedule skips
   its slots.
 - The [activation status](releases.md#check-activation-status) has `stop`:
@@ -172,10 +175,16 @@ limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --
 `items` has the hosts that stay isolated first, over all organizations, then
 every other change that went out. `top_run_id` is the run to open, and
 `change` is a change as [`run changes`](operations.md#see-what-a-run-changed)
-shows it. `totals` and `orgs` count them. `ending: true` says that the stop is
-still ending runs: ask again. Hosts may also be isolated in the organizations
-in `unknown`, whose region did not answer (exit status 3), and in
-`not_allowed`, where you lack `workflow.run.get` (exit status 4). With
+shows it. `totals` and `orgs` count them. The list is one moment, that of its
+first page. A page can be short or empty and still go on: read until a page
+has no `--cursor`. A `--cursor` works for about 50 minutes, and an older one is
+refused: start again without `--cursor`. Counts that stopped early have
+`at_least`. `ending: true` says that the stop is
+still ending runs: read the list again from the start. Hosts may also be
+isolated in the organizations in `unknown`, whose region did not answer (exit
+status 3), and in `not_allowed`, where you lack `workflow.run.get` (exit
+status 4). The first page has `asked`, the number of organizations that the
+list is about, and `not_allowed_count`. With
 `--workflow`, `--package-sha256` or `--everything` in place of `--stop-id`, it
 shows what a stop would leave behind now.
 
@@ -209,9 +218,15 @@ limacharlie workflow fleet lift --stop-id "$STOP_ID" --group "$GROUP" \
 
 A lift ends only the stop with that ID, and needs `workflow.revoke`. New runs
 start at once on the same release, with no new review and no policy write. The
-runs that the stop ended do not come back. An organization can have 200 stops
-in force, and its status shows the widest. `fleet status` names the stop ID of
-each stopped workflow.
+runs that the stop ended do not come back. An event from before the lift never
+starts a run, wherever it waited: in a queue, behind a pause or a full
+`max_active`, as a late start, or as a schedule slot. What comes in after the
+lift does. An organization can have 200 stops in force, and 1,000 of
+different targets within 120 days, lifted ones included. A stop of everything
+is never refused for that. Its status shows the widest stop. Who made a stop
+and why can be read while the stop is in force and for 90 days after its lift,
+and the stop ID alone for 400 days. `fleet status` names the stop ID of each
+stopped workflow.
 
 ### Pause, stop or revoke
 
@@ -341,7 +356,8 @@ The policy's `limits` bound each run: `run_seconds` (1 to 2,592,000),
 `max_activity_attempts` (1 to 4), `provider_calls`, `ai_tokens`, and the
 decimal strings `cpu_ms`, `memory_mib_ms`, `storage_bytes` and
 `egress_bytes`. Every member is at least 1; omit one to inherit the
-platform cap. The catalog and the activity's resource class set further hard
+platform cap. `ai_tokens` has no platform cap: a policy without it cannot
+release a package that asks an AI. The catalog and the activity's resource class set further hard
 bounds. Waits for people or callbacks belong in the flow, not in an
 activity that holds a sandbox open.
 
@@ -406,7 +422,7 @@ The `monitor` object sets alerts for one workflow. Each alert also emits a
 
 | Field | Alert when |
 | --- | --- |
-| `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing. |
+| `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing. Also when a person has to settle an action whose outcome nobody knows; see below. |
 | `approvals` | A run starts to wait for an approval. Live: changing it needs no new release. See [Tell people an approval waits](requests.md#tell-people-an-approval-waits). |
 | `questions` | A run starts to wait for one of these signals, up to 16 names |
 | `approval_channel` | Send the messages about approvals and questions to this channel instead of `channel` |
@@ -419,6 +435,41 @@ The `monitor` object sets alerts for one workflow. Each alert also emits a
 | `queue_depth` (1 to 1,000,000) | This many keyed events are queued |
 | `lag_seconds` (10 to 86,400) | The oldest due step or pending key is this old |
 | `channel` | Also send alerts to this [Feedback](../../5-integrations/extensions/limacharlie/feedback.md) channel. The policy also needs `identity`, and `ext-feedback/send_notification` in `extensions`. |
+
+### When a person has to settle an action
+
+When nobody knows whether an action happened, and Workflows cannot look it up
+itself, the run waits as `needs_resolution` until a person
+[settles it](operations.md#reconcile-an-unknown-write). That is no failure.
+With `monitor.failures` in the policy of the top-level run, `channel` gets a
+message:
+
+- It names one action, with a link to its step, or else gives the count. The
+  first goes out 10 seconds after the action came to need a person, and a
+  workflow gets at most one a minute, so a stop that leaves hundreds open is
+  one message. An action settled meanwhile is not in it.
+- It names neither the target nor the subject.
+- It also goes out when the workflow is stopped or another release is live.
+  For a policy that is paused, disabled, expired or deleted, no message goes
+  out, but the alert is still there.
+
+The alert has `reason: unclear` and `state: needs_resolution`, and becomes
+`settled` with the last of its actions. `workflow_monitor_alert` has the same
+reason. Each action also sends a
+[`workflow_run_unclear` event](operations.md#health-events), whether or not
+the policy has `monitor`.
+
+To see the alerts of a workflow and what became of their messages:
+
+```bash
+limacharlie --oid "$OID" workflow monitors --workflow contain-host
+```
+
+`message` is `waiting`, `sent` (Feedback took it), `not_sent`, or
+`unconfirmed` when no answer came back. An unconfirmed message is not sent
+again. Without a channel for the alert there is no `message`.
+
+### Health checks
 
 The platform checks `backlog_runs`, `queue_depth` and `lag_seconds` every 5
 minutes while none is reached, and every minute while one is. `window_s` in

@@ -73,12 +73,12 @@ Returns an empty object.
 
 ### `cases.find_by_entity@1`
 
-List up to 100 cases that hold an entity, such as an IP, a hash or a user, newest first. more: true means there may be older ones.
+List up to 100 cases that hold an entity, such as an IP or a hash, newest first. Instead of a merged case it names the one that is left. more: true means there may be older ones.
 
 - Kind: Read
 - Adapter: `cases@1`
 - Permissions: `investigation.get`
-- Refusals: `access_denied`, `invalid_request`
+- Refusals: `access_denied`, `invalid_request`, `request_refused`
 
 Takes (`CaseEntityQuery`):
 
@@ -94,6 +94,8 @@ Returns (`CaseEntityHits`):
 | `items` | yes | list of objects (up to 100) |
 | `items[].added_at` | yes | text, 1 to 35 characters |
 | `items[].case_number` | yes | whole number, 1 or more |
+| `items[].merged` | optional | true or false |
+| `items[].merged_from` | yes | list of whole number, 1 or more (up to 100) |
 | `items[].status` | yes | one of `new`, `in_progress`, `resolved`, `closed` |
 | `items[].verdict` | optional | one of `malicious`, `suspicious`, `benign`, `unknown`, `informational` |
 | `more` | yes | true or false |
@@ -204,6 +206,7 @@ Read the receipt of a case note by its operation key. found: false when nothing 
 - Kind: Read
 - Adapter: `cases@1`
 - Permissions: `ext.request`
+- Refusals: `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive`
 
 Takes (`CaseLookup`):
 
@@ -299,6 +302,7 @@ Read the receipt of a case creation by its operation key. found: false when noth
 - Kind: Read
 - Adapter: `cases@1`
 - Permissions: `ext.request`
+- Refusals: `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive`
 
 Takes (`CaseLookup`):
 
@@ -1044,7 +1048,7 @@ Returns (`CaseEntityResult`):
 | Field | Always there | Value |
 | --- | --- | --- |
 | `case_number` | yes | whole number, 1 or more |
-| `changed` | yes | true or false |
+| `changed` | optional | true or false |
 | `type` | yes | one of `ip`, `domain`, `hash`, `url`, `user`, `email`, `file`, `process`, `registry`, `other` |
 | `value` | yes | text, 1 to 1,024 characters and 4,096 bytes |
 | `verdict` | optional | one of `malicious`, `suspicious`, `benign`, `unknown`, `informational` |
@@ -1132,7 +1136,7 @@ Returns (`CaseMergeResult`):
 | Field | Always there | Value |
 | --- | --- | --- |
 | `case_number` | yes | whole number, 1 or more |
-| `changed` | yes | true or false |
+| `changed` | optional | true or false |
 | `last_updated_at` | yes | text, 1 to 35 characters |
 | `merged` | yes | list of whole number, 1 or more (up to 20) |
 
@@ -1346,7 +1350,7 @@ Returns (`MailDispatch`):
 
 ### `mail.quarantine_copies@1`
 
-Quarantine exactly the listed copies of one email. A copy that changed since it was listed is left alone. mail.copies_action@1 tells the outcome.
+Quarantine the listed copies of one email. decided_on is the one whose verdict was read, at that version. A copy that changed later is left alone. mail.copies_action@1 tells the outcome.
 
 - Kind: Write, needs approval
 - Adapter: `lc@1`
@@ -1365,6 +1369,9 @@ Takes (`MailCopiesQuarantineInput`):
 | `copies[].placement` | yes | one of `delivered`, `quarantined`, `trashed`, `restored`, `bannered`, `spam`, `unknown` |
 | `copies[].provider` | yes | one of `m365`, `gworkspace`, `imap` |
 | `copies[].updated_at` | yes | text |
+| `decided_on` | yes | object |
+| `decided_on.msg_uuid` | yes | UUID, lower case |
+| `decided_on.updated_at` | yes | text |
 | `event_id` | yes | text, 1 to 128 characters |
 | `group_id` | yes | SHA-256, lower-case hex |
 | `reason` | yes | text, up to 1,024 characters |

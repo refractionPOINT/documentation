@@ -294,6 +294,30 @@ IDs, and without either you get every organization you can read. Filtering
 happens on the server, and a policy write shows up on the next call. Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
 
+The first page says which organizations the list is about. `asked` counts the
+organizations of the selection where you hold the permission, also those that
+did not answer. 0 means that nothing was asked, so an empty list says nothing
+about any organization. `not_allowed` names the others by ID, at most 1,000,
+and `not_allowed_count` counts them all. The permission is
+`workflow_policy.get` for fleet status, and `workflow.run.get` for
+`fleet attention` and `fleet stop-changes`.
+
+- An ID that you name is in `not_allowed` whether it exists or not. An
+  organization of a group that you cannot access at all is neither named nor
+  counted.
+- Later pages do not repeat the three fields. `--all` keeps those of the
+  first page.
+- The command says on stderr how many organizations it left out. With
+  `asked: 0` it says that nothing was asked, and prints no totals.
+- `fleet status` and `fleet attention` exit with status 4 when nothing was
+  asked, or when you named organizations or a group and some were left out.
+  Over every organization you can access, left-out ones alone keep it at 0.
+  `fleet stop-changes` exits with status 4 whenever some are left out.
+- Against an older service the three fields are missing, and the command says
+  that it cannot tell.
+- In go-limacharlie, the three pages have `Asked`, `NotAllowed` and
+  `NotAllowedCount` (`WorkflowFleetReach`).
+
 Each row also has the `profile`, its `profile_sha256` and a `policy_sha256`.
 Two organizations have the same `policy_sha256` when their policies grant the
 same. It leaves out what each organization sets for itself, such as `paused`,
@@ -303,8 +327,11 @@ workflow keeps this one `blocked` or `revoked`, `blocking_child` names it by
 its alias. Check that child's activation next.
 
 With `--all`, an organization whose datacenter does not answer is asked again
-up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. It is
-never left out, and the command still exits with status 0. If a later page
+up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. An
+organization whose region does not have Workflows yet is listed as `unknown`
+with `NOT_SUPPORTED`. Neither says that the workflow failed. Such an
+organization is never missing from the list, and they do not change the exit
+status. If a later page
 fails, the command prints the organizations it has with a `cursor` to
 continue from, and exits with status 4.
 
@@ -537,19 +564,29 @@ limacharlie workflow fleet attention --kind waiting --workflow contain-host --gr
 limacharlie workflow fleet attention --since 7d --all --output json
 ```
 
-- `failed` are the runs that failed in the last 24 hours, or since `--since`,
-  up to 90 days. `waiting` are the runs that wait for an approval or an
-  answer, and `unclear` those with a change that nobody knows happened. These
-  two are listed however old they are.
+- `failed` are the runs that ended as a failure in the last 24 hours, or
+  since `--since`, up to 90 days. `waiting` are the runs that wait for an
+  approval or an answer, and `unclear` those with a change that nobody knows
+  happened. These two are listed however old they are.
+- A run is in one kind at a time. While a person has to settle its outcome it
+  is `unclear`, not `failed`. Then it goes by how it ends: a run that
+  completes is in none.
+- Counts stop at 100 for each kind and organization. `at_least` says that
+  there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
   `subject`, or else its host. A run whose child failed or waits is listed
-  too.
+  too. For a `waiting` run, `expires_at_ms` is when the first of its waits
+  ends without an answer.
 - When the region of an organization does not answer, the command asks again
   for some seconds. Then it names the organization in `unknown` and exits
-  with status 3, because its rows are missing.
+  with status 3, because its rows are missing. `NOT_SUPPORTED` there means
+  that its region does not have this list yet, not that a run failed.
 - It needs `workflow.run.get` in each organization. Name the organizations
   with `--group`, `--oid` or `--oids FILE`. Without them it covers every
-  organization you can read. `--all` follows every page.
+  organization you can access. `--all` follows every page.
+- An organization where you lack `workflow.run.get` is in `not_allowed`, not
+  left out. Check `asked` before you read an empty list as all clear; see
+  [Check the fleet](#check-the-fleet).
 
 `fleet status --health` adds to each row the workflow's last run
 (`last_run_ms`, `last_state`) and its `open_alerts`. Without
@@ -564,8 +601,8 @@ A workflow can point people to this view with
 [`notify.fleet@1`](actions.md#notify-a-person).
 
 - Each organization writes [health events](operations.md#health-events), such
-  as `workflow_run_failed`, into its `deployment` stream. Deploy an
-  [output](../../5-integrations/outputs/index.md) with `stream: deployment` to
+  as `workflow_run_failed` and `workflow_run_unclear`, into its `deployment`
+  stream. Deploy an [output](../../5-integrations/outputs/index.md) with `stream: deployment` to
   every organization with the rest of your IaC, and send them all to one
   place, such as your SIEM or a webhook. This is the way to see failures,
   runs that wait for a person (`needs_resolution`) and refused starts of
@@ -665,6 +702,7 @@ read the runs and events of every tenant for a month with
 | Targets per publish | 2,048, same region |
 | Organizations per fleet status call | 10,000 explicit OIDs, a group, or both; 2,048 per page |
 | Stops in force per organization | 200 |
+| Stops of different targets per organization within 120 days, lifted ones included | 1,000 (a stop of everything is never refused) |
 | `source_orgs` per policy | 10,000 |
 | Active runs per workflow | 50,000 |
 | Starts per hour | 1,000,000 |

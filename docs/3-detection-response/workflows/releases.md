@@ -274,7 +274,7 @@ Writing the same package, profile and grants again selects the same
 release, with the same author and review state. Live controls (`paused`,
 `max_active`, `max_starts_per_hour`, `max_events_per_hour`,
 `max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
-`owner`, `monitor`) are not part of the release. Changing them applies at
+`owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
 once and never creates a new release or a new review.
 
 ### When to write the policy again
@@ -293,6 +293,8 @@ which needs a new review when the policy requires one.
 | A Secret, connection or table disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
 | A table's `columns` | Yes |
 | A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
+| Any change to an `ai_agent` record that a question names, tags and comment included, or the record deleted and recreated | Yes |
+| An `ai_agent` record disabled | No. Enable it again: until then the workflow is `blocked`. |
 
 A parent is also blocked when a child workflow uses the changed record. Write
 the child's policy first, then the policy of each parent. With nested children,
@@ -478,6 +480,8 @@ policy was written but its status could not be read.
 - With Git-managed records, revert both records in Git instead. The next
   sync writes the older policy, which selects the retained release the same
   way.
+- Roll back with a recent CLI when the policy has `approvers`. An older one
+  can drop the list; see [Choose who may approve](requests.md#choose-who-may-approve).
 
 ### Table writes checked on save
 

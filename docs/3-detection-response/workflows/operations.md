@@ -60,7 +60,7 @@ delay), `ended_ms`, and for a run that did not succeed its `failed_step` and the
 A run that handled a failure has `handled_failures`: the `count`, and the
 `step_id` and `reason` of the first. List only those runs with
 `run list --handled-failures`, or `handled_failures: true` in the API
-request. With
+request. No run is in this list and in that of `--state failed_any`. With
 `workflow.approve`, `run list` also has `pending_approvals`: up to 5 approvals
 that the run waits for, the first to expire first. They include approvals
 inside a map or a group, and those of the child runs it waits for, at any
@@ -100,7 +100,9 @@ word of it, or a whole host name, sensor ID, key, detection ID, case number,
 D&R rule or person. Case does not matter, and part of a word does not match. A
 match in a child run brings up the run that started it. `--find-in` looks in
 one of them only: `subject`, `key`, `sensor`, `detection`, `case`, `rule`,
-`started_by` or `decided_by`.
+`started_by` or `decided_by`. `started_by` finds the ID and the label of an
+API key. The email address that the console shows for a person who started a
+run is not searchable. `decided_by` also finds the email address of a voter.
 
 `--find` goes with `--workflow`, `--release-sha256`, `--source-oid`, `--state`,
 `--from-ms` and `--until-ms`. With any other filter it is refused with
@@ -121,10 +123,12 @@ with `--top-level`:
 limacharlie --oid "$OID" workflow run list --workflow score-entity --state failed_any --top-level
 ```
 
-A top-level run is in this list once it reached `failed`, `timed_out`,
-`blocked` or `needs_resolution`. It stays there with the state it has now,
-also after somebody resolved it and it completed. The list is newest first by
-the time the run first failed. `--failed-from-ms` and `--failed-until-ms`
+A top-level run is in this list once it reached `failed`, `timed_out` or
+`blocked`. It stays there with the state it has now. A run in
+`needs_resolution` has not failed: a person has to say whether an action
+happened, and `--state needs_person` lists it. It joins `failed_any` only if it
+fails after somebody settled the action. The list is newest first by
+the time the run ended. `--failed-from-ms` and `--failed-until-ms`
 select a range of that time. They don't combine with `--from-ms` and
 `--until-ms`. Set `--failed-from-ms` to Health's `day_counted_since_ms` or
 `counted_since_ms` to list exactly the runs behind `failures_last_day` or
@@ -194,10 +198,18 @@ empty and still have a `cursor`: only a missing cursor ends a list. An
 occurrence is its step ID, branch or iteration path and attempt, so a
 repeated label does not identify the same work.
 
-Runs, their jobs and events, exports, replays and builds are kept for 90 days
-after their last change. Approvals and the details of external writes are kept
-for 32 days. After that, a read returns `not_found`. Export what you need for
-longer.
+**90 days after a run ended, nothing personal from it can be read any more**,
+by any read: its subject and what makes it findable, its list of changes, its
+place in the list of a stop, its history with its questions to an AI, and what
+its health events and messages were made from. To every reader the run is then
+`not_found`. A run that is still open, or whose outcome waits for a person,
+keeps what it needs, and its 90 days begin when it ends. After that, `run
+obligations` still lists what the run owes, without `target_label` and
+`target_sensor`. The
+names in `approvers` are only in the live policy: a run and a release that is
+no longer live keep the policy without them. Exports, replays and
+builds are kept for 90 days after their last change. Approvals and the details
+of external writes are kept for 32 days. Export what you need for longer.
 
 For the reasons `invalid_input`, `input_schema`, `invalid_output`,
 `result_limit`, `too_many_items`, `invalid_fanout` and `invalid_timer`, the job
@@ -287,15 +299,20 @@ oldest first. A write that went out again after a lost reply is still one item.
 | --- | --- |
 | `in_progress` | The answer has not come yet |
 | `unclear` | Nobody knows whether it happened. [Settle it](#reconcile-an-unknown-write). |
-| `applied`, `not_applied` | It happened, or it did not. `by_person: true` says that a person settled it. |
+| `applied`, `not_applied` | It happened, or it did not. `by_person: true` says that a person settled it. `maker_unknown: true` says that the reply was lost: the change is there, and nothing proves that this run made it. |
 | `already_done` | An earlier run made this change with the same key, and `made_by_run_id` names it |
 
 `target_label` is what the write acts on, as the approval showed it, and
 `target_sensor` the sensor. Without `workflow.approve`, a change has
 `targets_withheld: true` instead. `ai_asks` names the
 [AI questions](requests.md#ask-an-ai-agent) whose answer the change may depend
-on. `counts` are those of the whole run, on every page. `complete: false` says
-that the run began before the region kept this list, so it may miss some.
+on. `counts` are those of the whole run, the same on every page. Counting
+stops after 10,000 rows of writes, where the promise to undo a write is a row
+of its own, and after 10,000 hosts. `at_least` then says that there may be
+more, also with a count of 0. `complete: false` says that the list may miss
+some, because the run began before the region kept this list. With
+`--hosts-isolated`, a page can be short or empty and still have a `cursor`:
+only a page without one is the last.
 
 ### What stays behind
 
@@ -378,6 +395,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `input_schema` | The inputs of an activity or a child do not fit its schema | Read `detail`. Make the field optional, or send it. |
 | `invalid_input` | A value that a step uses is missing or has the wrong type | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
+| `decision_outdated` | The message in `decided_on` of `mail.quarantine_copies@1` is not among the listed copies at that version: it changed since its verdict was read, or it is not in the list. Nobody was asked and nothing was sent. | Read the message and decide again. See [Quarantine every copy of an email](actions.md#quarantine-every-copy-of-an-email). |
 | `input_too_large` | The input of a step is over 512 KiB, or its expressions measure and compare more than 64 MiB of values, such as hundreds of `==` between values of 100 KiB | Pass less, or compare a smaller value |
 | `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
 | `result_limit` | The output of the workflow is over 128 KiB, or the results of one `map` are over 512 KiB together | Read `detail`. Return less, or save the values in a table. |
@@ -554,8 +572,9 @@ that secret is missing or disabled, it still says `true`, and no message goes
 out. Otherwise nobody is told; see
 [When nobody wrote a handler](failures.md#when-nobody-wrote-a-handler).
 
-Child runs are not in the failure counts. A run counts once, when it first
-reaches `failed`, `timed_out`, `blocked` or `needs_resolution`. To list those
+Child runs are not in the failure counts. A run counts once, when it ends
+`failed`, `timed_out` or `blocked`. A run in `needs_resolution` waits for a
+person and has not failed: it counts by how it ends, at that time. To list those
 runs, see [Find and inspect runs](#find-and-inspect-runs).
 
 `handled_failures_last_hour` and `handled_failures_last_day` count top-level
@@ -614,8 +633,10 @@ receive them. Each event has the type `workflow_<kind>`:
 
 | Event | When |
 | --- | --- |
-| `workflow_run_failed` | A run ends `failed`, `timed_out`, `blocked` or `needs_resolution`. At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
-| `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap |
+| `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`. At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
+| `workflow_run_unclear` | Nobody knows whether an action happened, and a person has to [settle it](#reconcile-an-unknown-write). Once for each action, also after a stop or a cancel, with `run_id`, `workflow`, `at` (the step), `effect_id`, `state: needs_resolution` and `reason`. For a child run, `top_run_id` names the run that it belongs to. With `obligation_id`, it is about the undo of that action. A rule on `workflow_run_failed` alone does not see these runs: add this event. |
+| `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
+| `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
 | `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
@@ -634,7 +655,7 @@ every check.
 
 | `workflow_events_dropped` reason | Cause |
 | --- | --- |
-| `expired` | No run owned the key for `queue.ttl_seconds`; see [Keyed starts](triggers.md#keyed-starts) |
+| `expired` | No run owned the key for `queue.ttl_seconds`, see [Keyed starts](triggers.md#keyed-starts), or the event waited 90 days since it was received |
 | `denied` | The policy no longer allows the rule or the source organization that sent them |
 | `invalid_input` | The live release's input schema no longer accepts them |
 | `missing` | The stored event could not be found |

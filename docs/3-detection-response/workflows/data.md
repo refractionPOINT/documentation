@@ -125,7 +125,8 @@ is limited to the same reviewed operation, resource and projection. Close a
 session when finished. It cannot turn an arbitrary URL or new read into an
 approved operation.
 
-A preview holds at most 16 KiB of the answer. A list read whose page is larger
+A preview is refused while an [emergency stop](governance.md#emergency-stop)
+holds the workflow. A preview holds at most 16 KiB of the answer. A list read whose page is larger
 is refused with `REQUEST_INVALID`: run the workflow and inspect the step to
 see it.
 
