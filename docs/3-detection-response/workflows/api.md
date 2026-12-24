@@ -152,7 +152,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `LIMIT_REACHED`, `QUEUE_FULL` | A limit or a queue is full. `field` names the limit and `message` has its value. |
 | `CAPACITY_BUSY` | The service was too busy and did nothing. Send the same request again with the same idempotency key after `retry_after_ms`. |
 | `REGION_PAUSED` | New work is paused in the region |
-| `ENGINE_UNAVAILABLE` | Workflows did not answer: send the same request again. A start by a caller without `workflow_policy.get` also gets it in place of the real reason, and `message` names that permission: sending again does not help, so ask for the permission. A signed webhook start gets it without the name, so a webhook sender should stop after a few tries. |
+| `ENGINE_UNAVAILABLE` | Workflows did not answer: send the same request again. A start by a caller without `workflow_policy.get` also gets it in place of the real reason, and `message` names that permission: sending again does not help, so ask for the permission. A signed webhook start gets it without the name: a sender sends it again as for any [failed delivery](triggers.md#when-a-webhook-gets-no-success), and stops after a few tries. |
 | `GRANT_EXCEEDED` | The live policy no longer grants something the release needs, such as an extension action in `extensions`. Write the policy with the grant. |
 | `UNSUPPORTED_VERSION` | The region no longer runs the sandbox or compiler that built the live release, and refuses its starts. Health shows [`rebuild_required`](operations.md#numbers). Rebuild the workflow and release it again. |
 | `ENGINE_OLDER_THAN_PACKAGE` | The region runs an older engine than the one that built the package, such as after a rollback. Retry later: nothing needs a rebuild, and runs in progress wait. |

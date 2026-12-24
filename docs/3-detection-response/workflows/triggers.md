@@ -331,13 +331,27 @@ The key file holds the exact secret bytes with no trailing newline. In
 Python, `limacharlie.sdk.workflows.webhook_headers` returns the headers.
 
 A request whose timestamp is more than 300 seconds off is refused, so keep
-the sender's clock in sync. To retry after five minutes, sign again with a
-new timestamp and the same delivery ID.
+the sender's clock in sync.
 
 The delivery ID identifies the request. An identical delivery returns the
 original receipt, and changed content under the same ID is a conflict. The
 content is the input, key, delay and flush. The timestamp and signature can
 differ.
+
+### When a webhook gets no success
+
+Workflows keeps no webhook that it could not accept. When the answer is not
+2xx, or no answer comes, the sender must send the delivery again. During a
+short interruption of the service the answer is 502, 503 or 504, and a
+sender that never sends again can lose a start.
+
+- Send the same body with the same `X-Workflow-Id`. That is one start, also
+  when the first request arrived after all.
+- Sign each new try with a new timestamp. An old request sent again
+  unchanged is refused once its timestamp is 5 minutes old.
+- After a 429, wait `retry_after_ms` when the answer has it, then send again.
+- After another 4xx, such as a bad signature or input the workflow does not
+  take, the same request fails again. Fix the cause first.
 
 When a webhook is refused because of the policy, the inputs or a limit, the
 sender gets only the `error_code` and a general sentence. A webhook proves
