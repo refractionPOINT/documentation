@@ -97,14 +97,18 @@ permissions.
 A workflow's runs, packages, history and captures are stored in your
 organization's region, and its activities run there. Requests to outside
 services, through `http@1` and the other connectors, go from that region
-straight to the hosts that your policy allows. `w.ask` sends its question from
-that region straight to your organization's AI provider.
+straight to the hosts that your policy allows.
 
-Most platform steps reach LimaCharlie services through the LimaCharlie API, as
-the console and the CLI do. Organizations in India, the UK
+Most platform steps, `w.ask` included, reach LimaCharlie services through the
+LimaCharlie API, as the console and the CLI do. Organizations in India, the UK
 and Canada have no API gateway in their region today. Their API traffic,
 workflow contents included, passes through a gateway in another region, as it
 does for other LimaCharlie products.
+
+`w.ask` calls your organization's AI provider from your organization's
+region. Which organization, agent, provider and model asked, how many tokens
+it used and which run it was are stored in the United States. The question
+and the answer are not.
 
 Two kinds of steps run in the United States only, whatever the region of your
 organization:
