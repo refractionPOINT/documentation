@@ -96,21 +96,20 @@ operation in the policy is the consent. Add a `w.approval` before the effect
 when a person should decide each send.
 
 An approval can wait for a long time, and the resource can change meanwhile.
-If the service checks a version that the request carries, read the resource
-first with `http.get@1` and pass its version in `params`, `query` or the body.
-The service then refuses the send when the resource changed while the
-approval was open, usually with HTTP 412 or 409, and the step fails with
-`http_refused`. A header cannot carry the version: a header value is fixed
-text in a flow step, and headers that start with `If-` are always refused.
+Read the resource first with `http.get@1`, and send its version with the
+write: in [`If-Match`](#write-only-if-nothing-changed), or in `params`,
+`query` or the body when the service checks it there. The service then
+refuses the send when the resource changed while the approval was open,
+usually with HTTP 412 or 409, and the step fails with `http_refused`.
 
 ## What the code can send
 
 The author fixes where a call goes. Run data only fills it in.
 
-- In a flow step, the method, the path template, the names and values of
-  `headers`, and the names in `params` and `query` are literals. Only the
-  values of `params` and `query`, and the body, can come from the run. The
-  build refuses anything else with `invalid_http_call`. A package made
+- In a flow step, the method, the path template and the names in
+  `params`, `query` and `headers` are literals. Only their values, and the
+  body, can come from the run. The build refuses anything else with
+  `invalid_http_call`. A package made
   another way is refused when it is registered and when its release is
   frozen.
 - The path template is ASCII. Write any other character percent-encoded.
@@ -131,7 +130,9 @@ The author fixes where a call goes. Run data only fills it in.
 - Up to 8 `headers`. Never `Idempotency-Key`, the credential's own
   header, the connection's `idempotency_header`, headers the client sets
   itself (`Host`, `Connection`, `Expect`), headers that control how the
-  request is routed, read or answered (`Content-*`, `Accept*`, `If-*`,
+  request is routed, read or answered (`Content-*`, `Accept*`, `If-*`
+  except [`If-Match` and `If-Unmodified-Since`](#write-only-if-nothing-changed)
+  on `http.send@1`,
   `Range`, `Cache-Control`, `Pragma`, `Date`, `User-Agent`, `Via`, `Origin`,
   `Referer`, `Proxy*`, `Forwarded`, `X-Forwarded*`, `X-Real-Ip`, `Sec-*`,
   `X-Lc-*`, method overrides and URL rewrites), headers that say who calls
@@ -140,6 +141,17 @@ The author fixes where a call goes. Run data only fills it in.
   `secret`, `token`, `apikey`, `api-key`, `cookie`, `credential`,
   `private-key`, `signature`, `session` or `jwt`).
   `_` counts as `-` in these names.
+- A header value is printable ASCII, at most 1024 bytes. Anything else is
+  refused `invalid_request`, and nothing is sent. A value from the run is part
+  of the arguments: an approval shows it, `[redacted]` where it looks like a
+  credential, and the operation key covers it. History, logs and refusals
+  never show it.
+- The run never fills a header with `access-key` or `accesskey` in its name.
+  Write such a header as fixed text, or put the key in the connection.
+- A header can choose whom a service acts for, such as `X-Account-Id` or
+  `X-On-Behalf-Of`, and at some services even the operation, such as
+  `SOAPAction` or `X-Amz-Target`. Write such a header as fixed text, or check
+  a value from an event in the flow before you send it.
 - `http.send@1` takes `POST`, `PUT`, `PATCH` or `DELETE`, and a body in
   either `json` or `text`, never both. `http.get@1` sends no body.
 
@@ -235,6 +247,9 @@ release can make in `http_calls`. Each entry has:
   to.
 - `headers`, names and values, and `query`, a list of `{name, value}`
   sorted by name. A query entry without `value` is filled by the run.
+- `filled_headers`, the sorted names of the headers whose value the run
+  fills. In `headers` they show the text `(filled by the run)`. A workflow
+  can send that text as a fixed value too, so read `filled_headers` to tell.
 - `activity` when an activity's code asks. That code chooses its headers and
   query itself, so the entry has none, and says
   `code_chooses: ["headers", "query"]`.
@@ -379,6 +394,54 @@ job's `resend` says what happens: `reason`, `sends` (how often it went out),
 `approval_id`, when a person approved it. The same holds for a step that waits
 because the destination was busy. The run's history has an event for each
 send. A suite and a replay do not wait: they show only how the step ended.
+
+## Write only if nothing changed
+
+`http.send@1` can send the version that the workflow read in `If-Match`. A
+service that supports it writes only when the object still has that version:
+
+```python
+user = await w.read("get_user", "user",
+                    args={"path": "/v2/users/{id}", "params": {"id": event["user_id"]}},
+                    timeout_s=30)
+plan = w.intent("deactivate", "http.send@1", connection="directory", target=event["user_id"],
+                args={"method": "PUT", "path": "/v2/users/{id}", "params": {"id": event["user_id"]},
+                      "headers": {"If-Match": user["json"]["etag"]}, "json": {"active": False}},
+                operation_key=w.run_id)
+approved = await w.approval("approve_deactivate", plan, timeout_s=14400)
+await w.effect("deactivate_user", plan, approval=approved, timeout_s=30)
+```
+
+- When somebody changed the object since, the service answers 412, and the
+  step ends `http_refused` with `status` 412. Nothing was written. Read the
+  object again, decide again, and use a new operation key. The same key with
+  a newer version is another request under the same key, and ends
+  `operation_conflict`.
+- A person's denial holds for the write whatever the version is.
+- Not every service checks `If-Match`. One that doesn't writes anyway, so
+  check its documentation first.
+- The double quotes are part of the version: `"33a64df5"`. Many services
+  skip a version without them and write. A weak version, `W/"33a64df5"`, can
+  be sent, but a service that follows the standard answers 412 to it every
+  time: use it only where the service's documentation says so. When the
+  service gives the version without quotes, add them in an activity:
+  `{"etag": '"' + version + '"'}`.
+- `If-Unmodified-Since` works too, with the date that the service gave, in
+  the form `Thu, 24 Dec 2026 08:00:00 GMT`. Never use the time of the run: a
+  date in the future always passes the check. It counts whole seconds, so a
+  change within the same second is not noticed. Prefer `If-Match` where the
+  service has both.
+- These are refused `invalid_request`, also as fixed text, and nothing is
+  sent: both headers in one call, a blank value, `*`, a version without its
+  double quotes or with a comma or a space in it, a list of versions, and an
+  `If-Unmodified-Since` that is not a date after 1970 in that form.
+  `http.get@1` takes neither header, and no other `If-*` header is allowed.
+- A workflow gets the body of an answer, not its headers, so the version
+  has to be in the body, for example as `etag`.
+- After a lost answer on a connection with an `idempotency_header`, Workflows
+  sends the same request again. A 412 then may come from the run's own first
+  request, so it settles nothing: the outcome stays unknown until a success,
+  or until a person says what happened.
 
 ## When the outcome is unknown
 
