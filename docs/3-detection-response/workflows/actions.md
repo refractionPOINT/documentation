@@ -474,6 +474,11 @@ of `sensor.task`.
   applies either one when it reconnects. The result says what was asked
   (`requested`), what the sensor reports (`isolated`), and whether this call
   changed it (`changed`).
+- Rejoin only a host that this run isolated. `sensor.isolate@1` answers
+  `changed: true` when the run isolated the host, and `changed: false` when
+  it was isolated already, by somebody else or an earlier run. Then leave it
+  alone: branch on `changed` before a `sensor.rejoin@1`. LimaCharlie does not
+  check who isolated a host when a workflow rejoins it.
 - `sensor.tag@1` adds tags with `add` and removes them with `remove`: 1 to 16
   tags in all, none in both lists and none with spaces around it. `ttl_s`
   (1 second to 1 year) makes the added tags expire. Use it only with `add`.
@@ -1071,7 +1076,7 @@ holds the workflow.
 No operation supports an automatic restore or a callback today. `w.on_cancel`
 and `w.restore` exist in the language for operations that will. To undo a
 change, add a step that makes the opposite change, such as `sensor.rejoin@1`
-after `sensor.isolate@1`. That step is part of the flow: it does not run after
+after a `sensor.isolate@1` that answered `changed: true`. That step is part of the flow: it does not run after
 a cancel, an emergency stop, a revocation or the run's deadline. See
 [What stays behind](operations.md#what-stays-behind). To wait for another
 system, use a [signal](operations.md#send-a-signal).
