@@ -92,7 +92,7 @@ Unlike most hive permissions, these have no per-record form: `acl.set.<scope>` g
 
 | Permission | Description |
 | --- | --- |
-| secret.get | Access secret values |
+| secret.get | Access secret values, and save [D&R rules that read them](../7-administration/config-hive/secrets.md#permissions) |
 | secret.set | Create and modify secrets |
 | secret.del | Delete secrets |
 | secret.get.mtd | View secret metadata only |
@@ -229,6 +229,7 @@ supply `ai_agent.operate` to the credentials inside a launched session.
 | --- | --- |
 | Launching an agent UI action is denied | Check `ai_agent.exec` on the caller in the target organization, and any Resource ACL on the agent record. |
 | Saving a D&R rule is refused with "this rule starts an AI session" | Check `ai_agent.exec` on the user or API key that saves the rule, including the key used by Git Sync or another infrastructure as code tool. |
+| Saving a D&R rule is refused with "this rule reads the value of a secret" | Check `secret.get` on the user or API key that saves the rule, or use a `hive://secret/<name>` reference where the action accepts one. |
 | A session opens, but the agent refuses organization operations | Check `ai_agent.operate` on the credentials actually used inside the session, for that specific organization. |
 | MCP reports missing `ai_agent.operate` | Check the MCP connection's API key or authenticated user's permissions in the target organization. |
 | The agent passes the AI permission check, but an operation is denied | Check the operation's normal API permission and any applicable Resource ACL. |

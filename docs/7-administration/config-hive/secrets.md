@@ -28,7 +28,7 @@ The `secret` hive requires the following permissions for the various operations:
 - `secret.get.mtd`
 - `secret.set.mtd`
 
-A D&R rule that reads the value of a secret in a template also needs `secret.get`, on the user or API key that creates the rule or changes its `detect` or `respond`. A `hive://secret/<name>` reference does not need it.
+A D&R rule can put the value of a secret in its output with the `secret` template function, such as `{{ secret "my-secret-name" }}` in a response action. The user or API key that creates such a rule, or changes its `detect` or `respond`, needs `secret.get`. A reference does not need it, written as `hive://secret/my-secret-name` or as `{{ "hive://secret/my-secret-name" }}`: the rule passes on the name, not the value.
 
 ## Secret Management
 
