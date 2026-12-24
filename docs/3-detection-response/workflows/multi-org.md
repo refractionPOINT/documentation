@@ -767,8 +767,9 @@ max_active: 20000
   `trigger.get("source_oid")`, and each run records it.
 - A key is scoped to its source organization, so `ws1` in two tenants makes
   two batches.
-- `max_events_per_source_hour` keeps one noisy tenant from starving the
-  others.
+- `max_events_per_source_hour` caps the events of each source organization
+  per hour, so one tenant cannot use up the workflow's whole
+  `max_events_per_hour`.
 
 **Same region only.** Home and tenant must be in the same region. The home
 organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, so the

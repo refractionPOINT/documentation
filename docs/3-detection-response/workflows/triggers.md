@@ -84,7 +84,7 @@ These policy fields bound keyed starts. All are live controls.
 | `queue.max_total` | 100,000 | The most unprocessed events for the workflow |
 | `queue.ttl_seconds` | 86,400 | How long an event waits when no run owns its key, before it is dropped |
 | `max_events_per_hour` | none | Keyed events plus starts per hour |
-| `max_events_per_source_hour` | none | The same, per source organization, so one noisy tenant cannot starve the others |
+| `max_events_per_source_hour` | none | The same, per source organization, so one tenant cannot use up the whole `max_events_per_hour` |
 
 A queued event never expires while a run owns its key, so a long `delay` or
 `collect` loses nothing. Behind a very long run, an event is processed late,
