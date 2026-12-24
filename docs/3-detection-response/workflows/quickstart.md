@@ -64,6 +64,10 @@ limacharlie workflow graph --project demo --format mermaid
 limacharlie --oid "$OID" workflow publish --project demo --idempotency-key "demo-$(date +%s)" --wait 600
 ```
 
+`--idempotency-key` names this request. Sending the same command with the
+same key again, for example after a lost answer, does the work only once. A
+new key is a new request.
+
 The CLI uploads the project once. The region compiles it, runs the JSON
 suite and grants the package to your organization. The command returns
 `package_sha256` when the package is ready. If a different organization in
@@ -107,7 +111,7 @@ echo '{"flag": true}' > inputs.json
 limacharlie --oid "$OID" workflow run start demo --input-file inputs.json --idempotency-key "run-$(date +%s)"
 ```
 
-The receipt carries the `run_id`. Follow it:
+The receipt carries the `run_id`. Set `RUN_ID` to it and follow the run:
 
 ```bash
 limacharlie --oid "$OID" workflow run get --run-id "$RUN_ID"

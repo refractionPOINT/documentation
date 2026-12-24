@@ -15,8 +15,9 @@ You write a workflow as a Python project and test it on your machine with
 pytest. You publish it once per region, then deploy it with two plain
 [Hive](../../7-administration/config-hive/index.md) records. Any tool that
 writes Hive records deploys workflows: Git Sync, the Infrastructure
-extension, the CLI, the SDKs or the API. There is no separate apply or
-approval step.
+extension, the CLI, the SDKs or the API. There is no separate apply step,
+and a release needs an approval only when its policy asks for a
+[review](releases.md#optional-review).
 
 Start with the [quickstart](quickstart.md).
 
@@ -154,8 +155,8 @@ versions and limits.
 | Source organizations per policy (`source_orgs`) | 10,000 |
 
 Activities run in an isolated sandbox. They can request declared reads.
-They cannot open network connections, install packages at runtime or
-send writes directly. An uncertain write stays `unknown` until a receipt
+They cannot open network connections, write files, install packages at
+runtime or send writes directly. An uncertain write stays `unknown` until a receipt
 or an operator settles it; see
 [Reconcile an unknown write](operations.md#reconcile-an-unknown-write).
 

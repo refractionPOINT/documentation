@@ -271,7 +271,7 @@ The check is not the only gate. If a policy reaches Hive without it, the
 platform freezes the release when it next reads the policy, and runs every
 check again. A failure then shows as `blocked` with the reason.
 
-### Equal writes are idempotent
+### Writing the same policy again changes nothing
 
 Writing the same package, profile and grants again selects the same
 release, with the same author and review state. Live controls (`paused`,
@@ -551,7 +551,8 @@ already in progress or undo their external effects.
 
 ## Retry without duplicating work
 
-Keep an idempotency key with the exact request it identifies, and reuse it
-to recover that request after a lost reply. A new key is a new operation.
+An idempotency key names one request. Keep it with the exact request it
+identifies, and send both again to recover that request after a lost reply:
+the work is done only once. A new key is a new operation.
 A timeout after sending a mutation does not prove it failed: read the build,
 the activation status or the run before deciding what to do next.

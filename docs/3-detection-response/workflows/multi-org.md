@@ -138,8 +138,9 @@ When one organization needs values of its own, render a file for it, and
 include that file in place of the shared one. The rendered file holds whole
 records, `package_sha256` and `profile_sha256` included. So render every
 such file in the same CI step and the same commit as the shared one. A copy
-that you do not render again keeps its organization on the old release, and
-nothing reports an error.
+that you do not render again keeps its organization on the old release. The
+policy write reports no error for it: `render --check` in CI and
+`fleet status --expect` after the rollout find it.
 
 Keep only the differences, one small JSON file per organization in
 `deploy/orgs/`, named by its ID:
@@ -286,7 +287,7 @@ to publish again only to go back to a version it has not run for months.
 3. CI renders the records and commits them. Git Sync applies them on its
    schedule, or right away with
    `limacharlie extension request --name ext-git-sync --action apply --oid "$OID"`.
-4. Check the fleet.
+4. [Check the fleet](#check-the-fleet) with `--expect` and the new package.
 
 Publish before the records reach an organization. A policy that names a
 package the organization does not hold is refused, and the organization
@@ -526,8 +527,9 @@ pull leaves it alone. Stop a bad release in this order:
     The previous package has another digest, so the stop does not cover it,
     and it runs again as soon as its policy is live.
 
-3. **[Check the fleet](#check-the-fleet)** until every organization shows the
-   previous package with the state `ready` (**Active** in the console).
+3. **[Check the fleet](#check-the-fleet)** with `--expect` and the previous
+   package until no organization is `behind` and every one is `ready`
+   (**Active** in the console).
 4. **Clean up after the bad version.** The stop takes nothing back: what the
    bad version did stays done, and hosts that it isolated stay isolated until
    someone reconnects them. With the stop ID from step 1, list what stays
@@ -776,9 +778,8 @@ organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, so the
 start and its runs stay in the region. What the steps send elsewhere depends on the
 steps: Cases and notifications run in the United States. See
 [Where data runs](index.md#where-data-runs). Keep one home
-organization per region. A separate
-staging home organization keeps staging traffic from competing with
-production.
+organization per region. A separate staging home organization keeps staging
+runs out of the limits, queues and history of production.
 
 When the home side refuses a start (the tenant is not in `source_orgs`, the
 rule is not in `dr_rules`, the wrong region, a paused workflow or a limit),
