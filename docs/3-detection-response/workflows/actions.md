@@ -14,20 +14,6 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
     Secret that holds the API key. Do not list the alias in the profile. For
     `okta@1` and `jira@1`, set up a [shared connection](#connections).
 
-    One command makes the key and stores it as an enabled Secret. It needs
-    `apikey.ctrl` and `secret.set`. The [operation reference](operation-reference.md)
-    lists the permissions of each operation:
-
-    ```bash
-    limacharlie --oid "$OID" api-key create --name wf-identity \
-      --permissions "org.get,sensor.get,insight.det.get" --store-secret wf-identity
-    ```
-
-    Then use `"identity": "hive://secret/wf-identity"`. Whoever writes the
-    policy needs `secret.get`. A Secret that you make with
-    `limacharlie secret set` is disabled until you add `--enabled`, and a
-    policy that names a disabled Secret is refused.
-
 4. Some operations go through an extension. Grant its action in the policy's
     `extensions` too:
 
