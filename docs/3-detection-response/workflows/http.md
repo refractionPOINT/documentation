@@ -95,6 +95,14 @@ value of that header. See [When the outcome is unknown](#when-the-outcome-is-unk
 operation in the policy is the consent. Add a `w.approval` before the effect
 when a person should decide each send.
 
+An approval can wait for a long time, and the resource can change meanwhile.
+If the service checks a version that the request carries, read the resource
+first with `http.get@1` and pass its version in `params`, `query` or the body.
+The service then refuses the send when the resource changed while the
+approval was open, usually with HTTP 412 or 409, and the step fails with
+`http_refused`. A header value is fixed text in a flow step, so a version
+that the run reads cannot go in an `If-Match` header.
+
 ## What the code can send
 
 The author fixes where a call goes. Run data only fills it in.
