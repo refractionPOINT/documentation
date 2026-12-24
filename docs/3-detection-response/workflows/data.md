@@ -108,9 +108,10 @@ Verify offsets, total size and the complete content digest when downloading.
 Authority and expiry are checked again while reading. Protect downloaded files:
 deleting a hosted capture cannot recall copies already exported.
 
-Deletion prevents subsequent evidence reads and replay use. A retained deletion
-marker can return `denied` until physical retention removes it; do not require an
-immediate `404` to establish that access was removed.
+Deleting a recording removes its content at once. Until the recording's own
+`expires_at_ms`, reading or searching it still answers, with `state: deleted`
+and only its IDs. Exporting or replaying it, also with a replay made before,
+fails with `NOT_FOUND` and a message that says it was deleted.
 
 For replay state meanings and evidence matching, see [Tests and replay](testing.md).
 

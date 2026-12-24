@@ -512,6 +512,39 @@ limacharlie --oid "$OID" workflow monitors --workflow contain-host
 `unconfirmed` when no answer came back. An unconfirmed message is not sent
 again. Without a channel for the alert there is no `message`.
 
+The newest alert comes first, and the list keeps that order over all its
+pages. With `--output yaml`, each alert also shows `raised_ms`, when it was
+raised, and `changed_ms`, when its `state` last changed.
+
+An alert about a wait, with the reason `approval`, `question`, `reminder` or
+`escalation`, is `waiting` while a person can still end the wait. It becomes
+`settled` when the wait ends, and `outcome` says how:
+
+| `outcome` | The wait |
+| --- | --- |
+| `approved` | Got the approvals it needed |
+| `denied` | Was denied |
+| `answered` | Got its signal |
+| `expired` | Got no answer in time |
+| `run_cancelled` | Ended because someone cancelled the run, or a run above it |
+| `run_stopped` | Ended because the workflow was [stopped](#emergency-stop) |
+| `run_ended` | Ended without an answer for another reason, for example because another step failed first |
+| `mixed` | The alert stands for several waits, which did not all end the same way |
+
+- One alert can stand for several waits, in one run or in the child runs of
+  one run. Its `run_id` is then the run whose page shows them all, and it
+  becomes `settled` a few seconds after the last of them ends.
+- An alert of several waits gets its `outcome` a few seconds after it
+  becomes `settled`. An `unclear` alert has no `outcome`: each of its actions
+  has its own.
+- A message still to be sent when the wait ended is not sent
+  (`message: not_sent`).
+- A page that leaves out an alert it cannot read says `incomplete: true`.
+  The list is whole only when no page says it.
+- Pages show the list as it was at the first page, for up to 50 minutes. An
+  older cursor is refused with `REQUEST_INVALID` and the field `cursor`:
+  start again at the first page.
+
 ### Health checks
 
 The platform checks `backlog_runs`, `queue_depth` and `lag_seconds` every 5
