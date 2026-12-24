@@ -58,6 +58,12 @@ and `--junit FILE` writes a report.
   keyed events and tables come from in-memory fakes. No test asks a real
   model. An unfaked read, question, effect or child fails the test with its
   step ID.
+- Operation keys and denials work as in a live run. The same key for the
+  same operation through another connection name ends `operation_conflict`,
+  and an action that a person denied stays denied through another connection
+  name of a LimaCharlie service and in another version of the operation. Two
+  connection names of an outside service stay two. A test that reused a key
+  that way can fail after you update the CLI.
 - `workflow test` ends with the steps of your tests whose host stays
   isolated: those that isolate a host that the run does not reconnect. A signal with no fake times out, which is how
   you test that branch.

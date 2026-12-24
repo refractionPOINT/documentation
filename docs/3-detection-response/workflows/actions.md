@@ -196,8 +196,11 @@ make its own change, such as its own message.
 
 A key belongs to the organization, the account that the connection acts as,
 and the operation, not to one workflow. Two workflows that send the same operation
-through the same account with the same key share it. An `http.send@1` key is
-the exception: it belongs to one workflow.
+through the same account with the same key share it, also under other
+connection names. An `http.send@1` key is the exception: it belongs to one
+workflow. Version 2 of `cases.note`, `mail.quarantine`, `adapter.disable` and
+`adapter.enable` shares the keys of version 1, so a workflow that moves to it
+acts on nothing twice.
 
 - The same key with the same request returns the first result.
 - The same key with a different request is refused, and the step ends with

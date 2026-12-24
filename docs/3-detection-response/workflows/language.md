@@ -125,8 +125,10 @@ gets fixed values, so its expected outputs stay the same.
   fails the run, and so does an index on text. On an object, `a[0]`
   reads the key `"0"`.
 
-Older packages keep the rules they were built with until you build them
-again.
+Older packages keep the rules they were built with and keep running. To use
+these rules, lock and build the project again with a current `limacharlie` CLI.
+A `workflow-tool` that you installed from files must be replaced first with
+[`workflow tool install`](projects.md#set-up).
 
 ## Step types
 
