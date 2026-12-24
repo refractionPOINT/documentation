@@ -129,13 +129,23 @@ limacharlie workflow fleet stop --workflow contain-host --group "$GROUP" \
   workflow made from one package, and `--everything` every workflow. A workflow
   that pins a stopped child, at any depth, is stopped too.
 - Name the organizations with `--group ID`, `--oid OID` (repeat it) or
-  `--oids FILE`, with one organization ID per line. An organization that joins
-  the group later is not covered. Use a user API key or a login: an
+  `--oids FILE`, with one organization ID per line, up to 10,000 in one
+  command. A stop never covers all your organizations by itself, also with
+  `--everything`, and the global `--oid` does not count. An organization that
+  joins the group later is not covered. Use a user API key or a login: an
   organization API key works in its own organization only.
 - Everybody who sees the status of the workflow sees `--reason`.
 - The command prints the stop ID before it sends anything, shows in how many
   organizations it stops and how many runs end, and asks. `--dry-run` only
   shows that. In a script, add `--yes`.
+
+`limacharlie group list` shows the IDs of your groups. Keep a current list of
+your organizations at hand for an incident:
+
+```bash
+limacharlie auth list-orgs --output json | jq -r '.[].oid' > orgs.txt
+limacharlie workflow fleet stop --everything --oids orgs.txt --reason "INC-42" --dry-run
+```
 
 What a stop does:
 
@@ -165,6 +175,14 @@ the isolated hosts of all organizations first. That list needs
 `workflow.run.get`, and the targets in it need `workflow.approve`. With
 `--yes`, the list comes only with the result, so that the stop does not wait
 for it.
+
+To reconnect a host, check it first: somebody may have isolated it again for
+another reason. Then reconnect it, one sensor at a time. Each item has the
+organization in `oid` and the sensor in `change.target_sensor`:
+
+```bash
+limacharlie --oid "$OID" endpoint-policy rejoin --sid "$SID"
+```
 
 To see the list again, also after the lift:
 

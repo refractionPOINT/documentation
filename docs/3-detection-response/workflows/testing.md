@@ -116,7 +116,7 @@ def test_shadow_mode_scores_without_saving():
 | `run.detail` | Which value was missing, did not fit its schema or was over a limit, when that ended the run |
 | `run.subject`, `run.about` | What people read of the run: its subject, and its sensor, detection, case and event |
 | `run.changes` | What the run changed outside, with the `state` of each change. `host_isolated` marks the isolation of each host that the run did not reconnect. |
-| `run.step(id).approval_reason` | The text that the person reads on that approval |
+| `run.step(id).approval_reason` | The text that the person reads on that approval, values in quotes, such as `Isolate "ws-14": 40 files were renamed in a minute.` |
 | `run.to_case(ref)`, `write_case(path, run, ref)` | Turn the run into a JSON suite case |
 
 `trigger` takes `kind`, `key`, `source_oid`, `rule` for `kind: "dr"`, and
@@ -293,6 +293,11 @@ The file named by `suite` in `workflow.toml` uses format
 `suite_version`. A case supplies inputs, configuration, a seed, a virtual
 clock, the trigger, initial table state and the observations the flow
 consumes, then asserts the result.
+
+The suite needs at least one case before the first `workflow lock`. Start
+from the case that `workflow init` writes. In a project made another way,
+write a stub case with your suite name and any inputs, then replace it with
+`write_case` once a pytest test passes.
 
 ```json
 {

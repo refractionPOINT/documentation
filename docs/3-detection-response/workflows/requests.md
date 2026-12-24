@@ -6,12 +6,13 @@ description: Ask a person to approve a change and say why, choose who may approv
 
 A workflow can wait up to 30 days for a person or another system. Nothing runs
 while it waits. Raise [`limits.run_seconds`](governance.md#run-limits) for a
-wait longer than 24 hours.
+wait longer than 24 hours. A run that reaches `run_seconds` while it waits
+ends then: a `NoAnswer` handler does not run, and what the run did stays done.
 
 | You need | Use | Answered with |
 | --- | --- | --- |
 | A person's yes or no before a change | `w.approval` | **Approvals** in the console, or `run decide` |
-| An answer with a value | `w.signal` | `run signal` or the API |
+| An answer with a value | `w.signal` | The console, `run signal` or the API |
 | An answer from a system that knows only its own ID, such as a ticket number | `w.reference`, then `w.signal` | `POST /answers`, or a signed answer |
 | A person to look at a run | A `notice` from the Feedback extension | Nothing to answer: the link opens the run |
 | The opinion of an AI model on some data | `w.ask` | Your organization's AI agent |
@@ -34,6 +35,14 @@ run ends `blocked`. If nobody answers in time, it ends `timed_out`. To do
 something else instead, such as telling a lead, see
 [Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer). See
 [Approvals](operations.md#approvals) for how to decide and who can.
+
+To need more than one person, set `quorum`, from 1 to 5:
+
+```python
+ok = await w.approval("ask", change, timeout_s=3600, quorum=2)
+```
+
+Each vote must come from a different person. One denial ends the approval.
 
 A message about a pending approval, in chat or by email, does not decide it.
 The person must use the console, the CLI or the API with their own account.
@@ -77,6 +86,8 @@ named people:
   covers the API keys of that user.
 - The list only narrows. Each person still needs `workflow.approve`, and the
   person who started the run is still refused.
+- Nothing checks the entries. A misspelled address, or a person without
+  `workflow.approve`, cannot decide, and the approval runs out.
 - It is a live control: a change needs no new release or review, and holds for
   approvals that wait already. A vote that was cast stays, also when its voter
   leaves the list.
@@ -201,8 +212,13 @@ LimaCharlie user, so nobody can decide from the chat.
   with the policy's `approvers`, whether or not the message went out. They
   need the policy's `approvers`: without that list, everybody may decide from
   the start.
-- Reminders and the escalation need `approvals: true`. The policy write
-  refuses a setting that could have no effect, and says what it needs.
+- The policy write refuses reminders and an escalation without
+  `approvals: true`, and escalation `approvers` without the policy's
+  `approvers`. It does not compare the times with the approval's `timeout_s`:
+  what falls due after the approval has ended is never sent.
+- `workflow policy update` has no options for reminders, the escalation or
+  `questions`. Set them in the policy file, or pass the whole `monitor` with
+  `policy update --file`.
 - Each message goes out at most once, and only while the approval waits. While
   the policy is paused nothing goes out, and what falls due then is skipped.
   Disabling the policy, or turning `approvals` off, ends the reminders and the
@@ -220,6 +236,11 @@ approvals. It names up to 16 signals, and their messages have the reason
 ```json
 {"monitor": {"approvals": true, "questions": ["owner_answer"], "channel": "soc-alerts"}}
 ```
+
+The message has fixed text: it does not show the question or the form of the
+answer. Send the question itself with
+[`notify.person@2`](#send-your-own-text) before the wait. Nothing checks the
+names in `questions` against the flow, so a misspelled name gets no message.
 
 ## Ask a question
 

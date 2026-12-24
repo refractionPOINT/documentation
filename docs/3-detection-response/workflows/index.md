@@ -81,6 +81,8 @@ permissions decide what a caller can do.
 | Read a replay, or list the ones you created | `workflow.evidence.get`, `workflow.get` |
 | Read usage and monthly limits | `workflow_policy.get`, plus `workflow_policy.set` to change a limit |
 | Preview, make, list or clear an [emergency revocation](governance.md#revocation) | `workflow.revoke` |
+| [Stop workflows](governance.md#emergency-stop) or lift a stop (`fleet stop`, `fleet lift`) | `workflow.revoke` |
+| List what a stop leaves behind (`fleet stop-changes`) | `workflow.run.get`, plus `workflow.approve` for its targets |
 
 Deploying writes whole records and needs only the hive's `.set`, from the
 CLI, Git Sync or the console. Writing only a record's metadata, such as

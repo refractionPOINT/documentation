@@ -141,8 +141,9 @@ refusal always has it.
 
 ### Keep only part of a send's answer
 
-`http.send@1` takes a `projection` too, where the flow sends it. It uses the
-same words as a read's projection:
+`http.send@1` takes a `projection` too, where the flow sends it. Unlike a
+read, a send can select a member below `/json`. A read takes `/json` whole:
+pick its fields in an activity.
 
 ```python
 job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=30)
@@ -256,7 +257,26 @@ is frozen and, when the policy requires review, reviewed.
 
 ## The credential
 
-`kind` is `bearer`, `basic`, `api_key` or `oauth2`. The platform reads the
+The `workflow_connection` record has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `host` | The host the calls go to. Required. |
+| `kind` | How the credential is sent: `bearer`, `basic`, `api_key` or `oauth2`. Required. |
+| `secret` | `hive://secret/<name>`. Required. What the Secret holds depends on `kind`. |
+| `header` | With `api_key` only, and required there: the header that carries the key. |
+| `token_url` | With `oauth2` only, and required there: the `https` URL where the refresh token is exchanged. List its host in the policy's `http_hosts` too. |
+| `idempotency_header` | The header from which the service reads an idempotency key. Not the credential's header. |
+| `test_secret` | Not used. Leave it out. |
+
+| `kind` | The Secret holds | The request gets |
+| --- | --- | --- |
+| `bearer` | The token | `Authorization: Bearer <token>` |
+| `basic` | `user:password` | `Authorization: Basic ...` |
+| `api_key` | The key | The key alone, in `header` |
+| `oauth2` | JSON: `client_id`, `client_secret`, `refresh_token`, optional `scope` | `Authorization: Bearer <access token>`. The refresh token is exchanged at `token_url` with HTTP Basic client authentication. A rotated refresh token is not stored back, so use a provider or app setting that keeps it valid. |
+
+The platform reads the
 Secret at each send, so a rotated value applies at once, and adds it after
 the request is built, only for the connection's host. Code, suites, logs,
 captures and replays see only the connection name. If a response contains

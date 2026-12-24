@@ -94,7 +94,7 @@ limacharlie workflow render score-entity --project score-entity --profile defaul
     │   └── index.yaml
     └── a326700d-3cd7-49d1-ad08-20b396d8549d
         ├── index.yaml
-        └── workflow-policy.yaml
+        └── workflow-score-entity.yaml
 ```
 
 `global/hives/workflow-tables.yaml` defines the tables the profile binds:
@@ -129,10 +129,34 @@ include:
   - ../../global/hives/workflow-score-entity.yaml
 ```
 
-To change one organization's live controls, include a file of its own after
-the shared one. The later file wins for the whole record, so copy the full
-policy and change only the live controls, for example a lower `max_active`
-or `paused: true`. Live controls never create a new release.
+Keep one shared file as long as you can. When organizations need different
+Feedback destinations, give the channel the same name in each organization
+and point it to a different destination in each: the shared policy names the
+channel, and each organization sends where its own channel says.
+
+When one organization needs values of its own, render a file for it, and
+include that file in place of the shared one. The rendered file holds whole
+records, `package_sha256` and `profile_sha256` included. So render every
+such file in the same CI step and the same commit as the shared one. A copy
+that you do not render again keeps its organization on the old release, and
+nothing reports an error.
+
+Keep only the differences, one small JSON file per organization in
+`deploy/orgs/`, and merge each with `deploy/grants.json`:
+
+```bash
+for f in deploy/orgs/*.json; do
+  oid=$(basename "$f" .json)
+  jq -s '.[0] * .[1]' deploy/grants.json "$f" > "grants-$oid.json"
+  limacharlie workflow render score-entity --project score-entity --profile default \
+    --profile-file deploy/profile.json --policy-file "grants-$oid.json" \
+    --out "orgs/$oid/workflow-score-entity.yaml"
+done
+```
+
+Live controls, such as `max_active`, `paused` or `monitor`, never make a new
+release. A different `config` in an organization's profile does, and with
+`require_review` each such release waits for its own review.
 
 Turn on the Workflows hives in each organization's Git Sync configuration:
 
@@ -442,7 +466,8 @@ run it and commit the matching change to Git before the next pull. See
 
 Git Sync writes what Git holds whenever the live record differs. So a change
 made by hand to a record that Git holds lasts only until the next pull: a
-`paused: true` set with `workflow policy update`, or a `workflow rollback`.
+pause set with `limacharlie --oid "$OID" workflow policy update NAME --paused`
+(`--no-paused` ends it), or a `workflow rollback`.
 An [emergency stop](governance.md#emergency-stop) is not a record in Git, so a
 pull leaves it alone. Stop a bad release in this order:
 
@@ -462,12 +487,20 @@ pull leaves it alone. Stop a bad release in this order:
     nothing twice.
 
 2. **Put the previous version back in Git**, with `git revert`, and let Git
-   Sync apply it, or apply it at once with
-   `limacharlie extension request --name ext-git-sync --action apply`. The
-   previous package has another digest, so the stop does not cover it, and it
-   runs again as soon as its policy is live.
+   Sync apply it, or apply it at once in every organization:
+
+    ```bash
+    while read -r oid; do
+      limacharlie extension request --name ext-git-sync --action apply --oid "$oid" \
+        || echo "$oid" >> failed.txt
+    done < orgs-usa.txt
+    ```
+
+    The previous package has another digest, so the stop does not cover it,
+    and it runs again as soon as its policy is live.
+
 3. **[Check the fleet](#check-the-fleet)** until every organization shows the
-   previous package as `active`.
+   previous package with the state `ready` (**Active** in the console).
 4. **Clean up after the bad version.** The stop takes nothing back: what the
    bad version did stays done, and hosts that it isolated stay isolated until
    someone reconnects them. With the stop ID from step 1, list what stays

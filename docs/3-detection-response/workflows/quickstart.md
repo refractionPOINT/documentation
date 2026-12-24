@@ -82,6 +82,8 @@ limacharlie workflow render demo --project demo --profile default \
   --profile-file profile.json --policy-file grants.json --out deploy.yaml
 ```
 
+The first argument of `render` names both records, whatever `name` the
+project has in `workflow.toml`.
 `deploy.yaml` holds two enabled records: `workflow/demo` names the package
 and the `default` profile, and `workflow_policy/demo` selects them and
 allows manual starts. The renderer computes `package_sha256` and

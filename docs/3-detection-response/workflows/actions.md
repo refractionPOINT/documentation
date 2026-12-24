@@ -274,7 +274,12 @@ is still open: an analyst may have changed it since.
 Cases already opens a case for every detection of the organization. A case
 that the workflow opens is then a second one. Only when the request passes
 that `detection` and Cases already holds it does `cases.create@1` return the
-existing case, with `created: 0` and the outcome `existing_detection`. To let
+existing case, with `created: 0` and the outcome `existing_detection`.
+`detection` is the detection as LimaCharlie writes it, and needs `detect_id`.
+Pass `cat`, `source`, `routing` (with `sid` and `hostname`) and `detect_mtd`
+too: the new case shows them. `severity` is `critical`, `high`, `medium`,
+`low` or `info`. Without it, the case takes the detection's priority, else
+`detect_mtd.level`, else `low`. To let
 the workflow decide which detections become cases, set `ingestion_mode` to
 `tailored`: Cases then opens cases only for what is sent to it.
 

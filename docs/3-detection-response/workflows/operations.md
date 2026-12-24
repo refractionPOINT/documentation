@@ -100,8 +100,7 @@ word of it, or a whole host name, sensor ID, key, detection ID, case number,
 D&R rule or person. Case does not matter, and part of a word does not match. A
 match in a child run brings up the run that started it. `--find-in` looks in
 one of them only: `subject`, `key`, `sensor`, `detection`, `case`, `rule`,
-`started_by` or `decided_by`. `started_by` finds the ID and the label of an
-API key. The email address that the console shows for a person who started a
+`started_by` or `decided_by`. `started_by` finds an API key by its ID. The email address that the console shows for a person who started a
 run is not searchable. `decided_by` also finds the email address of a voter.
 
 A run is also found by the host, sensor and detection that started it, by the
@@ -871,17 +870,20 @@ A release review and a run approval are separate decisions.
 
 ## Send a signal
 
-A signal answers a `w.signal` step. [Save the job](#find-one-job) whose state is
-`signal`, then send the value:
+A signal answers a `w.signal` step. Name the step, and the CLI reads the job,
+its place and its revision from the run:
 
 ```bash
 echo '{"owner": "finance"}' > value.json
-limacharlie --oid "$OID" workflow run signal --run-id "$RUN_ID" --at-file at.json \
-  --job-id "$(jq -r .job_id job.json)" --name owner_answer --value-file value.json \
-  --expected-revision "$(jq -r .revision job.json)" --idempotency-key "$KEY"
+limacharlie --oid "$OID" workflow run signal --run-id "$RUN_ID" --step ask_owner \
+  --name owner_answer --value-file value.json
 ```
 
-`--name` is the name in the step, `w.signal("id", "owner_answer", ...)`. The
+`--name` is the name in the step, `w.signal("ask_owner", "owner_answer", ...)`.
+Without `--step`, the signal answers the run's next wait for that name. For one
+item of a map, give `--job-id` instead. The CLI prints the idempotency key on
+stderr before it sends: send the same command with `--idempotency-key` and that
+key if you lose the answer. The
 value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
 `workflow.exec`. Once the run uses your signal, you
 [cannot approve its writes](#who-can-decide). A signal does not replace an
@@ -977,8 +979,8 @@ the table. It needs `workflow.approve`: without it, the job has
 job past that has `address_omitted: true`: read the jobs with `--all --limit 1`
 to see each one.
 
-Recovery requires run-read, approval and execute permissions and still
-checks current authority.
+`run reconcile` needs `workflow.run.get`, `workflow.approve` and
+`workflow.exec`, and checks them when you send it.
 
 ### Settle it as applied or not applied
 
@@ -992,27 +994,28 @@ moves the run:
 
 This works for every deployed workflow, without a new build.
 
-When the flow reads fields of the action's answer later, enter them. The
-job's `answer_fields` lists them, with `pointer`, `required` and a JSON
+When the flow reads fields of the action's answer later, enter them.
+`limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --state needs_resolution`
+shows them. The job's `answer_fields` lists them, with `pointer`, `required` and a JSON
 `schema`. An empty list means `applied` needs no answer. Both sides of a
 branch count. A field the flow reads with `.get()` is not required. A flow
 that passes the whole answer on, reads more than 32 fields, or reads it in
 ways that can each pick another part (one value from more than 64 places of
-the answer, or more than 4,096 member names in one step), needs all of it, with the pointer `""`. Send the API request with two more fields:
+the answer, or more than 4,096 member names in one step), needs all of it, with the pointer `""`. Give the answer with `--answer`, or
+in a file with `--answer-file`:
+
+```bash
+limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --outcome applied \
+  --answer '{"json": {"id": "7"}}' --note "Ticket 7 exists" --evidence-ref TICKET-123
+```
+
+In the API request, these are two more fields:
 
 - `answer`: one JSON object in the shape of the operation's result, such as
   `{"json": {"id": "7"}}`, up to 64 KiB. With `applied` only. For an action
   with a callback, it is the callback's value.
 - `note`: 1 to 512 characters, with `applied` or `not_applied`. The run page
   and the history show it.
-
-With the CLI, give the answer with `--answer`, or in a file with
-`--answer-file`:
-
-```bash
-limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --outcome applied \
-  --answer '{"json": {"id": "7"}}' --note "Ticket 7 exists" --evidence-ref TICKET-123
-```
 
 An answer that lacks a required field, or has one that does not fit, is
 refused with `REQUEST_INVALID` on `answer`, and the message names the
@@ -1098,11 +1101,18 @@ all syncs on one ticket pair. Only the original job shows `held_reservation`
    `workflow.approve` and `workflow.exec`.
 3. On the original job, enter the reference in **Evidence**. Confirm that
    you checked the destination, select **Release hold** and confirm the
-   specific quota change or ticket pair. For the API, use the same
-   reconcile endpoint with `outcome` set to `release_reservation`.
-   Provide the original job ID, occurrence, current revision, a nonblank
-   `evidence_ref` such as an audit ticket ID, and a new idempotency key.
-   Reuse that key and request if you lose the response.
+   specific quota change or ticket pair. With the CLI:
+
+    ```bash
+    limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" \
+      --job-id "$JOB_ID" --outcome release_reservation --evidence-ref AUDIT-123
+    ```
+
+    For the API, use the same reconcile endpoint with `outcome` set to
+    `release_reservation`. Provide the original job ID, occurrence, current
+    revision, a nonblank `evidence_ref` such as an audit ticket ID, and a new
+    idempotency key. Reuse that key and request if you lose the response.
+
 4. Check that the hold is gone. Inspect the destination again and get
    separate approval for any new change.
    For a [ticket sync](actions.md#sync-a-linked-case-and-jira-issue),

@@ -69,7 +69,8 @@ error at its source location.
 - No loops, no arithmetic and no function calls other than `w.<op>` and
   `.get`. Iterate with `w.map` and compute in an activity. Do not rebind a name inside a
   branch or an `except` handler that was bound before it. A name that both
-  sides of an `if` assign can be used after it, and either side may `return`.
+  sides of an `if` assign can be used after it. One side may `return`. When
+both do, nothing can follow: let one side go on, and return after the `if`.
 - Await every operation except `w.value`, `w.intent` and `w.on_cancel`.
 
 `a["key"]` and `a.key` fail the run when the key is absent. Use
@@ -1097,7 +1098,7 @@ codes:
 | `unknown_operation`, `invalid_arguments` | Check the call against this page. |
 | `invalid_module` | Keep only a docstring, imports and `async def name(w, inputs)` in the module. |
 | `undefined_name` | Use the input, `config`, `trigger` or a name assigned above. |
-| `branch_name` | A name assigned inside a branch cannot be used after it. Choose the value in an activity. |
+| `branch_name` | Assign the name on both sides of the branch (`else:` included) to use it after the branch, or use it only inside. |
 | `invalid_get` | Use `x.get("key", default)` with a literal key and a literal default. |
 | `duplicate_step` | Give every step in a scope its own ID. |
 | `reserved_name` | `input`, `config` and `trigger` are taken. Pick another step ID or name. |
@@ -1105,7 +1106,7 @@ codes:
 | `invalid_collect` | Pass `max_items` (1 to 256) and `timeout_s`. `max_items`, `max_bytes` and `release` are literals. |
 | `invalid_table_key`, `invalid_table_op` | Write each key or operation as a dict literal with a literal table alias. |
 | `flow_rebinding`, `branch_rebinding_unsupported` | Bind a new name. A branch or an `except` handler cannot change a value for the steps after it. |
-| `branch_return_unsupported`, `return_after_branch_required`, `unreachable`, `missing_return` | Return once, after the `if`. |
+| `branch_return_unsupported`, `return_after_branch_required`, `unreachable`, `missing_return` | One side of an `if` may return. When both do, nothing can follow: let one side fall through, and return after the `if`. |
 | `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`, and a poll takes no `retry`. |
 | `invalid_every` | Write `every_s` of `w.poll` as an integer from 5 to 86,400. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
