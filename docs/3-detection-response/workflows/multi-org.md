@@ -344,7 +344,10 @@ limacharlie workflow fleet status --workflow score-entity --expect "$PACKAGE_SHA
 
 Each row on another package has `behind: true`, `behind_count` counts them,
 stderr names them, and the exit status is 4. An organization without the
-workflow has no row: stderr says how many of those asked these are.
+workflow has no row. To find it, name the organizations that should have the
+workflow, with `--oids FILE` or `--oid` and without `--group`. Those without
+it are then in `missing` and on stderr, and the exit status is 4 too.
+Otherwise stderr only says how many of those asked these are.
 
 The first page says which organizations the list is about. `asked` counts the
 organizations of the selection where you hold the permission, also those that

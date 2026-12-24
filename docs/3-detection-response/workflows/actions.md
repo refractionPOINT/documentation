@@ -13,6 +13,20 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 3. For `lc@1`, `cases@1` and `feedback@1`, set `identity` in the policy to the
    Secret that holds the API key. Do not list the alias in the profile. For
    `okta@1` and `jira@1`, set up a [shared connection](#connections).
+
+   One command makes the key and stores it as an enabled Secret. It needs
+   `apikey.ctrl` and `secret.set`. The [catalog](operation-reference.md)
+   lists the permissions of each operation:
+
+    ```bash
+    limacharlie --oid "$OID" api-key create --name wf-identity \
+      --permissions "org.get,sensor.get,insight.det.get" --store-secret wf-identity
+    ```
+
+   Then use `"identity": "hive://secret/wf-identity"`. Whoever writes the
+   policy needs `secret.get`. A Secret that you make with
+   `limacharlie secret set` is disabled until you add `--enabled`, and a
+   policy that names a disabled Secret is refused.
 4. Some operations go through an extension. Grant its action in the policy's
    `extensions` too:
 
@@ -415,6 +429,9 @@ Cases already opens a case for every detection of the organization. A case
 that the workflow opens is then a second one. Only when the request passes
 that `detection` and Cases already holds it does `cases.create@1` return the
 existing case, with `created: 0` and the outcome `existing_detection`.
+That case keeps its own summary and severity: those of the request are not
+written. To set them, read the case with `cases.get@1` and change it with
+`cases.update@2`, or add your text with `cases.note@2`.
 `detection` is the detection as LimaCharlie writes it, and needs `detect_id`,
 1 to 128 bytes.
 Pass `cat`, `source`, `routing` (with `sid` and `hostname`) and `detect_mtd`
@@ -770,6 +787,18 @@ These reads use `lc@1`.
   `unknown` and the step's retry policy applies. An ID from more than 2 days
   in the future is `found: false`. One from more than a year ago is not
   looked up and stays `unknown`.
+- **A workflow that a detection starts is often faster than the storage of
+  that detection.** Give every step that reads the detection or its events
+  a retry of a few minutes, or the run fails at that step:
+
+    ```python
+    around = await w.read("around", "events",
+                          args={"detection_id": event["detect_id"], "before_s": 120, "after_s": 30},
+                          timeout_s=60, retry={"max_attempts": 6, "backoff_s": 30})
+    ```
+
+  What the rule passes in `inputs`, such as the host name or the command
+  line, is there at once and needs no read.
 - Nothing is named `.` or `..`. As a detection ID or a lookup name,
   `detection.get@1` and `lookup.get@1` answer `found: false`, `cases.link@1`
   refuses `detection_not_found`, and `cases.notes@1` refuses such a `note_id`

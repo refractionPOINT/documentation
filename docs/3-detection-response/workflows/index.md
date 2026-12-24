@@ -55,6 +55,25 @@ more policy write. See [Publish and activate](releases.md).
    organizations into one home organization.
 7. Call Workflows from the [API, an SDK or an AI assistant](api.md).
 
+## If you know a drag-and-drop tool
+
+You write the steps in Python, and the console draws them as a diagram. The
+diagram is there to read and to follow a run. You can't build or change a
+workflow in it.
+
+| What you look for | Here |
+| --- | --- |
+| Trigger or webhook block | A [D&R rule, webhook, schedule or manual start](triggers.md) that the policy allows |
+| If or switch block | `if` with [`w.branch`](language.md#conditions) |
+| Loop over a list | [`w.map`](language.md#fan-out-and-joins) runs one function for each item |
+| Wait or delay | [`w.sleep`](language.md#step-types), or [`w.poll`](language.md#ask-until-it-is-ready) to read again until something is ready |
+| HTTP request block | [`http.get@1` and `http.send@1`](http.md) |
+| Stored credential | A [connection](http.md#the-credential) that names a Secret. The code never sees the value. |
+| Code or transform block | An [activity](language.md#activities): ordinary Python |
+| Error path of a block | [`except Failed`](failures.md) around the step |
+| Ask a person | [`w.approval`](requests.md#ask-for-an-approval) for a yes or no, [`w.signal`](requests.md#ask-a-question) for an answer |
+| Test run | [`limacharlie workflow test`](testing.md) on your machine, with made-up answers |
+
 ## Permissions
 
 Grant each responsibility explicitly. Users and API keys are equal: the

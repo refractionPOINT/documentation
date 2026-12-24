@@ -9,7 +9,7 @@ true, the workflow takes the `review` branch. Otherwise it takes `skip`.
 Both branches return the original input. Neither contacts a provider.
 
 You need a test organization with Workflows enabled, and a user or API key
-with `workflow.get`, `workflow.set`, `workflow_policy.get`,
+with `org.get`, `workflow.get`, `workflow.set`, `workflow_policy.get`,
 `workflow_policy.set`, `workflow.exec`, `workflow.run.get` and `ext.request`
 in it. Set `OID` to its ID.
 
@@ -126,6 +126,10 @@ workflow in **Library** and select **Canvas** to see the plan. Open the run in
 ## Next steps
 
 - Change the flow and add a pytest test. See [Tests and local runs](testing.md).
+- Read a detection, open a case or tell someone: these steps need
+  [a few settings in the policy](actions.md). `limacharlie workflow policy draft`
+  [writes them from your project](releases.md#check-the-policy-and-the-rules-offline)
+  and lists what is left for you to fill in.
 - Start the workflow from a [D&R rule](triggers.md#from-a-dr-rule), batching
   detections per host with a `key` and a `delay`.
 - Add [live flags](data.md#flags-and-live-configuration) that operators can
