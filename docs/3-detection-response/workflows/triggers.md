@@ -261,11 +261,15 @@ starts then begin later. Nothing is refused for good, except as below.
   is refused with `CAPACITY_BUSY`: nothing happened, and the sender can send
   it again. With `max_start_delay_seconds: 0`, a start that is held back is
   dropped at once: use it when an action is only worth doing on time.
-- Nothing is silent. The
-  [`workflow_starts_late`](operations.md#health-events) event has
-  `reason: start_pace`, with `count`, `late_ms` and `too_old`, and the
-  workflow's [health](operations.md#numbers) has `starts_held_last_hour` and
-  `starts_dropped_last_hour`.
+
+The workflow's [health](operations.md#numbers) shows how many starts had to
+wait in the last hour, in `starts_held_last_hour`, and the
+[`workflow_starts_late`](operations.md#health-events) event has
+`reason: start_pace`, with `count`, `late_ms` and `too_old`. The health
+`state` stays `ok`, because nothing is lost: a start is dropped only when it
+would wait longer than `max_start_delay_seconds` (2 hours by default), and
+`starts_dropped_last_hour` counts those. No number says how many starts wait
+right now.
 
 ### Fields that can be missing
 
