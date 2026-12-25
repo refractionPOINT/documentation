@@ -325,7 +325,7 @@ oldest first. A write that went out again after a lost reply is still one item.
 | `state` | Meaning |
 | --- | --- |
 | `in_progress` | The answer has not come yet |
-| `unclear` | Nobody knows whether it happened. [Settle it](#reconcile-an-unknown-write). |
+| `unclear` | Nobody knows whether it happened. [Settle it](#reconcile-an-unknown-write). After a restore, its `reason` is `restored` while the action is [held](#after-a-restore), and `restored_unclear` when it ended that way. |
 | `applied`, `not_applied` | It happened, or it did not. `by_person: true` says that a person settled it. `maker_unknown: true` says that the reply was lost: the change is there, and nothing proves that this run made it. |
 | `already_done` | An earlier run made this change with the same key, and `made_by_run_id` names it |
 
@@ -454,6 +454,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `not_applied` | A write whose outcome was unknown did not happen: a person [said so](#settle-it-as-applied-or-not-applied), or a check proved it | Start again, or catch it with [`except Failed`](failures.md) |
 | `rate_limited` | The service answered 429, and the step had no time left to [wait and send again](http.md#when-the-service-says-429) | Give the step more time, or send less often |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
+| `restored` | The region was restored from a backup, and the action may have gone out before that. It is held. | [Send it or drop it](#after-a-restore) after you checked the target |
+| `restored_unclear` | A held action was dropped, nobody decided in time, its run ended first, or it was sent again and that had no effect. Nobody knows whether the first one happened. | Check the target. Start a new run if the action is still needed. |
 | `operation_conflict` | The same `operation_key` was already used for a different change, through a [connection that changed since](actions.md#business-keys-and-receipts), or for a change that the service refused without a reason (`conflict`) | Nothing was sent now. Check the destination. Build the key from the event that this change handles, and use a new key for a new change. |
 | `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the `w.intent` |
 | `operation_unavailable` | The region does not offer this operation now | Check the [catalog](connectors.md) |
@@ -728,6 +730,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`. At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
 | `workflow_run_unclear` | Nobody knows whether an action happened, and a person has to [settle it](#reconcile-an-unknown-write). Once for each action, also after a stop or a cancel, with `run_id`, `workflow`, `at` (the step), `effect_id`, `state: needs_resolution` and `reason`. For a child run, `top_run_id` names the run that it belongs to. With `obligation_id`, it is about the undo of that action. A rule on `workflow_run_failed` alone does not see these runs: add this event. |
 | `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
+| `workflow_restored` | The region was restored from a backup, and an action of this organization is [held](#after-a-restore). Once per restore, with `count`, `hosts_isolated`, `workflow` of the first held action, and `restored` with `data_until_ms` and `opened_ms`. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
 | `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). |
@@ -1261,6 +1264,142 @@ back or leaves the ticket pair as it was. `applied` counts the quota as
 requested and starts the cooldown, or moves the pair on.
 Releasing the hold never sends the original request again, marks it successful
 or resumes the run. A later reply cannot take ownership of a newer request.
+
+## After a restore
+
+If a region loses its data, it goes on from a backup. The backup does not
+have what runs did between the time of the backup and the time the region
+opened again. Nobody can tell from it which actions went out in that time.
+So a run from before the restore does not send an outside action by itself.
+The action is **held** until a person sends it or drops it.
+
+The organization gets a [`workflow_restored`](#health-events) event as soon
+as one of its actions is held, with `count`, `hosts_isolated` (how many held
+actions would reconnect a host), `workflow` of the first one, and `restored`
+with the two times: `data_until_ms`, the time of the backup, and `opened_ms`,
+when the region opened again. Each held action also sends its own
+`workflow_run_unclear` with `reason: restored`. The run and the step are
+`needs_resolution`, with the reason `restored`.
+
+### What is held
+
+- Every outside action of a run that began before the region opened, of its
+  child runs, and of a run that a schedule or an event from before that time
+  starts later. An event counts from when it happened.
+- A step that was about to send and only waited, for its turn, a busy
+  destination or another run, is held too.
+
+These are not held:
+
+- `cases.create@1` and `cases.note@2`: Cases refuses the same case or note
+  twice.
+- Reads and waits.
+- An action whose approval was given after the region opened. The approval
+  shows `restored`, so whoever decides knows.
+- An undo that a run promised: Workflows checks first that the change is
+  still its own.
+- An `http.send@1` whose outcome Workflows was checking at the time of the
+  backup, on a connection with an [`idempotency_header`](http.md#when-the-outcome-is-unknown).
+  It goes out again within the usual 15 minutes.
+
+A run whose time was over when the region opened ends `timed_out`, and
+nothing of it is held, although its last action may have gone out. It has
+`restored`, like every run from before the restore.
+
+### What else changes for such a run
+
+- A [failure handler](failures.md) or a `timed_out` branch takes over only
+  from a read or a Python step. After any other step, such as an action, an
+  approval, a signal, a child run or a map, nobody knows how far the run got,
+  so a handler could undo what really happened. The step ends with its own
+  reason, nothing after it runs, and its `detail_code` is
+  `restored_no_handler`. The run counts as failed: it shows in the failure
+  numbers, and `monitor.failures` tells of it. The `denied` branch of an
+  approval runs as always.
+- A `map` that may go on without some items (mode `settled`, or a `quorum`)
+  goes on only when every item completed.
+- The run goes on from the backup, so a read, an answer or an activity can
+  give something else than the first time, and the run can take another
+  branch. Every outside action on that branch is held too.
+
+### Decide what to send
+
+`workflow held list` shows the held actions. Those that would reconnect an
+isolated host come first: the host stays isolated until you decide.
+
+```bash
+limacharlie --oid "$OID" workflow held list
+```
+
+Before you send an action, look at its target: did the change, the message or
+the ticket already arrive? A held action may have been done before the
+restore, so sending it can do it a second time. Then send it or drop it:
+
+```bash
+limacharlie --oid "$OID" workflow held send --run-id "$RUN_ID"
+limacharlie --oid "$OID" workflow held drop --run-id "$RUN_ID"
+```
+
+Add `--step`, `--job-id` or `--effect-id` when a run holds several actions.
+For many at once, use `--workflow NAME` or `--everything` with `--reason`,
+for the organization you use or with `--group`, `--oid`, `--oids` or
+`--all-orgs`. `--dry-run` shows what would happen. A decision about many also
+covers what the same runs would hold later, so you do not have to come back
+for each step. When a decision about many fails part way, run it again with
+the same `--decision-id`: nothing is done twice.
+
+- **Who may decide:** a user or an API key with `workflow.run.get` and
+  `workflow.approve`. To send an action whose approval is still valid, you
+  must be somebody who could have given that approval: not the one who started
+  the run, and one of the policy's `approvers` when it names any. Otherwise
+  the send is refused with `DECIDER_NOT_ALLOWED`. An action whose approval has
+  expired asks for it again, for exactly the same action, and goes out only
+  once it is given.
+- **Drop:** the step ends `failed` with the reason `restored_unclear`
+  (`cancelled` in a run that was cancelled or stopped), no handler takes over,
+  and nothing after it runs. It never says "not sent": the action may have
+  gone out before the restore. A host that the action would have reconnected
+  stays isolated: `held drop` prints how to reconnect each one, and
+  `--reconnect-file` writes those commands to a file first. Keep it, because
+  nothing lists these hosts again.
+- **A drop is final.** A later "send" about many leaves out what an earlier
+  "drop" covers, and says how many it left out in `already_dropped`. After a
+  "drop" of one workflow, a "send" about everything sends everything but that
+  workflow. Only a "send" for that workflow lifts it, and only for what is held
+  after it. `held send --run-id` is refused with `STATE_CHANGED` for an
+  action that is dropped. An approval given more than a minute after the drop
+  lets that one action send. To do a dropped action after all, start a new
+  run.
+- **Without a decision**, a held step waits 7 days. The time limits of the
+  step and its run move by as much. Then it ends as if it were dropped. When
+  the run ends or is stopped first, the step ends the same way.
+- **Settle it yourself:** when you find at the target that the action was
+  done, [settle the step](#settle-it-as-applied-or-not-applied) as `applied`.
+  Nothing sends or drops it after that.
+- When the service refuses what was sent after the restore, that says nothing
+  of the first action: the service may refuse it because it was done. The step
+  ends with the refusal, and [the run's changes](#see-what-a-run-changed) show
+  the action as `unclear` with `restored_unclear`.
+
+If the region is restored once more, what is still held waits 7 days again,
+and the earlier decisions about many no longer count.
+
+### What new runs cannot know
+
+Nothing is held of a run that begins after the restore for something new. It
+still misses what the lost time wrote:
+
+- A [table](data.md) is as it was at the time of the backup, without the rows
+  written since.
+- An operation key used in that time is free again, so a business key does not
+  stop a second write.
+- A start that a webhook or a client sends again, because the first answer was
+  lost, starts a new run: neither the first run nor its idempotency key is in
+  the backup. A start by a D&R rule or a schedule counts from when it happened,
+  so that run is held instead.
+
+So after a restore, check whether the first start did its work before you send
+it again.
 
 ## Recover a failed run
 
