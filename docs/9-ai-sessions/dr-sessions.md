@@ -294,7 +294,11 @@ The budget comes from one of two places:
 - **`task_budget_tokens`**, if you set it. This value is used as is. `0` tells the model no budget at all. Any other value must be at least `20000`.
 - **`max_budget_usd`**, if you do not. The budget is `max_budget_usd` divided by the model's output price per token. For example, at $20 per million output tokens, $1 gives 50,000 tokens. The price depends on the model, so a pricier model gets fewer tokens for the same dollars. If this works out to fewer than 20,000 tokens (under about $0.40 at $20 per million), the model is told no budget at all, since 20,000 is the smallest budget the model accepts.
 
-A tight `max_budget_usd` can therefore leave the agent almost nothing after its starting context, or less than the starting context itself. The agent then skips tool calls and says it is out of tokens, even though it has spent very little money. `max_budget_usd` stays the hard spending cap in every case, whatever the token budget is.
+A tight `max_budget_usd` can therefore leave the agent almost nothing after its starting context, or less than the starting context itself. The agent then skips tool calls, cuts its final answer short or says it is out of tokens, even though it has spent very little money. The session can still end as `completed`. `max_budget_usd` stays the hard spending cap in every case, whatever the token budget is.
+
+If the token budget is under 120,000 tokens, the session history shows a `task_budget_low` warning, and the agent form in the web app warns you before you save. To fix it, set `task_budget_tokens` to `200000` or more.
+
+Not every Claude model takes a token budget. Sonnet 5.5 and the Haiku models are told none, and the session history shows `task_budget_skipped`.
 
 The token budget is a Claude feature. On other [providers](providers.md) it is not applied, and requesting `task_budget_tokens` there surfaces a notice.
 
@@ -719,7 +723,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 ### Session Failing
 
 - Check `max_turns` isn't too low for the task
-- If the agent skips tool calls and says it is out of tokens, raise `max_budget_usd` or set `task_budget_tokens` (see [How the Token Budget Works](#how-the-token-budget-works))
+- If the agent skips tool calls, cuts its answer short or says it is out of tokens, look for a `task_budget_low` warning in the session history, then raise `max_budget_usd` or set `task_budget_tokens` (see [How the Token Budget Works](#how-the-token-budget-works))
 - Verify MCP server URLs and authentication
 - Review session logs for error messages
 
