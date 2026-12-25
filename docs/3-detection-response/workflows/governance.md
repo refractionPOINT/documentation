@@ -567,7 +567,8 @@ with `backlog_runs`.
 
 A paused policy has no thresholds, so a pause clears the open alerts of all
 three: `workflow_backlog_cleared`, `workflow_lag_cleared`, and
-`workflow_limit_cleared` with `limit: queue_full`. Such a cleared alert does
+`workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`,
+like any clear of a threshold. Such a cleared alert does
 not mean that the work is done: runs can still be open, and events can still
 wait.
 

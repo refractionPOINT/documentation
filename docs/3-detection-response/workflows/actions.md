@@ -402,9 +402,11 @@ Cases already opens a case for every detection of the organization. A case
 that the workflow opens is then a second one. Only when the request passes
 that `detection` and Cases already holds it does `cases.create@1` return the
 existing case, with `created: 0` and the outcome `existing_detection`.
-That case keeps its own summary and severity: those of the request are not
-written. To set them, read the case with `cases.get@1` and change it with
-`cases.update@2`, or add your text with `cases.note@2`.
+It does not change that case: the summary and the severity of the request
+are not applied. Cases can be faster than the workflow, so this happens
+when Cases opens cases by itself. To set them, read the case with
+`cases.get@1` and change it with `cases.update@2`, or add your text with
+`cases.note@2`.
 `detection` is the detection as LimaCharlie writes it, and needs `detect_id`,
 1 to 128 bytes.
 Pass `cat`, `source`, `routing` (with `sid` and `hostname`) and `detect_mtd`
