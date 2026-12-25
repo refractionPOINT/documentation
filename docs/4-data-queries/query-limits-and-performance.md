@@ -515,7 +515,33 @@ When you do not know the IDs, select by attribute instead - for example `plat ==
 
 For "top N" style questions, always add `ORDER BY(...) LIMIT N` so the result set is capped instead of returning every matching row. See [Sorting and Limiting Results](lcql-examples.md#sorting-and-limiting-results) for the full syntax.
 
-With an `ORDER BY` or an aggregation, `LIMIT` makes the result smaller, not the scan. The query still reads and bills for the whole time range, because the top `N` rows are only known once every matching event has been read. To make such a query faster or cheaper, [narrow its scope](#narrow-the-scope-early). Without a sort or an aggregation, `LIMIT` does reduce the scan: the search can stop once it has enough events.
+This makes the result smaller, not the scan. See the next section for how to reduce what the query reads.
+
+### Make LIMIT Queries Scan Less
+
+`LIMIT` only shortens the scan of a query with no `ORDER BY`, no aggregation and no stateful filter such as `with child`. That query can stop soon after it has found enough events. Every other query reads and bills for its whole time range, whatever the `LIMIT`, because its answer is only known once every event has been read.
+
+**Leave out `ORDER BY` when any matching events will do.** To see a few examples of an event, this query reads the full 24 hours just to sort them:
+
+```lcql
+-24h | plat == windows | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" | event/FILE_PATH as Path event/COMMAND_LINE as CommandLine ORDER BY(Path asc) LIMIT 20
+```
+
+Without the sort, it can stop once it has 20:
+
+```lcql
+-24h | plat == windows | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" | event/FILE_PATH as Path event/COMMAND_LINE as CommandLine LIMIT 20
+```
+
+**Shorten the time range when you need a sort or an aggregation.** A smaller `LIMIT` does not make a "top N" query cheaper, but a shorter range does. Try the query on one hour first, then widen it once it returns what you want:
+
+```lcql
+-1h | plat == windows | WEL | event/EVENT/System/EventID == "4625" | event/EVENT/EventData/IpAddress as SourceIP COUNT(event) as FailedAttempts GROUP BY(SourceIP) ORDER BY(FailedAttempts desc) LIMIT 50
+```
+
+**Name the sensors and the event type.** This helps every query, with or without a `LIMIT`. See [Narrow the Scope Early](#narrow-the-scope-early).
+
+**Expect a rare match to read a lot.** A query that finds fewer than `N` events never reaches its `LIMIT`, so it reads the whole time range. Use a short range when you are not sure the event is there.
 
 ### Aggregate Instead of Pulling Raw Events
 
@@ -524,6 +550,8 @@ When you only need counts or summaries, use `COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG
 ### Split Large Aggregations
 
 If an aggregation over a wide time range is slow or times out, break it into smaller incremental time windows and combine the results, as described in [Working around whole-timeline timeouts](#query-timeouts) above.
+
+Leave the `LIMIT` out of each window when you split a "top N" aggregation, and pick the top `N` after you combine the results. A group can be just below the top `N` in every window and still belong in the top `N` overall.
 
 ### Fetch Large Result Sets in Batch Mode
 
@@ -538,6 +566,7 @@ This changes throughput and the total time to complete the whole search, not the
     - Returning whole events when you only need a few fields - add a projection instead.
     - Grouping by a near-unique field such as a full command line, a raw timestamp, or a per-event identifier - this produces millions of groups and blows past the aggregation guardrails. Group by a coarser field.
     - Unbounded aggregations with no `LIMIT` - cap the output with `ORDER BY(...) LIMIT N`.
+    - Counting on `LIMIT` to make a sorted or aggregated query cheaper - it still reads the whole time range. [Reduce what it scans](#make-limit-queries-scan-less) instead.
     - Paging a large export to the end in the default `interactive` mode - every page pays the same fixed per-page cost, so a long pagination pays it far more often than it needs to. Ask for [batch mode](#search-modes) instead, where it is available.
 
 ## Troubleshooting

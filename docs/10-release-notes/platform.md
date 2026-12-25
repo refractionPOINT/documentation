@@ -22,9 +22,9 @@ An LCQL `LIMIT` now always applies to the finished result of an aggregation or a
 #### What to expect
 
 - Affected searches can return different, correct results from now on. If you saved or reported numbers from one, run it again.
-- Aggregations and sorted searches that used to stop early read the whole time range, so they can take longer and cost more than before. [Narrow the scope](../4-data-queries/query-limits-and-performance.md#narrow-the-scope-early) of the search to reduce both.
+- Aggregations and sorted searches that used to stop early read the whole time range, so they can take longer and cost more than before. See [Make LIMIT Queries Scan Less](../4-data-queries/query-limits-and-performance.md#make-limit-queries-scan-less) for how to reduce both.
 - With a path that has no position, an event with several items in the list is grouped by its whole list of values. Use a position, such as `[0]`, to group by one item.
-- A search with a `LIMIT` but no sort or aggregation still stops as soon as it has enough events.
+- A search with a `LIMIT` but no sort, aggregation or stateful filter still stops as soon as it has enough events.
 
 See [LIMIT Syntax](../4-data-queries/lcql-examples.md#limit-syntax).
 

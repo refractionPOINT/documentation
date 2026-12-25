@@ -700,6 +700,7 @@ What `LIMIT` does depends on the query:
 | Query | What `LIMIT N` returns | Does it scan less? |
 |-------|------------------------|--------------------|
 | Filter, or a projection that only selects fields | The first `N` matching events found. | Yes. The search can stop once it has `N` events. |
+| Stateful filter, such as `with child` | Up to `N` matches. | No |
 | `ORDER BY` | The first `N` rows of the whole time range, in sorted order. | No |
 | Aggregation (`COUNT`, `SUM`, `GROUP BY`, and similar) | `N` finished groups. Every count, sum and other value covers the whole time range. | No |
 
@@ -710,6 +711,8 @@ What `LIMIT` does depends on the query:
 ```
 
 A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns `N` of the groups, in no particular order. Add an `ORDER BY` to choose which ones you get.
+
+To make a query with a `LIMIT` faster or cheaper, see [Make LIMIT Queries Scan Less](query-limits-and-performance.md#make-limit-queries-scan-less).
 
 ### Top N Noisiest Destination Ports
 
