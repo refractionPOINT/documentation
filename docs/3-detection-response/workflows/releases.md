@@ -290,6 +290,32 @@ and the [Infrastructure extension](../../5-integrations/extensions/limacharlie/i
 report each refused record with its reason, field and message. In your own
 client, see [Errors](api.md#errors).
 
+### Warnings on a policy that is taken
+
+A policy write can be taken and still come with `warnings`. Each has a
+`code`, a `field` and a `message`, a sentence that starts with the field. A
+paused policy gets none, and neither does a policy with `inspect_seconds: 0`
+for the `inspect_fields` warnings.
+
+| Code | Field | Meaning and fix |
+| --- | --- | --- |
+| `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
+| `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
+| `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
+| `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
+| `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
+| `highlight_never_shown` | `inspect_fields` | The name has a part such as `auth`, `token`, `headers` or `body`, which could hold a credential, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. |
+
+One warning names at most four fields, and counts the others. A client that
+does not know a code shows its message. No warning does not prove that a
+channel exists: the service cannot always look. The channel and
+`messages_not_granted` warnings show later in the workflow's
+[health](operations.md#numbers) too, as `monitor_warnings`.
+
+The answer of the write, and of a validation, has them in `warnings`.
+`limacharlie hive set` and `hive validate` print that answer, and the exit
+status stays 0.
+
 Disabling, deleting or pausing a policy, and changing only live controls or
 metadata, need no check and work even while Workflows is unavailable.
 

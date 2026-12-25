@@ -838,10 +838,14 @@ To hear of it, add a D&R rule on the event. Its response must go another way
 than the channel that failed, for example a detection or another output:
 
 ```yaml
-target: deployment
-event: workflow_message_undelivered
-op: exists
-path: event/workflow
+detect:
+  target: deployment
+  event: workflow_message_undelivered
+  op: exists
+  path: event/workflow
+respond:
+  - action: report
+    name: workflow-message-undelivered
 ```
 
 ## Approvals
