@@ -1370,9 +1370,11 @@ the same `--decision-id`: nothing is done twice.
   has not gone out yet. A request that is already on its way is not taken
   back, and when its answer is lost, it waits for a person.
   `held send --run-id` is refused with `STATE_CHANGED` for an action that is
-  dropped. An approval lets one dropped action send only when every vote comes
-  more than a minute after the drop. To do a dropped action after all, start a
-  new run.
+  dropped. One case differs: an action that still waits for its approval when
+  you drop. When every vote of its approval comes clearly after the drop, the
+  approval is a new decision about that one action, and the action sends. A
+  vote given before the drop, or at about the same time, leaves it dropped. To
+  do any other dropped action after all, start a new run.
 - **Without a decision**, a held step waits 7 days. The time limits of the
   step and its run move by as much. Then it ends as if it were dropped. When
   the run ends or is stopped first, the step ends the same way.
