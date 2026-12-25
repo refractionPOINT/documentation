@@ -376,10 +376,21 @@ limacharlie workflow test --project demo
 - `decision@1` is a branch-only starter. `activity@1` adds a Python activity
   with a separate helper you can unit test.
 - In the console, open **Library** and select **New workflow**. **Start from an
-  example** offers seven starters: `decision`, `activity`, `detection-triage`,
-  `fanout-assess`, `shift-digest`, `snooze-recheck` and `containment-plan`.
-  Each says what it does, and what it needs besides its files, such as
-  `allow_schedule` in the policy for `shift-digest`.
+  example** offers nine starters: `decision`, `activity`, `detection-triage`,
+  `fanout-assess`, `shift-digest`, `snooze-recheck`, `containment-plan`,
+  `isolate-with-approval` and `check-indicator`. Each says what it does, and
+  what it needs besides its files, such as `allow_schedule` in the policy for
+  `shift-digest`.
+- `isolate-with-approval` opens a case for a detection, asks a person, and
+  isolates the host only after a yes. It writes the outcome into the case and
+  tells a channel. A no, or no answer within four hours, leaves the host
+  alone. It needs an identity, a Feedback channel and the grants it lists.
+- `check-indicator` asks an outside service about a domain, a hash or an IP
+  address, through a connection whose credential the workflow never sees. No
+  answer, a refused credential or an unexpected answer gives `unknown`, never
+  `clean`. Point its connection at your own service.
+- Each starter has its own tests, so you can change it and run
+  `limacharlie workflow test`.
 - `lock` records exact dependency inputs and the installed compiler, runtime,
   catalog and adapter pins. Validation and builds always enforce the lock.
 - `build` writes a local bundle with the plan and source map. You do not need
