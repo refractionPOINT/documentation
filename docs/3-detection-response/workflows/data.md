@@ -72,6 +72,15 @@ value kept whole, a member with a secret in its name, such as `apiToken`, is
 left out, while `author` and `max_tokens` are kept. Selectors are checked against the
 package and catalog. Activity logs are kept only with `activity.log`.
 
+`inspect_fields` reads the steps of the run itself. The value of a step
+inside a `w.group` or a `w.map` does not show when you inspect the run. It
+shows only when you inspect the job of that group or item:
+`workflow run inspect --run-id "$RUN_ID" --job-id "$JOB_ID"`. To see such a
+value for the run, return it from the group, and select the step outside
+that uses it. `capture_fields` does take a step inside a group, so a list
+copied from `capture_fields` to `inspect_fields` can hold names that do not
+show for the run.
+
 Omitting capture does not mean capture everything: such a run is not recorded,
 and you cannot export or [replay](testing.md#replay-recorded-observations) it
 later. Required evidence can prevent
