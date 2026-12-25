@@ -27,6 +27,9 @@ a Linux container.
 
 ## Install the CLI
 
+The released `limacharlie` package does not include Workflows yet. These
+commands work with the first release that does.
+
 ```bash
 pip install limacharlie pytest
 ```

@@ -4,6 +4,9 @@ description: Write automation as a tested Python project, deploy it as two Hive 
 
 # Workflows (experimental)
 
+Workflows is not available yet in any production region. It will be opened
+region by region.
+
 Use Workflows to automate a response that spans several steps or needs to
 wait. A workflow can batch the detections of one host for 15 minutes, score
 them in Python, read a feature flag, ask an analyst to approve a quarantine
