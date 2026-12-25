@@ -235,6 +235,35 @@ finds `late_ms` there only when it also reads `trigger["late_ms"]`. A replay
 gives the value of the recorded run. In a test, set `late_ms` in the trigger
 of a `dr` or `schedule` start; see [Write a pytest test](testing.md#write-a-pytest-test).
 
+### When an organization starts very many runs
+
+A region can hold back an organization that starts very many runs at once,
+so that one burst does not take all the starts the region has. Some of its
+starts then begin later. Nothing is refused for good, except as below.
+
+- The starts of an organization are shared between its workflows. A
+  workflow with up to 60 starts a minute never waits because another
+  workflow of the same organization is busy.
+- A start by a D&R rule waits in the queue for late starts and can begin in
+  another order. Its run shows how late it began in `late_ms`.
+- A start by a webhook, a person or an API key is accepted, and its run
+  begins later: `not_before_ms` says when. The run's time limit counts from
+  then. A run that waits counts as active, also for `max_active`.
+- An event with a key that a run already has joins that run as always. For
+  a new key, the run begins later, so the events of the key keep their
+  order.
+- Schedules and child runs never wait.
+- No start waits longer than `max_start_delay_seconds`. A rule's start that
+  would wait longer is dropped. A webhook or API start that would wait longer
+  is refused with `CAPACITY_BUSY`: nothing happened, and the sender can send
+  it again. With `max_start_delay_seconds: 0`, a start that is held back is
+  dropped at once: use it when an action is only worth doing on time.
+- Nothing is silent. The
+  [`workflow_starts_late`](operations.md#health-events) event has
+  `reason: start_pace`, with `count`, `late_ms` and `too_old`, and the
+  workflow's [health](operations.md#numbers) has `starts_held_last_hour` and
+  `starts_dropped_last_hour`.
+
 ### Fields that can be missing
 
 Not every detection has a hostname. A template that names a field the event
