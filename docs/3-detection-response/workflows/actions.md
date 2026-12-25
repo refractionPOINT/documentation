@@ -619,6 +619,11 @@ of `sensor.task`.
   it was isolated already, by somebody else or an earlier run. Then leave it
   alone: branch on `changed` before a `sensor.rejoin@1`. LimaCharlie does not
   check who isolated a host when a workflow rejoins it.
+- Keep a list of hosts that must never be isolated in a
+  [Lookup](../../7-administration/config-hive/lookups.md), and check it with `lookup.get@1` before the step. Not in a
+  [table](data.md#shared-tables): if the region is
+  [restored from a backup](operations.md#after-a-restore), a table goes back
+  to the time of the backup, and a Lookup does not.
 - `sensor.tag@1` adds tags with `add` and removes them with `remove`: 1 to 16
   tags in all, none in both lists and none with spaces around it. `ttl_s`
   (1 second to 1 year) makes the added tags expire. Use it only with `add`.

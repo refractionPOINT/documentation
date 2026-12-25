@@ -179,6 +179,12 @@ operators can change. Each table is a `workflow_table` Hive record, so its
 definition deploys with the rest of your IaC. Its records are not Hive
 records: they change at run time.
 
+If the region is [restored from a backup](operations.md#after-a-restore), its
+tables go back to the time of the backup. So keep a list that must hold for
+safety, such as hosts that must never be isolated, in a
+[Lookup](../../7-administration/config-hive/lookups.md) instead, and read it with `lookup.get@1`. A restore does not
+change Lookups.
+
 ```yaml
 hives:
   workflow_table:

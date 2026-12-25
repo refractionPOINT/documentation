@@ -1365,11 +1365,14 @@ the same `--decision-id`: nothing is done twice.
 - **A drop is final.** A later "send" about many leaves out what an earlier
   "drop" covers, and says how many it left out in `already_dropped`. After a
   "drop" of one workflow, a "send" about everything sends everything but that
-  workflow. Only a "send" for that workflow lifts it, and only for what is held
-  after it. `held send --run-id` is refused with `STATE_CHANGED` for an
-  action that is dropped. An approval given more than a minute after the drop
-  lets that one action send. To do a dropped action after all, start a new
-  run.
+  workflow, also what it holds later. Only a "send" for that workflow lifts it,
+  and only for what is held after it. A "drop" after a "send" still stops what
+  has not gone out yet. A request that is already on its way is not taken
+  back, and when its answer is lost, it waits for a person.
+  `held send --run-id` is refused with `STATE_CHANGED` for an action that is
+  dropped. An approval lets one dropped action send only when every vote comes
+  more than a minute after the drop. To do a dropped action after all, start a
+  new run.
 - **Without a decision**, a held step waits 7 days. The time limits of the
   step and its run move by as much. Then it ends as if it were dropped. When
   the run ends or is stopped first, the step ends the same way.
@@ -1389,8 +1392,10 @@ and the earlier decisions about many no longer count.
 Nothing is held of a run that begins after the restore for something new. It
 still misses what the lost time wrote:
 
-- A [table](data.md) is as it was at the time of the backup, without the rows
-  written since.
+- A [table](data.md#shared-tables) is as it was at the time of the backup,
+  without the rows written since. A restore does not change
+  [Lookups](../../7-administration/config-hive/lookups.md), so keep a list that keeps things safe, such as hosts that
+  must never be isolated, in a Lookup and read it with `lookup.get@1`.
 - An operation key used in that time is free again, so a business key does not
   stop a second write.
 - A start that a webhook or a client sends again, because the first answer was
