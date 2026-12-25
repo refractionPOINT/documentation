@@ -270,7 +270,7 @@ Sign-in and audit logs from the services your people use, brought in by adapters
 
 ### Cloud Security (CNAPP) {#cloud-security}
 
-- What it does: Reviews cloud and SaaS accounts without an agent: risky settings, exposed access, identity risk, attack paths and vulnerabilities, across AWS, Google Cloud, Azure, Oracle Cloud, Entra ID, Okta, Google Workspace, GitHub and more.
+- What it does: Reviews cloud and SaaS accounts without an agent: risky settings, exposed access, identity risk, attack paths and vulnerabilities, across AWS, Google Cloud, Azure, Oracle Cloud, Entra ID, Okta, Google Workspace, GitHub, ServiceNow, SAP BTP and more. It also checks how the CrowdStrike and SentinelOne consoles are configured.
 - Good fit for: Anyone with a cloud account, an identity provider or a source-control organization.
 - Requires: none
 - You provide: An administrator of each provider creates a read-only credential.

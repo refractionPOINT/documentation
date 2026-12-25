@@ -31,7 +31,7 @@ Common fields (all provider types):
 
 | Field | Meaning |
 |---|---|
-| `provider_type` | `gcp` \| `aws` \| `azure` \| `oci` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
+| `provider_type` | `gcp` \| `aws` \| `azure` \| `oci` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `servicenow` \| `sap_btp` \| `crowdstrike` \| `sentinelone` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
 | `credentials` | A `hive://secret/<name>` reference. The credential itself lives in the secret Hive — it is **not** stored inline. |
 | `compliance_credentials` | Optional second `hive://secret/<name>` reference for providers with a second credential plane (today: Anthropic's compliance/analytics key). |
 | `internal_domains` | Your own email domains (bare domains, no `@`) beyond the discoverable primary — human identities outside this set are classified external. |
@@ -53,6 +53,10 @@ Per-provider scope fields:
 | `1password` | `onepassword_scim_url` — the SCIM bridge URL; the credential is the SCIM bearer token |
 | `auth0` | `auth0_domain` — the canonical tenant domain (`*.auth0.com`); the credential is an M2M app authorized for the Management API |
 | `cloudflare` | `cloudflare_account_id` — the 32-hex account id |
+| `servicenow` | `servicenow_instance` — the instance's own host name (`*.service-now.com`, or `*.servicenowservices.com` for the US government cloud), not a custom URL. The credential is an OAuth client or an integration user |
+| `sap_btp` | `sap_btp_global_account` — the GUID of the global account. The credential holds the Cloud Management service key and the read-only API credentials |
+| `crowdstrike` | `crowdstrike_cloud` — `us-1`, `us-2`, `eu-1`, `us-gov-1` or `us-gov-2` — and `crowdstrike_cid`, the customer ID (32 hexadecimal characters, with or without the checksum). The credential is an API client with read scopes |
+| `sentinelone` | `sentinelone_console` — the console host name (`*.sentinelone.net`). The credential is the API token of a service user |
 | `github` | `github_org`, `github_app_id`, `github_installation_id` — a GitHub App installed on the org; the App private key is the credential. Optional `github_actions_app_id`, `github_actions_installation_id` and `actions_credentials`, set together, name a separate GitHub App for Code Security's writes (pull-request checks and AutoFix); without them the connection's own App is used |
 | `gitlab` | `gitlab_namespace` — the group's full path (or a user namespace); optional `gitlab_base_url` — the https root of a self-managed instance. The credential is an access token with `read_api` + `read_repository` |
 | `bitbucket` | `bitbucket_workspace` — the Bitbucket Cloud workspace slug. The credential is an Atlassian API token with `read:repository:bitbucket`, `read:workspace:bitbucket` and `read:user:bitbucket` |
@@ -248,8 +252,33 @@ Controls which Cloud Security events reach the organization's event stream:
 | `resource_events` | `cloud_resource.*` inventory change events | off |
 | `finding_events` | `cloud_finding.*` lifecycle events | on |
 | `ops_events` | operational events — `cloudsec.sweep_failed` and the [Code Security events](code-security/reference.md#events) | off |
-| `severity_floor` | drop finding events below this severity (`CRITICAL` … `INFO`); the first-sync summary still counts the whole estate | none |
+| `severity_floor` | drop `cloud_finding.created` and `.updated` events below this severity (`CRITICAL` … `INFO`); `.closed` is always sent, and the first-sync summary still counts the whole estate | none; for container image findings, see the table below |
 | `suppress_first_sync` | emit one summary instead of a per-finding flood on the first / rebuild sweep | on |
+
+Which finding events you get for each `severity_floor`:
+
+| `severity_floor` | Container image findings | All other findings |
+|---|---|---|
+| not set | every severity, or critical and high only where the default limit below applies | every severity |
+| `INFO` | every severity | every severity |
+| `LOW`, `MEDIUM`, `HIGH` or `CRITICAL` | that severity and above | that severity and above |
+
+- **Where the default limit applies:** in some organizations with more than about
+  131,000 open container image findings. LimaCharlie turns it on for an
+  organization together with its complete image findings list. It never turns on
+  by itself when your number of findings grows.
+- **A value you set always wins over the default limit.** Set `INFO` to get every
+  event, including those of medium and low image findings.
+- **With several `emission` records, the highest floor applies.** `INFO` is the
+  lowest, so it has no effect next to a record that sets `HIGH`.
+- **`cloud_finding.closed` is always sent under a floor you set**, whatever the
+  severity, so a finding you were told about never stays open in your tools.
+- **Under the default limit,** an image finding that rises to high arrives as `cloud_finding.created`. One that
+  falls to medium or low arrives as `cloud_finding.closed` with
+  `closed_reason: below_severity_floor`, although it is still open. If a rule
+  resolves cases on that event, see
+  [the variant that skips it](automation.md#findings-cases-automation).
+- **The floor affects events only.** Every finding stays in the console and in the API.
 
 See [Findings are events too](findings.md#findings-are-events-too) for the full
 event taxonomy.
