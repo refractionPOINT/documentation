@@ -351,6 +351,10 @@ policy's `max_activity_attempts`. The run's history shows them as `ready` with
 the reason `platform_rerun`. If the reruns are lost too, the step fails as the
 table says, and your `retry` applies.
 
+A planned stop of the platform, such as an update, interrupts nothing.
+Running steps, writes and AI questions end first, and nothing runs again
+because of it. Only a crash can make a step run again this way.
+
 The platform never reruns what your code did: an exception, a `MemoryError`, a
 timeout, an output that is too large, a module that did not import, or a
 `ctx.read` that failed. One exception: the platform can't tell a lost machine

@@ -31,8 +31,9 @@ the records use, and `artifact_sha256`, which names one built package.
   package. To publish to several organizations in one upload, repeat
   `--target OID` for **every** recipient, including your own organization if
   it needs the package. A publish takes up to 2,048 targets in the same
-  region, and the caller needs `workflow.set` in each. Publish once per
-  region for organizations in other regions.
+  region, and the caller needs `workflow.set` in each. Publishing to other
+  organizations needs a user API key or a login. Publish once per region for
+  organizations in other regions.
 - **Build once per region.** The region keys the build and test result by
   package digest. When another organization already published the same
   bytes, the region verifies your upload and reuses the result without
