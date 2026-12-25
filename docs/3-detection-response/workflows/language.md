@@ -328,10 +328,11 @@ What an activity step reports, and when it is retried:
 
 ### When the platform loses a step
 
-An update or a change of scale of the platform normally makes no reruns: the
-platform starts no new steps on a part that is told to stop, and lets those
-that run end where they are, with their reads, writes and questions to an AI.
-What is lost without notice, such as a crash or a lost machine, runs again.
+A planned stop of the platform, such as an update or a change of scale,
+interrupts nothing and makes nothing run again. The platform starts no new
+steps on a part that is told to stop, and lets those that run end where they
+are, with their reads, writes and questions to an AI. Only what is lost
+without notice, such as a crash or a lost machine, runs again.
 
 When a sandbox fails to start, or the platform fails before the step's code could start,
 the step is offered again at once as the same attempt, up to three starts in
@@ -350,10 +351,6 @@ run's deadlines. These reruns don't count against `max_attempts` or the
 policy's `max_activity_attempts`. The run's history shows them as `ready` with
 the reason `platform_rerun`. If the reruns are lost too, the step fails as the
 table says, and your `retry` applies.
-
-A planned stop of the platform, such as an update, interrupts nothing.
-Running steps, writes and AI questions end first, and nothing runs again
-because of it. Only a crash can make a step run again this way.
 
 The platform never reruns what your code did: an exception, a `MemoryError`, a
 timeout, an output that is too large, a module that did not import, or a

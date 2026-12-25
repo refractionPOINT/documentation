@@ -476,7 +476,7 @@ extension, which runs in the United States: see
 | `volume_per_hour` (1 to 1,000,000) | This many runs started in the current hour |
 | `backlog_runs` (1 to 1,000,000) | Active runs, waiting runs and pending keys add up to this |
 | `queue_depth` (1 to 1,000,000) | This many keyed events are queued |
-| `lag_seconds` (10 to 86,400) | The oldest due step or pending key is this old |
+| `lag_seconds` (10 to 86,400) | The oldest work that could go on has waited this long. See [Health checks](#health-checks). |
 | `channel` | Also send alerts to this [Feedback](../../5-integrations/extensions/limacharlie/feedback.md) channel. The policy also needs `identity`, and `ext-feedback/send_notification` in `extensions`. |
 
 ### When a person has to settle an action
@@ -556,6 +556,20 @@ thresholds within seconds. Reaching one emits `workflow_backlog`, `workflow_queu
 `limit: queue_full` and `reason: queue_depth`) or `workflow_lag_cleared`
 once. Set them to hear about a backlog before a limit refuses work. Failures and limit hits are reported without any monitor
 setting. See [Health events](operations.md#health-events).
+
+Lag is how long the oldest work that could go on has waited: a step that is
+overdue, or an event that waits for its run while no run holds its key. An
+event counts from its arrival. When the run that held its key ends, the time
+the event waited behind that run counts too. Events queued behind a run that
+holds their key are not lag, and neither are runs that wait for an approval,
+a signal or a timer. Watch those events with `queue_depth` and those runs
+with `backlog_runs`.
+
+A paused policy has no thresholds, so a pause clears the open alerts of all
+three: `workflow_backlog_cleared`, `workflow_lag_cleared`, and
+`workflow_limit_cleared` with `limit: queue_full`. Such a cleared alert does
+not mean that the work is done: runs can still be open, and events can still
+wait.
 
 ## Shared connections
 
