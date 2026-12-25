@@ -256,19 +256,22 @@ starts then begin later. Nothing is refused for good, except as below.
 - A start that the policy refuses, for example because the workflow is
   paused, is refused as always and does not wait. A pause also ends the
   starts that already wait: they do not run after it.
-- No start waits longer than `max_start_delay_seconds`. A rule's start that
-  would wait longer is dropped. A webhook or API start that would wait longer
-  is refused with `CAPACITY_BUSY`: nothing happened, and the sender can send
-  it again. With `max_start_delay_seconds: 0`, a start that is held back is
-  dropped at once: use it when an action is only worth doing on time.
+- No start waits longer than `max_start_delay_seconds` (2 hours by
+  default). A rule's start that would wait longer is dropped: the rule's
+  organization gets a [`workflow_trigger_refused`](operations.md#health-events)
+  event with `START_TOO_OLD`, and the start counts in `too_old`. A webhook or
+  API start that would wait longer is refused with `CAPACITY_BUSY`: nothing
+  happened, and the sender can send it again.
+- With `max_start_delay_seconds: 0`, nothing that is held back waits: a
+  rule's start is dropped at once, and a webhook or API start is refused with
+  `CAPACITY_BUSY`. Use it when an action is only worth doing on time.
 
 The workflow's [health](operations.md#numbers) shows how many starts had to
 wait in the last hour, in `starts_held_last_hour`, and the
 [`workflow_starts_late`](operations.md#health-events) event has
-`reason: start_pace`, with `count`, `late_ms` and `too_old`. The health
-`state` stays `ok`, because nothing is lost: a start is dropped only when it
-would wait longer than `max_start_delay_seconds` (2 hours by default), and
-`starts_dropped_last_hour` counts those. No number says how many starts wait
+`reason: start_pace`, with `count`, `late_ms` and `too_old`. Waiting does
+not change the health `state`, which stays `ok`. `starts_dropped_last_hour`
+counts the starts that were dropped. No number says how many starts wait
 right now.
 
 ### Fields that can be missing

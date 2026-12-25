@@ -238,6 +238,10 @@ remains, `{"status": "failed", "code": "case_merged", "value": {"merged_into": 9
 and a map item then carries it as `merged_into`. A `Fault` cannot say this:
 write it in the suite.
 
+A read whose last try got an error answer is
+`{"status": "failed", "code": "unknown", "value": {"status": 500}}`, for
+`http.get@1` only. The value holds the status and nothing else.
+
 The plugin also adds the pytest options `--workflow-project`,
 `--workflow-suite` and `--workflow-case SUITE/CASE`, and the fixtures
 `workflow_project` and `workflow_fakes`. To use it from your own pytest

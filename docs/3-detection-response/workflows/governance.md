@@ -41,7 +41,7 @@ hold it.
 | `connections` | Inline connections. Every operation refuses them today: use `shared_connections`. |
 | `http_hosts` | Exact hostnames a connection may reach |
 | `targets` | Other organizations the workflow may act in, each with its own identity |
-| `identity` | `hive://secret/<name>`: the identity used for native operations in this organization |
+| `identity` | `hive://secret/<name>`: the identity used for native operations in this organization. Writing the policy needs `secret.get`. |
 | `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case` |
 | `private_actions` | Reserved for [private actions](requests.md#private-actions). No effect yet. |
 | `ai_agents` | The `ai_agent` records that [`w.ask`](requests.md#ask-an-ai-agent) may use. Needs `limits.ai_tokens`. |

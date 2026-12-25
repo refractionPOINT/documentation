@@ -74,7 +74,7 @@ inside the handler only.
 | --- | --- |
 | `failure.step` | The ID of the step that failed |
 | `failure.reason` | Its reason, such as `http_refused` or `sensor_not_found` |
-| `failure.status` | The HTTP status, or 0 when there was no HTTP answer |
+| `failure.status` | The HTTP status that the service answered with, such as 500, also when `failure.reason` is `unknown`. It is 0 only when there was no answer. |
 | `failure.detail` | One sentence of at most 256 bytes, the one the run page shows. Workflows writes it from the reason and the names in the plan, so it holds no text from the destination. Put this one in messages. |
 | `failure.attempts` | The attempts the step made |
 | `failure.get("response", {})` | For `http_refused` only: the status and the kept body. This is the destination's text, under the same rules as an [`http.get@1` result](http.md#what-the-code-can-send). |
@@ -266,7 +266,8 @@ A run that handled a failure ends `completed`, not plain green:
 - The run list says "completed, 1 failure handled", and can list only those
   runs (`run list --handled-failures`). The run has `handled_failures`: the
   `count`, and the `step_id` and
-  `reason` of the first. A handler that ends in `raise` did not handle its
+  `reason` of the first, with the `status` when an outside service's answer
+  ended that step. A handler that ends in `raise` did not handle its
   failure, and is not counted. A child run counts its own.
 - The canvas shows the failed step in amber, marked "failed, handled", with
   its reason, and the edge the run took says "if it fails".
@@ -319,8 +320,8 @@ the placeholders. In the console, the activation form has **Tell this
 channel when a run fails**, filled in when the organization has exactly one
 Feedback channel. A workflow shows "nobody is told when this fails" unless
 a message would really go out: the channel, the identity and the Feedback
-grant are all set. Health has `failure_alert_configured` for it. That flag
-does not check the secret that the identity names, so keep that secret in
+grant are all set, and Feedback can deliver to the channel. Health has
+`failure_alert_configured` for it. That flag does not check the secret that the identity names, so keep that secret in
 place: without it, no message goes out.
 
 The handler's own message has no rate limit: during an outage, it sends one

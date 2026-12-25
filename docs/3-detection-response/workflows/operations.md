@@ -58,7 +58,9 @@ Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 delay), `ended_ms`, and for a run that did not succeed its `failed_step` and the
 `attempts` of that step. For a step in a `map`, `failed_step` is the map.
 A run that handled a failure has `handled_failures`: the `count`, and the
-`step_id` and `reason` of the first. List only those runs with
+`step_id` and `reason` of the first. When an outside service's answer ended
+that step, it also has the `status`, and the `detail_code` `service_error`
+when that answer was an error. List only those runs with
 `run list --handled-failures`, or `handled_failures: true` in the API
 request. No run is in this list and in that of `--state failed_any`. With
 `workflow.approve`, `run list` also has `pending_approvals`: up to 5 approvals
@@ -264,6 +266,10 @@ child workflow), `joining` (the items of a fan-out) or `restore_wait`.
 `ready`, `executing`, `delayed` and `runner` (waiting for a sandbox or running
 in one) mean that the step is in progress. `reason` gives the cause.
 
+A read or an action that waits because the platform was too slow to hand its
+request over is `ready` with the `detail_code` `handoff_slow`. It is tried
+again, and nothing was sent.
+
 A job that started a child workflow has the child's run ID in `child_run_id`,
 and the child's workflow in `child_workflow`. They stay there when the child
 ends the job, and go away when the job moves to its next step. The run graph
@@ -428,7 +434,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
-| `send_window_passed` | The platform couldn't send the action in time, and nothing was sent. The permission to send is checked again every 2 seconds. The platform took a new decision and tried again twice, and each time it was too late. | It counts as `not_sent`, and the step fails. Start again. It is safe. |
+| `send_window_passed` | The platform couldn't hand the request over within the step's `timeout_s`, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key` |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. |
@@ -571,7 +577,7 @@ or `alerting`, and the open alerts. `health list` pages every workflow of
 the organization. The numbers are cheap to poll every minute for
 dashboards.
 
-The four `*_last_hour` numbers count the previous UTC clock hour and the
+The `*_last_hour` numbers count the previous UTC clock hour and the
 current one so far, so they cover between one and two hours.
 `counted_since_ms` is the time they start from. The policy's
 [hourly limits](governance.md#live-controls) and `volume_per_hour` count the
@@ -591,6 +597,17 @@ that secret is missing or disabled, it still says `true`, and no message goes
 out. Otherwise nobody is told; see
 [When nobody wrote a handler](failures.md#when-nobody-wrote-a-handler).
 
+With `workflow_policy.get`, `health get` and `health list` also have
+`monitor_warnings`: the channels of the policy's `monitor` that no message
+can go to, each with a `code`, the `field` and a `message`. The code is
+`channel_not_found` when Feedback has no channel of that name, and
+`channel_unusable` for a web channel, which delivers no messages. When a
+message would go to one of them, `state` is `alerting`, also without an open
+alert. `monitor.channel` always counts, since the notice that a workflow
+needs a rebuild goes there. `failure_alert_configured` is `false` when
+`monitor.channel` is one of them. When the channels cannot be read, nothing
+is said.
+
 Child runs are not in the failure counts. A run counts once, when it ends
 `failed`, `timed_out` or `blocked`. A run in `needs_resolution` waits for a
 person and has not failed: it counts by how it ends, at that time. To list those
@@ -600,6 +617,10 @@ runs, see [Find and inspect runs](#find-and-inspect-runs).
 runs that ended without failing and that a [handler](failures.md) kept going
 after a failed step. `failures_last_hour` and `failures_last_day` do not
 include them.
+
+`slow_handoffs_last_hour` counts the reads and actions of the workflow that
+waited because the platform was too slow to hand their request over, each
+step once. It is absent when there were none.
 
 `unmatched_answers_last_hour` counts [answers by reference](requests.md#answer-from-another-system)
 that found no wait. A rising number means another system answers runs that

@@ -352,10 +352,11 @@ and its retries apply. It never answers without its body.
 | 2xx | The response | Applied, with the response. A body that was dropped leaves it applied. |
 | 3xx | Refused `redirect_refused` | Unknown: the service may have acted |
 | 404 | The response, with `status: 404` | Refused `http_refused` |
-| 408 | Lost: retries apply | Unknown |
-| 429 | Lost: retries apply | [Sent again after a wait](#when-the-service-says-429), or refused `rate_limited` |
+| 408 | Lost: retries, then `failed` with the status | Unknown |
+| 429 | Lost: retries, then `failed` with the status | [Sent again after a wait](#when-the-service-says-429), or refused `rate_limited` |
 | Other 4xx | Refused `http_refused` | Refused `http_refused` |
-| 5xx, timeout, connection lost after sending | Lost: retries, then `timed_out` | Unknown |
+| 5xx | Lost: retries, then `failed` with the status | Unknown |
+| Timeout, connection lost after sending | Lost: retries, then `timed_out` | Unknown |
 | DNS, connection or TLS failed | Lost | `not_sent`: nothing left, and starting again is safe |
 
 A refusal or `not_sent` fails the step. Without a handler, the run ends
@@ -367,13 +368,20 @@ status and what the projection selects. A selected field that this body
 lacks is left out. An unknown outcome is never caught: the step waits for a
 person.
 
-A read that is still lost after its retries ends `timed_out` with the
-reason `unknown`, or `not_sent` when it never went out (DNS, connection or
-TLS failed). It does so with or without a handler. Only such a read, or one
+A read that is still lost after its retries ends with the reason `unknown`.
+When the service answered the last try with 408, 429 or 5xx, the step is
+`failed` with the `detail_code` `service_error`, and the run shows the
+status. It is `timed_out` only when the last try got no answer in time, and
+`not_sent` when the read never went out (DNS, connection or TLS failed).
+Only the last try counts. It does so with or without a handler. Only such a read, or one
 whose time ran out, can go to an
 [`except NoAnswer:`](language.md#continue-after-a-denial-or-no-answer)
 handler. Without one, [`except Failed:`](failures.md) catches it too. To tell a missing object from an error, read it first: a 404 from
 `http.get@1` is an answer with `status: 404`, and the flow can branch on it.
+
+An `http.send@1` that gets such an error answer still has an unknown
+outcome, because a 500 does not prove that nothing happened. It is settled
+as after no answer: see [When the outcome is unknown](#when-the-outcome-is-unknown).
 
 ## When the service says 429
 
@@ -390,6 +398,8 @@ the same operation key.
   next send does not fit in it, the step ends at once with `rate_limited`.
   `retry` does not apply.
 - When the approval runs out first, the step ends with `rate_limited` too.
+- So does a send that is held up, by a full `max_parallel_jobs` for example,
+  until less than 2 seconds of the step are left.
 - A `Retry-After` holds every call of the organization through that
   connection for up to a minute. One that comes with a 503, on a read, or on
   a request sent again after its reply was lost counts too. The outcome of

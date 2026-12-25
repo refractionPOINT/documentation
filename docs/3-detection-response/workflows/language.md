@@ -157,6 +157,23 @@ the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
 what you see in run history, the canvas, `run io`, test failures and suite
 assertions, so keep it stable when you edit the flow.
 
+For a read or an action, `timeout_s` also runs from the first time the
+platform tried to hand the request over and was too slow. The step then
+waits with the `detail_code` `handoff_slow` and is tried again. Each time
+it waits for something else, such as a limit, its turn or a paused region,
+the clock starts again at the next try. When the time is over and no request
+went out, the step ends `send_window_passed`: nothing was sent, its approval
+is not used up, and its `retry` or `except Failed` applies. A handler may
+send the same request under that approval while the approval is valid. A
+changed request, or an approval that expired, asks again.
+
+- A permission that comes too late ends the same way, but does not start
+  the clock.
+- A `w.poll` ends `unknown` instead.
+- A step whose request a service already got ends with what that service
+  said last, such as `rate_limited` or `destination_busy`, and its approval
+  was used.
+
 `w.sleep` waits 1 to 2,592,000 seconds and takes no `timeout_s`. The
 platform stores its due time once, so a retry does not restart the wait.
 Only the run's deadline ends it sooner, as `timed_out` with `deadline`.
@@ -523,7 +540,8 @@ operations = ["notify.person@1"]
   `NoAnswer` fits `w.approval`, `w.signal`, `w.collect`, `w.subflow`,
   `w.read`, `w.ask` and an effect that waits for a callback.
 - For a read, `NoAnswer` means its time ran out, or it was still lost after
-  its retries. A destination that refuses the read fails the step. Catch
+  its retries, also when the last try got an error answer and the step is
+  `failed`. A destination that refuses the read fails the step. Catch
   that with [`except Failed`](failures.md).
 - A handler may `return`. Inside a handler, the step's name has no value.
   Using `ok` there fails the build: "`ok` has no value here: the step `ask`

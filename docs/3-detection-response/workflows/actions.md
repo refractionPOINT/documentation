@@ -112,8 +112,8 @@ With `case_merged`, the item also has `merged_into`, the number of the case that
 remains, when Cases names one. A `ctx.read` that is refused ends its step with
 the reason, and the activity cannot catch it.
 
-Some `conflict` and `not_sent` results say why in `detail`, with a
-`detail_code` for a client that shows its own words:
+Some results say why in `detail`, with a `detail_code` for a client that
+shows its own words:
 
 | `detail_code` | Operations | Meaning |
 | --- | --- | --- |
@@ -127,7 +127,13 @@ Some `conflict` and `not_sent` results say why in `detail`, with a
 | `channel_message_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service does not take it. Check its length, and the sender and recipient in the channel's output. |
 | `channel_unreachable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service could not be reached. Check the address and the port in the channel's output, or try again later. |
 | `channel_busy` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service takes no messages at the moment. Workflows [sends it again](#when-a-message-reaches-nobody). |
+| `channel_not_found` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: Feedback has no channel with this name in the organization. Correct the name, or add the channel to Feedback. The step ends `invalid_request` before anything is sent. |
+| `channel_unusable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: this Feedback channel cannot deliver it. Use a Slack, email, Telegram or Microsoft Teams channel, and check the channel's output. The step ends `invalid_request` before anything is sent. |
+| `detection_not_stored` | `detection.get@1`, `event.around@2`, `cases.link@1` | The detection is not stored yet, which is normal in the first minutes after it was made. See [Detections, events and searches](#detections-events-and-searches). |
+| `service_error` | `http.get@1`, `http.send@1` | An outside service answered the last call with an error: a 5xx, a 408 or, to a read, a 429. `call.status` is the status. It says nothing about whether an action was made. See [Outcomes](http.md#outcomes). |
+| `handoff_slow` | Every read and action | On a step that still waits: the platform was too slow to hand the request over. It is tried again, and nothing was sent. See [Step types](language.md#step-types). |
 | `maker_unknown` | `cases.merge@2`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
+| `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
 
 Three more reasons are about timing and versions, not about the request:
 
@@ -401,9 +407,9 @@ is still open: an analyst may have changed it since.
 Cases already opens a case for every detection of the organization. A case
 that the workflow opens is then a second one. Only when the request passes
 that `detection` and Cases already holds it does `cases.create@1` return the
-existing case, with `created: 0` and the outcome `existing_detection`.
-It does not change that case: the summary and the severity of the request
-are not applied. Cases can be faster than the workflow, so this happens
+existing case, with `created: 0`, the outcome `existing_detection` and the
+`detail_code` `case_existed`. It does not change that case: the summary and
+the severity of the request are not applied. Cases can be faster than the workflow, so this happens
 when Cases opens cases by itself. To set them, read the case with
 `cases.get@1` and change it with `cases.update@2`, or add your text with
 `cases.note@2`.
@@ -742,20 +748,22 @@ These reads use `lc@1`.
 | `lookup.get@1` | `lookup` and `key` | `found` and the entry's `value` | `lookup.get`, `lookup.get.mtd` |
 
 - `detection.get@1` answers `found: false` when the organization has no
-  such detection. A detection ID holds the time it was made. Within 10
-  minutes of that, the detection may not be stored yet, so a miss is
-  `unknown` and the step's retry policy applies. An ID from more than 2 days
-  in the future is `found: false`. One from more than a year ago is not
-  looked up and stays `unknown`.
-- **A workflow that a detection starts is often faster than the storage of
-  that detection.** Give every step that reads the detection or its events
-  a retry of a few minutes, or the run fails at that step:
-
-    ```python
-    around = await w.read("around", "events",
-                          args={"detection_id": event["detect_id"], "before_s": 120, "after_s": 30},
-                          timeout_s=60, retry={"max_attempts": 4, "backoff_s": 60})
-    ```
+  such detection. An ID from more than 2 days in the future is
+  `found: false`. One from more than a year ago is not looked up and stays
+  `unknown`.
+- **A new detection.** A detection ID holds the time it was made. A workflow that a detection starts is often faster than
+  the storage of that detection, so within 10 minutes of that time a miss is
+  no answer yet. For the first 5 minutes, Workflows looks again by itself,
+  more slowly each time. That uses none of the step's retries and none of
+  `limits.provider_calls`, and each look has the step's whole time limit.
+  Meanwhile the run is `active` and the step waits with the reason
+  `detection_not_stored`. So the first step of a run can read its detection
+  without a `retry`. After 5 minutes a miss is `unknown`, the step's retry
+  policy applies, and the `detail_code` is `detection_not_stored`.
+  `event.around@2` waits the same way, and so does `cases.link@1`, which ends
+  `not_sent` after that time. A `w.poll` looks again at its own interval:
+  give it a longer `timeout_s` to wait longer. A `ctx.read` in an activity
+  gets the `unknown` at once.
 
     What the rule passes in `inputs`, such as the host name or the command
     line, is there at once and needs no read.
@@ -876,6 +884,9 @@ them. The [`detail_code`](#when-a-destination-refuses) says what to check.
 The operation key stays free, so the same message can go out again once the
 cause is fixed.
 
+- A channel that Feedback lacks, or that cannot deliver, is refused before
+  anything is sent: the step ends `invalid_request` with the `detail_code`
+  `channel_not_found` or `channel_unusable`.
 - `channel_busy` is different: Workflows sends the same message again within
   the step's time limit, under the same approval while it is valid, and the
   step ends `destination_busy` only when the time runs out. It never sends
@@ -885,7 +896,8 @@ cause is fixed.
   [settle it](operations.md#reconcile-an-unknown-write).
 - A mail that some of its recipients got counts as sent.
 - An alert or an approval message that reached nobody shows
-  `message: not_sent` in [`workflow monitors`](governance.md#monitors-and-health-thresholds).
+  `message: not_sent` in [`workflow monitors`](governance.md#monitors-and-health-thresholds),
+  with the same `detail_code`.
   It is not sent again, except the notice about workflows that need a
   rebuild, and the approval waits on.
 - Workflows keeps only the code and its sentence, not what the service

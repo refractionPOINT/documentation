@@ -1578,6 +1578,12 @@
             "$ref": "#/$defs/Capture"
           },
           "type": "array"
+        },
+        "reason": {
+          "enum": [
+            "not_recorded",
+            "expired"
+          ]
         }
       },
       "required": [
@@ -4330,6 +4336,28 @@
       ],
       "type": "object"
     },
+    "FleetStopStatusRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "oids": {
+          "items": {
+            "$ref": "#/$defs/oid"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "stop_id": {
+          "$ref": "#/$defs/oid"
+        }
+      },
+      "required": [
+        "stop_id",
+        "oids"
+      ],
+      "type": "object"
+    },
     "FleetStops": {
       "additionalProperties": false,
       "properties": {
@@ -4791,8 +4819,14 @@
         "count": {
           "$ref": "#/$defs/u"
         },
+        "detail_code": {
+          "$ref": "#/$defs/s"
+        },
         "reason": {
           "$ref": "#/$defs/s"
+        },
+        "status": {
+          "$ref": "#/$defs/u"
         },
         "step_id": {
           "$ref": "#/$defs/id"
@@ -4868,6 +4902,14 @@
         "monitor_configured": {
           "$ref": "#/$defs/b"
         },
+        "monitor_warnings": {
+          "items": {
+            "$ref": "#/$defs/PolicyWarning"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array"
+        },
         "oldest_pending_ms": {
           "$ref": "#/$defs/u"
         },
@@ -4908,6 +4950,15 @@
             ]
           },
           "type": "object"
+        },
+        "slow_handoffs_last_hour": {
+          "$ref": "#/$defs/dec"
+        },
+        "starts_dropped_last_hour": {
+          "$ref": "#/$defs/dec"
+        },
+        "starts_held_last_hour": {
+          "$ref": "#/$defs/dec"
         },
         "starts_last_day": {
           "$ref": "#/$defs/dec"
@@ -6838,6 +6889,12 @@
       "properties": {
         "changed_ms": {
           "$ref": "#/$defs/u"
+        },
+        "detail": {
+          "$ref": "#/$defs/s"
+        },
+        "detail_code": {
+          "$ref": "#/$defs/s"
         },
         "message": {
           "enum": [
@@ -8982,6 +9039,14 @@
             "blocked"
           ]
         },
+        "warnings": {
+          "items": {
+            "$ref": "#/$defs/PolicyWarning"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array"
+        },
         "workflow": {
           "$ref": "#/$defs/s"
         }
@@ -9023,6 +9088,28 @@
         "host",
         "secret",
         "kind"
+      ],
+      "type": "object"
+    },
+    "PolicyWarning": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/s"
+        },
+        "field": {
+          "$ref": "#/$defs/s"
+        },
+        "message": {
+          "$ref": "#/$defs/s",
+          "maxLength": 1024,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "code",
+        "field",
+        "message"
       ],
       "type": "object"
     },
@@ -12419,6 +12506,9 @@
         "by_label": {
           "$ref": "#/$defs/person_label"
         },
+        "package_sha256": {
+          "$ref": "#/$defs/hash"
+        },
         "reason": {
           "$ref": "#/$defs/stop_reason"
         },
@@ -12431,13 +12521,17 @@
         },
         "stop_id": {
           "$ref": "#/$defs/oid"
+        },
+        "via_child": {
+          "$ref": "#/$defs/id"
+        },
+        "workflow": {
+          "$ref": "#/$defs/id"
         }
       },
       "required": [
         "stop_id",
         "scope",
-        "by",
-        "reason",
         "at_ms"
       ],
       "type": "object"
@@ -12547,6 +12641,79 @@
         "host_isolated",
         "oid",
         "at"
+      ],
+      "type": "object"
+    },
+    "StopLift": {
+      "additionalProperties": false,
+      "properties": {
+        "at_ms": {
+          "$ref": "#/$defs/epoch"
+        },
+        "by": {
+          "$ref": "#/$defs/s"
+        },
+        "by_label": {
+          "$ref": "#/$defs/person_label"
+        },
+        "reason": {
+          "$ref": "#/$defs/stop_reason"
+        }
+      },
+      "required": [
+        "at_ms"
+      ],
+      "type": "object"
+    },
+    "StopStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "ending": {
+          "$ref": "#/$defs/b"
+        },
+        "lifted": {
+          "$ref": "#/$defs/StopLift"
+        },
+        "oid": {
+          "$ref": "#/$defs/oid"
+        },
+        "state": {
+          "enum": [
+            "stopped",
+            "lifted",
+            "not_stopped"
+          ]
+        },
+        "stop": {
+          "$ref": "#/$defs/Stop"
+        }
+      },
+      "required": [
+        "oid",
+        "state"
+      ],
+      "type": "object"
+    },
+    "StopStatuses": {
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/$defs/StopStatus"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "type": "array"
+        },
+        "missing_oids": {
+          "items": {
+            "$ref": "#/$defs/oid"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
       ],
       "type": "object"
     },

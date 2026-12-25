@@ -85,6 +85,25 @@ After that, a policy that selects it is refused with `PACKAGE_NOT_SUBMITTED`.
 Publish the same commit again with a **new** idempotency key. The old key
 only returns the old, expired upload.
 
+### Publish many packages at once
+
+An organization can publish many packages at the same time, for example from
+a CI job. Its requests take turns. A request that finds no turn is refused
+with 503 `unavailable`, `CAPACITY_BUSY` and a `retry_after_ms`, and nothing
+is built. Send the same request again after `retry_after_ms`, with the same
+idempotency key.
+
+- At most 16 builds of an organization are queued or running at a time. A
+  build that has not ended 30 minutes after it was queued fails with
+  `timed_out`.
+- An upload ends 15 minutes after it was created, also when it was built.
+  Its key is then refused with `STATE_CHANGED`: publish again with a new key.
+- The builds of one hour have an allowance. Above it a build fails with
+  `budget_exceeded`, and so can the upload and test requests. Publish again in
+  the next hour.
+- Publish a child package before its parents. A parent is refused with
+  `CHILD_PACKAGE_MISSING` until its child is published.
+
 ## The two records
 
 ```yaml
