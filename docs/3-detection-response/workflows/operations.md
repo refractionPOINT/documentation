@@ -730,7 +730,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`. At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
 | `workflow_run_unclear` | Nobody knows whether an action happened, and a person has to [settle it](#reconcile-an-unknown-write). Once for each action, also after a stop or a cancel, with `run_id`, `workflow`, `at` (the step), `effect_id`, `state: needs_resolution` and `reason`. For a child run, `top_run_id` names the run that it belongs to. With `obligation_id`, it is about the undo of that action. A rule on `workflow_run_failed` alone does not see these runs: add this event. |
 | `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
-| `workflow_restored` | The region was restored from a backup, and an action of this organization is [held](#after-a-restore). Once per restore, with `count`, `hosts_isolated`, `workflow` of the first held action, and `restored` with `data_until_ms` and `opened_ms`. |
+| `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
 | `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). |
@@ -1386,6 +1386,52 @@ the same `--decision-id`: nothing is done twice.
 
 If the region is restored once more, what is still held waits 7 days again,
 and the earlier decisions about many no longer count.
+
+### What stays forbidden
+
+What people forbade stays forbidden after a restore, also when they did it
+after the backup: stops, revocations, denied releases, a lower monthly run
+limit, cancelled runs, denied actions and deleted evidence. A run that ends
+for such a reason holds nothing.
+
+What somebody allowed again after the backup is forbidden once more, because
+a restore cannot tell a real decision from a mistake: a lifted stop, a
+cleared revocation, the approval of a denied release, and a higher monthly
+run limit. The reason of such a stop or revocation then ends with
+"[restored: this was allowed again at TIME, after the backup, and is
+forbidden until somebody allows it once more]". One exception: a stop that
+was both made and lifted after the backup stays lifted.
+
+Right after the region opens, every organization with a workflow gets a
+[`workflow_restored`](#health-events) event without `count`. Its `message`
+reads: "The region was restored from a backup, and its data goes until TIME
+UTC. Stops, denials, revocations and run budgets are known until TIME UTC.
+One that was made in the last moments before the failure could be missing,
+so please check those that matter to you."
+
+- `forbidden_known_until_ms` is until when the region knows what was
+  forbidden. A stop, denial or revocation from the last moments before the
+  failure, up to about 2 minutes, may be missing, so check the ones that
+  matter to you and make them again.
+- `still_forbidden` lists what is forbidden again, at most 20, and
+  `still_forbidden_more` counts the rest. Each has a `kind` (`stop`,
+  `revocation`, `release` or `budget`), the ID of that kind, `allowed_ms`,
+  when it was allowed after the backup, and `allow_again`, how to allow it
+  once more: [lift the stop](governance.md#lift-a-stop) again,
+  [clear the revocation](governance.md#revocation) again,
+  [approve the release](releases.md#optional-review) again, or set the
+  [monthly run limit](governance.md#monthly-run-limits) again.
+- `tables_behind` lists the tables whose records went back to the backup, at
+  most 20, with `tables_behind_more`. `tables_not_compared` lists those of
+  which the region cannot tell, with `tables_not_compared_more`.
+- `workflow` names one workflow of the organization: the first that is still
+  forbidden, if any.
+
+What a person allowed is not kept either. An approval given after the backup
+is asked for again, and a release made after the backup is made and reviewed
+again. The counts behind every limit go back to the backup, so the starts of
+the lost time do not count toward the month: a month can have more runs than
+its limit.
 
 ### What new runs cannot know
 

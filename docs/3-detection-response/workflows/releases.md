@@ -487,7 +487,10 @@ decision. In the console, the queue is **Releases to review** under
 
 Approval activates the release and arms its schedules; no second write is
 needed. A denial or revocation sticks to the release: writing the same
-policy again cannot clear it. When a revocation is cleared, an approved
+policy again cannot clear it. A denied release that is made once more, after
+nothing used it for a long time or after a
+[restore](operations.md#after-a-restore), is denied until somebody approves
+it. When a revocation is cleared, an approved
 release it covered goes back to `awaiting_review` and needs a new review.
 `reviewer` still names who approved it before. This shows when you clear
 the revocation or read the activation status, and otherwise within 10

@@ -440,7 +440,7 @@ the platform lost before either does not count.
 An unconfigured scope has revision `"0"` and limit `"0"`, with its current
 usage. A configured zero limit at a nonzero revision blocks new starts.
 Change a limit with `budget set`, the observed expected revision and a new
-idempotency key. Counters are decimal strings: never round them through
+idempotency key. The period is a month from 2020-01 to 2100-12. Counters are decimal strings: never round them through
 floating point. Counts are usage, not invoices.
 
 ### Usage by source organization
