@@ -11,7 +11,9 @@ Only collect the fields needed for diagnosis, review or reproducible tests.
 ## Inspect run fields
 
 `POST /runs/{run_id}/inspect` requires `workflow.run.get`,
-`workflow_policy.get` and `workflow.evidence.get`. The response identifies the
+`workflow_policy.get` and `workflow.evidence.get`. An optional `job_id` in the
+body inspects one job of the run instead, such as a group or a map item. The
+response identifies the
 run, workflow, artifact, permitted fields and expiry. Inspect values only within
 that scope and lifetime.
 
@@ -75,9 +77,9 @@ package and catalog. Activity logs are kept only with `activity.log`.
 `inspect_fields` reads the steps of the run itself. The value of a step
 inside a `w.group` or a `w.map` does not show when you inspect the run. It
 shows only when you inspect the job of that group or item:
-`workflow run inspect --run-id "$RUN_ID" --job-id "$JOB_ID"`. To see such a
-value for the run, return it from the group, and select the step outside
-that uses it. `capture_fields` does take a step inside a group, so a list
+`limacharlie --oid "$OID" workflow run inspect --run-id "$RUN_ID" --job-id "$JOB_ID"`.
+To see such a value for the run, return it from the group, and select the
+step outside that uses it. `capture_fields` does take a step inside a group, so a list
 copied from `capture_fields` to `inspect_fields` can hold names that do not
 show for the run.
 

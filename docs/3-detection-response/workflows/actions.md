@@ -754,7 +754,7 @@ These reads use `lc@1`.
     ```python
     around = await w.read("around", "events",
                           args={"detection_id": event["detect_id"], "before_s": 120, "after_s": 30},
-                          timeout_s=60, retry={"max_attempts": 6, "backoff_s": 30})
+                          timeout_s=60, retry={"max_attempts": 4, "backoff_s": 60})
     ```
 
     What the rule passes in `inputs`, such as the host name or the command
