@@ -157,12 +157,15 @@ the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
 what you see in run history, the canvas, `run io`, test failures and suite
 assertions, so keep it stable when you edit the flow.
 
-For a read or an action, `timeout_s` also runs from the first time the
-platform tried to hand the request over and was too slow. The step then
-waits with the `detail_code` `handoff_slow` and is tried again. Each time
-it waits for something else, such as a limit, its turn or a paused region,
-the clock starts again at the next try. When the time is over and no request
-went out, the step ends `send_window_passed`: nothing was sent, its approval
+For a read or an action, `timeout_s` is about the outside service: it counts
+from when the request was handed over. If LimaCharlie itself is slow before
+anything was sent, the step waits with the `detail_code` `handoff_slow` and
+is tried again, each time with all of `timeout_s` for the service. It does so
+for about a minute, or for `timeout_s` when that is longer, so a step with a
+limit of 10 seconds can take about a minute longer. A Python step keeps its
+own limit. Each time the step waits for something else, such as a limit, its
+turn or a paused region, the clock starts again at the next try. When that
+time is over and no request went out, the step ends `send_window_passed`: nothing was sent, its approval
 is not used up, and its `retry` or `except Failed` applies. A handler may
 send the same request under that approval while the approval is valid. A
 changed request, or an approval that expired, asks again.
@@ -170,6 +173,8 @@ changed request, or an approval that expired, asks again.
 - A permission that comes too late ends the same way, but does not start
   the clock.
 - A `w.poll` ends `unknown` instead.
+- A request that was handed over but could not leave in time keeps its clock
+  running through every wait, also through a paused region.
 - A step whose request a service already got ends with what that service
   said last, such as `rate_limited` or `destination_busy`, and its approval
   was used.
