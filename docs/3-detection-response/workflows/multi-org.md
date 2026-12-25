@@ -22,8 +22,9 @@ for D&R rules and outputs.
 ### Publish once to every organization
 
 One upload delivers a package to up to 2,048 organizations in a region.
-Repeat `--target` for every recipient. The API key needs `workflow.get` and
-`workflow.set` in the calling organization, and `workflow.set` in each target.
+Repeat `--target` for every recipient. Publishing to other organizations
+needs a user API key or a login with `workflow.set` in every target, and
+`workflow.get` and `workflow.set` in the calling organization.
 
 ```bash
 rm -f batch-usa-*
@@ -207,7 +208,7 @@ see [Optional review](releases.md#optional-review).
 
 ### Add a tenant
 
-Do these steps in this order. CI can run all of them with an API key that has
+Do these steps in this order. CI can run all of them with a user API key that has
 these permissions:
 
 | Organization | Permissions |
