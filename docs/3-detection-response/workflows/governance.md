@@ -253,7 +253,7 @@ lift does. An organization can have 200 stops in force, and 1,000 of
 different targets within 120 days, lifted ones included. A stop of everything
 is never refused for that. Its status shows the widest stop. Who made a stop
 and why can be read while the stop is in force and for 90 days after its lift,
-and the stop ID alone for 400 days. `fleet status` names the stop ID of each
+and what it stopped, and when it was made and lifted, for at least 400 days. `fleet status` names the stop ID of each
 stopped workflow.
 
 ### Pause, stop or revoke

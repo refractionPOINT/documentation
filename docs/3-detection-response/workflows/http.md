@@ -489,7 +489,13 @@ applied**, with evidence such as the ticket number. See
 Never start a duplicate run to find out.
 
 Cancelling the run, or its deadline, during a send also leaves the outcome
-unknown, not failed. A replay never calls out: it uses the recorded answer.
+unknown, not failed. So does a run that is cancelled, stopped, out of time or
+no longer allowed to go on while the step waits to send the request again:
+nothing is sent or looked up any more, and a person is asked at once. The
+step is `needs_resolution` with the reason `outcome_unknown` and the
+`detail_code` `not_checked`, so check the service before you settle it. The
+action stays open past the run's time limit, until somebody settles it or its
+answer comes. A replay never calls out: it uses the recorded answer.
 
 A run that sends with an operation key whose request was already applied
 sends nothing. Its step gets the whole first response, and the run stores

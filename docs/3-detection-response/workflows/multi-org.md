@@ -44,8 +44,8 @@ it is safe to publish to an organization that already has the package.
 
 An idempotency key covers its list of targets, so each batch needs its own.
 Set `JOB_RUN` to a value that is new each time the job runs, such as the run and
-attempt number of your CI. An old key only returns its old upload, which
-expires after 15 minutes.
+attempt number of your CI. An upload ends 15 minutes after it was created:
+from then on its key is refused with `STATE_CHANGED`.
 
 The region builds and tests the package once and reuses the build for the other
 batches. Publish again for each region. A target in another region is refused

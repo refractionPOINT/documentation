@@ -127,11 +127,13 @@ shows its own words:
 | `channel_message_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service does not take it. Check its length, and the sender and recipient in the channel's output. |
 | `channel_unreachable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service could not be reached. Check the address and the port in the channel's output, or try again later. |
 | `channel_busy` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service takes no messages at the moment. Workflows [sends it again](#when-a-message-reaches-nobody). |
+| `extension_not_subscribed` | `notify.person@1` and `@2`, `notify.fleet@1`, `cases.create@1`, `cases.note@2` | Nothing was sent: the organization is not subscribed to the extension that this needs. Subscribe it to Feedback for messages, or to Cases for cases. The step ends `not_sent`. On a read of `cases.receipt@2` or `cases.note_receipt@2`, the answer is `unknown`. |
 | `channel_not_found` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: Feedback has no channel with this name in the organization. Correct the name, or add the channel to Feedback. The step ends `invalid_request` before anything is sent. |
 | `channel_unusable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: this Feedback channel cannot deliver it. Use a Slack, email, Telegram or Microsoft Teams channel, and check the channel's output. The step ends `invalid_request` before anything is sent. |
 | `detection_not_stored` | `detection.get@1`, `event.around@2`, `cases.link@1` | The detection is not stored yet, which is normal in the first minutes after it was made. See [Detections, events and searches](#detections-events-and-searches). |
 | `service_error` | `http.get@1`, `http.send@1` | An outside service answered the last call with an error: a 5xx, a 408 or, to a read, a 429. `call.status` is the status. It says nothing about whether an action was made. See [Outcomes](http.md#outcomes). |
 | `handoff_slow` | Every read and action | On a step that still waits: the platform was too slow to hand the request over. It is tried again, and nothing was sent. See [Step types](language.md#step-types). |
+| `not_checked` | Every action | On a step that waits for a person: the action went out and got no answer, and Workflows no longer checks what happened, because the run, its part or the step ran out of time, or the run was cancelled or stopped. Look at the target yourself before you [settle it](operations.md#reconcile-an-unknown-write). |
 | `maker_unknown` | `cases.merge@2`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
 | `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
 
@@ -141,7 +143,9 @@ Three more reasons are about timing and versions, not about the request:
   wrote anything, such as the per-organization rate limit of
   `cases.create@1` and `cases.note@2`, a busy adapter or mail
   service, or a channel that takes no messages
-  at the moment (`channel_busy`) for the `notify.` operations. Workflows sends
+  at the moment (`channel_busy`) for the `notify.` operations. The `notify.`
+  operations, `cases.create@1` and `cases.note@2` also answer it when the
+  platform could not get a token for the extension at the moment. Workflows sends
   the same change again under the same key, under the same approval while it
   is valid, and uses no `retry`. It waits as it does for a
   [429](http.md#when-the-service-says-429): 10 seconds first, then longer
@@ -354,7 +358,9 @@ is cancelled, stops or reaches a deadline, the approval is no longer valid,
 the policy of the run or of a parent run leaves no call for the check, or the
 15 minutes passed without an answer. A check that cannot be made now, for
 example because the policy cannot be read, is tried again until the step's
-or the run's deadline.
+or the run's deadline. When the run was cancelled or stopped, or a time limit
+ended the checks, nothing is sent or looked up any more, and the step has the
+`detail_code` `not_checked`: look at the case yourself before you settle it.
 
 The 15 minutes count from the first request, for every run that began to
 wait for the write within them, whichever run sent it last. A later run never
@@ -364,8 +370,12 @@ and starts no step. A step that
 starts later with the same key never repeats a write whose outcome is
 unknown: it waits for the same answer, and gets the first receipt when the
 write was applied. Only once the write is known not to have happened does it
-send, with 15 minutes of its own. For every other write, check the
-destination yourself after a lost reply.
+send, with 15 minutes of its own. When the write goes to a person, a run that
+waits for it waits for the same person, also past its own time limit. Its own
+`workflow_run_unclear` does not name the other run. Settle the run that sent
+the write: a reconcile in the waiting run is refused with that run's ID. One
+answer settles all of them. For every other write, check the destination
+yourself after a lost reply.
 
 One known limit: when the map or join of the step ran out of time, or the
 run was stopped, the write goes to a person as soon as the first lookup finds
@@ -749,7 +759,9 @@ These reads use `lc@1`.
 
 - `detection.get@1` answers `found: false` when the organization has no
   such detection. An ID from more than 2 days in the future is
-  `found: false`. One from more than a year ago is not looked up and stays
+  `found: false`, and so is text that is no detection ID, such as `test`: an
+  ID is 32 hexadecimal digits, or a UUID with hyphens. `cases.link@1` then
+  refuses `detection_not_found`. One from more than a year ago is not looked up and stays
   `unknown`.
 - **A new detection.** A detection ID holds the time it was made. A workflow that a detection starts is often faster than
   the storage of that detection, so within 10 minutes of that time a miss is
@@ -884,6 +896,8 @@ them. The [`detail_code`](#when-a-destination-refuses) says what to check.
 The operation key stays free, so the same message can go out again once the
 cause is fixed.
 
+- An organization that is not subscribed to Feedback sends nothing: the step
+  ends `not_sent` with the `detail_code` `extension_not_subscribed`.
 - A channel that Feedback lacks, or that cannot deliver, is refused before
   anything is sent: the step ends `invalid_request` with the `detail_code`
   `channel_not_found` or `channel_unusable`.

@@ -1201,7 +1201,7 @@ codes:
 | `branch_rebinding_unsupported` | An `except` handler cannot change a value for the steps after it. Use a new name inside it, or choose the value in an activity. |
 | `unreachable` | The statement comes after a `return` or a `raise`, or after an `if` whose sides all return. Remove it or move it before. |
 | `missing_return` | End the flow with `return <value>`. |
-| `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`. Reads take no `on`, and a poll takes no `retry`. |
+| `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`, with `max_attempts` 1 to 4 and `backoff_s` 1 to 60. Reads take no `on`, and a poll takes no `retry`. |
 | `invalid_every` | Write `every_s` of `w.poll` as an integer from 5 to 86,400. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
 | `invalid_try` | Put one awaited step in the `try`. Give it a name there and return it after the `try`: `return await` inside a `try` is refused. `except Failed` fits only [some steps](failures.md#rules), and `else` and `finally` are refused. |

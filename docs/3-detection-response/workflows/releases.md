@@ -79,11 +79,14 @@ An organization holds a delivered package while one of these is true:
 - Its `workflow` record names the package.
 - A release uses it: a release in the policy's history (`keep_releases`), or
   one that a run used in about the last 4 months.
-- It arrived less than about 30 days ago.
+- Something else needed it in the last 91 days, such as a publish of it or
+  of a parent, a test run or a read of the drafts.
 
-After that, a policy that selects it is refused with `PACKAGE_NOT_SUBMITTED`.
-Publish the same commit again with a **new** idempotency key. The old key
-only returns the old, expired upload.
+After that, a policy that selects it is refused with `PACKAGE_NOT_SUBMITTED`,
+which says that the package may have been removed. A test or a download is
+refused with `NOT_FOUND`, and its sentence says that nothing had used the
+package for at least 91 days and no draft named it. Publish the same commit again with a **new** idempotency
+key. The old key is refused with `STATE_CHANGED`.
 
 ### Publish many packages at once
 
@@ -93,14 +96,17 @@ with 503 `unavailable`, `CAPACITY_BUSY` and a `retry_after_ms`, and nothing
 is built. Send the same request again after `retry_after_ms`, with the same
 idempotency key.
 
-- At most 16 builds of an organization are queued or running at a time. A
-  build that has not ended 30 minutes after it was queued fails with
-  `timed_out`.
+- At most 16 builds of an organization are queued or running at a time.
+- A build can wait up to 12 hours for its turn, and the wait takes nothing
+  from its own time. After 12 hours it fails with `queue_expired`, and its
+  message says whether it ever started: publish again with a new key.
+  `timed_out` is a build that ran and did not end in its time.
 - An upload ends 15 minutes after it was created, also when it was built.
   Its key is then refused with `STATE_CHANGED`: publish again with a new key.
-- The builds of one hour have an allowance. Above it a build fails with
-  `budget_exceeded`, and so can the upload and test requests. Publish again in
-  the next hour.
+- The builds of one hour have an allowance. Once it is used, queued builds
+  wait for the next hour. A suite that uses up the rest fails its build with
+  `budget_exceeded`, and then the upload and test requests can answer the
+  same. Publish again in the next hour.
 - Publish a child package before its parents. A parent is refused with
   `CHILD_PACKAGE_MISSING` until its child is published.
 
