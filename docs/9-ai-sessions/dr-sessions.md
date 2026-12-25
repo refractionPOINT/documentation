@@ -296,9 +296,9 @@ The budget comes from one of two places:
 
 A tight `max_budget_usd` can therefore leave the agent almost nothing after its starting context, or less than the starting context itself. The agent then skips tool calls, cuts its final answer short or says it is out of tokens, even though it has spent very little money. The session can still end as `completed`. `max_budget_usd` stays the hard spending cap in every case, whatever the token budget is.
 
-If the token budget is under 120,000 tokens, the session history shows a `task_budget_low` warning, and the agent form in the web app warns you before you save. To fix it, set `task_budget_tokens` to `200000` or more.
+If the token budget is under 120,000 tokens, the session history shows a `task_budget_low` warning, and the agent form in the web app warns you before you save. To fix it, set `task_budget_tokens` to `200000` or more. There is no warning when the model is told no budget.
 
-Not every Claude model takes a token budget. Sonnet 5.5 and the Haiku models are told none, and the session history shows `task_budget_skipped`.
+Not every Claude model takes a token budget. Sonnet 5.5 and the Haiku models are told none, and the session history shows `task_budget_skipped` instead.
 
 The token budget is a Claude feature. On other [providers](providers.md) it is not applied, and requesting `task_budget_tokens` there surfaces a notice.
 
@@ -311,7 +311,8 @@ Related limits:
 For a one-shot triage agent that makes about 10 tool calls, set `max_turns` to 16-20 and choose one of these:
 
 ```yaml
-# Option 1: a spending cap well above a typical run. The token budget is derived from it.
+# Option 1: a spending cap well above a typical run. The token budget is derived from it:
+# 150,000 tokens at $20 per million output tokens. Use option 2 for a pricier model.
 max_turns: 20
 max_budget_usd: 3.0
 ```
