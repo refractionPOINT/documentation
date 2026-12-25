@@ -39,10 +39,13 @@ the records use, and `artifact_sha256`, which names one built package.
   bytes, the region verifies your upload and reuses the result without
   building again.
 - **Waiting.** `--wait 0` returns the build receipt at once. While it waits,
-  the CLI asks again when an answer is lost. If the wait ends before the build,
-  the command exits with status 4 and prints the `build_id` and a `reason`:
-  `wait_timeout` (the time is up) or `unavailable` (the last requests got no
-  answer). The build goes on. Continue with
+  the CLI asks again when an answer is lost, and asks less often the longer
+  it waits. If the wait ends before the build, the command exits with status
+  4 and prints the `build_id` and a `reason`: `wait_timeout` (the time is
+  up), `unavailable` (the last requests got no answer) or `limit_reached`
+  (the limit for reads was still reached at the end, with the service's text
+  in `message`). The build goes on: read the same build again later, and do
+  not publish again. Continue with
   `limacharlie --oid "$OID" workflow builds get --build-id ID --wait 600`.
   A build that did not succeed also exits with status 4, but its `state` is
   `failed` or `cancelled`.
