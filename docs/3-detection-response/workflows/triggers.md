@@ -249,10 +249,13 @@ starts then begin later. Nothing is refused for good, except as below.
 - A start by a webhook, a person or an API key is accepted, and its run
   begins later: `not_before_ms` says when. The run's time limit counts from
   then. A run that waits counts as active, also for `max_active`.
-- An event with a key that a run already has joins that run as always. For
-  a new key, the run begins later, so the events of the key keep their
-  order.
+- An event with a key that a run already has joins that run as always, also
+  while the workflow is held back. For a new key, the run begins later, so
+  the events of the key keep their order.
 - Schedules and child runs never wait.
+- A start that the policy refuses, for example because the workflow is
+  paused, is refused as always and does not wait. A pause also ends the
+  starts that already wait: they do not run after it.
 - No start waits longer than `max_start_delay_seconds`. A rule's start that
   would wait longer is dropped. A webhook or API start that would wait longer
   is refused with `CAPACITY_BUSY`: nothing happened, and the sender can send
