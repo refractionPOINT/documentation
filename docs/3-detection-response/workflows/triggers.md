@@ -1,165 +1,508 @@
 ---
-description: How a Workflows run starts - manual and API starts, the D&R start workflow action, signed webhooks, schedules and subflows.
+description: Start runs manually, from D&R rules, signed webhooks, schedules or parent workflows, and batch events per entity with keyed starts.
 ---
 
 # Triggers
 
-!!! warning "Experimental"
-    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
+A trigger supplies inputs to the release the live policy selects. It never
+bypasses the policy, revocation, admission limits or input validation.
+Declare each trigger in `workflow.toml` (`triggers = [...]`) and allow it in
+the policy.
 
-Every start names a workflow and supplies inputs that match its declared `inputs`. The run uses the source whose digest the policy approves at that moment, and keeps that definition until it ends.
-
-| Trigger | Source needs | Policy needs | Caller needs |
-| --- | --- | --- | --- |
-| Manual (console, CLI, API) | nothing | `allow_manual: true` | `workflow.exec` |
-| D&R rule | nothing | the rule in `dr_rules` | the rule's writer holds `workflow.exec` |
-| Signed webhook | `"triggers": {"webhook": true}` | `webhook_secret` | the signing secret |
-| Schedule | `triggers.schedule` | `allow_schedule: true` | no caller |
-| Subflow | nothing | `allow_subflow: true` | a parent step pinning its digest |
+| Trigger | Declare | Allow in the policy |
+| --- | --- | --- |
+| API, CLI and console | `manual` | `allow_manual: true` |
+| D&R rule | `dr` | the rule name in `dr_rules` |
+| Signed webhook | `webhook` | `webhook_secret: hive://secret/<name>` |
+| Schedule | `schedule` | `allow_schedule: true` |
+| Parent workflow | `subflow` | `allow_subflow: true` |
 
 ## Manual and API starts
 
-API paths are relative to `https://api.limacharlie.io/v1/workflows/{oid}`. Use a JWT in `Authorization: Bearer` for API calls. [Signed webhooks](#signed-webhooks) use their own authentication.
-
-These examples assume the approved workflow takes a string `sid` and its policy allows manual starts. The [quickstart](quickstart.md#start-from-a-dr-rule) grants only a rule permission to start `inventory`. If you also need manual starts, have the policy reviewer enable `allow_manual` while preserving the rule and action grants.
-
-```sh
-limacharlie workflow run start inventory --idempotency-key enrollment-42 \
-    --inputs-json '{"sid": "<sensor id>"}'
+```bash
+limacharlie --oid "$OID" workflow run start score-entity --input-file event.json --idempotency-key "$RUN_KEY"
 ```
 
-```http
-POST /runs
-{"workflow": "inventory", "inputs": {"sid": "<sensor id>"}, "idempotency_key": "enrollment-42"}
+`POST /v1/workflows/{oid}/runs` takes `workflow`, an `inputs` object and
+`idempotency_key`, plus the optional keyed fields below. It needs
+`workflow.exec`. The response is a receipt with the run ID and the release.
+Keep the key with the exact request and repeat it to recover a lost reply;
+a new key can start another run. A receipt is not a result: read the run to
+follow it. One caller can start 36,000 runs an hour in an organization.
+
+## Keyed starts
+
+A start with a `key` batches events per entity. The key space is
+`(workflow, source organization, key)`. Each key has a queue, and at most
+one run owns a key at a time.
+
+To group alerts into one case in the workflow itself, also when the event
+does not carry the key, [claim the key](language.md#group-alerts-by-a-key).
+
+- If a run owns the key, the event's inputs join that run's queue. The
+  receipt's `outcome` is `queued` and carries the owner's `run_id`.
+- If no run owns the key, a new run starts and becomes the owner. `outcome`
+  is `started`.
+- If no run owns the key and the workflow is at `max_active`, the event
+  waits in the queue as a pending key, and a run starts when capacity frees
+  up. `outcome` is `pending`, with no run yet. Keyed events are never
+  refused because of active-run capacity, only because of the event and
+  queue limits below.
+
+| Field | Values | Effect |
+| --- | --- | --- |
+| `key` | 1 to 256 bytes, no control characters | The entity, usually a hostname, user or sensor ID |
+| `delay_seconds` | 0 to 604,800 | A new run waits this long while its queue fills |
+| `start_at_ms` | Epoch milliseconds, at most 7 days ahead | A new run waits until then. Not with `delay_seconds`. |
+| `flush` | `true` | The start is due now, ignoring any delay. On an owned key, it wakes the owner now. |
+
+One keyed event is at most 16 KiB. A run that starts from a pending key, or
+that follows an earlier owner, starts without the delay and takes the
+oldest queued event as its input. A delayed run counts as active for
+`max_active`. The delay does not use up the policy's `run_seconds`, which
+starts when the delay ends; see [Run limits](governance.md#run-limits).
+
+The flow drains the queue with [`w.collect`](language.md#batch-events-per-key-with-collect).
+A key is always scoped to its source organization, so the same hostname in
+two tenants never lands in one batch.
+
+```bash
+limacharlie --oid "$OID" workflow run start score-entity --input-file event.json \
+  --idempotency-key "$RUN_KEY" --key ws1 --delay 15m
+limacharlie --oid "$OID" workflow queue list score-entity
 ```
 
-The answer is a receipt with the `run_id`, `state` and approved `sha256`. The idempotency key (1 to 128 bytes) is yours: if the answer is lost, send the same start again with the same key and inputs to get the same run. Reusing a key with other inputs or another workflow is a conflict (`409`). Keys are scoped to the organization and the caller for as long as the run is kept.
+`--delay` takes `90`, `90s`, `15m`, `1h30m` or `2d`. `queue list` pages the
+queue: each entry has the source organization, key, depth, first event
+time, flush and pending flags, and the owner run.
 
-In the console, open the workflow and select **Start run**. Check the approved version, enter its inputs and review the prefilled idempotency key. You can enter your own key or select **Generate a key** for a fresh one. If someone changes the approval while the form is open, reopen it to load the new version.
+These policy fields bound keyed starts. All are live controls.
 
-For example, suppose the approved version takes a `host` and a newer draft takes a `ticket`. **Start run** asks for `host`. Use **Test** to simulate the draft with `ticket` before approving it.
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `queue.max_per_key` | 1,000 | The most unprocessed events per key |
+| `queue.max_total` | 100,000 | The most unprocessed events for the workflow |
+| `queue.ttl_seconds` | 86,400 | How long an event waits when no run owns its key, before it is dropped |
+| `max_events_per_hour` | none | Keyed events plus starts per hour |
+| `max_events_per_source_hour` | none | The same, per source organization, so one tenant cannot use up the whole `max_events_per_hour` |
 
-If you cannot read the policy, the console cannot identify the approved version. When stored versions have different input fields, enter a JSON object matching the approved version. Ask a policy reviewer to confirm the fields if you are unsure.
+A queued event never expires while a run owns its key, so a long `delay` or
+`collect` loses nothing. Behind a very long run, an event is processed late,
+not dropped. When no run owns the key, the event expires after
+`queue.ttl_seconds`, counted from its arrival or from when the last run let go of
+the key, whichever is later. A run lets go when it ends or at a
+[`collect` that releases the key](language.md#batch-events-per-key-with-collect). A `workflow_events_dropped` health
+event then says how many were dropped. The queue stays bounded by
+`max_per_key` and `max_total`: a full queue refuses new events. A change of these
+settings applies to events that arrive after it.
 
-## Start from a selected item
-
-To check the mapping locally, use `limacharlie workflow launch suggest --file wf.json --kind detection`. Use `limacharlie workflow launch inputs --file wf.json --kind detection --item-file detection.json` to build inputs from a saved item. Neither command starts a run.
-
-A source can declare how to fill its inputs from an item someone selected, such as a detection or a sensor. Add a root `launch` list. Each entry names a `kind` and maps declared input names to fields of the selected item:
-
-```json
-{
-  "schema": 1,
-  "inputs": {"detection_id": "string", "sid": "string", "reason": "string"},
-  "launch": [
-    {"kind": "detection", "bindings": {"detection_id": "detect_id", "sid": "sid"}},
-    {"kind": "sensor", "bindings": {"sid": "sid"}}
-  ],
-  "steps": [
-    {"id": "lookup", "use": "sensor.get", "with": {"sid": "$input.sid"}}
-  ]
-}
-```
-
-| `kind` | Fields a binding can name |
-| --- | --- |
-| `detection` | `detect_id`, `cat`, `sid` (strings), `detection` (object) |
-| `sensor` | `sid`, `hostname` (strings), `sensor` (object) |
-| `sensors` | `sids` (array) |
-| `case` | `case_number` (number), `case_id` (string), `case` (object) |
-| `event` | `event` (object), `sid`, `event_type` (strings) |
-| `artifact` | `artifact_id`, `sid`, `path` (strings), `artifact` (object) |
-
-- `launch` holds 1 to 6 entries, each with a different `kind` and at least one binding.
-- The bound input must be declared with exactly the field's type. A `number` input cannot take a string field, and a `string` input cannot take an object.
-- Inputs without a binding, such as `reason` above, are entered by the person who starts the run.
-- Selecting an item never starts a run by itself. The person reviews the inputs and starts the run, which needs `allow_manual: true` and `workflow.exec` as any manual start does. The start call is the same `POST /runs`.
-- The inputs come from the source the policy approves, including an approved earlier revision. A draft's `launch` list has no effect on starts until a policy approves it. A test of a draft can take its inputs from a selected item the same way, and a test calls nothing.
-- When a source has no `launch` list, the console can suggest bindings for inputs with exact well-known names: `detection_id` or `detect_id`, `sid`, `sids`, `case_number`, `case_id` and `artifact_id`. A suggestion is never applied without the person confirming it.
+A start over a limit is refused, never dropped silently. The API answers
+`budget_exceeded` (HTTP 429) with the reason `QUEUE_FULL` or
+`LIMIT_REACHED`, the policy field and its value, for example
+`queue.max_total is reached: 100000 events may wait for the workflow`. A
+[health event](operations.md#health-events) names the limit too. A paused workflow refuses keyed events at the gate, so it
+does not build a queue. When the owner run fails or is cancelled, its
+ownership ends and leftover events start a successor run with
+`trigger.kind = "key"`.
 
 ## From a D&R rule
 
-The `start workflow` response action starts one run. It needs no `report` and works on every rule target.
+The `start workflow` response action starts a run, or queues an event for
+one. It needs no `report` and works on every [D&R target](../alternate-targets.md).
+The rule name must be in the policy's `dr_rules`, and the rule's writer
+needs `workflow.exec`. Write the full name, such as `general.my-rule`.
+Hive stores that form. A bare name still means the `general` namespace, but
+Git Sync then writes the policy again at every sync, because the stored
+record differs from your file.
+
+Saving the rule does not check that the workflow exists, so check the name.
+When the rule fires for a workflow that does not exist or has no live
+release, no run starts, and the rule's organization gets a
+[`workflow_trigger_refused`](operations.md#health-events) event
+with `reason` `NOT_ACTIVE`. [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows)
+warns about such a rule when it syncs it.
 
 ```yaml
+detect:
+  target: detection
+  op: exists
+  path: cat
 respond:
   - action: start workflow
-    workflow: inventory
+    workflow: score-entity
+    key: '{{ .routing.hostname }}'
+    delay: '{{ if ge .priority 4 }}0s{{ else }}15m{{ end }}'
+    flush: '{{ if ge .priority 4 }}true{{ end }}'
     inputs:
-      sid: "{{ .routing.sid }}"
-      hostname: "{{ .routing.hostname }}"
-      pid: {$path: event/PROCESS_ID}
+      detect_id: '{{ .detect_id }}'
+      priority: {$path: priority}
 ```
 
-- `workflow` is a literal workflow name.
-- A string holding `{{` is a [template](../../4-data-queries/template-strings.md) and always renders a string. Other strings are literals.
-- `{$path: <path>}` copies the value at that path with its own JSON type (number, boolean, object, list or null). Paths use `/` separators and `[N]` list indexes, as in detection operators. Use a single match with up to 32 segments and 512 bytes. A missing value or ambiguous match prevents delivery. Before enabling the rule, use a test event and confirm the run receives the expected value type. If typed paths are unavailable in your region, use string templates and declare string inputs.
-- A wildcard in a `$path` or a template that uses `secret` or `pivot` prevents the rule from being saved.
-- A match on an event restricted by a resource ACL, a missing input field or rendered inputs over 64 KiB prevent the run from starting.
-- The policy's `dr_rules` must list the rule as `<hive>.<rule name>`, for example `general.register-device` for rule `register-device` in the `dr-general` hive.
-- Each match starts a separate run.
+Critical detections start scoring at once. A low-priority detection starts
+a run that waits 15 minutes while more detections for the same host queue
+up. A later critical detection for that host wakes it.
+
+On `target: detection` the detection's fields are at the top level: write
+`.priority`, `.routing.hostname`, `.detect_id` and `$path: priority`, not
+`.detect.priority`. The detection's original event is under `detect/`, for
+example `$path: detect/event/COMMAND_LINE`.
+
+| Field | Rules |
+| --- | --- |
+| `workflow` | A literal workflow name |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). `secret`, `pivot` and `pivots` are refused. |
+| `key` | Template or literal, 1 to 256 bytes. A key that renders empty fails the action; it never falls back to an unkeyed start. |
+| `delay` | A duration in whole seconds, `0s` to `168h`, literal or templated |
+| `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
+| `org` | A literal home organization ID. See [Send detections to a home organization](multi-org.md#send-detections-to-a-home-organization). |
+
+The rendered inputs are at most 64 KiB, or 16 KiB with a `key`. A key cannot
+hold control characters and is used exactly as rendered. Write it in quotes
+on one line: a YAML `|` block adds a newline to every key, so saving the rule
+fails. White space around a rendered `delay` or `flush` is ignored.
+
+A refused start sends `workflow_trigger_refused` to the rule's organization
+with the reason. When Workflows refuses it, `reason` is a
+[`reason_code`](api.md#errors) such as `RULE_NOT_ALLOWED`, `NOT_ACTIVE`,
+`POLICY_PAUSED`, `INPUT_INVALID` or `LIMIT_REACHED`. A workflow in a
+[home organization](multi-org.md#send-detections-to-a-home-organization)
+gives fewer reasons. The reasons for values a rule rendered are:
+
+| Reason | Cause |
+| --- | --- |
+| `inputs_missing`, `field_missing` | The event does not have a field that `inputs`, or that `key`, `delay` or `flush`, refers to |
+| `inputs_render`, `field_render` | A template failed |
+| `inputs_ambiguous` | A `$path` matches more than one value |
+| `inputs_unsupported` | A `$path` holds a value that is not JSON |
+| `inputs_too_large`, `inputs_too_complex` | The inputs are over 64 KiB, or over 256 values or 8 levels |
+| `key_empty`, `key_invalid` | The key rendered empty, over 256 bytes or with a control character |
+| `delay_invalid`, `flush_invalid` | The rendered `delay` or `flush` is not one of the allowed values |
+| `acl_restricted` | The rule matched content restricted by a resource ACL |
+
+The platform derives the start's idempotency key from the rule and the
+document that fired it, so a re-evaluated detection does not queue twice.
+A match on content restricted by a resource ACL cannot start a workflow.
+See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+
+### When a start can't begin at once
+
+An alert whose workflow can't start right away is not lost. When the
+workflow engine does not answer, Workflows keeps the start and runs it later,
+once the engine is back.
+
+The policy's `max_start_delay_seconds` says how late a start may still begin:
+0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. With 0, a start
+that could not begin on time is refused. No start ever begins more than 6
+hours late. Change it like any [live control](governance.md#live-controls).
+
+- A late start is checked when it arrives, against the policy, release,
+  limits and budgets in force then. A paused or inactive workflow, or a rule
+  that is no longer allowed, refuses it. Lifting a pause does not bring back
+  the starts refused during it.
+- `delay_seconds` counts from the match, not from the late arrival. A start
+  whose delay is not over yet begins on time.
+- A start older than `max_start_delay_seconds` is refused with the reason
+  `START_TOO_OLD`. The rule's organization gets a
+  [`workflow_trigger_refused`](operations.md#health-events) event for it.
+- The workflow's organization gets one
+  [`workflow_starts_late`](operations.md#health-events) event per workflow
+  and outage, not one per start.
+- `run get` shows `late_ms`, how many milliseconds later than asked the run
+  began. It is absent for a run that began on time.
+
+A flow reads the same number as `trigger["late_ms"]`. It is always a number:
+0 for a run that began on time, for every start that neither comes from a
+D&R rule nor from a [schedule](#late-and-missed-slots), and in a child run. Use it to skip an action that is no use any
+more. This flow pages the on-call person only when the alert is less than 10
+minutes old:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, alert):
+    page = w.intent("page", "http.send@1", connection="pager", target=alert["host"],
+                    args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
+                    operation_key=alert["detect_id"])
+    if w.branch("fresh", trigger["late_ms"] < 600000):
+        await w.effect("page_on_call", page, timeout_s=30)
+    return {"paged": trigger["late_ms"] < 600000}
+```
+
+Read it by that name. A flow that returns or passes on the whole `trigger`
+finds `late_ms` there only when it also reads `trigger["late_ms"]`. A replay
+gives the value of the recorded run. In a test, set `late_ms` in the trigger
+of a `dr` or `schedule` start; see [Write a pytest test](testing.md#write-a-pytest-test).
+
+### When an organization starts very many runs
+
+A region can hold back an organization that starts very many runs at once,
+so that one burst does not take all the starts the region has. Some of its
+starts then begin later. Nothing is refused for good, except as below.
+
+- The starts of an organization are shared between its workflows. A
+  workflow with up to 60 starts a minute never waits because another
+  workflow of the same organization is busy.
+- A start by a D&R rule waits in the queue for late starts and can begin in
+  another order. Its run shows how late it began in `late_ms`.
+- A start by a webhook, a person or an API key is accepted, and its run
+  begins later: `not_before_ms` says when. The run's time limit counts from
+  then. A run that waits counts as active, also for `max_active`.
+- An event with a key that a run already has joins that run as always, also
+  while the workflow is held back. For a new key, the run begins later, so
+  the events of the key keep their order.
+- Schedules and child runs never wait.
+- A start that the policy refuses, for example because the workflow is
+  paused, is refused as always and does not wait. A pause also ends the
+  starts that already wait: they do not run after it.
+- No start waits longer than `max_start_delay_seconds` (2 hours by
+  default). A rule's start that would wait longer is dropped: the rule's
+  organization gets a [`workflow_trigger_refused`](operations.md#health-events)
+  event with `START_TOO_OLD`, and the start counts in `too_old`. A webhook or
+  API start that would wait longer is refused with `CAPACITY_BUSY`: nothing
+  happened, and the sender can send it again.
+- With `max_start_delay_seconds: 0`, nothing that is held back waits: a
+  rule's start is dropped at once, and a webhook or API start is refused with
+  `CAPACITY_BUSY`. Use it when an action is only worth doing on time.
+
+The workflow's [health](operations.md#numbers) shows how many starts had to
+wait in the last hour, in `starts_held_last_hour`, and the
+[`workflow_starts_late`](operations.md#health-events) event has
+`reason: start_pace`, with `count`, `late_ms` and `too_old`. Waiting does
+not change the health `state`, which stays `ok`. `starts_dropped_last_hour`
+counts the starts that were dropped. No number says how many starts wait
+right now.
+
+### Fields that can be missing
+
+Not every detection has a hostname. A template that names a field the event
+does not have fails the action, and no run starts. Give it a fallback with
+`default`:
+
+| Where | Write | Result when the field is missing |
+| --- | --- | --- |
+| `inputs` | `'{{ default "" .detect.event.USER_NAME }}'` | Empty text |
+| `key` | `'{{ default .cat .routing.hostname }}'` | Batches by detection name |
+| `key` | `'{{ default "no-host" .routing.hostname }}'` | One shared batch for every event without a host |
+
+`default ""` does not work in `key`: an empty key fails the action. A `$path`
+has no fallback, so use a template for a field that can be missing.
+
+### Avoid loops
+
+Health events are also D&R inputs. Do not start the same workflow from its
+own `workflow_*` events; see [Health events](operations.md#health-events).
+
+A start from a D&R rule whose event a run of this same workflow caused,
+such as a case update it wrote, is skipped. Health counts these as
+`own_writes_skipped_last_hour`. The start is skipped only when that run
+exists, belongs to this workflow, and still runs or ended at most 7 hours
+ago. The mark that names the run is written by whoever wrote the event:
+anybody who may edit cases can write a change that names a recent run as
+its source, and so skip a start. A workflow that must see every change
+should not start from such a rule. Loops across two workflows are still
+possible, and their start limits bound them.
+
+### What can start twice
+
+A health event of Workflows, such as `workflow_run_failed`, can arrive twice.
+A rule that starts a workflow from it, or from a detection made from it, still
+starts one run, unless the inputs hold a value that differs each time, such as
+the detection's `gen_time`. A rule that counts events, a stateful rule or a
+suppression, can count a repeated one twice.
+
+An event that a sensor or an adapter sends again after a lost connection can
+also start a second run.
+
+A [business key](actions.md#business-keys-and-receipts) made from the
+detection ID stops a second write for the same detection. A resent event
+can make a new detection with a new ID, though. Where that matters, build the key
+from the event's own content, such as the ticket number or a hash, never from
+the time. The second run then writes nothing again.
 
 ## Signed webhooks
 
-A signed webhook lets an outside system start a run without a LimaCharlie credential. The sender proves it knows a shared secret by signing each request.
+A sender can start a webhook-enabled workflow with a shared secret of at
+least 32 bytes. Put the secret in
+[Secrets](../../7-administration/config-hive/secrets.md) and set the policy's
+`webhook_secret` to `hive://secret/<name>`. Keep its value out of the
+project, command lines and logs.
 
-1. Add `"triggers": {"webhook": true}` to the source, then have the policy approve the new digest.
-2. Create a secret of at least 32 random bytes in the [secrets manager](../../7-administration/config-hive/secrets.md), for example with `openssl rand -hex 32`.
-3. Set `"webhook_secret": "hive://secret/<name>"` on the policy. The policy writer needs read access to the secret.
-4. Give the secret's exact content to the sender.
+`POST /v1/workflows/{oid}/webhooks/{workflow}` with the exact input JSON
+bytes, `Content-Type: application/json` and the headers below. The body is
+a JSON object of at most 64 KiB, or 16 KiB with a key, sent without a
+`Content-Encoding`. The URL takes no query string. Send each header at most
+once.
 
-The sender posts the run inputs to:
+| Header | Value |
+| --- | --- |
+| `X-Workflow-Timestamp` | Unix seconds in decimal, within 300 seconds (5 minutes) of the current time, before or after |
+| `X-Workflow-Id` | A stable delivery ID, 1 to 128 of `A-Z a-z 0-9 _ -` |
+| `X-Workflow-Signature` | The signature below |
+| `X-Workflow-Key` | Optional key for a [keyed start](#keyed-starts), 1 to 256 bytes, with no leading or trailing space or tab |
+| `X-Workflow-Delay` | Optional delay in seconds, 1 to 604,800. Leave the header out for no delay. |
+| `X-Workflow-Flush` | `1` to flush. Leave the header out otherwise. |
+
+The signature (version 2) is the lowercase hex HMAC-SHA256, keyed by the
+secret, of:
 
 ```text
-POST https://api.limacharlie.io/v1/workflows/{oid}/hooks/{workflow}
-Content-Type: application/json
-X-Workflow-Timestamp: <unix seconds>
-X-Workflow-Id: <delivery id>
-X-Workflow-Signature: <signature>
+v2.<ts>.<oid>.<len(workflow)>:<workflow>.<len(id)>:<id>.<len(key)>:<key>.<delay>.<flush>.<body>
 ```
 
-| Part | Rules |
-| --- | --- |
-| Body | A JSON object of the run inputs, at most 64 KiB, uncompressed, with no duplicate keys. No query string. |
-| `X-Workflow-Timestamp` | Current Unix time in seconds, within 300 seconds of the service's clock |
-| `X-Workflow-Id` | A unique ID for this delivery matching `^[A-Za-z0-9_-]{1,128}$`, such as a UUID |
-| `X-Workflow-Signature` | 64 lowercase hex characters: HMAC-SHA256, keyed with the secret, of `timestamp + "." + oid + "." + workflow + "." + id + "." + body` |
+- `ts` is the timestamp header and `oid` the lowercase organization ID.
+- `len(x)` is the UTF-8 byte length of `x` in decimal. An absent key is `0:`.
+- `delay` is decimal seconds, `0` when absent. `flush` is `1` or `0`.
+- `body` is the exact request bytes, last.
 
-To send a live delivery from the CLI, store the secret in a file readable only by the sender. The file must contain exactly the secret bytes. Replace `send` with `sign` to print just the path and signed headers without delivering anything. Treat the signed headers as sensitive.
+Because the key, delay and flush are signed, a captured request cannot be
+moved to another key or delay. Use the CLI or SDK helper rather than
+building the string by hand:
 
-```sh
-limacharlie workflow webhook send inventory --body-file body.json --secret-file hook.key --id delivery-42
+```bash
+limacharlie --oid "$OID" --output json workflow webhook sign score-entity --secret-file key.bin \
+  --delivery-id "$DELIVERY_ID" --file event.json --key ws1 --delay 15m > signed.json
+limacharlie --oid "$OID" workflow webhook send --file signed.json
 ```
 
-If you implement a sender yourself, sign the exact bytes sent over the wire. Reformatting JSON or adding a newline changes the signature. Keep the secret out of command-line arguments and logs.
+The key file holds the exact secret bytes with no trailing newline. In
+Python, `limacharlie.sdk.workflows.webhook_headers` returns the headers.
 
-- A valid request answers a run receipt. A delivery is sent once; the service never retries it.
-- `X-Workflow-Id` is the delivery's idempotency key. Resending the same ID with the same body returns the same run, so a sender can safely repeat an uncertain delivery with a new timestamp and signature. The same ID with a different body is refused with `409`.
-- A wrong signature, a timestamp out of range, a webhook that is not enabled in the approved source or a missing `webhook_secret` answers `403`. A malformed header or body answers `400`, a body over 64 KiB `413` and a content type other than `application/json` `415`.
-- Requests are rate-limited per sender address and organization.
-- To rotate the secret, update the secret's value and the sender together; requests signed with the old value fail from then on.
+A request whose timestamp is more than 300 seconds off is refused, so keep
+the sender's clock in sync.
+
+The delivery ID identifies the request. An identical delivery returns the
+original receipt, and changed content under the same ID is a conflict. The
+content is the input, key, delay and flush. The timestamp and signature can
+differ.
+
+### When a webhook gets no success
+
+Workflows keeps no webhook that it could not accept. When the answer is not
+2xx, or no answer comes, the sender must send the delivery again. During a
+short interruption of the service the answer is 502, 503 or 504, and a
+sender that never sends again can lose a start.
+
+- Send the same body with the same `X-Workflow-Id`. That is one start, also
+  when the first request arrived after all.
+- Sign each new try with a new timestamp. An old request sent again
+  unchanged is refused once its timestamp is 5 minutes old.
+- After a 429, wait `retry_after_ms` when the answer has it, then send again.
+- After another 4xx, such as a bad signature or input the workflow does not
+  take, the same request fails again. Fix the cause first.
+
+When a webhook is refused because of the policy, the inputs or a limit, the
+sender gets only the `error_code` and a general sentence. A webhook proves
+the secret, not a permission to read the workflow. To see the policy,
+queues and limits, use `workflow status get` and `workflow queue list` in
+the organization.
+
+One sender IP address can send 36,000 webhooks an hour to an organization,
+and 360,000 an hour to all organizations together.
+
+Reformatting the JSON after signing breaks the signature. A webhook starts
+a run; it is not an approval, a signal or a provider callback.
 
 ## Schedules
 
-To run a daily inventory check at 09:00 in Vancouver, add this object at the root of a workflow that accepts a string input named `team`.
+Add `"schedule"` to `triggers` in `workflow.toml` and a `[schedule]` table:
 
-```json
-{
-  "triggers": {
-    "schedule": {
-      "cron": "0 9 * * *",
-      "timezone": "America/Vancouver",
-      "missed": "skip",
-      "inputs": {"team": "inventory"}
-    }
-  }
-}
+```toml
+[schedule]
+cron = "0 9 * * 1-5"
+timezone = "America/Los_Angeles"
+missed = "skip"
+inputs = { flag = true }
 ```
 
-Approve that exact version with `allow_schedule: true`. The first run is due at the next matching time after the service discovers the approved schedule. The five numeric cron fields specify minute, hour, day of month, month and day of week (Sunday is 0). Use an IANA time zone and supply all required inputs.
+Use a five-field cron expression of digits, `*`, `/`, `,` and `-` only:
+names such as `MON-FRI` or `JAN`, `?`, `L` and `@daily` are refused. Write
+`1-5` for Monday to Friday. The day of the week goes from 0 to 6, with 0 for
+Sunday, and `7` is refused. When both the day of the month and the day of the
+week are set, a day that matches either one counts. Use an IANA time zone,
+such as `Europe/Paris`, and inputs that match the input schema.
 
-Choose `skip` if a late result would be stale. The service starts only a slot in the current minute. Choose `once` if the work still matters after an interruption. The service combines overdue slots into one catch-up run and resumes the schedule. Each slot uses a stable delivery key, so restarting a worker cannot duplicate an accepted slot.
+`limacharlie workflow lock`, `validate`, `build` and `test` check the schedule
+as the service does. `lock` and `validate` print the next three starts on
+stderr:
+
+```text
+Next starts, in America/Los_Angeles: Mon 2026-12-28 09:00 (2026-12-28 17:00 UTC), ...
+```
+
+Without time zone data on your computer, they say that the zone is not
+checked; `pip install tzdata` adds it. Publishing does not check the
+schedule: activating the release refuses a wrong one with `CONFIG_INVALID`
+and the field `schedule`. `missed` says what happens to a late slot; see
+[Late and missed slots](#late-and-missed-slots). Publish, then set
+`allow_schedule: true` in the policy. A policy write that passes the platform's
+check arms, moves or stops the schedule about 2 seconds later. If the release
+is not live yet, Workflows looks again 7, 22 and 82 seconds after the write.
+Any other policy write, such as a pause, a resume, a disable or a delete,
+reaches Workflows within seconds. If that notice is lost, a rescan about
+every 10 minutes catches it. Read
+the schedule with
+`limacharlie workflow schedule get --workflow NAME`: its `state` is
+`scheduled` or `disabled`, also right after the first write.
+Each slot has a stable delivery identity, and admission limits still apply.
+
+A scheduled run gets the `inputs` of `[schedule]`, the same for every slot.
+
+### Late and missed slots
+
+A slot is a time at which the schedule is due. Workflows can reach it late:
+after an outage, or because many organizations share the time. `missed`
+says what happens then:
+
+- `once`: the run always starts, however late. After several missed slots
+  there is one run, for the first of them, and the next run is at the next
+  slot.
+- `skip`: a slot still starts while it is at most 15 minutes late, or half the
+  time to the next slot if that is less. That is 15 minutes for a daily or
+  hourly schedule, 5 minutes for one every 10 minutes, and 30 seconds for one
+  every minute. Later than that, the slot is skipped, and Workflows goes on
+  with the first slot that is not too late, which may be one of just now.
+
+Skipped slots are reported. The organization gets one
+[`workflow_starts_late`](operations.md#health-events) event with
+`trigger: "schedule"` and `too_old`, the number of slots skipped in a row.
+Past 1,000, it means at least 1,000. `max_start_delay_seconds` and
+`START_TOO_OLD` never apply to a schedule.
+
+A paused or disabled policy has no slots, so a resume makes up for nothing:
+the schedule goes on with its next slot.
+
+`trigger["late_ms"]` of a scheduled run is its start minus its slot, and
+`run get` shows the same `late_ms`. A few seconds are normal, so treat a run
+as late only from a minute on. A daily report that catches up late finds its
+day from it: pass the number to the first step, where `ctx.clock` minus
+`late_ms` is the slot. Declare `report_day` as an activity whose input schema
+has an integer `late_ms`:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, inputs):
+    day = await w.activity("day", "report_day", {"late_ms": trigger["late_ms"]})
+    return day
+```
+
+```python
+import datetime
+
+
+def report_day(ctx, inputs):
+    slot = datetime.datetime.fromtimestamp((ctx.clock - inputs["late_ms"]) / 1000, datetime.UTC)
+    return {"day": (slot - datetime.timedelta(days=1)).date().isoformat()}
+```
+
+A replay reads the same `late_ms`.
 
 ## Subflows
 
-A [`subflow` step](language.md#subflow) starts another workflow inside the current run. The child's policy must set `allow_subflow: true` and approve the digest the step pins.
+A parent calls a child with [`w.subflow`](language.md#subflow). The
+parent's package pins the exact child package, its release pins the child's
+release, and the child's policy must set `allow_subflow: true`.

@@ -1,452 +1,1266 @@
 ---
-description: What a Workflows step can call - native LimaCharlie actions, extension actions, sensor isolation, HTTP requests, policy connections and vendor connectors.
+description: Make external reads and writes explicit, with reviewed intents, stable business keys and destination receipts.
 ---
 
 # Actions and connectors
 
-!!! warning "Experimental"
-    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
+A workflow reads from and writes to other services through **operations**,
+such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 
-Every action is allowed by the workflow's policy, never by the source. The policy is a `workflow_policy` record with the same name as the workflow:
+1. Declare the operation and its connection in
+   [`workflow.toml`](projects.md#connections-reads-and-effects).
+2. In the policy, grant the operation in `operations`.
+3. For `lc@1`, `cases@1` and `feedback@1`, set `identity` in the policy to the
+    Secret that holds the API key. Do not list the alias in the profile. For
+    `okta@1` and `jira@1`, set up a [shared connection](#connections).
 
-```json
-{
-  "sha256": "<digest of the approved source>",
-  "allow_manual": true,
-  "dr_rules": ["general.register-device"],
-  "identity": "hive://secret/inventory-key",
-  "http_hosts": ["inventory.example.org", "slack.com"],
-  "extensions": ["ext-cases/create_case"],
-  "connections": {
-    "team": {"host": "slack.com", "secret": "hive://secret/slack-bot", "kind": "bearer"}
-  }
-}
-```
+    One command makes the key and stores it as an enabled Secret. It needs
+    `apikey.ctrl` and `secret.set`. The [operation reference](operation-reference.md)
+    lists the permissions of each operation:
 
-| Field | Allows |
+    ```bash
+    limacharlie --oid "$OID" api-key create --name wf-identity \
+      --permissions "org.get,sensor.get,insight.det.get" --store-secret wf-identity
+    ```
+
+    Then use `"identity": "hive://secret/wf-identity"`. Whoever writes the
+    policy needs `secret.get`. A Secret that you make with
+    `limacharlie secret set` is disabled until you add `--enabled`, and a
+    policy that names a disabled Secret is refused.
+
+4. Some operations go through an extension. Grant its action in the policy's
+    `extensions` too:
+
+    | Operation | Extension action |
+    | --- | --- |
+    | `cases.create@1` | `ext-cases/create_case` |
+    | `cases.receipt@2` | `ext-cases/get_create_case_receipt` |
+    | `cases.note@2` | `ext-cases/add_case_note` |
+    | `cases.note_receipt@2` | `ext-cases/get_case_note_receipt` |
+    | `notify.person@1`, `notify.person@2`, `notify.fleet@1` | `ext-feedback/send_notification` |
+
+    Writing the policy without the grant is refused with `GRANT_EXCEEDED`, and
+    so is the start of a run under a policy that lacks it.
+
+## Reads and writes
+
+A read is one step, `w.read`, or a `ctx.read` in an activity. The code gets
+only the fields listed in the `projection`. A projection can name a whole list
+or object, such as `/items` of `sensor.list@2`. To read a long list page by
+page, see [Page through a list](language.md#page-through-a-list).
+
+Some fields of an answer are optional. When the answer has none, the field is
+absent, never `null`. `merged_into` of `cases.get@1` is there only for a merged
+case, and `status` only when `found` is true. Read such a field with a default,
+`case.get("merged_into", 0)`. The build refuses a step that takes it directly,
+`case["merged_into"]`, and its hint says so. Use `.get` in an activity too. A
+field that the operation requires is always there: an answer without it fails
+the read.
+
+A read of something that does not exist, such as a sensor that is not in the
+organization, answers `found: false` and does not fail.
+
+A write takes two or three steps:
+
+1. `w.intent` describes the change: the operation, the target, the arguments
+   and the business key. It sends nothing.
+2. `w.approval` asks a person, when the operation needs it. The approval is
+   valid for this change only.
+3. `w.effect` checks the permissions and limits again, then sends the change.
+
+These operations always need an approval: `cases.merge@2`, `jira.sync@1`,
+`mail.quarantine@2`, `mail.quarantine_copies@2`, `okta.suspend@1`,
+`quota.sensor_raise@1` and `sensor.isolate@1`. Two more need one depending on
+their arguments:
+
+- `sensor.tag@1`, when it adds or removes a tag that starts with `acl:` or
+  `lc:`. Tags are compared trimmed and in lower case.
+- `cases.note@2`, when `public` is true. A customer reads a public note.
+
+The build checks the arguments. When a deciding argument comes from a value,
+such as `"add": [event["tag"]]`, the build cannot tell, so it asks for an
+approval. Write the tags or `public` as constants to go without one. The
+platform checks the actual arguments again before it sends the change. No
+policy setting removes these approvals.
+
+Approving a release does not approve these changes. An activity cannot send a
+change. It returns data, and the flow decides.
+
+## When a destination refuses
+
+A destination can refuse a read or a write for good: it did nothing, and asking
+again gets the same answer. The step fails at once with the reason, and its
+`retry` does not apply. Each operation lists the reasons it may give under
+`refusals` in the [catalog](connectors.md). Any other refusal is `conflict`.
+
+| Reason | Meaning |
 | --- | --- |
-| `sha256` | The one source digest that may run |
-| `allow_manual` | Starts through the API, CLI and console by callers with `workflow.exec` |
-| `dr_rules` | Starts from these D&R rules, as `<hive>.<rule name>`, for example `general.register-device` |
-| `identity` | The API key LimaCharlie actions run as, as a `hive://secret/<name>` reference to a secret holding the key |
-| `http_hosts` | Exact public host names HTTP and connector steps may reach. No wildcards. |
-| `extensions` | `extension/action` pairs that `extension` and extension-backed `lc` steps may call |
-| `connections` | Named credentials for HTTP and connector steps. See [Connections](#connections). |
-| `webhook_secret`, `allow_schedule`, `allow_subflow` | See [Triggers](triggers.md) and [subflow](language.md#subflow) |
-| `shared_connections` | Aliases for [shared connections](governance.md#shared-connections) |
-| `tables` | Read or write access to [shared tables](data.md#shared-tables) |
-| `inspect_seconds`, `inspect_fields` | [Inspection](data.md#inspect-run-fields) of named run fields |
-| `require_review`, `require_tests`, `paused`, `max_active`, `max_starts_per_hour`, `owner` | [Release gates and start limits](governance.md#release-gates) |
-| `monitor` | [Monitors](governance.md#monitors) |
-| `ai_agents`, `ai_max_budget_usd`, `ai_max_steps` | [AI answers](requests.md#ai-answers) |
-| `private_actions` | [Private actions](requests.md#private-actions) |
+| `access_denied` | The identity lacks a permission, or the organization is on hold |
+| `invalid_request` | The destination does not take these arguments |
+| `case_not_found` | A write names a case that the organization does not have |
+| `case_changed` | `cases.update@2`, `cases.merge@2`: a case changed after the workflow read it |
+| `case_got_detections` | `cases.merge@2`: a case got new detections after the workflow read it, and nothing else changed as far as Cases can tell. Nothing was merged. |
+| `case_merged` | The case was merged into another case. Nothing was written. |
+| `invalid_transition` | `cases.update@2`: the case cannot go to that status from the one it has |
+| `detection_not_found` | `cases.link@1`: the organization has no such detection |
+| `sensor_not_found` | A sensor write names a sensor that the organization does not have |
+| `unauthorized_acl_tag` | `sensor.tag@1`, `adapter.disable@3`, `adapter.enable@3`: the change touches an `acl:` tag the identity may not write |
+| `adapter_not_found` | The organization has no adapter with that name |
+| `adapter_changed` | `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. Nothing was changed. |
+| `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
+| `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
+| `search_not_free` | `search.query@1`: the search would be billed, so it never started |
+| `tenant_inactive` | `cases.note@2`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
+| `case_closed` | `cases.merge@2`: one of the cases is closed. Nothing was merged. |
+| `merge_too_large` | `cases.merge@2`: the source cases hold more than 3,000 detections together. Nothing was merged. |
+| `mail_not_enabled` | `mail.copies@1`, `mail.copies_action@1`, `mail.quarantine@2`, `mail.quarantine_copies@2`: Email Security is not set up in the organization |
+| `message_not_found` | `mail.quarantine@2`: the organization has no such email, or has it no longer. Nothing was moved. |
+| `message_changed` | `mail.quarantine@2`: the email changed after the workflow read it. Read it again. Nothing was moved. |
+| `not_one_group` | `mail.quarantine_copies@2`: the listed messages are not copies of one email. Nothing was quarantined. |
+| `too_many_copies` | `mail.quarantine_copies@2`: the email has more than 5,000 copies, and the listed ones are not all among the newest. Nothing was quarantined. |
+| `agent_not_found`, `agent_disabled`, `agent_changed`, and those that start with `ai_` | `ai.ask@1`; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
 
-These fields belong only in the policy. A source that holds any of them at its top level is refused. Every field is optional, and a policy without them behaves as before. A policy change that adds a grant is checked again before it is saved.
+In a `map` with `mode="settled"`, the item carries the reason, so the code can
+read again or skip that item: `{"state": "failed", "reason": "case_changed"}`.
+With `case_merged`, the item also has `merged_into`, the number of the case that
+remains, when Cases names one. A `ctx.read` that is refused ends its step with
+the reason, and the activity cannot catch it.
 
-Steps run with exactly the permissions of the identity key. Give that key only the permissions its steps need. A step that changes something (a "write") is sent once and is never retried automatically when its outcome is uncertain. See [Outcomes](operations.md#outcomes).
+Some results say why in `detail`, with a `detail_code` for a client that
+shows its own words:
 
-## Find an action
-
-In a console with the action library, search for what you want to do, then pick the action. LimaCharlie actions are grouped by product, next to the actions of your extensions, vendor [connectors](#connectors) and workflow steps. Each choice shows its fields, what it returns, the permissions it needs and whether the policy still has to grant it.
-
-The list depends on your organization's region and subscriptions. If an action is not listed, do not assume you can use it: check `limacharlie workflow catalog`. A listed action still needs the [key permissions](#limacharlie-actions) and the product it reads or changes.
-
-## LimaCharlie actions
-
-Use `{"use": "lc", "action": "<name>", "with": {...}}`. The policy must have an `identity`, and actions backed by an extension also need that pair in `extensions` and a subscription to the extension. `with` accepts only the listed fields; the organization always comes from the run, never from `with`.
-
-Refer to a returned field as `$<step id>.<field>`, for example `$found.entities.0.id`. A list action returns one page. Where `limit` is optional in the [product tables](#product-actions), it defaults to 10 and is at most 100; pass `next_cursor`, `next_page_token` or `continuation_token` back to read on. Times are Unix seconds.
-
-### Core actions
-
-| Action | Kind | Required fields | Optional fields | Policy `extensions` entry | Key permission |
-| --- | --- | --- | --- | --- | --- |
-| `detection.get` | read | `detect_id` | | | `insight.det.get` |
-| `detection.list` | read | `start`, `end` (Unix seconds) | `limit`, `cursor`, `cat`, `sid` | | `insight.det.get` |
-| `insight.ioc.search` | read | `type`, `name`, `info` (`summary` or `locations`) | `limit` | | `insight.evt.get` |
-| `lookup.get` | read | `name` | | | `lookup.get` |
-| `sensor.tags.get` | read | `sid` | | | `sensor.get` |
-| `sensor.isolation.get` | read | `sid` | | | `sensor.get` |
-| `sensor.tag.add` | write | `sid`, `tags` | `ttl` (seconds) | | `sensor.tag` |
-| `sensor.tag.remove` | write | `sid`, `tag` | | | `sensor.tag` |
-| `case.create` | write | `summary` | `severity`, `detection` | `ext-cases/create_case` | `ext.request` |
-| `case.update` | write | one of `case_number`, `detect_id`, `case_group_key` | `status`, `note`, `reopen_if_closed` | `ext-cases/update_case` | `ext.request` |
-| `case.ingest_detection` | write | `detect_id`, `cat` | `source`, `priority`, `routing`, `detect`, `detect_mtd`, `summary` | `ext-cases/ingest_detection` | `ext.request` |
-| `case.count` | read | | | `ext-cases/get_case_count` | `ext.request` |
-| `feedback.notify` | write | `channel`, `question`, `feedback_destination` | `case_id`, `acknowledged_content`, `timeout_seconds`, `timeout_content` | `ext-feedback/request_acknowledgement` | `ext.request` |
-| `feedback.ask` | write | `channel`, `question`, `feedback_destination` | `case_id`, `timeout_seconds`, `timeout_content` | `ext-feedback/request_question` | `ext.request` |
-| `reliable_task.create` | write | `sid`, `task`, `ttl` | `context` | `ext-reliable-tasking/task` | `ext.request` |
-| `reliable_task.list` | read | `sid` | | `ext-reliable-tasking/list` | `ext.request` |
-| `ai_agent.run` | write | `name` | `data` | AI agent record | `ai_agent.exec` |
-| `playbook.run` | write | `name` | `data` | `ext-playbook/run_playbook` | `ext.request` |
-
-- `sid` must be a sensor ID in canonical UUID form. A sensor of another organization fails authorization.
-- `feedback_destination` must be `case`. A Feedback answer does not resume the run; use an [approval](operations.md#approvals) for decisions.
-- `reliable_task.create` targets one sensor. `task` must be a literal command in the source, not a reference. `context` defaults to the run's operation ID, which comes back on the sensor's receipt. A receipt confirms delivery, not the effect.
-- `ai_agent.run` starts a session from a literal agent name and returns only its `session_id`. The gateway resolves the agent credentials. The workflow continues without waiting for the session to finish.
-- `playbook.run` takes a literal playbook name. The policy identity authenticates the gateway request. The playbook receives its name and data only. It cannot use the workflow key.
-- `case.create` has no idempotency key. When its outcome is uncertain, check Cases before starting another run. `case.update` returns `updated: 0` when no case matched, which is not a failure.
-- An extension answer that carries an `error` fails a read and makes a write's outcome `unknown`.
-
-### Product actions
-
-These need no policy `extensions` entry. "Write, approval" means the step is [protected](#actions-that-need-approval).
-
-#### Users, hosts and blast radius
-
-Needs [Cloud Security](../../cloud-security/entity-pivot.md).
-
-| Action | Kind | Required | Optional | Returns | Key permission |
-| --- | --- | --- | --- | --- | --- |
-| `entity.resolve` | read | `identifiers` (1 to 100 `{value, type?}`) | `at` | `results`, `index_ready` | `cloudsec.get` |
-| `entity.search` | read | `q` | `kind` (`user`, `host`), `limit`, `cursor` | `entities`, `next_cursor`, `index_ready` | `cloudsec.get` |
-| `entity.get` | read | `entity_id` | `sightings_days` | `card`, `index_ready`, `redirect_to` | `cloudsec.get` |
-| `entity.sightings` | read | `entity_id` | `kind`, `since`, `until`, `limit`, `cursor` | `sightings`, `next_cursor`, `best_effort` | `cloudsec.get`, `insight.evt.get` |
-| `entity.activity` | read | `entity_id` | `since`, `until`, `sources` | `sources` with `status`, `items`, `truncated` | `cloudsec.get`, plus [each source's](../../cloud-security/entity-pivot.md#permissions) |
-| `entity.blast_radius` | read | `entity_id` | `since`, `until` | `sids`, `count`, `complete`, `status`, `truncated` | `cloudsec.get`, `sensor.get`; `insight.evt.get` for a complete result |
-
-#### Endpoints, events and detection rules
-
-| Action | Kind | Required | Optional | Returns | Key permission |
-| --- | --- | --- | --- | --- | --- |
-| `sensor.search` | read | | `selector`, `with_hostname_prefix`, `with_ip`, `is_online_only`, `with_tags`, `limit`, `continuation_token` | `sensors`, `continuation_token`, `warning` | `sensor.list` |
-| `sensor.online` | read | `sid` | | `online` | `sensor.list` |
-| `sensor.release` | write, approval | `sid` | | | `sensor.task` |
-| `event.list` | read | `sid`, `start`, `end` (at most 24 hours) | `event_type`, `limit`, `cursor` | `events` (newest first), `next_cursor` | `insight.evt.get` |
-| `event.get` | read | `sid`, `atom` | | `event` | `insight.evt.get` |
-| `search.estimate` | read | `query`, `start`, `end` | `stream` | `stats.eventsInScope`, `stats.billedEvents`, `stats.estimatedPrice` | `insight.evt.get` |
-| `search.query` | read | `query`, `start`, `end` | `stream`, `limit` | `rows`, `count`, `partial` | `insight.evt.get` |
-| `domain.details` | read | `hostname` | | `domain`, `age`, `registration`, `zone` | `org.get` |
-| `rule.list` | read | | `limit`, `cursor` | `records`, `next_cursor` | `dr.list` |
-| `rule.get` | read | `name` | | `data.detect`, `data.respond`, `sys_mtd.etag`, `usr_mtd.enabled` | `dr.list` |
-| `rule.test` | read | `name`, `events` | `stream` | `did_match`, `stats`, `results`, `partial` | `dr.list`, `insight.evt.get` |
-| `rule.replay` | read | `name`, `sid`, `start`, `end` | `limit` | `did_match`, `stats`, `results`, `partial` | `dr.list`, `insight.evt.get` |
-| `rule.validate` | read | `name`, `rule` | | | `dr.set` |
-| `rule.set_enabled` | write, approval | `name`, `enabled`, `etag` | | | `dr.list`, `dr.set` |
-
-The `rule.*` actions cover general rules only. A missing domain age is inconclusive, not a sign of a new domain.
-
-Use `search.estimate` to validate an LCQL query and see its estimated cost. `search.query` returns up to `limit` rows from the first page. Both default to the `event` stream and also accept `detection` or `audit`.
-
-Workflows reads the first search page before it applies `limit`. A page larger than 128 KiB fails the step even with `limit` set to 1. Narrow the time range or select fewer fields in the query.
-
-Use `rule.test` with an array of 1 to 20 event objects. Choose `event` (default), `detect` or `audit` to match the rule. Use `rule.replay` for stored events from one endpoint. Its limit applies to events processed. Neither runs the rule's response actions.
-
-Search and stored replay accept a window of up to 24 hours. Before scanning, each action checks a fresh estimate and stops if it cannot confirm both zero billed events and zero estimated cost. Estimates can change as data arrives. The monthly workflow run limit does not cap search or replay charges. Check `partial` before interpreting a result. A partial page with no matches cannot rule out matches elsewhere.
-
-#### Cases
-
-Needs the Cases extension. These actions do not need it in the policy `extensions`.
-
-| Action | Kind | Required | Optional | Returns | Key permission |
-| --- | --- | --- | --- | --- | --- |
-| `case.search` | read | | `search`, `status`, `severity`, `assignee`, `sid`, `limit`, `page_token` | `cases`, `next_page_token`, `total_counts` | `investigation.get` |
-| `case.get` | read | `case_number` | | `case`, `events` | `investigation.get` |
-| `case.entities` | read | `case_number` | | `entities` | `investigation.get` |
-| `case.note` | write | `case_number`, `content` | | `event` | `investigation.set` |
-| `case.add_entity` | write | `case_number`, `entity_type`, `entity_value` | `note`, `verdict` | `entity` | `investigation.set` |
-| `case.assign` | write | `case_number`, `assignees` | | `case.assignees` | `investigation.set` |
-
-`case.assign` replaces the assignee list, so send everyone who should stay assigned.
-
-#### Email Security
-
-Needs [Email Security](../../email-security/remediation.md). `msg_uuid` is the durable message ID.
-
-| Action | Kind | Required | Optional | Returns | Key permission |
-| --- | --- | --- | --- | --- | --- |
-| `email.message.get` | read | `msg_uuid` | | `message` | `mailsec.get` |
-| `email.message.list` | read | | `mailbox`, `sender_email`, `sender_root_domain`, `link_domain`, `attachment_sha256`, `campaign_id`, `group_id`, `verdict`, `severity`, `state`, `direction`, `flagged`, `user_reported`, `q`, `since`, `until`, `limit`, `cursor` | `messages`, `next_cursor` | `mailsec.get` |
-| `email.message.similar` | read | `msg_uuid` | | `messages` | `mailsec.get` |
-| `email.campaign.get` | read | `campaign_id` | | `campaign` | `mailsec.get` |
-| `email.campaign.members` | read | `campaign_id` | `limit`, `cursor` | `members`, `next_cursor` | `mailsec.get` |
-| `email.message.quarantine`, `.restore`, `.release`, `.trash`, `.move_to_spam`, `.banner`, `.unbanner` | write | `msg_uuid` | `reason` | `result`, `action_id` | `mailsec.act` |
-| `email.bulk.preview` | read | `action`, `msg_uuids` (1 to 500) | | `summary`, `member_count`, `messages`, `confirm` | `mailsec.get` |
-| `email.bulk.execute` | write, approval | `action`, `msg_uuids`, `confirm` | `reason` | `bulk_id`, `state`, `counts` | `mailsec.act` |
-| `email.bulk.status` | read | `bulk_id` | | `state`, `counts` | `mailsec.get` |
-
-A single-message write can complete without moving anything: check `result`, which is `ok`, `alert_only`, `skipped` or `pending`. A free-text search (`q`) also needs a time or indexed filter.
-
-#### Cloud Security
-
-| Action | Kind | Required | Optional | Returns | Key permission |
-| --- | --- | --- | --- | --- | --- |
-| `cloud.finding.list` | read | | `account`, `severity`, `status`, `rule_id`, `owner`, `q`, `limit`, `cursor` | `findings`, `next_cursor` | `cloudsec.get` |
-| `cloud.finding.get` | read | `finding_id` | | `finding` | `cloudsec.get` |
-| `cloud.graph.neighbors` | read | `urn` | `limit` | `graph`, `truncated` (one hop) | `cloudsec.get` |
-| `cloud.asset.sensors` | read | `urn` | | `resolved`, `unresolved` | `cloudsec.get` |
-| `cloud.finding.resolve` | write, approval | `finding_id`, `kind` (`mitigated`, `accepted`, `false_positive`), `reason` | `expires_at` | | `cloudsec.set` |
-
-## Extension actions
-
-`{"use": "extension", "action": "ext-cases/create_case", "with": {...}}` calls any extension action that is listed literally in the policy `extensions`. `with` is sent as the request data. Every extension call is treated as a write.
-
-The action library lists the user-facing actions of the extensions your organization subscribes to, with the fields, choices and returned fields from each extension's schema. To run one:
-
-1. Subscribe to the extension.
-2. Add its `extension/action` pair to the policy `extensions`.
-3. Give the identity key `ext.request`. The extension may require more.
-
-If an extension's schema cannot be read, its actions are not listed. A schema does not say whether a request only reads, so treat each one as a change.
-
-## Actions that need approval
-
-`sensor.release`, `rule.set_enabled`, `email.bulk.execute` and `cloud.finding.resolve` must come immediately after an `approval` step. Neither step can have a `when`, no route may jump to the protected step, and only a signed-in user can approve or deny the change. This applies even when one vote is enough.
-
-When you insert a protected action in the graph or list, the editor adds an approval if one is missing. Check the target on both steps for endpoint release. For bulk email, start with the preview, then check that the selection matches on both steps.
-
-The pending approval names the next action. For a release it includes the sensor ID. For bulk email it includes the operation and counts of selected messages, actionable messages and distinct mailboxes. It omits message IDs, addresses and the confirmation token.
-
-For a rule change or cloud finding resolution, the pending approval shows the identifier and proposed change when both are written directly in the step and the identifier is a short, simple name or ID. It omits dynamic values to protect run data. If the details are missing, verify the target and proposed change before approving. Tell approvers what to check, for example with a [question](requests.md#questions-to-people) on the approval or [inspection](data.md#inspect-run-fields) of earlier outputs.
-
-### Release endpoint isolation
-
-The `approval` step's `with` must be the same as the release step's, so the approval is for that sensor. Release only sets the desired state: an offline sensor applies it when it reconnects, so read the state afterwards.
-
-```json
-{
-  "schema": 1,
-  "inputs": {"sid": "string"},
-  "steps": [
-    {"id": "approve", "use": "approval", "timeout_seconds": 3600, "with": {"sid": "$input.sid"}},
-    {"id": "release", "use": "lc", "action": "sensor.release", "with": {"sid": "$input.sid"}},
-    {"id": "state", "use": "lc", "action": "sensor.isolation.get", "with": {"sid": "$input.sid"}}
-  ]
-}
-```
-
-### Bulk email remediation
-
-The order is preview, approval, execute, with no other step in between. `execute` must use the same `action` and `msg_uuids` as the preview, and its `confirm`. The preview cannot have `when` or `on_error`.
-
-```json
-{
-  "schema": 1,
-  "inputs": {"msg_uuids": "array"},
-  "steps": [
-    {"id": "preview", "use": "lc", "action": "email.bulk.preview",
-     "with": {"action": "quarantine_message", "msg_uuids": "$input.msg_uuids"}},
-    {"id": "approve", "use": "approval", "timeout_seconds": 3600},
-    {"id": "execute", "use": "lc", "action": "email.bulk.execute",
-     "with": {"action": "quarantine_message", "msg_uuids": "$input.msg_uuids", "confirm": "$preview.confirm"}},
-    {"id": "pause", "use": "wait", "timeout_seconds": 60},
-    {"id": "status", "use": "lc", "action": "email.bulk.status", "with": {"bulk_id": "$execute.bulk_id"}}
-  ]
-}
-```
-
-`action` is one of `quarantine_message`, `trash_message`, `move_to_spam`, `restore_message`, `banner_message` or `unbanner_message`. `execute` returns once the job is accepted. A single `status` read may find it still running, so check `state` and `counts` before reporting success. Each step's output is limited to 128 KiB; split a selection that is too large. See [Bulk Remediation](../../email-security/remediation.md).
-
-### Enable or disable a rule
-
-Read the rule, approve, then change it with the `etag` you read. If the rule changed in the meantime, the step fails and changes nothing.
-
-```json
-{
-  "schema": 1,
-  "inputs": {"rule": "string"},
-  "steps": [
-    {"id": "current", "use": "lc", "action": "rule.get", "with": {"name": "$input.rule"}},
-    {"id": "approve", "use": "approval", "timeout_seconds": 3600},
-    {"id": "disable", "use": "lc", "action": "rule.set_enabled",
-     "with": {"name": "$input.rule", "enabled": false, "etag": "$current.sys_mtd.etag"}}
-  ]
-}
-```
-
-### Resolve a cloud finding
-
-This records a disposition and reason. It does not change the cloud resource: fix that first, or use `accepted` with an `expires_at` to accept the risk for a limited time. See [Findings](../../cloud-security/findings.md).
-
-```json
-{
-  "schema": 1,
-  "inputs": {"finding": "string", "reason": "string"},
-  "steps": [
-    {"id": "evidence", "use": "lc", "action": "cloud.finding.get", "with": {"finding_id": "$input.finding"}},
-    {"id": "approve", "use": "approval", "timeout_seconds": 3600},
-    {"id": "resolve", "use": "lc", "action": "cloud.finding.resolve",
-     "with": {"finding_id": "$input.finding", "kind": "mitigated", "reason": "$input.reason"}}
-  ]
-}
-```
-
-## Example: blast radius of a user or host
-
-Start from an email address, hostname or other identifier. This continues only when exactly one confirmed entity matches.
-
-```json
-{
-  "schema": 1,
-  "inputs": {"identifier": "string"},
-  "steps": [
-    {"id": "who", "use": "lc", "action": "entity.resolve",
-     "with": {"identifiers": [{"value": "$input.identifier"}]}},
-    {"id": "confirmed", "use": "branch",
-     "when": {"expr": "steps.who.index_ready && size(steps.who.results) == 1 && size(steps.who.results[0].matches) == 1 && !steps.who.results[0].ambiguous"},
-     "then": "radius", "else": "unresolved"},
-    {"id": "radius", "use": "lc", "action": "entity.blast_radius",
-     "with": {"entity_id": "$who.results.0.matches.0.entity_id"}},
-    {"id": "result", "use": "transform",
-     "with": {"sids": "$radius.sids", "count": "$radius.count", "complete": "$radius.complete"}},
-    {"id": "done", "use": "jump", "target": "$end"},
-    {"id": "unresolved", "use": "transform",
-     "with": {"review": "Check index readiness and candidate matches", "index_ready": "$who.index_ready"}}
-  ]
-}
-```
-
-Before you act on the result:
-
-- **Check `complete`.** It is `false` when the index is not ready, the list was truncated (at most 100 sensors), the source did not answer, permission for sightings is missing or the entity was merged (`redirect_to`). An incomplete or empty list does not mean nothing else is affected.
-- **Do not promote uncertain matches.** `possible` candidates are unconfirmed, and `ambiguous` means several confirmed entities matched. Both need a person to choose. See [identifiers and confidence](../../cloud-security/entity-pivot.md#identifiers-and-confidence).
-- **A link is not proof of compromise.** The sensors are those linked to the user or host, such as hosts a user owns. Look at detections and activity before you isolate anything.
-
-## Sensors and isolation
-
-| `use` | Kind | Does |
+| `detail_code` | Operations | Meaning |
 | --- | --- | --- |
-| `sensor.get` | read | Reads sensor information: `info.hostname`, `info.plat`, `is_online` and more |
-| `sensor.isolate` | write | Requests network isolation |
-| `sensor.verify` | read | Succeeds only when the sensor itself reports that it is isolated |
+| `message_not_found` | `mail.action@1` | The organization has no email with this `msg_uuid`, or it has expired |
+| `mail_not_enabled` | Every `mail.` operation | Email Security is not enabled for the organization |
+| `service_not_configured` | `notify.person@1` and `@2`, `notify.fleet@1` | The notification service is not set up to send. Nothing is wrong with the workflow. |
+| `identity_denied` | A read that does not give `access_denied` | The workflow's identity lacks a permission that the step needs, or the organization is on hold. Grant the permission to the identity's API key. |
+| `channel_login_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the channel's service refused the login. Check the login, token or webhook URL in the channel's output. |
+| `channel_sender_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the mail server does not take the sender. Set `from_email` in the channel's output to an address that it may send for. |
+| `channel_recipient_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the recipient was refused. Check the recipient in the channel's output, and that it takes messages from this sender. |
+| `channel_message_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service does not take it. Check its length, and the sender and recipient in the channel's output. |
+| `channel_unreachable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service could not be reached. Check the address and the port in the channel's output, or try again later. |
+| `channel_busy` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service takes no messages at the moment. Workflows [sends it again](#when-a-message-reaches-nobody). |
+| `extension_not_subscribed` | `notify.person@1` and `@2`, `notify.fleet@1`, `cases.create@1`, `cases.note@2` | Nothing was sent: the organization is not subscribed to the extension that this needs. Subscribe it to Feedback for messages, or to Cases for cases. The step ends `not_sent`. On a read of `cases.receipt@2` or `cases.note_receipt@2`, the answer is `unknown`. |
+| `channel_not_found` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: Feedback has no channel with this name in the organization. Correct the name, or add the channel to Feedback. The step ends `invalid_request` before anything is sent. |
+| `channel_unusable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: this Feedback channel cannot deliver it. Use a Slack, email, Telegram or Microsoft Teams channel, and check the channel's output. The step ends `invalid_request` before anything is sent. |
+| `detection_not_stored` | `detection.get@1`, `event.around@2`, `cases.link@1` | The detection is not stored yet, which is normal in the first minutes after it was made. See [Detections, events and searches](#detections-events-and-searches). |
+| `service_error` | `http.get@1`, `http.send@1` | An outside service answered the last call with an error: a 5xx, a 408 or, to a read, a 429. `call.status` is the status. It says nothing about whether an action was made. See [Outcomes](http.md#outcomes). |
+| `handoff_slow` | Every read and action | On a step that still waits: the platform was too slow to hand the request over. It is tried again, and nothing was sent. See [Step types](language.md#step-types). |
+| `not_checked` | Every action | On a step that waits for a person: the action went out and got no answer, and Workflows no longer checks what happened, because the run, its part or the step ran out of time, or the run was cancelled or stopped. Look at the target yourself before you [settle it](operations.md#reconcile-an-unknown-write). |
+| `restored_no_handler` | Any step of a run from before a restore | The region was restored from a backup, and nobody can tell what the run did in between, so no handler or `timed_out` branch takes over and nothing after this step runs. Look at what was done and decide what is left to do. See [After a restore](operations.md#after-a-restore). |
+| `maker_unknown` | `cases.merge@2`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
+| `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
 
-A `sensor.isolate` step must come right after an unconditional `approval` step and right before a `sensor.verify` step, all with the same `sid`. A route may enter that sequence only through its approval. Workflows never release isolation on their own: releasing it takes an approved [`sensor.release`](#release-endpoint-isolation) step.
+Three more reasons are about timing and versions, not about the request:
 
-## HTTP steps
+- `destination_busy`: the destination asked to be tried later, before it
+  wrote anything, such as the per-organization rate limit of
+  `cases.create@1` and `cases.note@2`, a busy adapter or mail
+  service, or a channel that takes no messages
+  at the moment (`channel_busy`) for the `notify.` operations. The `notify.`
+  operations, `cases.create@1` and `cases.note@2` also answer it when the
+  platform could not get a token for the extension at the moment. Workflows sends
+  the same change again under the same key, under the same approval while it
+  is valid, and uses no `retry`. It waits as it does for a
+  [429](http.md#when-the-service-says-429): 10 seconds first, then longer
+  each time. Only when the step's time limit comes does the
+  step end with `destination_busy`. It counts as `not_sent`, and the run
+  fails.
+- `gateway_refused`: the API gateway is older than the engine and does not take
+  the action yet. Nothing was written.
+- `request_refused`: the extension is older than the engine and does not take
+  the action or one of its fields yet. Nothing was written.
 
-`http.get`, `http.post`, `http.put`, `http.patch` and `http.delete` send one request to a public HTTPS host listed in the policy `http_hosts`:
+The last two end the step at once. They count as `conflict`, and the run
+fails.
 
-```json
-{"id": "tickets", "use": "http.get", "url": "https://api.example.com/v2/tickets",
- "connection": "tickets",
- "path": ["$input.queue", "open"],
- "query": {"assignee": "$input.user", "limit": "50"},
- "headers": {"Accept-Language": "en"},
- "pagination": {"cursor": "next_cursor", "parameter": "cursor", "items": "items", "max_pages": 5}}
+### When what was approved changed
+
+An approval can wait for hours, and a case, an email or an adapter can
+change meanwhile. These operations send the versions that the workflow read,
+and the destination refuses the change when one of them is no longer the
+same. Nothing is done then, and the step fails with the reason:
+
+| Operation | Takes | Reason |
+| --- | --- | --- |
+| `cases.merge@2` | `expected_last_updated_at` of the target case and of each case in `sources`, from `cases.get@1` | `case_got_detections` when the cases only got new detections, `case_changed` for any other change or when Cases cannot tell |
+| `mail.quarantine_copies@2` | `decided_on`: the `msg_uuid` and `updated_at` of the message whose verdict was read | `message_changed` when the message in `decided_on` changed after the decision, or is gone |
+| `adapter.disable@3`, `adapter.enable@3` | `expected_version`, from `adapter.get@1` | `adapter_changed`, also when somebody else already switched the adapter |
+
+To go on, read again and ask again. This flow merges a duplicate case. When a
+case changed during the approval, it reads both cases again and asks once
+more:
+
+```python
+from limacharlie.workflow import Failed, Flow, workflow
+
+
+async def read_and_merge(w, asked):
+    # The versions that were read are part of what the person approves.
+    cases = await w.activity("read_cases", "read_cases", asked)
+    merge = w.intent(
+        "describe_merge",
+        "cases.merge@2",
+        connection="cases",
+        target=asked["case_number"],
+        args=cases["args"],
+        operation_key=cases["key"],
+    )
+    approved = await w.approval("approve_merge", merge, timeout_s=14400)
+    try:
+        await w.effect("merge", merge, approval=approved, timeout_s=60)
+    except Failed as failure:
+        # Nothing was merged: a case changed while the approval was open.
+        if w.branch("cases_changed", failure.reason in ("case_changed", "case_got_detections")):
+            return "changed"
+        raise
+    return "merged"
+
+
+@workflow
+async def merge_duplicate(w: Flow, asked: dict) -> dict:
+    first = {"request": asked["request"], "case_number": asked["case_number"], "duplicate": asked["duplicate"], "attempt": 1}
+    outcome = await w.group("merge_cases", fn=read_and_merge, inputs=first, timeout_s=15000)
+    if w.branch("ask_again", outcome == "changed"):
+        # Reads the cases again and asks a person again, with a key of its own.
+        second = {"request": asked["request"], "case_number": asked["case_number"], "duplicate": asked["duplicate"], "attempt": 2}
+        outcome = await w.group("merge_cases_again", fn=read_and_merge, inputs=second, timeout_s=15000)
+    return {"outcome": outcome}
 ```
 
-| Field | Rules |
-| --- | --- |
-| `url` | A literal absolute `https` URL to a public DNS name. No IP address, port, user info or fragment. |
-| `with` | The JSON body of `post`, `put` and `patch`. `get` and `delete` have none. |
-| `connection` | A policy connection whose `host` is the URL's host. Adds its credential. |
-| `path` | Up to 16 segments, literal or a reference to a string, each escaped and appended to the URL path |
-| `query` | Up to 16 parameters with literal or reference string values. Use either `query` or a query string in `url`, not both. |
-| `headers` | Up to 16 literal headers. Names that look like credentials (containing `auth`, `token`, `key`, `secret`, `cookie`, `session`, `password` and similar) and transport headers such as `Host` or `Content-Type` are refused. |
-| `pagination` | `GET` only. Follows the cursor at `cursor` in each response into the `parameter` query parameter for at most `max_pages` (1 to 10) requests and concatenates the arrays at `items`. Check `more` and `next_cursor` if the page limit is reached. A repeated cursor fails the step. |
+The activity reads both cases and builds the arguments and the key:
 
-- The response body must be a JSON object, or empty, and at most 128 KiB. Any other body makes a read fail after retries and a write's outcome `unknown`. Redirects are not followed.
-- A paginated step returns `items` and `count`. When it stops at `max_pages` with a cursor left, it also returns `more: true` and `next_cursor`.
-- Each request carries an `X-LC-Workflow-Operation` header with the run's operation ID, which you can use to find the request at the receiving service. It is not an idempotency key.
+```python
+def read_cases(ctx, inputs):
+    target = ctx.read("case", {"case_number": inputs["case_number"]}, key="target")
+    source = ctx.read("case", {"case_number": inputs["duplicate"]}, key="source")
+    if not target["found"] or not source["found"]:
+        raise ValueError("one of the cases does not exist")
+    return {
+        "args": {
+            "case_number": inputs["case_number"],
+            "expected_last_updated_at": target["last_updated_at"],
+            "sources": [{"case_number": inputs["duplicate"], "expected_last_updated_at": source["last_updated_at"]}],
+        },
+        # Other versions are another request, so each attempt has its own key.
+        "key": f"merge/{inputs['request']}/{inputs['attempt']}",
+    }
+```
+
+- Give the second try an operation key of its own. The versions are part of
+  the request, so the old key with new versions ends the step with
+  `operation_conflict`, which `except Failed` does not catch.
+- Read the cases after the workflow's own last note or change to them. Every
+  write to a case, also the workflow's own, gives it a new `last_updated_at`.
+- When every source is in the target already, nothing is sent and nothing is
+  compared: `changed: false`. When only some of them are,
+  somebody else merged them, and the step ends with `case_changed`.
+- A person's denial is different: the same merge is then refused for the rest
+  of the run, also with newer versions. See
+  [Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer).
+- Limit the tries. A case that keeps getting detections can change during
+  every approval.
+- For an adapter, read it with `adapter.get@1` before the approval, and again
+  right after `adapter.disable@3`, because the switch does not return the new
+  version. Pass that second version to `adapter.enable@3`. A change between
+  the switch and that read is not noticed.
+- The `version` that `adapter.get@1` answers means nothing by itself: compare
+  it or pass it on, never take it apart. Every change of the adapter's record
+  gives a new one, also a change that was undone again, and so does a restart.
+  `adapter.get@1` needs `cloudsensor.get.mtd`, and answers `found: false` for
+  an adapter that is not there.
+- An older Cases service that cannot compare versions refuses the merge with
+  `request_refused`. It never merges without the comparison.
+
+### Refusals of each operation
+
+These are the reasons each operation may give. An operation that is not in
+the list never refuses for good: it ends `conflict`, `not_sent` or
+`unknown`. In pytest, `Fault("failed", code)` takes only these codes for the
+operation, and the error lists the codes it takes.
+
+| Operation | Refusals |
+| --- | --- |
+| `adapter.disable@3` | `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag` |
+| `adapter.enable@3` | `access_denied`, `adapter_changed`, `adapter_not_found`, `destination_busy`, `invalid_request`, `unauthorized_acl_tag` |
+| `adapter.get@1` | `access_denied` |
+| `adapter.restart@1` | `access_denied`, `adapter_changing`, `adapter_disabled`, `adapter_not_found`, `adapter_runs_once`, `destination_busy`, `gateway_refused`, `just_started`, `not_applied` |
+| `ai.ask@1` | `access_denied`, `agent_changed`, `agent_disabled`, `agent_not_found`, `ai_answer_cut`, `ai_answer_invalid`, `ai_key_rejected`, `ai_limit_reached`, `ai_refused`, `ai_request_refused`, `ai_unavailable`, `rate_limited` |
+| `cases.add_entity@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `request_refused` |
+| `cases.find_by_entity@1` | `access_denied`, `invalid_request`, `request_refused` |
+| `cases.get@1` | `access_denied` |
+| `cases.link@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `detection_not_found`, `invalid_request` |
+| `cases.list@1` | `access_denied`, `invalid_request`, `request_refused` |
+| `cases.merge@2` | `access_denied`, `case_changed`, `case_closed`, `case_got_detections`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `merge_too_large`, `request_refused` |
+| `cases.note@2` | `case_merged`, `case_not_found`, `destination_busy`, `gateway_refused`, `invalid_request`, `operation_conflict`, `request_refused`, `tenant_inactive` |
+| `cases.note_receipt@2` | `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive` |
+| `cases.notes@1` | `access_denied`, `invalid_request` |
+| `cases.receipt@2` | `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive` |
+| `cases.update@2` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
+| `event.around@2` | `access_denied` |
+| `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
+| `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
+| `lookup.get@1` | `lookup_too_large`, `lookup_value_too_large` |
+| `mail.copies@1` | `access_denied`, `mail_not_enabled`, `request_refused` |
+| `mail.copies_action@1` | `access_denied`, `mail_not_enabled` |
+| `mail.message@2` | `access_denied` |
+| `mail.message@3` | `access_denied` |
+| `mail.quarantine@2` | `access_denied`, `destination_busy`, `mail_not_enabled`, `message_changed`, `message_not_found` |
+| `mail.quarantine_copies@2` | `access_denied`, `destination_busy`, `invalid_request`, `mail_not_enabled`, `message_changed`, `not_one_group`, `request_refused`, `too_many_copies` |
+| `notify.fleet@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
+| `notify.person@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
+| `notify.person@2` | `access_denied`, `channel_refuses_text`, `destination_busy`, `invalid_request`, `request_refused` |
+| `search.query@1` | `search_not_free` |
+| `sensor.isolate@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found` |
+| `sensor.list@2` | `invalid_request` |
+| `sensor.rejoin@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found` |
+| `sensor.tag@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found`, `unauthorized_acl_tag` |
+
+## Business keys and receipts
+
+The `operation_key` of an intent stops the same change from being sent twice.
+Build it from the event you handle, such as the detection ID. An event that a
+sensor or adapter sends again can make a new detection, so where that matters use
+the event's own content; see [What can start twice](triggers.md#what-can-start-twice).
+With a run ID, a
+second run for the same event writes again. Use one only when each run should
+make its own change, such as its own message.
+
+A key belongs to the organization, the account that the connection acts as,
+and the operation, not to one workflow. Two workflows that send the same operation
+through the same account with the same key share it, also under other
+connection names. An `http.send@1` key is the exception: it belongs to one
+workflow.
+
+- The same key with the same request returns the first result.
+- The same key with a different request is refused, and the step ends with
+  `operation_conflict`.
+- When the destination refused a change with a reason of its own, such as
+  `http_refused`, `gateway_refused` or `request_refused`, it did nothing. The
+  key is then free for the same change: a later step, map item or run with
+  the same key and the same request sends it. A later step needs an approval
+  of its own.
+- After a refusal with `conflict`, which gives no reason, the key cannot be
+  used again. Use a new key for the next proposal.
+- The connection is part of the request. If you changed its `host`, `kind`,
+  `header` or `secret`, or recreated it or its Secret, and wrote the policy
+  again, a key used before that also ends with `operation_conflict`, even for
+  the same change. The same goes for the policy's `identity`, when you name
+  another Secret or recreate it. Workflows does not send the change again. Check
+  the destination. If the change is still needed, use a new key.
+- After a lost reply, the write may or may not have happened. Workflows never
+  sends it again by itself, except `cases.create@1` and `cases.note` (see
+  below), and an `http.send@1` whose connection names an
+  [`idempotency_header`](http.md#when-the-outcome-is-unknown). The run, and
+  any parent run, waits as `needs_resolution`: you have to
+  [reconcile it](operations.md#reconcile-an-unknown-write).
+
+`cases.create@1` and `cases.note@2` settle a lost reply on their own. The
+Cases extension creates one case, or adds one note, per operation key, so
+Workflows looks the key up about 35 seconds later, and again after 1, 2 and
+4 minutes. A receipt is the original result,
+and the step goes on with it. No receipt means that Workflows sends the same
+change again under the same key. Meanwhile the run stays `active`, the step is
+`ready` with the reason `outcome_unknown`, `next_check_ms` on the job says when
+the next check is, and nobody can resolve it by hand. A check counts when it
+goes out, so one that is slow or never answers uses up its turn. Nothing is
+sent again later than 15 minutes after the first request, also when the
+engine was away meanwhile. Workflows then looks once more, and ends the step
+`not_applied` only when nothing is found and no request can still arrive:
+Cases ends every request within 5 minutes. The step needs a person when the checks are used up, the run
+is cancelled, stops or reaches a deadline, the approval is no longer valid,
+the policy of the run or of a parent run leaves no call for the check, or the
+15 minutes passed without an answer. A check that cannot be made now, for
+example because the policy cannot be read, is tried again until the step's
+or the run's deadline. When the run was cancelled or stopped, or a time limit
+ended the checks, nothing is sent or looked up any more, and the step has the
+`detail_code` `not_checked`: look at the case yourself before you settle it.
+
+The 15 minutes count from the first request, for every run that began to
+wait for the write within them, whichever run sent it last. A later run never
+adds time. When the write turns up, every run that waits for it gets the
+receipt; a run that was cancelled or ran out of time meanwhile gets no result
+and starts no step. A step that
+starts later with the same key never repeats a write whose outcome is
+unknown: it waits for the same answer, and gets the first receipt when the
+write was applied. When its look at that answer cannot go out, because the
+platform has no token for it or the destination is busy, it looks again
+within its own time limit, and waits for a person only then. It never sends
+the write again. Only once the write is known not to have happened does it
+send, with 15 minutes of its own. When the write goes to a person, a run that
+waits for it waits for the same person, also past its own time limit. Its own
+`workflow_run_unclear` does not name the other run. Settle the run that sent
+the write: a reconcile in the waiting run is refused with that run's ID. One
+answer settles all of them. For every other write, check the destination
+yourself after a lost reply.
+
+One known limit: when the map or join of the step ran out of time, or the
+run was stopped, the write goes to a person as soon as the first lookup finds
+no receipt, although a request may still be on its way. Workflows does not
+look once more, as it does when it is too late to send again. Check the case
+before you settle it.
+
+## Native Cases creation
+
+Cases runs in the United States and stores its data there. A workflow in
+an organization of another region that uses one of these operations sends
+that step's data to the United States. See
+[Where data runs](index.md#where-data-runs).
+
+`cases.create@1` creates a case using a stable operation key. Grant it and the
+extension action `ext-cases/create_case`. Reading the receipt of the run's own
+operation key needs no separate grant. Grant `cases.receipt@2` and
+`ext-cases/get_create_case_receipt` only for a workflow that looks up receipts
+itself. The identity must have the underlying Cases authority.
+
+A workflow that reads `cases.receipt@2` or `cases.note_receipt@2` itself
+passes the `operation_key` as the code wrote it for `cases.create@1` or
+`cases.note`, in this workflow or another one of the organization. The
+answer is whatever was written under that key: compare `request_sha256` or
+the case when it matters which. When nothing is stored under the key now,
+the answer is `found: false`.
+
+Declare a connection with the adapter `cases@1` in the package. It needs no
+entry in the profile. The case is created in the workflow's own organization
+with the policy's `identity`. If you delete and recreate the Secret of that
+identity, [write the policy again](releases.md#when-to-write-the-policy-again).
+A new value in it needs nothing.
+
+A receipt proves that the case was created. It does not say whether the case
+is still open: an analyst may have changed it since.
+
+**The case that Cases opens by itself.** In its default `all`
+[ingestion mode](../../5-integrations/extensions/limacharlie/cases.md#ingestion-mode),
+Cases already opens a case for every detection of the organization. A case
+that the workflow opens is then a second one. Only when the request passes
+that `detection` and Cases already holds it does `cases.create@1` return the
+existing case, with `created: 0`, the outcome `existing_detection` and the
+`detail_code` `case_existed`. It does not change that case: the summary and
+the severity of the request are not applied. Cases can be faster than the workflow, so this happens
+when Cases opens cases by itself. To set them, read the case with
+`cases.get@1` and change it with `cases.update@2`, or add your text with
+`cases.note@2`.
+`detection` is the detection as LimaCharlie writes it, and needs `detect_id`,
+1 to 128 bytes.
+Pass `cat`, `source`, `routing` (with `sid` and `hostname`) and `detect_mtd`
+too: the new case shows them. `severity` is `critical`, `high`, `medium`,
+`low` or `info`. Without it, the case takes the detection's priority, else
+`detect_mtd.level`, else `low`. `workflow validate` and a local test refuse
+a fixed `severity` or `detection` that Cases would refuse. To let
+the workflow decide which detections become cases, set `ingestion_mode` to
+`tailored`: Cases then opens cases only for what is sent to it.
+
+## Turn adapters off or on
+
+`adapter.disable@3` and `adapter.enable@3` change the enabled setting of one
+cloud adapter in the bound organization through `lc@1`. Use the exact record
+name as both the intent target and its `name` argument. Read the adapter
+with `adapter.get@1` first, and pass its `version` as `expected_version`: see
+[When what was approved changed](#when-what-was-approved-changed). Each deliberate action
+has its own operation key. The identity needs `cloudsensor.get.mtd` and
+`cloudsensor.set.mtd`, alongside the workflow's normal policy grants.
+
+Workflows never turns the adapter back on by itself. Add a second step for
+that, after a `w.sleep_until` or an approval if you want one. Cancelling a
+workflow after it turned an adapter off does not turn it back on. A later enable action applies the
+requested setting to the adapter's current configuration; it does not restore
+an earlier copy of its settings.
+
+Each action changes only the enabled setting, and fails if somebody changed
+the record after the workflow read it. The result identifies the adapter and requested `enabled` value. `changed: false`
+means a fresh read already showed that setting; `changed: true` means the
+update was acknowledged. Neither result proves the adapter is healthy or
+actively collecting data.
+
+A refusal says why, and then nothing was changed: `adapter_not_found`,
+`adapter_changed` when the record changed after the workflow read it,
+`access_denied`, `unauthorized_acl_tag` or `invalid_request`. The step ends at
+once. `destination_busy` is sent again within the step's time limit.
+
+These operations have no destination receipt lookup. An uncertain update stays
+unresolved and is not automatically sent again. A later read showing the
+desired setting cannot prove which caller changed it.
+
+`adapter.list@1` lists one page of up to 100 adapters, with `name` and
+`enabled`, and needs `cloudsensor.get.mtd`. Pass `cursor` back for the next
+page. It has no last-seen time: `sensor.list@2` has one for the sensor of the
+hostname the adapter reports. A name in the list can be up to 1,450 bytes.
+
+## Restart an adapter
+
+A cloud adapter that stops sending, for example after its API token was
+rotated, usually needs a restart. An MSSP runs hundreds of such adapters,
+and turning one off and on again leaves a window in which a failure keeps
+it off. `adapter.restart@1` never turns the adapter off. It asks the host
+that runs the adapter to let go of it, and a host takes it again:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, event):
+    plan = w.intent("restart", "adapter.restart@1", connection="lc", target=event["adapter"],
+                    args={"name": event["adapter"]}, operation_key=event["detect_id"])
+    done = await w.effect("do_restart", plan, timeout_s=600)
+    return done
+```
+
+```toml
+effects = ["adapter.restart@1"]
+
+[connections.lc]
+adapter = "lc@1"
+operations = ["adapter.restart@1"]
+```
+
+The result is `{"name": ..., "restarted_at_ms": ...}`. The operation needs
+no approval. The identity needs `cloudsensor.get.mtd` and
+`cloudsensor.set.mtd`. Use the exact record name as both the target and the
+`name` argument.
+
+- The record stays enabled, and its configuration and etag do not change,
+  so infrastructure as code sees no difference.
+- It works on cloud adapters only, not on adapters that run on a customer's
+  machine.
+- Old and new can overlap while the old one drains, so a few events can
+  arrive twice. A webhook adapter whose sender never confirms what it
+  received may get all of its unconfirmed events again.
+
+A refusal fails the step. Without an [`except Failed`](failures.md)
+handler, the run ends `failed` with that reason. Every refusal means the
+adapter was not touched:
+
+| Reason | Meaning |
+| --- | --- |
+| `adapter_disabled` | Somebody turned it off. A restart never turns it on. |
+| `just_started` | It started less than 30 seconds ago. This stops restart loops. |
+| `adapter_changing` | A configuration edit is replacing it right now, and that edit restarts it anyway. |
+| `adapter_runs_once` | An adapter that its host deletes when it stops cannot be restarted. |
+| `adapter_not_found` | The record is missing, expired or not visible to the identity. |
+| `access_denied` | The identity lacks a permission. |
+| `gateway_refused` | The region's API gateway does not take this action yet. Nothing was sent. |
+
+`destination_busy` (too many writes to the record) is not final: the step
+waits and sends again within its deadline.
+
+**When the reply is lost.** The restart is sent once and never again: a
+second send could answer `just_started` for the restart that worked. The
+platform notes which host held the adapter before it sent, then checks
+after 35 seconds, 1, 2 and 4 minutes:
+
+- A different holder means the restart was applied.
+- The same holder at the end means it was not applied (`not_applied`), and
+  the adapter never stopped.
+- No holder at the end means a person has to look. The job's detail says
+  "no host has taken the adapter yet; it stays on offer to every host", with
+  `detail_code` `adapter_unheld` for a client that shows its own words. The
+  hosts keep offering it, so another host normally takes it. Check that
+  the adapter sends events again, then
+  [reconcile the step](operations.md#reconcile-an-unknown-write). A
+  `lookup` reads the lease again.
+
+Cancelling the run, its deadline or a platform rollback never leaves the
+adapter off: the restart either finishes by itself or never began.
+
+**Outside a workflow.** The CLI restarts an adapter and shows who runs it,
+with the same permissions:
+
+```bash
+limacharlie --oid "$OID" cloud-adapter restart --key my-webhook
+limacharlie --oid "$OID" cloud-adapter lease --key my-webhook
+```
+
+`restart` answers with `holder_before` and says only that the restart was
+asked for. It is done once `lease` shows `is_held: true` with another
+`holder` than `holder_before`, usually within a minute. When no clear
+answer comes, do not send it again: look at the lease.
+
+## Sensors
+
+All sensor operations use `lc@1`.
+
+- `sensor.get@2` reads one sensor by `sid`: `hostname`, `platform`,
+  `architecture`, `online`, `tags`, `isolated`, `isolation_requested` and
+  `last_seen_ms`. `last_seen_ms` is when the sensor last connected, not its
+  last event. `tags` are in lower case, as LimaCharlie stores them, and
+  `tags_complete` is false when the sensor has more than 256 tags. If the tags
+  cannot be read, the read ends with `unknown`. A sensor that is not in the
+  organization is `found: false`. It needs `sensor.get`.
+- `sensor.list@2` lists one page of the sensors a `selector` matches, in
+  the order of their IDs, up to `limit` (1 to 100, 100 by default), with
+  `online_only` if you want. Each item has `sid`, `hostname`, `platform`,
+  `online` and `last_seen_ms`. Pass `cursor` back for the next page. It is
+  empty after the last match. A page is shorter when long names do not fit
+  one reply (64 KiB), or when a sensor was just deleted or went offline. The
+  pages reach the first 20,000 matches. When more match, `truncated` is
+  `true` on every page: narrow the selector. A selector that is not valid,
+  or a cursor of another operation, is refused `invalid_request`. It needs
+  `sensor.list` and `sensor.get`.
+- `sensor.count@1` counts the sensors a `selector` matches, up to `at_most`
+  (at most 2,000). `more: true` means at least that many match, so the count
+  is not exact. It needs `sensor.list`.
+
+### Isolate and tag a sensor
+
+`sensor.isolate@1`, `sensor.rejoin@1` and `sensor.tag@1` take the sensor's
+`sid`, and the intent's `target` must be the same `sid`. They need
+`sensor.get` and `sensor.task`, and `sensor.tag@1` needs `sensor.tag` instead
+of `sensor.task`.
+
+- `sensor.isolate@1` cuts the sensor off the network and always needs an
+  approval. `sensor.rejoin@1` brings it back and needs none. An offline sensor
+  applies either one when it reconnects. The result says what was asked
+  (`requested`), what the sensor reports (`isolated`), and whether this call
+  changed it (`changed`).
+- Rejoin only a host that this run isolated. `sensor.isolate@1` answers
+  `changed: true` when the run isolated the host, and `changed: false` when
+  it was isolated already, by somebody else or an earlier run. Then leave it
+  alone: branch on `changed` before a `sensor.rejoin@1`. LimaCharlie does not
+  check who isolated a host when a workflow rejoins it.
+- Keep a list of hosts that must never be isolated in a
+  [Lookup](../../7-administration/config-hive/lookups.md), and check it with `lookup.get@1` before the step. Not in a
+  [table](data.md#shared-tables): if the region is
+  [restored from a backup](operations.md#after-a-restore), a table goes back
+  to the time of the backup, and a Lookup does not.
+- `sensor.tag@1` adds tags with `add` and removes them with `remove`: 1 to 16
+  tags in all, none in both lists and none with spaces around it. `ttl_s`
+  (1 second to 1 year) makes the added tags expire. Use it only with `add`.
+  LimaCharlie stores tags in lower case, so Workflows lowers both lists before
+  anything else. The approval and the result show the stored form: adding
+  `Demo-Check` answers `demo-check`. Adding `Vip` and removing `vip` in one step
+  is refused with `invalid_operation`, and nothing is sent.
+- Some adapters and USP sensors tagged through their installation key before
+  September 2026 hold tags with capitals. They are listed in lower case, but
+  LimaCharlie cannot remove them: such a removal is refused with
+  `invalid_request` before anything is sent.
+
+This flow isolates each host of a list once a person approves it. It asks at
+most 4 approvals at once, see [Items of a map](language.md#items-of-a-map):
+
+```python
+async def contain(w, host):
+    """Isolate one host once a person approves it."""
+    plan = w.intent("isolate", "sensor.isolate@1", connection="lc", target=host["sid"],
+                    args={"sid": host["sid"]}, operation_key=host["key"])
+    ok = await w.approval("approve", plan, timeout_s=3600)
+    done = await w.effect("apply", plan, approval=ok, timeout_s=60)
+    return done
+
+
+@workflow
+async def main(w, event):
+    results = await w.map("hosts", fn=contain, items=event["hosts"], key_pointer="/sid",
+                          concurrency=4, mode="settled", timeout_s=86400)
+    return {"hosts": results}
+```
+
+Build each `key` from the event and the host, so a second run for the same
+detection does not ask again.
+
+## Cases
+
+Cases runs in the United States and stores its data there. A workflow in
+an organization of another region that uses one of these operations sends
+that step's data to the United States. See
+[Where data runs](index.md#where-data-runs).
+
+The case operations use `cases@1`. Writes name the case with `case_number`, and
+the intent's `target` must be that same number.
+
+- `cases.get@1` reads a case: `status`, `severity`, `classification`,
+  `assignees`, `summary`, `conclusion`, `tags`, `detections_count` and
+  `last_updated_at`. A case that does not exist is `found: false`, and then
+  `status`, `severity`, `classification` and `last_updated_at` are absent. A
+  merged case has `merged: true` and, when another case remains,
+  `merged_into`. It needs `investigation.get`.
+- `cases.notes@1` reads one page of up to 50 notes, newest first, private
+  notes included. Pass `cursor` back for the next page, or `note_id` alone to
+  read one note. A long note makes a page shorter. A note that a workflow
+  wrote names the workflow and the run in `workflow`. It needs
+  `investigation.get`.
+- `cases.update@2` changes `status`, `severity`, `assignees`,
+  `classification`, `summary`, `conclusion` or `tags` (the whole list), or
+  reopens the case with `reopen: true`. Pass the `last_updated_at` that you
+  read as `expected_last_updated_at`. If someone changed the case since, the
+  update is refused with `case_changed`: read it again and decide again. A
+  reopen takes no `status`; the build refuses both together. Assignees and
+  tags count in characters, as the Cases API counts them: an assignee is 1 to
+  256 characters and a tag 1 to 128, with no control character. Every value
+  that `cases.get@1` reads can be written back. Tags that differ only in case
+  are refused. It needs `investigation.get` and `investigation.set`.
+- `cases.note@2` adds a note once per operation key, with `content` (up to
+  8 KiB), `note_type` and `public`. A public note needs an approval. It goes
+  through the Cases extension, like `cases.create@1`, and needs `ext.request`.
+  It refuses a merged case: the step ends with `case_merged` and
+  `merged_into`, the case that is left, and nothing is written. To keep the
+  note, send it to that case under a key of its own. It has a receipt:
+  `cases.note_receipt@2` looks it up by operation key.
+- `cases.link@1` links a detection to a case. A detection can be in several
+  cases. One that is already in this case answers `changed: false`. It never
+  links to a merged case: the step ends with `case_merged`, with `merged_into`
+  when the merges end in a case. It needs `insight.det.get`,
+  `investigation.get` and `investigation.set`.
+- `cases.find_by_entity@1` lists up to 100 cases that hold an entity, newest
+  first, by its `type` (such as `ip`, `hash` or `user`) and `value`. IPs,
+  domains, hashes and email addresses match in lower case, and `value` in the
+  answer has that form. `more: true` says that there may be older ones. It
+  needs `investigation.get`.
+  - In place of a merged case it returns the case that is left, over up to 16
+    merges, with that case's status now. `merged_from` lists the numbers of
+    the merged cases that led to it, or is empty. Two merged cases that lead
+    to the same case are one item. `verdict` and `added_at` are those of the
+    case that is left when it holds the entity itself, else those of the
+    newest merged case.
+  - `merged: true` marks a merged case of which nothing is left: the case it
+    went into was deleted, or the merges form a circle. It comes back as
+    itself, and `cases.add_entity@1` on it, for example, is refused with
+    `case_merged`.
+  - Without `merged`, the Cases service is too old to say. A closed case may
+    then be a merged one: read it with `cases.get@1` before you write to it.
+- `cases.list@1` reads one page of the cases created from `created_from_ms` up
+  to, and without, `created_until_ms`, newest first. `severity`, `status` and
+  `tag` narrow it. Pass `cursor` back for the next page: a page can have fewer
+  cases than `limit` (1 to 100, 100 by default), and only an empty `cursor`
+  ends the list. Merged cases are left out. It needs `investigation.get`.
+- `cases.add_entity@1` adds an entity to a case, with a `verdict` and a `note`
+  if you want. An entity that the case has already keeps its verdict and note,
+  and the answer has `changed: false`. A merged case takes none
+  (`case_merged`). It needs `investigation.get` and `investigation.set`.
+- `cases.merge@2` moves the detections of 1 to 20 cases (`sources`) into
+  the case `case_number` and closes them, all or none. It takes the
+  `last_updated_at` that the workflow read of each case, and refuses the merge
+  when one of them [changed](#when-what-was-approved-changed). Notes, entities and files stay in the closed cases. It always needs an
+  approval, and **cannot be undone**. A source that is in the target already
+  is left out. When all of them are, nothing is sent (`changed: false`). It
+  refuses a closed case (`case_closed`), a merged one (`case_merged`), and
+  sources that hold more than 3,000 detections together (`merge_too_large`).
+  It needs `investigation.get` and `investigation.set`.
+- Cases records the workflow and the run as the source of a merge or an
+  entity. After a lost reply, Workflows reads the case and never sends the
+  write again. The step succeeds only when the case is as the step asked:
+  all sources in the target for a merge, the entity with its verdict for an
+  entity. What it cannot prove stays `unknown` for a person to
+  [settle](operations.md#reconcile-an-unknown-write).
+- `changed` then says who made the change, from the events of Cases: `true`
+  when they name this run, `false` when they name somebody else, and absent
+  when they don't say. An absent `changed` means that the case is as asked and
+  nobody can tell who made it. The step has `detail_code: maker_unknown`.
+  Read `changed` with `.get`: the build refuses anything else.
+- `cases.receipt@2` and `cases.note_receipt@2` look up a receipt by operation
+  key. A key without a receipt is an answer, `found: false`, and not a failure.
+  `found: false` speaks of now: while the write may still be on its way, it
+  proves nothing.
+
+This flow resolves a case only when it exists:
+
+```python
+case = await w.read("case", "case", args={"case_number": event["case_number"]}, timeout_s=10)
+if w.branch("found", case["found"]):
+    close = w.intent("close", "cases.update@2", connection="cases", target=event["case_number"],
+                     args={"case_number": event["case_number"], "status": "resolved",
+                           "expected_last_updated_at": case.get("last_updated_at", "")},
+                     operation_key=event["detect_id"])
+    await w.effect("resolve", close, timeout_s=60)
+return {"found": case["found"]}
+```
+
+`last_updated_at` is optional, so read it with `.get` even inside the branch.
+
+## Detections, events and searches
+
+These reads use `lc@1`.
+
+| Operation | Takes | Returns | Needs |
+| --- | --- | --- | --- |
+| `detection.get@1` | `detection_id` | `cat`, `sid`, `source`, `priority`, `ts_ms`, `detect_mtd`, `routing` and `found` | `insight.det.get` |
+| `event.around@2` | `detection_id`, `before_s` and `after_s` (0 to 600), `limit` (1 to 200), and `event_types` (up to 4) | The sensor's events (`rows`) closest to the detection, with `sid`, `start_ms`, `end_ms`, `partial`, `complete_from_ms` and `complete_until_ms` | `insight.det.get`, `insight.evt.get` |
+| `search.query@1` | `query`, `start_ms`, `end_ms`, `stream` (`event`, `detect` or `audit`) and `limit` (1 to 100) | `rows`, `count` and `partial` | `insight.evt.get` |
+| `ioc.prevalence@1` | `type` and `name` of an indicator | Hosts that saw it 0-1, 1-7, 7-30 and 30-365 days ago, and `seen` | `insight.evt.get` |
+| `lookup.get@1` | `lookup` and `key` | `found` and the entry's `value` | `lookup.get`, `lookup.get.mtd` |
+
+- `detection.get@1` answers `found: false` when the organization has no
+  such detection. An ID from more than 2 days in the future is
+  `found: false`, and so is text that is no detection ID, such as `test`: an
+  ID is 32 hexadecimal digits, or a UUID with hyphens. `cases.link@1` then
+  refuses `detection_not_found`. One from more than a year ago is not looked up and stays
+  `unknown`.
+- **A new detection.** A detection ID holds the time it was made. A workflow that a detection starts is often faster than
+  the storage of that detection, so within 10 minutes of that time a miss is
+  no answer yet. For the first 5 minutes, Workflows looks again by itself,
+  more slowly each time. That uses none of the step's retries and none of
+  `limits.provider_calls`, and each look has the step's whole time limit.
+  Meanwhile the run is `active` and the step waits with the reason
+  `detection_not_stored`. So the first step of a run can read its detection
+  without a `retry`. After 5 minutes a miss is `unknown`, the step's retry
+  policy applies, and the `detail_code` is `detection_not_stored`.
+  `event.around@2` waits the same way, and so does `cases.link@1`, which ends
+  `not_sent` after that time. A `w.poll` looks again at its own interval:
+  give it a longer `timeout_s` to wait longer. A `ctx.read` in an activity
+  gets the `unknown` at once.
+
+    What the rule passes in `inputs`, such as the host name or the command
+    line, is there at once and needs no read.
+- Nothing is named `.` or `..`. As a detection ID or a lookup name,
+  `detection.get@1` and `lookup.get@1` answer `found: false`, `cases.link@1`
+  refuses `detection_not_found`, and `cases.notes@1` refuses such a `note_id`
+  with `invalid_request`.
+- `event.around@2` returns the sensor's events closest to the detection, in
+  the order of their time. Each row is one event as the sensor sent it, with
+  `routing` (such as `event_type`, `event_time`, `this` and `parent`) and
+  `event`. Every event from `complete_from_ms` up to, and
+  without, `complete_until_ms` is in `rows`. Outside that range nothing is
+  said. `partial: true` means that the range is shorter than the window you
+  asked for. On a very busy sensor, one side can end at the detection: name
+  the `event_types` that matter, up to 4, and the read reaches much further.
+  An event stored late is found up to 10 minutes after it happened on a quiet
+  sensor, and up to 3 minutes on a busy one. A window that has not passed yet
+  ends now: read again later for the rest. `found: false` has the `reason`
+  `detection_not_found` or `detection_has_no_sensor`. A detection ID is
+  checked as for `detection.get@1`.
+- `search.query@1` runs only a search that costs nothing. A search is free
+  when its window starts within the last 31 days less one hour, and the
+  search service prices it at zero when Workflows asks before it runs it. A
+  search that would be billed is refused with `search_not_free` before it
+  starts. `query` is LCQL without the time range: `start_ms` and `end_ms` give
+  it. A query that aggregates, such as with `COUNT` or `GROUP BY`, returns no
+  rows, and the read fails. Validate a query with
+  `limacharlie search validate` first.
+
+- `search.query@1`, `event.around@2` and `sensor.list@2` wait up to 30
+  seconds for their query; other platform reads have 10. An organization runs at most 8 of
+  them at once on one engine process, and fewer while it is busy. A step
+  over that waits as `ready` with reason `capacity` until its turn, and its
+  own timeout starts when it reads.
+- `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
+  host can be in several. Hashes, domains and IPs match in any case.
+- `lookup.get@1` refuses a lookup or an entry that is larger than one read
+  returns, with `lookup_too_large` or `lookup_value_too_large`. A key that the
+  lookup holds both as a plain and as an optimized entry returns the
+  optimized value, as the rest of the platform does.
+
+For example, an activity that lists the hosts that ran a file in the last
+day. A flow cannot build text, so the activity writes the query, and checks
+the hash before it puts it there:
+
+```toml
+[reads.search]
+operation = "search.query@1"
+binding = "lc"
+projection = ["/partial", "/rows"]
+max_calls = 1
+```
+
+```python
+import re
+
+
+def hosts_that_ran(ctx, inputs):
+    sha256 = inputs["hash"].lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        return {"hosts": [], "complete": False}
+    query = (f'plat == windows | CODE_IDENTITY | event/HASH == "{sha256}" '
+             '| routing/hostname as host routing/sid as sid')
+    found = ctx.read("search", {"query": query, "start_ms": ctx.clock - 86_400_000,
+                               "end_ms": ctx.clock, "limit": 100}, key="hosts")
+    hosts = sorted({(row["data"]["host"], row["data"]["sid"]) for row in found["rows"]})
+    return {"hosts": [{"host": h, "sid": s} for h, s in hosts], "complete": not found["partial"]}
+```
+
+Each row has `mtd`, with the event's `id`, its time `ts` in milliseconds and
+its `stream`, and `data`. Without the last part of the query, `data` is the
+whole event, with `routing` and `event`. With it, `data` holds the named
+fields and `mtd.projection` is `true`:
+
+```json
+{"rows": [{"mtd": {"id": "...", "ts": 1767225600000, "stream": "event", "projection": true},
+           "data": {"host": "ws1", "sid": "..."}}],
+ "count": 1, "partial": false}
+```
+
+## Notify a person
+
+The Feedback extension runs in the United States. A workflow in an
+organization of another region that sends a message sends its contents to
+the United States. See [Where data runs](index.md#where-data-runs).
+
+`notify.person@1` sends a fixed notice to a channel of the
+[Feedback extension](../../5-integrations/extensions/limacharlie/feedback.md).
+The notice has a title and a link to the run, or to a step with `step`. It
+holds no text from the workflow: the details are on the run page. This is the
+same notice that [`extension request`](requests.md) sends.
+
+Declare a connection with the adapter `feedback@1`, grant
+`ext-feedback/send_notification` in `extensions`, and give the identity
+`ext.request`. The intent's `target` must be the `channel`:
+
+```python
+tell = w.intent("tell", "notify.person@1", connection="feedback", target="soc",
+                args={"channel": "soc"}, operation_key=event["detect_id"])
+await w.effect("notify", tell, timeout_s=30)
+```
+
+`notify.person@2` also sends text that the workflow writes. See
+[Send your own text](requests.md#send-your-own-text).
+
+`notify.fleet@1` sends a fixed notice that a workflow needs attention, with a
+link to the [page of all organizations](multi-org.md#a-view-over-all-organizations)
+in place of one run. `kind` is `failure`, `approval` or `limit`, and
+`workflow` names the workflow. It goes through the same connection and grant
+as `notify.person@1`, and the intent's `target` must be the `channel`.
+
+### When a message reaches nobody
+
+When the Feedback extension knows that nobody got a message, for example
+after a refused login or recipient, `notify.person@1`, `notify.person@2` and
+`notify.fleet@1` end at once with `not_sent`, and no person has to settle
+them. The [`detail_code`](#when-a-destination-refuses) says what to check.
+The operation key stays free, so the same message can go out again once the
+cause is fixed.
+
+- An organization that is not subscribed to Feedback sends nothing: the step
+  ends `not_sent` with the `detail_code` `extension_not_subscribed`.
+- A channel that Feedback lacks, or that cannot deliver, is refused before
+  anything is sent: the step ends `invalid_request` with the `detail_code`
+  `channel_not_found` or `channel_unusable`.
+- `channel_busy` is different: Workflows sends the same message again within
+  the step's time limit, under the same approval while it is valid, and the
+  step ends `destination_busy` only when the time runs out. It never sends
+  again after a send whose outcome was unclear.
+- Any other failure, or an answer that takes longer than 10 seconds, leaves
+  the outcome unknown: people may have got the message, and a person has to
+  [settle it](operations.md#reconcile-an-unknown-write).
+- A mail that some of its recipients got counts as sent.
+- An alert or an approval message that reached nobody shows
+  `message: not_sent` in [`workflow monitors`](governance.md#monitors-and-health-thresholds),
+  with the same `detail_code`.
+  It is not sent again, except a message that only lacked a token of the
+  platform, which is tried for two minutes, and the notice about workflows
+  that need a rebuild. The approval waits on.
+- Workflows keeps only the code and its sentence, not what the service
+  answered, because that can hold addresses.
+
+## Sync a linked case and Jira issue
+
+`jira.inspect@1` and `jira.sync@1` read the linked case.
+Cases runs in the United States and stores its data there. A workflow in
+an organization of another region that uses one of these operations sends
+that step's data to the United States. See
+[Where data runs](index.md#where-data-runs).
+
+Use this when an existing LimaCharlie case and Jira Cloud issue should share a
+status change or a public note. Each run transfers one change in one direction.
+You choose the trigger, direction and status mapping.
+
+Bind `jira@1` to a shared connection using `basic` authentication and your
+tenant's exact hostname under `atlassian.net`. Store the email address and API
+token together in a Secret, separated by a colon. Grant the connection,
+hostname and operations in policy. The policy's LimaCharlie identity also
+needs access to the case. Keep credentials and comment bodies out of the event.
+
+1. Call `jira.inspect@1` with the case number, case UUID, Jira project ID and
+   issue ID. Set `origin` to `cases` or `jira`.
+2. For `field: status`, supply `case_status` and `jira_status`. Include
+   `transition_id` only when writing to Jira. For `field: comment`, supply
+   `source_id` with the case event UUID or Jira comment ID instead.
+3. Check the returned decision. Only `send` proposes a write. A `matched`
+   or `echo` result needs no action. Keep `local_only` content at its source.
+   Review a `conflict` on both records. For `pending`, investigate the
+   outstanding operation before making a manual change.
+4. For `send`, pass the original `link`, returned `plan` and stable `event_id`
+   to `jira.sync@1`. Use the issue ID as the target and the event ID as the
+   operation key. Obtain approval for this exact change.
+
+Only single-paragraph plain text can transfer between public case notes and
+explicitly public Jira Service Management comments. The Jira APIs must agree
+on the text and visibility. Role-restricted and group-restricted comments
+stay private. Sync cannot create tickets, delete comments or change visibility.
+
+Its writes to Cases name the run that made them, so the workflow does not
+[start again on its own change](triggers.md#avoid-loops). A status change
+carries that source, and a new note goes through the Cases extension's
+`add_case_note` under the sync's operation key. So grant
+`ext-cases/add_case_note` in the policy too: without it, a sync sends
+nothing. A run that started under a policy without that grant ends the sync
+step `blocked` with `authorization_revoked`, and the job's detail names the
+grant. Add it, then start the run again. An edit of a note's text carries the source as well. An older Cases
+extension ignores it there, and an edit that the sync copies from Jira can
+then start the workflow again. That start finds the pair in step and
+answers `echo`.
+
+Workflows rechecks both records before writing and reads them after delivery.
+Cases checks the previous update time or note edit count on the write. Jira
+can still change between the last check and the write. Workflows saves the
+paired IDs and revisions so a reflected update can be recognized.
+
+For a new status sync, Workflows compares the two statuses with the last
+confirmed pair. An unrelated comment or label edit between syncs does not
+count as a status change. If both statuses changed, review the conflict.
+If a record changes after you inspect it but before delivery, inspect it
+again and approve the new plan.
+
+An uncertain delivery blocks further writes on that pair. Workflows never
+resubmits it automatically. After checking both records, an operator can
+[release the hold](operations.md#release-a-hold-for-future-changes).
+Existing plans then expire. Workflows keeps the link between paired comments.
+
+**Check both sides before approving a new sync.** After you release a status
+update or comment edit, Workflows compares current values until it confirms
+a new write to that field. A `matched` result sends nothing and does not
+restore conflict detection. If both sides change later, the plan can say
+`send` instead of `conflict`. Approving it could overwrite the other edit.
+Compare the latest status or comment on both records and resolve any
+differences before approving the direction of the change.
+
+If a comment creation lost its reply, the original source comment stays
+blocked to avoid creating a duplicate. Other comments can sync with separate
+approval.
+
+## Review an account suspension
+
+Use `okta@1` for an account identified by its immutable user ID. To configure
+a shared connection, store the raw API token in a secret. In
+`workflow_connection`, set `kind` to `api_key`, `header` to `Authorization`,
+`host` to your directory hostname and `secret` to the secret reference.
+The adapter supplies the `SSWS` prefix. Never put the token in a workflow
+input. Use a hostname directly under `okta.com`, `okta-emea.com` or
+`oktapreview.com`.
+
+Map the package alias to the connection name in the binding profile and
+in `shared_connections` in the policy. Include the hostname in `http_hosts`.
+Grant `okta.user@1` and `okta.suspend@1` on that alias and in policy.
+You can rotate the token at any time: put the new value in the same Secret.
+After you change the connection's hostname or recreate it,
+[write the policy again](releases.md#when-to-write-the-policy-again).
+
+1. Read the user with `okta.user@1`. Check the directory ID, operator ID,
+   account ID, status and revision. Only an active account other than the
+   operator qualifies.
+2. Create a suspension intent. Use the user ID as the target and the event
+   ID as the operation key. Pass `org_id`, `principal_id`, `user_id`,
+   `expected_status` set to `ACTIVE`, `expected_revision` exactly as read
+   and `event_id`. Have someone who did not start the run or give it input
+   review the intent; see [Who can decide](operations.md#who-can-decide).
+3. After approval, the adapter checks those identities and the account
+   version again. A change at the provider can still occur between this
+   check and the suspension request.
+4. Read the user again. Report suspension only after observing `SUSPENDED`
+   in the same directory. An acknowledged request alone leaves the outcome
+   unconfirmed. If the reply is lost, check the account and resolve the
+   uncertain operation before making another request.
+
+Workflows never automatically reactivates an account.
+
+## Review an email and check quarantine
+
+Use the three mail operations on the same `lc@1` connection. Grant
+`mailsec.get` to read messages and actions. Quarantine also needs
+`mailsec.act` and an approval for the exact message and request.
+
+1. Call `mail.message@2` with the permanent `msg_uuid`. The workflow gets
+   the message ID, provider, mailbox ID, verdict and update time. Email
+   Security can audit this detail read even though the workflow receives
+   no message body. For a message the organization does not have, or has
+   no longer, it answers `found: false` with `msg_uuid` alone. A refusal of
+   the identity ends the step at once with `access_denied`, and a lost answer
+   is `unknown`, so the step's `retry` applies. `mail.message@3` also returns `sender`, `sender_domain`
+   and `subject` as the message claims them. Anybody can write those, so do
+   not decide on them alone. A long subject is cut (`subject_cut: true`), and
+   a sender that is too long or holds control characters is left out. Grant
+   it on the same connection as the other mail operations.
+2. Decide what to recommend. For example, if a user clicked a malicious
+   link, prioritize reviewing their sign-in activity. Supply interaction
+   evidence from a trusted event. Missing evidence leaves the interaction
+   unknown.
+3. To propose quarantine, set the target to the message ID. Pass `msg_uuid`,
+   `provider`, `mailbox_id`, the exact `updated_at` as `expected_updated_at`,
+   a reason, and a stable `event_id` that also serves as the operation key.
+   Set `placement` to `organization_policy`. Reviewers should check the
+   organization's fallback policy before approving. The destination can
+   use a folder fallback. Workflows rechecks the message before sending,
+   but a mailbox change can still race the request. `mail.quarantine@2`
+   needs `mailsec.get` too. Its refusals mean
+   nothing was moved, and the step ends at once: `message_changed` when
+   the email is not the one that was approved, `message_not_found`,
+   `mail_not_enabled` or `access_denied`.
+4. Check `mail.action@1` with the original arguments as `request` and
+   the returned `action_id`. After a lost reply, an empty action ID requests
+   a bounded search for the matching audit entry. An inconclusive search
+   leaves the outcome unknown. Avoid submitting a second request.
+
+The initial response describes dispatch. Only `quarantine_observed` reports
+that Microsoft confirmed the requested placement at `completed_at`. The
+message may have moved since. `already_quarantined` means the message was
+already there. `fallback` describes the configured folder path.
+`unconfirmed` leaves placement unresolved, even when the action returned
+`ok`.
+
+### Quarantine every copy of an email
+
+A phishing email often reaches many mailboxes. `mail.copies@1` lists its
+copies, and `mail.quarantine_copies@2` quarantines exactly the listed ones
+after one approval. All three need Email Security in the organization, else
+they refuse with `mail_not_enabled`. The reads need `mailsec.get`, and the
+quarantine `mailsec.act` and `mailsec.get`.
+
+1. Read the copies with `mail.copies@1` and the `msg_uuid` of one of them. It
+   lists up to 200: the one you asked for first, then the newest. `total`
+   counts them all, and `more: true` says that the list does not have every
+   one. `mailbox_id` and `mailbox_address` are in lower case. To leave a
+   mailbox out, compare in lower case too (`mailbox.lower()`): an ID in mixed
+   case matches nothing, and that mailbox is quarantined as well. An email without a `group_id` has no known copies, and the list holds
+   only itself. Quarantine it with `mail.quarantine@2`.
+2. Propose `mail.quarantine_copies@2` with the `copies` as listed, the
+   `group_id`, a `reason`, a stable `event_id`, and `decided_on`: the
+   `msg_uuid` and `updated_at` of the message whose verdict you judged, as
+   `mail.message@3` read them. The intent's `target` is the `group_id`, and
+   its `operation_key` is the `event_id`. The approval covers exactly that
+   list, with every mailbox, placement and version. Another list, also the
+   same in another order, needs another approval, and a copy that arrives
+   later is not in it.
+   - `mail.copies@1` lists no verdicts and is read after the verdict. When
+     its list does not have the judged message at exactly that version, the
+     message changed since you judged it. Any change counts, also a move by
+     its owner. That is normal: nobody is asked and nothing is sent. When the
+     plan has both as fixed values, the build says so. Workflows checks it where `w.intent(...)` builds the
+     action, before the approval, so a `try` around the step does not see it.
+   - Compare the `updated_at` of the message with the one in the list in the
+     activity that prepares the arguments, and branch on it in the flow: read
+     and judge the message again, or ask a person.
+   - In a `w.map` with `mode="settled"`, only that item ends, with the reason
+     `decision_outdated`. An `except Failed` around a `w.group` or `w.subflow`
+     that builds the intent runs its handler, with the reason `child_outcome`.
+   - Otherwise the run fails with `decision_outdated`, also in a test, where
+     `run.detail` says why.
+   - The approval has `decided_on` in its `fields`, and
+     `copies_without_verdict`: how many of the listed copies have no verdict
+     that anybody read.
+3. Before the job starts, Workflows checks the list against Email Security:
+   copies of one email (`not_one_group`), in the mailboxes that the reviewer
+   saw (`invalid_request`). It looks for them among the 5,000 newest copies
+   (`too_many_copies`). For an email with more, use the group action of Email
+   Security.
+   - It also reads the message in `decided_on` again, also after a long
+     approval. When it changed or is gone, no copy moves: the step ends with
+     `message_changed`, and an `except Failed` around the effect catches it. Read the message, decide again and ask for a
+     new approval, with an `event_id` and an operation key of their own, for
+     example with the new `updated_at` in them. With the old ones the step ends
+     `operation_conflict`, which `except Failed` does not catch.
+4. The result says that Email Security accepted the job (`bulk_id`), not that
+   an email moved. Read `mail.copies_action@1` with the `bulk_id` until its
+   `state` is no longer `running`. Each copy is `ok`, `skipped` (nothing to
+   do), `changed` (it changed after it was listed, and was left alone),
+   `failed`, `alert_only` (the organization's email policy moved nothing,
+   which is not a success), `not_found` or `pending`. `stalled` means that
+   the job makes no progress, and `interrupted` that it ended early: the
+   copies still `pending` were not done.
+
+After a lost reply, Workflows looks up the job of this list and never sends it
+again. When it cannot find it, the write stays `unknown` for a person to
+[settle](operations.md#reconcile-an-unknown-write).
+
+## Request a sensor quota increase
+
+Use `quota.sensor_plan@1` to check whether the organization needs more
+sensor capacity. Planning requires `sensor.list` and makes no billing change.
+The usual billing rules apply to a quota change. Grant `billing.ctrl` only to an identity
+that should be able to request one.
+
+For example, suppose weighted usage is 98 and the enforced quota is 100.
+With `headroom` of 10, the organization needs room for 108. An `increment`
+of 20 produces a proposed quota of 120. Set `ceiling` to the highest quota
+you allow and `cooldown_seconds` to the minimum time between acknowledged
+requests. The plan returns `limit` if one increment cannot cover the need
+or would exceed the ceiling.
+
+Only continue when the plan returns `raise`. Declare both operations on
+the same `lc@1` connection. Set the `quota.sensor_raise@1` intent target to
+`sensor_quota` and use the same stable source event identifier for `event_id`
+and the operation key. Copy the four planning settings, `revision`, `desired`
+and the observed `quota` as `expected_quota`. Get approval for that intent
+before applying it. Workflows checks usage and quota again before submission.
+
+The result reports the absolute quota `requested`. Check enforcement separately.
+An exact repeat of the event can return its original acknowledgement. If a
+reply is lost, further workflow increases for the organization pause. Check
+the billing record before taking any manual action. A matching quota alone
+cannot identify who changed it. If enforcement falls below the last
+acknowledged request, the plan reports `drift`. Independent billing clients
+can still change the quota.
+
+After checking billing, an operator can [release the hold](operations.md#release-a-hold-for-future-changes).
+This invalidates prior plans and starts the original cooldown again. The
+last acknowledged quota stays unchanged. Read a fresh plan and obtain
+new approval before requesting a new increase.
 
 ## Connections
 
-A connection gives an HTTP or connector step a credential without putting it in the source. Define connections only in the policy:
+`okta@1`, `jira@1` and [`http@1`](http.md) use a shared connection: a `workflow_connection` record
+with the host, the kind of credential and a reference to a
+[Secret](../../7-administration/config-hive/secrets.md). Never put the
+credential itself in the record.
 
-```json
-"connections": {
-  "team":    {"host": "slack.com", "secret": "hive://secret/slack-bot", "kind": "bearer"},
-  "jira":    {"host": "example.atlassian.net", "secret": "hive://secret/jira", "kind": "basic"},
-  "okta":    {"host": "example.okta.com", "secret": "hive://secret/okta", "kind": "api_key", "header": "Authorization"},
-  "graph":   {"host": "graph.microsoft.com", "secret": "hive://secret/graph", "kind": "oauth2",
-              "token_url": "https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token"}
-}
+1. Create the Secret, then the `workflow_connection` record. Do not use the
+   Secret of the policy's `identity`.
+2. In the profile, map the package's alias to the record:
+   `connections: {directory: main}`.
+3. In the policy, grant the same pair, `shared_connections: {directory: main}`,
+   and list the hostname in `http_hosts`.
+
+The policy's own `connections` field, which describes a connection inline,
+does not work with any operation of today's catalog.
+
+To rotate the credential, put the new value in the same Secret. The next read or
+write uses it, also in runs that already started, and there is nothing else to
+do. After you change the
+connection's `host`, `kind`, `header` or `secret`, or recreate the connection
+or its Secret,
+[write the policy again](releases.md#when-to-write-the-policy-again). You then
+[cannot roll back](releases.md#when-a-rollback-is-refused) to a release made
+before the change.
+
+A connection record does not add a new service. Only the operations in the
+[catalog](connectors.md) can use it.
+
+### Who the workflow acts as
+
+A workflow acts as the account whose credential is in the Secret. A new value
+can belong to another account of the same host, and no policy write or review
+is needed for it.
+
+- **Jira.** Jira writes do not check the account. Anyone who can change the
+  Secret of the connection decides which Jira account the workflows write as.
+- **Okta.** A suspension goes out only from the account and directory that read
+  the user in the plan. With a token of another account it ends as `conflict`:
+  read the user again, then propose the suspension with a new operation key and
+  ask for a new approval.
+
+Give `secret.set` only to people and keys that may decide this.
+
+## Check a connection
+
+This runs one read of a release with its real connection and credentials:
+
+```bash
+limacharlie --oid "$OID" workflow connection check --workflow score-entity \
+  --release-sha256 "$RELEASE" --connection okta --operation okta.user@1 \
+  --consent --idempotency-key "$KEY"
 ```
 
-| `kind` | The secret holds | Sent as | Extra field |
-| --- | --- | --- | --- |
-| `bearer` | The raw token | `Authorization: Bearer <token>` | |
-| `basic` | `user:password` | `Authorization: Basic <base64>` | |
-| `api_key` | The raw header value | `<header>: <value>` | `header` (required) |
-| `oauth2` | JSON `{"client_id", "client_secret", "refresh_token"}`, optional `"scope"` | `Authorization: Bearer <access token>` | `token_url` (required, absolute `https`) |
+The release must be live, and its package must declare that read on the
+connection. You need `workflow.get`, `workflow_policy.get`, `workflow.exec`
+and `workflow.evidence.get`. A successful check proves that the host answers
+and accepts the credential. It does not prove that a write will be accepted.
+A check is refused while an [emergency stop](governance.md#emergency-stop)
+holds the workflow.
 
-- A connection's name is a slug; a policy has at most 16, counting [shared connections](governance.md#shared-connections).
-- `host` and the host of `token_url` must both be in `http_hosts`. The credential is only ever sent to `host`.
-- `oauth2` exchanges the refresh token at `token_url` with HTTP Basic client authentication on each attempt. A rotated refresh token is not saved back, so use a provider setting that keeps the stored refresh token valid, and replace the secret before it expires.
-- A step header cannot have the same name as the connection's `header`.
-- Store each secret in the [secrets manager](../../7-administration/config-hive/secrets.md) and grant the policy writer read access to it.
+## Restores and callbacks
 
-### Supply a credential
-
-Workflows uses a credential that you create in the other product and store in your organization's `secret` hive. Sources and policies only name it.
-
-1. In the vendor's product, create a token, key or OAuth grant with the least access the step needs. The catalog's `setup` text for each connector says what it needs.
-2. Save it in a file, for example `secret.json`, in the format the connection `kind` expects:
-
-    ```json
-    {"secret": "<token>"}
-    ```
-
-    For `oauth2`, the value of `secret` is itself a JSON string: `{"secret": "{\"client_id\":\"...\",\"client_secret\":\"...\",\"refresh_token\":\"...\"}"}`.
-
-3. Create the secret and enable it, then delete the file:
-
-    ```sh
-    limacharlie secret set --key slack-bot --input-file secret.json --enabled
-    ```
-
-4. Reference it from a policy connection as `hive://secret/slack-bot`. The policy writer needs `secret.get` on it.
-
-Never put a credential in a source, run inputs, signal data, table values, simulation mocks or samples, or a review comment.
-
-### Check a connection
-
-To check the approved connection in the following example, run `limacharlie workflow connection check notify --connection team --action slack.send_message`.
-
-A connection check asks the provider one fixed, read-only question with the stored credential, without starting a run. You choose only which approved connection and connector action to check, not a URL, header or credential.
-
-```http
-POST /connections/check
-{"workflow": "notify", "connection": "team", "action": "slack.send_message"}
-```
-
-```json
-{"status": "ok"}
-```
-
-It needs `workflow_policy.get`, `workflow_policy.set` and `secret.get`, and counts against the same rate limit as run starts. The workflow must have an approved policy, and a `connector` step in the approved source must use that `connection` with that `action`. The named action is not run. For example, checking `slack.send_message` calls Slack's `auth.test` and posts nothing.
-
-| `status` | Meaning |
-| --- | --- |
-| `ok` | The provider accepted the credential for the check request |
-| `denied` | The policy does not allow this check, or the credential was refused |
-| `unsupported` | The provider has no check request |
-| `unavailable` | The check could not complete, for example the provider did not answer as expected. Try again later. |
-
-`ok` does not prove that the credential holds every permission or scope your steps need. Only connector connections can be checked, not connections used by `http.*` steps. The provider response is never returned.
-
-## Connectors
-
-A connector is a fixed vendor request built from named fields: `{"use": "connector", "action": "<name>", "connection": "<name>", "with": {...}}`. The connection's `host` and `kind` must fit the connector. Connectors take no `url`, `headers`, `path`, `query` or `pagination`, and `with` accepts only the fields the connector declares.
-
-The [connector catalog](connectors.md) lists every action, its fields and its setup. Write actions return the vendor's receipt, for example `channel` and `ts` for `slack.send_message`, `id` and `web_url` for `teams.send_message`, `id`, `key` and `self` for `jira.create_issue`, and `sys_id` and `number` for `servicenow.create_incident`.
-
-Connector notes:
-
-- **Slack** answers most failures with HTTP 200 and `ok: false`. Token and scope errors block the run, rate limits are retried, other error codes fail the step, and server-side errors make the outcome `unknown`. The bot token needs `chat:write`.
-- **Teams** posting needs a delegated `ChannelMessage.Send` grant, so use `oauth2` with a refresh token of a user who may post in that channel.
-- **Okta** API tokens use the `SSWS` scheme: create an `api_key` connection with `header` `Authorization` and store `SSWS <token>` as the secret.
-- **Jira** `description` is converted to a document with one paragraph per line. Jira has no idempotency key; add a unique label (for example the run ID) so you can search for an issue whose creation was uncertain.
-- **ServiceNow** has no idempotency key either. Check for the incident before starting another run after an `unknown` outcome.
-- A missing user causes `okta.get_user` to fail with a `404`. Handle it with [`on_error`](language.md#error-routes). For `slack.lookup_user_by_email`, `servicenow.get_user_by_email` and `hibp.get_account_breaches`, a lookup with no matches succeeds with `{"found": false}`. Branch on `found` to handle that case.
-
-### Example: notify Slack about a user
-
-```json
-{
-  "schema": 1,
-  "inputs": {"login": "string"},
-  "steps": [
-    {"id": "user", "use": "connector", "action": "okta.get_user", "connection": "okta",
-     "with": {"user": "$input.login"}, "on_error": "missing"},
-    {"id": "post", "use": "connector", "action": "slack.send_message", "connection": "team",
-     "with": {"channel": "C0123456789",
-              "text": {"$expr": "'User ' + input.login + ' is ' + steps.user.status"}}},
-    {"id": "done", "use": "jump", "target": "$end"},
-    {"id": "missing", "use": "connector", "action": "slack.send_message", "connection": "team",
-     "with": {"channel": "C0123456789", "text": {"$expr": "'No Okta user ' + input.login"}}}
-  ]
-}
-```
-
-Its policy needs `example.okta.com` and `slack.com` in `http_hosts` and the `okta` and `team` connections shown above.
+No operation supports an automatic restore or a callback today. `w.on_cancel`
+and `w.restore` exist in the language for operations that will. To undo a
+change, add a step that makes the opposite change, such as `sensor.rejoin@1`
+after a `sensor.isolate@1` that answered `changed: true`. That step is part of the flow: it does not run after
+a cancel, an emergency stop, a revocation or the run's deadline. See
+[What stays behind](operations.md#what-stays-behind). To wait for another
+system, use a [signal](operations.md#send-a-signal).

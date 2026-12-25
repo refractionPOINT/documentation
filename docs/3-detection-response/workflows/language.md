@@ -1,331 +1,1228 @@
 ---
-description: The Workflows definition format (schema 1) - inputs, steps, references, expressions, conditions, routing, collections, subflows and error routes.
+description: The Python subset a flow supports, every step type with its arguments, key batches, tables, flags and retries.
 ---
 
 # Write a workflow
 
-!!! warning "Experimental"
-    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
+A project has two kinds of code. `flow.py` holds the orchestration: the
+compiler reads it without running it and turns it into a plan of named
+steps that survives restarts. Activities hold ordinary Python and run in an isolated
+sandbox. Put decisions about *when* things happen in the flow, and
+computation in activities.
 
-A workflow source is a JSON document. The service stores it byte for byte and the policy approves its exact SHA-256, so keep the file you review and the file you save identical.
+```python
+from limacharlie.workflow import workflow
+from workflow_types import Inputs, Outputs, ProjectFlow as Flow
 
-```json
-{
-  "schema": 1,
-  "inputs": {"sid": "string", "register": "boolean"},
-  "steps": [
-    {"id": "lookup", "use": "sensor.get", "with": {"sid": "$input.sid"}},
-    {"id": "send", "use": "http.post", "when": {"ref": "$input.register", "equals": true},
-     "url": "https://inventory.example.org/devices",
-     "with": {"sid": "$input.sid", "hostname": "$lookup.info.hostname"}}
-  ]
-}
+
+@workflow
+async def score(w: Flow, first: Inputs) -> Outputs:
+    flags = await w.flags("flags", table="runtime_config")
+    more = await w.collect("batch", max_items=256, timeout_s=60)
+    result = await w.activity(
+        "score",
+        "score_entity",
+        {"first": first, "more": more, "flags": flags},
+        retry={"max_attempts": 3, "backoff_s": 5, "on": ["lost", "exception"]},
+    )
+    if w.branch("shadow", result["shadow"]):
+        w.value("not_saved", True)
+    else:
+        saved = await w.table_write(
+            "save",
+            ops=[{"table": "entity_scores", "key": trigger["key"], "op": "merge",
+                  "value": {"score": result["score"]}}],
+        )
+    return result
 ```
 
-- `schema` is `1`.
-- `inputs` maps each input name to a type: `string`, `number`, `boolean`, `object` or `array`. Every declared input is required.
-- `steps` holds 1 to 64 steps, run in order unless a step routes elsewhere. Each step has a unique `id` (a slug) and a `use`.
-- Duplicate JSON keys are refused.
-- An optional root `triggers` object enables [webhook starts](triggers.md#signed-webhooks) and [schedules](triggers.md#schedules).
-- An optional root `launch` list lets people [start the workflow from a selected item](triggers.md#start-from-a-selected-item), such as a detection or a sensor.
-- Policy fields such as `tables` or `inspect_fields` are refused at the top level of a source.
+This flow needs a `key` on every start, manual ones included, because
+`trigger["key"]` fails the run when there is none.
 
-Get the current list of step types, connector actions, input types and limits from the catalog: `limacharlie workflow catalog`, or **Step catalog** on the console's Workflows page.
+## The Python subset
 
-## Edit a draft with the AI assistant
+The compiler accepts only the following and refuses anything else with an
+error at its source location.
 
-You can ask for edits before naming or saving a workflow. You need `workflow.set`, `ai_agent.get` and access to [AI Sessions](../../9-ai-sessions/user-sessions.md).
+- Module level: a docstring, imports and `async def` functions that take
+  exactly `(w, inputs)`. The entry function needs `@workflow`. The others are
+  the bodies of `w.map`, `w.spawn` and `w.group`. Constants, classes and
+  plain helper functions are refused: write a constant where it is used, or
+  put it in `config`.
+- A function can also start with a docstring. The canvas shows its first
+  line, up to 200 bytes, on the steps of a `w.map`, `w.spawn` or `w.group`
+  body. The first docstring line of an activity's function describes its
+  step the same way.
+- Statements: `x = await w.<op>("step_id", ...)`, `await w.<op>(...)`,
+  `x = <expression>`, `if w.branch("step_id", <condition>): ...` with or
+  without `else: ...`, and `return <expression>`.
+- `try:` around one awaited step, with `except Denied:`, `except NoAnswer:`
+  or `except Failed:` handlers. See
+  [Continue after a denial or no answer](#continue-after-a-denial-or-no-answer)
+  and [When a step fails](failures.md#rules). A bare `raise` may end a
+  `Failed` handler.
+- Expressions: literals, names, `a["key"]`, `a.key` or `a.get("key", default)`
+  with literal keys, a fixed index such as `a[0]`, dicts with literal string
+  keys, lists, one comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), `x is None`
+  and `x is not None`, `x in [...]` and `x not in [...]`, `not`, `and` and
+  `or`. See [Conditions](#conditions).
+- Every step ID is a literal string, unique in its scope. Aliases,
+  operations and table names are literals too.
+- No loops, no arithmetic and no function calls other than `w.<op>` and
+  `.get`. Iterate with `w.map` and compute in an activity.
+- A side of an `if` may give a name from before it a new value. A name that
+  only one side assigns has no value after the `if`, unless it had one
+  before. Both sides may `return`, also with `elif`. Then nothing can follow
+  the `if`.
+- An `except` handler cannot give a name from before it a new value, also
+  not in a `try` or branch inside it: the build refuses it with
+  `branch_rebinding_unsupported`. Use a new name, or choose the value in an
+  activity. The flow's input parameter is never assigned again.
+- Await every operation except `w.value`, `w.intent` and `w.on_cancel`.
 
-1. In the editor, open **AI assistant**, choose your AI Sessions profile if prompted and select **Start assistant**.
-2. Type a request such as “Add a step that greets the person named in the input.” Review what you want to share and select **Send**.
-3. When the editor updates the canvas, review the changes. Use **Undo** to reverse the edit or continue in the same conversation. For example, ask “End the greeting with an exclamation point.”
+`a["key"]` and `a.key` fail the run when the key is absent. Use
+`a.get("key", default)` for a key that can be missing. The default is a
+literal, or a list or dict of literals, and is `None` when you leave it out.
+It works on any object the flow reads: inputs, `config`, `trigger`, flags and
+step results.
 
-Each request identifies the current draft and its exact version automatically. **Sharing the definition is optional.** To change existing steps, review the source and include it with that request so the assistant can see what to keep. The definition can include destination organization IDs, Secret names and literal values. Keep credentials and sensitive data out of both the source and your messages.
+Three names are always in scope: the input parameter, `config` (the
+release's frozen profile configuration) and `trigger`. `trigger["kind"]`
+is `manual`, `dr`, `webhook`, `schedule`, `key` (a successor started by
+leftover keyed events) or `subflow`. `trigger["late_ms"]` is how
+many milliseconds later than asked a D&R start or a scheduled run began, and
+0 for every other run; see [When a start can't begin at once](triggers.md#when-a-start-cant-begin-at-once).
+`key`, `source_oid` and `rule` are absent when they do not apply, so read them with a default:
+`trigger.get("key", "") != ""` is true only in a keyed run. `source_oid` is
+the organization the event came from, stamped by the platform, so a flow in a
+[home organization](multi-org.md#send-detections-to-a-home-organization)
+knows which tenant it is handling.
 
-When the assistant returns a change, the editor checks it against the draft you asked about and validates the proposed definition. If the checks pass and the draft is still current, the editor updates the **unsaved canvas** automatically. If you edit or rename the workflow while waiting, the old reply cannot overwrite your changes. Ask again from the updated draft.
+`w.run_id` and `w.org` name the run and its organization, for example to
+put a link to the run in what the workflow writes. A `map` body reads the
+values of its run, and a child workflow reads its own. No step can be named
+`run`. A replay gives the values of the recorded run. A
+[suite case](testing.md#the-json-suite) can set them in `run`. Otherwise it
+gets fixed values, so its expected outputs stay the same.
 
-If the assistant asks a question, answer it in the panel to continue. Tool requests can be denied or stopped; the panel does not grant them access. After a reconnect, an older reply cannot update the canvas automatically. Review the conversation and send a new request from the current draft.
+### Conditions
 
-Replies that contain only explanations or test suggestions leave the definition alone. A pasted proposal requires manual review. Missing [simulation mocks](operations.md#mock-steps-in-a-simulation) don't block a valid edit. Use **Test** to check the behavior. The assistant doesn't save, publish, change policy, perform live reads or start a run. Give the workflow a name before saving.
+- `and` and `or` stop at the first side that decides, as in Python:
+  `m is not None and m["score"] > 3` reads no score when `m` is `None`.
+  Chain as many sides as you need.
+- Each side of `and`, `or` and `not` is a condition, `True` or `False`. A
+  side that is another value, such as `event.get("a") or "b"`, fails the
+  build when the build can see it, and fails the run otherwise. For a
+  default, write `event.get("a", "b")`. For a value that must be set,
+  compare it: `m.get("verdict", "") == "bad"`.
+- `is` compares only with `None`.
+- `in` and `not in` take a list written in the code, of 1 to 64 texts,
+  numbers, `True`, `False` or `None`: `event["severity"] in ["high",
+  "critical"]`. A list from data needs an activity.
+- `True` is not `1` and `False` is not `0`, in `==` and in `in`.
+- `a[0]` reads the first item of a list. A flow counts from the start
+  only: there is no negative index and no slice. An index past the end
+  fails the run, and so does an index on text. On an object, `a[0]`
+  reads the key `"0"`.
 
-## References
+Older packages keep the rules they were built with and keep running. To use
+these rules, lock and build the project again with a current `limacharlie` CLI.
+A `workflow-tool` that you installed from files must be replaced first with
+[`workflow tool install`](projects.md#set-up).
 
-A string that starts with `$` in `with`, `items`, `path` or `query` is a reference:
+## Step types
 
-| Reference | Value |
+| Need | Step |
 | --- | --- |
-| `$input.sid` | The `sid` input |
-| `$lookup.info.hostname` | Field `info.hostname` of the output of step `lookup` |
-| `$active.items.0.name` | Index arrays with decimal positions |
-| `$item.value`, `$item.index` | The current element and its zero-based position, inside `map`, `filter` and `foreach` |
-| `$fetch.device.info` | Field `info` of branch `device` of `parallel` step `fetch` |
+| Name a value, choose a branch | `w.value("id", expr)`, `w.branch("id", condition)` |
+| Run Python | `await w.activity("id", "alias", inputs, timeout_s=..., retry={...})` |
+| Read platform or provider data | `await w.read("id", "alias", args={...}, timeout_s=..., retry={...})` |
+| Read again until an answer is ready | `await w.poll("id", "alias", args={...}, until=..., every_s=..., timeout_s=...)` |
+| Ask an AI agent of the organization | `await w.ask("id", "alias", data={...}, timeout_s=..., retry={...})`; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
+| Change something outside | `w.intent(...)`, then `await w.effect(...)`; `await w.approval(...)` first when the operation needs one |
+| Wait | `await w.signal("id", "name", timeout_s=...)`, `await w.sleep("id", seconds=...)`, `await w.sleep_until("id", epoch_ms, timeout_s=...)` |
+| Drain the key queue | `await w.collect("id", max_items=..., timeout_s=...)` |
+| Read live flags | `await w.flags("id", table="alias")` |
+| Read or write table records | `await w.table_get(...)`, `await w.table_read(...)`, `await w.table_write(...)` |
+| Fan out | `await w.map(...)`, `await w.spawn(...)` with `await w.join(...)`, `await w.group(...)` |
+| Call another workflow | `await w.subflow("id", "child_alias", inputs=..., timeout_s=...)` |
+| Take a change back | The opposite action as its own step, such as `sensor.rejoin@1` after `sensor.isolate@1`. It does not run after a cancel, a stop, a revocation or the run's deadline. |
 
-A reference can only point to an input or an earlier step. A missing field, an out-of-range index or a reference to a step that was skipped fails the step. Every other string is a literal; strings inside inputs or action outputs are never evaluated.
+`timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
+effects, flags and table steps default to 10 seconds. `w.ask` defaults to 60,
+its most. An activity defaults to
+its `timeout_seconds` in `workflow.toml` and cannot be given more. Every other
+step that waits needs one. The run's own deadline still applies, 24 hours unless
+the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
+what you see in run history, the canvas, `run io`, test failures and suite
+assertions, so keep it stable when you edit the flow.
 
-<a id="choose-a-field-in-the-editor"></a>
+For a read or an action, `timeout_s` is about the outside service: it counts
+from when the request was handed over. If LimaCharlie itself is slow before
+anything was sent, the step waits with the `detail_code` `handoff_slow` and
+is tried again, each time with all of `timeout_s` for the service. It does so
+for about a minute, or for `timeout_s` when that is longer, so a step with a
+limit of 10 seconds can take about a minute longer. A Python step keeps its
+own limit. Each time the step waits for something else, such as a limit, its
+turn or a paused region, the clock starts again at the next try. When that
+time is over and no request went out, the step ends `send_window_passed`: nothing was sent, its approval
+is not used up, and its `retry` or `except Failed` applies. A handler may
+send the same request under that approval while the approval is valid. A
+changed request, or an approval that expired, asks again.
 
-### Use data from an earlier step in the editor
+- A permission that comes too late ends the same way, but does not start
+  the clock.
+- A `w.poll` ends `unknown` instead.
+- A request that was handed over but could not leave in time keeps its clock
+  running through every wait, also through a paused region.
+- A step whose request a service already got ends with what that service
+  said last, such as `rate_limited` or `destination_busy`, and its approval
+  was used.
 
-In the beta console, select **Data** next to **Actions** on the canvas to see **Available data**. It lists inputs and earlier outputs that the selected step can use. On narrow screens, open it from the destination field.
+`w.sleep` waits 1 to 2,592,000 seconds and takes no `timeout_s`. The
+platform stores its due time once, so a retry does not restart the wait.
+Only the run's deadline ends it sooner, as `timed_out` with `deadline`.
 
-1. Select the step, then click **Data** or the linked path under the field you want to fill.
-2. Click a field in **Available data**, or drag it onto the destination. Choose how to use it. The reference follows the data on future runs.
-3. Check the linked source and its preview. To change the path, edit the reference. For example, type `$sample_rate_check.h` and use the arrow keys and Enter to choose `$sample_rate_check.host`.
+An activity's timeout covers only the time its code runs. Waiting for a free
+sandbox does not use it up; see [Steps that wait for a sandbox](operations.md#steps-that-wait-for-a-sandbox).
+Every other step counts from the moment it starts to wait.
 
-You do not need to run anything first. Before a test, the list comes from declared inputs and paths, built-in schemas and examples, and the fields your `transform` steps define. An example shows the expected shape, not data from your organization. A service can return different fields, so you can type a path that is not listed.
+## Activities
 
-Labels such as **Declared** and **Example** tell these apart from test values. After a test, previews also show values from that test, marked **Live**, **Mocked** or **Test**. See [Test a draft with live reads](operations.md#test-a-draft-with-live-reads).
+```python
+out = await w.activity("score", "score_entity", {"first": event, "more": batch},
+                       timeout_s=30,
+                       retry={"max_attempts": 4, "backoff_s": 5, "on": ["lost", "exception"]})
+```
 
-The editor flags mistakes it can prove, such as a reference to a later step or a misspelled field in a fixed transform. Use **Test** to check a path against representative data.
+Declare the activity in `workflow.toml` under `[activities.<alias>]`; see
+[Workflow projects](projects.md#workflowtoml). Its entry is
+`def activity(ctx, inputs)` and returns JSON. The third argument of
+`w.activity` is a dict literal whose keys become the inputs, or a value whose
+fields match the input schema, such as the `item` of a map.
 
-### Match the shape the next step expects
+A field that a whole value lacks stays absent in `inputs` when the schema
+does not require it. It is not `None`, so read it with `inputs.get("name")`.
+When the schema requires it, the step fails and `detail` names the field, for
+example ``Step `each/check`: `/host` of `input` is missing.`` You find `detail` in
+`workflow run events`, `workflow run jobs` and, in a test, `run.detail`. It is
+not in `workflow run get`. It never shows a value.
 
-A reference copies the value as it is. Check whether the next field accepts one string, one object or a list.
+`object_id` is a reserved name. An activity fails with `user_error` when a key
+of its input, its output, or the `args` or result of a `ctx.read` has that name,
+at any depth.
 
-Suppose a transform named `prepare` returns `email`, and **Search users and hosts** (`entity.search`, step ID `search`) takes `$prepare.email` as `q`. Its `entities` output is a list, and `entities.0.matched` is one identifier with a `type` and a `value`. **Resolve identifiers** (`entity.resolve`) takes a list of identifiers. Choose what goes into that list.
+An activity cannot write files, also not in `/tmp`. Opening a file to write,
+create, truncate or append fails with `PermissionError`, and so does a library
+that writes a cache or a temporary file. Keep data in memory and return it,
+read with `ctx.read`, and keep state between runs in a [table](#tables). Reading
+the files of the package works.
 
-| You want | `identifiers` |
+### What `ctx` gives an activity
+
+| Member | Use |
 | --- | --- |
-| The address itself | `[{"type": "email", "value": "$prepare.email"}]` |
-| The identifier of the first search result | `["$search.entities.0.matched"]` |
-| The identifier of every search result | `$matched.items`, from a `map` step |
+| `ctx.read(alias, args, key=...)` | Read a declared projection |
+| `ctx.log(level, message, fields)` | Write a log line. It is kept only when the policy captures `activity.log`. |
+| `ctx.clock` | The time at which the step was scheduled, in milliseconds since 1970 |
+| `ctx.random` | A Python `random.Random` with its own seed for each run, step and `map` item |
 
-When a value does not fit the field, the editor offers ways to adapt it, depending on the value and the step. Review the change before you apply it.
+**Time and random numbers.** Use `ctx.clock` and `ctx.random` instead of `time`,
+`datetime.now` and `random`. A test and a replay then get the same values again.
 
-- **One item.** Use the first item or pick a position. The editor counts positions from 1, but a raw reference counts from 0. The order of results can change, and an empty list fails the step.
-- **A list.** Use all values, filter the list, or wrap one value in a list. A `filter` or `map` step appears on the canvas as a step you can edit.
-- **One action per item.** Use [`foreach`](#foreach). The editor offers it only where the step supports it. It runs up to 64 items, and reads inside the loop need mocks in draft tests.
+- `ctx.clock` is the start of the run for its first step, and the end of the
+  step before for any other. In a `map`, the first step of an item gets the time
+  when that item started. Waiting for a sandbox does not change it.
+- A retry gets a new `ctx.clock`, but the same random numbers. An ID that you
+  make with `ctx.random` stays the same when the step runs again.
+- The sandbox runs in UTC and has no system time zone data. For
+  `zoneinfo.ZoneInfo("Europe/Paris")`, add the `tzdata` package to the
+  project's [dependencies](projects.md#dependencies): `zoneinfo` reads it
+  when the system has none. A local test uses your machine's data, so it
+  passes without `tzdata` and the release then fails.
 
-For example, if you connect `$search.entities` directly to **Resolve identifiers**, choose **Extract the matched identifier from each entity**. Review the proposed steps and select **Apply mapping**. The editor adds a `map` step and a branch. **An empty list ends the workflow here**, including any steps after the lookup. You can edit the branch or undo the change.
+**Reads.** `key` names a read within the step, so a retry of the step reuses the
+result it already has. Always use a key with the same `args`. The result of one
+read is at most 64 KiB, and those of all reads of a step 256 KiB together,
+across all its attempts. Over that, the step fails with `read_limit`, and
+`retry` does not run it again. A failed `ctx.read` ends the attempt, and the
+activity cannot catch it. A read that the destination
+[refuses](actions.md#when-a-destination-refuses) ends the step with the
+refusal's reason, such as `access_denied`, and `retry` does not apply.
 
-The following example uses shorter step names. Inside the map, `$item.value` is the current search result. `$input.value` would refer to a workflow input named `value`.
+**Limits.** An activity that goes over one of these fails with `user_error`:
 
-```json
-{
-  "schema": 1,
-  "inputs": {},
-  "steps": [
-    {"id": "prepare", "use": "transform", "with": {"email": "alice@corp.example"}},
-    {"id": "search", "use": "lc", "action": "entity.search", "with": {"q": "$prepare.email"}},
-    {"id": "matched", "use": "map", "items": "$search.entities",
-     "with": {"type": "$item.value.matched.type", "value": "$item.value.matched.value"}},
-    {"id": "found", "use": "branch", "when": {"expr": "size(steps.matched.items) > 0"},
-     "then": "who", "else": "$end"},
-    {"id": "who", "use": "lc", "action": "entity.resolve",
-     "with": {"identifiers": "$matched.items"}}
-  ]
-}
-```
-
-A search matches by prefix, so results can belong to different principals. The workflow action returns one page of up to 10 results by default. Set `limit` to request up to 100. When there are more results, use `next_cursor` to request the next page. **Resolve identifiers** accepts 1 to 100 identifiers.
-
-In the output of **Resolve identifiers**, `results[].input.value` repeats what you sent. It is not proof of identity. Check `matches`, `possible` and `ambiguous`, as described under [identifiers and confidence](../../cloud-security/entity-pivot.md#identifiers-and-confidence).
-
-Other fields expect a single value. The `mailbox` field of `email.message.list` takes one address, so use `$prepare.email` directly.
-
-## Transform output
-
-In a `transform` step, **Arguments** is the definition of the output object (`with` in the source). **Add an output field** starts blank because it adds a new entry to that object. Edit existing entries in **Arguments**.
-
-For example, the value `"Payroll"` always returns the same text. The value `"$input.application"` copies the application supplied for that run. If every field is fixed, the step always returns the same object. Other steps can still make decisions using run inputs or live data.
-
-## Expressions
-
-Compute a value with a single-key object `{"$expr": "..."}` anywhere in `with`. Expressions use [CEL](https://cel.dev/) over JSON values only:
-
-```json
-{"id": "note", "use": "transform", "with": {
-  "title": {"$expr": "'Device ' + input.hostname"},
-  "critical": {"$expr": "steps.lookup.info.plat == 'windows' && input.score > 80"},
-  "total": {"$expr": "sum(input.sizes)"}
-}}
-```
-
-| Variable | Contents |
+| Limit | Value |
 | --- | --- |
-| `input` | The run inputs |
-| `steps` | Earlier step outputs by step ID, for example `steps.lookup.info.hostname` |
-| `item` | `item.value` and `item.index` inside a collection step |
+| `ctx.read` and `ctx.log` calls in one attempt | 65 together, at most 16 of them reads |
+| Keys in one step | 8, and at most the `max_calls` of each read. A key counts once, however many attempts use it. |
+| One read | A key of 1 to 128 bytes, and `args` of 8 KiB |
+| `level` of a log line | `debug`, `info`, `warning` or `error` |
+| `message` of a log line | 16 KiB |
+| `fields` of a log line | 64 fields. A value is text, a number, a boolean or `None`, not a list or a dict. A name is at most 64 bytes and does not say that it holds a secret, such as `password` or `token`. |
+| `message` and `fields` together | 32 KiB |
 
-- The result must be a boolean, a string, a number or `null`. To build an object or list, use a `transform` with one expression per field.
-- Available: CEL operators, `has()`, string functions such as `startsWith`, `contains` and `size`, and `sum(list)` for a list of up to 256 numbers.
-- Not available: other macros (`map`, `filter`, `all`, `exists`), the clock, and any I/O.
-- Each expression is at most 1,024 characters. Evaluation has a cost limit; an expression that exceeds it, has a type error or reads a missing field fails the step.
-- `{"$expr": ...}` cannot be the whole `with` object, only a field value.
+Log one summary, not one line per item: a recording keeps only
+[16 KiB of log lines for each attempt](data.md#capture-evidence-deliberately).
 
-## Conditions
+### Page through a list
 
-`when` (on any step) and `where` (on `map` and `filter`) take one of two forms:
+`sensor.list@2`, `adapter.list@1` and `cases.notes@1` return one page at a
+time. A flow cannot loop, so read the pages in an activity with `ctx.read`
+and pass each page's `cursor` back until it is empty. `search.query@1` has no
+cursor: it returns at most 100 rows, and `partial: true` says that more
+matched. Narrow the query or the time window instead.
 
-```json
-{"ref": "$input.register", "equals": true}
-{"expr": "input.score >= 50 && has(steps.lookup.info)"}
+```toml
+[reads.sensors]
+operation = "sensor.list@2"
+binding = "lc"
+projection = ["/cursor", "/items", "/truncated"]
+max_calls = 8
+
+[activities.offline_hosts]
+entry = "activities.hosts:offline_hosts"
+inputs = "schemas/selector.json"
+outputs = "schemas/hosts.json"
+reads = ["sensors"]
+timeout_seconds = 60
+class = "small"
 ```
 
-- `ref` and `equals` compare a reference with a literal JSON value. `equals` is required, including when comparing with `null`.
-- `expr` must evaluate to a boolean.
-- On most steps, a false `when` skips the step (reason `condition_false`). On a `branch`, it selects `else`.
+```python
+def offline_hosts(ctx, inputs):
+    hosts, cursor = [], ""
+    for n in range(8):
+        args = {"selector": inputs["selector"], "limit": 100}
+        if cursor:
+            args["cursor"] = cursor
+        page = ctx.read("sensors", args, key=f"page-{n}")
+        hosts += [s["sid"] for s in page["items"] if not s["online"]]
+        cursor = page["cursor"]
+        if not cursor:
+            break
+    return {"hosts": hosts, "complete": not cursor and not page["truncated"]}
+```
 
-## Control steps
+- Each page needs its own `key`, and a retry must read the same `args` with it.
+- One step reads at most `max_calls` pages (8 at most), each up to 64 KiB, and
+  256 KiB in all. Four full pages of 64 KiB use up the step, and the next read
+  fails it with `read_limit`. Ask for smaller pages with `limit` or
+  `page_size` when the items are large.
+- Bound the loop by the pages you may read, and say in the result whether the
+  list ended (`complete` above). Do not treat a partial list as the whole one.
+  `sensor.list@2` reaches the first 20,000 matches, and sets `truncated` on
+  every page when more match.
+- Return only what the flow needs. The activity's output is at most 128 KiB.
 
-| `use` | Fields | Does |
+## Retry
+
+A `w.activity` step takes `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`.
+A `w.read` step takes the same without `on`.
+
+| Field | Values |
+| --- | --- |
+| `max_attempts` | 1 to 4 |
+| `backoff_s` | 1 to 60. Retry *n* waits `min(60, backoff_s * 2^(n-1))` seconds. |
+| `on` | `lost` (the platform lost the step) and `exception` (the activity code raised). Activities only; reads take no `on`. |
+
+Without `on`, only lost steps are retried. Add `"exception"` to retry when
+the activity's code raises: it runs again with the same input. The final
+failure keeps the last traceback summary, and history and the canvas show
+the attempt count. A retry never repeats an effect. Writes have their own
+[receipt and reconcile rules](actions.md#business-keys-and-receipts).
+
+What an activity step reports, and when it is retried:
+
+| What happened | State and reason | Retried with |
 | --- | --- | --- |
-| `transform` | `with` | Builds an object from literals, references and expressions |
-| `branch` | `when`, `then`, `else` | Continues at `then` or `else` (a later step ID or `$end`). Output `{"matched": true\|false}`. |
-| `jump` | `target` | Continues at a later step ID or `$end`. Use it to stop one path from falling through into another. |
-| `map` | `items`, `with`, optional `where` | Builds `with` for each matching element of up to 256. Output `items`, `count`. |
-| `filter` | `items`, `where` | Keeps matching elements of up to 256, unchanged. Output `items`, `count`. |
-| `parallel` | `branches`, optional `join` | Runs 2 to 8 independent `transform`, `http.get`, `sensor.get` or read-only `connector` steps and joins their outputs by branch ID. Branches cannot read each other or have conditions. See [parallel](#parallel). |
-| `table` | `action`, `with` | Stores, reads, claims, counts or removes a key that later runs can see. See [Tables](#tables). |
-| `signal` | `timeout_seconds` | Waits for an API caller to send an object. See [signal](#signal). |
-| `foreach` | `items`, `do` | Runs one action per element of up to 64, in order. Output `items` (one output per element) and `count`. |
-| [`for_each_org`](multi-org.md#run-in-several-organizations) | `targets`, `workflow`, `sha256`, `max_organizations`, `with` | After approval, runs a controller reusable once per selected organization using its listed API-key Secret, and returns a summary. |
-| `subflow` | `workflow`, `sha256`, `with` | Runs another workflow pinned by digest, then continues. |
-| `wait` | `timeout_seconds` | Resumes after 1 to 86,400 seconds |
-| `approval` | `timeout_seconds`, optional `with`, `required_approvals` and `prompt` | Waits for approval or denial, until the timeout. See [Approvals](operations.md#approvals). |
-| `ai.ask` | `timeout_seconds`, `with` | Asks one of your AI agents a question and waits for an answer in a declared shape. See [AI answers](requests.md#ai-answers). |
+| The code raised, or broke a [limit](#what-ctx-gives-an-activity) | `failed`, `user_error` | `exception` |
+| A `ctx.read` was refused by the policy | `failed`, `user_error` | `exception` |
+| A `ctx.read` got no usable answer | `failed`, `infrastructure` | `lost` |
+| The `ctx.read` results of the step are over 256 KiB | `failed`, `read_limit` | never |
+| The code passed `ctx.read` a number past 2^53-1. Send it as text. | `failed`, `number_too_large` | never |
+| The destination refused a `ctx.read` | `failed`, the [refusal's reason](actions.md#when-a-destination-refuses) | never |
+| The sandbox was lost while the code ran, and again on the platform's reruns | `failed`, `lease_expired` | `lost` |
+| Three sandboxes in a row failed to start, and again on the platform's reruns | `failed`, `infrastructure` | `lost` |
+| The code ran out of memory (`MemoryError`) | `failed`, `oom` | never |
+| The code ran past its timeout | `failed`, `timeout` | never |
+| The run reached its deadline first | `timed_out`, `deadline` | never |
 
-Routing destinations must be later steps, so a workflow cannot loop. Steps not on the route taken show as `skipped` with reason `not_selected`.
+### When the platform loses a step
 
-`table`, `signal`, `parallel` `join` and `required_approvals` are available only where the [catalog capabilities](index.md#capabilities) list them. So are a step's `prompt` (`requests`), `ai.ask` (`ai_answers`), a signal's `private_action` (`private_actions`), shared tables (`records`) and a root `launch` list (`contextual_launch`).
+A planned stop of the platform, such as an update or a change of scale,
+interrupts nothing and makes nothing run again. The platform starts no new
+steps on a part that is told to stop, and lets those that run end where they
+are, with their reads, writes and questions to an AI. Only what is lost
+without notice, such as a crash or a lost machine, runs again.
 
-### approval quorum
+When a sandbox fails to start, or the platform fails before the step's code could start,
+the step is offered again at once as the same attempt, up to three starts in
+all. These starts are not reruns and don't wait. A step that waits for a
+free sandbox uses none of them.
 
-```json
-{"id": "review", "use": "approval", "timeout_seconds": 3600, "required_approvals": 2}
+When three starts fail, the machine running the sandbox goes away, or the
+sandbox stops without answering, the platform runs the same attempt again,
+with the same attempt number, the same inputs, the same `ctx.clock` and
+random numbers, and the answers to the reads that the lost attempt already
+made. A read that was still under way can be sent again. Only a step whose
+code had not delivered its result yet runs again: a delivered result counts
+once. It does this at most twice per step,
+after 1 minute and then after 2 more, and only when that still fits before the step's and the
+run's deadlines. These reruns don't count against `max_attempts` or the
+policy's `max_activity_attempts`. The run's history shows them as `ready` with
+the reason `platform_rerun`. If the reruns are lost too, the step fails as the
+table says, and your `retry` applies.
+
+The platform never reruns what your code did: an exception, a `MemoryError`, a
+timeout, an output that is too large, a module that did not import, or a
+`ctx.read` that failed. One exception: the platform can't tell a lost machine
+from code that ends its own process, or that the kernel stops for memory
+before Python raises `MemoryError`. Both end without an answer, so both run
+again, up to twice.
+
+So the code of a step can run twice. It has no network of its own, so it
+cannot change anything outside twice. A step that changes something outside
+is never rerun this way. An action that may have gone out stays
+`outcome_unknown`.
+
+Give the run a few minutes more than its activities need, so that a rerun
+still fits before the run's deadline.
+
+In a test case, a `lease_expired` or `infrastructure` fault stands for a loss
+that the reruns didn't recover. Tests don't add the time the reruns would take.
+
+## Ask until it is ready
+
+A sandbox, a scan or an export answers "running" at first. `w.poll` asks a
+declared read again until the answer meets a condition. This flow submits a
+file and waits up to 30 minutes for the verdict, checking every 30 seconds:
+
+```toml
+[reads.job]
+operation = "http.get@1"
+binding = "sandbox"
+projection = ["/json", "/status"]
+max_calls = 1
 ```
 
-`required_approvals` is 1 to 5 and defaults to 1. For an ordinary approval with a quorum of one, an authorized API key can approve. A step with a prompt requires a signed-in user, and so does the approval before a [protected action](actions.md#actions-that-need-approval). The first approval after an AI answer or timeout also requires a signed-in user. If the step requires two or more approvals, each must come from a different user and API keys cannot approve. At any quorum, one authorized denial ends the run. See [Approvals](operations.md#approvals).
+```python
+from limacharlie.workflow import workflow
 
-### signal
 
-A `signal` step pauses the run until an authenticated caller [sends it an object](operations.md#send-a-signal). That object is the step's output:
+@workflow
+async def main(w, event):
+    submit = w.intent("submit", "http.send@1", connection="sandbox", target=event["sha256"],
+                      args={"method": "POST", "path": "/v1/jobs", "json": {"sha256": event["sha256"]}},
+                      operation_key=event["detect_id"])
+    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=30)
+    try:
+        report = await w.poll("wait_for_verdict", "job",
+                              args={"path": "/v1/jobs/{id}", "params": {"id": job["json"]["id"]}},
+                              until=lambda answer: answer["json"]["state"] == "done",
+                              every_s=30, timeout_s=1800)
+    except NoAnswer:
+        return {"verdict": "none in 30 minutes"}
+    return {"verdict": report.get("json", {}).get("verdict", "unknown")}
+```
+
+`until` is a condition over the answer, which it reads under the step's own
+ID, and over values the flow already has. The step's value is the first
+answer that meets it. A poll works for every declared read.
+
+- `every_s` is the time from an answer to the next check, 5 to 86,400
+  seconds. `timeout_s` covers all checks together and must be longer than
+  `every_s`. Both are numbers in the source.
+- One poll makes at most 1,000 checks, so `timeout_s` divided by `every_s`
+  can be at most 1,000. A poll takes no `retry`.
+- The time starts when the poll first has a place among the run's parallel
+  jobs. Until then only the run's own deadline counts, so the poll keeps its
+  whole `timeout_s` however long it waits for that first place. After that,
+  waiting for a place again or for its turn to call uses the time up, so a
+  poll whose connection is at its limits can end `timed_out` without a
+  check.
+- While it waits, the poll uses no worker, sandbox or call, and takes no place
+  among the run's parallel jobs. The wait survives an engine restart. A check
+  that was under way is made again.
+- Each check asks the live policy and counts as one provider call against the
+  run's limit. A revoked permission ends the step.
+- A check without a usable answer, a 429 or a full call limit is not the end:
+  the next check asks again, later if the service said so in `Retry-After`.
+  Any other refusal fails the step at once.
+- A field that the answer lacks, or that holds another type, means not ready.
+- When the next check does not fit in the time left, the step ends
+  `timed_out` at once. The reason is `not_ready` when a check got a usable
+  answer, else `unknown`. Both go to `except NoAnswer`, or without it to
+  `except Failed`. The job's `detail` names a field that the last answer
+  lacked, never a value.
+
+The console shows one step. `at.attempt` is the number of the check, up to
+1,000, and the job's `next_check_ms` says when the next one is. The history
+has the first wait and the end of the step, not every check.
+
+To test a poll, see [Tests of a poll](testing.md#tests-of-a-poll).
+
+## Change something outside
+
+```python
+adapter = await w.read("read_adapter", "adapter", args={"name": event["adapter"]}, timeout_s=10)
+off = w.intent("turn_off", "adapter.disable@3", connection="lc",
+               target=event["adapter"],
+               args={"name": event["adapter"], "expected_version": adapter.get("version", "")},
+               operation_key=event["detect_id"])
+done = await w.effect("do_turn_off", off, timeout_s=10)
+```
+
+`w.intent` describes one change and sends nothing. `w.effect` sends it.
+`operation_key` identifies the business event, so a repeated run does not
+write twice; see [Business keys and receipts](actions.md#business-keys-and-receipts).
+
+A reviewed operation needs an approval, which waits for a person and is
+passed to the effect:
+
+```python
+ok = await w.approval("ask", change, timeout_s=3600,
+                      reason="Isolate {host}: it ran {name}.",
+                      facts={"host": event["hostname"], "name": event["file"]})
+done = await w.effect("apply", change, approval=ok, timeout_s=10)
+```
+
+`reason` and `facts` tell the person why the run asks; see
+[Say why the run asks](requests.md#say-why-the-run-asks). `w.approval` tells nobody by itself. The request waits in **Approvals** in the
+console, in `run list` and in `pending_approvals`, until someone looks. To
+send a message when a run starts to wait, set
+[`monitor.approvals`](requests.md) in the policy, with a channel.
+
+The [operation catalog](connectors.md) lists which operations need one. A
+denied approval ends the run as `blocked`, and a late one as `timed_out`,
+unless the flow [handles them](#continue-after-a-denial-or-no-answer).
+Declare the operation, the connection and the approval's step ID in
+[`workflow.toml`](projects.md#connections-reads-and-effects).
+
+## Continue after a denial or no answer
+
+One workflow runs in hundreds of tenants. In some of them an analyst will
+deny the isolation, and in others nobody will answer overnight. Without
+handling, those runs stop as `blocked` or `timed_out`, and somebody has to
+find them. Catch both cases in the flow and do the next useful thing:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, event):
+    plan = w.intent("isolate", "sensor.isolate@1", connection="lc", target=event["sid"],
+                    args={"sid": event["sid"]}, operation_key=event["detect_id"])
+    try:
+        ok = await w.approval("ask", plan, timeout_s=14400)
+    except Denied:
+        return {"result": "denied"}
+    except NoAnswer:
+        tell = w.intent("tell", "notify.person@1", connection="feedback", target="soc-lead",
+                        args={"channel": "soc-lead"}, operation_key=event["detect_id"])
+        await w.effect("remind", tell, timeout_s=30)
+        return {"result": "no answer"}
+    await w.effect("apply", plan, approval=ok, timeout_s=60)
+    return {"result": "isolated"}
+```
+
+```toml
+effects = ["notify.person@1", "sensor.isolate@1"]
+approvals = ["ask"]
+
+[connections.lc]
+adapter = "lc@1"
+operations = ["sensor.isolate@1"]
+
+[connections.feedback]
+adapter = "feedback@1"
+operations = ["notify.person@1"]
+```
+
+- `Denied` and `NoAnswer` need no import.
+- The `try` holds exactly one awaited step. `Denied` fits only `w.approval`.
+  `NoAnswer` fits `w.approval`, `w.signal`, `w.collect`, `w.subflow`,
+  `w.read`, `w.ask` and an effect that waits for a callback.
+- For a read, `NoAnswer` means its time ran out, or it was still lost after
+  its retries, also when the last try got an error answer and the step is
+  `failed`. A destination that refuses the read fails the step. Catch
+  that with [`except Failed`](failures.md).
+- A handler may `return`. Inside a handler, the step's name has no value.
+  Using `ok` there fails the build: "`ok` has no value here: the step `ask`
+  did not answer." After the `try`, the name has a value only when every
+  handler returns.
+- Inside a handler, a `try` cannot give its step a name bound before the
+  handler. The value would be lost where the handler ends, so the build
+  refuses it with `branch_rebinding_unsupported`. Use a new name. A handler
+  that assigns a new name, such as `why = "denied"`, builds.
+- Without the matching `except`, the step ends as before: `blocked` with
+  `denied`, or `timed_out`.
+- Cancelling the run, the run's deadline and a revoked permission never go
+  to a handler. They end the run as before. Keep the step's `timeout_s`
+  shorter than the run's deadline, 24 hours by default, or the deadline
+  comes first.
+- Run history and the canvas show the step as `blocked` (denied) or
+  `timed_out`, and the path the run took.
+
+**A denial holds for the rest of the run.** A later approval or send of the
+same action in this run, or in any run it starts (its children, their
+children, and so on), ends `failed` with `denied_by_person` before anyone is
+asked or anything is sent. The refused job has `denied_at`, the step at
+which the person denied the change, and `denied_run_id` when that was in a
+run above this one. The same action is:
+
+- the same operation, in any version;
+- the same destination: for LimaCharlie's own services, the organization's
+  service, through whatever connection or identity; for an outside service,
+  the host and the Secret;
+- the same arguments that say what is done, as the service reads them.
+
+These do not make another action: the connection name, the target shown to
+the reviewer, the operation key, the state the step read before (such as
+`expected_last_updated_at`, a revision or an expected status), the `reason`
+of a quarantine and the `ai_client` of a new case. Any other changed value
+makes another action, and a different change, such as tagging the sensor
+instead, can still be asked for.
+
+The target of `cases.create@1` and `http.send@1` is only a label. A workflow
+that opens a case for each host must name the host in the case's summary or
+detection. Otherwise denying the case of one host refuses those of the
+other hosts that were not sent yet. In a test, two connections of an outside
+service are two destinations.
+
+**A denial in a child does not bind the run that started it.** The parent can
+still ask for the same change, or send it if that step needs no approval. When
+the parent must respect the child's answer, have the child return it and check
+it in the parent. When one answer must hold for all children, ask for the
+approval in the parent, before it starts them.
+
+To test the handlers, set `fakes.approvals["ask"] = False` for a denial, and
+raise `Fault("timed_out")` from the approval fake for no answer. A signal
+with no fake times out. In a JSON suite, a denial is the approval result
+`{"status": "ok", "value": false}` and no answer is
+`{"status": "timed_out", "code": "deadline"}`.
+
+## Batch events per key with `collect`
+
+A start that carries a `key` joins the queue of the run that owns
+`(workflow, source organization, key)`, or starts a run that becomes the
+owner. See [Keyed starts](triggers.md#keyed-starts). The owner drains its
+queue with `collect`:
+
+```python
+more = await w.collect("batch", max_items=256, timeout_s=60)
+```
+
+- Without `until_ms`, `collect` returns what is queued now. Use it this way
+  after a start `delay`: the run sleeps while the queue fills, then drains it.
+- With `until_ms=T`, it waits until `max_items` events are queued, `T`
+  passes or a flushed event arrives. A flushed event that is already queued
+  ends the wait at once.
+- Set `timeout_s` longer than the wait you ask for. If it passes first, the
+  step times out and takes nothing: the events stay queued for the next run.
+- It returns the queued inputs in arrival order, at most `max_items` (1 to
+  256) and `max_bytes` (16 KiB to 512 KiB). The event that started the run is
+  the run's input, not part of the batch.
+- `release=True` (the default) ends the run's ownership of the key when the
+  step completes. Later events start a successor, and events already queued
+  start one at once. `release=False` keeps the key for another `collect`.
+  Ownership always ends when the run ends.
+- In a run started without a key, `collect` returns `[]` and records the
+  reason `unkeyed`. After a `collect` that released the key, a later one
+  returns `[]` with the reason `released`.
+- A recording keeps the inputs each `collect` took, within the capture
+  limits, so a run that collected events can be replayed. A batch over those
+  limits marks the capture partial, with the reason.
+
+## Group alerts by a key
+
+Three alerts about one person should give one case, not three. For an MSSP,
+three cases for one incident in each of hundreds of tenants is the noise the
+workflow should remove. Claim a key, such as the user, as the first step. The
+first run owns the group, and later runs hand it their alert and stop. The
+owner opens one case, and alerts that arrive later go into the same case:
+
+```python
+from limacharlie.workflow import workflow
+
+
+async def respond(w, alert):
+    plan = w.intent("isolate", "sensor.isolate@1", connection="lc", target=alert["sid"],
+                    args={"sid": alert["sid"]}, operation_key=alert["detect_id"])
+    try:
+        ok = await w.approval("ask", plan, timeout_s=3600)
+    except Denied:
+        return {"isolated": False}
+    except NoAnswer:
+        return {"isolated": False}
+    await w.effect("apply", plan, approval=ok, timeout_s=60)
+    return {"isolated": True}
+
+
+@workflow
+async def main(w, alert):
+    group = await w.claim("same_user", key=alert["user_key"])
+    if w.branch("already_handled", group["joined"]):
+        return {"result": "joined", "run": group["run_id"]}
+    await w.sleep("gather", seconds=5)
+    first = await w.collect("take_first", max_items=256, release=False, timeout_s=60)
+    text = await w.activity("summary", "describe", {"alert": alert, "more": first})
+    case = w.intent("open", "cases.create@1", connection="cases", target=alert["user_key"],
+                    args={"severity": "high", "summary": text["text"]}, operation_key=w.run_id)
+    filed = await w.effect("open_case", case, timeout_s=30)
+    answer = await w.group("respond", fn=respond, inputs=alert, timeout_s=7200)
+    rest = await w.collect("take_late", max_items=256, timeout_s=60)
+    if w.branch("late_alerts", rest != []):
+        late = await w.activity("late_summary", "describe", {"alert": alert, "more": rest})
+        note = w.intent("note", "cases.note@2", connection="cases", target=filed["case_number"],
+                        args={"case_number": filed["case_number"], "content": late["text"]},
+                        operation_key=alert["detect_id"])
+        await w.effect("add_late", note, timeout_s=30)
+    return {"result": "owner", "run": w.run_id, "isolated": answer["isolated"]}
+```
+
+```python
+# activities/alerts.py
+def describe(ctx, inputs):
+    alerts = [inputs["alert"]] + inputs["more"]
+    names = sorted({a.get("title", "alert") for a in alerts})
+    return {"text": f"{len(alerts)} alerts about {inputs['alert']['user_key']}: " + ", ".join(names)}
+```
+
+```toml
+effects = ["cases.create@1", "cases.note@2", "sensor.isolate@1"]
+approvals = ["ask"]
+
+[connections.lc]
+adapter = "lc@1"
+operations = ["sensor.isolate@1"]
+
+[connections.cases]
+adapter = "cases@1"
+operations = ["cases.create@1", "cases.note@2"]
+
+[activities.describe]
+entry = "activities.alerts:describe"
+inputs = "schemas/describe_in.json"
+outputs = "schemas/describe_out.json"
+reads = []
+timeout_seconds = 10
+class = "small"
+```
+
+The owner runs in this order:
+
+1. `w.claim` makes it the owner. A run that comes later joins it and stops.
+2. `w.sleep` gives the alerts of the same incident a few seconds to arrive.
+3. `w.collect(release=False)` takes them, and the run keeps the key. Alerts
+   that arrive from now on queue for it.
+4. The run opens the case and does the work. Here a person decides on the
+   isolation.
+5. The last `w.collect`, with `release=True` (the default), takes the alerts
+   that came meanwhile and lets go of the key. The note adds them to the same
+   case.
+
+Late alerts reach the case at the end of the run, so after the person has
+answered.
+
+**Claim first.** The claim is what makes later runs join. Do nothing before
+it that you can do after it.
+
+**Give the flow one end.** Every way out after the first `collect` must pass
+the last one. A `return` in between skips it. Put "ask, then act or not" in a
+[`w.group`](#fan-out-and-joins) that returns the answer, as `respond` does
+above. Without the last `collect`, the run ends with the key's alerts still
+waiting. Exactly one new run then starts with them, and it opens a second
+case.
+
+**When the event does not hold the key.** Work it out in an activity, then
+claim at once:
+
+```python
+    who = await w.activity("resolve", "resolve_user", {"alert": alert})
+    group = await w.claim("same_user", key=who["user_key"])
+```
+
+```python
+# activities/users.py
+def resolve_user(ctx, inputs):
+    alert = inputs["alert"]
+    user = alert.get("user") or alert.get("user_name") or alert.get("actor", "")
+    return {"user_key": user.strip().lower()}
+```
+
+Runs that must finish the activity first claim one after the other. When
+the first run has already let go of the key, a later one becomes a new owner
+and opens its own case. Keep that activity short. Each alert still pays for
+its own activity, so when the D&R rule already knows the key, a
+[keyed start](triggers.md#keyed-starts) is cheaper.
+
+### What a claim returns
+
+`w.claim` returns `joined` and `run_id`:
+
+- **Free key.** This run becomes the owner: `joined` is `false` and
+  `run_id` is this run.
+- **Another live run owns the key.** This run's own input goes into the
+  owner's queue: `joined` is `true` and `run_id` is the owner. The owner's
+  `collect` takes it, and a waiting `collect` wakes up.
+- **Events wait under this key for capacity.** This run becomes the owner
+  and collects them.
+
+`w.claim` does not wait and takes no `timeout_s` or `retry`. It needs
+nothing in `workflow.toml`, and it has nothing for `try` to catch: putting
+it in a `try` fails the build with `invalid_try`. The key is 1 to 256 bytes
+with no control character. A constant key that breaks this fails the build
+with `invalid_claim`, and a computed one fails the step with `invalid_input`.
+
+The owner keeps the key until a `w.collect` with `release=True` or the end
+of the run. A `collect` takes what is queued when it runs, so the owner waits
+first, with `w.sleep` or with `until_ms`.
+
+The claim and the end of the owner are ordered, so no alert is lost or taken
+twice. Either the alert is queued before the owner lets go, and the owner or
+its successor takes it, or the joining run becomes the new owner. When the
+owner ends with alerts still queued, a successor starts from the first one,
+claims the same key, finds it owns it, and goes on. A run that fails or is
+cancelled hands its waiting alerts to a new run the same way. The successor
+starts only if the policy still allows every start that the alert came by:
+the rule, the person, the parent workflow, also through earlier claims.
+Otherwise the alert is dropped.
+
+**Limits.**
+
+- Keys are scoped by source organization, like trigger keys, so two tenants
+  never share a group.
+- A run holds one key at a time. A claim of another key lets go of the
+  first, including the key the run started with.
+- The input handed over must fit a queued event, 16 KiB. A key queues up to
+  `queue.max_per_key` alerts, 1,000 unless the
+  [policy](triggers.md#keyed-starts) sets another number. A full queue or a
+  larger input fails the step, and so the run. Nothing is dropped silently.
+- A `collect` takes at most `max_items` alerts, up to 256, and 512 KiB.
+  What the last one leaves goes to a new run, which opens its own case.
+- A `collect` takes the alerts of the key the run held when it began to
+  wait. If the run lets go of that key meanwhile, the `collect` returns an
+  empty list at once. Alerts of the new key stay queued for a later
+  `collect`. A run without a key gets an empty list at once too.
+- A claim of a key that no run owns takes the alerts waiting there, except
+  those older than `queue.ttl_seconds`, which are dropped.
+- The queue keeps the order of claims, not event time. Sort by the event's
+  own time in an activity when it matters.
+- An alert keeps at most 16 starts that it came by, besides that of the run
+  that holds it. Each rule counts as one, and every other kind of start as
+  one. A claim that would hand on an alert with more fails the step with
+  `budget_exceeded`, and `detail` says why. The run keeps the alert, and
+  nothing is dropped.
+- The input of a child run counts as sent by its parent workflow, not by what
+  started the parent.
+
+**Who can approve.** Everyone whose input a joining run carried counts as
+someone whose input the owner used, so none of them can approve the owner's
+changes. A joining run that is cancelled after it joined does not take its
+alert back.
+
+An answer from another system can arrive before the owner waits for it.
+See [Send a signal before the wait](operations.md#send-a-signal-before-the-wait).
+
+### Test a group
+
+In pytest, `fakes.claims["same_user"] = {"joined": True, "run_id": "<owner run ID>"}`
+makes the run join. In the JSON suite, give the `w.claim` step a `claim`
+observation:
+
+```json
+{"kind": "claim", "at": {"step_id": "same_user", "path": [], "attempt": 1}, "op": "claim",
+ "offset_ms": 0, "result": {"status": "ok", "value": {"joined": true, "run_id": "<owner run ID>"}}}
+```
+
+Without one, the run owns the key. An `event` observation, such as
+`{"kind": "event", "offset_ms": 1000, "value": {...}}`, is the input of a
+run that joins the owner's queue at that time. To test a late alert, give
+it an offset after the first `collect`, and give the approval a later offset
+than the alert. A `collected` assertion counts what each `collect` took.
+
+## One case until an hour of quiet
+
+A noisy rule fires on one host all afternoon. You want one case while it
+keeps firing, and a new one when it fires again after an hour of quiet. A
+single run cannot wait for that: a flow has no loop, and `collect` waits for
+a fixed time. Keep the open case in a table record instead, and let the TTL
+end it:
+
+```yaml
+hives:
+  workflow_table:
+    noisy-host-open-cases:
+      data:
+        columns: {case_number: number}
+        ttl_seconds: 3600
+        ttl_from: write
+      usr_mtd:
+        enabled: true
+```
+
+Start the workflow with a [keyed start](triggers.md#keyed-starts) whose key
+is the host, such as `key: '{{ .routing.hostname }}'`. Alerts for one host then
+queue for one run at a time:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, alert):
+    await w.sleep("gather", seconds=60)
+    more = await w.collect("batch", max_items=256, release=False, timeout_s=60)
+    text = await w.activity("summary", "describe", {"alert": alert, "more": more})
+    seen = await w.table_get("look_up", "open_cases", trigger["key"])
+    if w.branch("case_is_open", seen["value"] != {}):
+        number = seen["value"]["case_number"]
+        note = w.intent("note", "cases.note@2", connection="cases", target=number,
+                        args={"case_number": number, "content": text["text"]}, operation_key=w.run_id)
+        await w.effect("add_alerts", note, timeout_s=30)
+        await w.table_write("keep_open", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
+                                               "value": {"case_number": number}}])
+        return {"case_number": number, "new_case": False}
+    case = w.intent("open", "cases.create@1", connection="cases", target=alert["hostname"],
+                    args={"severity": "medium", "summary": text["text"]}, operation_key=w.run_id)
+    filed = await w.effect("open_case", case, timeout_s=30)
+    await w.table_write("remember", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
+                                          "value": {"case_number": filed["case_number"]}}])
+    return {"case_number": filed["case_number"], "new_case": True}
+```
+
+```toml
+triggers = ["dr"]
+effects = ["cases.create@1", "cases.note@2"]
+
+[connections.cases]
+adapter = "cases@1"
+operations = ["cases.create@1", "cases.note@2"]
+
+[tables]
+open_cases = "write"
+```
+
+- `w.sleep` lets the alerts of the next minute arrive, and `collect` takes
+  them, so a burst gives one note, not one per alert. A run that follows
+  another starts without the rule's `delay`, which is why the wait is a
+  `w.sleep`.
+- `release=False` keeps the key until the run ends. Alerts that come
+  meanwhile start the next run only after this one wrote the table, so two
+  runs never open two cases.
+- Every write of the record restarts its hour (`ttl_from: write`). An hour
+  without alerts lets it expire, and the next alert opens a new case.
+- An analyst may close the case within the hour. To start a new one then,
+  read the case with `cases.get@1` and branch on its `status`.
+
+To test the hour, run again on the same `Fakes` with a later clock; see
+[Run again later](testing.md#run-again-later).
+
+**Which grouping to use.** Use this table recipe for "one case per host, or
+per user, while it keeps firing": it is the recommended way to stop a noisy
+rule from opening a case per alert. Use [Group alerts by a key](#group-alerts-by-a-key)
+when one run must decide something for the whole incident, such as an
+approval to isolate, and the group ends with that run.
+
+## Tables
+
+A table is a `workflow_table` Hive record. The flow refers to it by alias:
+declare the alias in `workflow.toml` (`[tables] alias = "read"` or
+`"write"`), map the alias to the record name in the profile
+(`tables: {alias: record-name}`) and grant the record in the policy
+(`tables: {record-name: read}`). The policy names the record, not the alias.
+See [Shared tables](data.md#shared-tables) for the record fields.
+
+```python
+rec = await w.table_get("prev", "entity_scores", trigger["key"])  # {table, key, value, etag?}
+recs = await w.table_read("many", keys=[{"table": "t", "key": "a"}, {"table": "t", "key": "b"}])
+res = await w.table_write("save", ops=[
+    {"table": "entity_scores", "key": trigger["key"], "op": "merge", "value": {"score": out["score"]}},
+    {"table": "counters", "key": "scored", "op": "incr", "column": "n", "by": 1},
+])
+if w.branch("lost_race", not res["ok"]):
+    ...
+```
+
+- `table_get` returns `{}` as the `value` of a record that does not exist.
+- Operations: `put` replaces a record, `merge` is a shallow upsert, `incr`
+  adds `by` to a `number` column (creating the record if absent), and
+  `delete` removes it.
+- Preconditions: `if_etag` or `if_absent`, never both.
+- One write holds up to 32 operations over at most 4 tables, each
+  `(table, key)` once. It is all or nothing. A failed precondition writes
+  nothing and returns `{"ok": false, "conflicts": [{table, key, reason}]}`
+  with the reason `etag_mismatch`, `exists`, `absent` or `table_full`.
+  Branch on `res["ok"]`. A type error fails the step with `table_invalid`.
+- The write commits in the same transaction as the step, so table state and
+  run progress move together, exactly once.
+- A per-operation `ttl_seconds` (at least 60) can only shorten the table's TTL.
+- Writers to one key take turns. Keep a key under about 10 writes per
+  second, or split a counter across several keys.
+
+## Flags
+
+`w.flags` reads one table record at run time and returns its value, or `{}`
+when the record is absent. The `key` argument defaults to `"flags"`.
+
+```python
+flags = await w.flags("flags", table="runtime_config")
+if w.branch("shadow", flags.get("shadow", False)):
+    ...
+```
+
+Give every flag a default with `.get`, so the flow still runs before anyone
+has written the record. `flags["shadow"]` fails the run when the flag is not
+set.
+
+Each call reads the live value and records it in history, so a replay sees
+the same value. Two calls in one run can see different values. Read once at
+the start to pin a run to one value. Flipping a flag is a table write, not a
+release; see [Flags and live configuration](data.md#flags-and-live-configuration).
+Configuration that must be reviewed and frozen belongs in the profile's
+`config` instead.
+
+## Fan-out and joins
+
+```python
+async def one(w, item):
+    r = await w.activity("check", "check_one", item)
+    return r
+
+results = await w.map("each", fn=one, items=event["items"], key_pointer="/id",
+                      concurrency=8, mode="settled", timeout_s=600)
+h = await w.spawn("bg", fn=one, inputs=event, timeout_s=600)
+r = await w.join("bg_done", h, timeout_s=600)
+r2 = await w.group("inline", fn=one, inputs=event, timeout_s=600)
+```
+
+`map` runs the function once per item. A `spawn` handle must reach a `join`;
+`group` is a spawn and join in one step. The function sees only its own input,
+`config` and `trigger`. When it needs more, put it in the item.
+
+### Items of a map
+
+- `items` is a list of at most 256. A longer one fails the step with
+  `too_many_items`, which [`except Failed`](failures.md) can catch. `detail` names the step, the count and the limit. The
+  build refuses a list written in the flow that is too long.
+- `key_pointer` points at a text of 1 to 128 bytes that is different in every
+  item. Use `""` when the items themselves are texts. The build refuses a map
+  whose schema shows keys that are not text, such as objects with
+  `key_pointer=""`. A missing or repeated key fails the step, and so the run,
+  with `invalid_fanout` before any item starts.
+- `concurrency` is 1 to 16. The map also runs no more items at once than the
+  policy's `max_parallel_jobs`. The whole run, with its nested maps and child
+  workflows, runs at most 16 steps at a time.
+- An item that waits for an approval keeps its place until it ends. A map
+  over 40 hosts that each need an approval therefore asks at most
+  `concurrency` approvals at once, and never more than 16 in a run. The next
+  approval is asked when an earlier item ends: approved, denied or out of
+  time. Give the map a `timeout_s` long enough for the approvers to work
+  through all the items.
+
+For more than 256 items, let an activity split the list into parts. Give each
+part a key and a list, `map` over the parts, and `map` over the list in their
+function.
+
+- A list that is too long or a bad key then fails only its part. With
+  `mode="settled"` on the outer map the run goes on, so check the results of the
+  parts. Keys are compared within one part, not across parts.
+- A run and its child workflows start at most 4,096 steps. Each item counts as
+  one more than the steps in it, so with one step per item that is about 2,000
+  items. Over that, the run ends as `blocked`, also with `mode="settled"`. For
+  more items, start several runs.
+- The activity that splits the list can return at most 128 KiB.
+
+### Results of a map
+
+`w.map` returns a list with one entry per item, in the order of the items:
+
+```json
+[
+  {"state": "completed", "value": {"hostname": "ws1"}},
+  {"state": "failed", "reason": "unknown"}
+]
+```
+
+A completed item has a `value` and no `reason`. Any other item has a `reason`
+and no `value`, and its `state` is `failed` or `timed_out`. When a destination
+[refused](actions.md#when-a-destination-refuses) the item's step, `reason` is
+the refusal's, such as `case_changed`. With `case_merged`, the item also has
+`merged_into` when Cases names the case that remains:
+`{"state": "failed", "reason": "case_merged", "merged_into": 9}`. `w.join`, `w.group`
+and `w.subflow` return the plain value instead.
+
+`mode` says what failed items do to the map:
+
+| `mode` | The map completes when |
+| --- | --- |
+| `all` | Every item completed. Otherwise the step fails with `child_outcome`. |
+| `settled` | Every item ended, however it ended |
+| `quorum` with `quorum=N` | At least N items completed. Otherwise the step fails with `child_outcome`. |
+
+A failed item does not stop the others in any mode. These stop or hold a map
+whatever its mode:
+
+- An item that is `blocked`, for example by a denied approval, ends the run as
+  `blocked`.
+- When the map's `timeout_s` passes, the run ends `timed_out` with `deadline`,
+  and the results of the finished items are lost. For a map inside an item of
+  another map, only that item ends this way. Give the map more time than its
+  slowest items need, with their retries. The items stop first: each at its
+  next step, an item with a call on its way when the answer comes, and an
+  item with a write nobody knows once a person settled it. No step
+  after the map runs before they all stopped. A `join` that runs out of time
+  stops its spawned function the same way.
+- Results over 512 KiB together fail the step with `result_limit`.
+- An item with a write whose outcome is unknown holds the map. The run is
+  `needs_resolution` until you
+  [resolve the write](operations.md#reconcile-an-unknown-write), also after
+  `timeout_s` has passed.
+
+### Let some items fail
+
+Use `mode="settled"`, and pass the items to the activity next to the results.
+Both lists have the same order, so the activity can say which item failed and
+why. Together they must fit in the 512 KiB of an activity input:
+
+```python
+async def look_up(w, item):
+    host = await w.read("host", "sensor", args={"sid": item["sid"]}, timeout_s=10)
+    return host
+
+
+@workflow
+async def inventory(w, event):
+    hosts = await w.map("hosts", fn=look_up, items=event["sensors"], key_pointer="/sid",
+                        concurrency=8, mode="settled", timeout_s=600)
+    out = await w.activity("report", "report", {"sensors": event["sensors"], "hosts": hosts})
+    return out
+```
+
+```python
+def report(ctx, inputs):
+    found, failed = [], []
+    for sensor, host in zip(inputs["sensors"], inputs["hosts"]):
+        if host["state"] == "completed":
+            found.append(host["value"]["hostname"])
+        else:
+            failed.append({"sid": sensor["sid"], "reason": host["reason"]})
+    return {"found": found, "failed": failed}
+```
+
+In the input schema of the activity, an entry requires only `state`:
 
 ```json
 {
-  "schema": 1,
-  "inputs": {"ticket": "string"},
-  "steps": [
-    {"id": "callback", "use": "signal", "timeout_seconds": 3600},
-    {"id": "result", "use": "transform",
-     "with": {"ticket": "$input.ticket", "verdict": "$callback.verdict"}}
-  ]
+  "type": "object",
+  "properties": {
+    "state": {"type": "string"},
+    "reason": {"type": "string"},
+    "value": {
+      "type": "object",
+      "properties": {"hostname": {"type": "string"}},
+      "required": ["hostname"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["state"],
+  "additionalProperties": false
 }
 ```
 
-- `timeout_seconds` is 1 to 86,400. With no signal in time, the run is `expired`.
-- The step takes no `with` or `on_error`, and cannot be a `parallel` branch or a `foreach` child.
-- The object is not checked against a schema. A later reference to a field it lacks fails that step.
-- A signal never satisfies an `approval` step.
-- In a simulation, supply the object as the step's mock: `{"callback": {"verdict": "benign"}}`.
-- To ask a person for the answer, add a [`prompt`](requests.md#questions-to-people) with typed `fields`. To have a runner inside your network answer it, add a [`private_action`](requests.md#private-actions).
+## Subflow
 
-### Tables
-
-A `table` step keeps small records between runs, for example to skip an alert you already handled or to count events. Records belong to one organization, one workflow name and one table name. Other workflows cannot read them, and a subflow's steps use the child workflow's records.
-
-| `action` | `with` fields | Output |
-| --- | --- | --- |
-| `get` | `table`, `key` | `{"found": false}`, or `{"found": true, "value": {...}}` |
-| `put` | `table`, `key`, `value`, `ttl_seconds` | `{"stored": true}` |
-| `delete` | `table`, `key` | `{"deleted": true}`, or `false` when there was no record |
-| `claim` | `table`, `key`, `ttl_seconds` | `{"claimed": true}` for the first claim, `false` while the key exists |
-| `increment` | `table`, `key`, `ttl_seconds` | `{"count": n}` |
-
-This source drops repeats of an alert for a day, then counts the alerts of each sensor:
-
-```json
-{
-  "schema": 1,
-  "inputs": {"sid": "string", "alert_id": "string"},
-  "steps": [
-    {"id": "seen", "use": "table", "action": "claim",
-     "with": {"table": "alerts", "key": "$input.alert_id", "ttl_seconds": 86400}},
-    {"id": "new", "use": "branch", "when": {"ref": "$seen.claimed", "equals": true},
-     "then": "count", "else": "$end"},
-    {"id": "count", "use": "table", "action": "increment",
-     "with": {"table": "alerts_by_sensor", "key": "$input.sid", "ttl_seconds": 3600}},
-    {"id": "result", "use": "transform", "with": {"alerts_in_window": "$count.count"}}
-  ]
-}
+```python
+info = await w.subflow("enrich", "enrichment", inputs={"host": event["host"]}, timeout_s=600)
 ```
 
-- `table` is a literal slug. `key` is a string or a reference to a string, 1 to 512 bytes.
-- `ttl_seconds` is a literal from 1 to 2,592,000 (30 days) and is required for `put`, `increment` and `claim`. There are no permanent records.
-- `value` (`put` only) is an object of up to 64 KiB. Its fields can be references or expressions.
-- `increment` counts in a fixed window: the first increment sets the expiry, and later ones do not extend it.
-- Each operation is atomic with the step's result, so concurrent runs cannot claim the same key twice or lose a count.
-- Use `increment` only on keys that hold a counter. On another record, such as a claim, the step fails.
-- Records survive edits and deletion of the workflow until they expire. A new workflow with the same name can read them.
-- A table step takes no `on_error` and cannot be a `parallel` branch or a `foreach` child. It needs no policy entry beyond approval of the source.
-- A simulation never reads or writes a table. Supply each step's output as its mock, for example `{"seen": {"claimed": true}, "count": {"count": 1}}`.
-- To share typed records between workflows and people, name a [shared table](data.md#shared-tables) as `"table": "shared.<name>"`. Shared tables take only `get`, `put` and `delete`, and need a grant in the policy.
+`w.subflow` calls a child workflow and returns its output. When the child does
+not complete:
 
-### parallel
+| The child | The parent |
+| --- | --- |
+| Failed, was cancelled, completed only in part, or timed out in one of its own steps | The step fails with `child_outcome` |
+| Ended `blocked` | Ends `blocked` with `child_outcome` |
+| Is `needs_resolution` | Waits as `needs_resolution`. [Resolve the write in the child](operations.md#when-a-child-run-needs-a-resolution). When the child continues and ends, the parent goes on by itself. |
+| Has not ended when its time is up: the step's `timeout_s`, or `limits.run_seconds` in the child's policy (24 hours by default) if that is shorter | Ends `timed_out` with `child_timeout`, and stops the child |
 
-By default (`"join": "all"`), one failed branch fails the step. With `"join": "settled"`, the step completes and each branch reports its own result: `{"ok": true, "value": {...}}` or `{"ok": false, "reason": "action_failed"}`.
+The time that a child waits for a resolution counts too. An unknown write in the
+child still needs a resolution after the parent has ended.
 
-```json
-{
-  "schema": 1,
-  "inputs": {"sid": "string", "login": "string"},
-  "steps": [
-    {"id": "fetch", "use": "parallel", "join": "settled", "branches": [
-      {"id": "device", "use": "sensor.get", "with": {"sid": "$input.sid"}},
-      {"id": "user", "use": "connector", "action": "okta.get_user", "connection": "okta",
-       "with": {"user": "$input.login"}}
-    ]},
-    {"id": "summary", "use": "transform", "when": {"ref": "$fetch.user.ok", "equals": true},
-     "with": {"status": "$fetch.user.value.status"}}
-  ]
-}
-```
+To set one up:
 
-- Check `ok` before reading `value`. A reference to the `value` of a failed branch fails the step.
-- `settled` does not hide refused access. A `401`, `403` or revoked policy grant still ends the run `blocked`.
-- To simulate a failed branch, mock it with `{"$error": "action_failed"}` under `fetch.user`.
+1. In the child's `workflow.toml`, include `subflow` in `triggers`, and set
+   `allow_subflow: true` in its policy.
+2. Publish the child to every organization that gets the parent, and activate
+   it there. `workflow build` and `workflow validate` print its
+   `artifact_sha256` offline, and so does `workflow publish`. This is not the
+   `package_sha256` that the records use. A parent built where the child is
+   missing is refused with `CHILD_PACKAGE_MISSING` (field `children.<alias>`),
+   which does not say which organization lacks it.
+3. In the parent's `workflow.toml`, add the child under `[children]`. The
+   alias is the child's workflow name:
+   `enrichment = "<artifact_sha256 of the child>"`. Then run
+   `limacharlie workflow lock` again.
+4. Add `workflow.test-children.json` to the parent project and to `include`.
+   It holds one test configuration per child, for example
+   `{"enrichment": {}}`. The regional build needs it, even when every test
+   case [fakes the child](testing.md#child-workflows).
+5. In the parent's profile, set `children` to the same alias and
+   `artifact_sha256`.
 
-### foreach
+Writing the parent's policy pins the child release that is active at that
+moment. To move the parent to a new child package, repeat steps 2 to 5 and
+publish the parent. To move it to a new child configuration, write the
+parent's policy again. When the parent is cancelled or reaches its deadline,
+the child stops too. Children can nest 4 levels deep.
 
-```json
-{"id": "notify", "use": "foreach", "items": "$input.users",
- "do": {"id": "msg", "use": "connector", "action": "slack.send_message", "connection": "team",
-        "with": {"channel": "C0123456789", "text": {"$expr": "'Check account ' + item.value"}}}}
-```
+Every child run is a run of its own: it counts toward the child's
+`max_starts_per_hour` and the monthly run limits. A `map` over 200 items that
+calls a child starts 200 more runs.
 
-- `do` is one unconditional `transform`, `sensor.get`, `http.*`, `extension`, `lc` or `connector` step without `on_error`.
-- Elements run one at a time. Each completed element is recorded before the next starts, so a lost answer never restarts the list. An ambiguous write ends the run as `unknown` instead.
-- More than 64 elements fails the step without truncating. An empty list completes with `count` 0.
+## Compile diagnostics
 
-### subflow
+Every error names the place and says what to write instead. The most common
+codes:
 
-```json
-{"id": "enrich", "use": "subflow", "workflow": "user-lookup",
- "sha256": "<digest of the child's approved source>", "with": {"user": "$input.user"}}
-```
-
-- The child is another workflow in the same organization. Its policy must set `allow_subflow: true` and approve exactly the pinned `sha256`. A different approved digest refuses the step.
-- `with` must match the child's declared inputs.
-- The child's steps run with the child's own policy: its identity, hosts, connections and extension allowlist. The parent's policy does not extend to the child.
-- The step's output is the output of the last step the child ran.
-- A child cannot contain a `subflow` step. The child runs inside the parent's run and is cancelled with it.
-
-## Error routes
-
-An action step can name `on_error`: a later step ID or `$end`. The run continues there when the action fails definitively:
-
-```json
-{"id": "user", "use": "connector", "action": "okta.get_user", "connection": "okta",
- "with": {"user": "$input.login"}, "on_error": "not_found"},
-{"id": "found", "use": "transform", "with": {"status": "$user.status"}},
-{"id": "done", "use": "jump", "target": "$end"},
-{"id": "not_found", "use": "transform", "with": {"status": "unknown user"}}
-```
-
-- It applies to requests the service refused (such as `400`, `404` or `422`) and to transient failures that ran out of retries.
-- It never applies when access was denied (`401`, `403`, or a revoked policy grant: the run is `blocked`) or when a write's outcome is unknown (the run ends `unknown`).
-- It is not allowed on `transform`, `branch`, `jump`, `map`, `filter`, `approval`, `wait`, `signal`, `table`, `sensor.isolate`, `sensor.verify`, `subflow` or a `foreach` child. The error-route step has no output; reading the failed step's output from it fails.
-
-## Action timeouts
-
-An action step may set `timeout_seconds` from 1 to 25 (the default is 25). It does not apply to control steps, `foreach`, `subflow` or `parallel` branches. On `wait`, `signal` and `approval`, `timeout_seconds` is the wait time instead.
+| Code | Fix |
+| --- | --- |
+| `await_required`, `await_forbidden` | Await every operation except `value`, `intent` and `on_cancel`. |
+| `literal_required` | Step IDs, aliases, operations and table names are literal strings. |
+| `unsupported_syntax`, `lowering_failed` | Use the named Flow operations. Move logic into an activity. |
+| `unknown_operation`, `invalid_arguments` | Check the call against this page. |
+| `invalid_module` | Keep only a docstring, imports and `async def name(w, inputs)` in the module. |
+| `undefined_name` | Use the input, `config`, `trigger` or a name assigned above. |
+| `branch_name` | The name is assigned on one side of a branch or in an `except` handler only. Assign it on both sides (`else:` included), or before the branch, to use it after. |
+| `invalid_get` | Use `x.get("key", default)` with a literal key and a literal default. |
+| `duplicate_step` | Give every step in a scope its own ID. |
+| `reserved_name` | `input`, `config` and `trigger` are taken. Pick another step ID or name. |
+| `timeout_required`, `invalid_timeout` | Add `timeout_s=<seconds>` to the step, as a literal integer. |
+| `invalid_collect` | Pass `max_items` (1 to 256) and `timeout_s`. `max_items`, `max_bytes` and `release` are literals. |
+| `invalid_table_key`, `invalid_table_op` | Write each key or operation as a dict literal with a literal table alias. |
+| `flow_rebinding` | The flow's input parameter cannot be assigned again. Use another name. |
+| `branch_rebinding_unsupported` | An `except` handler cannot change a value for the steps after it. Use a new name inside it, or choose the value in an activity. |
+| `unreachable` | The statement comes after a `return` or a `raise`, or after an `if` whose sides all return. Remove it or move it before. |
+| `missing_return` | End the flow with `return <value>`. |
+| `invalid_retry` | Use `retry={"max_attempts": N, "backoff_s": B, "on": [...]}`, with `max_attempts` 1 to 4 and `backoff_s` 1 to 60. Reads take no `on`, and a poll takes no `retry`. |
+| `invalid_every` | Write `every_s` of `w.poll` as an integer from 5 to 86,400. |
+| `invalid_group` | `fn=` names another `async def` in the module. |
+| `invalid_try` | Put one awaited step in the `try`. Give it a name there and return it after the `try`: `return await` inside a `try` is refused. `except Failed` fits only [some steps](failures.md#rules), and `else` and `finally` are refused. |
+| `reused_key` | Give another action in a `Failed` handler its own `operation_key`, or send the same intent again. |
+| `activity_abi` | Use `def activity(ctx, inputs)` with no defaults or decorators. |
+| `unknown_activity`, `undeclared_read`, `undeclared_child`, `undeclared_table` | Declare the alias in `workflow.toml`. An activity also lists its `reads`. |
+| `undeclared_ask` | Declare the question under `[asks.ALIAS]`, and ask it with `w.ask`, not `w.read`. |
+| `invalid_ask` | Pass `data` as an object, and `timeout_s` from 1 to 60. |
+| `invalid_reason` | Write the `reason` of an approval as text in the code. Each `{place}` has a fact, and each fact a place. |
+| `read_key_required` | Pass `key=` to `ctx.read`. |
+| `table_write_denied` | Declare the table as `"write"`. |
+| `invalid_project` | Fix `workflow.toml`. |
+| `unexpected_file` | The file is not part of the package. Add it to `include` only if the flow or an activity uses it. Otherwise keep it where it is. |
+| `invalid_package` | A declaration does not match its use, for example a `timeout_s` over the activity's `timeout_seconds`, or a schema is not closed. The message names the file and the field. |
+| `invalid_plan` | A reviewed effect has no `approval=`, a `map` has a fixed list of more than 256 items, or a value is out of its limits. |
+| `invalid_pylock`, `invalid_wheel` | Run `limacharlie workflow lock` again. |
+| `plan_limit` | Keep the plan within 512 steps and 8 nested scopes. |
+| `suite_version`, `invalid_suite` | Suites are version 3. The message names the case and the step. |
+| `not_decided_locally` | The case calls a child workflow. [Fake the call](testing.md#child-workflows), or let the regional build run it. |

@@ -1,213 +1,828 @@
 ---
-description: Run Workflows across customer organizations using an organization ID and an API key stored in the controller Secrets Manager.
+description: Deploy one workflow to thousands of organizations from Git, check which release each runs, and send detections from many organizations into one home organization.
 ---
 
 # Multiple organizations
 
-A workflow can use a customer's API key to perform a LimaCharlie action in that customer's organization. On the node, choose the **Organization ID** and an **API key Secret**. A node without an organization override uses the workflow's own organization and identity.
+Workflows has two patterns for service providers. Use either or both.
 
-The organization holding the workflow is the **controller**. The organization receiving the action is the **target**. Store the target's API key in a Secret in the controller. The target needs no workflow, fleet, role or delegation record.
+- **Deploy everywhere.** The same workflow runs in every customer
+  organization, each with its own configuration, credentials, limits and
+  run history. You publish once per region and write the same two Hive
+  records into each organization from Git.
+- **Home organization.** Tenant organizations send their detections to one
+  workflow in a home organization, which batches, scores and acts on them
+  centrally. The home policy lists which organizations may send.
 
-This is part of [experimental Workflows availability](index.md).
+Both are plain Hive records, so they deploy with the tools you already use
+for D&R rules and outputs.
 
-## Set up one action
+## Deploy everywhere
 
-1. Create an API key in the target with only the permissions the action needs. For example, searching entities needs `cloudsec.get`.
-2. Store that key in an enabled Secret in the controller's Secrets Manager, under a name such as `customer-a-read`.
-3. In the workflow, select the LimaCharlie action. Choose another organization, enter the target's OID and select the Secret.
-4. Save the draft. On the [**Policy** tab](governance.md#review-a-workflows-policy-in-the-console), review the destination, Secret reference and source version, and explicitly allow the required Secret before saving the policy.
-5. Start the approved workflow. A write also needs the usual human approval immediately before that action.
+### Publish once to every organization
 
-Saving a node changes the draft only. It does not grant Secret access, publish the workflow, test the key or start a run. Choosing a Secret name does not prove that the key belongs to the destination or has the required permissions; those checks happen when the action executes.
+One upload delivers a package to up to 2,048 organizations in a region.
+Repeat `--target` for every recipient. Publishing to other organizations
+needs a user API key or a login with `workflow.set` in every target, and
+`workflow.get` and `workflow.set` in the calling organization.
 
-Different nodes can use different keys for the same organization. For example, use a read-only key for a search and a separate key for a response action. Both Secrets belong in the controller.
+```bash
+rm -f batch-usa-*
+split -l 2048 orgs-usa.txt batch-usa-
+for batch in batch-usa-*; do
+  TARGETS=()
+  while read -r oid || [ -n "$oid" ]; do TARGETS+=(--target "$oid"); done < "$batch"
+  HASH=$(sha256sum "$batch" | cut -c1-16)
+  limacharlie --oid "$CONTROL_OID" workflow publish --project score-entity \
+    --idempotency-key "score-entity-$GIT_SHA-$HASH-$JOB_RUN" "${TARGETS[@]}" --wait 600 || exit 1
+done
+```
 
-## Source and policy
+The job stops at the first batch that fails, or that is not ready when the
+[wait ends](releases.md#publish-the-package). Run the whole job again to retry:
+it is safe to publish to an organization that already has the package.
 
-A top-level `lc`, `extension`, `sensor.get`, `sensor.isolate` or `sensor.verify` step can carry an `organization` object:
+An idempotency key covers its list of targets, so each batch needs its own.
+Set `JOB_RUN` to a value that is new each time the job runs, such as the run and
+attempt number of your CI. An upload ends 15 minutes after it was created:
+from then on its key is refused with `STATE_CHANGED`.
+
+The region builds and tests the package once and reuses the build for the other
+batches. Publish again for each region. A target in another region is refused
+before anything is uploaded. The CI job needs only `pip install limacharlie`; see
+[Set up](projects.md#set-up).
+
+### Keep the records in Git
+
+The records are identical in every organization that uses the same
+profile: `package_sha256` and `profile_sha256` depend only on the project
+and the profile, never on the organization. Render them once in CI and
+include the file from every organization.
+
+```bash
+limacharlie workflow render score-entity --project score-entity --profile default \
+  --profile-file deploy/profile.json --policy-file deploy/grants.json \
+  --out global/hives/workflow-score-entity.yaml
+```
+
+`deploy/profile.json` maps the package's table aliases to the
+`workflow_table` records:
+
+```json
+{"tables": {"runtime_config": "score-entity-flags", "entity_scores": "score-entity-scores"}}
+```
+
+`deploy/grants.json` holds the grants and the live controls:
 
 ```json
 {
-  "schema": 1,
-  "inputs": {"query": "string"},
-  "steps": [
-    {
-      "id": "find",
-      "use": "lc",
-      "action": "entity.search",
-      "organization": {
-        "oid": "22222222-2222-4222-8222-222222222222",
-        "api_key": "hive://secret/customer-a-read"
-      },
-      "with": {"q": "$input.query", "limit": 10}
-    }
-  ]
+  "dr_rules": ["general.score-detections"],
+  "activity_classes": ["small"],
+  "tables": {"score-entity-flags": "read", "score-entity-scores": "write"},
+  "max_active": 2000
 }
 ```
 
-The policy pins the exact source and permits the Secret references it uses:
+```text
+.
+├── global
+│   └── hives
+│       ├── dr-general.yaml
+│       ├── workflow-tables.yaml
+│       └── workflow-score-entity.yaml
+└── orgs
+    ├── 7e41e07b-c44c-43a3-b78d-41f34204789d
+    │   └── index.yaml
+    └── a326700d-3cd7-49d1-ad08-20b396d8549d
+        ├── index.yaml
+        └── workflow-score-entity.yaml
+```
+
+`global/hives/workflow-tables.yaml` defines the tables the profile binds:
+
+```yaml
+version: 3
+hives:
+  workflow_table:
+    score-entity-flags:
+      data:
+        columns: {shadow: boolean}
+        ttl_seconds: 0
+        max_records: 64
+      usr_mtd:
+        enabled: true
+    score-entity-scores:
+      data:
+        columns: {score: number}
+        ttl_seconds: 604800
+      usr_mtd:
+        enabled: true
+```
+
+Each organization's `index.yaml` includes the shared files. Tables come
+before the workflow records that bind them:
+
+```yaml
+version: 3
+include:
+  - ../../global/hives/dr-general.yaml
+  - ../../global/hives/workflow-tables.yaml
+  - ../../global/hives/workflow-score-entity.yaml
+```
+
+Keep one shared file as long as you can. When organizations need different
+Feedback destinations, give the channel the same name in each organization
+and point it to a different destination in each: the shared policy names the
+channel, and each organization sends where its own channel says.
+
+When one organization needs values of its own, render a file for it, and
+include that file in place of the shared one. The rendered file holds whole
+records, `package_sha256` and `profile_sha256` included. So render every
+such file in the same CI step and the same commit as the shared one. A copy
+that you do not render again keeps its organization on the old release. The
+policy write reports no error for it: `render --check` in CI and
+`fleet status --expect` after the rollout find it.
+
+Keep only the differences, one small JSON file per organization in
+`deploy/orgs/`, named by its ID:
 
 ```json
-{
-  "sha256": "<SHA-256 of the approved source bytes>",
-  "allow_manual": true,
-  "organization_keys": ["hive://secret/customer-a-read"]
-}
+{"max_active": 50, "monitor": {"channel": "soc-emea"}, "profile": {"config": {"threshold": 80}}}
 ```
 
-Replace the digest placeholder before saving. The writer approving a policy must have read access to every permitted Secret. Adding credential access, approving another source version, re-enabling a policy or extending its expiry checks that authority again. Removing access does not require access to the removed Secret.
+One command renders the shared file and the file of each organization:
 
-- Both `oid` and `api_key` are required. `oid` may be a canonical lowercase organization UUID or an existing reference, such as `$input.customer`.
-- `api_key` must be a literal `hive://secret/<name>` reference. Never put the key value into source, inputs, mocks or a template.
-- A reference-valued OID does not make one key valid for every customer. The key must belong to the resolved organization. A mismatch fails; it never falls back to the controller's identity.
-- To act in the controller, leave the override off. An explicit override naming the controller is refused.
-- Secret **names** are visible in source, exports and pending approval details. Secret **values** are fetched only for execution and do not appear in run results.
-- A targeted action cannot be nested in `foreach`, `parallel` or another reusable workflow. Use the organization loop below for multiple tenants.
-- `sensor.isolate` and its `sensor.verify`, and email bulk preview and execute, must use the same destination and Secret reference. Existing [protected action requirements](actions.md#actions-that-need-approval) still apply.
-
-For infrastructure as code, declare the source and policy as the ordinary `workflow` and `workflow_policy` Hive records. Provision Secrets separately. No target-side workflow records are needed, and importing a source never grants access to a Secret.
-
-## Run in several organizations
-
-Use `for_each_org` to run one approved, reusable workflow once for each explicitly listed destination. The reusable workflow is stored in the **controller**, and its policy must allow subflow use and approve the pinned digest. Its LimaCharlie actions inherit the selected target and API key.
-
-For example, the reusable workflow searches for the same indicator in each customer's entities:
-
-```json
-{
-  "schema": 1,
-  "inputs": {"query": "string"},
-  "steps": [
-    {"id": "find", "use": "lc", "action": "entity.search",
-     "with": {"q": "$input.query", "limit": 10}}
-  ]
-}
+```bash
+limacharlie workflow render score-entity --project score-entity --profile default \
+  --profile-file deploy/profile.json --policy-file deploy/grants.json \
+  --out global/hives/workflow-score-entity.yaml \
+  --org-values deploy/orgs/ --org-out 'orgs/{oid}/workflow-score-entity.yaml'
 ```
 
-The coordinating workflow names the destinations and asks for one approval before starting them:
+- An object is merged with the shared policy's, and a list or a value
+  replaces it. `null` removes it. `profile` is merged with `--profile-file`
+  the same way.
+- All files get the same package. When one of them is wrong, nothing is
+  written. Leave out `--out` when every organization has values of its own.
+- The command warns with `other_package` when a folder that `--org-out`
+  names holds a policy of this workflow on another package, such as a copy,
+  or the file of an organization whose values you removed.
+- In CI, run the same command with `--check`. It writes nothing, and fails
+  when a file is not what the command would write (`not_rendered`) or such
+  a policy is there. Add `--strict` to make every warning an error.
+- `sync push` says so when a file has a draft and a policy of one workflow
+  on different packages. The policy is the one that runs.
 
-```json
-{
-  "schema": 1,
-  "inputs": {"query": "string"},
-  "steps": [
-    {"id": "approve", "use": "approval", "timeout_seconds": 3600},
-    {
-      "id": "scan",
-      "use": "for_each_org",
-      "workflow": "customer-search",
-      "sha256": "<approved digest of customer-search>",
-      "targets": [
-        {"oid": "22222222-2222-4222-8222-222222222222", "api_key": "hive://secret/customer-a-read"},
-        {"oid": "33333333-3333-4333-8333-333333333333", "api_key": "hive://secret/customer-b-read"}
-      ],
-      "with": {"query": "$input.query"},
-      "max_organizations": 2,
-      "concurrency": 2,
-      "stop_after_failures": 1
-    }
-  ]
-}
+Live controls, such as `max_active`, `paused` or `monitor`, never make a new
+release. A different `config` in an organization's profile does, and with
+`require_review` each such release waits for its own review.
+
+Turn on the Workflows hives in each organization's Git Sync configuration:
+
+```yaml
+sync_hives:
+  dr-general: true
+  workflow_table: true
+  workflow: true
+  workflow_policy: true
 ```
 
-The coordinating policy's `organization_keys` must permit both Secret references. Existing reusable-workflow restrictions and extension grants still apply. A child cannot start another organization loop or a subflow. A protected write in the reusable workflow still needs its own approval.
+The next pull writes the records. Writing the enabled policy activates the
+release in that organization, with no other call. The API checks each
+policy write, and Git Sync reports a refused record in an `apply_failed`
+event with its reason, field and message (for example
+`PACKAGE_NOT_SUBMITTED` on `package_sha256` when the package was not
+published to that organization). Alert on `apply_failed` with a
+D&R rule. See [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows).
 
-| Field | Meaning |
+An organization that subscribed to Git Sync before it carried the Workflows
+hives needs a new key once. An Owner runs
+`limacharlie extension rekey --name ext-git-sync`. Without it, the sync
+reports a missing permission, such as `workflow.get.mtd`, and applies only
+part of the records.
+
+Give repository writers policy access only if they should be able to grant
+what the policy grants. A policy that sets `require_review` waits, in each
+organization, for a reviewer with `workflow.approve` who did not write it;
+see [Optional review](releases.md#optional-review).
+
+### Add a tenant
+
+Do these steps in this order. CI can run all of them with a user API key that has
+these permissions:
+
+| Organization | Permissions |
 | --- | --- |
-| `targets` | Required list of distinct literal OIDs and literal controller Secret references. No controller OID. |
-| `oids` | Optional subset of the declared OIDs, either a literal list or an existing reference. Omit to select all declared targets. Unknown OIDs, duplicates and empty selections are refused. |
-| `workflow`, `sha256` | The controller's reusable workflow and its approved digest. |
-| `max_organizations` | Required maximum selection, from 1 to 2,000. A larger selection is refused, never truncated. |
-| `concurrency` | Organizations in progress at once, from 1 to 32; default 4. |
-| `stop_after_failures` | Stop starting organizations after this many failures, from 1 to 2,000; default 1. Started work remains controllable. |
+| Control | `workflow.get`, `workflow.set` |
+| New, for every step | `workflow.set`, `workflow_policy.get`, `ext.request` |
+| New, to subscribe to extensions | `billing.ctrl`, `user.ctrl` |
+| New, to create Secrets | `secret.set` |
+| New, to configure Git Sync | `ext.conf.set` |
+| New, to push without Git Sync | Read and write access to each hive you push, here `dr.list`, `dr.set`, `workflow.get`, `workflow_policy.set`, and `workflow.exec` for a D&R rule that starts a workflow |
 
-There is one `for_each_org` per coordinating workflow. It immediately follows an unconditional approval; only `transform`, `map` and `filter` may precede that approval. The coordinating workflow has no other targeted steps. Set active-run and hourly-start limits on the coordinator, not the reusable workflow.
+1. Prepare the organization. Subscribe it to `ext-infrastructure` and
+   `ext-git-sync`, which uses the first one. Create every Secret that the
+   shared records and `gitsync.yaml` name, including the deploy key of the
+   repository, with the same record names as in your other organizations.
+2. Check out the commit whose package the shared records name, publish it to
+   the new organization and wait until it is delivered:
 
-The existing **128 KiB source limit** also applies. A list of 2,000 organization-and-Secret pairs will not fit in that limit. Split larger inventories across workflows and check the actual serialized size. Inputs have a separate 64 KiB limit, which also limits an input-based subset. Neither list is silently shortened.
+    ```bash
+    limacharlie --oid "$CONTROL_OID" workflow publish --project score-entity \
+      --idempotency-key "score-entity-$GIT_SHA-$NEW_OID-$JOB_RUN" --target "$NEW_OID" --wait 600
+    ```
 
-## Approvals and results
+    The command succeeds only when the new organization holds the package.
+    If the output has the `reason` `wait_timeout` or `unavailable`, the build goes
+    on. Continue with
+    `limacharlie --oid "$CONTROL_OID" workflow builds get --build-id ID --wait 600`.
+    Repeat this for every package that the included files name, child
+    workflows first. To add several tenants, publish once with one `--target`
+    for each: a publish uses 2 of the
+    [120 requests per hour](api.md#request-limits).
+3. Commit the new `orgs/<OID>/index.yaml`, and add the organization to
+   `orgs-usa.txt` so later releases reach it.
+4. Turn on Git Sync in the organization and pull at once. `gitsync.yaml` is
+   its [Git Sync configuration](../../5-integrations/extensions/limacharlie/git-sync.md#workflows),
+   with the hives above turned on:
 
-Before approving, review the exact resolved organization-and-Secret pairs. The approval freezes those pairs and the approved source; later draft edits cannot add destinations to it. Removing authorization or disabling the policy prevents further unauthorized execution.
+    ```bash
+    limacharlie extension config-set --name ext-git-sync --input-file gitsync.yaml --oid "$NEW_OID"
+    limacharlie extension request --name ext-git-sync --action apply --oid "$NEW_OID"
+    ```
 
-A direct targeted step returns its result like a local step. A bulk step returns `count`, `completed`, `failed`, `skipped`, and `items` containing each target's `oid` and `state`. The coordinator receives no child payload from the bulk result. Open an individual child run to review its status and execution trace. Cross-organization child runs do not support field inspection; enabling inspection on the controller does not expose their values.
+    Without Git Sync, push the same files instead:
 
-All workflow runs, children, approvals and stored results belong to the **controller**. Opening a child uses the controller's run permissions. The target sees ordinary API-key activity for the action; it does not receive a separate workflow run record.
+    ```bash
+    limacharlie --oid "$NEW_OID" sync push --config-file "orgs/$NEW_OID/index.yaml" \
+      --hive-dr-general --hive-workflow-table --hive-workflow --hive-workflow-policy
+    ```
 
-`GET /runs/{run_id}` includes these fields when applicable:
+5. Check that the workflow is `ready`:
 
-| Field | Contents |
+    ```bash
+    limacharlie workflow fleet status --workflow score-entity --oid "$NEW_OID"
+    ```
+
+If the records arrive before the package, the policy is refused with
+`PACKAGE_NOT_SUBMITTED` and nothing runs. Publish, then pull again.
+
+For a [home organization](#send-detections-to-a-home-organization), a new
+tenant needs only two changes: its ID in `source_orgs` of the home policy, and
+the D&R rule in the tenant.
+
+When you delete an organization, take it out of `orgs-usa.txt`. A publish that
+names a deleted organization is refused as a whole.
+
+An organization does not hold a package forever; see
+[How long an organization holds a package](releases.md#how-long-an-organization-holds-a-package).
+In practice, every organization keeps the package its records name. You need
+to publish again only to go back to a version it has not run for months.
+
+### Release a new version
+
+1. Merge the project change. CI computes the new `package_sha256` with
+   `limacharlie workflow package-sha256`.
+2. CI publishes the package to every target in each region and waits for it
+   to be ready.
+3. CI renders the records and commits them. Git Sync applies them on its
+   schedule, or right away with
+   `limacharlie extension request --name ext-git-sync --action apply --oid "$OID"`.
+4. [Check the fleet](#check-the-fleet) with `--expect` and the new package.
+
+Publish before the records reach an organization. A policy that names a
+package the organization does not hold is refused, and the organization
+keeps running its current release.
+
+### Parent and child workflows in one sync
+
+A parent's policy is refused with `CHILD_NOT_READY` (field `children.<alias>`)
+while its child is not active with the package the parent pins. Git Sync and
+`limacharlie sync push` write the `workflow` drafts first, then the policies,
+and they activate children first: when the configuration has the parent's
+`workflow` record, a child's policy is written before its parent's, at any
+depth. So one push can carry a new child and its parent: the child comes
+first, and the parent follows in the same push.
+
+A Hive batch (`POST /hive`) is different: every entry is checked before any of
+it is written. Write the records that a policy uses, and a child's policy, in
+an earlier request.
+
+A configuration that has the policies without the `workflow` records is
+written in the order of the record names. If a new parent's name comes before
+its child's, the parent is refused. Write the child's policy first with
+`limacharlie hive set`, then sync again.
+
+If the child's policy requires review, the parent stays refused until someone
+approves the child's release.
+
+To stage a rollout, keep one rendered file per ring, such as
+`global/hives/workflow-score-entity-canary.yaml` and
+`global/hives/workflow-score-entity.yaml`, and include the canary file from
+the canary organizations. Promote by updating the main file once the canary
+looks healthy in fleet status and [health events](operations.md#health-events).
+
+### Check the fleet
+
+```bash
+limacharlie workflow fleet status --workflow score-entity --all
+limacharlie workflow fleet status --package "$PACKAGE_SHA256" --group "$GROUP_ID" --all
+```
+
+Fleet status lists, for each organization you can read with
+`workflow_policy.get`, the workflow's state, release, package, author and
+when it was selected. Filter by workflow, package, [organization group](../../7-administration/access/user-access.md)
+or up to 10,000 explicit `--oid` values. You can combine a group and explicit
+IDs, and without either you get every organization you can read. Filtering
+happens on the server, and a policy write shows up on the next call. Look for `blocked`,
+`awaiting_review`, `unknown` and organizations still on the previous package.
+
+To check a rollout, add `--expect` with the package you released:
+
+```bash
+limacharlie workflow fleet status --workflow score-entity --expect "$PACKAGE_SHA256" --all
+```
+
+Each row on another package has `behind: true`, `behind_count` counts them,
+stderr names them, and the exit status is 4. An organization without the
+workflow has no row. To find it, name the organizations that should have the
+workflow, with `--oids FILE` or `--oid` and without `--group`. Those without
+it are then in `missing` and on stderr, and the exit status is 4 too.
+Otherwise stderr only says how many of those asked these are.
+
+The first page says which organizations the list is about. `asked` counts the
+organizations of the selection where you hold the permission, also those that
+did not answer. 0 means that nothing was asked, so an empty list says nothing
+about any organization. `not_allowed` names the others by ID, at most 1,000,
+and `not_allowed_count` counts them all. The permission is
+`workflow_policy.get` for fleet status, and `workflow.run.get` for
+`fleet attention` and `fleet stop-changes`.
+
+- An ID that you name is in `not_allowed` whether it exists or not. An
+  organization of a group that you cannot access at all is neither named nor
+  counted.
+- Later pages do not repeat the three fields. `--all` keeps those of the
+  first page.
+- The command says on stderr how many organizations it left out. With
+  `asked: 0` it says that nothing was asked, and prints no totals.
+- The lists exit with status 4 when nothing was asked, or when you named
+  organizations or a group and some were left out. Over every organization
+  you can access, left-out ones alone keep it at 0. `fleet stop-changes`
+  exits with status 4 whenever some are left out.
+- Against an older service the three fields are missing, and the command says
+  that it cannot tell.
+- In go-limacharlie, the three pages have `Asked`, `NotAllowed` and
+  `NotAllowedCount` (`WorkflowFleetReach`).
+
+Each row also has the `profile`, its `profile_sha256` and a `policy_sha256`.
+Two organizations have the same `policy_sha256` when their policies grant the
+same. It leaves out what each organization sets for itself, such as `paused`,
+`max_active`, `queue`, `owner` and `monitor`. Use it only to compare: a
+difference does not mean that an organization needs a write. When a child
+workflow keeps this one `blocked` or `revoked`, `blocking_child` names it by
+its alias. Check that child's activation next.
+
+With `--all`, an organization whose datacenter does not answer is asked again
+up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. Such an
+organization is never missing from the list. If a later page fails, the
+command prints the organizations it has with a `cursor` to continue from.
+For the exit status, see
+[Why an organization is unknown](#why-an-organization-is-unknown).
+
+#### Why an organization is unknown
+
+Fleet status, `fleet attention`, `fleet stop`, `fleet lift` and
+`fleet stop-changes` give each organization that they could not ask the
+state `unknown` with one of these reasons:
+
+| Reason | Meaning | Send again? | Exit status of the lists | Exit status of `fleet stop`, `fleet lift` |
+| --- | --- | --- | --- | --- |
+| `SITE_UNAVAILABLE` | Its region did not answer | Yes, the same request | 3 | 3 |
+| `NOT_SUPPORTED` | Workflows is open there, but its region cannot answer this call yet. It may have workflows that nobody read, so never take it as all clear. After a stop, what runs there goes on. | Not right away: after the region was updated | 3 | 4 |
+| `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began | No | 3 | 4 |
+| `NOT_OPEN` | Workflows is not open in its region, so nothing is missing and there is nothing to stop | No | 0 | 0 |
+
+The lists are fleet status, `fleet attention` and `fleet stop-changes`. Status
+3 says that nobody read an organization, so the list is not complete. The
+lists also exit with status 4 when a list is not about what you asked for: a
+later page failed, nothing was asked, or you lack the permission in some of
+the organizations or the group that you named.
+
+`fleet stop` and `fleet lift` exit with status 3 also when an organization
+has no reason: nobody knows whether it worked, so send the same again. They
+exit with status 4 also for `KEY_REUSED`, `LIMIT_REACHED` and where you lack
+`workflow.revoke`.
+
+When both apply, 3 wins. The command names each unknown organization on
+stderr, `NOT_OPEN` ones too, also with `--quiet`.
+
+A call for one organization answers as before: `404` in a region where
+Workflows is not open, and `503` with `error_code` `unavailable` and
+`reason_code` `NOT_SUPPORTED` where the region cannot do it yet. See
+[Errors](api.md#errors).
+
+In the console, the **Workflows fleet** page shows the same list. Open it with
+**Workflows** in the top navigation or, if it is not there, in your profile
+menu.
+
+### Roll out from the console
+
+Without Git, you can copy a release from one organization to others in the
+console. If Git holds the records, change them there instead: the next sync
+writes the version in Git over a rollout.
+
+1. On the **Workflows fleet** page, select **Roll out to other
+   organizations**. The same link is on a workflow and on a release.
+2. Choose the source organization, the workflow and the release. Choose the
+   destinations by organization group, by name, or with **Import a saved
+   selection**.
+3. Select **Compare**. Nothing is written yet. The page reads each
+   destination and shows what would change, and which organizations are
+   blocked or out of your reach.
+4. Under **Start with**, set the size of the pilot (5 by default) and select
+   **Apply to**. This publishes the package where it is needed and writes the
+   records. An enabled policy can start running at once.
+5. Check the activation and health of the pilot, then select **Continue
+   with**. The second step brings the total to 10% of the changes, when that is
+   more than the pilot, and the last one does the rest.
+
+The rollout runs in your browser, so keep the tab open. **Stop** starts no new
+write, a request already sent can still finish, and what was saved stays. To
+resume, select **Compare again**: organizations that already match are not
+written again.
+
+What is copied depends on the destination:
+
+- **A new destination** gets the profile, the grants and the run limits of the
+  release, and of the [live controls](governance.md#live-controls) only
+  `max_active`, `queue` and `keep_releases`. `source_orgs`, `owner`, `monitor`
+  with its `channel`, `paused` and the hourly limits are never copied: set them
+  in the destination.
+- **A destination that has the workflow** keeps all its own live controls, and
+  `require_review` if it is set. The release replaces its package, grants and run
+  limits, and the profile of the same name in its draft. Other profiles in the
+  draft stay. If the destination has values of its own, read **What changes**
+  before you apply. A disabled record stays disabled and shows as **Blocked**.
+
+The records name Secrets, connections and tables, and do not contain them.
+Create them in the destination first, under the same names. Otherwise the
+policy is refused and the row shows **Draft only** or **Refused**.
+
+To compare, you need `workflow.get` and `workflow_policy.get` in the source and
+in each destination. To apply, you also need `workflow_policy.set` in each
+destination, `workflow.set` where the package or the draft is new, and the
+access that [a policy write](index.md#permissions) needs.
+
+**Copy as configuration** copies the two records as JSON, to put in a
+repository instead. The button is there only while the source's draft still holds
+the release.
+
+To roll back this way, choose the older release. When the source's draft has
+moved on to another version, only organizations that ran the older release
+before can return to it. The others show as **Blocked**.
+
+### Roll back the fleet
+
+Revert the commit in Git. The next sync writes the previous policy in each
+organization, which selects the retained release with no upload or build.
+Each policy keeps its last `keep_releases` releases (default 10).
+
+To roll back one organization, include a file of its own after the shared
+one, as above, with both records as they were at the older version. Do not
+rely on `limacharlie workflow rollback` here: it changes only the live
+policy, and the next pull writes the version in Git back. In an emergency,
+run it and commit the matching change to Git before the next pull. See
+[Roll back](releases.md#roll-back).
+
+### Stop a bad release everywhere
+
+Git Sync writes what Git holds whenever the live record differs. So a change
+made by hand to a record that Git holds lasts only until the next pull: a
+pause set with `limacharlie --oid "$OID" workflow policy update NAME --paused`
+(`--no-paused` ends it), or a `workflow rollback`.
+An [emergency stop](governance.md#emergency-stop) is not a record in Git, so a
+pull leaves it alone. Stop a bad release in this order:
+
+1. **Stop the bad version everywhere.** `--package-sha256` covers only the
+   workflows made from that package. Runs under way end at once, and new ones
+   are refused.
+
+    ```bash
+    limacharlie workflow fleet stop --package-sha256 "$BAD_PACKAGE" --group "$GROUP" \
+      --reason "INC-42 bad release" --dry-run
+    limacharlie workflow fleet stop --package-sha256 "$BAD_PACKAGE" --group "$GROUP" \
+      --reason "INC-42 bad release"
+    ```
+
+    The command prints the stop ID before it sends anything. If it fails in
+    some organizations, send it again with `--stop-id` and that ID: it does
+    nothing twice.
+
+2. **Put the previous version back in Git**, with `git revert`, and let Git
+   Sync apply it, or apply it at once in every organization:
+
+    ```bash
+    while read -r oid; do
+      limacharlie extension request --name ext-git-sync --action apply --oid "$oid" \
+        || echo "$oid" >> failed.txt
+    done < orgs-usa.txt
+    ```
+
+    The previous package has another digest, so the stop does not cover it,
+    and it runs again as soon as its policy is live.
+
+3. **[Check the fleet](#check-the-fleet)** with `--expect` and the previous
+   package until no organization is `behind` and every one is `ready`
+   (**Active** in the console).
+4. **Clean up after the bad version.** The stop takes nothing back: what the
+   bad version did stays done, and hosts that it isolated stay isolated until
+   someone reconnects them. With the stop ID from step 1, list what stays
+   behind, the isolated hosts of all organizations first, and reconcile the
+   runs in `needs_resolution`:
+
+    ```bash
+    limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --all
+    ```
+
+The stop can stay: it covers only the bad version. Lift it with
+[`fleet lift`](governance.md#lift-a-stop) once you no longer need it.
+
+To stop new runs without a fix ready, put `paused: true` in the policy in Git
+and apply it. The running ones finish. A pause set by hand with
+`workflow policy update` lasts only until the next pull writes the policy from
+Git again. Stop with `--workflow` instead when the running ones must end too.
+A lift needs no policy write.
+
+### After you change a shared record
+
+A new value in a Secret needs nothing else, in any organization. The next read
+or write uses it.
+
+Some other changes stop the workflow with `STALE_REFERENCES` until each
+organization's policy is written again, for example a new `host` in a shared
+connection or new `columns` in a table. See
+[the full list](releases.md#when-to-write-the-policy-again). Git Sync writes
+your change but skips the policy, because the policy did not change. Once the
+change has reached every organization, write the policies again:
+
+```bash
+limacharlie workflow fleet save-policies --workflow score-entity --group "$GROUP" --results saved.csv
+```
+
+`fleet save-policies` writes the policy of the workflow back as it is, then
+those of the workflows that start it. It shows first what it would write, and
+asks; add `--yes` in a script. Run it once for each workflow that uses the
+record.
+
+- A policy with `require_review` waits for a review again. When a child waits
+  for its review, its parent fails with `CHILD_NOT_READY`: approve the child,
+  then send the command again.
+- `--results` keeps the result of each organization in a CSV file. The same
+  command with the same file goes on with those that are not `done`.
+- It exits with status 0 when all is done, 3 when the result is unknown in
+  some organization, and 4 when it was refused or failed in some.
+- It needs `workflow.get`, `workflow_policy.get` and `workflow_policy.set` in
+  each organization. An organization whose release was not affected keeps it.
+
+At the end, [check the fleet](#check-the-fleet) for `blocked` and
+`awaiting_review`.
+
+### Rotate a shared credential
+
+A connection reads its credential from a Secret in each organization. A new
+value needs no release and no policy write: the next read or write uses it,
+also in runs that already started. Over many organizations the change takes a
+while, so the old and the new credential must both work until the last one is
+done:
+
+1. At the service, create the new credential. Keep the old one valid.
+2. Write the new value into the Secret of each organization:
+
+    ```bash
+    limacharlie workflow fleet set-secret --name ticket-token --value-file token.txt \
+      --group "$GROUP" --results rotated.csv
+    ```
+
+    `--value-file` holds one value for all organizations. `--values keys.csv`
+    has one organization ID and its value on each line instead. The value is
+    never an option and never printed. Write the file where only you can read
+    it, and delete it when you are done. `--value-file -` reads the value from
+    stdin, but then `--results` cannot go on later, because it cannot tell the
+    value from another one.
+
+    - A Secret that is not there is `not_found`, unless you add `--create`.
+      One that somebody changed in the meantime is `conflict`, and is left
+      alone.
+    - `--results` keeps the result of each organization. The same command with
+      the same file goes on with those that are not `done`.
+    - It needs `secret.get.mtd` and `secret.set` in each organization.
+
+3. [Check the connection](actions.md#check-a-connection) in a few
+   organizations.
+4. Once every organization is `done` in `rotated.csv`, revoke the old
+   credential at the service.
+
+Recreating the Secret or the connection record, rather than writing a new
+value, needs a policy write; see
+[After you change a shared record](#after-you-change-a-shared-record).
+
+### Infrastructure extension
+
+The [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md#workflows)
+pushes the same records without Git Sync. Select the Workflows hives in
+`options.sync_hives`:
+
+```json
+{
+  "action": "push",
+  "config": "<the rendered YAML>",
+  "options": {
+    "sync_hives": {"workflow_table": true, "workflow": true, "workflow_policy": true}
+  }
+}
+```
+
+A push can fail after some records were written. Read the error, which
+names each refused record, the reason, the field and what is allowed, then
+fix the cause and push again.
+Pushing the same records again is safe: a record that has not changed is
+skipped. To write a policy again on purpose, see
+[After you change a shared record](#after-you-change-a-shared-record).
+
+## A view over all organizations
+
+`fleet attention` lists the runs that need a person, in every organization you
+can read:
+
+```bash
+limacharlie workflow fleet attention --all
+limacharlie workflow fleet attention --kind waiting --workflow contain-host --group "$GROUP"
+limacharlie workflow fleet attention --since 7d --all --output json
+```
+
+- `failed` are the runs that ended as a failure in the last 24 hours, or
+  since `--since`, up to 90 days. `waiting` are the runs that wait for an
+  approval or an answer, and `unclear` those with a change that nobody knows
+  happened. These two are listed however old they are.
+- A run is in one kind at a time. While a person has to settle its outcome it
+  is `unclear`, not `failed`. Then it goes by how it ends: a run that
+  completes is in none.
+- Counts stop at 100 for each kind and organization. `at_least` says that
+  there may be more than the count, also with a count of 0.
+- Each row has the organization, the workflow, the top-level run and its
+  `subject`, or else its host. A run whose child failed or waits is listed
+  too. For a `waiting` run, `expires_at_ms` is when the first of its waits
+  ends without an answer, and `waiting_since_ms` when the oldest of its waits
+  that still go on began.
+- With the counts, `waiting_for` says what the `waiting` runs wait for:
+  `approval`, `answer` (a question to a person, named in the policy's
+  `monitor.questions`), `signal` (which another system may send) and, when
+  there are any, `unknown`. Each stops at 100. A run with two kinds of wait
+  counts in both, so they can add up to more than `waiting`. Nobody can tell
+  what an `unknown` wait is for, so it may need a person: count it when you
+  show how many runs need one.
+- When the region of an organization does not answer, the command asks again
+  for some seconds. Then it names the organization in `unknown` and exits
+  with status 3, because its rows are missing. For the other reasons, see
+  [Why an organization is unknown](#why-an-organization-is-unknown).
+- `--ends-first` lists what waits, the wait that ends first at the top.
+  `--by-workflow` lists one row for each workflow that failed in an
+  organization: its newest failed run, with their number in `runs`, which
+  stops at 100 (`runs_at_least`). For these lists a region reads a bounded
+  number of runs. An organization with more is in `incomplete`: its rows
+  are right, but others may be missing, also one that belongs at the top.
+  stderr names it, and the exit status is 4. The same list with `--oid` for
+  that organization alone reads more.
+- It needs `workflow.run.get` in each organization. Name the organizations
+  with `--group`, `--oid` or `--oids FILE`. Without them it covers every
+  organization you can access. `--all` follows every page.
+- An organization where you lack `workflow.run.get` is in `not_allowed`, not
+  left out. Check `asked` before you read an empty list as all clear; see
+  [Check the fleet](#check-the-fleet).
+
+`fleet status --health` adds to each row the workflow's last run
+(`last_run_ms`, `last_state`) and its `open_alerts`. Without
+`workflow.run.get` in an organization, the row has `health_withheld`.
+`health_unsupported` means that the region cannot tell yet, so a missing last
+run does not mean that the workflow never ran. A row with `stop` is a workflow
+that an [emergency stop](governance.md#emergency-stop) holds.
+
+<!-- Screenshot: the Needs attention list of all organizations in the console, once the console page is final. -->
+
+A workflow can point people to this view with
+[`notify.fleet@1`](actions.md#notify-a-person).
+
+- Each organization writes [health events](operations.md#health-events), such
+  as `workflow_run_failed` and `workflow_run_unclear`, into its `deployment`
+  stream. Deploy an [output](../../5-integrations/outputs/index.md) with `stream: deployment` to
+  every organization with the rest of your IaC, and send them all to one
+  place, such as your SIEM or a webhook. This is the way to see failures,
+  runs that wait for a person (`needs_resolution`) and refused starts of
+  every organization in one place, as they happen.
+- A workflow that never starts sends no event. Set `monitor.silence_seconds`
+  in its policy when it should start regularly. For a workflow that waits for
+  a rare event, compare `starts_last_hour` of `health list` across
+  organizations instead.
+
+## Send detections to a home organization
+
+A tenant organization's D&R rule can start a workflow in a home
+organization in the same region. The home workflow batches and scores
+detections from every tenant, with the tenant recorded on each run.
+
+In each tenant organization, add `org` to the action:
+
+```yaml
+detect:
+  target: detection
+  op: exists
+  path: cat
+respond:
+  - action: start workflow
+    workflow: score-entity
+    org: 3d9f0c1e-5b7a-4c2d-9e8f-1a2b3c4d5e6f
+    key: '{{ .routing.hostname }}'
+    delay: '{{ if ge .priority 4 }}0s{{ else }}15m{{ end }}'
+    flush: '{{ if ge .priority 4 }}true{{ end }}'
+    inputs:
+      detect_id: '{{ .detect_id }}'
+      priority: {$path: priority}
+```
+
+A detection without a hostname fails this action, because `key` has nothing
+to use. See [Fields that can be missing](triggers.md#fields-that-can-be-missing).
+
+In the home organization, list the tenants and the rule name in the policy:
+
+```yaml
+version: 3
+package_sha256: <package_sha256>
+profile: default
+profile_sha256: <profile_sha256>
+dr_rules: [general.score-detections]
+activity_classes: [small]
+tables: {score-entity-flags: read, score-entity-scores: write}
+source_orgs:
+  - 7e41e07b-c44c-43a3-b78d-41f34204789d
+  - a326700d-3cd7-49d1-ad08-20b396d8549d
+max_events_per_source_hour: 50000
+max_active: 20000
+```
+
+- `org` is a literal organization ID, never a template, so the save can be
+  checked. The rule's writer needs `workflow.exec` in the home organization
+  as well as in the tenant. An MSSP key that covers both passes.
+- `source_orgs` holds up to 10,000 organization IDs and never the home
+  organization itself. It is a live control: adding a tenant is one list edit
+  and creates no new release or review. Whoever adds one needs read access
+  to the Secrets, connections and tables the policy names.
+- The platform stamps the source organization from the rule's own
+  organization, never from rule content. The flow reads it as
+  `trigger.get("source_oid")`, and each run records it.
+- A key is scoped to its source organization, so `ws1` in two tenants makes
+  two batches.
+- `max_events_per_source_hour` caps the events of each source organization
+  per hour, so one tenant cannot use up the workflow's whole
+  `max_events_per_hour`.
+
+**Same region only.** Home and tenant must be in the same region. The home
+organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, so the
+start and its runs stay in the region. What the steps send elsewhere depends on the
+steps: Cases and notifications run in the United States. See
+[Where data runs](index.md#where-data-runs). Keep one home
+organization per region. A separate staging home organization keeps staging
+runs out of the limits, queues and history of production.
+
+When the home side refuses a start (the tenant is not in `source_orgs`, the
+rule is not in `dr_rules`, the wrong region, a paused workflow or a limit),
+the tenant organization receives a `workflow_trigger_refused` event in its
+`deployment` stream with `home_oid`, `workflow`, `rule` and `reason`, at most
+once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,
+`RULE_NOT_ALLOWED`, `ORG_NOT_IN_REGION` or `QUEUE_FULL` when it is about the
+rule, its organization or the queue. Anything else, such as a paused
+workflow, shows only the error code, for example `denied` or
+`budget_exceeded`: the tenant does not see the home organization's policy.
+Limit refusals also produce a `workflow_limit_reached` event in the home
+organization.
+
+For chargeback, list one tenant's runs with
+`limacharlie workflow run list --workflow score-entity --source-oid OID`, and
+read the runs and events of every tenant for a month with
+[`workflow usage --by source`](governance.md#usage-by-source-organization).
+
+## Limits
+
+| Limit | Value |
 | --- | --- |
-| `organization_scope` | During approval: `{step, targets}`, where each target contains `oid` and the `api_key` Secret reference. |
-| `organization_runs` | Per-target `{step, oid, state, run_id, reason}` entries; `run_id` and `reason` are optional. Child run IDs belong to the controller. |
-| `organization_parent` | On a child: `{run_id, workflow, step, oid}`, linking to its controller-local parent and naming the target. |
+| Targets per publish | 2,048, same region |
+| Organizations per fleet status call | 10,000 explicit OIDs, a group, or both; 2,048 per page |
+| Stops in force per organization | 200 |
+| Stops of different targets per organization within 120 days, lifted ones included | 1,000 (a stop of everything is never refused) |
+| `source_orgs` per policy | 10,000 |
+| Active runs per workflow | 50,000 |
+| Starts per hour | 1,000,000 |
+| Keyed events per hour | 5,000,000 |
+| Keyed events per source organization per hour | 1,000,000 |
 
-Cancelling a coordinator stops new dispatches and cancels outstanding children. It does not undo actions already completed. An `unknown` write outcome requires [reconciliation](operations.md#reconcile-an-unknown-write), not an automatic retry.
-
-To make a failed subset retryable, declare an array input such as `customers` and set `"oids": "$input.customers"`. A retry is a new run and a new approval, restricted to the reviewed subset. Completed, denied and unknown outcomes must not be retried blindly. A fixed list cannot be safely retried by restarting it unchanged.
-
-## CLI and infrastructure as code
-
-These commands require LimaCharlie CLI **5.24.0 or later**. Select the controller organization in your CLI configuration.
-
-Save the reusable example above as `customer-search.json` and the coordinating example as `customer-search-batch.json`. Replace the example OIDs and Secret names with your own. Provision the enabled Secrets in the controller before authorizing them.
-
-Validate and save the reusable workflow first, then approve it for subflow use:
-
-```sh
-limacharlie workflow validate --file customer-search.json
-limacharlie workflow save customer-search --file customer-search.json
-limacharlie workflow policy set customer-search \
-  --source-file customer-search.json --allow-subflow
-```
-
-Copy the returned `sha256` from validation into the coordinating source's `scan.sha256`, replacing the placeholder. Review and save that source, then approve its credential access:
-
-```sh
-limacharlie workflow organizations lint --file customer-search-batch.json
-limacharlie workflow save customer-search-batch --file customer-search-batch.json
-limacharlie workflow policy set customer-search-batch \
-  --source-file customer-search-batch.json --allow-manual \
-  --organization-key hive://secret/customer-a-read \
-  --organization-key hive://secret/customer-b-read
-```
-
-These commands create new records. To replace an existing source or policy, read its current etag and pass `--etag`; when replacing a policy, repeat every grant you intend to keep. `workflow policy pin` approves a new source digest while retaining existing rights.
-
-With both workflows and policies saved, check the plan without starting a run:
-
-```sh
-limacharlie workflow organizations plan customer-search-batch --file customer-search-batch.json \
-  --inputs-json '{"query":"suspicious.example"}'
-```
-
-Lint is offline. Plan reads the controller's sources, policies and monthly usage; it never reads Secret values or calls a target. Missing grants and insufficient caps block the plan. Target API-key access remains unverified until execution.
-
-Use `workflow organizations status RUN_ID` to inspect per-organization receipts. `workflow organizations retry RUN_ID` prints a proposed subset for review; it starts nothing. Unknown write outcomes require reconciliation.
-
-The existing opt-in `--hive-workflow` and `--hive-workflow-policy` sync flags apply to these controller records. There are no fleet or delegation sync flags, and `--all` does not implicitly authorize workflow Secrets.
-
-## Testing and access checks
-
-[Simulation](operations.md#mock-steps-in-a-simulation) stays offline: supply a mock for each targeted step or organization loop. [Draft live reads](operations.md#test-a-draft-with-live-reads) and [read previews](data.md#preview-one-read) do not execute targeted steps. No test substitutes your signed-in identity for the configured API key.
-
-A plan can check source, destinations, policy grants, the reusable version and monthly limits without running anything. It cannot prove target permissions without using the key. Treat unverified access as unverified, even when every local configuration check succeeds.
-
-If execution is refused, check that the Secret exists and is enabled in the controller, its key belongs to the selected target, the key has the action's permissions, and the approved policy allows the reference. The target can revoke its API key; the controller can remove the policy grant or disable the workflow. Neither needs a separate delegation record.
-
-Data returned by target actions is stored in the controller's workflow. This includes the child results of a bulk operation, even though the coordinator's aggregate output contains only counts and states. Choose the controller with your customer data-access and residency requirements in mind.
-
-## Usage and limits
-
-Usage counts against the controller's [monthly run limits](governance.md#monthly-run-limits) and the coordinating workflow's limit. It does not count against a target's workflow limit.
-
-| Work | Run units |
-| --- | --- |
-| Direct targeted actions | Part of the normal controller run, counted once. |
-| Organization loop | The coordinator is free; one unit per target actually started. |
-| Duplicate deliveries or targets skipped before starting | No additional unit. |
-
-A cap stops new target starts; already-started work can finish or be cancelled. These caps cover workflow run units. Actions in other products may incur their own usage charges.
-
-## Replacing the earlier experimental setup
-
-The earlier fleet, role, target-owned delegation and remote-workflow configuration is no longer supported. Reconfigure targeted nodes with an OID and a controller Secret, then explicitly approve the new source and credential access. Old configuration is refused rather than treated as a local action. Existing target-side Secrets are not copied into the controller automatically.
+Monthly run budgets stay per organization and per workflow; see
+[Monthly run limits](governance.md#monthly-run-limits).

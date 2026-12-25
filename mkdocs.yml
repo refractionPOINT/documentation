@@ -419,15 +419,22 @@ nav:
   - Workflows (Experimental):
       - Overview: 3-detection-response/workflows/index.md
       - Quickstart: 3-detection-response/workflows/quickstart.md
+      - Workflow Projects: 3-detection-response/workflows/projects.md
       - Write a Workflow: 3-detection-response/workflows/language.md
-      - Actions & Connectors: 3-detection-response/workflows/actions.md
-      - Connector Catalog: 3-detection-response/workflows/connectors.md
+      - When a Step Fails: 3-detection-response/workflows/failures.md
+      - Tests & Local Runs: 3-detection-response/workflows/testing.md
+      - Publish & Activate: 3-detection-response/workflows/releases.md
       - Triggers: 3-detection-response/workflows/triggers.md
       - Runs & Operations: 3-detection-response/workflows/operations.md
-      - People, AI & Private Actions: 3-detection-response/workflows/requests.md
       - Run Data & Shared Tables: 3-detection-response/workflows/data.md
-      - Governance & Team Libraries: 3-detection-response/workflows/governance.md
+      - Policy & Governance: 3-detection-response/workflows/governance.md
       - Multiple Organizations: 3-detection-response/workflows/multi-org.md
+      - Actions & Connectors: 3-detection-response/workflows/actions.md
+      - Operation Catalog: 3-detection-response/workflows/connectors.md
+      - Operation Reference: 3-detection-response/workflows/operation-reference.md
+      - HTTP to Outside Services: 3-detection-response/workflows/http.md
+      - People & External Decisions: 3-detection-response/workflows/requests.md
+      - API, SDKs & MCP: 3-detection-response/workflows/api.md
 
   - Data & Queries:
       - Overview: 4-data-queries/index.md

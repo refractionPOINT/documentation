@@ -1,265 +1,599 @@
 ---
-description: Govern Workflows releases and load with review and test gates, pausing and start limits, monitors, shared connections and team libraries of tests and templates.
+description: Every workflow policy field, grants versus live controls, optional review, emergency stop, revocation, admission and monthly limits, monitors and shared resources.
 ---
 
-# Governance and team libraries
+# Governance
 
-!!! warning "Experimental"
-    Workflows is available to selected organizations during the experimental rollout. See [Workflows](index.md).
+The `workflow_policy` record decides what a workflow may do. It has two kinds
+of fields:
 
-These policy fields and shared records help a team run many workflows the same way: declared in configuration, with no per-organization setup step. Every field is optional. A policy without them behaves as before.
+- **Grants** are part of the release. Changing one freezes a new release, which
+  needs a new review when `require_review` is on.
+- **Live controls** apply at once to new admissions and never create a
+  release or a review.
 
-## Review a workflow's policy in the console
+Writing access to a policy is the authority to grant what it grants, so give
+`workflow_policy.set` only to the people, keys and repositories that should
+hold it.
 
-Open a saved workflow's **Policy** tab to check which version is approved, how it can start and what it may access. Saving a draft never changes its policy. Approving a policy is also separate from [approving a waiting run](operations.md#approvals).
+## Policy fields
 
-Start with **Approved version**. The policy may approve the saved definition or an earlier retained version. When an earlier version is approved, it remains the version used by new runs. Use **Version to check the permissions against** to compare the saved or approved version with the current grants. The page says which version it is checking. Expand **Version details** for the digests and source. An approved version can still be prevented from starting by a disabled or expired record, a pause, release gates or usage limits.
+### Selection
 
-The policy summary groups the settings by purpose:
-
-- **How it starts** shows manual starts, authorized D&R rules and other supported triggers. Allowing a trigger does not create its source configuration or a D&R rule.
-- **What it can access** shows resource grants and the requirements the console can identify. A requirement is not a grant: **Needs permission** means access is missing, while **Could not check** means it could not be determined. Follow a **Used by** step link to inspect why access is needed.
-- **Credentials** distinguishes the API key for this organization, credentials for connections and API key Secrets for other organizations. These are Secret references, not the credential values. A credential grant does not prove that the key has every permission the action needs.
-
-Select **Review and approve saved version** to approve a new version, or **Edit permissions** when the saved version is already approved. The editor shows relevant settings and existing grants first. Expand **Add permission** for additional settings; nothing is granted automatically. Unused grants remain until you explicitly remove them. Ordinary workflow-local table steps need no table grant; [shared tables](data.md#shared-tables) do. Tables, AI agents, private integrations, limits and release rules are edited separately through **Open Governance**.
-
-Select **Review changes** to inspect the version change, **Permissions added**, **Connections changed** and **Permissions removed**. Connection changes show the affected fields before and after the change, including the host, Secret reference and OAuth token URL or API-key header. Then check **I reviewed this version and the permissions above.** and select **Approve and save**, or **Save permissions** if the version is unchanged. If another person changes the policy first, reload it and review again. Cancelling leaves the stored policy unchanged.
-
-Changing the approved version or its permissions also affects runs already in progress: they become blocked at their next step, including runs waiting for approval and runs invoked by another workflow. Adding permission can block an existing run just as removing permission can. The Policy review shows **Active runs will be blocked** before you save such a change. Permission changes made through Governance have the same effect. If existing runs must finish, let them finish before saving the change. Pausing new starts and changing the [release gates and start limits](#release-gates) listed below do not stop existing runs.
-
-## Release gates
-
-```json
-{
-  "sha256": "<approved digest>",
-  "allow_manual": true,
-  "owner": "SOC automation team",
-  "require_review": true,
-  "require_tests": true,
-  "paused": false,
-  "max_active": 20,
-  "max_starts_per_hour": 500
-}
-```
-
-| Field | Effect |
+| Field | Meaning |
 | --- | --- |
-| `owner` | 1 to 128 bytes shown with the workflow. It grants nothing. |
-| `require_review` | A start is admitted only when the latest [review](operations.md#review-a-source-before-approval) of the approved digest was approved by someone other than the person who requested it |
-| `require_tests` | A start is admitted only when the workflow's [team tests](#team-tests) pass against the approved source |
-| `paused` | Refuses new starts. Runs already started continue. |
-| `max_active` | 1 to 1,000. The most runs of this workflow that may be unfinished at once |
-| `max_starts_per_hour` | 1 to 10,000. The most runs of this workflow created in the past hour |
+| `version` | `3` |
+| `package_sha256` | The package to run. It must match the `workflow` draft, or a [retained release](releases.md#roll-back). |
+| `profile` | The draft's profile to use |
+| `profile_sha256` | The digest of that profile; see [Compute the digests offline](releases.md#compute-the-digests-offline) |
+| `require_review` | `true` holds each new release until a second identity with `workflow.approve` approves it. Default `false`. |
 
-- The gates apply to every kind of start: manual, D&R rule, signed webhook, schedule and subflow. They are checked when the run is created, and again when a parent run enters a subflow.
-- A start refused by `paused`, `require_review` or `require_tests` answers `403`. A start over `max_active` or `max_starts_per_hour` answers `409`. A refused start creates no run.
-- Repeating a start with the same idempotency key or webhook delivery ID returns the same run and does not count again.
-- A withdrawn review or a request for changes resets the review gate. A new digest has its own reviews.
-- Pausing, changing start limits, editing the owner, adjusting monitors or changing the review and test requirements leaves existing runs in progress. A different approved digest or a change to permissions can still block a run at its next step.
-- Failure and duration alerts use the monitor settings at the start of the run. The service discards a pending notification if the full policy has changed before delivery.
+### Grants
 
-## Team library
+| Field | Grants |
+| --- | --- |
+| `allow_manual`, `allow_schedule`, `allow_subflow` | Starts from the API, the package's schedule, or a parent workflow |
+| `dr_rules` | D&R rules that may start the workflow, as `namespace.rule`, such as `general.my-rule`. A bare name means the `general` namespace. |
+| `webhook_secret` | `hive://secret/<name>`: the Secret that signs [webhook](triggers.md#signed-webhooks) starts |
+| `tables` | `{record: read \| write}`, by the name of the `workflow_table` record, for each table the profile binds |
+| `operations` | Operation versions the workflow may call, such as `cases.create@1`. A name that the [catalog](connectors.md) does not have is refused with the field `operations[<i>]`, and the error lists the versions there are. A policy that starts nothing, because it is paused or has no triggers, is taken with such a name, so you can always close a workflow. |
+| `shared_connections` | `{alias: record}`: the `workflow_connection` records the operations may use; see [Connections](actions.md#connections) |
+| `connections` | Inline connections. Every operation refuses them today: use `shared_connections`. |
+| `http_hosts` | Exact hostnames a connection may reach |
+| `targets` | Other organizations the workflow may act in, each with its own identity |
+| `identity` | `hive://secret/<name>`: the identity used for native operations in this organization. Writing the policy needs `secret.get`. A workflow cannot use a Secret with an access tag (`acl:` or `segment:`). |
+| `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case` |
+| `private_actions` | Reserved for [private actions](requests.md#private-actions). No effect yet. |
+| `ai_agents` | The `ai_agent` records that [`w.ask`](requests.md#ask-an-ai-agent) may use. Needs `limits.ai_tokens`. |
+| `activity_classes` | Resource classes activities may use: `small`, `standard`, `large`. List the class of every activity in the package. There is no default. |
+| `capture` | What evidence is kept, and for how long; see [Run data](data.md#capture-evidence-deliberately) |
+| `inspect_seconds` | How long after a run begins its data can be inspected, 60 to 604,800. Needs `inspect_fields` or `inspect_step_values`. |
+| `inspect_fields` | The fields that can be inspected. Needs `inspect_seconds`. |
+| `inspect_step_values` | Lets `run io` and the canvas show each step's input and output. Needs `inspect_seconds`; see [Step values](data.md#step-values) |
+| `limits` | Per-run resource limits; see below |
 
-To share a test definition, use `limacharlie workflow library set inventory --kind tests --workflow inventory --content-file tests.json`. Supply just the JSON content in the file. Include the current `--etag` to replace an existing record. Check for an existing layout before replacing it.
+The policy must grant everything the package uses. If something is missing,
+the write is refused with `GRANT_EXCEEDED`, and the message names it. The
+writer also needs access to the Secrets, connections and tables the policy
+references.
 
-The `workflow_library` Hive holds authoring material that several people share. It is never run. Each record is:
+These bounds apply when you write the record:
 
-```json
-{"kind": "tests", "workflow": "inventory", "content": "<JSON object as text>"}
-```
+| Item | Bound |
+| --- | --- |
+| Whole policy record | 1 MiB |
+| `dr_rules` | 256 |
+| `tables`, `ai_agents` | 16 each |
+| `connections` and `shared_connections` | 16 together |
+| `http_hosts`, `extensions` | 64 each |
+| `inspect_fields` | 64. Each has at least two parts separated by a dot, and none can name a credential or a raw body. |
+| `capture.fields` | 1 to 256 |
+| `capture.retention_seconds` | 60 to 2,592,000 |
+| `ai_agents` | Needs `limits.ai_tokens`. `ai_max_steps` and `ai_max_budget_usd` are refused: `limits.ai_tokens` bounds what a run may use. |
 
-| `kind` | Record name | Holds |
+### Live controls
+
+| Field | Bound | Default |
 | --- | --- | --- |
-| `tests` | The workflow's name, with `workflow` set to the same name | The workflow's test cases, and its editor layout |
-| `canvas` | The workflow's name, with `workflow` set | An editor layout, for a workflow without tests |
-| `template` | A slug you choose | A starting point that others can copy into a new draft |
+| `paused` | `true` refuses new starts and keyed events | `false` |
+| `max_active` | 1 to 50,000 | the regional ceiling, 50,000 |
+| `max_starts_per_hour` | 1 to 1,000,000 | none |
+| `max_events_per_hour` | 1 to 5,000,000 | none |
+| `max_events_per_source_hour` | 1 to 1,000,000 | none |
+| `source_orgs` | up to 10,000 organization IDs | none |
+| `queue.max_per_key` | 1 to 10,000 | 1,000 |
+| `queue.max_total` | 1 to 1,000,000 | 100,000 |
+| `queue.ttl_seconds` | 300 to 604,800 | 86,400 |
+| `keep_releases` | 1 to 100 | 10 |
+| `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). 0 refuses every late start. | 7,200 |
+| `owner` | who is responsible, shown with monitor alerts: 1 to 128 bytes, with no control characters or outer spaces | none |
+| `approvers` | up to 32 email addresses or `key:<id>`: who may [decide approvals](requests.md#choose-who-may-approve) | everybody with `workflow.approve` |
+| `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
 
-- `content` is a JSON object written as text, up to 256 KiB, with no duplicate keys. It cannot hold credentials or `hive://secret/` references.
-- Reading and writing these records needs `workflow.get` and `workflow.set`, like sources. Records belong to your organization and are shared only with people who can read its workflow sources.
+"None" means the policy sets no bound of its own. The regional ceilings and
+the monthly run limits still apply.
 
-### Team tests
+Resuming a paused workflow, raising a limit or adding a source organization
+lets more run with the policy's credentials. That write needs the same read
+access to the referenced Secrets, connections and tables as a new grant.
+Pausing or lowering a limit needs only `workflow_policy.set`.
 
-A tests record keeps the cases a workflow must pass. With `require_tests`, every start first runs them as simulations of the approved source:
+## Review
 
-```json
-{
-  "version": 1,
-  "cases": [
-    {"name": "linux host is registered",
-     "inputs": {"sid": "00000000-0000-0000-0000-000000000001", "register": true},
-     "mocks": {"lookup": {"info": {"hostname": "web-01", "plat": "linux"}}, "send": {}},
-     "expect": {"state": "completed", "steps": {"send": "completed"}}},
-    {"name": "unregistered host is skipped",
-     "inputs": {"sid": "00000000-0000-0000-0000-000000000001", "register": false},
-     "mocks": {"lookup": {"info": {"hostname": "web-01", "plat": "linux"}}},
-     "expect": {"state": "completed", "steps": {"send": "skipped"}}}
-  ]
-}
+Review is optional. With `require_review`, a frozen release is
+`awaiting_review` until a user or API key with `workflow.approve`, other
+than the author of the policy, approves it. A user and their API keys count
+as one person, an organization API key is its own person, and a release
+whose author is unknown cannot be approved. A denial or revocation sticks to
+the release, and writing the same policy again cannot clear it. See
+[Optional review](releases.md#optional-review).
+
+Review the release, not a source label: the package and profile, the
+resolved Secret and connection references, the operations and hosts, the
+child releases, the capture settings and the limits.
+
+## Emergency stop
+
+A stop ends the runs of a workflow that are under way and refuses new ones,
+until someone lifts it. One command stops it in one organization or in
+thousands. It needs `workflow.revoke` in each organization.
+
+```bash
+limacharlie workflow fleet stop --workflow contain-host --group "$GROUP" \
+  --reason "isolates the wrong hosts" --dry-run
+limacharlie workflow fleet stop --workflow contain-host --group "$GROUP" \
+  --reason "isolates the wrong hosts"
 ```
 
-- `cases` holds 1 to 32 cases. Each has a `name` of up to 128 bytes, `inputs`, `mocks` (use `{}` when no step needs one) and `expect`.
-- `expect.state` can be `completed`, `failed` or `blocked`. `expect.steps` maps step IDs to expected states. A successful mock counts as `completed`. A missing or invalid mock fails the check even if you expect the run to be blocked.
-- [Mocks](operations.md#mock-steps-in-a-simulation) work as in a simulation. Tests never call a service or read a table.
-- With `require_tests`, a missing tests record, an empty or invalid one, or any failing case refuses the start. After a source changes, update the cases before approving the new digest.
-- The optional `canvas` field keeps the editor layout with the tests.
+- `--workflow` stops every version of a workflow, `--package-sha256` every
+  workflow made from one package, and `--everything` every workflow. A workflow
+  that pins a stopped child, at any depth, is stopped too.
+- Name the organizations with `--group ID`, `--oid OID` (repeat it) or
+  `--oids FILE`, with one organization ID per line, up to 10,000 in one
+  command, or with `--all-orgs` for every organization you can access.
+  Without one of them the command refuses to run, also with
+  `--everything`, and the global `--oid` does not count. `--all-orgs` reads
+  the whole list first and says how many there are: when it cannot read all
+  of it, it stops, and nothing was changed. An organization that joins the
+  group later is not covered. Use a user API key or a login: an
+  organization API key works in its own organization only.
+- The organizations are sent in parts of 1,000, and the command adds up the
+  results.
+- Everybody who sees the status of the workflow sees `--reason`.
+- The command prints the stop ID before it sends anything, shows in how many
+  organizations it stops and how many runs end, and asks. A preview that
+  fails, or takes over 15 seconds, does not block the stop: the command says
+  what it could not read and asks all the same. `--dry-run` only shows that.
+- In an emergency or a script, add `--yes`: the stop is then the first
+  request, with no preview.
+
+```bash
+limacharlie workflow fleet stop --everything --all-orgs --reason "INC-42" --dry-run
+limacharlie workflow fleet stop --everything --all-orgs --reason "INC-42" --yes
+```
+
+What a stop does:
+
+- A run under way ends `cancelled` with the reason `stopped`. A write whose
+  outcome nobody knows leaves the run in `needs_resolution`, as a cancel does.
+  A stop is not a failure: it sends no `workflow_run_failed` event and no
+  failure alert. The actions that a person has to settle are told as always,
+  in one message with their count.
+- Starts, signals and answers are refused with `WORKFLOW_STOPPED`, and so are
+  [read previews](data.md#preview-one-read) and
+  [connection checks](actions.md#check-a-connection). Nothing is kept for
+  later: keyed events that wait in the queue are dropped
+  (`workflow_events_dropped` with the reason `stopped`), and a schedule skips
+  its slots.
+- The [activation status](releases.md#check-activation-status) has `stop`:
+  who stopped the workflow, when and why. Its `state` is `revoked` with the
+  reason `RELEASE_REVOKED`, so read `stop` first to tell a stop from a
+  revocation. A workflow that is `disabled` or `denied` stays so. The
+  `workflow_activation_changed` event comes within about 10 minutes. The stop
+  itself does not wait for it.
+
+**A stop takes nothing back.** What the workflow already did stays done.
+Hosts that it isolated stay isolated until someone reconnects them: a step
+that would reconnect them later in the flow does not run. Before it asks, and
+again with its result, `fleet stop` lists what stays behind in `left_behind`,
+the isolated hosts of all organizations first. That list needs
+`workflow.run.get`, and the targets in it need `workflow.approve`. With
+`--yes`, the list comes only with the result, so that the stop does not wait
+for it.
+
+To reconnect a host, check it first: somebody may have isolated it again for
+another reason. Then reconnect it, one sensor at a time. A stop prints the
+command that reconnects each host that stays isolated, and `--reconnect-file
+FILE` on `fleet stop` and `fleet stop-changes` writes them all to a file,
+with the host, the organization and the run above each. Nothing is
+reconnected for you. Each item has the organization in `oid` and the sensor
+in `change.target_sensor`:
+
+```bash
+limacharlie --oid "$OID" endpoint-policy rejoin --sid "$SID"
+```
+
+To see the list again, also after the lift:
+
+```bash
+limacharlie workflow fleet stop-changes --stop-id "$STOP_ID" --group "$GROUP" --all
+```
+
+`items` has the hosts that stay isolated first, over all organizations, then
+every other change that went out. `top_run_id` is the run to open, and
+`change` is a change as [`run changes`](operations.md#see-what-a-run-changed)
+shows it. `totals` and `orgs` count them. The list is one moment, that of its
+first page. A page can be short or empty and still go on: read until a page
+has no `--cursor`. A `--cursor` works for about 50 minutes, and an older one is
+refused: start again without `--cursor`. Counts that stopped early have
+`at_least`. `ending: true` says that the stop is still ending runs: read the
+list again from the start. Hosts may also be isolated in the organizations in
+`unknown`, whose region did not answer or cannot tell yet (exit status 3), and
+in `not_allowed`, where you lack `workflow.run.get` (exit status 4). `NOT_OPEN`
+is no failure. The first page has `asked`, the number of organizations that
+the list is about, and `not_allowed_count`. With `--workflow`,
+`--package-sha256` or `--everything` in place of `--stop-id`, it shows what a
+stop would leave behind now.
+
+<!-- Screenshot: the console's stop dialog with the list of what stays behind, once the console page is final. -->
+
+### Results of a stop
+
+`counts` and `results` say what happened in each organization:
+
+| `result` | Meaning |
+| --- | --- |
+| `stopped` | The stop holds now |
+| `already_stopped` | A stop of the same target holds already, this one or an earlier one. `stop` says which, and only its ID lifts it. |
+| `lifted` | After `fleet stop`: this stop was lifted before, so nothing was stopped. Use a new stop ID. |
+| `not_stopped` | After `fleet lift`: there was no such stop |
+| `other_stop` | After `fleet lift`: this stop is lifted, and another one still holds |
+| `not_allowed` | You lack `workflow.revoke` there |
+| `unknown` | Without a `reason`, or with `SITE_UNAVAILABLE`, nobody knows: send the same command again. With another reason nothing was done, and sending again gets the same answer. `KEY_REUSED`: the stop ID belongs to a stop of another target. `LIMIT_REACHED`: 200 stops are in force there, or 1,000 stops of different targets were made there within 120 days, lifted ones included. Lifting old stops frees room only under the first limit. `NOT_OPEN`: Workflows is not open in its region. `NOT_SUPPORTED`: its region cannot stop workflows yet, so what runs there goes on. See [Why an organization is unknown](multi-org.md#why-an-organization-is-unknown). |
+
+The command also prints how to send the same stop again. Sending it again
+does nothing twice. It exits with status 0 when all is done, also where
+Workflows is not open (`NOT_OPEN`), 3 when nobody knows the result in some
+organization, and 4 when it was refused or failed in some. When both apply, 3
+wins.
+
+### Lift a stop
+
+```bash
+limacharlie workflow fleet lift --stop-id "$STOP_ID" --group "$GROUP" \
+  --reason "fixed in the new release"
+```
+
+A lift ends only the stop with that ID, and needs `workflow.revoke`. New runs
+start at once on the same release, with no new review and no policy write. The
+runs that the stop ended do not come back. An event from before the lift never
+starts a run, wherever it waited: in a queue, behind a pause or a full
+`max_active`, as a late start, or as a schedule slot. What comes in after the
+lift does. An organization can have 200 stops in force, and 1,000 of
+different targets within 120 days, lifted ones included. A stop of everything
+is never refused for that. Its status shows the widest stop. Who made a stop
+and why can be read while the stop is in force and for 90 days after its lift,
+and what it stopped, and when it was made and lifted, for at least 400 days. `fleet status` names the stop ID of each
+stopped workflow.
+
+### Pause, stop or revoke
+
+| | Pause | Emergency stop | Revocation |
+| --- | --- | --- | --- |
+| Runs under way | Go on | End | End at their next step |
+| Covers | One workflow | A workflow, a package or everything, in many organizations | A workflow, a build, a set of bindings or the organization |
+| Ends with | `paused: false` | A lift, by stop ID | A clear, then a policy write |
+| Kept in Git | Yes, it is a policy field | No | No |
+
+None of them takes back what the runs already did.
+
+## Revocation
+
+Revoke to block a build, a set of bindings, a workflow or the whole
+organization until someone clears it. The releases that the revocation
+covers show `revoked`, new runs are refused, and runs that already started end
+as `blocked` with `authorization_revoked` at their next step. A Python step
+that was just starting may still start within 2 seconds of the revocation.
+Reads it asks for after the revocation are refused, and it is normally
+stopped within 5 seconds, or about 14 when the platform cannot reach it. A request that was
+already sent cannot be recalled: check it and
+[reconcile it](operations.md#reconcile-an-unknown-write).
+
+A revocation takes nothing back: hosts that the runs isolated stay isolated
+until someone reconnects them. [`run changes`](operations.md#what-stays-behind)
+lists them for each run.
+
+A revocation names one scope. Previewing, revoking, listing and clearing need
+only `workflow.revoke`, as a user or with an API key.
+
+| `--selector` | `--value` | Covers |
+| --- | --- | --- |
+| `workflow` | The workflow's name | Every release of the workflow |
+| `artifact` | An `artifact_sha256` | Every release that uses this build |
+| `bindings` | A `bindings_sha256` | Every release with these exact bindings |
+| `org` | The organization ID | Every workflow of the organization |
+
+A release is covered too when a child workflow it pins, at any depth, is.
+`workflow release get` shows both digests.
+
+### Preview a revocation
+
+A preview shows what a revocation would stop. It changes nothing.
+
+```bash
+limacharlie --oid "$OID" workflow policy preview-revocation \
+  --selector workflow --value score-entity
+```
+
+| Field | Meaning |
+| --- | --- |
+| `affected_workflows`, `affected_releases`, `active_runs` | Totals for the whole scope, not for the page. `active_runs` does not count runs in `needs_resolution`. |
+| `items` | The releases covered, also ones that are no longer live. `via_child` names the child workflow that a release is covered through. |
+| `incomplete` | The organization has more than a preview reads, so the totals are lower bounds |
+| `denied` | Whether the scope is revoked now |
+| `generation` | What the next `revoke` or `clear` of this scope needs. `0` if it was never revoked. |
+
+### Revoke and clear
+
+Send the `generation` of the preview. If someone changed the scope in the
+meantime, the request is refused: preview again.
+
+```bash
+limacharlie --oid "$OID" workflow policy revoke \
+  --selector workflow --value score-entity --reason "TICKET-123" \
+  --expected-generation "$GENERATION" --idempotency-key "$KEY"
+```
+
+`policy revocations` lists the revocations in force, the latest change first,
+with who made each one and why. Clear one with its `revocation_id` and
+`generation`:
+
+```bash
+limacharlie --oid "$OID" workflow policy revocations
+limacharlie --oid "$OID" workflow policy clear --revocation-id "$REVOCATION_ID" \
+  --reason "TICKET-123 resolved" --expected-generation "$GENERATION" --idempotency-key "$KEY"
+```
+
+Clearing does not bring a release back by itself:
+[write the policy again](releases.md#when-to-write-the-policy-again) or, when
+the policy requires review, approve the release again. Runs that started before
+the revocation stay stopped: start new ones.
+
+In the console, open **Tools** and select **Revoke**, or select **Revoke** on
+a workflow or a release. The page lists the active revocations, shows what a
+new one affects, and asks for a reason before you confirm.
+
+### Stop a connection
+
+No revocation names a connection. To stop everything that uses a shared
+connection, such as `okta`, disable its `workflow_connection` record. To see
+what that stops, preview it with the GUID of the record. You need
+`workflow_policy.get` or `workflow_policy.get.mtd` to read the GUID,
+`workflow.revoke` for the preview, and `workflow_policy.set` or
+`workflow_policy.set.mtd` to disable the record:
+
+```bash
+CONNECTION_GUID=$(limacharlie --oid "$OID" --output json \
+  api 'hive/workflow_connection/{oid}/okta/mtd' | jq -r .sys_mtd.guid)
+limacharlie --oid "$OID" workflow policy preview-revocation \
+  --selector connection --value "$CONNECTION_GUID"
+limacharlie --oid "$OID" hive disable --hive-name workflow_connection --key okta
+```
+
+This preview has no `generation`. It does not list a release made before the
+connection's `host`, `kind`, `header` or `secret` last changed, because that
+release cannot use the connection any more.
+
+A table works the same way. Preview it with `--selector table` and the GUID of
+its `workflow_table` record to see the retained releases bound to it,
+directly or through a child they pin. No revocation names a table either.
+
+Once the record is disabled, new runs of these workflows are refused with
+`STALE_REFERENCES`. Running runs and their child runs are refused when they next
+use the connection. A `w.read` or `w.effect` step then ends as `blocked`. An
+activity whose `ctx.read` is refused ends as `failed` with `user_error`.
+
+Enable the record to allow its use again, with no new review. In the console,
+open **Tools**, select **Connections** and open the connection: the page shows
+what **Disable connection** affects.
+
+## Run limits
+
+The policy's `limits` bound each run: `run_seconds` (1 to 2,592,000),
+`max_logical_operations` (1 to 4,096), `max_parallel_jobs` (1 to 16),
+`max_activity_attempts` (1 to 4), `provider_calls`, `ai_tokens`, and the
+decimal strings `cpu_ms`, `memory_mib_ms`, `storage_bytes` and
+`egress_bytes`. Every member is at least 1; omit one to inherit the
+platform cap. `ai_tokens` has no platform cap: a policy without it cannot
+release a package that asks an AI. The catalog and the activity's resource class set further hard
+bounds. Waits for people or callbacks belong in the flow, not in an
+activity that holds a sandbox open.
+
+**A run ends after 24 hours by default.** Set `run_seconds`, up to 30 days,
+when a flow waits longer than that for a person, a signal or a timer.
+The time counts from when the run begins. For a [delayed
+start](triggers.md#keyed-starts), that is when the delay ends or a `flush`
+ends it early, so the delay is not part of `run_seconds`. The inspect window,
+capture retention and `slow_seconds` count from the same moment.
+
+A policy that sets `cost_micros` in `limits` is refused: cost limits are not
+available yet.
+
+## Admission
+
+`max_active`, `max_starts_per_hour` and the event limits are separate from
+per-run limits and from monthly budgets. A start over a limit is refused
+with `budget_exceeded` (HTTP 429), and a `workflow_limit_reached`
+[health event](operations.md#health-events) names the limit;
+a keyed event at `max_active` waits as a pending key instead.
+
+A region can also set a shared start limit: how many runs an hour an
+organization starts over all its workflows that set no
+`max_starts_per_hour`. A workflow that sets one goes by its own number
+alone, so setting it is how to give a workflow more room. The hour is a UTC
+clock hour. Once the shared number is reached, starts by rules, webhooks,
+people and API keys are refused with `LIMIT_REACHED` on
+`max_starts_per_hour`. Schedules and child runs are not refused, and
+accepted keyed events wait for the next hour. The notice is
+`workflow_limit_reached` with `reason: organization`, once for each hour,
+for up to three of the workflows that started the most.
+
+A [child run](language.md#subflow) is admitted like any other run. It counts
+toward the child workflow's own `max_active` and `max_starts_per_hour`, and
+toward the monthly run limits.
+
+When many starts arrive together, a manual start can return HTTP 503 with
+`error_code: unavailable`, `retryable: true` and `retry_after_ms`. Wait at
+least that long and send the same request with the **same idempotency
+key**. A timeout or an `outcome_unknown` response can mean the start
+committed, so check before acting. A new key can create a second run.
 
 ## Monthly run limits
 
-Set an organization limit for the total number of live runs you want to allow each month. Give a noisy workflow a smaller limit to keep it from consuming the whole allowance. For example, with 10,000 runs for the organization and 500 for a triage workflow, triage stops at 500 or when the organization reaches 10,000, whichever comes first. The 500 runs are part of the 10,000. They are never reserved.
+Read `GET /budgets?period=YYYY-MM` for the organization's limit, or add
+`workflow` for one workflow (`limacharlie workflow budget get --period
+YYYY-MM [--workflow NAME]`). The period is a UTC calendar month. Both
+limits must allow a new start. A start counts once code of the run ran or
+something was sent, also when the platform lost the run after that. A run
+the platform lost before either does not count.
 
-Counting begins when metering is enabled for the organization. Earlier starts are excluded. An ordinary live run counts once when accepted, whether it starts manually, from a console item, from a D&R rule, on a schedule or through a signed webhook. Steps, child workflows, waits, decisions, retries, duplicate deliveries, recovery and reconciliation add no units. A new start with a different idempotency key counts again. A cancellation, a wait that expires or an action that fails after acceptance still counts. A confirmed platform failure returns one unit to the original month.
+An unconfigured scope has revision `"0"` and limit `"0"`, with its current
+usage. A configured zero limit at a nonzero revision blocks new starts.
+Change a limit with `budget set`, the observed expected revision and a new
+idempotency key. The period is a month from 2020-01 to 2100-12. Counters are decimal strings: never round them through
+floating point. Counts are usage, not invoices.
 
-[Organization loops](multi-org.md#usage-and-limits) count once per target started. The controller run itself is free and can reach approval even at a zero limit. The controller's limits apply when each target starts. If the limit runs out partway through, the run history shows which organizations started and which did not.
+### Usage by source organization
 
-Testing a draft, previewing a read, simulating and replaying use no live run units. AI providers, historical searches and third-party services may have their own costs. Monthly run limits do not control those costs. Hourly quotas and concurrent run limits apply separately.
-
-Limits recur each calendar month at midnight UTC on the first day. The default is unlimited. A limit of zero stops new starts. A limit below current usage takes effect immediately. Existing runs continue, and skipped schedule slots do not queue up. Deleting and recreating a workflow under the same name keeps its limit and usage.
-
-### Check limits in the console
-
-In the beta console, open **Workflows → Run usage and limits** to see how many runs started manually, by rule, by schedule or by webhook. The page warns at 80% of a limit. The month-end estimate assumes your usage continues at the same pace. It does not reserve any runs.
-
-Choose **Change limit** for the organization or a workflow. Review how the new limit affects starts before saving. If someone else changes it first, review the current limit and confirm your change again.
-
-A refused start creates no entry in **Runs** and does not trigger a run failure alert. For unattended workflows, check both limits regularly with the usage API. If you expect a rule to start runs regularly, a `silence_seconds` monitor can also tell you when runs stop. Silence alone does not tell you why.
-
-### Read usage
-
-Use `limacharlie workflow usage --all` for all workflows or `limacharlie workflow usage --workflow triage` for one workflow and its organization. Check both rows because either limit can stop new starts.
-
-With `workflow.run.get`, send `POST /usage` with `{}` for this month. Use `month` in `YYYY-MM` format for the current month or one of the previous 12. Add `workflow` to look up one name, including a workflow with no starts yet.
-
-The response gives `organization`, up to 100 `workflows`, the reported `month` and `resets_at`. Each row has `started`, `credited`, net `units`, counts by source (`manual`, `dr`, `schedule`, `webhook`) and the current `limit` and `version`. Even a report for an earlier month shows the limit in effect today. For another page, send the response's `month` and pass `next` as `after`. Omit `workflow` when paging.
-
-### Change a limit
-
-To set a first monthly limit of 500 runs, check that the workflow row has version `0` and run `limacharlie workflow budget set --workflow triage --limit 500 --expected-version 0`. For a later change, use the version you just read. Omit `--workflow` and use the organization row's version to change the organization limit. Use `--limit unlimited` to remove a limit.
-
-You also need `workflow_policy.get` and `workflow_policy.set`. Read usage first. To set a first limit on `triage`, send the following request.
-
-```text
-POST /budgets/set
-{"workflow":"triage","limit":"500","expected_version":"0"}
+```bash
+limacharlie --oid "$OID" workflow usage --period 2026-12
+limacharlie --oid "$OID" workflow usage --period 2026-12 --workflow score-entity --by source
 ```
 
-Omit `workflow` to change the organization limit. Send the limit as a string from `"0"` to `"1000000000"` or use `"-1"` for unlimited. Use the row's current `version` as `expected_version`. A stale version returns a conflict. If a reply is lost or the version has changed, read the limit again before deciding whether to change it.
+`usage` needs `workflow_policy.get`. It returns the month's runs and
+resource use. Its `cost_micros` is always `0` and has no unit: it is not a
+cost. `--by source` adds the runs and events of every organization
+that sent work, and reads all the pages. To read one page at a time, add
+`--limit` (1 to 100) and then `--cursor`.
 
-A refused start returns HTTP 409 with `run_budget_exceeded`. No run was created. Check both limits before trying again. If you manage multiple organizations, each organization enforces its own limit.
+## Monitors and health thresholds
 
-### Allocate runs across organizations
+The `monitor` object sets alerts for one workflow. Each alert also emits a
+`workflow_monitor_alert` health event. The messages go through the Feedback
+extension, which runs in the United States: see
+[Where data runs](index.md#where-data-runs).
 
-An MSSP can plan changes from one allocation file. In this example, replace the two placeholders with different organization IDs. An optional `environment` selects a CLI credential profile for that organization. Otherwise the current credentials need access to each listed organization.
-
-```json
-{"total": 50000, "orgs": [
-  {"oid": "ORG_A", "limit": 20000, "workflows": {"triage": 5000}},
-  {"oid": "ORG_B", "limit": 30000}
-]}
-```
-
-Save this as `caps.json`. Review the plan before applying it, especially reductions below this month's usage. Only `apply` changes limits.
-
-```sh
-limacharlie workflow budget plan --allocations caps.json --out plan.json
-limacharlie workflow budget apply --allocations caps.json --plan plan.json
-limacharlie workflow budget verify --allocations caps.json
-limacharlie workflow budget report --allocations caps.json --workflows
-```
-
-The optional `total` requires finite organization limits whose sum fits within it. Each organization enforces its own limit independently. There is no shared pool. Omitted caps stay unchanged. If one write fails, earlier changes can remain in effect. Verify and plan again before retrying. Check `partial` on reports because unreadable organizations are excluded from the total. Exit code 4 indicates an incomplete read, a verification mismatch or an unapplied change. Use `--concurrency` to process 1 to 16 organizations at once.
-
-## Monitors
-
-Use `limacharlie workflow monitors --workflow inventory` for recent alerts. Omit `--workflow` to see alerts across the organization.
-
-A monitor raises an alert when a workflow fails or behaves unlike its usual pattern:
-
-```json
-{"monitor": {"failures": true, "silence_seconds": 86400, "slow_seconds": 600,
-             "volume_per_hour": 200, "channel": "secops"}}
-```
-
-| Field | Alert |
+| Field | Alert when |
 | --- | --- |
-| `failures` | A run ends as `failed`, `blocked`, `unknown`, `expired` or `denied` |
-| `silence_seconds` | 300 to 2,592,000. No run started in that time. |
-| `slow_seconds` | 1 to 86,400. A run ended after at least that many seconds |
-| `volume_per_hour` | 1 to 10,000. More runs than that started in an hour |
-| `channel` | Optional. A Feedback channel that gets a [notification](requests.md#notifications) for each alert |
+| `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing. Also when a person has to settle an action whose outcome nobody knows; see below. |
+| `approvals` | A run starts to wait for an approval. Live: changing it needs no new release. See [Tell people an approval waits](requests.md#tell-people-an-approval-waits). |
+| `questions` | A run starts to wait for one of these signals, up to 16 names |
+| `approval_channel` | Send the messages about approvals and questions to this channel instead of `channel` |
+| `approval_reminders_seconds` | Up to 5 rising times after the request, 1 to 2,592,000 seconds, at which an approval that waits is told again. Needs `approvals`. |
+| `approval_escalation` | `after_seconds` after the request, tell `channel`, and let `approvers` decide too. Needs `approvals`. See [Remind and escalate](requests.md#remind-and-escalate). |
+| `silence_seconds` (300 to 2,592,000) | No run started for this long |
+| `slow_seconds` (1 to 86,400) | A run takes longer than this |
+| `volume_per_hour` (1 to 1,000,000) | This many runs started in the current hour |
+| `backlog_runs` (1 to 1,000,000) | Active runs, waiting runs and pending keys add up to this |
+| `queue_depth` (1 to 1,000,000) | This many keyed events are queued |
+| `lag_seconds` (10 to 86,400) | The oldest work that could go on has waited this long. See [Health checks](#health-checks). |
+| `channel` | Also send alerts to this [Feedback](../../5-integrations/extensions/limacharlie/feedback.md) channel. The policy also needs `identity`, and `ext-feedback/send_notification` in `extensions`. |
 
-Silence and volume alerts fire when the threshold is crossed. Another alert requires the condition to clear and recur. Silence monitoring starts when the service first observes the monitor configuration. Use the operations view or query the alerts directly.
+### When a person has to settle an action
 
-```http
-POST /monitors
-{"workflow": "inventory"}
+When nobody knows whether an action happened, and Workflows cannot look it up
+itself, the run waits as `needs_resolution` until a person
+[settles it](operations.md#reconcile-an-unknown-write). That is no failure.
+With `monitor.failures` in the policy of the top-level run, `channel` gets a
+message:
+
+- It names one action, with a link to its step, or else gives the count. The
+  first goes out 10 seconds after the action came to need a person, and a
+  workflow gets at most one a minute, so a stop that leaves hundreds open is
+  one message. An action settled meanwhile is not in it.
+- It names neither the target nor the subject.
+- It also goes out when the workflow is stopped or another release is live.
+  For a policy that is paused, disabled, expired or deleted, no message goes
+  out, but the alert is still there.
+
+The alert has `reason: unclear` and `state: needs_resolution`, and becomes
+`settled` with the last of its actions. `workflow_monitor_alert` has the same
+reason. Each action also sends a
+[`workflow_run_unclear` event](operations.md#health-events), whether or not
+the policy has `monitor`.
+
+To see the alerts of a workflow and what became of their messages:
+
+```bash
+limacharlie --oid "$OID" workflow monitors --workflow contain-host
 ```
 
-```json
-{"alerts": [{"workflow": "inventory", "kind": "failure", "at": "2026-01-15T17:42:10Z",
-             "run_id": "<run_id>", "state": "failed"}],
- "partial": false}
-```
+While the platform gets no token for a message, nothing is sent, and the
+message is tried again for up to two minutes after the alert was raised. It
+is `waiting` until then.
 
-- It needs `workflow.run.get`. `workflow` is optional. The path is relative to `https://api.limacharlie.io/v1/workflows/{oid}`.
-- It returns up to 100 alerts. `partial` is `true` when there are more.
-- An alert holds only fixed codes, a time and a run ID when it concerns one run. It holds no inputs, outputs or detail text.
+`message` is `waiting`, `sent` (Feedback took it), `not_sent`, also when
+[nobody got it](actions.md#when-a-message-reaches-nobody), or `unconfirmed`
+when no clear answer came back. An unconfirmed message is not sent again. Without a channel for the alert there is no `message`.
+
+The newest alert comes first, and the list keeps that order over all its
+pages. With `--output yaml`, each alert also shows `raised_ms`, when it was
+raised, and `changed_ms`, when its `state` last changed.
+
+An alert about a wait, with the reason `approval`, `question`, `reminder` or
+`escalation`, is `waiting` while a person can still end the wait. It becomes
+`settled` when the wait ends, and `outcome` says how:
+
+| `outcome` | The wait |
+| --- | --- |
+| `approved` | Got the approvals it needed |
+| `denied` | Was denied |
+| `answered` | Got its signal |
+| `expired` | Got no answer in time |
+| `run_cancelled` | Ended because someone cancelled the run, or a run above it |
+| `run_stopped` | Ended because the workflow was [stopped](#emergency-stop) |
+| `run_ended` | Ended without an answer for another reason, for example because another step failed first |
+| `mixed` | The alert stands for several waits, which did not all end the same way |
+
+- One alert can stand for several waits, in one run or in the child runs of
+  one run. Its `run_id` is then the run whose page shows them all, and it
+  becomes `settled` a few seconds after the last of them ends.
+- An alert of several waits gets its `outcome` a few seconds after it
+  becomes `settled`. An `unclear` alert has no `outcome`: each of its actions
+  has its own.
+- A message still to be sent when the wait ended is not sent
+  (`message: not_sent`).
+- A page that leaves out an alert it cannot read says `incomplete: true`.
+  The list is whole only when no page says it.
+- Pages show the list as it was at the first page, for up to 50 minutes. An
+  older cursor is refused with `REQUEST_INVALID` and the field `cursor`:
+  start again at the first page.
+
+### Health checks
+
+The platform checks `backlog_runs`, `queue_depth` and `lag_seconds` every 5
+minutes while none is reached, and every minute while one is. `window_s` in
+the event is the time since the previous check. A policy write changes the
+thresholds within seconds. Reaching one emits `workflow_backlog`, `workflow_queue_full` (with
+`reason: queue_depth`) or `workflow_lag` once. Going back under emits
+`workflow_backlog_cleared`, `workflow_limit_cleared` (with
+`limit: queue_full` and `reason: queue_depth`) or `workflow_lag_cleared`
+once. Set them to hear about a backlog before a limit refuses work. Failures and limit hits are reported without any monitor
+setting. See [Health events](operations.md#health-events).
+
+Lag is how long the oldest work that could go on has waited: a step that is
+overdue, or an event that waits for its run while no run holds its key. An
+event counts from its arrival. When the run that held its key ends, the time
+the event waited behind that run counts too. Events queued behind a run that
+holds their key are not lag, and neither are runs that wait for an approval,
+a signal or a timer. Watch those events with `queue_depth` and those runs
+with `backlog_runs`.
+
+A paused policy has no thresholds, so a pause clears the open alerts of all
+three: `workflow_backlog_cleared`, `workflow_lag_cleared`, and
+`workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`,
+like any clear of a threshold. Such a cleared alert does
+not mean that the work is done: runs can still be open, and events can still
+wait.
 
 ## Shared connections
 
-A shared connection is one credential binding that several policies use, so you rotate or revoke it in one place. Store it in the `workflow_connection` Hive with the same fields as a [policy connection](actions.md#connections), plus an optional `test_secret`:
+`workflow_connection` records hold connection descriptors separately from
+source. Credential values stay in Secrets. You can give the Secret a new value
+at any time: the next read or write uses it.
+[Whoever can change that Secret](actions.md#who-the-workflow-acts-as) decides
+which account the workflows act as. After you change the connection's
+`host`, `kind`, `header` or `secret`, or recreate the connection or its Secret,
+[write the policy again](releases.md#when-to-write-the-policy-again).
 
-```json
-{"host": "slack.com", "secret": "hive://secret/slack-bot", "kind": "bearer",
- "test_secret": "hive://secret/slack-bot-sandbox"}
-```
+## Team library
 
-Create this connection with `limacharlie workflow connection set slack-alerts --host slack.com --secret hive://secret/slack-bot --kind bearer --test-secret hive://secret/slack-bot-sandbox`.
+The optional `workflow_library` Hive holds non-secret authoring material,
+such as project templates and suite references. A library item grants
+nothing. Validate generated or imported code and include it in the package.
 
-A policy names it under an alias, which steps use like any connection name:
+## Manage it as code
 
-```json
-{"http_hosts": ["slack.com"],
- "shared_connections": {"team": "slack-alerts"}}
-```
-
-- The record holds only `hive://secret/` references, never credential values. The same host, header and `token_url` rules apply as for policy connections, and every host must be in the policy's `http_hosts`.
-- `test_secret` is a separate credential for [previews](data.md#preview-one-read) with `environment: test`. It is never used by runs and must differ from `secret`.
-- Writing the record needs `workflow_policy.set` and read access to each secret it names. Adding an alias to a policy needs read access to the record and its secrets.
-- An alias cannot reuse an inline connection's name. Inline and shared connections together are at most 16 per policy.
-- The record is read again before each effect. If it is removed, disabled or changed, running workflows that use it stop `blocked` at their next step.
-- To rotate the credential, replace the secret's value in the secrets manager. Policies do not change.
-
-## Manage workflows as code
-
-Select each Hive explicitly. Neither `--all` nor `--all-available` includes these records. Cross-organization destinations are part of the source, and their permitted Secret references are part of the policy. Provision the controller Secrets separately; see [Multiple organizations](multi-org.md). Keep the exact source text and retained revisions, since the approved digest may refer to an older revision.
-
-```sh
-limacharlie sync pull --config-file workflows.yaml --hive-workflow --hive-workflow-policy --hive-workflow-connection --hive-workflow-table --hive-workflow-library
-```
-
-Review the file and select the target organization. Check that its referenced secrets exist. Preview the changes in dependency order. Remove `--dry-run` from each command only after review, applying that group before previewing the next. The final command can change which version runs and what it can access.
-
-```sh
-limacharlie sync push --config-file workflows.yaml --hive-workflow-connection --hive-workflow-table --dry-run
-limacharlie sync push --config-file workflows.yaml --hive-workflow --hive-workflow-library --dry-run
-limacharlie sync push --config-file workflows.yaml --hive-workflow-policy --dry-run
-```
-
-Sync covers table schemas only. Manage individual rows through [shared table records](data.md#list-records). Monthly caps have their own [allocation file](#allocate-runs-across-organizations).
-
-## Promote across organizations
-
-Use `limacharlie workflow preflight inventory` to check the current organization. To check each stage without changing anything, use `limacharlie workflow stages check inventory --rollout-file rollout.json --expected-file inventory.json`. The CLI takes a JSON object with a `stages` array. Give each stage a `name`, an `orgs` array of organization IDs and the expected approved digest in `pin`. The console's rollout export uses YAML.
-
-Open **Staged fleet rollout** on a saved workflow. The source for promotion is the version approved in the organization you are viewing. Check its digest before you continue. If you have an unapproved draft, save and approve it separately before promoting it.
-
-1. Select the previous digest and list the organization IDs for each stage. Keep each organization in one stage. The console accepts up to 1,000 organizations. Use the exported rollout and source files with the [Go SDK rollout example](https://github.com/refractionPOINT/go-limacharlie#workflows-experimental) for larger fleets.
-2. Run the plan. Check permissions and compare each organization's stored source and policy digests. Resolve unexpected changes before promoting. The workflow and policy must already exist in each target.
-3. Run a dry run for the first stage. Check the proposed changes, then confirm promotion. The console checks the current versions again before writing. Each organization keeps its own grants.
-4. Check the stage's health before proceeding. If you configured a health window, allow a full window after the policy change. The totals cover the workflow, so a shorter wait could include runs of the previous version.
-
-In every target, promotion requires `workflow.get`, `workflow.get.mtd`, `workflow.set`, `workflow.set.mtd`, `workflow_policy.get`, `workflow_policy.get.mtd`, `workflow_policy.set` and `workflow_policy.set.mtd`. Rollback needs the same permissions except `workflow.set` and `workflow.set.mtd`. Policies that bind secrets also need `secret.get` and access to each secret. Health checks need `workflow.run.get`.
-
-The stage is checked before any writes. Each organization has its own write operations. If a policy changes after its source was updated, the old approved version remains in the revisions. Run the plan again to see which organizations still need promotion. If a request loses its reply, check that organization's actual digest before trying again.
-
-To roll back, select the affected organizations and run the rollback dry run. Confirm only after checking the target digest. Rollback changes which stored version the policy approves. It leaves the draft and history intact.
+Keep projects, locks and tests in Git, and render the `workflow`,
+`workflow_policy` and `workflow_table` records in CI. Any Hive writer
+deploys them. See [Multiple organizations](multi-org.md).

@@ -1,0 +1,617 @@
+---
+description: Publish a package once per region, activate it by writing two plain Hive records, check activation status, review optionally and roll back with one write.
+---
+
+# Publish and activate
+
+Deploying a workflow takes two steps:
+
+1. **Publish** the project once per region. The region builds and tests it
+   and grants the package to the organizations you name.
+2. **Write** two Hive records, `workflow/<name>` and `workflow_policy/<name>`,
+   with any tool that writes Hive records. Writing the enabled policy is the
+   activation.
+
+There is no prepare, apply or confirmation call. Review is optional and off
+by default.
+
+## Publish the package
+
+```bash
+limacharlie --oid "$OID" workflow publish --project score-entity \
+  --idempotency-key "$KEY" --wait 600
+```
+
+`publish` needs `workflow.get` and `workflow.set`. It uploads the project
+bytes and every locked wheel once, then waits until the region has built the
+package, run its JSON suite and granted it. It prints `package_sha256`, which
+the records use, and `artifact_sha256`, which names one built package.
+
+- **Targets.** Without `--target`, only your organization receives the
+  package. To publish to several organizations in one upload, repeat
+  `--target OID` for **every** recipient, including your own organization if
+  it needs the package. A publish takes up to 2,048 targets in the same
+  region, and the caller needs `workflow.set` in each. Publishing to other
+  organizations needs a user API key or a login. Publish once per region for
+  organizations in other regions.
+- **Build once per region.** The region keys the build and test result by
+  package digest. When another organization already published the same
+  bytes, the region verifies your upload and reuses the result without
+  building again.
+- **Waiting.** `--wait 0` returns the build receipt at once. While it waits,
+  the CLI asks again when an answer is lost, and asks less often the longer
+  it waits. If the wait ends before the build, the command exits with status
+  4 and prints the `build_id` and a `reason`: `wait_timeout` (the time is
+  up), `unavailable` (the last requests got no answer) or `limit_reached`
+  (the limit for reads was still reached at the end, with the service's text
+  in `message`). The build goes on: read the same build again later, and do
+  not publish again. Continue with
+  `limacharlie --oid "$OID" workflow builds get --build-id ID --wait 600`.
+  A build that did not succeed also exits with status 4, but its `state` is
+  `failed` or `cancelled`.
+- **Builds the platform runs again.** If a build loses its sandbox, or its
+  package can't be stored, because of a problem on the platform's side, the
+  build runs again by itself, at most three times in all, within the build's
+  deadline. The build stays `building` while it waits. A compile error or a
+  failed test is the build's result and is not run again. A compiler that
+  runs over its 15 seconds says nothing about the source, since the host may
+  be busy: the build tries 3 times in all, a minute or two apart, then fails
+  with `timed_out` and a message that says so.
+- **Interrupted uploads.** Repeat the identical command, with the same
+  project, targets and idempotency key, while the upload slots are valid.
+  The service checks the size and digest of every uploaded object.
+- **Children.** Publish locked child workflows first, to the submitting
+  organization and every recipient.
+- **A new key for a new request.** The key covers the project and the list of
+  targets. Use a new key when either changes, and when you publish the same
+  package again after an organization [stopped holding it](#how-long-an-organization-holds-a-package).
+  A key is 1 to 128 characters.
+
+Publishing needs no settings and no toolchain. The CLI uploads only to
+`https://storage.googleapis.com` and does not use a proxy for it, so the
+machine needs direct access to that host and to the API. The upload carries no
+API credentials.
+
+Publishing leaves Hive unchanged. Nothing runs until a policy selects the
+package.
+
+### How long an organization holds a package
+
+An organization holds a delivered package while one of these is true:
+
+- Its `workflow` record names the package.
+- A release uses it: a release in the policy's history (`keep_releases`), or
+  one that a run used in about the last 4 months.
+- Something else needed it in the last 91 days, such as a publish of it or
+  of a parent, a test run or a read of the drafts.
+
+After that, a policy that selects it is refused with `PACKAGE_NOT_SUBMITTED`,
+which says that the package may have been removed. A test or a download is
+refused with `NOT_FOUND`, and its sentence says that nothing had used the
+package for at least 91 days and no draft named it. Publish the same commit again with a **new** idempotency
+key. The old key is refused with `STATE_CHANGED`.
+
+### Publish many packages at once
+
+An organization can publish many packages at the same time, for example from
+a CI job. Its requests take turns. A request that finds no turn is refused
+with 503 `unavailable`, `CAPACITY_BUSY` and a `retry_after_ms`, and nothing
+is built. Send the same request again after `retry_after_ms`, with the same
+idempotency key.
+
+- At most 16 builds of an organization are queued or running at a time.
+- A build can wait up to 12 hours for its turn, and the wait takes nothing
+  from its own time. After 12 hours it fails with `queue_expired`, and its
+  message says whether it ever started: publish again with a new key.
+  `timed_out` is a build that ran and did not end in its time.
+- An upload ends 15 minutes after it was created, also when it was built.
+  Its key is then refused with `STATE_CHANGED`: publish again with a new key.
+- The builds of one hour have an allowance. Once it is used, queued builds
+  wait for the next hour. A suite that uses up the rest fails its build with
+  `budget_exceeded`, and then the upload and test requests can answer the
+  same. Publish again in the next hour.
+- Publish a child package before its parents. A parent is refused with
+  `CHILD_PACKAGE_MISSING` until its child is published.
+
+## The two records
+
+```yaml
+version: 3
+hives:
+  workflow:
+    score-entity:
+      data:
+        version: 3
+        package_sha256: <package_sha256 from publish>
+        profiles:
+          default:
+            tables:
+              runtime_config: score-entity-flags
+              entity_scores: score-entity-scores
+      usr_mtd:
+        enabled: true
+  workflow_policy:
+    score-entity:
+      data:
+        version: 3
+        package_sha256: <package_sha256 from publish>
+        profile: default
+        profile_sha256: <digest of the default profile>
+        allow_manual: true
+        dr_rules: [general.score-detections]
+        activity_classes: [small]
+        tables: {score-entity-flags: read, score-entity-scores: write}
+        max_active: 2000
+        queue: {max_per_key: 1000, max_total: 100000, ttl_seconds: 86400}
+      usr_mtd:
+        enabled: true
+```
+
+**`workflow/<name>`** is the draft. It names the package and up to 32
+named profiles. A profile holds non-secret `config` (checked against the
+package's config schema), and maps the package's aliases to this
+organization's resources: `connections`, `tables`, `targets` and
+`children`. Credentials stay in Secrets and are referenced by name.
+Editing the draft alone never changes what runs. A profile is at most
+64 KiB, and the whole record at most 3 MiB.
+
+A `config` key cannot have the name of a policy field, such as `identity`,
+`owner`, `limits` or `source`, and neither a key nor a value can look like a
+credential. The write is refused.
+
+**`workflow_policy/<name>`** selects the package and one profile, grants
+what the workflow may do, and sets live controls. `package_sha256` must
+match the draft's, and `profile_sha256` must be the digest of the selected
+profile. The policy's `tables` names the `workflow_table` records, not the
+aliases of the profile. `activity_classes` lists the `class` of every
+activity in the package: without it, a package with activities is refused
+with `GRANT_EXCEEDED`. See [Governance](governance.md#policy-fields) for
+every field.
+
+Both records use `version: 3`. Older versions are refused with
+`UNSUPPORTED_VERSION`.
+
+### Compute the digests offline
+
+`profile_sha256` is a SHA-256 over the profile, after removing top-level
+members whose value is `{}`. The CLI and SDK compute both digests with no
+credentials and no installed compiler, so CI can render the records:
+
+```bash
+limacharlie workflow package-sha256 --project score-entity
+limacharlie workflow profile-sha256 --file profile.json
+limacharlie workflow render score-entity --project score-entity --profile default \
+  --profile-file profile.json --policy-file grants.json --out deploy.yaml
+```
+
+`render` writes one sync file with both enabled records. `grants.json`
+holds only the grants and live controls; the renderer adds `version`,
+`package_sha256`, `profile` and `profile_sha256`. Omit `--policy-file` to
+grant nothing. In Python, `limacharlie.sdk.workflows.render` returns the
+same document as a dictionary for `Configs.push`.
+
+### Check the policy and the rules offline
+
+The platform refuses a policy that grants less than the package uses. To
+know before you push:
+
+```bash
+limacharlie workflow policy draft --project score-entity --profile-file profile.json --rules rules --out grants.json
+limacharlie workflow validate --project score-entity --profile-file profile.json --policy-file grants.json --rules rules
+```
+
+- `policy draft` writes the smallest policy that the package needs: the
+  operations, extensions, activity classes and tables it declares. On stderr
+  it lists what only you know, such as the secret for `identity`. It never
+  writes over a file. `render` and `validate` refuse its `change-me`
+  placeholders until you fill them in.
+- `validate` exits with code 4 when the policy does not grant an operation,
+  extension, activity class, table, connection or target that the package
+  uses (`grant_exceeded`), when the profile's config does not fit the config
+  schema (`config_invalid`), or when the profile does not name a table of the
+  package (`reference_invalid`). `render` writes its file and reports the
+  same as warnings in `diagnostics`.
+- Both read the YAML files of the project, and of each `--rules PATH`, for
+  D&R rules whose `start workflow` names this workflow (`name` in
+  `workflow.toml`, or the name that `render` takes). A rule in a sync file,
+  under `hives: dr-general: my-rule`, goes into the draft's `dr_rules` as
+  `general.my-rule`. They warn when the rule's `inputs` do not fit the input
+  schema (`rule_inputs`), when the policy's `dr_rules` lacks the rule
+  (`rule_not_granted`), and when nothing starts the workflow (`never_starts`).
+  A template such as `"{{ .detect_id }}"` always gives a text. The value of
+  `{$path: priority}` is known only when an event comes, so it is not
+  compared.
+- To see what one operation needs, run `limacharlie workflow schema cases.create@1`.
+  None of these commands needs an account.
+
+## Write the policy
+
+Push the records with the CLI, [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#workflows),
+the [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md#workflows),
+the SDKs or the Hive API. They are ordinary records; Workflows needs no
+special sync option.
+
+```bash
+limacharlie --oid "$OID" sync push --config-file deploy.yaml --hive-workflow --hive-workflow-policy
+```
+
+`sync push` uses the Infrastructure extension. The organization must be
+subscribed to it, and the key needs `ext.request` as well as read and write
+access to the hives it pushes.
+
+Write the draft before the policy, or both in one push. When an enabled
+policy's package, profile or grants change, the platform checks the write
+before storing it:
+
+- the draft exists and names the same package,
+- the profile digest matches,
+- the organization holds the package and its suite passed,
+- the configuration fits the schema,
+- every referenced Secret, connection, table and child exists and the
+  writer can use it,
+- the grants fit what the package declares.
+
+It then freezes the release, with the writer as its author, and the record
+is stored. If a check fails, the write is refused and the record is not
+stored. Every refused write of a Workflows record, not only a policy, names
+the field and what is allowed there:
+
+| Refused write | Message |
+| --- | --- |
+| A number out of range | `queue.ttl_seconds must be a whole number from 300 to 604800` |
+| A misspelled field | `max_actve is not a known field; did you mean max_active?` |
+| A table that never expires, without a bound | `max_records is required when ttl_seconds is 0: a table whose rows never expire must be bounded, from 1 to 10000` |
+| A package this organization does not hold | `package_sha256: this package was not submitted for this organization; submit it, then write the policy again (PACKAGE_NOT_SUBMITTED)` |
+
+The message never repeats a value you sent, so a credential pasted into the
+wrong field does not end up in an error. A field name that looks like a
+credential is not shown either: the message then names its parent.
+
+These are the reasons for a policy that is well formed but cannot be
+activated:
+
+| Reason | HTTP | Meaning and fix |
+| --- | --- | --- |
+| `PACKAGE_NOT_SUBMITTED` | 422 | This organization does not hold the package, or [no longer does](#how-long-an-organization-holds-a-package). Publish it here, or add this organization as a `--target`. |
+| `PACKAGE_PENDING` | 409 | The region is still building or testing the package. Retry after `publish` reports it ready. |
+| `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
+| `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
+| `PROFILE_MISMATCH` | 422 | `profile_sha256` does not match the draft's profile. Render the records again. |
+| `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. |
+| `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. [Write the policy again](#when-to-write-the-policy-again). |
+| `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
+| `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer, or a step writes a column that its table lacks; see [Table writes checked on save](#table-writes-checked-on-save). |
+| `GRANT_EXCEEDED` | 422 | The package or the profile uses something the policy does not grant, or `capture.fields` lists a field the package does not declare. The message names it. |
+| `CHILD_NOT_READY` | 422 | A child is not active with the pinned package, does not allow subflows, is paused, or waits for a review. |
+| `UNSUPPORTED_VERSION` | 422 | The record is not version 3, or the release was made in a format that is no longer supported. `review list` leaves such releases out, and a review of one is refused. Write the policy again to make a new release. |
+| `denied` | 403 | The writer lacks a permission the policy needs. |
+| `unavailable` | 503 | Workflows could not check the write. Retry. |
+
+`limacharlie hive set`, `hive validate`, `sync push` and the `workflow`
+commands show the message. [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md#records-the-platform-refuses)
+and the [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md#workflows)
+report each refused record with its reason, field and message. In your own
+client, see [Errors](api.md#errors).
+
+### Warnings on a policy that is taken
+
+A policy write can be taken and still come with `warnings`. Each has a
+`code`, a `field` and a `message`, a sentence that starts with the field. A
+paused policy gets none, and neither does a policy with `inspect_seconds: 0`
+for the `inspect_fields` warnings.
+
+| Code | Field | Meaning and fix |
+| --- | --- | --- |
+| `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
+| `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
+| `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
+| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. |
+| `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
+| `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
+| `highlight_never_shown` | `inspect_fields` | The name has a part such as `auth`, `token`, `headers` or `body`, which could hold a credential, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. |
+
+One warning names at most four fields, and counts the others. A client that
+does not know a code shows its message. No warning does not prove that a
+channel exists: the service cannot always look. The channel and
+`messages_not_granted` warnings show later in the workflow's
+[health](operations.md#numbers) too, as `monitor_warnings`.
+
+The answer of the write, and of a validation, has them in `warnings`.
+`limacharlie hive set` and `hive validate` print that answer, and the exit
+status stays 0.
+
+Disabling, deleting or pausing a policy, and changing only live controls or
+metadata, need no check and work even while Workflows is unavailable.
+
+The check is not the only gate. If a policy reaches Hive without it, the
+platform freezes the release when it next reads the policy, and runs every
+check again. A failure then shows as `blocked` with the reason.
+
+### Writing the same policy again changes nothing
+
+Writing the same package, profile and grants again selects the same
+release, with the same author and review state. Live controls (`paused`,
+`max_active`, `max_starts_per_hour`, `max_events_per_hour`,
+`max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
+`owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
+once and never creates a new release or a new review.
+
+### When to write the policy again
+
+A release is bound to the exact records it was checked against. After some
+changes to those records, the status is `blocked` with `STALE_REFERENCES`
+until you write the unchanged policy again. That freezes a new release,
+which needs a new review when the policy requires one.
+
+| Change | Write the policy again |
+| --- | --- |
+| A new value in any Secret, including the Secret of a shared connection | No. The next read or write uses the new value, also in runs that already started. |
+| Tags or the comment of a shared connection | No |
+| The `host`, `kind`, `header` or `secret` of a shared connection | Yes |
+| A Secret, connection, table or draft deleted and recreated under the same name | Yes |
+| A Secret, connection or table disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
+| A table's `columns` | Yes |
+| A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
+| Any change to an `ai_agent` record that a question names, tags and comment included, or the record deleted and recreated | Yes |
+| An `ai_agent` record disabled | No. Enable it again: until then the workflow is `blocked`. |
+
+A parent is also blocked when a child workflow uses the changed record. Write
+the child's policy first, then the policy of each parent. With nested children,
+start at the deepest one. If a child's policy requires review, approve its new
+release before you write the parent's policy.
+
+Git Sync, the Infrastructure extension and `sync push` skip a record that has
+not changed, so they do not write the policy again. Changing only a live
+control, a tag or the comment does not do it either. Read the record and write
+it back:
+
+```bash
+limacharlie --oid "$OID" hive get --hive-name workflow_policy --key score-entity > policy.json
+limacharlie --oid "$OID" hive set --hive-name workflow_policy --key score-entity --input-file policy.json
+```
+
+The record keeps its content, tags and comment. If someone changed it between
+the two commands, the write is refused: run both again. For many
+organizations, see
+[After you change a shared record](multi-org.md#after-you-change-a-shared-record).
+
+If the connection or its Secret is what changed, an
+[operation key](actions.md#business-keys-and-receipts) used before that ends as
+`operation_conflict`, and the change is not sent again.
+
+## Check activation status
+
+```bash
+limacharlie --oid "$OID" workflow status get score-entity
+limacharlie --oid "$OID" workflow status list --limit 50
+```
+
+Status needs `workflow_policy.get`. Read it to observe activation, never to
+complete it.
+
+| State | Meaning |
+| --- | --- |
+| `ready` | New runs start on the selected release |
+| `awaiting_review` | The policy requires review and nobody has approved this release yet |
+| `paused` | The policy sets `paused` |
+| `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. Hive hides an expired record and deletes it soon after, so `expired` comes from the expiry that Workflows saw last, also of a policy that was turned off, and only in the status of that one workflow: the list of all workflows leaves it out. A start is refused with `NOT_ACTIVE`, and the sentence says that the expiry passed. A policy deleted before its expiry is not found. |
+| `denied` | A reviewer denied this release |
+| `revoked` | The release was revoked, a [revocation](governance.md#revocation) covers it, or an [emergency stop](governance.md#emergency-stop) holds it. A stop also adds `stop`: read it first. |
+| `blocked` | A check failed after the write; read `reason` |
+
+A policy that is paused and also waits for review shows `awaiting_review`.
+The console shows `ready` as **Active**.
+
+A blocked release carries `lift`, what brings it back:
+
+| `lift` | Do this |
+| --- | --- |
+| `approve` | Another person approves the release |
+| `save` | Write the policy again, which authorizes it again |
+| `release` | A record that it uses changed, or the region no longer runs its package. For `STALE_REFERENCES`, enable the record if it is disabled, or [write the policy again](#when-to-write-the-policy-again), which makes a new release; [`fleet save-policies`](multi-org.md#after-you-change-a-shared-record) does it in many organizations. A package that the region no longer runs needs a new build: publish and release a new version. |
+
+With `blocking_child`, `lift` is about that child workflow. `lift` is absent
+when nothing blocks, while a revocation or a stop is in force (clear or lift
+it first), and when the policy is only paused or disabled.
+
+With the reason `STALE_REFERENCES`, `stale_reference` names the record that
+changed, was removed or was disabled since the release was prepared: `kind`
+is `connection`, `table`, `secret` or `ai_agent`, and `name` is the record's
+name. A run under way that asks a changed AI agent ends at the question with
+`agent_changed`. A
+target's API key is a Secret, so a target reports `secret`. Only the policy's
+own records are named. When a child's record went stale, the parent names the
+child in `blocking_child`, and the child's status names the record.
+`status get`, `status list`, `fleet status` and `release get` have the field.
+
+A start of such a release is refused with `STALE_REFERENCES`, `field`
+`<kind>s.<name>`, such as `tables.notes`, and a message such as "The table
+`notes` changed, was removed or was disabled since this release was prepared.
+Enable or restore it, or save the policy again to accept the change."
+`field` and the message need `workflow_policy.get`.
+
+Each status carries the release, intent and package digests and the
+release author. Existing runs keep the release they started with. New runs
+use the release the live policy selects.
+
+Schedules arm as soon as the release is ready, with no further call.
+
+## Optional review
+
+Set `require_review: true` in the policy to hold a new release in
+`awaiting_review` until a second person approves it. Any user or API key
+with `workflow.approve` can review, except the author of the policy.
+`review target` and the decisions need only `workflow.approve`; `review list`
+also needs `workflow.get` and `workflow_policy.get`.
+
+As with [run approvals](operations.md#who-can-decide), Workflows compares
+people. The author cannot review the release with any of their API keys. An
+organization API key is its own person, so when CI writes the policy with an
+organization key, any person or another organization key with
+`workflow.approve` can review it.
+
+Whoever may write the policy (`workflow_policy.set`) can also set
+`require_review: false`, or name themselves in `approvers`. Give
+`workflow_policy.set` only to those who may decide that.
+
+If Workflows cannot tell who wrote the policy, nobody can approve the
+release. `can_review` is then `false` for everyone. Have a user or an API
+key write a changed policy to give the new release a known author. Writing
+the same policy again does not help.
+
+`can_review` says whether you may approve the release, and `can_deny`
+whether you may deny or revoke it. The person who last changed a
+[revocation](governance.md#revocation) that covers the release may not
+approve it, but may still deny it.
+
+```bash
+limacharlie --oid "$OID" workflow review list
+limacharlie --oid "$OID" workflow review target --release-sha256 "$RELEASE"
+limacharlie --oid "$OID" workflow review approve --release-sha256 "$RELEASE" \
+  --proof-sha256 "$PROOF" --expected-revision "$REVISION" --idempotency-key "$REVIEW_KEY"
+```
+
+`review list` is the queue of releases awaiting review. Its `grant_changes`
+counts the grants that a release adds and removes compared with the last
+release its workflow ran with, and `other` counts the other fields that differ,
+such as a limit. `review target`
+shows the package, profile, grants, author and `can_review`, plus the proof
+and revision to send with the decision. When the package tags sensors with
+`sensor.tag@1`, `constant_tags` lists the tags its steps write as constants,
+and `dynamic_tags: true` says that a step computes its tags. `http_calls`
+lists each [call to an outside service](http.md#what-a-reviewer-sees) the
+release can make. Use `review deny` or
+`review revoke` with the same flags and a different key for another
+decision. In the console, the queue is **Releases to review** under
+**Approvals**.
+
+Approval activates the release and arms its schedules; no second write is
+needed. A denial or revocation sticks to the release: writing the same
+policy again cannot clear it. A denied release that is made once more, after
+nothing used it for a long time or after a
+[restore](operations.md#after-a-restore), is denied until somebody approves
+it. When a revocation is cleared, an approved
+release it covered goes back to `awaiting_review` and needs a new review.
+`reviewer` still names who approved it before. This shows when you clear
+the revocation or read the activation status, and otherwise within 10
+minutes. A new package, profile or grant is a new
+release with its own review.
+
+To see who decided, read the release:
+
+```bash
+limacharlie --oid "$OID" workflow release get --release-sha256 "$RELEASE"
+```
+
+Its `reviews` lists the newest 20 decisions, newest first, each with
+`decision` (`approve`, `deny` or `revoke`), `reviewer`, `revision` and
+`decided_ms`. For a user, `reviewer_label` is the user's email. An API key has
+no label. `submitted_ms` is when the release was frozen and, if it needs a
+review, sent for one. `connections` lists each connection alias of the
+package, with its adapter and the operations the package calls through it. In `history`, each release has `review`, its review state
+(`awaiting_review`, `approved`, `denied` or `revoked`), and `reviewer`, who
+decided last. A release that needs no review and has none has neither.
+
+A release review approves a deployment. An [action approval](operations.md#approvals)
+covers one proposed change during a run. They are separate.
+
+## Roll back
+
+Each policy keeps its last `keep_releases` (default 10, at most 100)
+releases. Rolling back is one policy write that selects an older release:
+its package, profile and grants, with today's live controls. Nothing is
+uploaded or rebuilt, and the draft can stay on the newer package.
+
+```bash
+limacharlie --oid "$OID" workflow history score-entity
+limacharlie --oid "$OID" workflow rollback score-entity --back 1
+limacharlie --oid "$OID" workflow rollback score-entity --to "$RELEASE"
+```
+
+`history` lists the retained releases, newest first, with the author, the
+package, the profile, when each was selected and its policy fields. `rollback`
+writes the policy conditionally on the live record and prints the activation
+status. In the console, open the workflow's **Release history** tab and
+select **Roll back to this**.
+
+If the write fails, the error names the release it chose. Try again with
+`--to` and that release, not with `--back`: when the first write did land,
+`--back 1` would go one release further. A status of `unknown` means that the
+policy was written but its status could not be read.
+
+- The release keeps its review state. A denied release stays denied.
+- Revocations still apply.
+- A release older than `keep_releases` is gone. Publish that commit again
+  and write both of its records.
+- With Git-managed records, revert both records in Git instead. The next
+  sync writes the older policy, which selects the retained release the same
+  way.
+- Roll back with a recent CLI when the policy has `approvers`. An older one
+  can drop the list; see [Choose who may approve](requests.md#choose-who-may-approve).
+
+### Table writes checked on save
+
+A policy write is refused with `REFERENCE_INVALID`, `field`
+`steps.<step>.ops[<i>]`, when a table write of the workflow fails in every
+run: a `put` or `merge` that names a column the table does not have, or gives
+a column a literal of the wrong type or over 8,192 bytes, and an `incr` of a
+column that is missing or does not hold numbers. The message names the step,
+the column and the table:
+
+```text
+Step `note_restart` writes the column `restarted_at_ms`, which the table
+`demo-adapter-restarts` does not have. Add the column to the table first; in a
+batch, write the table in an earlier request.
+```
+
+Git Sync, `limacharlie sync push`, a dry run and a single write all show it.
+Only a write that every run reaches is checked: a step of the workflow's own
+function on every way from the start to the end, with no `except Failed` of
+its own. A branch that reads only the profile's `config` follows the config.
+A value from data or an activity is left to the run, as are writes in a
+function that `w.map`, `w.spawn` or a child workflow runs. A paused policy,
+one with no triggers, a policy that is already live, and a rollback to a
+retained release whose package or profile no longer matches the draft are not
+checked. A write that the check leaves
+fails at its step with `table_invalid`, and the job's `detail` names the table
+and the column.
+
+When a name may be a credential, the message leaves it out, and `field` is
+`steps` when the step's name is hidden.
+
+### When a rollback is refused
+
+A release only works with the exact records it was frozen with. The rollback
+is refused, and the current release stays live, when one of them changed
+since:
+
+| Since the older release | Reason |
+| --- | --- |
+| A Secret, connection or table it uses was deleted, or deleted and recreated | `REFERENCE_INVALID` |
+| The `host`, `kind`, `header` or `secret` of a shared connection it uses changed | `REFERENCE_INVALID` |
+| The `columns` of a table it uses changed | `REFERENCE_INVALID` |
+| The draft was deleted and recreated | `CANDIDATE_RECREATED` |
+
+A new value in a Secret does not block a rollback.
+
+To go back to an older version anyway, write **both** records of that version,
+the draft and the policy. That freezes a new release with the records as they
+are now, and a reviewer approves it when the policy sets `require_review`. A
+Git revert of both records does the same. If the organization no longer holds
+the package, publish it again first.
+
+The current release can use the changed record too. Its status is then
+`blocked`, and runs in progress that use the record stop with
+`authorization_revoked`. To keep the current version,
+[write its policy again](#when-to-write-the-policy-again).
+
+Rolling back changes the release for new runs. It does not cancel runs
+already in progress or undo their external effects.
+
+## Retry without duplicating work
+
+An idempotency key names one request. Keep it with the exact request it
+identifies, and send both again to recover that request after a lost reply:
+the work is done only once. A new key is a new operation.
+A timeout after sending a mutation does not prove it failed: read the build,
+the activation status or the run before deciding what to do next.
