@@ -669,7 +669,15 @@ limacharlie workflow fleet attention --since 7d --all --output json
 - Each row has the organization, the workflow, the top-level run and its
   `subject`, or else its host. A run whose child failed or waits is listed
   too. For a `waiting` run, `expires_at_ms` is when the first of its waits
-  ends without an answer.
+  ends without an answer, and `waiting_since_ms` when the oldest of its waits
+  that still go on began.
+- With the counts, `waiting_for` says what the `waiting` runs wait for:
+  `approval`, `answer` (a question to a person, named in the policy's
+  `monitor.questions`), `signal` (which another system may send) and, when
+  there are any, `unknown`. Each stops at 100. A run with two kinds of wait
+  counts in both, so they can add up to more than `waiting`. Nobody can tell
+  what an `unknown` wait is for, so it may need a person: count it when you
+  show how many runs need one.
 - When the region of an organization does not answer, the command asks again
   for some seconds. Then it names the organization in `unknown` and exits
   with status 3, because its rows are missing. For the other reasons, see

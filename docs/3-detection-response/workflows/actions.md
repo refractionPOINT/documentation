@@ -369,7 +369,10 @@ receipt; a run that was cancelled or ran out of time meanwhile gets no result
 and starts no step. A step that
 starts later with the same key never repeats a write whose outcome is
 unknown: it waits for the same answer, and gets the first receipt when the
-write was applied. Only once the write is known not to have happened does it
+write was applied. When its look at that answer cannot go out, because the
+platform has no token for it or the destination is busy, it looks again
+within its own time limit, and waits for a person only then. It never sends
+the write again. Only once the write is known not to have happened does it
 send, with 15 minutes of its own. When the write goes to a person, a run that
 waits for it waits for the same person, also past its own time limit. Its own
 `workflow_run_unclear` does not name the other run. Settle the run that sent
@@ -912,8 +915,9 @@ cause is fixed.
 - An alert or an approval message that reached nobody shows
   `message: not_sent` in [`workflow monitors`](governance.md#monitors-and-health-thresholds),
   with the same `detail_code`.
-  It is not sent again, except the notice about workflows that need a
-  rebuild, and the approval waits on.
+  It is not sent again, except a message that only lacked a token of the
+  platform, which is tried for two minutes, and the notice about workflows
+  that need a rebuild. The approval waits on.
 - Workflows keeps only the code and its sentence, not what the service
   answered, because that can hold addresses.
 

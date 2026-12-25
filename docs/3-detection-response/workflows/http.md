@@ -413,8 +413,9 @@ While the step waits, it is `ready` with the reason `rate_limited`, and the
 job's `resend` says what happens: `reason`, `sends` (how often it went out),
 `sent_ms` (the last time), `again_ms` (when it goes out again) and
 `approval_id`, when a person approved it. The same holds for a step that waits
-because the destination was busy. The run's history has an event for each
-send. A suite and a replay do not wait: they show only how the step ended.
+because the destination was busy. For a write that another run sent, such a
+step sends nothing: `sends` and `again_ms` are about its looks at the
+outcome. The run's history has an event for each send. A suite and a replay do not wait: they show only how the step ended.
 
 ## Write only if nothing changed
 

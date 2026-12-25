@@ -41,7 +41,7 @@ hold it.
 | `connections` | Inline connections. Every operation refuses them today: use `shared_connections`. |
 | `http_hosts` | Exact hostnames a connection may reach |
 | `targets` | Other organizations the workflow may act in, each with its own identity |
-| `identity` | `hive://secret/<name>`: the identity used for native operations in this organization. Writing the policy needs `secret.get`. |
+| `identity` | `hive://secret/<name>`: the identity used for native operations in this organization. Writing the policy needs `secret.get`. A workflow cannot use a Secret with an access tag (`acl:` or `segment:`). |
 | `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case` |
 | `private_actions` | Reserved for [private actions](requests.md#private-actions). No effect yet. |
 | `ai_agents` | The `ai_agent` records that [`w.ask`](requests.md#ask-an-ai-agent) may use. Needs `limits.ai_tokens`. |
@@ -507,6 +507,10 @@ To see the alerts of a workflow and what became of their messages:
 ```bash
 limacharlie --oid "$OID" workflow monitors --workflow contain-host
 ```
+
+While the platform gets no token for a message, nothing is sent, and the
+message is tried again for up to two minutes after the alert was raised. It
+is `waiting` until then.
 
 `message` is `waiting`, `sent` (Feedback took it), `not_sent`, also when
 [nobody got it](actions.md#when-a-message-reaches-nobody), or `unconfirmed`

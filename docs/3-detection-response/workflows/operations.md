@@ -177,6 +177,12 @@ a `cursor`: read on while there is one. The counts look at the newest 20,000
 waits. With more, they have `incomplete: true` and say "at least". They
 follow the other filters, but not `--waits-for`.
 
+A run that waits for a person has `waiting_since_ms` in `run get`, and in
+`run list` in its default order: when the oldest of its waits that still
+goes on began. It is absent when that cannot be told, for example when the
+waits could not be read in time. Then say that the run waits, not since
+when: `created_ms` and `started_ms` can be hours earlier.
+
 ```bash
 limacharlie --oid "$OID" workflow run list --waits-for approval --wait-counts --top-level
 ```

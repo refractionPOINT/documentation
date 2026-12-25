@@ -302,6 +302,7 @@ for the `inspect_fields` warnings.
 | `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
+| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. |
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
 | `highlight_never_shown` | `inspect_fields` | The name has a part such as `auth`, `token`, `headers` or `body`, which could hold a credential, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. |
@@ -390,7 +391,7 @@ complete it.
 | `ready` | New runs start on the selected release |
 | `awaiting_review` | The policy requires review and nobody has approved this release yet |
 | `paused` | The policy sets `paused` |
-| `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. |
+| `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. Hive hides an expired record and deletes it soon after, so `expired` comes from the expiry that Workflows saw last, also of a policy that was turned off, and only in the status of that one workflow: the list of all workflows leaves it out. A start is refused with `NOT_ACTIVE`, and the sentence says that the expiry passed. A policy deleted before its expiry is not found. |
 | `denied` | A reviewer denied this release |
 | `revoked` | The release was revoked, a [revocation](governance.md#revocation) covers it, or an [emergency stop](governance.md#emergency-stop) holds it. A stop also adds `stop`: read it first. |
 | `blocked` | A check failed after the write; read `reason` |
