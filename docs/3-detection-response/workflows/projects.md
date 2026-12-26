@@ -320,8 +320,9 @@ side effects. An activity's output is data, not authorization.
 You need Linux or macOS, on x86-64 or ARM64, with CPython 3.13 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-The released `limacharlie` package does not include Workflows yet. These
-commands work with the first release that does.
+Workflows needs `limacharlie` 5.25.0 or later. Version 5.25.0 cannot
+download the toolchain yet, so building and testing a project wait for a
+later release.
 
 ```bash
 pip install limacharlie pytest
