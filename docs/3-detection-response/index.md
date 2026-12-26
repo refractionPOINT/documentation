@@ -443,6 +443,23 @@ Build custom detection logic with automated response actions.
 
 ---
 
+## When a Rule Matches Too Often
+
+A rule that matches 12,000 times within a minute on one LimaCharlie server is paused on that server. Your other rules keep running, and so does this rule on the other servers, so it may still produce some detections. It stays paused there until you save it again or that server restarts, which can take hours. Rules that use the `output` action have no such limit, because they are made to forward many events.
+
+When this happens to a rule you wrote, an error appears in the web app: next to the rule for 30 minutes, and under **Platform Logs** > **Errors**. You can also list it with `limacharlie org errors`.
+
+To fix it:
+
+1. **Make the rule narrower.** Add conditions so that it matches only what you want to act on: a path, a command line, a tag, or an exclusion for the program that sets it off.
+2. **Save the rule.** That turns it back on right away. If it is still too wide, it is paused again and the error comes back with a new time.
+
+[Suppression](../8-reference/response-actions.md#suppression) does not lower the count. It limits how often a rule's actions run, and a match counts even when its actions are suppressed.
+
+The error does not clear when you save the rule. Dismiss it under **Platform Logs** > **Errors**, or let it expire 7 days after it was last reported.
+
+---
+
 ## See Also
 
 - [Writing Rules](tutorials/writing-testing-rules.md)
