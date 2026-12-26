@@ -382,6 +382,9 @@ Aggregations build in-memory groupings as they scan, so very high-cardinality ag
 
 The usual cause of blowing past these numbers is grouping by a near-unique field (see [Anti-patterns](#anti-patterns) below). Group by a coarser field, or narrow the scope, so the number of groups stays bounded.
 
+!!! warning "A LIMIT does not reduce the number of groups"
+    An aggregation builds every group before it applies the `LIMIT`. Grouping by a value that is different in nearly every event, such as `routing/this`, creates about as many groups as there are events, even with `LIMIT 10`. The same goes for the distinct values that `COUNT_UNIQUE`, `SUM_UNIQUE` and `AVG_UNIQUE` keep.
+
 !!! tip
     Add `ORDER BY(...) LIMIT N` to bound the output, and project only the fields you need to shrink each row. See [Writing Efficient and Performant Queries](#writing-efficient-and-performant-queries) below.
 
@@ -564,7 +567,7 @@ This changes throughput and the total time to complete the whole search, not the
 !!! warning "Avoid these patterns"
     - `*` sensor selector with no Event Type filter over a wide time range - this scans everything and is the slowest, most expensive shape of query.
     - Returning whole events when you only need a few fields - add a projection instead.
-    - Grouping by a near-unique field such as a full command line, a raw timestamp, or a per-event identifier - this produces millions of groups and blows past the aggregation guardrails. Group by a coarser field.
+    - Grouping by a near-unique field such as a full command line, a raw timestamp, or a per-event identifier - this produces millions of groups and blows past the [aggregation guardrails](#aggregation-limits), with or without a `LIMIT`. Group by a coarser field.
     - Unbounded aggregations with no `LIMIT` - cap the output with `ORDER BY(...) LIMIT N`.
     - Counting on `LIMIT` to make a sorted or aggregated query cheaper - it still reads the whole time range. [Reduce what it scans](#make-limit-queries-scan-less) instead.
     - Paging a large export to the end in the default `interactive` mode - every page pays the same fixed per-page cost, so a long pagination pays it far more often than it needs to. Ask for [batch mode](#search-modes) instead, where it is available.
