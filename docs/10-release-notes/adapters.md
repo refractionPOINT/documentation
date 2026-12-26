@@ -26,7 +26,7 @@ These two changes correct data that arrived wrong. Check your detection rules, s
 #### Bug Fixes
 
 - Windows service: an adapter installed with `-install` and a cloud-managed configuration no longer stops when it starts. It gets its configuration from LimaCharlie and follows later changes.
-- File: with `no_follow`, each file is read once and later additions are not sent. A file that is replaced or rewritten is read again. With `inactivity_threshold` also set, the adapter could send the whole file again.
+- File: with `no_follow`, each file is read once and later additions are not sent. A file that is replaced or rewritten is read again. Before, later additions were still sent, and with `inactivity_threshold` also set the whole file could be sent again.
 - SentinelOne: a connection that breaks off during a response is retried instead of stopping the adapter.
 - Container images for Zeek, Zeek extraction and Kubernetes Pods contain the adapter version that their tag names. They could contain an older one.
 
