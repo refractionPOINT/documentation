@@ -445,9 +445,9 @@ Build custom detection logic with automated response actions.
 
 ## When a Rule Matches Too Often
 
-A rule that matches 12,000 times within a minute on one LimaCharlie server is paused on that server. Your other rules keep running, and so does this rule on the other servers, so it may still produce some detections. It stays paused there until you save it again or that server restarts, which can take hours. Rules that use the `output` action have no such limit, because they are made to forward many events.
+A rule that matches 12,000 times within a minute on one LimaCharlie server is paused on that server. Events handled by that server are no longer checked by this rule. Your other rules keep running, and so does this rule on the other servers, so it may still produce some detections. It stays paused there until you save it again or that server restarts, which can take hours. Rules that use the `output` action have no such limit, because they are made to forward many events.
 
-When this happens to a rule you wrote, an error appears in the web app: next to the rule for 30 minutes, and under **Platform Logs** > **Errors**. You can also list it with `limacharlie org errors`.
+When this happens to a rule you wrote, an error appears in the web app, next to the rule and under **Platform Logs** > **Errors**. You can also list it with `limacharlie org errors`. The mark next to the rule disappears after 30 minutes, although the rule can stay paused for hours. The error under **Platform Logs** stays longer, so check there.
 
 To fix it:
 
