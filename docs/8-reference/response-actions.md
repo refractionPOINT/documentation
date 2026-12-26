@@ -533,7 +533,7 @@ Pass event fields to the session in `data:`, not by interpolating them into `pro
 | `prompt` | In definition mode, extra instructions appended to the agent record's own prompt. See [Per-rule Augmentation](../9-ai-sessions/dr-sessions.md#per-rule-augmentation). (Required in inline mode, see above.) |
 | `data` | Extract event fields to include in the prompt as JSON. Values follow the same [transform rules](#writing-the-request-values) as `extension request`: use `{{ }}` templates. The platform marks this block as untrusted; event fields interpolated into `prompt` are not marked. See [Untrusted event data](../9-ai-sessions/dr-sessions.md#untrusted-event-data). (Both modes; in definition mode it is merged with the record's own `data`.) |
 | `profile` | Inline session configuration (tools, model, limits, external MCP servers). (Inline mode only.) |
-| `profile_name` | Reference a saved profile by name. (Inline mode only.) |
+| `profile_name` | Has no effect on sessions that a D&R rule starts. Use an inline `profile` instead. |
 
 #### Example: Inline Mode
 

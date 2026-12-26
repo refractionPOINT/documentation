@@ -550,7 +550,7 @@ Returns the most recent part of the conversation, up to about 2 MiB compressed. 
 
 ```json
 {
-  "messages": [ { "type": "user", "timestamp": "2026-12-01T10:30:00Z", "payload": { "text": "..." } } ],
+  "messages": [ { "type": "prompt", "timestamp": "2026-12-01T10:30:00Z", "payload": { "text": "..." } } ],
   "truncated": false,
   "full_history_available": true
 }
