@@ -2,14 +2,14 @@
 
 ## Overview
 
-Sensor variables are per-sensor key-value stores that allow D&R rules to share state across different rules evaluating events from the same sensor. A response action in one rule can set a variable, and a detection operator in another rule can read it — enabling patterns like conditional suppression, cross-rule coordination, and dynamic thresholds.
+Sensor variables are per-sensor key-value stores that allow D&R rules to share state across different rules evaluating events from the same sensor. A response action in one rule can set a variable, and a detection operator in another rule can read it — enabling patterns like conditional suppression, cross-rule coordination, and dynamic allowlists.
 
 Variables are:
 
 - **Scoped per sensor** — each sensor (SID) has its own independent set of variables.
 - **Stored in memory** during the sensor's connection for fast, synchronous access during rule evaluation.
 - **Persisted across reconnections** — when a sensor disconnects, its variables are saved and restored when it reconnects.
-- **Optionally time-limited** — variables can have a TTL (time-to-live) in seconds, after which they expire automatically.
+- **Time-limited** — each value has a TTL (time-to-live) in seconds, after which it expires. Always set one: without a `ttl`, a value lasts about one second.
 
 ## Setting Variables (Response Actions)
 
@@ -21,14 +21,14 @@ Use the `add var` response action to set a variable, and `del var` to remove one
 - action: add var
   name: my-variable
   value: some-value
-  ttl: 60  # optional, in seconds
+  ttl: 60  # in seconds, always set it
 ```
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
 | `name`    | Yes      | Name of the variable to set. |
-| `value`   | Yes      | Value to store. Can be a literal string or a [lookback](#using-lookbacks) like `<<event/FILE_PATH>>`. |
-| `ttl`     | No       | Time-to-live in seconds. The variable expires after this duration. If omitted, the variable persists indefinitely (until explicitly deleted or the sensor state is flushed). |
+| `value`   | Yes      | Text to store. Can be a literal string or a [lookback](#using-lookbacks) like `<<event/FILE_PATH>>`. |
+| `ttl`     | No, but always set it | Time-to-live in seconds, as a plain number (`ttl: 3600`, not `ttl: "3600"` or `ttl: 1h`). The value expires after this duration. If it is omitted or is not a number, the value lasts about one second. |
 
 A single variable name can hold **multiple values**. Each call to `add var` adds a value to the set. For example, calling `add var` with `name: seen-paths` and `value: <<event/FILE_PATH>>` across multiple events builds up a set of file paths.
 
@@ -39,7 +39,7 @@ The `ttl` is **per value**, not per variable. Each value carries its own absolut
 - **Adding new values to the same variable:** each value gets its own independent TTL timer. Values added at different times expire at different times.
 - **Re-adding a value that already exists in the set:** the TTL is **reset** (the new expiration overwrites the old one). This is useful for keeping a value "alive" as long as related activity continues — re-issue `add var` with the same value on every relevant event and it will only expire after `ttl` seconds of silence.
 - **Mixing TTLs:** within a single variable, some values can be short-lived and others long-lived; they are tracked independently.
-- **Omitting `ttl`:** the value persists indefinitely. Combined with the limits below, indefinite values can fill the variable up — prefer a TTL whenever the data is naturally bounded in time.
+- **Omitting `ttl`:** the value lasts about one second, so a rule that reads it later never finds it. There is no value that never expires: to keep one for a long time, set a long `ttl`, for example `2592000` for 30 days.
 
 #### Limits and Overrun Behavior
 
@@ -50,12 +50,12 @@ These limits exist to keep per-sensor state bounded. **Exceeding either limit is
 | Limit exceeded | Effect |
 |----------------|--------|
 | The 33rd unique value is added to a single variable | The **entire variable** (all of its values) is cleared, and `add var` returns an error. The new value is also lost. |
-| The 17th distinct variable name is added to a sensor | **All variables** for that sensor are cleared, and `add var` returns an error. |
+| A sensor goes over 16 variable names | The next `add var` clears **all variables** for that sensor and returns an error. Its own value is also lost. |
 
 Because of this, you should design rule sets so the limits are not approached in normal operation:
 
-- Always set a `ttl` unless you are certain the value set is naturally bounded.
-- If you are using `<<event/...>>` lookbacks to populate a variable from a high-cardinality field (file paths, command lines, IPs), use a short TTL so the set self-prunes.
+- Keep each `ttl` as short as the rule allows.
+- Do not fill a variable from a field that can take more than 32 different values in a minute (file paths, command lines, IPs on a busy host). An expired value can still count toward the limit for about a minute, so a short TTL does not prevent an overrun by itself.
 - Do not split unrelated state across many small variables on the same sensor; combine related state where possible.
 
 Re-adding a value that is already present is **not** counted against the value limit (it just refreshes the existing entry's TTL), so refreshing a small fixed set of values with `add var` is safe.
@@ -98,7 +98,7 @@ The `value` parameter supports lookback syntax (`<<path>>`) to extract values fr
   ttl: 300
 ```
 
-This stores the actual file path from the event that triggered the rule.
+This stores the actual file path from the event that triggered the rule. Only text fields can be stored: a lookback to a number or a boolean, such as `<<event/PROCESS_ID>>`, stores nothing.
 
 ## Reading Variables (Detection Operators)
 
@@ -114,8 +114,8 @@ The `[[variable_name]]` syntax works with these operators:
 - `contains`
 - `starts with`
 - `ends with`
-- `is greater than`
-- `is lower than`
+
+Values are stored as text and only match text fields. `is greater than` and `is lower than` accept a `[[variable_name]]` when the rule is saved but never match, and `is` never matches a numeric field.
 
 ### Basic Example
 
@@ -304,7 +304,7 @@ Because sensor variables are stored in memory on the analytics node processing t
 
 ### State Persistence
 
-Variables are persisted when a sensor disconnects and restored when it reconnects. The TTL continues to count down during the disconnection — if a variable's TTL expires while the sensor is offline, it will not be restored.
+Variables are persisted when a sensor disconnects and restored when it reconnects. The TTL continues to count down during the disconnection — if a variable's TTL expires while the sensor is offline, it will not be restored. When the host reboots, all of the sensor's variables are cleared.
 
 ### Visibility
 

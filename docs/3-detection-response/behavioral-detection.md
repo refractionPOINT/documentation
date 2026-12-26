@@ -81,6 +81,7 @@ respond:
       keys:
         - 'first-login-src'
         - '{{ .event.USER_NAME }}'
+        - '|'
         - '{{ .event.SOURCE_IP }}'
 ```
 
@@ -140,8 +141,11 @@ respond:
       keys:
         - 'first-asn'
         - '{{ .event.USER_NAME }}'
+        - '|'
         - '{{ (index .mtd "api_ip-asn").autonomous_system_number }}'
 ```
+
+The `'|'` keeps the two values apart. Keys are joined with nothing between them, so without it `user1` on ASN `2345` and `user12` on ASN `345` would share one key.
 
 **First time a threat-intel-matched hash appears on a host:**
 
@@ -286,6 +290,7 @@ respond:
       keys:
         - 'lateral-dedup'
         - '{{ .event.USER_NAME }}'
+        - '|'
         - '{{ .routing.hostname }}'
 ```
 

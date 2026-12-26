@@ -81,9 +81,11 @@ respond:
       Focus specifically on credential-theft TTPs for this trigger.
     # Merged with the ai_agent record's data: extraction; rule keys win
     data:
-      trigger_rule: "credential-dumping-suspect"
-      detection_name: "{{ .detect.cat }}"
+      trigger_rule: '{{ "credential-dumping-suspect" }}'
+      detection_name: "{{ .cat }}"
 ```
+
+The example is for a rule with `target: detection`, where templates read the detection itself: `{{ .cat }}` is the detection name and `{{ .detect.event.FILE_PATH }}` a field of the event behind it.
 
 `debounce_key` can also be set at the action level even in definition mode (it overrides the value on the `ai_agent` record):
 
@@ -114,13 +116,12 @@ Use the `data` parameter to extract specific fields and include them as structur
     sensor_id: "{{ .routing.sid }}"
     process_path: "{{ .event.FILE_PATH }}"
     command_line: "{{ .event.COMMAND_LINE }}"
-    parent_process: "{{ .event.PARENT/FILE_PATH }}"
-    detection_name: "{{ .detect.cat }}"
+    parent_process: "{{ .event.PARENT.FILE_PATH }}"
 ```
 
 The extracted data is appended to the prompt as a marked block of untrusted data, described in [Untrusted event data](#untrusted-event-data).
 
-Each value is a template. A string with no `{{ }}` is read as a path into the event instead, which is how the `data:` of an `ai_agent` record is usually written (`hostname: routing.hostname`). Both forms follow the [transform rules](../8-reference/response-actions.md#writing-the-request-values) used by `extension request`.
+Each value is a template. A string with no `{{ }}` is read as a path into the event instead, which is how the `data:` of an `ai_agent` record is usually written (`hostname: routing.hostname`). In a template, separate nested fields with a dot, not a slash. One invalid template drops all of the extracted data. Both forms follow the [transform rules](../8-reference/response-actions.md#writing-the-request-values) used by `extension request`.
 
 ### Untrusted event data
 
@@ -190,10 +191,17 @@ Prevent duplicate sessions for the same event using `idempotent_key`:
   prompt: "Investigate this detection..."
   anthropic_secret: hive://secret/anthropic-key
   lc_api_key_secret: hive://secret/lc-api-key
-  idempotent_key: "{{ .detect.detect_id }}"
+  idempotent_key: "{{ .detect_id }}"
 ```
 
 If a session with the same idempotent key was recently created (within 24 hours), the action is skipped.
+
+Pick a field that exists for the target of the rule:
+
+- With `target: detection`, use `{{ .detect_id }}`, the ID of the detection.
+- In a rule on events, use `{{ .routing.event_id }}`. There is no `detect_id` in an event.
+
+A template that points to a missing field gives the same text for every event. All of them then share one key, and only one session starts every 24 hours.
 
 ### Debounced Sessions
 
@@ -453,7 +461,6 @@ The session reaches LimaCharlie through the auto-installed `limacharlie` CLI —
 ```yaml
 detect:
   target: detection
-  event: "*"
   op: is greater than
   path: priority
   value: 3
@@ -475,7 +482,7 @@ respond:
       - Suggested long-term mitigations
     anthropic_secret: hive://secret/anthropic-key
     lc_api_key_secret: hive://secret/lc-api-key
-    idempotent_key: "{{ .detect.detect_id }}"
+    idempotent_key: "{{ .detect_id }}"
     profile:
       max_turns: 100
       max_budget_usd: 10.0
@@ -631,7 +638,6 @@ The D&R rule becomes minimal — just a reference to the agent definition:
 ```yaml
 detect:
   target: detection
-  event: "*"
   op: is greater than
   path: priority
   value: 3
