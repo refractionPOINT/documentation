@@ -318,7 +318,7 @@ Event 7 looks like this in full:
 }
 ```
 
-Without `ORDER BY`, the rows of a `GROUP BY` result come back in no particular order, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
+Without `ORDER BY`, the order of the rows of a `GROUP BY` result is not guaranteed, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
 
 ### COUNT
 
@@ -693,7 +693,26 @@ LIMIT <N>
 -1h | * | NEW_PROCESS | event/FILE_PATH ends with ".exe" LIMIT 100
 ```
 
-`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection.
+`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection. A negative `LIMIT` is rejected; leave the `LIMIT` out to get every result.
+
+What `LIMIT` does depends on the query:
+
+| Query | What `LIMIT N` returns | Does it scan less? |
+|-------|------------------------|--------------------|
+| Filter, or a projection that only selects fields | The first `N` matching events found. | Yes. The search can stop once it has `N` events. |
+| Stateful filter, such as `with child` | Up to `N` matches. | No |
+| `ORDER BY` | The first `N` rows of the whole time range, in sorted order. | No |
+| Aggregation (`COUNT`, `SUM`, `GROUP BY`, and similar) | `N` finished groups. Every count, sum and other value covers the whole time range. | No |
+
+`LIMIT` never changes the values of an aggregation. This query returns one row, with the count of every matching event, with or without the `LIMIT`:
+
+```lcql
+-1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT == 443 | COUNT(event) as Connections LIMIT 5
+```
+
+A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns any `N` of the groups, not necessarily the largest ones. Which groups you get, and their order, are not guaranteed and can change between runs or over time, so do not rely on them even if repeated runs return the same groups. The values of each returned group are still complete. To choose the groups, add an `ORDER BY`. For example, `COUNT(event) as n GROUP BY(host) ORDER BY(n desc) LIMIT 10` returns the 10 hosts with the most events.
+
+To make a query with a `LIMIT` faster or cheaper, see [Make LIMIT Queries Scan Less](query-limits-and-performance.md#make-limit-queries-scan-less).
 
 ### Top N Noisiest Destination Ports
 

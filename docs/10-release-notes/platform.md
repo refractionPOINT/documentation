@@ -5,6 +5,31 @@ Release notes for platform announcements, the command line interface and the SDK
 !!! tip "Subscribe"
     Get each release as it ships with the [Platform announcements RSS feed](https://docs.limacharlie.io/10-release-notes/platform.xml) or [CLI RSS feed](https://docs.limacharlie.io/10-release-notes/cli.xml).
 
+## 2026-12-28
+
+### Platform: Complete results for LIMIT and for fields inside lists
+
+An LCQL `LIMIT` now always applies to the finished result of an aggregation or an `ORDER BY`, never to the events it is computed from. Searches also read fields inside lists the same way in every part of a query.
+
+#### Bug Fixes
+
+- **Aggregations with a `LIMIT`**: a `COUNT`, `SUM`, `GROUP BY` or similar could stop reading early and return values that were too low, or miss groups. It happened when the filter used certain conditions, such as a list position (`event/NETWORK_ACTIVITY/[0]/...`), a wildcard inside a path, or `is tagged`. These searches now read the whole time range, so the values are the same with and without the `LIMIT`.
+- **`ORDER BY` with a `LIMIT`, without an aggregation**: the search could sort only the first events it found. It now returns the first rows of the whole time range.
+- **List positions and wildcards in `GROUP BY` and aggregated fields**: a path such as `event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT` could be read as empty, which put every event in one group. It now returns the event's value.
+- **Fields inside a list, without a position**: in a search that aggregates or selects fields, a path such as `event/NETWORK_ACTIVITY/DESTINATION/PORT` could find nothing. It now finds the field in every item of the list, in the filter, the selected fields, `GROUP BY` and aggregations.
+- **Negative `LIMIT`**: a search with a negative `LIMIT` is now rejected with a clear error.
+
+#### What to expect
+
+- Affected searches can return different, correct results from now on. If you saved or reported numbers from one, run it again.
+- Aggregations and sorted searches that used to stop early read the whole time range, so they can take longer and cost more than before. See [Make LIMIT Queries Scan Less](../4-data-queries/query-limits-and-performance.md#make-limit-queries-scan-less) for how to reduce both.
+- With a path that has no position, an event with several items in the list is grouped by its whole list of values. Use a position, such as `[0]`, to group by one item.
+- A search with a `LIMIT` but no sort, aggregation or stateful filter still stops as soon as it has enough events.
+
+See [LIMIT Syntax](../4-data-queries/lcql-examples.md#limit-syntax).
+
+---
+
 ## 2026-12-06
 
 ### Platform: Add people without an account
