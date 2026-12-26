@@ -5,7 +5,7 @@
 A Sensor is anything that sends telemetry to LimaCharlie. There are two kinds:
 
 - **Endpoint agents** (EDR) run on a host. They send its telemetry and can take action on it.
-- **Adapters** bring in telemetry from external sources, such as cloud platforms, SaaS applications and log files. They are read-only: they send data, and cannot take action on the source.
+- **Adapters** bring in telemetry from external sources, such as cloud platforms, SaaS applications and log files. They only collect data, and cannot take response actions on the source. Some, such as AWS S3, delete the files they have read: see [Adapters](#adapters) below.
 
 ### Endpoint Agents
 

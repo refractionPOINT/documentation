@@ -237,7 +237,7 @@ texts in `error`:
 | `sample submission is not enabled for this organization` | You have not opted in |
 | `sample submission is not available in this datacenter` | Your datacenter has no submissions store |
 | `the message's raw copy is no longer stored, so it cannot be submitted` | The raw copy aged out or was never stored |
-| `submit_sample is an analyst action: automation, D&R rules and the AI agent may not send mail to LimaCharlie` | The request came from automation, a D&R rule or the AI agent |
+| `submit_sample is an analyst action: automation, D&R rules and the AI agent may not send mail to LimaCharlie` | The request came from an automation or a D&R rule. An AI agent that uses an API key with `mailsec.act` is not refused |
 
 A missing or unknown `category`, or a missing or over-long `reason`, is refused
 with an HTTP 400 before anything is sent.
