@@ -423,8 +423,6 @@ name: windows
 - action: re-enroll
 ```
 
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
-
 ---
 
 ## See Also

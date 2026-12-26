@@ -99,6 +99,7 @@ Event fields go in `data:`, which the platform marks as untrusted for the model.
 - [Architecture](architecture.md) - How the platform is organized, the isolation model
 - [D&R-Driven Sessions](dr-sessions.md) - Automated sessions triggered by D&R rules
 - [User Sessions](user-sessions.md) - Interactive sessions via web UI or API, including the session lifecycle
+- [UI Actions](ui-actions.md) - Buttons in the web app that start one of your agents or playbooks on what you are looking at
 - [Session History and Retention](session-history.md) - 90 day retention, `truncated` history and full transcript download
 - [Session Ended Event](session-ended-event.md) - The `ai_session_ended` event for Outputs and D&R rules
 - [SOC Bots](soc-bots.md) - Named bots, groups and ready-made teams in the web app
@@ -106,7 +107,7 @@ Event fields go in `data:`, which the platform marks as untrusted for the model.
 - [Tool Permissions & Profiles](tool-permissions.md) - How `allowed_tools`, `denied_tools`, and `permission_mode` work
 - [Runner Environment](runner-environment.md) - CLI tools, language runtimes, and reference data pre-installed in the session container
 - [Rich Cards & Slash Commands](rich-cards.md) - Interactive cards the agent renders inline, and the `/` commands that summon them
-- [AI Skills](skills.md) - Reusable Claude Code skill definitions stored in your org
+- [AI Skills](skills.md) - Reusable procedures stored in your org that agents can fetch
 - [AI Memory](memory.md) - Per-agent persistent memory with partial-merge writes
 - [API Reference](api-reference.md) - REST API and WebSocket protocol
 - [Cost Tracking & Savings](cost-tracking.md) - AI spend, analyst-equivalent value, and net savings measured from your case resolution mix

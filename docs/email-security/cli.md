@@ -82,6 +82,11 @@ limacharlie mailsec message list --lane backfill            # historical analysi
 limacharlie mailsec message list --exclude-state spam       # leave out mail filed as junk by the provider
 limacharlie mailsec message list --link-domain evil.example # IOC pivot
 limacharlie mailsec message list --attachment-sha256 <sha>  # IOC pivot
+limacharlie mailsec message list --sender-domain evil.example --direction inbound
+limacharlie mailsec message list --severity high --severity critical --state delivered
+limacharlie mailsec message list --min-score 60 --disposition none      # high scores nobody has triaged
+limacharlie mailsec message list --search "invoice overdue" --since 2026-09-01T00:00:00Z
+limacharlie mailsec message list --group-id <group_id>      # every recipient copy of one message
 limacharlie mailsec message get <msg_uuid>
 limacharlie mailsec message similar <msg_uuid>              # who else got it
 limacharlie mailsec message eml <msg_uuid> --justification "INC-4471 credential harvest" --out-file suspect.eml
@@ -98,6 +103,14 @@ limacharlie mailsec message action <msg_uuid> --action restore_message
 limacharlie mailsec message bulk-action --action quarantine_message --input-file uuids.txt
 limacharlie mailsec message bulk-action --action quarantine_message --input-file uuids.txt --confirm <token> --reason "INC-4471"
 limacharlie mailsec message bulk-status <bulk_id>
+
+# Message groups: every recipient copy of one message, handled together
+limacharlie mailsec group list --severity high --severity critical --disposition none
+limacharlie mailsec group list --all --since 2026-09-01T00:00:00Z          # include groups that were not flagged
+limacharlie mailsec group get <group_id>
+limacharlie mailsec group preview <group_id> --action quarantine_message --reason "INC-4471"
+limacharlie mailsec group status <job_id>
+limacharlie mailsec group confirm <job_id> --confirmation <token>
 
 # Sample submission (opt-in): copy ONE message to LimaCharlie, list it, withdraw it
 limacharlie mailsec message submit-sample <msg_uuid> --category missed_threat --reason "credential phish we did not flag"
@@ -133,6 +146,8 @@ limacharlie mailsec banner preview --file banner.json --verdict malicious
 
 # Analysis and setup
 limacharlie mailsec analyze --file suspect.eml --org-domain corp.example
+limacharlie mailsec analyze --file suspect.eml --org-domain corp.example --with-org-context
+limacharlie mailsec analyze --file sent.eml --direction outbound
 limacharlie mailsec connection test gws-exp
 limacharlie mailsec onboarding --provider gworkspace
 limacharlie mailsec onboarding --provider imap
@@ -148,6 +163,19 @@ limacharlie mailsec tenant purge
 
 `--lane` cannot be combined with `--mailbox`, `--sender-email` or `--campaign-id`;
 it filters where a message was judged, not its threat verdict.
+
+`--search` needs a bound: `--since`, a single `--verdict`, or an exact filter such as
+`--mailbox` or `--sender-email`. The API refuses a search over the whole index.
+
+`group confirm` must run with the same login or API key that ran `group preview`. The
+job covers the copies that existed when the preview was made. See
+[Message Groups](groups.md#from-the-command-line).
+
+`analyze` scores a file without storing it or changing any sender history. By default it
+uses only the file. `--with-org-context` also reads your organization's sender profiles,
+domain age, thread history and VIP lists, and that read is audited. Attachment
+scanning and link detonation do not run in either case, so the score can differ from the
+one a delivered message gets. The output lists the evidence that was not available.
 
 ## Things worth knowing before you script this
 

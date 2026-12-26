@@ -28,7 +28,18 @@
 
 As a prerequisite you must have on hand the LimaCharlie Sensor installer package (`.pkg`). Download it from <https://downloads.limacharlie.io/sensor/mac/pkg>; the same package works on Intel and Apple silicon.
 
+### Give the package its installation key
+
 The package does not contain an installation key. During the install it reads the key from a file named `lc_installation_key.txt` in the same folder as the package, or asks for it in a dialog on the Mac when that file is missing.
+
+Jamf Now only sends the package: it can't place a file next to it, and it has no setting for the key. So with Jamf Now, somebody has to be logged in on the Mac and paste the [installation key](../../installation-keys.md) into the dialog. If they click Cancel, the sensor is not installed. On a Mac that already has the sensor, the package first asks whether to reinstall or uninstall it.
+
+For an installation that needs nobody at the Mac, don't use the package from Jamf Now. Keep the provisioning profile in Jamf Now, and install the sensor with a tool that can run a script on the Mac as root:
+
+- **Remote management tool or shell access:** run the [install script](sequoia.md#install-script), which takes the key as an argument.
+- **Jamf Pro:** run the sample installation script from a policy. See [Install the sensor with a policy](mdm-profiles.md#install-the-sensor-with-a-policy).
+
+### Upload the package
 
 1. Choose the "Apps" tab in the Jamf Now sidebar. It will show "No apps yet, let's fix that."
 2. Click "Add an App".
@@ -136,7 +147,8 @@ The following recipe presumes the use of MacOS 13 (Ventura).
 
 ![image.png](../../../assets/images/image(136).png)
 
-1. Observe after a few moments that both the provisioning profile and the LimaCharlie sensor have been installed on the subject Mac.
+1. When the package asks for the installation key on the Mac, paste it. See [Give the package its installation key](#give-the-package-its-installation-key).
+2. Observe after a few moments that both the provisioning profile and the LimaCharlie sensor have been installed on the subject Mac.
 
    1. The Mac appear in the Jamf Devices list on the Blueprints tab with the label "Settings applied". (It may initially appear as "Settings not applied"; simply refresh the page.)
 

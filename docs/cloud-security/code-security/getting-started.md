@@ -61,8 +61,8 @@ to pushes and pull requests. Nobody has to configure a webhook by hand.
    unique on GitHub.
 3. Choose the options:
     - **Allow AutoFix to open fix pull requests** gives the App **Contents: Read
-      and write**. Leave it off unless you want
-      [AutoFix pull requests](autofix.md). You can grant it later.
+      and write**. Leave it off: [AutoFix](autofix.md) is not available yet, and
+      you can grant the permission later.
     - **Turn on code scanning with pull-request checks** creates a
       [starter policy](#the-starter-policy). It is offered, and ticked, only when
       the organization has no code-scanning policy yet.
@@ -172,7 +172,7 @@ is nothing extra to grant.
 
 GitLab code scanning works for **GitLab.com** only. A self-managed GitLab
 instance can be connected for inventory, but its projects cannot be scanned.
-Pull-request checks, push rescans and AutoFix are GitHub-only. GitLab and
+Pull-request checks and push rescans are GitHub-only. GitLab and
 Bitbucket repositories are scanned on the policy's schedule.
 
 ## Create a policy
@@ -239,4 +239,4 @@ If a repository stays unscanned, see [Troubleshooting](troubleshooting.md).
 
 - [Working with results](results.md): triage what the first scan found.
 - [Pull-request checks and push rescans](pull-requests.md): catch problems before they merge.
-- [AutoFix pull requests](autofix.md): have LimaCharlie open dependency upgrades.
+- [AutoFix pull requests](autofix.md): have LimaCharlie open dependency upgrades. Not available yet.

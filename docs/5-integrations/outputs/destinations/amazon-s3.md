@@ -10,10 +10,10 @@ If you have your own visualization stack, or you just need the data archived, yo
 - `sec_per_file`: the number of seconds after which a file is cut and uploaded (default 120, maximum 3600).
 - `is_compression`: if set to "true", data will be gzipped before upload.
 - `is_indexing`: if set to "true", files are written under a time-based directory structure (`year/month/day/hour/`) instead of flat files with random names. See [File organization](#file-organization) below.
-- `region_name`: the region name of the bucket, it is recommended to set it, though not always required.
+- `region_name`: the region name of the bucket. Defaults to `us-east-1`.
 - `endpoint_url`: optionally specify a custom endpoint URL, usually used with region\_name to output to S3-compatible 3rd party services.
 - `dir`: the directory prefix
-- `is_no_sharding`: do not add a shard directory at the root of the files generated.
+- `is_no_sharding`: with `is_indexing`, do not add a shard directory at the root of the files generated.
 - `is_json_list`: if set to "true", each file is a JSON list instead of newline-separated JSON.
 - `is_force_path_style`: if set to "true", use path-style URLs (`https://endpoint/bucket/key`). Some S3-compatible services set through `endpoint_url` need it.
 
@@ -48,7 +48,7 @@ For example: `logs/1/2026/7/7/13/d1b2c3d4-e5f6-7890-abcd-ef1234567890_12.gz`
 - Directory components are not zero-padded (July is `7`, not `07`), so a plain lexical sort of object keys will not be strictly chronological; parse the path components numerically if ordering matters.
 - The frequency at which new files are created is controlled by `sec_per_file`.
 
-The `is_compression` flag, if on, will compress each file as a GZIP when uploaded (adding a `.gz` extension). It is recommended you enable `is_compression`.
+The `is_compression` flag, if on, will compress each file as a GZIP when uploaded. It is recommended you enable `is_compression`. The `.gz` extension is added only when `is_indexing` is on: without it, compressed files keep a plain random name.
 
 ## AWS IAM Configuration
 

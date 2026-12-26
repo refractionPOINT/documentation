@@ -465,6 +465,23 @@ Removes a tag from a Hive record.
   tag: high-hit
 ```
 
+### webhook accept, webhook reject
+
+Marks a request sent to a [webhook adapter](../2-sensors-deployment/adapters/tutorials/webhook-adapter.md) as accepted or rejected, before the sender gets an answer. Both actions only work in rules with [`target: webhook`](../3-detection-response/alternate-targets.md#webhook-target), and take no parameters.
+
+```yaml
+- action: webhook accept
+```
+
+```yaml
+- action: webhook reject
+```
+
+- `webhook reject` wins when rules disagree: one matching reject rule rejects the request.
+- A rejected request is still ingested. The sender is told that it was rejected, and its events are marked.
+- `webhook accept` matters when the webhook sets `default_reject`, which rejects every request that no rule accepts.
+- The webhook must have `dr_rules` enabled. See [Accepting and rejecting requests with D&R rules](../2-sensors-deployment/adapters/tutorials/webhook-adapter.md#accepting-and-rejecting-requests-with-dr-rules-dr_rules).
+
 ### start ai agent
 
 Spawns a Claude AI session to perform automated investigation, analysis, or response actions. See [AI Sessions](../9-ai-sessions/index.md) for full documentation.
@@ -516,7 +533,7 @@ Pass event fields to the session in `data:`, not by interpolating them into `pro
 | `prompt` | In definition mode, extra instructions appended to the agent record's own prompt. See [Per-rule Augmentation](../9-ai-sessions/dr-sessions.md#per-rule-augmentation). (Required in inline mode, see above.) |
 | `data` | Extract event fields to include in the prompt as JSON. Values follow the same [transform rules](#writing-the-request-values) as `extension request`: use `{{ }}` templates. The platform marks this block as untrusted; event fields interpolated into `prompt` are not marked. See [Untrusted event data](../9-ai-sessions/dr-sessions.md#untrusted-event-data). (Both modes; in definition mode it is merged with the record's own `data`.) |
 | `profile` | Inline session configuration (tools, model, limits, external MCP servers). (Inline mode only.) |
-| `profile_name` | Reference a saved profile by name. (Inline mode only.) |
+| `profile_name` | Has no effect on sessions that a D&R rule starts. Use an inline `profile` instead. |
 
 #### Example: Inline Mode
 

@@ -79,7 +79,7 @@ flowchart LR
   provide must carry the `ai_agent.operate` permission on that org. The agent only
   ever has the access those credentials grant.
 
-Launching a configured agent through a UI action uses the caller's
+Launching a configured agent through a [UI action](ui-actions.md) uses the caller's
 `ai_agent.exec` permission. The credentials used inside that session need
 `ai_agent.operate` and the ordinary permissions for the agent's work. See
 [AI agent permissions](../8-reference/permissions.md#ai_agentexec-launch-a-configured-agent)

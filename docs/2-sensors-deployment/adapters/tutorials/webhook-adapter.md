@@ -16,7 +16,6 @@ Webhook adapters can be created either through the webapp, API, or CLI. Before c
         "signature_secret": "",
         "signature_header": "",
         "signature_scheme": "",
-        "events_path": "",
         "client_options": {
             "hostname": "<any_name>",
             "identity": {
@@ -36,7 +35,8 @@ Field descriptions:
 - `signature_scheme`, `signature_header`, `signature_secret`: optional verification of a signature the sender computes over each request. Leave all three empty to authenticate with `secret` alone. The supported schemes are `hmac-sha256`, `standard-webhooks` and `custom`. See [Signature verification](#signature-verification).
 - `signature`: the settings of the `custom` scheme (algorithm, keys, headers, signed payload). Only valid with `signature_scheme: custom`. See [The `custom` scheme](#the-custom-signature-scheme).
 - `challenge`: optional reply to the registration handshake some platforms run before they start sending events (a token you must echo back). See [Registration challenges](#registration-challenges-challenge).
-- `events_path`: optional path to a list of events inside each JSON object the sender posts, for senders that batch several events in an envelope. See [Splitting batched events](#splitting-batched-events-events_path).
+- `dr_rules`: optional, evaluate D&R rules on each request as it arrives, and tell the sender whether it was accepted. See [Accepting and rejecting requests with D&R rules](#accepting-and-rejecting-requests-with-dr-rules-dr_rules).
+- `client_options.mapping.events_path`: optional path to a list of events inside each JSON object the sender posts, for senders that batch several events in an envelope. See [Splitting batched events](#splitting-batched-events-events_path).
 - `client_options.hostname`: provide your own name for the webhook adapter.
 - `client_options.identity.oid`: the OID of the organization you wish to send to.
 - `client_options.identity.installation_key`: the installation key to be used for the adapter.
@@ -114,7 +114,7 @@ A webhook request is answered with one of these status codes. Senders that retry
 
 | Status | Meaning |
 |--------|---------|
-| `200` | The events were accepted and queued for ingestion. The body is `{"success":true}`, or a JSON-RPC 2.0 response when the request itself is a JSON-RPC 2.0 request. |
+| `200` | The events were accepted and queued for ingestion. The body is `{"success":true}`, or a JSON-RPC 2.0 response when the request itself is a JSON-RPC 2.0 request. With [D&R rules](#accepting-and-rejecting-requests-with-dr-rules-dr_rules) on the webhook, a rejected request also gets a `200`, with `"success":false,"rejected":true` in the body. |
 | `400` | The body could not be parsed, or the compressed body is corrupt, or the URL is malformed. |
 | `401` | The secret is wrong, or the signature is missing or invalid. |
 | `409` | The same signed delivery is already being processed. The response carries a `Retry-After` header; the sender should retry later. |
@@ -335,7 +335,30 @@ Some platforms push several events in a single request, wrapped in an envelope, 
 {"jsonrpc": "2.0", "method": "addEvents", "params": {"events": [{"id": 1}, {"id": 2}, {"id": 3}]}, "id": 123}
 ```
 
-By default this whole envelope is ingested as a single event. Set `events_path` to the location of the list inside the envelope, as object keys separated by `/` (here `params/events`), to ingest each element of the list as its own event instead:
+By default this whole envelope is ingested as a single event. Set `client_options.mapping.events_path` to the location of the list inside the envelope, as object keys separated by `/` (here `params/events`), to ingest each element of the list as its own event instead:
+
+```json
+{
+    "sensor_type": "webhook",
+    "webhook": {
+        "secret": "some-secret-value-hard-to-predict",
+        "client_options": {
+            "hostname": "<any_name>",
+            "identity": {
+                "oid": "<oid>",
+                "installation_key": "<installation_key>"
+            },
+            "platform": "json",
+            "sensor_seed_key": "<any-super-secret-seed-key>",
+            "mapping": {
+                "events_path": "params/events"
+            }
+        }
+    }
+}
+```
+
+An `events_path` directly under `webhook`, as in older examples, is no longer accepted. Move it to `client_options.mapping`. The option works the same way for [every Adapter](../usage.md#splitting-batched-events).
 
 - Each object in the list becomes an event.
 - Each string in the list is handled like a line of newline-separated text, so formats such as CEF go through the adapter's normal text parsing.
@@ -344,16 +367,91 @@ By default this whole envelope is ingested as a single event. Set `events_path` 
 - If the path is missing from an object, does not lead to a list, or leads to a list that would produce no event (empty, or only empty strings), that object is ingested unchanged. This keeps pings and test messages, and means a request is never acknowledged with nothing ingested.
 - Keys are matched exactly, and `events_path` has no wildcards or list indexes. It is applied to each JSON object of the request, so it also works with the list and newline-separated formats above. It is not applied to form-encoded bodies.
 
-Signature verification, if enabled, is computed over the original request body. Detection rules that you attach to the webhook (`dr_rules`) are evaluated on each split event.
+Signature verification, if enabled, is computed over the original request body. Rules on the webhook ([`dr_rules`](#accepting-and-rejecting-requests-with-dr-rules-dr_rules)) see the request as the sender posted it, before it is split.
+
+## Accepting and rejecting requests with D&R rules (`dr_rules`)
+
+A webhook can evaluate D&R rules on each request before it answers the sender. Rules mark a request as accepted or rejected. Use this to separate the requests you trust from the others, or to tell the sender that a request was not what you expect.
+
+**A rejected request is still ingested.** Rejecting changes the reply and marks the events. It doesn't drop them.
+
+```yaml
+sensor_type: webhook
+webhook:
+  secret: some-secret-value-hard-to-predict
+  dr_rules:
+    enabled: true
+    fail_closed: false
+    default_reject: false
+  client_options:
+    hostname: my-webhook
+    identity:
+      oid: <oid>
+      installation_key: <installation_key>
+    platform: json
+    sensor_seed_key: my-webhook
+```
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `enabled` | `false` | Evaluate rules on the requests this webhook receives |
+| `default_reject` | `false` | When `true`, reject every request that no `webhook accept` rule matches, including when you have no rule |
+| `fail_closed` | `false` | What to do when a rule can't be evaluated or the rules can't be loaded. `false` accepts the request unless another rule rejects it. `true` rejects it |
+
+### Which rules are evaluated
+
+The webhook uses the enabled rules of your Organization that have `target: webhook` and a `webhook accept` or `webhook reject` action. The same rules apply to all the webhooks with `dr_rules` enabled. See [Webhook Target](../../../3-detection-response/alternate-targets.md#webhook-target) for how to write them, and [Response Actions](../../../8-reference/response-actions.md) for the two actions.
+
+- One matching `webhook reject` rule is enough to reject a request, even if other rules accept it.
+- The result applies to the whole request. If it holds several events and a rule rejects one of them, all of them are marked as rejected. [OpenTelemetry requests](otel-webhook.md) are the exception: each record is evaluated and marked on its own.
+- With `events_path`, rules see the whole envelope, and each event split from it gets the same marks.
+
+### What the sender receives
+
+A request rejected by a rule is answered with a `200`, so that the sender doesn't send it again:
+
+```json
+{"success":false,"rejected":true,"rule":"dr-general/my-rule"}
+```
+
+`rule` is the rule that rejected the request. It is absent when the request was rejected by `default_reject`. If the request is a JSON-RPC 2.0 request, this object is the `result` of the JSON-RPC response.
+
+An accepted request gets the usual `{"success":true}`. OpenTelemetry senders always get a success, with a message that says how many records were rejected.
+
+### How events are marked
+
+While `dr_rules` is enabled, every event the webhook ingests carries these fields:
+
+| Field | Description |
+|-------|-------------|
+| `__lc_accepted` | `true` if the request was accepted, `false` if it was rejected |
+| `__lc_rule_match` | The rule that decided, for example `dr-general/my-rule`. Absent when no rule matched |
+
+A line of text becomes a JSON object with the same fields, and the text is in the `_` field.
+
+You can use the fields in other D&R rules and in searches. For example, this rule creates a detection for each event of a rejected request:
+
+```yaml
+detect:
+  event: json
+  op: is
+  path: event/__lc_accepted
+  value: false
+respond:
+  - action: report
+    name: Rejected webhook request
+```
+
+`json` is the event type of webhook events with `platform: json`, unless the adapter sets an `event_type_path`. Rely on these fields only for webhooks with `dr_rules` enabled. Otherwise nothing stops a sender from adding them to its own events.
 
 ## Example: Bitdefender GravityZone Event Push Service
 
 [Bitdefender GravityZone](https://www.bitdefender.com/business/support/en/77209-135319-setpusheventsettings.html) can push events to an HTTPS endpoint, and only needs a `2xx` response back. It sends its configured `authorization` value in the `Authorization` header, and batches events as `params/events` in a JSON-RPC message.
 
-First create the webhook adapter, with `events_path` set:
+First create the webhook adapter, with `client_options.mapping.events_path` set:
 
 ```bash
-echo '{"sensor_type": "webhook", "webhook": {"secret": "some-secret-value-hard-to-predict", "events_path": "params/events", "client_options": {"hostname": "bitdefender-gravityzone", "identity": {"oid": "<oid>", "installation_key": "<installation_key>"}, "platform": "json", "sensor_seed_key": "bitdefender-gravityzone"}}}' | limacharlie hive set --hive-name cloud_sensor --key bitdefender --enabled
+echo '{"sensor_type": "webhook", "webhook": {"secret": "some-secret-value-hard-to-predict", "client_options": {"hostname": "bitdefender-gravityzone", "identity": {"oid": "<oid>", "installation_key": "<installation_key>"}, "platform": "json", "sensor_seed_key": "bitdefender-gravityzone", "mapping": {"events_path": "params/events"}}}}' | limacharlie hive set --hive-name cloud_sensor --key bitdefender --enabled
 ```
 
 Then, in the GravityZone [`setPushEventSettings`](https://www.bitdefender.com/business/support/en/77209-135319-setpusheventsettings.html) API call, use the hook URL without the secret and pass the secret as the `authorization` value:

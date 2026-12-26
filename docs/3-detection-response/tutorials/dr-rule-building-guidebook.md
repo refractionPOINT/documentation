@@ -53,7 +53,7 @@ respond:
 
 ## Target Types
 
-D&R rules can process eight different target types, each with unique characteristics and use cases.
+D&R rules can process nine different target types, each with unique characteristics and use cases.
 
 ### 1. EDR Target (Default)
 
@@ -182,6 +182,23 @@ op: is
 path: event/record/k
 value: ext-strelka:bytes_scanned
 ```
+
+### 9. Webhook Target
+
+**Purpose**: Accept or reject requests sent to a webhook adapter, before the sender gets an answer.
+**Data Source**: The body of the request, under `event/`, with no `routing`.
+**Response Actions**: `webhook accept`, `webhook reject`
+
+```yaml
+target: webhook
+op: is
+path: event/source
+value: billing-app
+not: true
+```
+
+Only webhooks with `dr_rules` enabled use these rules. See
+[Webhook Target](../alternate-targets.md#webhook-target).
 
 ---
 

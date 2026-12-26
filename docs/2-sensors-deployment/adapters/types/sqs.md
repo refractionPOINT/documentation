@@ -4,6 +4,8 @@
 
 This Adapter allows you to ingest events received from an AWS SQS instance.
 
+It ingests the messages themselves. If the messages announce files in an S3 bucket, such as S3 event notifications, use the [SQS Files](sqs-files.md) Adapter to ingest the content of the files.
+
 ## Configurations
 
 Adapter Type: `sqs`

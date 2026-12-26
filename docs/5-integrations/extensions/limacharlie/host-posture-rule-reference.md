@@ -25,7 +25,9 @@ Rules you write need **sensor 5.4.4 or later**:
 
 - Sensor 5.4.2 runs only rules sealed by an earlier design and reports every rule from the hive as `unsupported`.
 - Sensor 5.4.3 runs every rule, but for a rule whose `id` does not start with `lc.` it ignores `absent_is_pass` and `tolerate_unreadable`. Such a rule can report `error` or `not_applicable` where 5.4.4 reports `pass`.
-- Sensors older than 5.4.2 have no posture scan. Host Posture does not count them as passing.
+- Sensors older than 5.4.2 have no posture scan.
+
+For these reasons Host Posture does not scan a sensor older than 5.4.4. It lists the host as [needing a sensor update](host-posture.md#why-a-host-has-no-results) and never counts it as passing.
 
 What each evaluator version adds (sensor 5.4.3 already carries evaluator 1.2, but the rules you write need 5.4.4 or later, as above):
 

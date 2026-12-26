@@ -671,7 +671,7 @@ exfil_rules:
           - vip
 ```
 
-For sensors with extreme I/O (build servers, SQL hosts), use **Performance Rules** (Windows-only) and the `ir` tag pattern. Tagging a sensor `ir` activates [IR Mode](../5-integrations/extensions/limacharlie/exfil.md#ir-mode) — full event collection without running every D&R rule, which is what you want both during incident response and on hosts with extreme event rates.
+For sensors with extreme I/O (build servers, SQL hosts), use **Performance Rules** (Windows-only). They can reduce the accuracy of events, so apply them by tag to the hosts that need them. See [Exfil](../5-integrations/extensions/limacharlie/exfil.md#configuration-via-hive) for an example.
 
 ### Day-1 telemetry smoke test
 

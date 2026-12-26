@@ -123,3 +123,20 @@ anchor apple generic and identifier "com.refractionpoint.rphcp.extension" and (c
 
 !!! note
     These steps build the three permission payloads by hand, and leave out the Managed Login Items payload described above - the one that keeps a user from switching the agent off in System Settings. To get every payload, upload the sample profile above to Jamf Pro as a custom profile instead of rebuilding it in the UI.
+
+### Install the sensor with a policy
+
+The profile only grants the permissions. To install the sensor and give it its installation key, run the sample installation script from a Jamf Pro policy. Jamf Pro runs scripts as root and passes the values set in the policy as script parameters, starting at parameter 4, so the key doesn't have to be in the script.
+
+1. Download the [sample installation script](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/MDM_profiles/sample-install-limacharlie.sh) and change the line that sets the key to:
+
+    ```bash
+    INSTALL_KEY="$4"
+    ```
+
+2. In Jamf Pro, add the script under Settings -> Computer Management -> Scripts. In its options, label parameter 4 `Installation key`.
+3. Go to Computers -> Policies and add a policy. Set its trigger, for example Enrollment Complete and Recurring Check-in, and set the execution frequency to "Once per computer".
+4. Add the script to the policy and enter your [installation key](../../installation-keys.md) in the `Installation key` field.
+5. Give the policy the same scope as the configuration profile. Make sure the profile is on the Macs before the policy runs, or users get the approval dialogs.
+
+The script also writes the silent installation preference file. Don't deploy the `.pkg` with the same policy: the script downloads and installs the sensor itself.

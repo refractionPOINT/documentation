@@ -48,7 +48,7 @@ Twenty connectors across seven surfaces, all agentless and read-only by default:
 - **Source control** — GitHub (`github`), GitLab.com and self-managed GitLab
   (`gitlab`), Bitbucket Cloud (`bitbucket`). These drive
   [Code Security](code-security/index.md). A GitHub App can optionally be granted
-  write access for pull-request checks and AutoFix pull requests.
+  write access for pull-request checks.
 - **AI** — OpenAI (`openai`), Anthropic (`anthropic`).
 - **LimaCharlie** — your own LimaCharlie tenancy as a self-inventoried estate
   (`limacharlie`), including the MSSP fleet case.

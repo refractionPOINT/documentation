@@ -46,9 +46,7 @@ respond:
 | `debounce_key` | Serializes sessions: only one active session per key. New requests queue behind the active session and re-fire when it ends. Supports template strings. |
 | `data` | Extract event data fields to include in the prompt as JSON, inside a block [marked as untrusted](#untrusted-event-data). |
 | `profile` | Inline session configuration (tools, model, limits, etc.). |
-| `profile_name` | Reference a saved profile by name. Currently only supported for user sessions; for D&R sessions, use inline `profile` instead. |
-
-> Note: You can specify either `profile` (inline) or `profile_name` (reference), but not both.
+| `profile_name` | Has no effect on sessions that a D&R rule starts. Use an inline `profile` instead. |
 
 ### Definition Mode
 

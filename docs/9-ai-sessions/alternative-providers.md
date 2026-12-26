@@ -14,14 +14,14 @@ This page is about running **Claude** through your cloud agreement. To run user 
 
 Both providers can be configured at two scopes:
 
-- **Org-scoped (D&R rules and integrations).** The `bedrock:` / `vertex:` blocks on an `ai_agent` Hive record, or directly on a `SessionRequest`. This page is primarily about that path.
+- **Org-scoped (D&R rules and integrations).** The `bedrock:` / `vertex:` blocks on an `ai_agent` Hive record, or directly in the body of [`POST /v1/api/sessions`](api-reference.md#create-organization-session). This page is primarily about that path.
 - **User-scoped (per-user BYOK sessions).** The same provider blocks, posted to `POST /v1/auth/claude/bedrock` and `POST /v1/auth/claude/vertex`. See [User AI Sessions, Step 2: Store AI Provider Credentials](user-sessions.md#step-2-store-ai-provider-credentials) for the user-side flow. The IAM, region, and model ID guidance in the rest of this page applies to that path as well. Only the credential entry mechanism differs.
 
 ## Two configuration formats
 
 There are two ways to point a session at Bedrock or Vertex:
 
-1. **Structured provider blocks** — a top-level `bedrock:` or `vertex:` block. The block is validated and applied on every launch path: a direct `SessionRequest` (the org-scoped API), and sessions launched from an `ai_agent` Hive record (D&R rules, UI actions, `ai start-session --definition`). The runner translates it into the correct environment variables for the Claude subprocess. **This is the recommended form.**
+1. **Structured provider blocks** — a top-level `bedrock:` or `vertex:` block. The block is validated and applied on every launch path: a direct call to [`POST /v1/api/sessions`](api-reference.md#create-organization-session), and sessions launched from an `ai_agent` Hive record (D&R rules, [UI actions](ui-actions.md), `ai start-session --definition`). The runner translates it into the correct environment variables for the Claude subprocess. **This is the recommended form.**
 2. **Manual environment variables** — set `CLAUDE_CODE_USE_BEDROCK` / `CLAUDE_CODE_USE_VERTEX` and the corresponding cloud-provider variables under the profile's `environment:` map. This is the original mechanism and still works, but the structured blocks above supersede it.
 
 Pick exactly one credential source per session: `anthropic_secret`, the `bedrock:` block, or the `vertex:` block. They are mutually exclusive — a session cannot mix providers, and the schema rejects a record that sets more than one.

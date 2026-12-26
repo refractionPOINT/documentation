@@ -72,7 +72,7 @@ Create the App with **read-only** access on the following. All are
 | **Code scanning alerts** | Repository | GitHub's own **code-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `security_events` |
 | **Secret scanning alerts** | Repository | GitHub's own **secret-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `secret_scanning_alerts` |
 | **Checks**, **Pull requests** (Read and write) | Repository | [Pull-request checks and comments](../code-security/pull-requests.md). Write access, granted only if you want these | *(reported on the **Code Security** page)* |
-| **Contents** (Read and write) | Repository | [AutoFix pull requests](../code-security/autofix.md), together with **Pull requests: Read and write**. Write access, granted only if you want it | *(reported on the **Code Security** page)* |
+| **Contents** (Read and write) | Repository | [AutoFix pull requests](../code-security/autofix.md), together with **Pull requests: Read and write**. AutoFix is not available yet, so leave this off | *(reported on the **Code Security** page)* |
 
 ### Enable image attestations on an existing App
 
@@ -342,7 +342,8 @@ path writes to your repositories.
 
 These write to your repositories, so they need write permissions **you choose to grant the
 same App**: **Checks** and **Pull requests** (Read and write) for checks and comments, and
-**Contents** (Read and write) with **Pull requests** for dependency fix pull requests. Until
+**Contents** (Read and write) with **Pull requests** for dependency fix pull requests, which
+are [not available yet](../code-security/autofix.md). Until
 you grant them the App stays read-only, and granting a permission only makes a feature
 available — the `code_scanning` policy switches are what turn it on.
 
