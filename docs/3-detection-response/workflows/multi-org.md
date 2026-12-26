@@ -661,7 +661,7 @@ limacharlie workflow fleet attention --since 7d --all --output json
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
-  since `--since`, up to 90 days. `waiting` are the runs that wait for an
+  since `--since`, up to 30 days. A longer `--since` is refused. `waiting` are the runs that wait for an
   approval or an answer, and `unclear` those with a change that nobody knows
   happened. These two are listed however old they are.
 - A run is in one kind at a time. While a person has to settle its outcome it

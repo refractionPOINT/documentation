@@ -81,14 +81,14 @@ An organization holds a delivered package while one of these is true:
 
 - Its `workflow` record names the package.
 - A release uses it: a release in the policy's history (`keep_releases`), or
-  one that a run used in about the last 4 months.
-- Something else needed it in the last 91 days, such as a publish of it or
+  one that a run used in about the last 2 months.
+- Something else needed it in the last 31 days, such as a publish of it or
   of a parent, a test run or a read of the drafts.
 
 After that, a policy that selects it is refused with `PACKAGE_NOT_SUBMITTED`,
 which says that the package may have been removed. A test or a download is
 refused with `NOT_FOUND`, and its sentence says that nothing had used the
-package for at least 91 days and no draft named it. Publish the same commit again with a **new** idempotency
+package for at least 31 days and no draft named it. Publish the same commit again with a **new** idempotency
 key. The old key is refused with `STATE_CHANGED`.
 
 ### Publish many packages at once

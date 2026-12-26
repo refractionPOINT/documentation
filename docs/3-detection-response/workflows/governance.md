@@ -68,7 +68,7 @@ These bounds apply when you write the record:
 | `http_hosts`, `extensions` | 64 each |
 | `inspect_fields` | 64. Each has at least two parts separated by a dot, and none can name a credential or a raw body. |
 | `capture.fields` | 1 to 256 |
-| `capture.retention_seconds` | 60 to 2,592,000 |
+| `capture.retention_seconds` | 60 to 2,592,000 (30 days, as long as a run is kept). A higher value is refused when the policy is checked or written. |
 | `ai_agents` | Needs `limits.ai_tokens`. `ai_max_steps` and `ai_max_budget_usd` are refused: `limits.ai_tokens` bounds what a run may use. |
 
 ### Live controls
@@ -252,7 +252,7 @@ starts a run, wherever it waited: in a queue, behind a pause or a full
 lift does. An organization can have 200 stops in force, and 1,000 of
 different targets within 120 days, lifted ones included. A stop of everything
 is never refused for that. Its status shows the widest stop. Who made a stop
-and why can be read while the stop is in force and for 90 days after its lift,
+and why can be read while the stop is in force and for 30 days after its lift,
 and what it stopped, and when it was made and lifted, for at least 400 days. `fleet status` names the stop ID of each
 stopped workflow.
 
