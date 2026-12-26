@@ -1,6 +1,6 @@
 # Datadog
 
-Output detections, audit, deployment, artifact and tailored records to [Datadog](https://www.datadoghq.com/) as logs. Each record is sent as JSON in its own HTTPS POST to the Datadog logs intake.
+Output events, detections, audit, deployment, artifact and tailored records to [Datadog](https://www.datadoghq.com/) as logs. Each record is sent as JSON in its own HTTPS POST to the Datadog logs intake.
 
 - `dest_host`: the URL of the Datadog logs intake, with your Datadog API key in the `dd-api-key` query parameter.
 
@@ -17,7 +17,7 @@ This output has no option for an authentication header, so the API key has to be
 
 The [common options](../stream-structures.md#common-options), such as `is_flat`, apply to this destination.
 
-Datadog outputs send one request per record, so use them for low-volume streams, not for the `event` stream. To send only chosen events, use a D&R [`output`](../../../8-reference/response-actions.md#output) action and an output on the `tailored` stream.
+Datadog outputs send one request per record, so they suit low-volume streams. LimaCharlie accepts a Datadog output on the `event` stream, but we don't recommend it: the output may not keep up with the volume. To send only chosen events, use a D&R [`output`](../../../8-reference/response-actions.md#output) action and an output on the `tailored` stream.
 
 ## Related articles
 
