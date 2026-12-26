@@ -553,8 +553,8 @@ kept, which the list leaves out. With `--all` it is the sum of all pages.
 
 The history of a run keeps each event for 60 days from the event. A run that
 started with a delay, or was open for more than 30 days, can lose its oldest
-events before the run itself is gone. For such a run the
-list is refused with `not_found` and the reason `HISTORY_GONE`, never answered
+events before the run itself is gone. Once an event of a run's history is
+gone, the list is refused with `not_found` and the reason `HISTORY_GONE`, never answered
 short or empty, and `run graph` has `incomplete: true`: every count of the
 graph is at least what it says. The refusal can also come after the first page
 when an older version of the platform wrote part of the history. It voids the

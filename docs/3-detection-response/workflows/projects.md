@@ -325,7 +325,7 @@ Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
 earlier version needs `workflow lock` again.
 
 ```bash
-pip install limacharlie pytest
+pip install --upgrade 'limacharlie>=5.26.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
