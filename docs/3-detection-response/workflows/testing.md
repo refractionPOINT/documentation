@@ -72,6 +72,10 @@ and `--junit FILE` writes a report.
 
 It needs `pytest` and a machine that is [set up](projects.md#set-up).
 
+`workflow test --package FILE` runs only the JSON suite of a built package,
+without pytest. It cannot run Python steps: a case with one ends with
+`isolated_runtime_unavailable`. Test Python steps with `--project`.
+
 ## Write a pytest test
 
 ```python
