@@ -34,6 +34,10 @@ The sensor defines the following **string** external variables that are automati
 ### Example
 
 ```yara
+import "hash"
+import "math"
+import "pe"
+
 rule SuspiciousScript
 {
     condition:
@@ -50,9 +54,6 @@ rule MalwareInTemp
         filepath matches /\/tmp\// and
         math.entropy(0, filesize) > 7.0
 }
-
-import "pe"
-import "hash"
 
 rule SignedButSuspicious
 {

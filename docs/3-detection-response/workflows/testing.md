@@ -107,7 +107,7 @@ def test_shadow_mode_scores_without_saving():
 | --- | --- |
 | `project(path=".", *, package=None, wheels_dir=None)` | Build once, then call `.run(...)` |
 | `Project.run(workflow=None, *, inputs, trigger=None, config=None, fakes=None, seed=1, cause=None)` | One offline run. See `trigger` below. `cause={"sid": ..., "hostname": ..., "detect_id": ...}` is the event of a `dr` start: the flow does not see it, and `run.about` does. |
-| `Fakes(clock_ms=...)` | Holds `reads`, `asks`, `effects`, `approvals`, `activities`, `children`, `signals`, `events`, `tables` and `table_faults` |
+| `Fakes(clock_ms=...)` | Holds `reads`, `asks`, `effects`, `approvals`, `activities`, `children`, `claims`, `references`, `signals`, `events`, `tables` and `table_faults` |
 | `fakes.reads["alias"] = fn_or_value` | Answer a read. A function receives the arguments. |
 | `fakes.asks["alias"] = fn_or_value` | Answer a [`w.ask`](requests.md#ask-an-ai-agent). A function receives `data`. The answer must fit the question's schema. Test a wrong answer too, and a `Fault("failed", "ai_answer_invalid")`. |
 | `fakes.effects["cases.create@1"] = value` | Answer an effect by operation |
@@ -115,10 +115,12 @@ def test_shadow_mode_scores_without_saving():
 | `fakes.approvals["step_id"] = value` | Answer an approval by step ID |
 | `fakes.activities["alias"] = fn_or_value` | Replace an activity instead of running its code |
 | `fakes.children["alias"] = fn_or_value` | Answer a [child workflow](#child-workflows). A function receives the child's inputs. |
+| `fakes.claims["step_id"] = {"joined": True, "run_id": ...}` | Let another run own the key of a `w.claim`. Without a fake, this run owns it. |
+| `fakes.references["step_id"] = Fault("failed", "reference_in_use")` | Fail a [`w.reference`](requests.md#answer-from-another-system) because another run holds the reference. Without a fake, it is bound. |
 | `fakes.events.at(offset_ms, value, flush=False)` | Queue a keyed event at a virtual time |
 | `fakes.signals[name] = value`, `fakes.signals.at(offset_ms, name, value)` | Answer `w.signal` |
 | `fakes.tables.define(alias, definition)`, `fakes.tables[alias][key] = value` | Define, seed and read tables |
-| `Fault(status, code)` | Raise from a fake to fail that step, for example `Fault("failed", "not_sent")`. An `http_refused` also takes `response={"status": 422, "json": {...}}`, what the service answered. |
+| `Fault(status, code)` | Use as a fake, or raise from one, to fail that step, for example `Fault("failed", "not_sent")`. An `http_refused` also takes `response={"status": 422, "json": {...}}`, what the service answered. |
 | `fakes.table_faults["step_id"] = Fault(...)` | Fail a table step |
 | `run.state`, `run.output`, `run.intents`, `run.effects`, `run.logs` | Assertions |
 | `run.step(id)` | A step that ran: `.state`, `.output`, `.reason`, `.branch` (`"then"` or `"else"`, or `"error"` when an [`except Failed`](failures.md) handler took over), `.failure` (the reason then) and `.attempts`. Raises `KeyError` for a step that did not run. |
@@ -192,8 +194,8 @@ The table fake applies the same TTL, preconditions, `merge`, `incr` and
 conformance vectors. A raising activity fails its step, and `repr(run)`
 shows the traceback.
 
-To fail a step, give it a fake that raises a `Fault`. Only
-`fakes.table_faults` takes the `Fault` itself:
+To fail a step, give it a `Fault` as its fake, or a function that raises one.
+`fakes.table_faults` takes only the `Fault` itself:
 
 ```python
 from limacharlie.workflow.testing import Fault
@@ -211,10 +213,10 @@ What a `Fault` can say for each step. The first code is the default:
 
 | Step | Status and codes |
 | --- | --- |
-| Read | `failed` (`unknown`, `not_sent`, `conflict`), `denied` (`denied`, `authorization_revoked`), `timed_out` |
-| Effect | `failed` (`not_sent`, `conflict`), `denied` (`denied`, `authorization_revoked`), `unknown`, `timed_out`. The last two mean that the change may or may not have happened: the run ends `needs_resolution` with `outcome_unknown`. |
+| Read | `failed` (`unknown`, `not_sent`, `conflict`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`), `denied` (`denied`, `authorization_revoked`), `timed_out` |
+| Effect | `failed` (`not_sent`, `conflict`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`, `not_applied`), `denied` (`denied`, `authorization_revoked`), `unknown`, `timed_out`. The last two mean that the change may or may not have happened: the run ends `needs_resolution` with `outcome_unknown`. |
 | Approval | `denied`, `timed_out` |
-| Activity | `failed` (`user_error`, `infrastructure`, `lease_expired`, `oom`, `timeout`, `import_error`, `output_too_large`, `read_limit`, `conflict`, and the `refusals` of the reads it declares) |
+| Activity | `failed` (`user_error`, `infrastructure`, `lease_expired`, `oom`, `timeout`, `import_error`, `output_too_large`, `number_too_large`, `read_limit`, `conflict`, `gateway_refused`, `request_refused`, and the `refusals` of the reads it declares) |
 | Child workflow | `failed`, `timed_out`, `denied`, `unknown`, with no code |
 | Table step | `failed` (`table_invalid`, `reference_invalid`), `denied` |
 
@@ -239,8 +241,8 @@ In the [JSON suite](#the-json-suite), a refused read or effect has the result
 `{"status": "failed", "code": "sensor_not_found"}` and no `value`. One
 exception: an effect refused with `case_merged` can name the case that
 remains, `{"status": "failed", "code": "case_merged", "value": {"merged_into": 9}}`,
-and a map item then carries it as `merged_into`. A `Fault` cannot say this:
-write it in the suite.
+and a map item then carries it as `merged_into`. In pytest, use
+`Fault("failed", "case_merged", merged_into=9)`.
 
 A read whose last try got an error answer is
 `{"status": "failed", "code": "unknown", "value": {"status": 500}}`, for
@@ -503,8 +505,8 @@ gives that step less time than the answer took. It does not run activities: it
 lists them and points to the regional replay.
 
 To replay in the region, open the run in the console and select **Replay**
-under **Evidence**, or call `limacharlie workflow run replay --run-id ID
---idempotency-key KEY`. This replays the original package.
+under **Evidence and replay**, or call
+`limacharlie workflow run replay --run-id ID --idempotency-key KEY`. This replays the original package.
 
 To compare a change, activate it first. Then select **Compare with current
 release** before **Replay**, or add `--candidate-sha256` with the
@@ -591,8 +593,8 @@ policy. Its `output` then leaves out what the live policy no longer selects
 The list holds only replays that the same user or API key created, until their
 `expires_at_ms`, at most 24 hours later. A replay also leaves the list when
 you can no longer read the evidence of its run, or when a
-[revocation](governance.md#revocation) covers that run. In the console, open
-**Tools** and select **Replay**.
+[revocation](governance.md#revocation) covers that run. In the console, under
+**Workflows**, open **Settings** and select **Replays**.
 
 ## What a passing test proves
 

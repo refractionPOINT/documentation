@@ -32,7 +32,7 @@ The telemetry and finding sources in this guide write into the tenant as ordinar
 | Adapters | One sensor per source (or per device), with the source's events |
 | Email Security | Each mailbox is a sensor: `EMAIL_MESSAGE`, `EMAIL_VERDICT`, `EMAIL_ACTION`, `EMAIL_USER_REPORT` |
 | Cloud Security | `cloud_finding.created`, `.closed`, `.still_open` on its adapter |
-| Vulnerability Reporting | `vuln_finding.created`, `.closed`, `.kev_match`, `.state_changed` on its adapter |
+| Vulnerability Reporting | `vuln_finding.created`, `.closed`, `.kev_match`, `.state_changed`, and `vuln_host_finding.opened`, `.closed` on its adapter |
 | Application Control | `APP_CONTROL_DENIED` and related events on the endpoint |
 | Host Posture (coming soon) | `config_finding` events on its adapter |
 | Deception | `deception_hit` (decoys) and `deception_drop_hit` (tokens) events on its adapter |

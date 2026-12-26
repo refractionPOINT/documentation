@@ -210,7 +210,7 @@ Example response action that network-isolates the SentinelOne agent named in a d
   extension name: ext-sentinelone
   extension request:
     agent_ids:
-      - '{{ .event/agent_id }}'
+      - '{{ .event.agent_id }}'
 ```
 
 > **Wrap literal strings in `{{ "..." }}`.**

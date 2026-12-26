@@ -7,10 +7,10 @@
 With the `ip-geo` [add-on](https://app.limacharlie.io/add-ons/detail/ip-geo) subscribed, the `ip-asn` resource can be used as an API-based lookup to resolve IP addresses to their Autonomous System Number (ASN) and organization.
 
 ```yaml
-event: USER_LOGIN
+event: CONNECTED
 op: lookup
 resource: lcr://api/ip-asn
-path: event/SOURCE_IP
+path: routing/ext_ip
 metadata_rules:
   op: is
   value: 13335
@@ -19,7 +19,7 @@ metadata_rules:
 
 Step-by-step, this rule will do the following:
 
-- Upon seeing a `USER_LOGIN` event, retrieve the `event/SOURCE_IP` value and look it up via the `api/ip-asn` resource
+- Upon seeing a `CONNECTED` event, retrieve the `routing/ext_ip` value and look it up via the `api/ip-asn` resource
 - Upon receiving a response from `api/ip-asn`, evaluate it using `metadata_rules` to see if the ASN matches 13335 (Cloudflare)
 
 The format of the metadata returned looks like this:

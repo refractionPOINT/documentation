@@ -89,7 +89,7 @@ value: web-server-2
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    You need a valid API key with `dr.list` and `dr.set` permissions.
+    You need a valid API key with the `fp.ctrl` permission.
     See [API Keys](../7-administration/access/api-keys.md) for setup instructions.
 
 ### List FP Rules
@@ -309,7 +309,8 @@ value: web-server-2
         Key:          "suppress-known-app",
     })
     enabled := false
-    hc.Add(limacharlie.HiveArgs{
+    // Update without Data changes the metadata only.
+    if _, err := hc.Update(limacharlie.HiveArgs{
         HiveName:     "fp",
         PartitionKey: org.GetOID(),
         Key:          "suppress-known-app",
@@ -317,7 +318,9 @@ value: web-server-2
         Tags:         existing.UsrMtd.Tags,
         Expiry:       &existing.UsrMtd.Expiry,
         Comment:      &existing.UsrMtd.Comment,
-    })
+    }); err != nil {
+        panic(err)
+    }
     ```
 
 === "CLI"

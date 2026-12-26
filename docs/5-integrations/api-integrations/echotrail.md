@@ -16,6 +16,7 @@ The following detection and response rule utilizes a file name from a `NEW_PROCE
 event: NEW_PROCESS
 op: lookup
 path: event/FILE_PATH
+file name: true
 resource: lcr://api/echotrail-insights
 ```
 

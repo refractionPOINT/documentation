@@ -188,13 +188,13 @@ not rotate, so findings do not appear and disappear between passes.
 |---|---|
 | Scan duration | 30 minutes per repository, including about 20 minutes of scanning |
 | Repository download | 4 GiB. A larger repository fails with `source_too_large` |
+| Checked-out repository, including its Git data | 2 GiB. Above it the scan is `partial`, with `clone_size` in its limits |
 | Container image size | 1 GiB compressed |
 | File size read by static analysis | 1 MiB (larger files are counted, not read) |
 | Enabled [code rules](code-rules.md#limits-on-the-rule-set) per organization | 5,000 rules and 20 MB |
 | Report size | 20 MiB compressed |
-| Container images per pass | 50 |
 | Triggered scans (pushes and rescans) per repository | 50 per day |
-| Pull-request writes per connection | 500 per day |
+| Pull-request writes per connection | 3,000 per day. Further checks wait until 00:00 UTC |
 | AutoFix pull requests per connection | 20 per day |
 | Pushed document size | 20 MiB |
 
@@ -251,6 +251,9 @@ stream. They are off by default. Turn them on with `ops_events: true` in the
 | `cloudsec.code_scan_failed` | A repository or image scan failed. |
 | `cloudsec.code_pr_check_completed` | A pull-request check was published. |
 | `cloudsec.code_pr_check_failed` | A pull-request check could not be completed. |
+| `cloudsec.code_pr_check_deferred` | A pull-request check is waiting because the daily write limit is used up. Sent once per head commit. `retry_after` says when the limit resets. |
+| `cloudsec.code_pr_check_not_checked` | A pull request left the queue, or could not enter it, without a verdict. `reason` is `pr_closed`, `expired`, `queue_full` or `attempts_exhausted`. |
+| `cloudsec.code_scan_rule_errors` | Some [code rules](code-rules.md#when-rules-cannot-run) failed to load during a repository scan. |
 | `cloudsec.code_autofix_opened` | An AutoFix pull request was opened. |
 | `cloudsec.code_autofix_refused` | An AutoFix request did not produce a pull request. |
 | `cloudsec.code_scan_closure_held` | A scan would have closed a large share of a repository's findings, so closing waits for a second scan. |

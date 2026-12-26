@@ -150,8 +150,8 @@ hives:
 **`workflow/<name>`** is the draft. It names the package and up to 32
 named profiles. A profile holds non-secret `config` (checked against the
 package's config schema), and maps the package's aliases to this
-organization's resources: `connections`, `tables`, `targets` and
-`children`. Credentials stay in Secrets and are referenced by name.
+organization's resources: `connections`, `tables`, `targets`, `children` and
+`agents`. Credentials stay in Secrets and are referenced by name.
 Editing the draft alone never changes what runs. A profile is at most
 64 KiB, and the whole record at most 3 MiB.
 
@@ -333,8 +333,8 @@ Writing the same package, profile and grants again selects the same
 release, with the same author and review state. Live controls (`paused`,
 `max_active`, `max_starts_per_hour`, `max_events_per_hour`,
 `max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
-`owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
-once and never creates a new release or a new review.
+`max_start_delay_seconds`, `owner`, `monitor`, `approvers`) are not part of the
+release. Changing them applies at once and never creates a new release or a new review.
 
 ### When to write the policy again
 
@@ -531,7 +531,7 @@ limacharlie --oid "$OID" workflow rollback score-entity --to "$RELEASE"
 `history` lists the retained releases, newest first, with the author, the
 package, the profile, when each was selected and its policy fields. `rollback`
 writes the policy conditionally on the live record and prints the activation
-status. In the console, open the workflow's **Release history** tab and
+status. In the console, open the workflow's **Releases** tab and
 select **Roll back to this**.
 
 If the write fails, the error names the release it chose. Try again with

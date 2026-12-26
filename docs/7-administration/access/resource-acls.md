@@ -41,7 +41,7 @@ A few details:
 | `acl.get` | Read scope records and list the resources tagged with a scope |
 | `acl.set` | Create, change and delete scope records, and add or remove any `acl:` tag |
 
-The `Owner` and `Administrator` roles include both. Permissions are stored when a role is assigned, so users who already had one of these roles, and the user who created the org, do not have `acl.get` or `acl.set` until the role is assigned again or the permissions are granted directly. Both can be granted individually to users and API keys.
+The `Owner` and `Administrator` roles include both. The user who creates a new organization gets both. Permissions are stored when a role is assigned, so users who got one of these roles before it included these permissions, and the creators of older organizations, do not have `acl.get` or `acl.set` until the role is assigned again or the permissions are granted directly. Both can be granted individually to users and API keys.
 
 `acl.set` does **not** grant read access. An administrator who can edit scopes still sees nothing restricted until they add themselves as a member. Since an `acl.set` holder can add themselves to any scope, treat `acl.set` as equivalent to seeing everything and grant it accordingly.
 
@@ -145,7 +145,7 @@ Use it to roll out a scope without locking out analysts or cutting a SIEM feed b
 - The org keeps one error entry per scope, holding the most recent violation. Reports are throttled to about one per scope every 15 minutes.
 - Members of the scope are never reported.
 - Warn-only does not relax tag writes. `acl.set` is still required to add or remove `acl:` tags.
-- Warn-only does not relax D&R rules. `service request`, `extension request` and `start ai agent` are still refused on tagged events unless the rule lists the scope in `acl_scopes`.
+- Warn-only does not relax D&R rules. `extension request` and `start ai agent` are still refused on tagged events unless the rule lists the scope in `acl_scopes`.
 - Setting `acl_scopes` on an output or D&R rule still requires real membership or `acl.set`.
 - Warn-only does not apply to a disabled or expired record. Those still lock.
 - Outputs are covered too. A record that would have been withheld from an output is normally delivered and reported. The first records after a platform restart may still be withheld for a short time.
@@ -179,7 +179,7 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 
 D&R rules cannot add or remove `acl:` tags. The `add tag`, `remove tag`, `add hive tag` and `remove hive tag` actions reject them, because rules run without a user identity to check `acl.set` against.
 
-Three response actions send event content outside the platform and are refused on events from restricted sensors: `service request`, `extension request` and `start ai agent`. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
+Two response actions send event content outside the platform and are refused on events from restricted sensors: `extension request` and `start ai agent`. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
 
 ```yaml
 detect:

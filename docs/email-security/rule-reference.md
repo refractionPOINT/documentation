@@ -60,6 +60,8 @@ uses `{{ .msg_uuid }}` to bind an action to its message.
 Regex limits measure compiled instructions, not pattern characters. Validate
 rules after changing regexes. Both `name` and `fp_notes` must be non-empty.
 Scoring classes require `weight` from 1 to 100; graymail records must omit it.
+`weight: 0` is accepted only for an inspection-only rule: a `pre_verdict` `signal`
+with `severity: informational`, the tag `coverage`, no actions and no `shared_fact`.
 
 ## Choosing fields
 
@@ -141,7 +143,8 @@ does not reconstruct the original enrichment stamps.
 
 ## Message fields
 
-The tables below describe the JSON objects reachable from an MDM. Each field
+The tables below describe the JSON objects reachable from an MDM. They are not
+exhaustive: an MDM can carry fields that are not listed here. Each field
 name is **relative to the object in that table**, not a complete detection path.
 Follow the linked object types to build a path; use `scope` for arrays of objects.
 For example, MDM → sender → email → domain → root becomes

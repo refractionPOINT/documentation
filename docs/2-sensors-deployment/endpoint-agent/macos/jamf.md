@@ -5,8 +5,8 @@
 ## Prerequisites
 
 - a Jamf Now account;
-- a provisioning profile that grants the necessary pre-authorizations (such as is [available here](installation.md)) for deployment on the clients;
-- a LimaCharlie Mac Sensor installer package (`.pkg`) that's configured as desired for deployment on the clients.
+- a provisioning profile that grants the necessary pre-authorizations (such as is [available here](mdm-profiles.md#configuration-profile-details)) for deployment on the clients;
+- the LimaCharlie Mac Sensor installer package (`.pkg`), and an [installation key](../../installation-keys.md).
 
 ## Set up your account on Jamf Now
 
@@ -26,7 +26,9 @@
 
 ## Prepare the LimaCharlie sensor installer package on Jamf
 
-As a prerequisite you must have on hand a LimaCharlie Sensor installer package (.pkg) that's configured as desired.
+As a prerequisite you must have on hand the LimaCharlie Sensor installer package (`.pkg`). Download it from <https://downloads.limacharlie.io/sensor/mac/pkg>; the same package works on Intel and Apple silicon.
+
+The package does not contain an installation key. During the install it reads the key from a file named `lc_installation_key.txt` in the same folder as the package, or asks for it in a dialog on the Mac when that file is missing.
 
 1. Choose the "Apps" tab in the Jamf Now sidebar. It will show "No apps yet, let's fix that."
 2. Click "Add an App".
@@ -122,7 +124,7 @@ The following recipe presumes the use of MacOS 13 (Ventura).
 ## Provision a Mac with the LimaCharlie sensor
 
 1. Choose the "Blueprints" tab in the Jamf Now sidebar.
-2. Click the entry for the custom Blueprint you created from Step 6 onward in the "Prepare the LC sensor package on Jamf" section above.
+2. Click the entry for the custom Blueprint you created in the "Prepare the LimaCharlie sensor provisioning on Jamf" section above.
 
 ![image.png](../../../assets/images/image(134).png)
 

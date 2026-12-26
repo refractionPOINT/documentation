@@ -12,14 +12,14 @@ Registry credentials are used by the short-lived image fetch job. The scan conta
 | Google Artifact Registry / GCR | `roles/artifactregistry.reader` on the image's project for the connected service account. Legacy Container Registry may also need `roles/storage.objectViewer` on its image bucket. | [Google Cloud provider](../provider-setup/gcp.md#container-image-scanning-by-code-security) |
 | Amazon ECR | `ecr:GetAuthorizationToken` on the connected assume-role, and `ecr:BatchGetImage` and `ecr:GetDownloadUrlForLayer` for each repository to scan. For member accounts, `organizations:DescribeAccount` on the connected role. | [AWS provider](../provider-setup/aws.md#private-ecr-images) |
 | Azure Container Registry | `AcrPull` on the registry for the connected app registration. | [Azure provider](../provider-setup/azure.md#private-azure-container-registry-images) |
-| Docker Hub | A token with read access to the exact private repository. | **Cloud Security → Settings → Registries** |
-| Quay.io | A read-only robot account with access to the exact repository. | **Cloud Security → Settings → Registries** |
-| GitHub Container Registry (`ghcr.io`) | A classic personal access token with `read:packages`, from a user allowed to read the package. If your GitHub organization requires SSO, authorize the token for it. | **Cloud Security → Settings → Registries** |
+| Docker Hub | A token with read access to the exact private repository. | A `registry_credential` policy, shown below |
+| Quay.io | A read-only robot account with access to the exact repository. | A `registry_credential` policy, shown below |
+| GitHub Container Registry (`ghcr.io`) | A classic personal access token with `read:packages`, from a user allowed to read the package. If your GitHub organization requires SSO, authorize the token for it. | A `registry_credential` policy, shown below |
 
-For Docker Hub, Quay.io, and GHCR, store the token in a LimaCharlie secret and create one registry credential setting **per repository**. Enter the registry, repository name (for example, `team/app`), username, and the secret reference. The setting cannot contain a literal token. Use a read-only account or token, and grant it access only to repositories that must be scanned. A credential for `team/app` is never used to pull `team/other`.
+For Docker Hub, Quay.io, and GHCR, store the token in a LimaCharlie secret and create one `registry_credential` policy **per repository**. It names the registry, repository (for example, `team/app`), username, and the secret reference. The policy cannot contain a literal token. Use a read-only account or token, and grant it access only to repositories that must be scanned. A credential for `team/app` is never used to pull `team/other`.
 
-To manage the same setting as code, create an enabled secret with the registry
-token as its value, then save `registry-credential.yaml`:
+The console has no form for this policy. Create an enabled secret with the
+registry token as its value, then save `registry-credential.yaml`:
 
 ```yaml
 policy_type: registry_credential

@@ -14,8 +14,11 @@ The new version should be in effect across the organization within about 20 minu
 
 ## Automated Update
 
-You can also configure sensors in your organization to auto-update to the new version when it's released. To do it, tag applicable (or all) sensors in your fleet with the `lc:stable` tag (`lc:stable` tag means that the package it provides rarely changes).
+You can also have sensors update on their own, by tagging applicable (or all) sensors in your fleet. Tagged sensors ignore the version assigned to the organization:
+
+- `lc:stable`: the sensor follows the stable version. It changes rarely and can be older than the newest release, or than the version your organization runs now.
+- `lc:latest`: the sensor follows every new release.
 
 ![Automated sensor update settings](../../assets/images/image(315).png)
 
-This will ensure that when a new sensor version is released, it will be in effect across the organization within about 20 minutes.
+When the version a tag points to changes, it is in effect on the tagged sensors within about 20 minutes.

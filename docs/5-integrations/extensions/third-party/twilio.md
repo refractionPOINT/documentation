@@ -2,7 +2,7 @@
 
 ## Overview
 
-The [Twilio](https://www.twilio.com/) Extension allows you to send messages within Twilio. It requires you to setup the Twilio authentication in the **Integrations** section of your Organization.
+The [Twilio](https://www.twilio.com/) Extension allows you to send messages through Twilio. It requires your Twilio credentials, set as `sid_token` in the extension's configuration.
 
 See Twilio's [SMS send-messages reference](https://www.twilio.com/docs/sms/send-messages) for more detail.
 
@@ -12,9 +12,9 @@ To start leveraging the Twilio extension, first subscribe to the `ext-twilio` ad
 
 ![twilio](../../../assets/images/twilio.png)
 
-After you have subscribed to the extension, setup the Twilio authentication in the `Secrets Manager` section of your organization.
+After you have subscribed to the extension, set `sid_token` in the `ext-twilio` configuration. You can enter the value directly, or store it in the [Secrets Manager](../../../7-administration/config-hive/secrets.md) and reference it as `hive://secret/<secret-name>`.
 
-Authentication in Twilio uses two components--a SID and a token. The LimaCharlie Twilio secret will combine both components in a single field like `SID/TOKEN`.
+Authentication in Twilio uses two components--a SID and a token. `sid_token` combines both components in a single value like `SID/TOKEN`.
 
 ### Detection & Response
 

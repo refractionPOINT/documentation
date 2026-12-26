@@ -16,7 +16,7 @@ Query and analyze your security telemetry using LimaCharlie Query Language (LCQL
 ## Running Queries Programmatically
 
 !!! info "Prerequisites"
-    All API examples require an API key with the `insight` permission. See [API Keys](../7-administration/access/api-keys.md) for setup.
+    Running, validating and estimating queries requires an API key with the `insight.evt.get` permission. The saved query examples also need the `query.get`, `query.set` and `query.del` permissions. See [API Keys](../7-administration/access/api-keys.md) for setup.
 
 ### Search API Endpoint
 
@@ -71,7 +71,7 @@ The bootstrap API host `https://api.limacharlie.io` is the same for every region
       -H "Content-Type: application/json" \
       -d '{
         "oid": "YOUR_OID",
-        "query": "event/FILE_PATH ends with .exe",
+        "query": "* | * | event/FILE_PATH ends with \".exe\"",
         "startTime": "'"$START"'",
         "endTime": "'"$END"'",
         "stream": "event"
@@ -97,7 +97,7 @@ The bootstrap API host `https://api.limacharlie.io` is the same for every region
     END=$(date +%s)
 
     limacharlie search run \
-      --query "event/FILE_PATH ends with .exe" \
+      --query '* | * | event/FILE_PATH ends with ".exe"' \
       --start "$START" \
       --end "$END" \
       --stream event \
@@ -106,7 +106,7 @@ The bootstrap API host `https://api.limacharlie.io` is the same for every region
 
 ### Choose a Search Mode
 
-A paginated search returns its results a page at a time, and the optional `mode` field tells the server how you intend to consume them. `interactive`, what a request defaults to when the field is omitted, favors time to first results with smaller pages. `batch` favors total throughput over the whole result set with fewer, larger pages, so the complete set arrives after fewer round trips.
+A paginated search returns its results a page at a time, and the optional `mode` field tells the server how you intend to consume them. `interactive` favors time to first results with smaller pages. `batch`, what a request defaults to when the field is omitted, favors total throughput over the whole result set with fewer, larger pages, so the complete set arrives after fewer round trips.
 
 Send it once, on the `POST` that starts the search. Continuation pages inherit it automatically.
 
@@ -120,7 +120,7 @@ curl -s -X POST \
   -H "Content-Type: application/json" \
   -d '{
     "oid": "YOUR_OID",
-    "query": "event/FILE_PATH ends with .exe",
+    "query": "* | * | event/FILE_PATH ends with \".exe\"",
     "startTime": "'"$START"'",
     "endTime": "'"$END"'",
     "stream": "event",
@@ -128,7 +128,7 @@ curl -s -X POST \
   }'
 ```
 
-Batch mode suits any client that pages a query all the way to the end: scripts, scheduled jobs, exports, and automation generally. Keep the `interactive` default when a person is waiting at a screen for the first rows. The field is a hint either way: the server decides the mode each page runs in, and may put a search into batch mode on its own, with the aim of returning the complete result set faster. See [Search Modes](query-limits-and-performance.md#search-modes) for when each mode applies, what can override it, and the stats each page reports about the mode it ran as.
+Batch mode suits any client that pages a query all the way to the end: scripts, scheduled jobs, exports, and automation generally. Send `"mode": "interactive"` when a person is waiting at a screen for the first rows. The field is a hint either way: the server decides the mode each page runs in, and may put a search into batch mode on its own, with the aim of returning the complete result set faster. See [Search Modes](query-limits-and-performance.md#search-modes) for when each mode applies, what can override it, and the stats each page reports about the mode it ran as.
 
 ### Compressed Responses
 
@@ -148,7 +148,7 @@ Search result pages compress well: with compression they are typically several t
       -H "Content-Type: application/json" \
       -d '{
         "oid": "YOUR_OID",
-        "query": "event/FILE_PATH ends with .exe",
+        "query": "* | * | event/FILE_PATH ends with \".exe\"",
         "startTime": "'"$(date -d '1 hour ago' +%s)"'",
         "endTime": "'"$(date +%s)"'"
       }'
@@ -170,7 +170,7 @@ Search result pages compress well: with compression they are typically several t
 
     ```bash
     limacharlie search validate \
-      --query "event/FILE_PATH ends with .exe"
+      --query '* | * | event/FILE_PATH ends with ".exe"'
     ```
 
 ### Estimate Query Cost
@@ -187,7 +187,7 @@ Search result pages compress well: with compression they are typically several t
       -H "Content-Type: application/json" \
       -d '{
         "oid": "YOUR_OID",
-        "query": "event/FILE_PATH ends with .exe",
+        "query": "* | * | event/FILE_PATH ends with \".exe\"",
         "startTime": "'"$START"'",
         "endTime": "'"$END"'"
       }'
@@ -212,7 +212,7 @@ Search result pages compress well: with compression they are typically several t
     END=$(date +%s)
 
     limacharlie search estimate \
-      --query "event/FILE_PATH ends with .exe" \
+      --query '* | * | event/FILE_PATH ends with ".exe"' \
       --start "$START" \
       --end "$END"
     ```
@@ -258,7 +258,7 @@ Search result pages compress well: with compression they are typically several t
     curl -s -X POST \
       "https://api.limacharlie.io/v1/hive/query/YOUR_OID/my-saved-query/data" \
       -H "Authorization: Bearer $LC_JWT" \
-      -d data='{"query": "event/FILE_PATH ends with .exe", "stream": "event"}' \
+      -d data='{"query": "* | * | event/FILE_PATH ends with \".exe\"", "stream": "event"}' \
       -d usr_mtd='{"enabled": true}'
     ```
 
@@ -277,9 +277,14 @@ Search result pages compress well: with compression they are typically several t
 === "CLI"
 
     ```bash
+    START=$(date -d '1 hour ago' +%s)
+    END=$(date +%s)
+
     limacharlie search saved-create \
       --name my-saved-query \
-      --query "event/FILE_PATH ends with .exe" \
+      --query '* | * | event/FILE_PATH ends with ".exe"' \
+      --start "$START" \
+      --end "$END" \
       --stream event
     ```
 
@@ -312,6 +317,8 @@ Search result pages compress well: with compression they are typically several t
     ```
 
 === "CLI"
+
+    `saved-run` uses the time range stored with the query, so save the query with `--start` and `--end`.
 
     ```bash
     limacharlie search saved-run --name my-saved-query

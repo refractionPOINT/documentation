@@ -26,7 +26,16 @@ For creating a rule out of multiple YARA rules, we could use the following ARL, 
 
 `[github,Yara-Rules/rules/email]`
 
-Giving the rule configuration a name, the URL or ARL, and clicking the Save button will create the new rule source to sync to your YARA rules.
+Giving the rule configuration a name, the URL or ARL, and clicking the Save button will create the new rule source to sync to your YARA rules. By default, everything in the source is imported as a single YARA rule record with that name. Turn on **split** to import each file as its own record, named `<configuration name>_<file name>`.
+
+To manage it as code, use the `ext-yara-manager` record of the `extension_config` hive. Its `data` looks like this:
+
+```yaml
+yara_manager_rules:
+  - name: phishing
+    arl: '[github,Yara-Rules/rules/email]'
+    split: true
+```
 
 ## Option 3: Private YARA Repository
 
@@ -38,7 +47,7 @@ In GitHub go to *Settings* and click *Developer settings* in the left hand side 
 Next click *Personal access token* followed by *Generate new token*. Select repo permissions and finally *Generate token*.
 
 **Step 2: Connect LimaCharlie to your GitHub repository**
-Inside of LimaCharlie, click on *Yara Manager* in the left hand menu. Then click *Add New Yara Configuration*.
+Inside of LimaCharlie, click on *Extensions* in the left hand menu and open *YARA Manager*. Then click *Add New YARA Configuration*.
 
 Give your rule a name and then use the token you generated with the following format linked to your repo.
 

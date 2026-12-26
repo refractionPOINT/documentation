@@ -9,7 +9,7 @@ fleet-wide policy are a script, not a UI workflow.
 | Hive | Records | Purpose |
 |---|---|---|
 | `mailsec_provider` | one per mail connection | which tenant to protect, with which credential — see [Connecting Providers](providers.md) |
-| `mailsec_policy` | many, discriminated by `policy_type` | automations, exclusions, VIPs, thresholds, banners, retention, reporter replies, sample submission, hunt defaults, clustering, threat feeds |
+| `mailsec_policy` | many, discriminated by `policy_type` | automations, exclusions, VIPs, thresholds, banners, retention, reporter replies, sample submission, hunt defaults, clustering, threat feeds, [quarantine target](provider-quarantine.md#optional-microsoft-quarantine-target-beta) |
 | `dr-mail` | one per rule | all mail rules, including installed defaults — see [Custom Rules](custom-rules.md) |
 
 <span id="managed_rules"></span>
@@ -39,7 +39,7 @@ How each type composes:
 | `exclusions` | Concatenated — a set of independent suppressions |
 | `vips`, `threat_feeds` | Union, deduplicated and sorted |
 | `thresholds` | Last writer wins per field, with the ordering invariant re-checked afterwards |
-| `banners`, `reporter_reply`, `sample_sharing`, `hunt_defaults`, `clustering` | Last writer wins per field |
+| `banners`, `reporter_reply`, `sample_sharing`, `hunt_defaults`, `clustering`, `quarantine` | Last writer wins per field |
 | `retention` | **Minimum** wins — the shortest horizon for each field; see [Retention](#retention) |
 
 ### Unknown fields are refused
@@ -51,7 +51,7 @@ operator believes mail is being quarantined and it is not. A rejected record is
 visible; an ignored field is not.
 
 The validator's own wording is what you get back — in the CLI, in the API, and
-verbatim in the console's Policy page.
+verbatim in the console's Policies page.
 
 ### A disabled record is not applied
 
@@ -65,8 +65,8 @@ once a day while it stays disabled — see
 
 ### Editing preserves what you did not touch
 
-The console's **Policy** page edits every record type, and saves are
-**patch-preserving**: fields the form does not manage are written back exactly as
+The console's **Policies** page edits every record type except `hunt_defaults`,
+which it shows read-only. Saves are **patch-preserving**: fields the form does not manage are written back exactly as
 they were. Editing a policy record in the UI never silently drops a field you set
 through the API or through
 [Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture).
@@ -83,7 +83,7 @@ modifies mail, and nothing sends mail until you say so.
 
 ## `automations`
 
-In the console, open **Policy → Response automations**. These ordered responses
+In the console, open **Email Security → Policies → Response automations**. These ordered responses
 are separate from **Detection rules**, which define how messages are scored.
 
 The ordered list of `{match → actions}` rules that decide what happens to a
@@ -252,10 +252,9 @@ save, and anything that ever slipped past decoding still behaves as
     unless the caller explicitly supplies `force: true` (CLI `--force`). See
     [manual overrides](messages.md#enforcement).
 
-**Default:** subscribing seeds a recommended preset entirely in `alert_only` —
-malicious → quarantine and graymail → move to spam among them. Nobody is
-surprise-quarantined on day one. Review the seeded records before switching any
-of them to `enforce`.
+**Default:** none. Subscribing installs the default detection rules but creates
+no automation records, so nothing acts on mail automatically until you add one.
+A rule you add without a `mode` is `alert_only`.
 
 !!! note "An automation edit can take up to ten minutes to apply"
     Automations are **compiled** from the resolved policy, and that compile
@@ -489,7 +488,7 @@ the heading, with the alt text as its description. To keep it safe:
 
 ### Previewing
 
-The console's Policy page shows the banner exactly as recipients get it, from
+The console's Policies page shows the banner exactly as recipients get it, from
 the same renderer and validator the collector uses, before you save. The same
 preview is available from the API as `POST /banner/preview`.
 
@@ -814,8 +813,9 @@ templates:
 | `on_resolve` | `false` | Send a separate reply after report resolution |
 | `templates` | — | Plain-text resolution templates keyed by malicious, spam, graymail, benign, simulation. Missing entries state the recorded disposition; each is at most 4096 UTF-8 bytes |
 
-Template keys must be verdicts. Values are plain text (no `<` or `>`), capped at
-4096 characters.
+Template keys must be [analyst dispositions](messages.md#analyst-disposition), not
+engine verdicts. Values are plain text (no `<` or `>`), at most 4096 UTF-8 bytes
+each.
 
 ---
 
@@ -840,8 +840,9 @@ a record that sets nothing is refused. A suggested record name is
 `billing.ctrl` and `user.ctrl` authority. Turning it off needs only `mailsec.set`:
 write `enabled: false` on an active record without expiry. Removing, disabling or
 expiring an override requires Owner authority because an earlier enabled record
-could become effective. Nothing is ever submitted automatically, and D&R rules,
-automations and the AI agent cannot submit even when the record is on.
+could become effective. D&R rules and automations cannot submit even when
+the record is on. A person or an API key with `mailsec.act` can, and an AI agent has the
+permissions of the API key it uses.
 
 ---
 

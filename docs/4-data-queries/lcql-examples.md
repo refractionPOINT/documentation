@@ -18,7 +18,7 @@ Every LCQL query is scoped to a time range. Where that range comes from depends 
 | CLI (`limacharlie search run`) | The **`--start` and `--end`** flags, in Unix epoch seconds. |
 
 !!! note
-    In the Search API, the CLI, and the Query Console, the explicit range (the picker, `startTime` / `endTime`, or `--start` / `--end`) always wins: any time prefix written into the query string is stripped and replaced. The examples on this page include the leading time component (`-24h |`) because they are written as raw LCQL, where the time range is the first component of the query string.
+    In the Search API, the CLI, and the Query Console, the explicit range (the picker, `startTime` / `endTime`, or `--start` / `--end`) always wins: a time prefix written into the query string is stripped and replaced. This works for a prefix that starts with a relative duration such as `-24h`, or for a range written as `YYYY-MM-DD HH:MM:SS to YYYY-MM-DD HH:MM:SS`. Any other form of prefix is left in, and the query is rejected. The examples on this page include the leading time component (`-24h |`) because they are written as raw LCQL, where the time range is the first component of the query string.
 
 ### Time Formats in the Query String
 
@@ -146,7 +146,7 @@ When ingested with EDR telemetry, or as a separate Adapter, `WEL` type events ar
 ### Overpass-the-Hash
 
 ```lcql
--12h | plat == windows | WEL | event/EVENT/System/EventID == "4624" and event/EVENT/EventData/LogonType == "9" and event/EVENT/EventData/AuthenticationPackageName == "Negotiate" and event/EVENT/EventData/LogonProcess == "seclogo" | event/EVENT/EventData/TargetUserName as User event/EVENT/EventData/IpAddress as SrcIP routing/hostname as Host
+-12h | plat == windows | WEL | event/EVENT/System/EventID == "4624" and event/EVENT/EventData/LogonType == "9" and event/EVENT/EventData/AuthenticationPackageName == "Negotiate" and event/EVENT/EventData/LogonProcessName == "seclogo" | event/EVENT/EventData/TargetUserName as User event/EVENT/EventData/IpAddress as SrcIP routing/hostname as Host
 ```
 
 ### Taskkill from a Non-System Account
@@ -202,18 +202,19 @@ Combined example - executables launched from outside `system32`:
 Use `>` / `<` (or the words `is greater than` / `is lower than`):
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1024
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1024
 ```
 
 ### IP address and CIDR
 
-- Match a CIDR range: `event/IP_ADDRESS cidr "10.0.0.0/8"`
-- Public vs private address: `event/IP_ADDRESS is public address` (also `is private address`)
+- Match a CIDR range: `event/DESTINATION/IP_ADDRESS cidr "10.0.0.0/8"`
+- Public vs private address: `event/DESTINATION/IP_ADDRESS is public address` (also `is private address`)
+- The same test for one IP version: `is public ipv4 address`, `is public ipv6 address`, `is private ipv4 address`, `is private ipv6 address`
 
 Example - outbound connections to public IPs on high ports:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/IP_ADDRESS is public address and event/PORT > 1024 | event/IP_ADDRESS as IP event/PORT as Port routing/hostname as Host
+-1h | * | NEW_TCP4_CONNECTION | event/IS_OUTGOING == 1 and event/DESTINATION/IP_ADDRESS is public address and event/DESTINATION/PORT > 1024 | event/DESTINATION/IP_ADDRESS as IP event/DESTINATION/PORT as Port routing/hostname as Host
 ```
 
 ### Field existence
@@ -263,6 +264,14 @@ cmd.exe --> firefox.exe --> calc.exe    (no match)
 
 !!! tip "Repetition thresholds (count / within)"
     To match *repeated* events - for example 5 failed logons within 60 seconds - use the `count` and `within` modifiers. Those are available in [D&R stateful rules](../3-detection-response/stateful-rules.md) (YAML), which use the same `with child` / `with descendant` / `with events` model and include additional sample data.
+
+### Sensor tag and platform
+
+`is tagged` and `is platform` test the sensor an event came from, so they take no field: `is tagged "production"`, `is not tagged "test"`, `is platform "windows"`. Use them to combine a tag or a platform with other conditions. To limit the whole query to some sensors, use the sensor field instead (see [Target specific sensors](#target-specific-sensors)).
+
+```lcql
+-1h | * | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" and is not tagged "test"
+```
 
 ### Target specific sensors
 
@@ -633,7 +642,7 @@ Byte-wise comparison is case-sensitive and not numeric or version-aware: `"Z"` s
 ### How `AVG`, `MIN` and `MAX` Treat Values
 
 - **Missing and `null` values are ignored**, as in SQL. They neither count as zero nor make the result `null`.
-- **A group with no usable values reports `null`** for `AVG`, `MIN` and `MAX`. This differs from `SUM`, which reports `0` for such a group, and from `COUNT`, which reports `0`.
+- **A group with no usable values reports `null`** for `AVG`, `MIN` and `MAX`. This differs from `SUM`, which reports `0` for such a group, and from `COUNT`, which still reports the number of events in the group.
 - **`AVG` is always a floating-point number.** It is the exact sum of the numeric values divided by the number of numeric values, rounded once. Events where the field is missing or not a number do not count towards the divisor, so `AVG(x)` is not the same as `SUM(x)` divided by `COUNT(event)`.
 - **`AVG` uses only JSON numbers**, like `SUM`. Strings, booleans and objects are skipped.
 - **`MIN` and `MAX` keep the type of the value** they return: an integer stays an integer and a string stays a string. Numbers are compared exactly, whether they are integers or floating-point values.
@@ -676,10 +685,10 @@ ORDER BY(<field> [asc|desc])
 ORDER BY(<field>)                       # direction omitted; defaults to ascending
 ```
 
-The parentheses are mandatory - they delimit the operator's arguments inside the space-delimited projection clause. Direction keywords are case-insensitive but the canonical form is lowercase `asc` / `desc`. Sort keys may reference either raw selectors (e.g. `event/PORT`) or projection aliases (e.g. `Port`).
+The parentheses are optional but recommended: they make it clear where the sort keys end. Direction keywords are case-insensitive but the canonical form is lowercase `asc` / `desc`. Sort keys may reference either raw selectors (e.g. `event/DESTINATION/PORT`) or projection aliases (e.g. `Port`).
 
 !!! note
-    `ORDER BY` currently sorts on a single key. Multi-key sort expressions are not supported by the backend at this time.
+    `ORDER BY` accepts several sort keys separated by spaces, each with its own direction, for example `ORDER BY(Host asc Connections desc)`. Rows are sorted on the first key, then on the next one where the first is equal.
 
 ### LIMIT Syntax
 
@@ -700,7 +709,7 @@ LIMIT <N>
 Sort raw events by a numeric field, no aggregation:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1000 | event/IP_ADDRESS as IP event/PORT as Port ORDER BY(Port desc) LIMIT 100
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1000 | event/DESTINATION/IP_ADDRESS as IP event/DESTINATION/PORT as Port ORDER BY(Port desc) LIMIT 100
 ```
 
 ### Top 50 Failed-Logon Source IPs

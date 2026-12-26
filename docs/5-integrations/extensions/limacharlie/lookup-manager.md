@@ -8,7 +8,9 @@ Every 24 hours, LimaCharlie will sync all of the lookups in the configuration. L
 
 Lookup sources can be either direct links (URLs) to a given lookup or [ARLs](../../../8-reference/authentication-resource-locator.md).
 
-Example JSON lookup: [LOLDrivers API](https://loldrivers.io/api/drivers.json)
+With the `json` format, the data must be an object that maps each key to its value, not a top-level list. A lookup file can be at most 10 MB.
+
+Example JSON lookup: [Tor IP addresses](https://storage.googleapis.com/lc-lookups-bucket/tor-ips.json)
 
 ## Usage
 
@@ -38,7 +40,7 @@ In GitHub go to *Settings* and click *Developer settings* in the left hand side 
 Next click *Personal access token* followed by *Generate new token*. Select repo permissions and finally *Generate token*.
 
 **Step 2: Connect LimaCharlie to your GitHub Repository**
-Inside of LimaCharlie, click on *Lookup Manager* in the left hand menu. Then click *Add New Lookup Configuration*.
+Inside of LimaCharlie, click on *Lookup Manager* under *Automation* in the left hand menu. Then click *Add New Lookup Configuration*.
 
 Give your lookup a name and then use the token you generated with the following format linked to your repository.
 
@@ -46,26 +48,28 @@ Give your lookup a name and then use the token you generated with the following 
 
 ## Infrastructure as Code
 
-Example:
+Preconfigured lookups go in `predefined_lookup_manager_rules`, and your own in `lookup_manager_rules`. Example:
 
 ```yaml
 hives:
     extension_config:
         ext-lookup-manager:
             data:
-                lookup_manager_rules:
-                    - arl: ""
-                      format: json
-                      name: alienvault
-                      predefined: '[https,storage.googleapis.com/lc-lookups-bucket/alienvault-ip-reputation.json]'
+                predefined_lookup_manager_rules:
+                    - name: alienvault
+                      arl: '[https,storage.googleapis.com/lc-lookups-bucket/alienvault-ip-reputation.json]'
                       tags:
                         - alienvault
-                    - arl: ""
-                      format: json
-                      name: tor
-                      predefined: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
+                    - name: tor
+                      arl: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
                       tags:
                         - tor
+                lookup_manager_rules:
+                    - name: my-lookup
+                      arl: '[github,my-org/my-repo-name/path/to/lookup]'
+                      format: json
+                      tags:
+                        - my-lookup
             usr_mtd:
                 enabled: true
                 expiry: 0

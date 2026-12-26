@@ -61,6 +61,8 @@ When you hit the limit, the API returns `Maximum number of organization reached,
 
 Organization names are unique across all of LimaCharlie, ignoring case. Check name availability before creating an organization, with `GET /v1/orgs/new?name=NAME` or `Organization.check_name`. After deletion starts, the name used to create the organization stays reserved for about 2 hours by default. The create error tells you how long remains. Renaming an organization later changes only its display name, so the original name is the one that stays reserved.
 
+To rename an organization in the web app, open **Organization Settings**, then **General**. You need the `billing.ctrl` permission. The same page sets an **Organization color**, which needs `org.conf.set`. The color shows as a banner at the top of every page of the organization and as a dot next to its name in organization lists, so you can see which one you are working in.
+
 ## Regions
 
 The region is the organization's primary data region. It decides which datacenter hosts the organization. It is set at creation and cannot be changed afterwards. For the list by country and common residency questions, see [Data Residency](data-residency.md).

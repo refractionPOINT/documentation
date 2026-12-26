@@ -316,9 +316,10 @@ the handler itself. `limacharlie workflow init` writes
 `deployment/grants.json`, a start for the policy with `monitor.failures`,
 `monitor.approvals` and the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
 what you don't need: `workflow render` refuses the file while it still has
-the placeholders. In the console, the activation form has **Tell this
-channel when a run fails**, filled in when the organization has exactly one
-Feedback channel. A workflow shows "nobody is told when this fails" unless
+the placeholders. In the console, under **Workflows**, open **Settings**, then
+**Monitors**, and select the workflow. Turn on **Alert on failed runs** and
+choose a **Notification channel (optional)**: without a channel, no message
+goes out. A workflow shows "nobody is told when this fails" unless
 a message would really go out: the channel, the identity and the Feedback
 grant are all set, and Feedback can deliver to the channel. Health has
 `failure_alert_configured` for it. That flag does not check the secret that the identity names, so keep that secret in

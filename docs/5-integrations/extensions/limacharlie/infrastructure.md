@@ -1,6 +1,6 @@
 # Infrastructure
 
-The Infrastructure Extension allows you to perform infrastructure-as-code (IaC) modifications to your Organization. IaC modifications can be made in the web UI or via the LimaCharlie [CLI tool](https://github.com/refractionPOINT/python-limacharlie/#configs-1). Users can create new organizations from known templates or maintain a common configuration across multiple organizations.
+The Infrastructure Extension allows you to perform infrastructure-as-code (IaC) modifications to your Organization. IaC modifications can be made in the web UI or via the LimaCharlie [CLI tool](https://github.com/refractionPOINT/python-limacharlie). Users can create new organizations from known templates or maintain a common configuration across multiple organizations.
 
 > Scaling Organization Management
 >
@@ -26,8 +26,8 @@ Once enabled, you will see an Infrastructure as Code option under the **Organiza
 
 Within the Infrastructure As Code module, you can:
 
-- **Apply a New Config** to an existing organization. Changes are made additively, and are good for merging new configuration parameters into your organization.
-- **Edit the Entire Configuration** for an existing organization. This is your current configuration, and can be modified directly in the web UI.
+- **Apply New Config** to an existing organization. Changes are made additively, and are good for merging new configuration parameters into your organization.
+- **Edit Entire Config** for an existing organization. This is your current configuration, and can be modified directly in the web UI.
 - Perform **Fetch**, **Push**, or **Push-from-file** operations.
 
 ![infra 3.png "image(241).png"](../../../assets/images/infra-3.png "image(241).png")
@@ -151,9 +151,9 @@ The REST interface for the Infrastructure extension mimics the CLI tool. The fol
 
 ## Backing up an organization with the CLI
 
-`limacharlie sync pull` writes the organization's configuration to a YAML file. Two flags select every resource type and hive (`--all-available` needs CLI 5.14.0 or later):
+`limacharlie sync pull` writes the organization's configuration to a YAML file. Two flags select every resource type and hive except the [Workflows](#workflows) hives (`--all-available` needs CLI 5.14.0 or later). To back up workflows too, add `--hive-workflow`, `--hive-workflow-policy`, `--hive-workflow-table`, `--hive-workflow-connection` and `--hive-workflow-library`.
 
-- `--all` pulls every resource type and hive. It is strict: if the API key cannot read one of the hives, the pull fails with the missing permission. Hives that do not exist for the organization are still skipped (see below).
+- `--all` pulls the whole set. It is strict: if the API key cannot read one of the hives, the pull fails with the missing permission. Hives that do not exist for the organization are still skipped (see below).
 - `--all-available` pulls the same set but skips the hives the key has no permission for, so a scheduled backup does not break when LimaCharlie adds a hive or a permission.
 
 ```bash

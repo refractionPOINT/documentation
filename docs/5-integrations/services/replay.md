@@ -21,10 +21,11 @@ Using the Replay API requires the [API key](../../7-administration/access/api-ke
 
 The returned data from the API contains the following:
 
-- `responses`: a list of the actions that would have been taken by the rule (like `report`, `task`, etc).
-- `num_evals`: a number of evaluation operations performed by the rule. This is a rough estimate of the performance of the rule.
-- `num_events`: the number of events that were replayed.
-- `eval_time`: the number of seconds it took to replay the data.
+- `did_match`: whether the rule matched at least one event.
+- `results`: a list of the actions that would have been taken by the rule (like `report`, `task`, etc).
+- `stats.n_proc`: the number of events that were replayed.
+- `stats.n_eval`: the number of evaluation operations performed by the rule. This is a rough estimate of the performance of the rule.
+- `stats.wall_time`: the number of seconds it took to replay the data.
 
 ```json
 {
@@ -86,19 +87,19 @@ We invite you to look at the command line usage itself, as the tool evolves.
 The Replay API is available to all DataCenter locations using a per-location URL.
  To get the appropriate URL for your organization, use the [`getOrgURLs` REST endpoint](https://api.limacharlie.io/static/swagger/#/Organizations/getOrgURLs) and look for the URL named `replay`.
 
-Having per-location URLs will allow us to guarantee that processing occurs within the geographical area you chose. Currently, some locations are NOT guaranteed to be in the same area due to the fact we are using the Google Cloud Run product which is not available globally. For these cases, processing is currently done in the United States, but as soon as it becomes available in your area, the processing will be moved transparently.
+Replay runs in each LimaCharlie location, so your data is processed in the geographical area you chose.
 
 Authentication to this API works with the same JWTs as the main limacharlie.io API.
 
-For this example, we will use the experimental datacenter's URL:
+The URL has this form, where `YOUR_REPLAY_HOST` is the `replay` URL of your organization:
 
-```python
-https://0651b4f82df0a29c.replay.limacharlie.io/
+```text
+https://YOUR_REPLAY_HOST/
 ```
 
 The API mainly works on a per-sensor basis, on a limited amount of time. Replaying for multiple sensors (or entire org), or longer time period is done through multiple parallel API calls. This multiplexing is taken care of by the Python CLI above.
 
-To query Replay, do a `POST` with a `Content-Type` header of `application-json` and with a JSON body like:
+To query Replay, do a `POST` with a `Content-Type` header of `application/json` and with a JSON body like:
 
 ```json
 {
@@ -119,7 +120,7 @@ To query Replay, do a `POST` with a `Content-Type` header of `application-json` 
       "end_time": 0      // end second epoch time to replay to
     },
     "events": [{}],       // literal list of events to replay
-    "stream": "" // defaults to events, can also be "audit" or "detect"
+    "stream": "" // defaults to "event", can also be "audit" or "detect"
   },
   "limit_event": 0,      // optional approximate number of events to process
   "limit_eval": 0,       // optional approximate number of operator evaluations to perform
@@ -130,8 +131,7 @@ To query Replay, do a `POST` with a `Content-Type` header of `application-json` 
 }
 ```
 
-Like the other endpoints you can also submit a `rule_name` in the URL query if you want
- to use an existing organization rule.
+To use an existing organization rule, set its name in `rule_source.rule_name`.
 
 You may also specify a `limit_event` and `limit_eval` parameter as integers. They will limit the number of events evaluated and the number of rule evaluations performed (approximately). A replay that reaches a limit stops there, so its results cover only part of the requested window (see [Partial results](#partial-results)).
 

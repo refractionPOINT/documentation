@@ -35,8 +35,8 @@ A paginated search returns its results a page at a time, and the size of those p
 
 | `mode` | Optimizes for | Page shape |
 |--------|---------------|------------|
-| `interactive` | Time to first results. This is what a request defaults to when `mode` is omitted. | Smaller pages, so data starts arriving sooner. |
-| `batch` | Total throughput across the whole result set. | Fewer, larger pages, so the full result set arrives after fewer round trips. |
+| `interactive` | Time to first results. | Smaller pages, so data starts arriving sooner. |
+| `batch` | Total throughput across the whole result set. This is what a request defaults to when `mode` is omitted. | Fewer, larger pages, so the full result set arrives after fewer round trips. |
 
 `mode` declares how you intend to consume the search, not how much data you want. You never send a row count: the server decides the page size, and the mode tells it which to favor. Results and their ordering are identical in both modes. The only thing that changes is where the page boundaries fall.
 
@@ -50,7 +50,7 @@ Use `batch` for:
 - **Any query you read all the way to the end,** meaning you keep fetching pages until there is no continuation token left. Exports, bulk retrieval, backfills, and feeding results into another system all have this shape.
 - **Any case where what you care about is how quickly the full result set arrives,** rather than how quickly the first rows appear.
 
-Keep the `interactive` default for:
+Ask for `interactive` mode for:
 
 - **User-facing search in an interface,** where someone is waiting to see the first rows.
 - **Queries you sample rather than exhaust,** where you need only the first page and will not page to the end.
@@ -71,7 +71,7 @@ curl -s -X POST "https://$SEARCH_HOST/v1/search" \
   -H "Content-Type: application/json" \
   -d '{
     "oid": "YOUR_OID",
-    "query": "event/FILE_PATH ends with .exe",
+    "query": "* | * | event/FILE_PATH ends with \".exe\"",
     "startTime": "'"$START"'",
     "endTime": "'"$END"'",
     "stream": "event",
@@ -85,7 +85,7 @@ The field is safe to send unconditionally. An unrecognized value, a differently-
 
 - **The server may select the mode itself.** A search can run in batch mode without asking for it, and a search that asked for batch mode can run as `interactive`. This applies whether you sent `mode` or omitted it.
 - **What that selection is based on is server-side, and can change.** It may take into account your organization's configuration, the shape of the query, and how much data the search scans, with the aim of returning your complete result set faster. Do not depend on a given search running in a given mode.
-- **Batch mode is enabled per organization.** Where it is not enabled, asking for it has no effect: the search runs in whatever mode the server would have chosen had you not asked, which is usually `interactive`.
+- **A paginated search that names no mode normally runs in batch mode.** Send `"mode": "interactive"` if you want smaller, faster first pages. Requests from some API clients, including the `limacharlie` CLI and Python SDK, can run in batch mode even when they ask for `interactive`.
 - **Batch mode applies only to a paginated search.** A non-paginated search is unaffected, and so is any query that must process all of the data before it can return anything: a `GROUP BY`, an `ORDER BY`, or an aggregation over all records. Those are the whole-timeline queries in [Query Types](#query-types) above, and they return a single response with no pages.
 
 Asking for a mode you do not get is not an error. No response field explains why a mode was chosen, so read the mode that was applied from the page itself, as [What Each Page Reports](#what-each-page-reports) describes.
@@ -224,7 +224,7 @@ A representative response, with one query running and one parked between pages:
       "queryId": "2b4d6f80-11ac-4e39-8a55-c0de1f2a3b44",
       "state": "idle",
       "holdsSlot": false,
-      "query": "-7d | plat == windows | WEL | event/EVENT/System/EventID == '4625'",
+      "query": "-168h | plat == windows | WEL | event/EVENT/System/EventID == '4625'",
       "stream": "event",
       "startTime": "1752981600",
       "endTime": "1753586400",
@@ -368,7 +368,7 @@ A single query has a maximum execution time of roughly **8 to 9 minutes**. If a 
     plat == windows | WEL | event/EVENT/System/EventID == "4625" | COUNT(event) as FailedAttempts
     ```
 
-    Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `set_time`, or the API `startTime` / `endTime` parameters.
+    Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `--start` / `--end` flags, or the API `startTime` / `endTime` parameters.
 
     Splitting and summing works for additive aggregations like `COUNT` and `SUM`: add the per-window counts or totals together. `MIN` and `MAX` combine too: take the smallest or largest of the per-window results. A `COUNT_UNIQUE`, `AVG`, `SUM_UNIQUE` or `AVG_UNIQUE` result cannot be combined across windows: averaging the per-window averages is wrong whenever the windows hold different numbers of values, and a distinct value seen in two windows would count twice. For an exact average over a range that times out, narrow the scope (sensors, event type, filter) rather than splitting the time range. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
 
@@ -479,13 +479,13 @@ By default a query returns whole events. Adding a projection clause (the segment
 Non-aggregation query. Instead of returning every field of each matching event:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1000
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1000
 ```
 
 project just the two fields you actually care about:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1000 | event/IP_ADDRESS as IP event/PORT as Port
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1000 | event/DESTINATION/IP_ADDRESS as IP event/DESTINATION/PORT as Port
 ```
 
 Aggregation query. Projections also define what an aggregation emits. This returns only the source IP and its failed-logon count, sorted and capped:
@@ -536,7 +536,7 @@ This changes throughput and the total time to complete the whole search, not the
     - Returning whole events when you only need a few fields - add a projection instead.
     - Grouping by a near-unique field such as a full command line, a raw timestamp, or a per-event identifier - this produces millions of groups and blows past the aggregation guardrails. Group by a coarser field.
     - Unbounded aggregations with no `LIMIT` - cap the output with `ORDER BY(...) LIMIT N`.
-    - Paging a large export to the end in the default `interactive` mode - every page pays the same fixed per-page cost, so a long pagination pays it far more often than it needs to. Ask for [batch mode](#search-modes) instead, where it is available.
+    - Paging a large export to the end in `interactive` mode - every page pays the same fixed per-page cost, so a long pagination pays it far more often than it needs to. Use [batch mode](#search-modes) instead, the default when `mode` is omitted.
 
 ## Troubleshooting
 

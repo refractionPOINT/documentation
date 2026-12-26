@@ -94,6 +94,8 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 ## Tutorials
 
 - [Creating a Webhook Adapter](tutorials/webhook-adapter.md)
+- [Webhook Adapter Presets](tutorials/webhook-adapter-presets.md)
+- [Ingesting OpenTelemetry Data via Webhook](tutorials/otel-webhook.md)
 - [Ingesting Google Cloud Logs](tutorials/google-cloud-logs.md)
 
 ---

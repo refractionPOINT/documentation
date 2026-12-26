@@ -27,8 +27,10 @@ Note that it can take **several minutes** for the plaso generation to complete f
 The `ext-plaso` extension runs `psteal` (`log2timeline` + `psort`) against the acquired evidence using the following commands:
 
 1. ```bash
-   psteal.py --source /path/to/artifact -o dynamic --storage-file $artifact_id.plaso -w $artifact_id.csv
+   psteal.py --parsers '!filestat' --source /path/to/artifact -o dynamic --storage-file $artifact_id.plaso -w $artifact_id.csv
    ```
+
+The `filestat` parser is excluded, so the timeline does not contain file system timestamp events for the collected files.
 
 Upon running `psteal.py`, a `.plaso` file and a `.csv` file are generated. They will be uploaded as LimaCharlie artifacts.
 
@@ -46,6 +48,7 @@ The following events will be pushed to the `ext-plaso` sensor timeline:
 - `job_queued`: indicates that `ext-plaso` has received and queued a request to process data
 - `job_started`: indicates that `ext-plaso` has started processing the data
 - `job_failed`: indicates that the processing job failed; the `error` field contains the reason
+- `extraction_warning`: indicates that some entries of a `.zip` artifact could not be extracted and were skipped, so they are missing from the timeline; `skipped_count` says how many, and `skipped_entries` lists the first 20 with the reason
 - `pinfo`: contains the `pinfo.py` output summarizing the results of the plaso file generation
 - `plaso`: contains the `artifact_id` of the plaso file that was uploaded to LimaCharlie
 - `csv`: contains the `artifact_id` of the CSV file that was uploaded to LimaCharlie; when timeline ingestion is enabled, it also reports `events_sent_to_timeline` and `rows_skipped`
@@ -101,12 +104,12 @@ If you use the LimaCharlie [Velociraptor](velociraptor.md) extension, a good use
 
    The `send_to_timeline` parameter is optional; when set to `true`, the resulting timeline rows are also ingested as `plaso_event` events (see [Timeline Ingestion](#timeline-ingestion)).
 
-2. Launch a `Windows.KapeFiles.Targets` artifact collection in the LimaCharlie Velociraptor extension. This instructs Velociraptor to gather all endpoint artifacts defined in [this KAPE Target file](https://github.com/EricZimmerman/KapeFiles/blob/master/Targets/Compound/KapeTriage.tkape).
+2. Launch a `Windows.Triage.Targets` artifact collection in the LimaCharlie Velociraptor extension. This instructs Velociraptor to gather all endpoint artifacts defined in [this KAPE Target file](https://github.com/EricZimmerman/KapeFiles/blob/master/Targets/Compound/KapeTriage.tkape).
 
-   **Argument options:**
+   **Argument options** (enter the value exactly as shown, including the outer quotes and the backslashes):
 
-   - `EventLogs=Y` - EventLogs only, quicker processing time for proof of concept
-   - `KapeTriage=Y` - full [KapeTriage](https://github.com/EricZimmerman/KapeFiles/blob/master/Targets/Compound/KapeTriage.tkape) files collection ![velociraptor ext 3](../../../assets/images/velociraptor-ext-3.png)
+   - `"Targets=[\"EventLogs\"]"` - EventLogs only, quicker processing time for proof of concept
+   - `"HighLevelTargets=[\"_KapeTriage\"]"` - full [KapeTriage](https://github.com/EricZimmerman/KapeFiles/blob/master/Targets/Compound/KapeTriage.tkape) files collection
 3. Once Velociraptor collects, zips, and uploads the evidence, the previously created D&R rule will send the triage `.zip` to `ext-plaso` for processing. Watch the `ext-plaso` sensor timeline for status and the Artifacts page for the resulting `.plaso` & `.csv` output files. See [Working with the Output](#working-with-the-output).
 
 ### MFT Processing
@@ -164,7 +167,6 @@ Running the extension generates the following useful outputs:
 "chrome_66_cookies": 246,
 "explorer_mountpoints2": 2,
 "explorer_programscache": 1,
-"filestat": 3495,
 "lnk": 160,
 "mft": 4790977,
 "mrulist_string": 2,
@@ -179,7 +181,7 @@ Running the extension generates the following useful outputs:
 "olecf_default": 5,
 "recycle_bin": 3,
 "shell_items": 297,
-"total": 5840430,
+"total": 5836935,
 "user_access_logging": 34,
 "userassist": 44,
 "utmp": 13,

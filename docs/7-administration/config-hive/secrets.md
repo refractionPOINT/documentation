@@ -36,14 +36,14 @@ Over time, and with enough integrations, you may need to create and/or update se
 
 With the appropriate permissions, users can create secrets in the following ways:
 
-1. Using the LimaCharlie CLI, secrets can be created using the `limacharlie hive set secret` command (example below).
+1. Using the LimaCharlie CLI, secrets can be created using the `limacharlie secret set` command (example below).
 2. Via the web app, under **Organization Settings** > **Secrets Manager**.
 
 ### Updating Secrets
 
 Once they are set, secrets can be updated via the following methods:
 
-1. Using the LimaCharlie CLI, secrets can be updated using the `limacharlie hive update secret` command.
+1. Using the LimaCharlie CLI, secrets can be updated by running `limacharlie secret set` again with the same key.
 2. Via the web app, **Organization Settings** > **Secrets Manager**. Select the secret you wish to update, and update in the dialog box. Click **Save Secret** to save changes in the platform.
 
 ## Usage
@@ -349,7 +349,8 @@ Using a secret in combination with an output has very few steps:
         Key:          "my-secret",
     })
     enabled := false
-    hc.Add(limacharlie.HiveArgs{
+    // Update without Data changes the metadata only.
+    if _, err := hc.Update(limacharlie.HiveArgs{
         HiveName:     "secret",
         PartitionKey: org.GetOID(),
         Key:          "my-secret",
@@ -357,7 +358,9 @@ Using a secret in combination with an output has very few steps:
         Tags:         existing.UsrMtd.Tags,
         Expiry:       &existing.UsrMtd.Expiry,
         Comment:      &existing.UsrMtd.Comment,
-    })
+    }); err != nil {
+        panic(err)
+    }
     ```
 
 === "CLI"
@@ -376,13 +379,13 @@ Using a secret in combination with an output has very few steps:
 Let's create a simple secret using the LimaCharlie CLI in a terminal. First, create a small file with the secret record in it:
 
 ```text
-echo "my-secret-value" > my-secret
+echo 'secret: "my-secret-value"' > my-secret.yaml
 ```
 
 Next, set this secret in Hive via the LimaCharlie CLI:
 
 ```bash
-limacharlie hive set secret --key my-secret --data my-secret --data-key secret
+limacharlie secret set --key my-secret --input-file my-secret.yaml --enabled
 ```
 
 You should get a confirmation that the secret was created, including metadata of the secret and associated OID:

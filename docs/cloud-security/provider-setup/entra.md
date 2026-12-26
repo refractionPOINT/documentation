@@ -215,7 +215,10 @@ default**:
   exposes are still read with `SharePointTenantSettings.Read.All`.
 - **Granted:** tick **Also read SharePoint advanced settings** in the wizard
   before you download the setup script, or grant the permission yourself. It
-  works in certificate mode only.
+  works in certificate mode only. Control 7.2.8 (external sharing limited to
+  security groups) can then PASS only when external sharing is turned off.
+  Otherwise it still reports NOT_ASSESSED, because LimaCharlie cannot read the
+  list of allowed groups yet.
 
 The grant is the opt-in. LimaCharlie has no separate switch for it. To opt out
 later, remove the permission from the app registration.
@@ -531,8 +534,8 @@ limacharlie cloudsec provider test --input-file provider.yaml
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
-| `microsoft_cloud` | ✅ | The tenant is in a different Microsoft cloud than the record's `microsoft_cloud` (a GCC High tenant saved as Commercial, for example). The message names the value to set. Required on a confirmed mismatch; if Microsoft's metadata cannot be read, it fails as optional and the test continues. See [Microsoft US Government clouds](microsoft-government-clouds.md#what-the-connection-test-says). |
-| `auth` | ✅ | The credential was rejected: wrong client ID, a secret that expired, or a certificate not uploaded to the app registration. |
+| `microsoft_cloud` | — | Reported only when the tenant's Microsoft cloud could not be confirmed, or when a GCC tenant is saved as Commercial. The test continues. See [Microsoft US Government clouds](microsoft-government-clouds.md#what-the-connection-test-says). |
+| `auth` | ✅ | The credential was rejected: wrong client ID, a secret that expired, or a certificate not uploaded to the app registration. It also fails when the tenant is in a different Microsoft cloud than the record's `microsoft_cloud` (a GCC High tenant saved as Commercial, for example). The message then names the value to set. |
 | `certificate` | ✅ (certificate mode) | The certificate expired or is not valid yet. Nothing can be read until it is replaced. It also warns when the expiry is near and rotation has not replaced it yet. |
 | `client_id` | — | The secret's `client_id` differs from the record's `entra_client_id`; the record's value is used. |
 | `graph_directory` | ✅ | `Directory.Read.All` not consented: no identity inventory. |
@@ -546,6 +549,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `signin_activity` | — | Last-sign-in and dormancy enrichment unavailable (usually a missing Entra ID P1/P2 licence). |
 | `m365_entra-ext` | — | Entra ID policies for `cis-m365-v7` (device registration, PIM settings, access reviews and others) are unreadable. |
 | `m365_intune` | — | Intune settings are unreadable (permission or licence). |
+| `intune_devices` | — | `DeviceManagementManagedDevices.Read.All` missing, or no Intune licence: no [managed-device inventory](#intune-managed-device-inventory-optional). |
 | `m365_m365-org` | — | Microsoft 365 admin center settings are unreadable. In GCC High and DoD this check always reports *not offered*: Microsoft has no such API there ([details](microsoft-government-clouds.md#checks-that-are-not-assessed-in-a-cloud)). |
 | `m365_sharepoint` | — | SharePoint and OneDrive sharing settings are unreadable. |
 | `m365_exo` | — | Exchange Online is unreadable: check `Exchange.ManageAsApp`, Global Reader, and certificate mode. |

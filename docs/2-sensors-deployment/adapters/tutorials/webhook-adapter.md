@@ -46,7 +46,7 @@ Field descriptions:
 When the above configuration is provided to LimaCharlie, a webhook adapter will appear and be available for webhook event ingestion. Here's an example of creating the above record through the LimaCharlie CLI:
 
 ```bash
-echo '{"sensor_type": "webhook", "webhook": {"secret": "some-secret-value-hard-to-predict", "signature_secret": "", "signature_header": "", "signature_scheme": "", "client_options": {"hostname": "<any_name>", "identity": {"oid": "<oid>", "installation_key": "<installation_key>"}, "platform": "json", "sensor_seed_key": "test-webhook"}}}' | limacharlie hive set cloud_sensor --key my-webhook --data -
+echo '{"sensor_type": "webhook", "webhook": {"secret": "some-secret-value-hard-to-predict", "signature_secret": "", "signature_header": "", "signature_scheme": "", "client_options": {"hostname": "<any_name>", "identity": {"oid": "<oid>", "installation_key": "<installation_key>"}, "platform": "json", "sensor_seed_key": "test-webhook"}}}' | limacharlie hive set --hive-name cloud_sensor --key my-webhook --enabled
 ```
 
 After creating the webhook, you will be provided with a geo-dependent URL, respective to your LimaCharlie Organization location. You can also retrieve your webhook URLs with either of the following commands:
@@ -67,7 +67,7 @@ Let's assume the returned domain looks like `9157798c50af372c.hook.limacharlie.i
 `https://9157798c50af372c.hook.limacharlie.io/OID/HOOKNAME/SECRET`, where:
 
 - OID is the Organization OID provided in the configuration above.
-- HOOKNAME is the name of the hook provided in the configuration above.
+- HOOKNAME is the name (key) of the `cloud_sensor` record, `my-webhook` in the example above. It is not the `hostname`.
 - SECRET is the secret value provided in the configuration. You can provide the secret value in the URL, as an HTTP header named `lc-secret`, or in the standard `Authorization` header (see below).
 
 ### Sending the secret in the Authorization header
@@ -117,7 +117,9 @@ A webhook request is answered with one of these status codes. Senders that retry
 | `200` | The events were accepted and queued for ingestion. The body is `{"success":true}`, or a JSON-RPC 2.0 response when the request itself is a JSON-RPC 2.0 request. |
 | `400` | The body could not be parsed, or the compressed body is corrupt, or the URL is malformed. |
 | `401` | The secret is wrong, or the signature is missing or invalid. |
+| `409` | The same signed delivery is already being processed. The response carries a `Retry-After` header; the sender should retry later. |
 | `413` | The request is too large: over 8 MiB raw (16 MiB once decompressed). Nothing is ingested. Split it into smaller requests. |
+| `500` | An internal error. The sender should retry later. |
 | `503` | The adapter's queue is full or its configuration is being reloaded. The response carries a `Retry-After` header; the sender should retry later. |
 
 ## Signature verification
@@ -351,7 +353,7 @@ Signature verification, if enabled, is computed over the original request body. 
 First create the webhook adapter, with `events_path` set:
 
 ```bash
-echo '{"sensor_type": "webhook", "webhook": {"secret": "some-secret-value-hard-to-predict", "events_path": "params/events", "client_options": {"hostname": "bitdefender-gravityzone", "identity": {"oid": "<oid>", "installation_key": "<installation_key>"}, "platform": "json", "sensor_seed_key": "bitdefender-gravityzone"}}}' | limacharlie hive set cloud_sensor --key bitdefender --data -
+echo '{"sensor_type": "webhook", "webhook": {"secret": "some-secret-value-hard-to-predict", "events_path": "params/events", "client_options": {"hostname": "bitdefender-gravityzone", "identity": {"oid": "<oid>", "installation_key": "<installation_key>"}, "platform": "json", "sensor_seed_key": "bitdefender-gravityzone"}}}' | limacharlie hive set --hive-name cloud_sensor --key bitdefender --enabled
 ```
 
 Then, in the GravityZone [`setPushEventSettings`](https://www.bitdefender.com/business/support/en/77209-135319-setpusheventsettings.html) API call, use the hook URL without the secret and pass the secret as the `authorization` value:

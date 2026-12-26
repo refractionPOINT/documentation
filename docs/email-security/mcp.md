@@ -19,7 +19,7 @@ inspect the returned tools and any server-wide profile override. An unrecognized
 profile endpoint can return 404. Keep the key's permissions read-only too.
 
 For a local [Claude Code client](https://code.claude.com/docs/en/mcp), build the
-public server with the Go version in its `go.mod` (currently Go 1.27.1):
+public server with the Go version required by its `go.mod`:
 
 ```bash
 git clone https://github.com/refractionPOINT/lc-mcp-server

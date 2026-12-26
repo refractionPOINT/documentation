@@ -8,7 +8,7 @@ To enable the Integrity extension, navigate to the [Integrity extension page](ht
 
 ![integrity 1(1).png "image(242).png"](../../../assets/images/integrity-1(1).png "image(242).png")
 
-After clicking **Subscribe**, the Infrastructure extension should be available almost immediately.
+After clicking **Subscribe**, the Integrity extension should be available almost immediately.
 
 ## Using the Integrity Extension
 
@@ -72,47 +72,28 @@ Linux hosts capable of running with [eBPF](https://ebpf.io/) have file notificat
 
 #### Legacy Support
 
-FIM is partially supported on systems without eBPF. Specified file expressions are actively monitored via `inotify` (as opposed to macOS and Windows, which utilize passive kernel monitoring). Due to [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) limitations, paths with wildcards are less efficient. The sensor sets no limit on the number of sub-directories a wildcard covers, but the kernel's limit on inotify watches (`fs.inotify.max_user_watches`) applies, and a directory whose path is 255 characters or longer is not monitored. In addition to this, the path expressions should specify a final wildcard of *when all files under a directory need to be monitored. Omitting the final* `*` will result in only the top-level directory being monitoring.
+FIM is partially supported on systems without eBPF. Specified file expressions are actively monitored via `inotify` (as opposed to macOS and Windows, which utilize passive kernel monitoring). Due to [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) limitations, paths with wildcards are less efficient. The sensor sets no limit on the number of sub-directories a wildcard covers, but the kernel's limit on inotify watches (`fs.inotify.max_user_watches`) applies, and a directory whose path is 255 characters or longer is not monitored. In addition to this, the path expressions should end with a final `*` wildcard when all files under a directory need to be monitored. Omitting the final `*` will result in only the top-level directory being monitored.
 
-## Actions via REST API
+## Managing Rules via REST API
 
-The following REST API actions can be sent to interact with the Integrity extension:
+The extension has no actions to list, add or remove single rules. The rules are its configuration, the `ext-integrity` record of the `extension_config` hive. To change them over the REST API, read the record, edit it and write it back, as shown in [Extension Configuration CRUD](../using-extensions.md#extension-configuration-crud). A write replaces the whole configuration, so keep the rules that are already there.
 
-### List Rules
+For example, this rule applies to Linux sensors that have both tags:
 
-```json
-{
-  "action": "list_rules"
-}
+```yaml
+fim_rules:
+  linux-root-ssh-configs:
+    filters:
+      platforms:
+        - linux
+      tags:
+        - vip
+        - workstation
+    patterns:
+      - /root/.ssh/*
 ```
 
-### Add Rule
-
-```json
-{
-  "action": "add_rule",
-  "name": "linux-root-ssh-configs",
-  "patterns": [
-    "/root/.ssh/*"
-  ],
-  "tags": [
-    "vip",
-    "workstation"
-  ],
-  "platforms": [
-    "linux"
-  ]
-}
-```
-
-### Remove Rule
-
-```json
-{
-  "action": "remove_rule",
-  "name": "linux-ssh-configs"
-}
-```
+To deploy the same rules to many organizations, see [Infrastructure as Code for MSSPs](../../../1-getting-started/mssp-iac-tutorial.md).
 
 ## Related Articles
 

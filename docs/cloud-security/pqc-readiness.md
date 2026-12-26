@@ -140,7 +140,7 @@ DANE needs DNSSEC-signed MX hosts. A domain whose MX hosts are not DNSSEC-signed
 
 A lookup that fails (a DNS error, or a policy host that times out or refuses the connection) never opens or closes a finding: the previous state is kept until the next successful read.
 
-These rules read `MailDomainTransport` rows, which [custom posture rules](custom-rules.md) cannot yet target. The existing [mail posture rules](mail-posture-rules.md) cover the other mail resource types.
+These rules read `DkimConfig` and `MailDomainTransport` rows. [Custom posture rules](custom-rules.md) can target both. The [mail posture rules](mail-posture-rules.md) page covers the other mail resource types.
 
 ## The `pqc-readiness` compliance framework
 

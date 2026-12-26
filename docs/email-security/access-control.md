@@ -38,7 +38,7 @@ tags the mailbox sensors carry. Plan your permissions with that in mind.
 
 ## Step 1: Decide who gets which permission
 
-Email Security has four permissions of its own. They are described in
+Email Security has five permissions of its own. They are described in
 [Overview → Permissions](index.md#permissions).
 
 | Permission | Lets the holder |
@@ -46,6 +46,7 @@ Email Security has four permissions of its own. They are described in
 | `mailsec.get` | Read the queue and the drawer, including message bodies, plus campaigns, sender profiles, user reports, the action audit and coverage. Also read the mail rules (`dr-mail`) and the mail policy (`mailsec_policy`) |
 | `mailsec.set` | Change triage state, such as resolving a user report. Also create, change and delete mail rules and mail policy records, which decide what gets quarantined, bannered or ignored |
 | `mailsec.act` | Remediate live mail at the provider (quarantine, trash, release, banner) and run the connection test |
+| `mailsec.detonate` | Request [link detonation](detections.md#link-detonation) for a stored message, without the right to move mail. Only works together with `mailsec.get`. `mailsec.act` also allows it |
 | `mailsec.get.eml` | Download a message's original bytes. Only works together with `mailsec.get`, and every download needs a written justification |
 
 The rest of the configuration uses ordinary Hive permissions: `mailsec_provider.*`
@@ -56,8 +57,8 @@ for connections, `secret.*` for provider credentials, and `lookup.*` for VIP lis
 | Role | Email Security permissions | Can read mail events in telemetry |
 |---|---|---|
 | Owner | All of them | Yes |
-| Administrator | `mailsec.get`, `mailsec.set`, `mailsec.act`, `mailsec.get.eml`, and `mailsec_provider.*` | Yes |
-| Operator | `mailsec.get`, `mailsec.set`, `mailsec.act` | Yes |
+| Administrator | `mailsec.get`, `mailsec.set`, `mailsec.act`, `mailsec.detonate`, `mailsec.get.eml`, and `mailsec_provider.*` | Yes |
+| Operator | `mailsec.get`, `mailsec.set`, `mailsec.act`, `mailsec.detonate` | Yes |
 | Viewer | `mailsec.get` | Yes |
 | Basic | None | No |
 
@@ -144,9 +145,10 @@ before anything is tagged.
 ### 2.1 Give yourself the ACL permissions
 
 Managing scopes and `acl:` tags needs `acl.set`, and listing what a scope covers
-needs `acl.get`. The user who created the organization does not have them, and
-neither does anyone who was given Owner or Administrator before Resource ACLs were
-introduced. Add them, or assign the Owner role again:
+needs `acl.get`. The user who creates a new organization gets both. The creator of
+an older organization, and anyone who was given Owner or Administrator before
+Resource ACLs were introduced, does not have them. Add them, or assign the Owner
+role again:
 
 ```bash
 limacharlie user permissions add --email you@example.com --permission acl.set --oid $OID
@@ -195,9 +197,9 @@ D&R rules in the next step.
 
 ### 2.3 Prepare the rules and outputs that use mail events
 
-**D&R rules that act on mail.** Three response actions send event content out of
-the platform and are refused on events from tagged sensors: `extension request`,
-`service request` and `start ai agent`. The `ask ai` operator is refused too. Warn-only
+**D&R rules that act on mail.** Two response actions send event content out of
+the platform and are refused on events from tagged sensors: `extension request`
+and `start ai agent`. The `ask ai` operator is refused too. Warn-only
 mode does not change this. That covers the most common Email Security automations:
 
 - a rule that quarantines, trashes or banners a message through

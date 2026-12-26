@@ -56,7 +56,9 @@ the request is refused with `invalid`: start again from the first page.
 | Response | At most |
 | --- | --- |
 | Approval detail, inspected run fields, read sample | 1 MiB |
-| Build report, release details | 512 KiB per page |
+| Build report | 512 KiB per page |
+| Release details | 4 MiB per page |
+| Review target | 4 MiB |
 | One value from `run io` | 64 KiB, cut and marked when longer |
 | Lists | 2 MiB per page |
 
@@ -76,7 +78,7 @@ Each limit is per caller, per organization and per hour:
 | Cancel, decide, review, reconcile, revoke, change table records or a run budget | 600 |
 | Recover a run | 600 |
 | Fleet status | 600 |
-| Publish or test a package | 120. One publish uses 2. |
+| Publish or test a package | 1,200. One publish uses 2. |
 | Preview reads and connection checks | 120 |
 | Replay | 120 |
 | Export evidence | 120 |

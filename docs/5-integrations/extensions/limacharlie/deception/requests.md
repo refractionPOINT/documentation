@@ -1,6 +1,6 @@
 # Deception: Requests
 
-You drive Deception with extension requests, from the CLI, the API, MCP or a D&R rule. From version 5.14.0, the LimaCharlie CLI has a command for each request, with a flag for each field (`limacharlie deception <command> --ai-help` lists them; see the [command reference](https://github.com/refractionPOINT/python-limacharlie/blob/master/doc/cli/deception.md)):
+You drive Deception with extension requests, from the CLI, the API, MCP or a D&R rule. From version 5.15.0, the LimaCharlie CLI has a command for each request, with a flag for each field (`limacharlie deception <command> --ai-help` lists them; see the [command reference](https://github.com/refractionPOINT/python-limacharlie/blob/master/doc/cli/deception.md)):
 
 | Request | CLI command |
 | --- | --- |
@@ -44,7 +44,7 @@ Secret values of decoys placed on hosts never appear in any response: decoys are
 | [`uninstall`](operations.md#uninstalling-before-you-unsubscribe) | Remove everything the extension owns, before you unsubscribe. |
 | [`uninstall_status`](#uninstall_status) | Read where an uninstall stands, without changing anything. |
 
-Every `list*` request applies its filters before it cuts a page, so a page holds `page_size` rows unless it is the last one, and `next_page_token` is empty exactly when nothing more exists. A page token is tied to the filters it was issued for. `page_size` is at most 500, default 100.
+Every `list*` request applies its filters before it cuts a page, so a page holds `page_size` rows unless it is the last one, and `next_page_token` is empty exactly when nothing more exists. A page token is tied to the filters it was issued for. `page_size` is at most 500, default 100. For `list_hosts` it is at most 100: a larger value still returns pages of 100 sensors.
 
 Most requests accept `policy` (limit to one policy) and `sid` (limit to one sensor). Requests that read your configuration reject an unknown policy name (`unknown_policy`). The exception is `remove`, `verify`, `list` and `list_hosts`: they also accept the name of a policy that is deleted or renamed while a live decoy (planned, placed or verified) is still recorded under it, so you can list, verify or remove those decoys by name before the [daily run](operations.md#the-daily-run) retires them or hands them to another policy (see [When a policy is deleted or disabled](configuration.md#when-a-policy-is-deleted-or-disabled)). A test decoy counts only for a request that reaches it: `remove`, `list` and `list_hosts` with `include_test`, and `verify` when it names `instance_ids` (a `verify` by name alone never acts on test decoys). With no live decoy the request can reach under the name, the answer is still `unknown_policy`, and a disabled or unreadable configuration record keeps its own error. `rotate`, `deploy`, `plan`, `coverage`, `test_fire` and `list_test_paths` are computed from the configuration and still refuse a name it does not have.
 
@@ -90,6 +90,8 @@ A code's meaning never changes; new codes may be added.
 | `platform_forbidden` | The platform refused the extension's permissions or credentials for this organization. |
 | `sensor_not_in_org` | The platform says the sensor does not exist in this organization. |
 | `sensor_offline` | The sensor is offline or unreachable. |
+| `sensor_busy` | The sensor is online, but its link is still delivering an earlier task, so this one was not sent. It is sent again later. |
+| `task_delivery_in_progress` | The platform answered while the task was still being delivered to the sensor over a slow link. The task will most likely arrive and is not sent again. |
 | `platform_rate_limited` | The platform is rate limiting the organization or its quota is used up. |
 | `acl_restricted` | The sensor's `acl:` tags name a scope the extension's API key is not a member of. |
 

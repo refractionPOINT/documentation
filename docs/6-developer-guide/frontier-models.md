@@ -1,6 +1,6 @@
 # Using the CLI with other Frontier Models
 
-LimaCharlie's deepest AI integration is with Claude — [AI Sessions](../9-ai-sessions/index.md) in the browser and the [Claude Code plugin](mcp-server.md#option-1-claude-code-plugin-recommended) in the terminal. But the platform itself is API-first and model-agnostic: any agent that can run shell commands can operate it through the [`limacharlie` CLI](cli.md), whatever frontier model it runs on.
+LimaCharlie's deepest AI integration is with Claude — [AI Sessions](../9-ai-sessions/index.md) in the browser and the [Claude Code plugin](mcp-server.md#option-1-claude-code-plugin-recommended) in the terminal. But the platform itself is API-first and model-agnostic: any agent that can run shell commands can operate it through the [`limacharlie` CLI](sdk-overview.md), whatever frontier model it runs on.
 
 The CLI is the recommended integration for agents that aren't Claude Code. Two things make it work especially well:
 
@@ -19,13 +19,7 @@ limacharlie auth login --oid YOUR_ORG_ID --api-key YOUR_API_KEY
 limacharlie auth whoami        # verify
 ```
 
-Or via Docker, with no Python needed:
-
-```bash
-docker run -v ${HOME}/.limacharlie:/root/.limacharlie:ro refractionpoint/limacharlie:latest whoami
-```
-
-The CLI and SDK read, in order of precedence: environment variables, then `~/.limacharlie` (YAML).
+The CLI and SDK read, in order of precedence: environment variables, then `~/.limacharlie.d/config.yaml` (`%APPDATA%\limacharlie\config.yaml` on Windows).
 
 ```bash
 export LC_OID="your-org-id"
@@ -93,8 +87,7 @@ Regardless of tool, agents perform dramatically better with standing context abo
       specifically for you. When unsure of usage, run e.g.
       `limacharlie search --ai-help` before guessing flags.
     - If MCP tools are connected, they are a good alternative for structured
-      operations (they return JSON and handle auth), and some live-sensor
-      operations are MCP-only.
+      operations (they return JSON and handle auth).
     - To check identity/auth: `limacharlie auth whoami` or MCP `who_am_i`.
 
     ## Key concepts
@@ -142,9 +135,9 @@ Regardless of tool, agents perform dramatically better with standing context abo
     -24h | plat == windows | CODE_IDENTITY | event/SIGNATURE/FILE_IS_SIGNED != 1 | event/FILE_PATH as Path event/HASH as Hash COUNT_UNIQUE(Hash) as Count GROUP BY(Path Hash)
     ```
 
-    Validate before running broad queries: `dryrun` in `limacharlie search`
-    gives a cost estimate. If MCP is available,
-    `generate_lcql_query` → `validate_lcql_query` → `run_lcql_query` is a
+    Validate before running broad queries: `limacharlie search estimate
+    --query '...' --start <epoch> --end <epoch>` gives a cost estimate. If MCP
+    is available, `generate_lcql_query` → `validate_lcql_query` → `run_lcql_query` is a
     reliable alternative to free-handing syntax, and `get_event_schema` checks
     field paths for an event type.
 
@@ -162,16 +155,15 @@ Regardless of tool, agents perform dramatically better with standing context abo
     | List sensors | `limacharlie sensor list [--selector '...']` | `list_sensors`, `get_online_sensors` |
     | Sensor details | `limacharlie sensor --help` | `get_sensor_info`, `is_online` |
     | Query telemetry | `limacharlie search run --query '...'` | `run_lcql_query` |
-    | Recent detections | (REST/SDK) | `get_historic_detections` |
+    | Recent detections | `limacharlie detection list --start <epoch> --end <epoch>` | `get_historic_detections` |
     | Live detection stream | `limacharlie stream detections` | — |
     | IOC search (data lake) | `limacharlie ioc --help` | `search_iocs`, `batch_search_iocs` |
-    | Live org-wide sweep | `limacharlie spotcheck --help` | — |
     | List / set D&R rules | `limacharlie dr list`, `dr set` ⚠️ | `get_detection_rules`, `set_rule` ⚠️ |
-    | Replay rule vs history | `limacharlie replay --help` | — |
-    | Live process listing | — | `get_processes` (sensor must be online) |
-    | Network connections | — | `get_network_connections` |
-    | Autoruns / services / drivers | — | `get_autoruns`, `get_services`, `get_drivers` |
-    | Isolate / rejoin host ⚠️ | — | `isolate_network`, `rejoin_network`, `is_isolated` |
+    | Replay rule vs history | `limacharlie replay --help` | `replay_dr_rule` |
+    | Live process listing | `limacharlie task request --sid <SID> --command os_processes` | `get_processes` (sensor must be online) |
+    | Network connections | `limacharlie task request --sid <SID> --command netstat` | `get_network_connections` |
+    | Autoruns / services / drivers | `limacharlie task request` with `os_autoruns`, `os_services` or `os_drivers` | `get_autoruns`, `get_services`, `get_drivers` |
+    | Isolate / rejoin host ⚠️ | `limacharlie endpoint-policy isolate` / `rejoin` / `status` | `isolate_network`, `rejoin_network`, `is_isolated` |
     | Artifacts | `limacharlie artifact --help` | `list_artifacts`, `get_artifact` |
     | Org config as code | `limacharlie sync pull` / `sync push --dry-run` | — |
 
@@ -181,8 +173,9 @@ Regardless of tool, agents perform dramatically better with standing context abo
 
     ## Auth environment
 
-    The CLI/SDK reads `LC_OID` + `LC_API_KEY` env vars, or `~/.limacharlie`
-    (YAML, supports named environments via `LC_CURRENT_ENV`). REST calls use a
+    The CLI/SDK reads `LC_OID` + `LC_API_KEY` env vars, or
+    `~/.limacharlie.d/config.yaml` (supports named environments via
+    `LC_CURRENT_ENV`). REST calls use a
     JWT from `https://jwt.limacharlie.io` (valid 1 hour):
     `curl -X POST https://jwt.limacharlie.io -d "oid=$LC_OID&secret=$LC_API_KEY"`
     → use as `Authorization: Bearer <jwt>` against
@@ -423,7 +416,7 @@ LCQL queries have four pipe-separated parts (plus optional projection) — see [
 
 Run these with `limacharlie search run` or MCP `run_lcql_query`; `generate_lcql_query` has the platform build the query for you.
 
-> **Cost tip:** LCQL queries scan the data lake. Have the agent use `dryrun` in `limacharlie search` (or MCP `validate_lcql_query` / `estimate_lcql_query`) before running broad queries.
+> **Cost tip:** LCQL queries scan the data lake. Have the agent use `limacharlie search estimate` (or MCP `validate_lcql_query` / `estimate_lcql_query`) before running broad queries.
 
 ### Detections
 
@@ -435,7 +428,7 @@ Underneath: MCP `get_historic_detections` → `get_historic_events` for context.
 limacharlie stream detections     # also: stream events --tag vip, stream audit
 ```
 
-For an IOC sweep ("search the whole org for this hash / domain / IP over the last 30 days"): `limacharlie ioc --help` (data-lake search), `limacharlie spotcheck --help` (live org-wide sweep), or MCP `search_iocs` / `batch_search_iocs`.
+For an IOC sweep ("search the whole org for this hash / domain / IP over the last 30 days"): `limacharlie ioc --help` (data-lake search), or MCP `search_iocs` / `batch_search_iocs`.
 
 ### Detection engineering (D&R rules)
 
@@ -461,12 +454,16 @@ Underneath: MCP `isolate_network` (verify with `is_isolated`, undo with `rejoin_
 
 ### Infrastructure-as-Code
 
-> "Pull this org's full config and commit it to git so we can track changes."
+> "Pull this org's D&R rules, false positive rules, outputs and extensions, and commit them to git so we can track changes."
 
 ```bash
-limacharlie sync pull --oid $LC_OID
-limacharlie sync push --dry-run --oid $LC_OID --config lc-config.yaml   # always dry-run first
+limacharlie sync pull --oid $LC_OID --config-file lc-config.yaml \
+  --hive-dr-general --hive-fp --outputs --extensions
+limacharlie sync push --dry-run --oid $LC_OID --config-file lc-config.yaml \
+  --hive-dr-general --hive-fp --outputs --extensions   # always dry-run first
 ```
+
+Do not use `--all` for a file you commit: it includes the `secret` hive, so the file would hold your secrets in plain text. Outputs can also hold credentials, so check the file before the first commit.
 
 This pairs well with a coding agent: keep your org config in a repo, let the agent edit the YAML, review the diff, `sync push --dry-run`, then apply.
 
@@ -553,7 +550,7 @@ Generate a weekly SOC report: detection volume by day and category, top 10 noisi
 ```
 
 ```text
-Produce a MITRE ATT&CK coverage summary for this org based on the current detection rules.
+Produce a MITRE ATT&CK coverage summary for this org based on the current detection rules. Start from the report that `limacharlie org mitre` returns.
 ```
 
 ### Infrastructure-as-Code prompts
@@ -592,8 +589,8 @@ JWTs expire after **one hour**. Re-exchange the API key for a fresh JWT (see [AP
 ### `limacharlie` CLI says unauthenticated
 
 - `limacharlie auth whoami` — what identity does it think you have?
-- Precedence: `LC_OID`/`LC_API_KEY` env vars override `~/.limacharlie`. A stale env var in your profile silently wins over a fresh `auth login`.
-- Multiple orgs: `limacharlie auth list-orgs` then `limacharlie auth use-org <name>`, or set `LC_CURRENT_ENV` to a named environment from the credentials file.
+- Precedence: `LC_OID`/`LC_API_KEY` env vars override `~/.limacharlie.d/config.yaml`. A stale env var in your profile silently wins over a fresh `auth login`.
+- Multiple orgs: `limacharlie auth list-orgs` then `limacharlie auth use-org <org-id>`, or set `LC_CURRENT_ENV` to a named environment from the credentials file.
 
 ### Live-sensor tools return nothing / time out
 

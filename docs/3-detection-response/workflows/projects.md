@@ -384,8 +384,8 @@ limacharlie workflow test --project demo
 
 - `decision@1` is a branch-only starter. `activity@1` adds a Python activity
   with a separate helper you can unit test.
-- In the console, open **Library** and select **New workflow**. **Start from an
-  example** offers nine starters: `decision`, `activity`, `detection-triage`,
+- In the console, open **Workflows** and select **New workflow**. **Start from a
+  template** offers nine starters: `decision`, `activity`, `detection-triage`,
   `fanout-assess`, `shift-digest`, `snooze-recheck`, `containment-plan`,
   `isolate-with-approval` and `check-indicator`. Each says what it does, and
   what it needs besides its files, such as `allow_schedule` in the policy for
@@ -501,9 +501,9 @@ if result["ok"]:
 
 ## Build a workflow with the Assistant
 
-In the console, open **Library**, select **New workflow** and then **Start with
+In the console, open **Workflows**, select **New workflow** and then **Start with
 the assistant**: the assistant starts from the `decision` starter. For a
-workflow that has a release, open it and select **Studio**, then **Assistant**.
+workflow that has a release, open it and select **Edit**, then **Assistant**.
 Say what the workflow should do. The assistant writes the
 code, and the canvas next to it draws the steps as they are written. The canvas
 is read-only: change the workflow by editing the code or by asking the
@@ -523,9 +523,9 @@ assistant.
    changes** to compare the files. Then select **Keep** or **Discard**. If you
    edited the draft in the meantime, a warning says that **Keep** replaces
    your edits.
-4. Select **Build & test**, then **Upload private draft and build**. For a
-   Git-managed workflow, select **Download** instead and commit the files to
-   your repository.
+4. Select **Build and test**. The first time, check the list of files to upload
+   and confirm. For a Git-managed workflow, select **Download** instead and
+   commit the files to your repository.
 
 The assistant has no access to your organization. It cannot save, publish or
 activate anything. It can run the project's own tests and graph in its

@@ -1,7 +1,7 @@
 # GitHub
 
 !!! tip "Start with the guided GitHub App setup"
-    Open **Cloud Security → Settings → Providers → Add provider → GitHub**
+    Open **Code Security → Settings → Source control → Add provider → GitHub**
     and choose **Create a GitHub App for me (recommended)** when available.
     An owner of your GitHub organization must approve and install the app.
     The wizard prepares the app and stores its credential for you. Review its
@@ -67,10 +67,12 @@ Create the App with **read-only** access on the following. All are
 | **Secrets** | Repository | Whether a repository has Actions secrets at all — an existence flag, not a name list (org-level secrets are the ones inventoried by name) | *(collected during the sweep)* |
 | **Contents** | Repository | [Code Security](../code-security/index.md) — dependencies, secrets, infrastructure-as-code, container images, code weaknesses and licenses. Without it the connector inventories repositories but cannot read them | `code_contents` |
 | **Attestations** | Repository | Verify GitHub Actions artifact attestations for container-image lineage. Without it, other scans continue, but GitHub-signed image lineage is unavailable | *(exercised during image lineage collection)* |
+| **Actions** | Repository | Whether each repository's GitHub Actions OIDC subject claim is the broad default | `actions` |
 | **Dependabot alerts** | Repository | GitHub's own **Dependabot** alerts, ingested as findings and deduplicated against LimaCharlie's own dependency scanning; and whether each repository has Dependabot alerts **enabled** | `dependabot_alerts` |
-| **Code scanning alerts**, **Secret scanning alerts** | Repository | GitHub's own **code-scanning** and **secret-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `security_events` |
-| **Checks**, **Pull requests** (Read and write) | Repository | [Pull-request checks and comments](../code-security/pull-requests.md). Write access, granted only if you want these | *(reported on the **Code security** page)* |
-| **Contents** (Read and write) | Repository | [AutoFix pull requests](../code-security/autofix.md), together with **Pull requests: Read and write**. Write access, granted only if you want it | *(reported on the **Code security** page)* |
+| **Code scanning alerts** | Repository | GitHub's own **code-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `security_events` |
+| **Secret scanning alerts** | Repository | GitHub's own **secret-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `secret_scanning_alerts` |
+| **Checks**, **Pull requests** (Read and write) | Repository | [Pull-request checks and comments](../code-security/pull-requests.md). Write access, granted only if you want these | *(reported on the **Code Security** page)* |
+| **Contents** (Read and write) | Repository | [AutoFix pull requests](../code-security/autofix.md), together with **Pull requests: Read and write**. Write access, granted only if you want it | *(reported on the **Code Security** page)* |
 
 ### Enable image attestations on an existing App
 
@@ -88,7 +90,7 @@ or an unsigned build claim remains an assertion.
 
 ### GitHub's own alerts, and what happens to them
 
-With the two alert permissions granted, GitHub's own security products become a second
+With the three alert permissions granted, GitHub's own security products become a second
 *source* rather than a second worklist:
 
 - A **Dependabot** alert for an advisory LimaCharlie already found in the same repository
@@ -173,7 +175,7 @@ connection shows **Failed**.
    **uncheck Webhook → Active** (the collector polls; it needs no callback).
    If you plan to use Code Security's push rescans or pull-request checks, the
    webhook is needed after all: once connected, use **Set up webhook** on the
-   **Code security** page, which shows the URL and secret to add here, then tick
+   **Code Security** page, which shows the URL and secret to add here, then tick
    **Active** and subscribe to **Push** and **Pull request** (see
    [Set up webhook](../code-security/pull-requests.md#set-up-webhook)).
 3. Under **Permissions**, set each permission above to **Read-only**.
@@ -258,6 +260,11 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `teams` | — | Team and team-membership edges unavailable. |
 | `installed_apps` | — | Installed-App inventory (over-privileged-app findings) unavailable. |
 | `org_secrets` | — | Organization Actions-secret inventory unavailable. |
+| `code_contents` | — | Repository contents unreadable, so Code Security cannot scan the repositories. |
+| `dependabot_alerts` | — | GitHub's own Dependabot alerts are not ingested. |
+| `security_events` | — | GitHub's own code-scanning alerts are not ingested. |
+| `secret_scanning_alerts` | — | GitHub's own secret-scanning alerts are not ingested. |
+| `actions` | — | The Actions OIDC subject claim of each repository is not assessed. |
 | `sso_identities` | — | SAML/SCIM external identities unavailable; identity unification falls back to verified-domain and public-profile emails. Passes with a note when the org has no SAML SSO. |
 
 ## Troubleshooting
@@ -340,7 +347,7 @@ you grant them the App stays read-only, and granting a permission only makes a f
 available — the `code_scanning` policy switches are what turn it on.
 
 Each write mints a token for only the permissions that one action needs, so publishing a
-check never carries the ability to change source. The **Code security** page reports, per
+check never carries the ability to change source. The **Code Security** page reports, per
 connection, what the App can currently do and which permission to add.
 
 A **separate write App** is still supported for teams that prefer to keep write access on a

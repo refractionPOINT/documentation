@@ -241,7 +241,7 @@ respond:
     tag: viberails-installed
 ```
 
-For Intel hardware, swap `viberails-macos-arm64` for `viberails-macos-x64`. If you have a mixed fleet, use two tags (`viberails-deploy-arm`, `viberails-deploy-x64`) applied per host so each rule picks the right payload — there is no `is arch` operator in D&R rules, so architecture must be encoded in the tag (or in the selector at tag-time via `limacharlie tag mass-add --selector 'arch == arm64 and ...'`).
+For Intel hardware, swap `viberails-macos-arm64` for `viberails-macos-x64`. If you have a mixed fleet, keep the one tag and create one rule per architecture so each rule picks the right payload: add `- op: is arm` to the detection of the Apple silicon rule, and `- op: is arm` with `not: true` to the detection of the Intel rule.
 
 ### Linux
 
@@ -283,14 +283,14 @@ respond:
 !!! warning "User-context matters"
     Viberails stores its configuration in the **developer's** home directory — `~/.config/viberails/` on Linux, `~/Library/Application Support/viberails/` on macOS, `%APPDATA%\viberails\` on Windows — and installs hooks into per-tool config files there (`~/.claude/`, `~/.cursor/`, etc.). The binary lands at `~/.local/bin/viberails` on every platform. The endpoint agent runs payloads as `root`/`SYSTEM`, so the rules above explicitly drop privileges to the interactively signed-in user. Running Viberails as `root`/`SYSTEM` would install hooks for that account and leave the developer untouched.
 
-    If no user is signed in when the rule fires, the install will fail. The simplest workaround is to fire on a different trigger that implies a user is present, or to leave the `viberails-deploy` tag in place until the rule sees a logged-in user and successfully completes.
+    If no user is signed in when the rule fires, the install will fail, but the rules above still swap the tags. The simplest workaround is to fire on a different trigger that implies a user is present, or to add the `viberails-deploy` tag again on the machines where the install failed.
 
 ## Step 5 — Distribute the rule to every customer org
 
 Manage the rule the same way you manage every other MSSP-wide D&R rule. The two common patterns:
 
 - **Git-Sync.** Commit the rule (and the payload manifest) to your shared infrastructure repo and let [Git-Sync](../../5-integrations/extensions/limacharlie/git-sync.md) push it to each customer org. Parameterize `<CUSTOMER_TEAM_URL>` per-org through the templating mechanism your repo uses.
-- **Organization Groups + IaC CLI.** Define the rule once and apply it to every organization in your "developer-coverage" Organization Group via `limacharlie configs push`.
+- **Organization Groups + IaC CLI.** Define the rule once and apply it to every organization in your "developer-coverage" Organization Group by running `limacharlie sync push` for each one.
 
 See [Designing Access for MSSPs](../../7-administration/access/designing-access.md) for the recommended Organization Group layout.
 
@@ -298,8 +298,8 @@ See [Designing Access for MSSPs](../../7-administration/access/designing-access.
 
 For each newly tagged endpoint, confirm the install succeeded:
 
-1. **Task results in the sensor timeline.** Each `put` task produces a [`RECEIPT`](../../8-reference/edr-events.md#receipt) event; each `run --shell-command` produces an `EXEC_OOB` event (macOS/Linux) and an audit entry on Windows. Confirm there are no errors. Viberails itself prints `Joined team successfully!` and `Hooks installed successfully!` to STDOUT when invoked correctly.
-2. **Tag rotation.** The sensor should now carry `viberails-installed` and no longer carry `viberails-deploy`.
+1. **Task results in the sensor timeline.** Each `put` task and each `run --shell-command` task produces a [`RECEIPT`](../../8-reference/edr-events.md#receipt) event. For a `put` task, `ERROR` is `200` on success. For a `run` task, `ERROR` is the exit status of the command (`0` on success), and `STDOUT` and `STDERR` hold its output. Confirm there are no errors. On macOS and Linux, `STDOUT` contains `Joined team successfully!` and `Hooks installed successfully!` when the install worked. On Windows, the helper starts Viberails in a separate scheduled task, so these messages are not in the `RECEIPT`.
+2. **Tag rotation.** The sensor should now carry `viberails-installed` and no longer carry `viberails-deploy`. The rule changes these tags whether or not the install worked, so this only shows that the rule ran.
 3. **Viberails events flowing.** Watch the same customer org's timeline (or the dedicated Viberails view in the app) for the first AI tool events the next time a developer uses one of the hooked tools — they arrive via the `viberails` webhook adapter you created in Step 1.
 
 If verification fails, enable Viberails debug logging on the affected machine and inspect the debug directory: `~/.local/share/viberails/debug/` on Linux, `~/Library/Application Support/viberails/debug/` on macOS, `%LOCALAPPDATA%\viberails\debug\` on Windows. See [Viberails Troubleshooting](https://github.com/refractionPOINT/viberails#troubleshooting).

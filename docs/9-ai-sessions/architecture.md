@@ -68,8 +68,10 @@ flowchart LR
 
 ## Data Protection
 
-- **Bring Your Own Key** — you supply your own Anthropic credentials; LimaCharlie
-  never has access to your Claude conversations.
+- **Bring Your Own Key** — you supply your own AI provider credentials, and the
+  provider bills you directly. LimaCharlie stores each session's transcript for 90
+  days after it ends so you can read it. See
+  [Session History and Retention](session-history.md).
 - **Encrypted at rest** — credentials, MCP configurations, environment variables,
   and profile memory are encrypted, and isolated per user.
 - **Encrypted in transit** — all traffic to and from the platform is encrypted.

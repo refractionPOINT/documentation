@@ -1,55 +1,61 @@
 # Query with CLI
 
-The command line interface found in the Python CLI/SDK can be invoked like `limacharlie search` once installed (`pip install limacharlie`).
+The `limacharlie` CLI runs LCQL queries with its `limacharlie search` commands. Install it with `pip install limacharlie`.
 
-## Context
+## Query Format
 
-To streamline day to day usage, the first 3 components of the query are set seperatly and remain between queries.
- These 3 component can be set through the following commands:
+A query has these parts, separated by `|`:
 
-1. `set_time` to set the timeframe of the query, like `set_time -3h` based on the [ParseDuration()](https://pkg.go.dev/time#ParseDuration) strings.
-2. `set_sensors` to set the sensors who's data is queried, like `set_sensors plat == windows`, based on the [sensor selector](../8-reference/sensor-selector-expressions.md) grammar.
-3. `set_events` to set the events that should be queried, space separated like `NEW_PROCESS DNS_REQUEST`. This command supports tab completion.
+1. The sensors whose data is queried, like `plat == windows`, in the [sensor selector](../8-reference/sensor-selector-expressions.md) grammar. Use `*` for all sensors.
+2. The events to query, separated by spaces, like `NEW_PROCESS DNS_REQUEST`. Use `*` for all events.
+3. The filter. Use `*` to keep every event.
+4. The projection (optional).
 
-Once set, you can specify the last component(s): the Filter, and the Projection.
+Set the time range with `--start` and `--end`, in Unix epoch seconds.
 
-Several other commands are avaible to make your job easier:
+## Run a Query
 
-- `set_limit_event` to set a maximum number of events to scan during the query.
-- `set_output` to mirror the queries and their results to a file.
-- `set_format` to display results either in `json` or `table`.
-- `stats` to display the total costs incurred from the queries during this session.
+```bash
+START=$(date -d '3 hours ago' +%s)
+END=$(date +%s)
 
-## Querying
+limacharlie search run \
+  --query "* | DNS_REQUEST | event/DOMAIN_NAME contains 'google' | event/DOMAIN_NAME as domain COUNT_UNIQUE(routing/sid) as count GROUP BY(domain)" \
+  --start "$START" --end "$END"
+```
 
-### Paged Mode
+The command fetches all the pages of results. Useful options:
 
-The main method of running a query as described above (in paged mode) is to use the `q` (for "query") command.
+- `--limit` sets the maximum number of results.
+- `--stream` selects the data to search: `event`, `detection` or `audit`.
+- `--output` sets the format: `json`, `jsonl`, `yaml`, `toon`, `csv` or `table`.
+- `--expand` shows each event as a full JSON block.
+- `--checkpoint <file>` saves the results to a file as they arrive. If the search is interrupted, continue it with `limacharlie search run --resume --checkpoint <file>`.
 
-Paged mode means that an initial subset of the results will be returned (usually in the 1000s of elements) and if you want to fetch more of the results, you can use the `n` (for "next") command to fetch the next page.
+`SUM` adds up a numeric field, for example the total size of the files requested from each host:
 
-Some queries cannot be done in paged mode, like queries that do aggregation (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, `GROUP BY`) or queries that use a stateful filter (like `with child`). In those cases, all results over the entire timeline are computed.
-
-For example:
-`q event/DOMAIN_NAME contains 'google' | event/DOMAIN_NAME as domain COUNT_UNIQUE(routing/sid) as count GROUP BY(domain)`
-
-`SUM` adds up a numeric field, for example the total size of the files requested from each host (with `set_events FILE_GET_REP`):
-`q * | routing/hostname as host SUM(event/FILE_SIZE) as bytes GROUP BY(host) ORDER BY(bytes desc)`
+```lcql
+* | FILE_GET_REP | * | routing/hostname as host SUM(event/FILE_SIZE) as bytes GROUP BY(host) ORDER BY(bytes desc)
+```
 
 `AVG`, `MIN` and `MAX` work the same way, for example the average and largest file size requested from each host:
-`q * | routing/hostname as host AVG(event/FILE_SIZE) as avg_size MAX(event/FILE_SIZE) as max_size GROUP BY(host) ORDER BY(max_size desc)`
 
-This command supports tab completion for elements of the query, like `event/DO` + "tab" will suggest `event/DOMAIN_NAME` or other relevant elements that exist as part of the schema.
+```lcql
+* | FILE_GET_REP | * | routing/hostname as host AVG(event/FILE_SIZE) as avg_size MAX(event/FILE_SIZE) as max_size GROUP BY(host) ORDER BY(max_size desc)
+```
 
-### Non Paged Mode
+## Validate and Estimate
 
-You can also force a full query over all the data (no paging) by using the "query all" (`qa`) command like:
+Check a query without running it:
 
-`qa event/DOMAIN_NAME contains 'google' | event/DOMAIN_NAME as domain COUNT_UNIQUE(routing/sid) as count GROUP BY(domain)`
+```bash
+limacharlie search validate --query "* | NEW_PROCESS | event/COMMAND_LINE contains 'powershell'"
+```
 
-### Dry Run
+Get an approximate worst-case cost for a query over a time range, without running it:
 
-To simulate running a query, use the `dryrun` command. This will query the LimaCharlie API and return to you an aproximate worst case cost for the query (assuming you fetch all pages over its entire time range).
-
-For example:
-`dryrun event/COMMAND_LINE contains "powershell" and event/FILE_PATH not contains "powershell"`
+```bash
+limacharlie search estimate \
+  --query "* | NEW_PROCESS | event/COMMAND_LINE contains 'powershell'" \
+  --start "$START" --end "$END"
+```

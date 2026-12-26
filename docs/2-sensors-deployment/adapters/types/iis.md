@@ -59,7 +59,7 @@ file:
       oid: <organization id>
     platform: iis
     sensor_seed_key: <sensor_seed_key>
-    // The following will map the timestamp of the event to the timestamp in the web log. Remove if you'd prefer to keep the event time as the time of ingestion.
+    # The following will map the timestamp of the event to the timestamp in the web log. Remove if you'd prefer to keep the event time as the time of ingestion.
     mapping:
       event_time_path: ts
   file_path: <C:\path\to\web\logs\u*.log>
@@ -68,11 +68,11 @@ file:
 
 A few notes about the IIS platform parser:
 
-- The server IP address (identified in the logs as `s-ip` will be used as the hostname within LimaCharlie.
+- The hostname within LimaCharlie is the value of `client_options.hostname`. If you leave it out, it is the hostname of the machine running the Adapter. The server IP address is available in each event as `s-ip`.
 - The `date` and `time` fields are combined to a single field represented as `ts`. The above configuration uses this field as the event time, unless removed.
 - The `sensor_seed_key` can be any value of your choosing, please make sure it's unique per web server.
 - You can specify multiple configurations in one file if you wish to collect logs from multiple folders.
-- The `no_follow: false` specification ensures that the Adapter monitors for new files and/or writes to existing files. You can exclude this option if you are going to ingest "dead" log files.
+- The `no_follow: false` specification ensures that the Adapter monitors for new files and/or writes to existing files. To ingest "dead" log files once, set `no_follow: true` and `backfill: true` instead. Without `backfill`, files that already exist are read from their end.
 - All IIS events will be represented as `IIS_WEBLOG` in the Adapter telemetry.
 
 If you have any questions about collecting IIS web logs, please reach out to the LimaCharlie team.
@@ -87,7 +87,7 @@ Once the config file is set, you can run the Adapter on Windows with the followi
 {
     "c-ip": "192.168.1.11",
     "cs-method": "GET",
-    "cs-referer)": "-",
+    "cs-referer": "-",
     "cs-uri-query": "-",
     "cs-uri-stem": "/path/to/my/web/page",
     "cs-user-agent": "Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)+AppleWebKit/537.36+(KHTML,+like+Gecko)+Chrome/128.0.0.0+Safari/537.36",

@@ -13,7 +13,7 @@ The following response action returns information about the currently authentica
   extension action: run
   extension name: ext-cloud-cli
   extension request:
-    cloud: '{{ "sublime" }}'
+    tool: '{{ "sublime" }}'
     command_line: '{{ "me" }}'
     credentials: '{{ "hive://secret/secret-name" }}'
 ```

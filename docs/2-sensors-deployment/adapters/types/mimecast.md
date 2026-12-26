@@ -19,6 +19,8 @@ Adapter Type: `mimecast`
 
 - `client_id`: your Mimecast client ID
 - `client_secret`: your Mimecast client secret
+- `base_url`: optional, the root URL of the Mimecast API. Defaults to `https://api.services.mimecast.com`.
+- `overlap_period`: optional, how far back each poll looks, as a duration such as `45m`. Defaults to `30m`, maximum `24h`. Raise it if your events reach the Mimecast API later than that, otherwise they are missed.
 
 ### CLI Deployment
 
@@ -32,7 +34,7 @@ client_options.identity.oid=$OID \
 client_options.platform=json \
 client_options.sensor_seed_key=$SENSOR_NAME \
 client_options.hostname=$SENSOR_NAME \
-client_options.mappings.event_type_path=category \
+client_options.mapping.event_type_path=category \
 client_id=$CLIENT_ID client_secret=$CLIENT_SECRET
 ```
 
@@ -41,12 +43,11 @@ client_id=$CLIENT_ID client_secret=$CLIENT_SECRET
 ```python
 # For cloud sensor deployment, store credentials as hive secrets:
 
-#   client_id: "hive://secret/mimecast-client-id"
 #   client_secret: "hive://secret/mimecast-client-secret"
 
 sensor_type: "mimecast"
 mimecast:
-  client_id: "hive://secret/mimecast-client-id"
+  client_id: "YOUR_MIMECAST_CLIENT_ID"  # Enter the ID itself: hive:// references do not work in this field
   client_secret: "hive://secret/mimecast-client-secret"
   client_options:
     identity:
@@ -56,8 +57,7 @@ mimecast:
     platform: "json"
     sensor_seed_key: "mimecast-audit-sensor"
     mapping:
-      sensor_hostname_path: "sender"
-      event_type_path: "eventType"
+      event_type_path: "category"
       event_time_path: "eventTime"
     indexing: []
 ```

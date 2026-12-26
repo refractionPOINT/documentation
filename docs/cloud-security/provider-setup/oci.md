@@ -337,7 +337,7 @@ and changes wait for the periodic sweep.
 | Identity | Users, groups, dynamic groups (matching rule stored as text), identity domains, identity providers, policies (statement text), credential metadata |
 | Logging and monitoring | Log groups and logs, Events rules, Notifications topics, Cloud Guard targets, Bastions |
 | Vulnerabilities | Vulnerability Scanning Service recipes, targets and host findings |
-| Container Registry | Repositories (public flag and settings) |
+| Container Registry | Repositories (public flag and settings) and the images in them (digest, tags and push time) |
 
 Every row is keyed by OCID, never by name, so renaming or moving a resource
 between compartments keeps its history and its findings.
@@ -807,20 +807,25 @@ for the sync flags and Git Sync.
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the OCI-specific checks follow. Each optional check is one policy statement, and
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The OCI-specific checks follow. Each optional check is one policy statement, and
 its failure names the statement that looks missing.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
 | `auth` | ✅ | OCI refused the signature. The user OCID, fingerprint and private key must belong to the same API key, and that key must be uploaded to that user. A key that works but fails here means the policy is missing or is not in the root compartment |
 | `home_region` | ✅ | `oci_region` is not the tenancy's home region, an entry in `oci_regions` is not subscribed, or `inspect tenancies` is missing |
+| `trust_binding` | ✅ | Keyless only: the trust has no client claim check, so it would admit any LimaCharlie organization (see [Troubleshooting](#troubleshooting)) |
 | `compartment` | ✅ | Only with `oci_compartment_id`: the compartment is not an active compartment of this tenancy, or `inspect compartments` is missing |
+| `compartment_tree` | ✅ | Only with `oci_compartment_id`: `inspect compartments` in the tenancy is missing, so the compartments inside it cannot be found |
 | `compute` | — | `read instances` is missing: no instance inventory |
+| `instance_pools` | — | `read instance-pools` is missing: instances show no pool |
 | `network` | — | The `inspect all-resources` statement is missing: no VCNs, subnets, security lists or gateways |
 | `network_security_groups` | — | `read network-security-groups` is missing: NSG rules are not read, and exposure through NSGs is not computed |
 | `load_balancers`, `network_load_balancers` | — | The matching `read` statement is missing: no load balancers of that type |
+| `web_app_firewalls` | — | `read waf-family` is missing: no web application firewall policies |
 | `object_storage` | — | `read buckets` is missing: no bucket settings |
 | `mysql` | — | `read mysql-instances` is missing |
 | `container_engine` | — | `read cluster-family` is missing: no OKE clusters |
@@ -835,8 +840,10 @@ its failure names the statement that looks missing.
 | `cloud_guard` | — | `read cloud-guard-config` is missing |
 | `budgets` | — | `read usage-budgets` is missing |
 | `iam_users` | — | `read users` is missing: no API key, MFA or credential-age data |
+| `iam_groups` | — | `inspect groups` is missing: no groups or group membership |
 | `iam_policies` | — | `inspect policies` is missing (see below): no effective permissions |
 | `identity_domains` | — | `read domains` is missing |
+| `image_pull` | — | `read repos` is not granted, so LimaCharlie cannot pull the images in your Container Registry. The policies on this page [leave it out on purpose](#what-we-never-read), so this check fails when the registry holds an image. No inventory is lost |
 | `audit_activity` | — | The optional `read audit-events` statement is not granted: user activity stays unknown and changes wait for the periodic sweep (see [Optional: user activity](#optional-user-activity)) |
 
 A failed optional check leaves that part of the inventory unobserved. It never
@@ -1069,9 +1076,10 @@ produces no issues.
   connection asks for the statement.
 - **Function configuration** is never read, so environment variables are not
   checked.
-- **Container Registry images** are not listed, because that needs `read repos`
-  (image pulls). Repositories are inventoried, images are not, and OCIR images
-  carry no vulnerability rows.
+- **Container Registry image vulnerabilities** are not available for every image.
+  Repositories and the images in them (digests and tags) are inventoried, but an
+  image that the Vulnerability Scanning Service does not scan can have no
+  vulnerability rows.
 - **Vulnerabilities come from the Vulnerability Scanning Service.** A host it
   does not scan, because no host scan target covers it or the Oracle Cloud Agent's
   vulnerability scanning plugin is off, has no vulnerability rows.

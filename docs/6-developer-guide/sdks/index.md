@@ -40,7 +40,7 @@ Both SDKs support multiple authentication methods:
 
 1. **API Key**: Organization-level API key (`oid` + `api_key`)
 2. **Environment Variables**: Auto-load from `LC_OID` and `LC_API_KEY`
-3. **Config File**: Credentials stored in `~/.limacharlie` with named environments
+3. **Config File**: Credentials with named environments, stored in `~/.limacharlie.d/config.yaml` (Python SDK) or `~/.limacharlie` (Go SDK), or at the path in `LC_CREDS_FILE`
 
 See the individual SDK pages for detailed authentication examples.
 

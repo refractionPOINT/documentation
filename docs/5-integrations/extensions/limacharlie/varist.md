@@ -39,7 +39,7 @@ Subscribing installs one managed D&R rule, `ext-varist-sync`, in the `dr-managed
 The extension requests the permissions it needs at subscribe time, including `sensor.task` (to dispatch scans), the Insight read permissions (to list and fetch scan events), and the managed-rule permissions (to own its sync rule).
 
 !!! note "Event collection"
-    The five `VARIST_*` events are part of the default event-collection set for Windows and Linux sensors, so no change is needed in a default organization. If your organization has a hand-edited **Sensors → Event Collection** configuration, add `VARIST_SCAN_FILE_REP`, `VARIST_SCAN_REP`, `VARIST_START_REP`, `VARIST_STOP_REP` and `VARIST_STATUS_REP` to it, or scan verdicts will never leave the host and the scan list will stay empty.
+    The five `VARIST_*` events are not in the default event-collection set. With the [Exfil extension](exfil.md), open **Sensors → Event Collection** and add an Event Collection Rule for the `windows` and `linux` platforms that names `VARIST_SCAN_FILE_REP`, `VARIST_SCAN_REP`, `VARIST_START_REP`, `VARIST_STOP_REP` and `VARIST_STATUS_REP`. Without it, scan verdicts never leave the host and the scan list stays empty.
 
 ## How enablement reaches the endpoint
 
@@ -77,11 +77,11 @@ limacharlie task send --sid <SID> --task 'varist_scan "/home/user/Downloads" -r 
 From the extension — including from the web app's **Scan paths** button — the same scan can be sent to many sensors at once:
 
 ```bash
-limacharlie extension request --name ext-varist --action run_varist_scan \
+limacharlie extension request --name ext-varist --action run_varist_scan --impersonate \
   --data '{"sensor_ids":["<SID1>","<SID2>"],"path":"/home/user/Downloads","min_rating":80}'
 ```
 
-The extension fans out to at most 500 sensors per call, ten at a time, and returns the number of sensors that accepted the task along with the ids of those that did not (an offline sensor is a failure here, not a queued task — for that, see [Reliable Tasking](reliable-tasking.md)).
+The scan request runs with your own permissions, which is what `--impersonate` authorizes. The extension fans out to at most 500 sensors per call, ten at a time, and returns the number of sensors that accepted the task along with the ids of those that did not (an offline sensor is a failure here, not a queued task — for that, see [Reliable Tasking](reliable-tasking.md)).
 
 ## Ratings
 
@@ -202,7 +202,7 @@ Echoes the request (`FILE_PATH`, `VARIST_MIN_RATING`, `VARIST_MAX_DEPTH`, `VARIS
 
 ## Querying and detecting
 
-Varist events are ordinary telemetry. To list what the fleet reported in the last day above a HIGH RISK rating:
+Varist events are ordinary telemetry. To list what the fleet reported in the last day with a rating of 80 or above:
 
 ```text
 -24h | * | VARIST_SCAN_FILE_REP | event/VARIST_RATING is greater than 7999 | routing/hostname as hostname event/FILE_NAME as FILE_NAME event/HASH as HASH event/VARIST_RATING as VARIST_RATING
@@ -236,7 +236,7 @@ Once subscribed, the organization gets a **Varist Scans** page:
 
 - **Scan list** — every reported scan across the fleet, newest first, with the file name, its risk badge and rating, scan duration, timestamp, file size and the sensor that reported it. A risk-level filter narrows the list to one band.
 - **Analysis Report** — clicking a row opens the detail view: the rating and its flag, file information, and three tabs — **Indicators Overview** (findings grouped by category), **Root object** (the analyzed object tree, with each contained object's own type, size and rating) and **JSON output** (the raw report).
-- **Scan paths** — a dialog that takes a path, optional long-form and advanced options (minimum rating, maximum depth), and a sensor picker with hostname and online-only filters. Results land in the list within about half a minute.
+- **Scan paths** — a dialog that takes a path, optional long-form and advanced options (minimum rating, maximum depth), and a sensor picker with hostname and online-only filters. The list does not update by itself: click **Refresh** after about half a minute to see the first results.
 
 ## Extension API
 
@@ -244,7 +244,7 @@ All three actions are available over the REST API and the CLI.
 
 | Action | Description |
 |--------|-------------|
-| `list_scans` | A page of normalized scan rows across the fleet. |
+| `list_scans` | Normalized scan rows across the fleet. |
 | `get_scan` | One scan: the normalized row plus the raw analysis report. |
 | `run_varist_scan` | Send a `varist_scan` to a list of sensors. |
 
@@ -254,13 +254,14 @@ All three actions are available over the REST API and the CLI.
 |-----------|------|---------|-------------|
 | `start` | integer | now − 10 days | Start of the window, Unix seconds. |
 | `end` | integer | now | End of the window, Unix seconds. |
-| `limit` | integer | 50 | Rows per page; maximum 500. |
-| `cursor` | string | | Continuation cursor from a previous page. |
+| `limit` | integer | 50 | Rows to return; maximum 500. |
 | `rating_min` | integer | | Only rows rating at least this, `0`–`100`. |
-| `flag` | enum | | One of `MALICIOUS`, `HIGH RISK`, `MEDIUM RISK`, `LOW RISK`, `NO RISK`. |
+| `flag` | enum | | One of `MALICIOUS`, `HIGH RISK`, `MEDIUM RISK`, `LOW RISK`, `NO RISK`. Matches only scans whose report carries a flag. Many reports do not (their `rating_flag` is empty), so use `rating_min` instead. |
 | `sensor_id` | string | | Restrict to one sensor. |
 
-Returns `items` — rows of `analysis_id`, `sensor_id`, `hostname`, `platform`, `file_name`, `sha256`, `object_type`, `size`, `rating`, `rating_flag`, `scan_duration_ms`, `ts_ms` and `event_atom` — plus a `cursor` when more results are available.
+Returns `items` — rows of `analysis_id`, `sensor_id`, `hostname`, `platform`, `file_name`, `sha256`, `object_type`, `size`, `rating`, `rating_flag`, `scan_duration_ms`, `ts_ms` and `event_atom`.
+
+One call returns at most 500 rows and there is no paging. To see more, call again with a different or narrower `start`/`end` window. `rating_min`, `flag` and `sensor_id` are applied after the scans are fetched. A filtered call looks at four times `limit` scans, and never more than 500, so over a busy window it can miss matching scans. Set `limit` to 125 or more to look at the full 500.
 
 ```bash
 curl --location 'https://api.limacharlie.io/v1/extension/request/ext-varist' \
@@ -367,7 +368,7 @@ limacharlie task send --sid <SID> --task 'varist_status'
 | A scan returns `NOT_INITIALIZED` (9) | The engine is not running on that sensor. Run `varist_status`; if it reports no scanner, confirm the license is set and that the host can reach `beacon.varist.ai` for definition files. |
 | `varist_status` reports a scanner, but scans time out | Check host CPU: a directory scan uses a worker per core. Scanning a smaller subtree, or a lower `--max-depth`, bounds the work. |
 | A scan found files but reported none | `VARIST_SCAN_REP` carries `VARIST_FILE_SCANNED_COUNT` and `VARIST_FILE_REPORTED_COUNT`. A reported count of zero means nothing met the rating threshold — lower `-r` to see more. |
-| Scans stop after a while on one host | The watchdog gives up after five restarts that do not hold. Re-apply the license (change it and change it back, or use `varist_start`) to reset it, and check the sensor's log for why the scanner exited. |
+| Scans stop after a while on one host | The watchdog gives up after five restarts that do not hold. Re-apply the license (change it and change it back, or send `varist_stop` and then `varist_start`) to reset it, and check the sensor's log for why the scanner exited. |
 
 ## See Also
 

@@ -16,7 +16,7 @@ Build custom detection logic with automated response actions.
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    You need a valid API key with `dr.list` and `dr.set` permissions.
+    You need a valid API key with `dr.list` and `dr.set` permissions. Deleting a rule also needs `dr.del`, and replaying one against historical data needs `insight.evt.get`.
     See [API Keys](../7-administration/access/api-keys.md) for setup instructions.
 
 ### List D&R Rules
@@ -236,7 +236,8 @@ Build custom detection logic with automated response actions.
         Key:          "my-rule",
     })
     enabled := false
-    hc.Add(limacharlie.HiveArgs{
+    // Update without Data changes the metadata only.
+    if _, err := hc.Update(limacharlie.HiveArgs{
         HiveName:     "dr-general",
         PartitionKey: org.GetOID(),
         Key:          "my-rule",
@@ -244,7 +245,9 @@ Build custom detection logic with automated response actions.
         Tags:         existing.UsrMtd.Tags,
         Expiry:       &existing.UsrMtd.Expiry,
         Comment:      &existing.UsrMtd.Comment,
-    })
+    }); err != nil {
+        panic(err)
+    }
     ```
 
 === "CLI"
@@ -263,12 +266,20 @@ Build custom detection logic with automated response actions.
 === "REST API"
 
     ```bash
-    curl -s -X POST "https://api.limacharlie.io/v1/rules/YOUR_OID/test" \
+    # Rules are tested on your organization's Replay host.
+    REPLAY_HOST=$(curl -s "https://api.limacharlie.io/v1/orgs/YOUR_OID/url" \
+      -H "Authorization: Bearer $LC_JWT" | jq -r '.url.replay')
+
+    curl -s -X POST "https://$REPLAY_HOST/" \
       -H "Authorization: Bearer $LC_JWT" \
       -H "Content-Type: application/json" \
       -d '{
-        "rule_name": "my-detection-rule",
-        "events": [{"event": {"FILE_PATH": "c:\\temp\\test.bat"}, "routing": {}}]
+        "oid": "YOUR_OID",
+        "rule_source": {"rule_name": "my-detection-rule"},
+        "event_source": {
+          "stream": "event",
+          "events": [{"event": {"FILE_PATH": "c:\\temp\\test.bat"}, "routing": {"event_type": "NEW_PROCESS"}}]
+        }
       }'
     ```
 
@@ -279,7 +290,7 @@ Build custom detection logic with automated response actions.
 
     replay = Replay(org)
     results = replay.scan_events(
-        events=[{"event": {"FILE_PATH": "c:\\temp\\test.bat"}, "routing": {}}],
+        events=[{"event": {"FILE_PATH": "c:\\temp\\test.bat"}, "routing": {"event_type": "NEW_PROCESS"}}],
         rule_name="my-detection-rule",
         trace=True,
     )
@@ -314,13 +325,21 @@ Build custom detection logic with automated response actions.
 === "REST API"
 
     ```bash
-    curl -s -X POST "https://api.limacharlie.io/v1/rules/YOUR_OID/replay" \
+    REPLAY_HOST=$(curl -s "https://api.limacharlie.io/v1/orgs/YOUR_OID/url" \
+      -H "Authorization: Bearer $LC_JWT" | jq -r '.url.replay')
+
+    curl -s -X POST "https://$REPLAY_HOST/" \
       -H "Authorization: Bearer $LC_JWT" \
-      -H "Content-Type: application/x-www-form-urlencoded" \
-      -d "rule_name=my-detection-rule" \
-      -d "start=1700000000" \
-      -d "end=1700086400" \
-      -d "dry_run=true"
+      -H "Content-Type: application/json" \
+      -d '{
+        "oid": "YOUR_OID",
+        "rule_source": {"rule_name": "my-detection-rule"},
+        "event_source": {
+          "stream": "event",
+          "sensor_events": {"start_time": 1700000000, "end_time": 1700086400}
+        },
+        "is_dry_run": true
+      }'
     ```
 
 === "Python"

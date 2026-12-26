@@ -4,7 +4,7 @@ A `code_scanning` policy decides which repositories are scanned, which engines
 run, how often, and what happens on pull requests. With no enabled policy,
 nothing is scanned.
 
-Edit it in the console under **Cloud Security → Policies → Code scanning**, or
+Edit it in the console under **Code Security → Settings → Code scanning**, or
 store it as a record in the `cloudsec_policy` hive.
 
 Every `cloudsec_policy` record honours `usr_mtd.enabled`, across all Cloud

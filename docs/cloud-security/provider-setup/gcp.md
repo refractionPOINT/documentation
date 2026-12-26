@@ -259,12 +259,14 @@ Each adds one inventory or analysis surface. Skipping one leaves that surface
 | `roles/accessapproval.viewer` | Whether Access Approval is enrolled, at the project, folder and organization (`accessapproval.settings.get`) | `access_approval` |
 | `roles/appengine.appViewer` | App Engine application and version configuration, used to check HTTPS enforcement (`appengine.applications.get`, `appengine.versions.get`) | `app_engine` |
 | `roles/orgpolicy.policyViewer` | Organization policy constraints such as public access prevention and service-account key creation (`orgpolicy.policy.get`) | `constraint_org_policies` |
+| `roles/iam.denyReviewer` | IAM deny policies, so a permission they block is not reported as access (`iam.denypolicies.list`). Granted on the organization | `constraint_deny_policies` |
+| `roles/accesscontextmanager.policyReader` | VPC Service Controls perimeters. Granted on the organization, and read only for an organization scope | `constraint_vpc_sc` |
 | `roles/storage.bucketViewer` | The retention policy and lock of the Cloud Storage buckets your log sinks export to (`storage.buckets.get`). Bucket metadata only: it cannot list or read objects. Without it, only the sink bucket retention lock check reads as not assessed; the check that a sink exports every log entry still runs | `log_sink_destinations` |
 | `roles/secretmanager.viewer` | Secret **metadata** inventory (names/rotation posture — never secret values) | `secret_manager` |
 | `roles/osconfig.vulnerabilityReportViewer` | Agentless workload vulnerabilities from VM Manager | `osconfig_vuln` |
 | `roles/osconfig.inventoryViewer` | The OS-inventory join that attaches package name + installed/fixed version to each CVE | *(not probed — exercised during the sweep)* |
 | `roles/containeranalysis.occurrences.viewer` | **Container image** vulnerability and signed Cloud Build provenance occurrences from Artifact Analysis, for images in Artifact Registry and Container Registry | `artifact_analysis` |
-| `roles/artifactregistry.reader` | [Code Security](../code-security/index.md) pulling your **private container images** to scan them. Already included in `roles/viewer`; add it if you use the required least-privilege roles | *(not probed — exercised when an image is scanned)* |
+| `roles/artifactregistry.reader` | [Code Security](../code-security/index.md) pulling your **private container images** to scan them. Already included in `roles/viewer`; add it if you use the required least-privilege roles | `image_pull` |
 | `roles/recommender.iamViewer` | Unused-privilege findings (activity-based CIEM) | `activity_ciem` |
 | `roles/policyanalyzer.activityAnalysisViewer` | Dormant-identity / last-authentication findings | `activity_ciem` |
 | `roles/aiplatform.viewer` | Vertex AI endpoint and model inventory | `vertex_ai` |
@@ -312,9 +314,9 @@ Each adds one inventory or analysis surface. Skipping one leaves that surface
     A Cloud Run service or function whose ingress is **internal and Cloud Load
     Balancing** cannot be reached at its own `run.app` URL, but it *can* be
     published to the internet through an external load balancer in front of it.
-    We do not yet collect load balancers, so such a service is inventoried but
-    is **not** reported as internet-facing. Services reachable directly at their
-    own URL are assessed normally.
+    We do not yet link a load balancer to the serverless service behind it, so
+    such a service is inventoried but is **not** reported as internet-facing.
+    Services reachable directly at their own URL are assessed normally.
 
 !!! note "2nd-gen functions are authorized as Cloud Run services"
     A 2nd-gen Cloud Function runs on Cloud Run, and its **invoker** permission
@@ -352,8 +354,10 @@ Each adds one inventory or analysis surface. Skipping one leaves that surface
     (see below) and have not granted `roles/viewer`, grant it. See Google's
     [DNS endpoint access guidance](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/latest/network-isolation#dns-based-endpoint).
 
-    Collection uses **read-only list requests** for namespaces, controllers
-    and pods. It retains workload configuration (replica counts, service
+    Collection uses **read-only list requests** for namespaces, controllers,
+    pods, service accounts, Services, Ingresses, NetworkPolicies, RBAC roles and
+    their bindings, and validating admission configuration.
+    It retains workload configuration (replica counts, service
     accounts, security settings, host-path mounts), namespace and workload
     labels and annotations (bounded in size), and the images pods are running.
     It does not read environment variables, command lines, Secrets,
@@ -397,9 +401,15 @@ Each adds one inventory or analysis surface. Skipping one leaves that surface
     last one is what populates **Running On** in the image browser, so a
     vulnerable image can be traced to the Kubernetes workloads running it.
 
-    Not collected: **Services**, **RBAC objects** (Roles, ClusterRoles and their
-    bindings), **NetworkPolicies** and **admission webhooks**. Kubernetes RBAC
-    therefore does not appear in identity or attack-path analysis.
+    Also collected: **Services** that expose a workload (load balancers,
+    NodePorts and external IPs) and **Ingresses**; **Roles and ClusterRoles**,
+    with their risky permissions and who they are bound to; a per-namespace
+    summary of **NetworkPolicies**; and the cluster's admission control (policy
+    engines found, and validating webhooks that fail open).
+
+    Not collected: Secrets and ConfigMaps, custom resources (such as Gatekeeper
+    constraints or Cilium policies) and mutating webhooks. Kubernetes RBAC does
+    not appear in identity or attack-path analysis.
 
     Three deliberate modelling choices worth knowing:
 
@@ -573,6 +583,12 @@ below uses an organization and names the command substitutions for narrower scop
         --member "serviceAccount:${SA}" --role "$ROLE"
     done
 
+    # Optional, granted on the organization only
+    for ROLE in roles/iam.denyReviewer roles/accesscontextmanager.policyReader; do
+      gcloud organizations add-iam-policy-binding "$ORG_ID" \
+        --member "serviceAccount:${SA}" --role "$ROLE"
+    done
+
     gcloud iam service-accounts keys create sa-key.json \
       --iam-account "$SA" --project "$SA_PROJECT"
     ```
@@ -629,9 +645,10 @@ your own).
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the GCP-specific checks follow.
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The GCP-specific checks follow.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
@@ -646,6 +663,13 @@ the GCP-specific checks follow.
 | `vertex_ai` | — | Vertex AI endpoint inventory unavailable. |
 | `serverless` | — | Cloud Run / Cloud Functions inventory unavailable, and with it the "invocable by anyone on the internet" verdict for that tier. Reported per API, so a partial grant names the half that is missing. |
 | `cloud_identity` | — | Group membership is not expanded; `group:` bindings do not resolve to people. |
+| `gke` | — | `container.clusters.list` denied: GKE cluster posture unavailable. |
+| `artifact_registry` | — | Artifact Registry image inventory unavailable. |
+| `image_pull` | — | Code Security cannot pull private images to scan them. Add `roles/artifactregistry.reader` (see [Container image scanning](#container-image-scanning-by-code-security)). |
+| `artifact_analysis` | — | Container image vulnerability findings from Artifact Analysis unavailable. |
+| `constraint_deny_policies` | — | IAM deny policies cannot be read at the levels named, so a permission they block is still reported as access. Add `roles/iam.denyReviewer` on the organization. |
+| `constraint_org_policies` | — | Organization policies cannot be read, so one that blocks public access or service-account key creation is not taken into account. Add `roles/orgpolicy.policyViewer`. |
+| `constraint_vpc_sc` | — | VPC Service Controls perimeters cannot be read, so data access a perimeter blocks is still reported. Add `roles/accesscontextmanager.policyReader` on the organization. Skipped for project and folder scopes. |
 | `sa_keys` | — | Service-account key presence and age cannot be assessed. |
 | `audit_config` | — | Audit logging configuration cannot be read at every level (project, and the folder or organization of a hierarchy scope). |
 | `essential_contacts` *(organization scope only)* | — | Organization essential contacts cannot be assessed. Skipped for project and folder scopes, where the controls read as not assessed. |
@@ -654,6 +678,7 @@ the GCP-specific checks follow.
 | `log_metrics_alerts` | — | Log-based metrics and alert policies cannot be read, so the change-alerting controls cannot be assessed. |
 | `dns` | — | DNSSEC and Cloud DNS logging cannot be assessed. |
 | `network_config` | — | Default and legacy networks, VPC flow logs, load-balancer logging, SSL policies and project-wide OS Login cannot be assessed. |
+| `lb_frontends` | — | Whether a regional HTTPS or SSL load balancer, or a service behind a plain-HTTP load balancer, faces the internet cannot be assessed. No CIS check depends on it. |
 | `service_usage` | — | Enabled services (for example the Cloud Asset API) cannot be read. |
 | `access_approval` | — | Access Approval enrollment cannot be assessed. |
 | `app_engine` | — | App Engine HTTPS enforcement cannot be assessed. |

@@ -1,6 +1,6 @@
 # Microsoft Teams
 
-Output detections and audit (only) to a Microsoft Teams channel via webhook.
+Output detections, audit, deployment, artifact and tailored records to a Microsoft Teams channel via webhook. This destination does not support the event stream.
 
 Messages are delivered as [Adaptive Cards](https://learn.microsoft.com/en-us/adaptive-cards/).
 

@@ -147,6 +147,7 @@ The mechanism is uniform: any `hive://HIVE/NAME` (or `lcr://lookup/NAME`) string
 | `extension` | `dr-rule`, `fp-rule`, `yara-rule`, `lookup`, `output`, `playbook` (`manages`) |
 | `user` | `role` (`member-of`); `api-key` (`owns`) |
 | `detection`, `vulnerability`, `artifact` | `case` (`escalates-to`) |
+| `app` | `ai-agent`, `dr-rule`, `lookup` (`visualizes`) |
 
 Direction convention: data-flow edges point the way data moves (telemetry → detection → response → sink); dependency edges point from the consumer to the dependency (`dr-rule → lookup`, `adapter → secret`).
 
@@ -156,7 +157,7 @@ Direction convention: data-flow edges point the way data moves (telemetry → de
 
 Derived edges always carry the canonical label for their pair. Declared edges without an `edge-label:` tag get the pair's default label filled in by the assembler — so an unlabeled `links:` tag still renders consistently. An explicit `edge-label:` overrides the default; any charset-valid slug is accepted, but stick to the vocabulary unless you have a strong reason:
 
-`telemetry`, `triggers`, `starts`, `runs`, `invokes`, `consults`, `scans-with`, `suppresses`, `forwards-to`, `writes-to`, `reports`, `authenticates-with`, `enrolls-with`, `manages`, `uses`, `remembers`, `follows`, `deploys`, `documented-by`, `files`, `escalates-to`, `member-of`, `owns`
+`telemetry`, `triggers`, `starts`, `runs`, `invokes`, `consults`, `scans-with`, `suppresses`, `forwards-to`, `writes-to`, `reports`, `authenticates-with`, `enrolls-with`, `manages`, `uses`, `remembers`, `follows`, `deploys`, `documented-by`, `files`, `escalates-to`, `member-of`, `owns`, `visualizes`
 
 ### Precedence and de-duplication
 
@@ -235,7 +236,7 @@ Neither `links:` tag carries an `edge-label:`, so the assembler fills in the can
 
 ## Applying tags
 
-Use the [`limacharlie` CLI](../6-developer-guide/cli.md) or the API equivalents documented in [Sensor Tags](../2-sensors-deployment/sensor-tags.md). Tags can be added at the Hive record level via the standard tag editor in the web app, via the CLI, or via D&R rule responses.
+Use the [`limacharlie` CLI](../6-developer-guide/sdk-overview.md) or the API equivalents documented in [Sensor Tags](../2-sensors-deployment/sensor-tags.md). Tags can be added at the Hive record level via the standard tag editor in the web app, via the CLI, or via D&R rule responses.
 
 The workflow is: **tag membership on everything, declare only the edges no config expresses.** If a member's configuration already references another member (a rule's `hive://lookup/...`, an adapter's `hive://secret/...`, an `extension request`), the edge is derived automatically — adding a `links:` tag for it is redundant.
 
@@ -292,4 +293,4 @@ Data-flow singletons (`output`, `payload`), Records (`case`, `artifact`, `detect
 
 - [Asset Tags (`lc:asset:*`)](../2-sensors-deployment/asset-tags.md) — sister tag namespace for asset metadata; same drop-rule philosophy.
 - [Sensor Tags](../2-sensors-deployment/sensor-tags.md) — the underlying tagging mechanism and API surface.
-- [`limacharlie` CLI](../6-developer-guide/cli.md) — `hive set` (`--tag-add`/`--tag-rm`) reference.
+- [`limacharlie` CLI](../6-developer-guide/sdk-overview.md) — `hive set` (`--tag-add`/`--tag-rm`) reference.

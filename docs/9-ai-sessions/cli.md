@@ -2,7 +2,7 @@
 
 The [LimaCharlie Python SDK](../6-developer-guide/sdks/python-sdk.md) ships a `limacharlie ai` command group that covers the full AI Sessions lifecycle from the terminal: creating sessions from an `ai_agent` Hive template with per-run overrides, listing and inspecting sessions, attaching to a live session over WebSocket, and terminating.
 
-These commands are available in the `cli-v2` release line of the CLI and talk to the same endpoints documented on the [API Reference](api-reference.md) page. Authentication reuses your existing LimaCharlie credentials — no separate AI Sessions token is required.
+These commands are part of the current `limacharlie` release and talk to the same endpoints documented on the [API Reference](api-reference.md) page. Authentication reuses your existing LimaCharlie credentials — no separate AI Sessions token is required.
 
 !!! note
     The CLI is complementary to the [web console](user-sessions.md). Anything you can do from the console (other than file upload/download, which is not yet wired into the CLI) you can do from the CLI.
@@ -86,7 +86,7 @@ Internal system bootstrap messages (credential diagnostics, `claude_md_loaded`, 
 
 ## `limacharlie ai session terminate`
 
-Terminate a running session. Requires the `ai_agent.set` permission.
+Terminate a running session. Requires the `ai_agent.set` permission and a CLI signed in as a user with `limacharlie auth login --oauth`. With an API key, the command fails with `401`.
 
 ```bash
 limacharlie ai session terminate --id <SESSION_ID>
@@ -184,7 +184,7 @@ This filter applies to both the initial history block and the live stream. Pass 
 
 Start a new AI session by reusing an `ai_agent` Hive record as a **template** and overriding individual fields for this run.
 
-The Hive record named by `--definition` supplies the default session configuration: prompt, model, credentials (as `hive://secret/` references), tool permissions, MCP servers, environment, budgets, and so on. Any `--option` flag listed below replaces the matching field from the template; everything else is used as-is.
+The Hive record named by `--definition` supplies the default session configuration: prompt, model, credentials (as `hive://secret/` references), tool permissions, MCP servers, environment, budgets, and so on. Any `--option` flag listed below replaces the matching field from the template. The other fields are used as-is, apart from the exceptions under [Override semantics](#override-semantics).
 
 This lets you reuse one `ai_agent` definition as a starting point and vary only the parts you need per-run — swap the prompt, cap the budget, change the model, add an environment variable, restrict tools — without maintaining a copy of the definition per variant.
 
@@ -192,7 +192,8 @@ This lets you reuse one `ai_agent` definition as a starting point and vary only 
 
 - **Scalars and lists** — replace the template value when the flag is passed. Omitted flags leave the template intact.
 - **Environment** — merges the template's `environment` with `--env KEY=VALUE` flags. On key collision the CLI value wins.
-- **MCP servers** — always come from the template (not overridable from the CLI).
+- **MCP servers** — the template's `mcp_servers` are always used (not overridable from the CLI).
+- **Not used by the CLI** — the template's `registry_mcp_servers`, `debounce_key` and `data`. They apply when a D&R rule starts the session.
 - **`hive://secret/<name>` references** — valid in any override value, not just in the template. They are resolved before the request is sent, so secrets never appear in `argv`.
 
 ### Examples
@@ -256,7 +257,7 @@ limacharlie ai session attach --id "$SID"
 | `--definition` | **Required.** Name of the `ai_agent` Hive record to use as template. |
 | `--prompt` | Replace the prompt from the definition. |
 | `--name` | Replace the session name. |
-| `--idempotent-key` | Deduplication key — if an active session for this key exists, it is returned instead of creating a new one. |
+| `--idempotent-key` | Deduplication key — if a session was created with this key in the last 24 hours, it is returned instead of creating a new one, even if it has ended. |
 | `--data` | JSON dictionary appended to the prompt as YAML event data (for standalone runs that have no D&R event). |
 
 **Profile fields** — scalars and lists replace the template value when provided:
@@ -327,7 +328,7 @@ limacharlie ai auth claude logout
 
 | Command | Description |
 |---|---|
-| `status` | Returns `has_credentials`, `credential_type` (`oauth_token` or `apikey`), and `created_at`. |
+| `status` | Returns `has_credentials`, `credential_type` (`oauth_token`, `api_key`, `bedrock`, `vertex` or `federation`), and `created_at`. |
 | `login` | Runs the browser OAuth flow: starts a server-side OAuth session, polls until Claude returns the URL, prints it to the terminal, and prompts for the authorization code. |
 | `set-key` | Stores a raw Anthropic API key. Accepts `--key <VALUE>` (literal or `hive://secret/<name>`) or `--key-from-stdin` for piping. The two are mutually exclusive. |
 | `logout` | Deletes the stored credential. |
@@ -413,7 +414,21 @@ limacharlie ai chats terminate --id <SESSION_ID>
 | `chats history` | `session history` | Same internal-system-message filter; same `--raw` to disable it. |
 | `chats terminate` | `session terminate` | Calls `DELETE /v1/sessions/{id}` (user-scoped). |
 
-Sessions you create with `ai chat` will appear in `chats list`. Sessions you create with `ai start-session` (or that DR rules trigger) will appear in `session list`. The two sets do not overlap; a `chats get --id <org-session-id>` returns "not found" rather than the org session, and vice versa.
+Sessions you create with `ai chat` will appear in `chats list`. Sessions you create with `ai start-session` (or that DR rules trigger) will appear in `session list`. The two sets do not overlap; a `chats get --id <org-session-id>` returns a `403` forbidden error rather than the org session, and vice versa.
+
+## `limacharlie ai usage`
+
+Shows what your organization's sessions used, for each identity that started them, such as an API key. Needs `ai_agent.get`.
+
+```bash
+# Identities that have usage data
+limacharlie ai usage list
+
+# Hourly tokens and cost for one identity, last 7 days
+limacharlie ai usage get --identity my-api-key
+```
+
+For spend by model and by rule, see [Cost Tracking & Savings](cost-tracking.md).
 
 ## Related pages
 

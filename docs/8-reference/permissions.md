@@ -74,6 +74,8 @@ Unlike most hive permissions, these have no per-record form: `acl.set.<scope>` g
 
 #### Service D&R Rules
 
+These permissions are reserved for LimaCharlie. You cannot give them to a user, a group or an API key.
+
 | Permission | Description |
 | --- | --- |
 | dr.list.service | List service detection rules |
@@ -263,6 +265,36 @@ approval; they do not grant organization API permissions. See
 | sop.get.mtd | View SOP metadata only |
 | sop.set.mtd | Modify SOP metadata only |
 
+### AI Skills
+
+| Permission | Description |
+| --- | --- |
+| ai_skill.get | Access [AI skills](../9-ai-sessions/skills.md) |
+| ai_skill.set | Create and modify AI skills |
+| ai_skill.del | Delete AI skills |
+| ai_skill.get.mtd | View AI skill metadata only |
+| ai_skill.set.mtd | Modify AI skill metadata only |
+
+### AI Memory
+
+| Permission | Description |
+| --- | --- |
+| ai_memory.get | Access [AI agent memory](../9-ai-sessions/memory.md) |
+| ai_memory.set | Create and modify AI agent memory |
+| ai_memory.del | Delete AI agent memory |
+| ai_memory.get.mtd | View AI agent memory metadata only |
+| ai_memory.set.mtd | Modify AI agent memory metadata only |
+
+### AI Cost Models
+
+| Permission | Description |
+| --- | --- |
+| ai_cost_model.get | Access AI [cost profiles](../9-ai-sessions/cost-tracking.md#cost-profiles) |
+| ai_cost_model.set | Create and modify AI cost profiles |
+| ai_cost_model.del | Delete AI cost profiles |
+| ai_cost_model.get.mtd | View AI cost profile metadata only |
+| ai_cost_model.set.mtd | Modify AI cost profile metadata only |
+
 ### Organization Notes
 
 | Permission | Description |
@@ -311,6 +343,38 @@ Saving a rule, and enabling, disabling or setting the expiry of one, also requir
 
 Any write to a record (saving it, enabling or disabling it, changing its tags, deleting it) requires `mitigation.set` together with `sensor.task`, because an active record leads to commands on your sensors. `mitigation.draft` and `mitigation.activate` are the narrower alternatives and do not require `sensor.task`. Requests to the extension also require `ext.request`; none requires `ext.conf.get`. See [Mitigations permissions](../5-integrations/extensions/limacharlie/mitigations.md#permissions).
 
+### Cloud Security
+
+See [Cloud Security permissions](../cloud-security/index.md#permissions).
+
+| Permission | Description |
+| --- | --- |
+| cloudsec.get | Read Cloud Security findings, inventory, graph, identities and compliance, and its policies, saved queries and code rules |
+| cloudsec.set | Triage findings, and create, modify and delete Cloud Security policies, saved queries and code rules |
+| cloudsec.respond | Request, approve, reject and cancel [Code Security](../cloud-security/code-security/containment-setup.md#permissions) remediation runs. Not included in `cloudsec.set` |
+| cloudsec_provider.get | Access cloud provider connections |
+| cloudsec_provider.set | Create and modify cloud provider connections |
+| cloudsec_provider.del | Delete cloud provider connections |
+| cloudsec_provider.get.mtd | View cloud provider connection metadata only |
+| cloudsec_provider.set.mtd | Modify cloud provider connection metadata only |
+
+### Email Security
+
+See [Controlling Access to Mail Content](../email-security/access-control.md) for what each predefined role includes.
+
+| Permission | Description |
+| --- | --- |
+| mailsec.get | Read messages, campaigns, sender profiles, user reports, the action audit and coverage, and the mail rules and mail policy |
+| mailsec.set | Change triage state, and create, modify and delete mail rules and mail policy |
+| mailsec.act | Remediate live messages at the mail provider, and run the connection test |
+| mailsec.detonate | Request [link detonation](../email-security/detections.md#link-detonation) for a stored message, without the right to move mail. Also requires `mailsec.get`. `mailsec.act` also allows it |
+| mailsec.get.eml | Download a message's original bytes. Also requires `mailsec.get` |
+| mailsec_provider.get | Access mail provider connections |
+| mailsec_provider.set | Create and modify mail provider connections |
+| mailsec_provider.del | Delete mail provider connections |
+| mailsec_provider.get.mtd | View mail provider connection metadata only |
+| mailsec_provider.set.mtd | Modify mail provider connection metadata only |
+
 ### External Adapters
 
 | Permission | Description |
@@ -337,15 +401,15 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 | ext.conf.del | Delete extension configurations |
 | ext.conf.get.mtd | View extension metadata only |
 | ext.conf.set.mtd | Modify extension metadata only |
-| ext.sub | Subscribe to extension services |
-| ext.sub.mtd | Manage extension subscription metadata |
+
+Subscribing to an extension requires `billing.ctrl` and `user.ctrl`. Unsubscribing requires `billing.ctrl`.
 
 ### Replicant Services
 
 | Permission | Description |
 | --- | --- |
-| replicant.get | View replicant service status |
-| replicant.ctrl | Control replicant services |
+| replicant.get | Legacy. Kept so that existing keys and roles stay valid. Services were replaced by [extensions](../5-integrations/extensions/index.md) |
+| replicant.task | Legacy. Kept so that existing keys and roles stay valid. Services were replaced by [extensions](../5-integrations/extensions/index.md) |
 
 ## Data Access & Analytics
 
@@ -353,20 +417,27 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 
 | Permission | Description |
 | --- | --- |
-| insight.list | List available insights |
-| insight.ctrl | Control insight generation |
-| insight.del | Delete insights |
+| insight.list | View whether telemetry retention is enabled, and read the parsed content of artifacts |
+| insight.del | Permanently delete all the telemetry stored for the organization. No built-in role includes it, not even Owner |
 | insight.evt.get | Access detailed event data |
 | insight.evt.get.simple | Access simplified event data |
 | insight.det.get | Access detection details |
 | insight.stat | Access insight statistics |
+
+### Cases
+
+Access to [Cases](../5-integrations/extensions/limacharlie/cases.md) uses the `investigation` permissions. The Cases configuration uses `org.conf.get` and `org.conf.set`.
+
+| Permission | Description |
+| --- | --- |
+| investigation.get | View cases and reports |
+| investigation.set | Update cases, add notes, and manage investigation data |
 
 ### Audit & Logging
 
 | Permission | Description |
 | --- | --- |
 | audit.get | Access audit logs and error messages |
-| audit.set | Create audit logs entries |
 
 ## Operations Management
 
@@ -374,8 +445,8 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 
 | Permission | Description |
 | --- | --- |
-| job.get | View job status and results |
-| job.ctrl | Create and schedule jobs |
+| job.get | Legacy. Kept so that existing keys and roles stay valid. The job endpoints were retired with the legacy services |
+| job.set | Legacy. Kept so that existing keys and roles stay valid. The job endpoints were retired with the legacy services |
 
 ### Outputs
 
@@ -384,12 +455,14 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 | output.list | List output configurations |
 | output.set | Create and modify output configurations |
 | output.del | Delete output configurations |
+| live_stream.ctrl | Open and close the real-time streams used by the web console's live sensor views, such as Console, File System and Processes, without `output.set` or `output.del` |
 
 ### Payloads
 
 | Permission | Description |
 | --- | --- |
 | payload.ctrl | Manage sensor payloads |
+| payload.use | Use the [`run`](endpoint-commands.md#run) command on a sensor, to run a payload or a shell command. Also requires `sensor.task` |
 
 ### Module Management
 

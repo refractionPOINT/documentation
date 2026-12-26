@@ -12,14 +12,15 @@ To enable the OTX extension, navigate to the [OTX extension page](https://app.li
 
 Once the extension is enabled, navigate to Extensions > OTX. You will need to provide your OTX API Key, which can be done directly in the form or via LimaCharlie's [Secrets Manager](../../../7-administration/config-hive/secrets.md).
 
-Pulses will be synced to rules and lookups automatically every 3 hours.
+Pulses will be synced to rules and lookups automatically every 3 hours. Very large feeds are capped at 5,000 indicators, taken from the most recently modified pulses.
 
 ## Using the OTX Extension
 
-After providing a valid API key, the Extension will automatically create [Detection & Response rules](https://doc.limacharlie.io/docs/detection-and-response) for your organization. The OTX rules make use of the following events:
+After providing a valid API key, the Extension will automatically create [Detection & Response rules](../../../3-detection-response/index.md) for your organization. The OTX rules make use of the following events:
 
 - Process Events
   - [CODE_IDENTITY](../../../8-reference/edr-events.md#code_identity)
+  - [DIR_LIST_REP](../../../8-reference/edr-events.md#dir_list_rep) (response to the [dir_list](../../../8-reference/endpoint-commands.md#dir_list) Sensor command)
   - [EXISTING_PROCESS](../../../8-reference/edr-events.md#existing_process)
   - [MEM_HANDLES_REP](../../../8-reference/edr-events.md#mem_handles_rep) (response to the [mem_handles](../../../8-reference/endpoint-commands.md) Sensor command)
   - [NEW_PROCESS](../../../8-reference/edr-events.md#new_process)

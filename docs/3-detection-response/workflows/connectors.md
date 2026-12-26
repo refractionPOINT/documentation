@@ -4,9 +4,10 @@ description: Discover the exact versioned provider operations supported by a Wor
 
 # Operation catalog
 
-In **Workflows**, open **Library** and select **Catalog**. Search for an
-operation and check its inputs, outputs, approval requirement and receipt
-support before adding it to a project.
+In **Workflows**, open **All workflows**, then the **More actions** menu (three
+dots), and select **Operation catalog**. Search for an operation and check
+its inputs, outputs, approval requirement and receipt support before adding it
+to a project.
 
 `limacharlie workflow catalog` prints the same list, with the limits of your
 region. Without an account, or with `--offline`, it prints the catalog that
@@ -113,8 +114,8 @@ Each entry in the catalog has:
 - `refusals`: the reasons the destination may give when it refuses the read
   or the write. See [When a destination refuses](actions.md#when-a-destination-refuses).
 
-`lc@1`, `cases@1` and `feedback@1` use the policy's `identity`. `okta@1` and
-`jira@1` use a [shared connection](actions.md#connections).
+`lc@1`, `cases@1` and `feedback@1` use the policy's `identity`. `okta@1`,
+`jira@1` and `http@1` use a [shared connection](actions.md#connections).
 
 ## Use another service
 

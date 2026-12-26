@@ -121,11 +121,12 @@ Work from the source to LimaCharlie:
 
 1. **Is the adapter connected?** Look for `usp-client connected` in the logs, and check that `last_ack` in the `FLO` lines keeps moving.
 2. **Does a sensor exist?** The adapter's sensor appears on its first event, not when the adapter starts. `limacharlie cloud-adapter sensors --key <record>` (or `external-adapter sensors`) lists the sensors an adapter created. If there are none, no event has reached LimaCharlie yet.
-3. **Is the source producing data the adapter can read?** For example:
+3. **Is LimaCharlie receiving data?** In the web app, open **Sensors**, then **Adapter Analytics**. It lists the bytes and events received from each cloud and on-prem adapter over the last 7 days, and when each was last seen. Select a row to see the volume over time. A new adapter can take a few minutes to appear. The page needs the `externaladapter.get` permission.
+4. **Is the source producing data the adapter can read?** For example:
     - `syslog`: check that the device sends to the right port and protocol (`is_udp`), and that the host firewall lets the traffic in. When running in Docker, publish the port with the matching protocol, for example `-p 4404:4404/udp`.
     - `file`: check that the user running the adapter can read the file and that new lines are being written to it.
     - Cloud APIs (Okta, Microsoft 365, SentinelOne and so on): look for `ERR` lines from the adapter type. They usually show the HTTP status the vendor returned, for example 401 or 403 for credentials or permissions.
-4. **Are you looking at the right time range?** LimaCharlie stores events at the time read from `client_options.mapping.event_time_path`. If that time is wrong, the events are stored, just not where you are looking. See [Events have the wrong time](#events-have-the-wrong-time).
+5. **Are you looking at the right time range?** LimaCharlie stores events at the time read from `client_options.mapping.event_time_path`. If that time is wrong, the events are stored, just not where you are looking. See [Events have the wrong time](#events-have-the-wrong-time).
 
 ## Events are not parsed the way I expect
 

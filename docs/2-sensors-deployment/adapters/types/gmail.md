@@ -151,6 +151,8 @@ Adapter Type: `gmail`
 | `dedupe_ttl` | `168h` (7d) | How long a message id is remembered to suppress re-shipping. |
 | `retry_base_delay` / `max_retry_delay` / `max_retry_attempts` | `5s` / `30s` / `3` | Transient-failure retry tuning. |
 
+Durations such as `5m` work only in a local YAML configuration file. On the command line and in a [cloud-managed](#cloud-managed-deployment) record, write them as integers in nanoseconds: `300000000000` is 5 minutes.
+
 ## How collection works
 
 - **Messages**: each poll lists message ids matching `query` over a rolling time window, fetches each message at the configured `format`, and forwards the full message resource verbatim. A deduper keyed on the immutable Gmail message id guarantees each message ships exactly once despite overlapping windows. The event timestamp is the message's `internalDate`.
@@ -176,8 +178,7 @@ chmod +x /path/to/lc_adapter
   client_id=$GMAIL_CLIENT_ID \
   client_secret=$GMAIL_CLIENT_SECRET \
   refresh_token=$GMAIL_REFRESH_TOKEN \
-  query="in:inbox" \
-  poll_interval=5m
+  query="in:inbox"
 ```
 
 Single Workspace mailbox with a service account key file, collecting only the configuration and change signals. Because a capability flag is set and `collect_messages` is not, no message telemetry is collected:
@@ -264,7 +265,7 @@ docker run -d --rm \
 
 ## Cloud-Managed Deployment
 
-The adapter binary can also fetch its configuration from LimaCharlie, so you can update it remotely. Create a record in the `external_adapter` Hive with `sensor_type: gmail` and the same `gmail:` block as the configuration file above, then start the adapter against that record's GUID. See [Cloud-Managed Adapters](../cloud-managed.md).
+The adapter binary can also fetch its configuration from LimaCharlie, so you can update it remotely. Create a record in the `external_adapter` Hive with `sensor_type: gmail` and the same `gmail:` block as the configuration file above, then start the adapter against that record's GUID. In the record, write durations such as `poll_interval` as integers in nanoseconds: a value like `5m` is rejected. See [Cloud-Managed Adapters](../cloud-managed.md).
 
 ```yaml
 sensor_type: gmail

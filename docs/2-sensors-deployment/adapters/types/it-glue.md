@@ -36,9 +36,9 @@ itglue:
     platform: "json"
     sensor_seed_key: "itglue-audit-sensor"
     mapping:
-      sensor_hostname_path: "attributes.resource_name"
-      event_type_path: "attributes.action"
-      event_time_path: "attributes.created_at"
+      sensor_hostname_path: "attributes/resource-name"
+      event_type_path: "attributes/action"
+      event_time_path: "attributes/created-at"
     indexing: []
 ```
 

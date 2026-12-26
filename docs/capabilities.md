@@ -106,7 +106,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Lists the software installed on each computer and matches it to known vulnerabilities (CVEs), ranked with CISA KEV, EPSS and your asset tags, so you patch what is being exploited first.
 - Good fit for: Organizations that want to know which computers need patching.
-- Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux)
+- Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux), [Reliable Tasking](#reliable-tasking)
 - You provide: Nothing beyond the sensors.
 - Onboarding: `optional`
 - Set up: [Vulnerability Reporting](5-integrations/extensions/limacharlie/vulnerability-reporting.md)
@@ -153,7 +153,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Shows the status of Microsoft Defender on each Windows computer, brings its alerts into LimaCharlie and runs Defender commands such as scans.
 - Good fit for: Windows computers that use Microsoft Defender.
-- Requires: [EDR sensor](#edr) 4.33.5 or later on Windows
+- Requires: [EDR sensor](#edr) 4.33.5 or later on Windows, [Event collection (Exfil)](#exfil), [Artifact collection](#artifacts)
 - You provide: Nothing beyond the sensors.
 - Onboarding: `optional`
 - Set up: [EPP](5-integrations/extensions/limacharlie/epp.md)
@@ -198,8 +198,8 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Turns on the Varist Hybrid Analyzer built into the sensor. It scans every program that starts and answers on-demand scans of files and folders.
 - Good fit for: Windows and Linux x86-64 hosts that need a malware scanner, with a Varist license.
-- Requires: [EDR sensor](#edr) 5.3.9 or later
-- You provide: A Varist license key.
+- Requires: [EDR sensor](#edr) 5.3.9 or later, [Event collection (Exfil)](#exfil)
+- You provide: A Varist license key, and an event collection rule that lists the Varist events.
 - Onboarding: `optional`
 - Set up: [Varist Hybrid Analyzer](5-integrations/extensions/limacharlie/varist.md)
 - Pricing: marketplace listing for `ext-varist`
@@ -404,7 +404,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - You provide: The risks and techniques that matter to you.
 - Onboarding: `recommended`
 - Set up: [Writing and testing rules](3-detection-response/tutorials/writing-testing-rules.md#using-ai-to-build-a-detection), [Detection & Response](3-detection-response/index.md)
-- Console: **Automation**, then **Rules**.
+- Console: **Automation**, then **D&R Rules**.
 - CLI: `limacharlie ai generate-detection`, `limacharlie dr validate`, `limacharlie dr set`
 - Pricing: included with every organization (your own rules have no separate charge)
 
@@ -555,7 +555,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Binary library (BinLib) {#binlib}
 
-- What it does: Keeps a private library of the executables seen in your environment, which you can search, tag, download and scan with YARA.
+- What it does: Keeps a private library of the executables seen in your environment, which you can search, tag and scan with YARA. Downloading a file needs approval from LimaCharlie support.
 - Good fit for: Threat hunters who track binaries across the fleet.
 - Requires: [EDR sensor](#edr), [Reliable Tasking](#reliable-tasking)
 - You provide: Nothing.

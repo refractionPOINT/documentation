@@ -39,7 +39,7 @@ func buildExtension(secretKey string) *core.Extension {
 		SecretKey:     secretKey,
 
 		// Describes the extension's configuration. LimaCharlie renders this as
-		// a form and stores the result in the extension_configuration hive.
+		// a form and stores the result in the extension_config hive.
 		ConfigSchema: common.SchemaObject{
 			Fields: map[common.SchemaKey]common.SchemaElement{
 				"max_results": {

@@ -182,9 +182,9 @@ Example response action that enriches a ThreatLocker approval-request event deli
   extension name: ext-threatlocker
   extension request:
     body:
-      sha256: '{{ .event/hash }}'
+      sha256: '{{ .event.hash }}'
       osType: 1
-      approvalRequestId: '{{ .event/approvalRequestId }}'
+      approvalRequestId: '{{ .event.approvalRequestId }}'
 ```
 
 > **Wrap literal strings in `{{ "..." }}`.**

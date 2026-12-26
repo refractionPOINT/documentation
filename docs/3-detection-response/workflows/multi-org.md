@@ -147,8 +147,12 @@ Keep only the differences, one small JSON file per organization in
 `deploy/orgs/`, named by its ID:
 
 ```json
-{"max_active": 50, "monitor": {"channel": "soc-emea"}, "profile": {"config": {"threshold": 80}}}
+{"max_active": 50, "max_starts_per_hour": 500}
 ```
+
+When the package's config schema has settings, change one with `profile`, such
+as `"profile": {"config": {"threshold": 80}}`. When the shared policy has a
+`monitor`, `"monitor": {"channel": "soc-emea"}` changes only its channel.
 
 One command renders the shared file and the file of each organization:
 
@@ -239,7 +243,7 @@ these permissions:
     Repeat this for every package that the included files name, child
     workflows first. To add several tenants, publish once with one `--target`
     for each: a publish uses 2 of the
-    [120 requests per hour](api.md#request-limits).
+    [1,200 requests per hour](api.md#request-limits).
 3. Commit the new `orgs/<OID>/index.yaml`, and add the organization to
    `orgs-usa.txt` so later releases reach it.
 4. Turn on Git Sync in the organization and pull at once. `gitsync.yaml` is
@@ -440,7 +444,7 @@ writes the version in Git over a rollout.
    destination and shows what would change, and which organizations are
    blocked or out of your reach.
 4. Under **Start with**, set the size of the pilot (5 by default) and select
-   **Apply to**. This publishes the package where it is needed and writes the
+   **Roll out to**. This publishes the package where it is needed and writes the
    records. An enabled policy can start running at once.
 5. Check the activation and health of the pilot, then select **Continue
    with**. The second step brings the total to 10% of the changes, when that is

@@ -21,7 +21,7 @@ LimaCharlie provides three version labels to simplify version management:
 2. **Stable**: A less frequently updated version, ideal for maintaining slower update cadences.
 3. **Experimental**: The beta version of the next "Latest" release.
 
-You can upgrade to any of these version labels for your organization by using the LimaCharlie web interface or the [API](https://api.limacharlie.io/static/swagger/#/Modules/upgradeOrg).
+You can move your organization to **Latest** or **Stable** by using the LimaCharlie web interface or the [API](https://api.limacharlie.io/static/swagger/#/Modules/upgradeOrg). **Experimental** is only available per sensor, with the [`lc:experimental` tag](#managing-versioning-for-sensors).
 
 ### Upgrading to Specific Versions
 
@@ -32,27 +32,27 @@ In addition to using version labels, you can upgrade your organization to a spec
 - You need to rollback to a previous version for compatibility reasons
 - You're testing a specific version before broader deployment
 
-To upgrade or manage sensors using the API:
+To upgrade or manage sensors using the API, where `$LC_JWT` holds a [JWT](../../7-administration/access/api-keys.md#getting-a-jwt):
 
 ```bash
 # Upgrade to a specific version
 curl -X POST "https://api.limacharlie.io/v1/modules/{oid}?specific_version=4.33.20" \
-  -H "Authorization: Bearer {api_key}" \
+  -H "Authorization: Bearer $LC_JWT" \
   -H "Content-Type: application/json"
 
-# Upgrade to latest version label
-curl -X POST "https://api.limacharlie.io/v1/modules/{oid}?specific_version=latest" \
-  -H "Authorization: Bearer {api_key}" \
+# Upgrade to the Latest version label (the default, with no parameter)
+curl -X POST "https://api.limacharlie.io/v1/modules/{oid}" \
+  -H "Authorization: Bearer $LC_JWT" \
   -H "Content-Type: application/json"
 
-# Downgrade to previous version (rollback)
+# Move to the Stable version label (to roll back to an earlier version, use specific_version)
 curl -X POST "https://api.limacharlie.io/v1/modules/{oid}?is_fallback=true" \
-  -H "Authorization: Bearer {api_key}" \
+  -H "Authorization: Bearer $LC_JWT" \
   -H "Content-Type: application/json"
 
 # Move sensors to dormant mode
 curl -X POST "https://api.limacharlie.io/v1/modules/{oid}?is_sleep=true" \
-  -H "Authorization: Bearer {api_key}" \
+  -H "Authorization: Bearer $LC_JWT" \
   -H "Content-Type: application/json"
 ```
 
@@ -67,6 +67,7 @@ To manage the versioning of sensors, you can leverage LimaCharlie's **System** T
   - This tag is primarily intended for testing `latest` sensor version against a small set of representative sensors before org-wide upgrades to `latest`.
 - `lc:stable`: Tags the sensor to receive a stable version.
 - `lc:experimental`: Tags the sensor to receive the experimental version.
+- `lc:version:<version>`: Pins the sensor to an exact version, for example `lc:version:5.6.1`. It takes precedence over the three tags above.
 
 These tags can be applied to individual sensors to alter version behavior, and updates take effect within 10 minutes. This method also enables staging deployments to test updates on a small group of sensors before organization-wide rollouts.
 

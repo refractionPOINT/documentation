@@ -76,6 +76,8 @@ Additional behavior to be aware of:
 - **Case-insensitive.** Both the configured value and the event field are lowercased before comparison, so `wininet.dll` and `WININET.DLL` match.
 - **String fields only.** Only string-typed event fields are evaluated; numeric fields at the configured `path` are skipped.
 - **Unknown operators are dropped silently.** A Watch Rule whose `operator` is anything other than the four values above will not match any event. Use one of the supported operators above (or combine multiple Watch Rules) to express the condition you need.
+- **At most 100 Watch Rules per sensor.** The limit counts the rules whose filters match the sensor. Rules over the limit are dropped without an error, so use `filters.platforms` and `filters.tags` to keep each sensor under it.
+- **At most 5 elements in a `path`.** A longer path is cut to its first 5 elements, so the rule does not match the field you meant.
 
 > Performance Rules
 >
@@ -111,7 +113,7 @@ IR mode is designed to give a balance between recording all events, while mainta
 
 ## Configuration via Hive
 
-In addition to the web UI and the REST actions below, the full Exfil configuration is stored under the `extension_config` hive at the key `ext-exfil` and can be managed via [git-sync](git-sync.md) or directly with the LimaCharlie CLI.
+The full Exfil configuration is stored under the `extension_config` hive at the key `ext-exfil`. Besides the web UI, it can be managed via [git-sync](git-sync.md), the [REST API](#managing-rules-via-rest-api) or the LimaCharlie CLI.
 
 A complete, valid Watch Rule looks like:
 
@@ -135,7 +137,7 @@ Note the YAML list form (`-`) used for `path`, `filters.platforms`, and `filters
 
 ### Network crypto telemetry
 
-`NETWORK_CRYPTO` reports the cryptography that TLS and SSH connections negotiate on Linux and macOS hosts, for [post-quantum readiness](../../../1-getting-started/post-quantum-readiness.md). It is off by default and is switched on by an Event Collection Rule that names it. Sensors that match the rule start reading the unencrypted start of TLS and SSH connections; sensors that do not match run none of that capture. It needs the first sensor release after 5.4.5.
+`NETWORK_CRYPTO` reports the cryptography that TLS and SSH connections negotiate on Linux and macOS hosts, for [post-quantum readiness](../../../1-getting-started/post-quantum-readiness.md). It is off by default and is switched on by an Event Collection Rule that names it. Sensors that match the rule start reading the unencrypted start of TLS and SSH connections; sensors that do not match run none of that capture. It needs endpoint agent 5.5.0 or later.
 
 ```yaml
 exfil_rules:
@@ -167,102 +169,17 @@ An empty (`{}`) response means the record is valid and would be accepted by a su
 
 `validate` is read-only: it never modifies the stored configuration regardless of the result.
 
-## Actions via REST API
+## Managing Rules via REST API
 
-The following REST API actions can be sent to interact with the Exfil extension:
+The extension has no actions to list, add or remove single rules. To change rules over the REST API, read the `ext-exfil` record, edit it and write it back, as shown in [Extension Configuration CRUD](../using-extensions.md#extension-configuration-crud). A write replaces the whole configuration, so keep the rules that are already there.
 
-### List Rules
+Event Collection Rules go under `list`, Watch Rules under `watch` and Performance Rules under `perf`. For example, this Performance Rule applies to Windows sensors tagged `sql`:
 
-```json
-{
-  "action": "list_rules"
-}
-```
-
-### Event Collection Rules
-
-#### Add Event Collection Rule
-
-```json
-{
-  "action": "add_event_rule",
-  "name": "windows-vip",
-  "events": [
-    "NEW_TCP4_CONNECTION",
-    "NEW_TCP6_CONNECTION"
-  ],
-  "tags": [
-    "vip"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Event Collection Rule
-
-```json
-{
-  "action": "remove_event_rule",
-  "name": "windows-vip"
-}
-```
-
-### Watch Rules
-
-#### Add Watch Rule
-
-```json
-{
-  "action": "add_watch",
-  "name": "wininet-loading",
-  "event": "MODULE_LOAD",
-  "operator": "ends with",
-  "value": "wininet.dll",
-  "path": [
-    "FILE_PATH"
-  ],
-  "tags": [
-    "server"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Watch Rule
-
-```json
-{
-  "action": "remove_watch",
-  "name": "wininet-loading"
-}
-```
-
-### Performance Rules
-
-#### Add Performance Rule
-
-```json
-{
-  "action": "add_perf_rule",
-  "name": "sql-servers",
-  "tags": [
-    "sql"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Performance Rule
-
-```json
-{
-  "action": "remove_perf_rule",
-  "name": "sql-servers"
-}
+```yaml
+exfil_rules:
+  perf:
+    sql-servers:
+      filters:
+        tags:
+          - sql
 ```

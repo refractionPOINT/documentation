@@ -2,7 +2,12 @@
 
 The Cloud CLI extension runs cloud-provider CLIs (AWS, Azure, GCP, Okta, etc.) as D&R response actions. Use it to take action *in* a cloud service when a LimaCharlie detection fires — for example, disable an Okta user, isolate an EC2 instance, or revoke a GitHub token directly from a rule.
 
-It uses each platform's native CLI under the hood, so anything the CLI can do is available as an automated response.
+It uses each platform's native CLI under the hood, so most of what the CLI can do is available as an automated response. The exception is Okta, which supports a fixed set of [user commands](okta.md#available-commands).
+
+Some limits apply to every platform:
+
+- Authentication, token-export and debug commands are refused.
+- A command can have up to 50 arguments. When you pass it as a single `command_line` string, the string can be up to 10 KB.
 
 ## When to use Cloud CLI vs API Integrations
 

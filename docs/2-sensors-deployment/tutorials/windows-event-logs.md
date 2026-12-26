@@ -2,7 +2,7 @@
 
 You can enable real-time Windows Event Log (WEL) ingestion using the LimaCharlie EDR Sensor.
 
-First, navigate to the Exfil Control section of LimaCharlie and ensure that `WEL` events are enabled for your Windows rules.
+First, go to `Sensors > Event Collection` in LimaCharlie and ensure that `WEL` events are enabled for your Windows rules. The entry appears when the Exfil extension is enabled for the organization.
 
 ![ingest wel 1](../../assets/images/ingest-wel-1.png)
 
@@ -10,7 +10,7 @@ Next, navigate to the `Artifact Collection` section and set up an artifact colle
 
 ![ingest wel 2](../../assets/images/ingest-wel-2.png)
 
-To ingest WEL real-time events in the timeline, use the `wel://[Log Name]` format. For example, to ingest the System event log, you'd use the following pattern:
+To ingest WEL real-time events in the timeline, use the `wel://[Log Name]:[Filter]` format, where the filter `*` collects every event. For example, to ingest the System event log, you'd use the following pattern:
 
 `wel://system:*`
 

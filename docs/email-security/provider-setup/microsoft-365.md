@@ -265,7 +265,7 @@ is `0`. See [backfill cleanup](../providers.md#cleaning-up-an-unwanted-backfill)
 before changing retention to remove indexed history.
 
 Read the [enforcement model](../policy.md#mode) before enabling actions:
-connections start with alert-only automation, and manual actions in an alert-only
+organizations start in alert-only mode, and manual actions in an alert-only
 organization need an explicit `--force` override.
 
 ```bash
@@ -289,6 +289,7 @@ limacharlie mailsec connection test m365-prod --oid $OID --output yaml
 | `provider_quarantine` | — | Message trace permission missing; optional capability unavailable |
 | `release_requests` | — | Management Activity permission missing or not evaluated; optional capability unavailable |
 | `mail_send` | — | `Mail.Send` not consented; reporter replies unavailable. Reported as `skipped`, and `ok` stays true |
+| `microsoft_quarantine` | — | `SecurityAnalyzedMessage.ReadWrite.All` not consented; [Microsoft hosted quarantine](#optional-hosted-quarantine-permission) is unavailable. Reported as `skipped`, and `ok` stays true |
 | `group_scope` | ✅ (only with `include_groups`) | `GroupMember.Read.All` (or `Group.Read.All`) not consented, a group does not exist, or an entry is not a group object ID or mail address. Each failing group is named. Present only when the connection sets `include_groups` |
 
 !!! warning "A passing `provider_quarantine` check does not prove message trace works"

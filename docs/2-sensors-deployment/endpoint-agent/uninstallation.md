@@ -69,4 +69,4 @@ op: is windows
 
 ## Package Management Tools
 
-For Package Management tools, and other enterprise application-management tools, we recommend utilizing the integrated program removal options, rather than installing from LimaCharlie. This will help keep software inventories up to date.
+For Package Management tools, and other enterprise application-management tools, we recommend utilizing the integrated program removal options, rather than uninstalling from LimaCharlie. This will help keep software inventories up to date.

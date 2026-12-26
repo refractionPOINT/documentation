@@ -17,7 +17,12 @@ All adapters support the same `client_options`, which you should always specify 
 
 ## Config File
 
-VMWare Carbon Black data can be exported via the API to an S3 bucket, and then ingested with LimaCharlie. The following command utilizes a CLI Adapter to ingest these events
+VMWare Carbon Black data can be exported via the API to an S3 bucket, and then ingested with LimaCharlie.
+
+!!! warning "The S3 adapter deletes files after reading them"
+    Unless `single_load` is `true`, each object is deleted from the bucket once it is ingested, and the key needs the `s3:DeleteObject` permission. To collect continuously and still keep the exported data, point the Adapter at a copy of it. See [S3](s3.md) for the options and required permissions.
+
+The following command utilizes a CLI Adapter to ingest these events:
 
 ```bash
 ./lc_adapter s3 client_options.identity.installation_key=<INSTALLATION_KEY> \

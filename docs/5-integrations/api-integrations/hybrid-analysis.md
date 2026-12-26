@@ -11,7 +11,7 @@ LimaCharlie integrates with the following Hybrid Analysis API calls:
 
 ### Overview
 
-The Search API accepts a SHA256 value, and provides an extensive overview of a hash (if previously observed by the platform).
+The Overview API accepts a SHA256 value, and provides an extensive overview of a hash (if previously observed by the platform).
 
 **Rule:**
 
@@ -170,6 +170,8 @@ resource: lcr://api/hybrid-analysis-search
 ```
 
 **Response Data:**
+
+Hybrid Analysis answers with the list below. LimaCharlie returns it under the `result` key, so paths in `metadata_rules` start with `result/?/`, for example `result/?/environment_id`.
 
 ```powershell
 [
