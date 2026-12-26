@@ -25,7 +25,7 @@ The AI Sessions backend exposes two distinct kinds of session, each with its own
 | Owner | The organization (`OwnerOID`) | The authenticated user (`OwnerUID`) |
 | Anthropic credential | `anthropic_secret` from the `ai_agent` Hive record | The user's stored credential, set up via [`ai auth claude`](#limacharlie-ai-auth-claude) |
 | Lifecycle commands | [`ai session list/get/history/terminate`](#limacharlie-ai-session-list) | [`ai chats list/get/history/terminate`](#limacharlie-ai-chats) |
-| `ai session attach` mode | Read-only when you are signed in as a user, so `--interactive` falls back to read-only. With an API key of the organization, `--interactive` sends prompts | Owner-interactive — `--interactive` actually sends prompts |
+| `ai session attach` mode | Read-only by design — the org WS endpoint is the only one available, so `--interactive` auto-falls back to read-only | Owner-interactive — `--interactive` actually sends prompts |
 
 Use **org sessions** for automation: scheduled runs, DR-rule triggers, ad-hoc invocations of an `ai_agent` Hive record. Use **user sessions** for an interactive Claude chat in your terminal that bills against your own Claude credential.
 
@@ -125,13 +125,13 @@ limacharlie ai session attach --id <SESSION_ID> --raw | jq .
 
 Two WebSocket endpoints exist on the AI Sessions service:
 
-- `/v1/ws/sessions/{id}` — owner-interactive. You must be the user who owns the session or, for an org-owned session, use an API key of that organization. Write messages (prompts, approvals, interrupts) are accepted.
+- `/v1/ws/sessions/{id}` — owner-interactive. The authenticated user must own the session; write messages (prompts, approvals, interrupts) are accepted.
 - `/v1/ws/org/sessions/{id}` — org-scoped, read-only. Requires `ai_agent.get` on the session's owning org. No write messages accepted.
 
-By default the CLI connects to the owner endpoint. If the server returns 403 (you are signed in as a user, and the session is owned by your organization — for example any session created via `ai start-session`), the CLI transparently falls back to the org-scoped read-only endpoint and prints a notice. Pass `--read-only` to connect directly to the org endpoint and skip the 403 round trip.
+By default the CLI connects to the owner endpoint. If the server returns 403 (the session is owned by your organization rather than by you personally — for example any session created via `ai start-session`), the CLI transparently falls back to the org-scoped read-only endpoint and prints a notice. Pass `--read-only` to connect directly to the org endpoint and skip the 403 round trip.
 
 !!! tip "When `--interactive` actually accepts your input"
-    `ai session attach --interactive` only sends prompts when the owner endpoint accepts you. That happens for **user-owned** sessions (created via [`ai chat`](#limacharlie-ai-chat) or the web UI under your identity). For **org-owned** sessions (created via `ai start-session` and any DR-rule-triggered run), it accepts an API key of the organization, but not a user. When you are signed in as a user, the CLI falls back to the read-only org endpoint and prints a notice. Use [`ai chat`](#limacharlie-ai-chat) when you want a real terminal chat.
+    `ai session attach --interactive` only sends prompts when the owner endpoint accepts you. That happens for **user-owned** sessions (created via [`ai chat`](#limacharlie-ai-chat) or the web UI under your identity). For **org-owned** sessions (created via `ai start-session` and any DR-rule-triggered run), the org endpoint is the only path the backend exposes, and it is read-only by design — the CLI auto-falls back and prints a notice. Use [`ai chat`](#limacharlie-ai-chat) when you want a real terminal chat.
 
 ### Interactive controls
 

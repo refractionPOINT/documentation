@@ -416,6 +416,6 @@ limacharlie ai chats list --status running          # list your chat sessions
 limacharlie ai chats terminate --id <SESSION_ID>
 ```
 
-The `ai session attach --interactive` command works for either kind of session: it sends prompts when you own the session (user-owned), or when the session is org-owned and you use an API key of that organization. When you are signed in as a user, it falls back to read-only on an org-owned session and prints a notice.
+The `ai session attach --interactive` command works for either kind of session: it sends prompts when you own the session (user-owned), and falls back to read-only with a notice when the session is org-owned.
 
 See [AI Sessions — Command Line Interface](../9-ai-sessions/cli.md) for the full command reference, override semantics, the org-vs-user split, and stream output formatting.

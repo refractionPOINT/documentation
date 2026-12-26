@@ -1191,12 +1191,7 @@ wss://ai.limacharlie.io/v1/ws/sessions/{sessionId}
 - Header: `Authorization: Bearer <JWT>`
 - Header, for browsers: `Sec-WebSocket-Protocol: access_token, <JWT>`
 
-**Sessions owned by an organization** have two ways to connect:
-
-| Endpoint | Use it to | JWT |
-|----------|-----------|-----|
-| `/v1/ws/org/sessions/{sessionId}` | Watch only. Commands, answers and file transfers get an `error` message with the code `forbidden`. | Any JWT with `ai_agent.get` in the organization |
-| `/v1/ws/sessions/{sessionId}` | Watch, send prompts, and answer approval requests and questions | A JWT made from an API key of the organization |
+To watch a **session owned by an organization**, connect to `/v1/ws/org/sessions/{sessionId}` with a JWT that has `ai_agent.get` in that organization. This endpoint is read-only: commands, answers and file transfers get an `error` message with the code `forbidden`.
 
 ### Connection Errors
 
