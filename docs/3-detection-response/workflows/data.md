@@ -42,7 +42,8 @@ a refusal without the optional reason code.
 
 Declare `capture_fields` at the top level of `workflow.toml` before building.
 Select a subset in the policy's `capture.fields` and set `retention_seconds`
-and `required` inside `capture`. To let people inspect fields after a run
+and `required` inside `capture`. `retention_seconds` is at most 2,592,000 (30
+days), as long as a run is kept. To let people inspect fields after a run
 begins, set `inspect_fields` and `inspect_seconds` (60 to 604,800).
 `inspect_fields` needs `inspect_seconds`, and `inspect_seconds` needs
 `inspect_fields` or [`inspect_step_values`](#step-values). For a package that declares

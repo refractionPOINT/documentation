@@ -120,7 +120,7 @@ only for a caller with the same permission.
 `--find` goes with `--workflow`, `--release-sha256`, `--source-oid`, `--state`,
 `--from-ms` and `--until-ms`. With any other filter it is refused with
 `REQUEST_INVALID`. A page can be short or empty and still have a `cursor`: read
-on while there is one. The list holds every matching run of the last 90 days,
+on while there is one. The list holds every matching run of the last 30 days,
 unless the answer has `find_from_ms`: runs created before that time may be
 missing.
 
@@ -217,20 +217,20 @@ empty and still have a `cursor`: only a missing cursor ends a list. An
 occurrence is its step ID, branch or iteration path and attempt, so a
 repeated label does not identify the same work.
 
-**90 days after a run ended, nothing personal from it can be read any more**,
+**30 days after a run ended, nothing personal from it can be read any more**,
 by any read: its subject and what makes it findable, its list of changes, its
 place in the list of a stop, its history with its questions to an AI, and what
 its health events and messages were made from. To every reader the run is then
 `not_found`. A run that is still open, or whose outcome waits for a person,
-keeps what it needs, and its 90 days begin when it ends. After that, `run
+keeps what it needs, and its 30 days begin when it ends. After that, `run
 obligations` still lists what the run owes, without `target_label` and
 `target_sensor`. The names in `approvers` are only in the live policy: a run
 and a release that is no longer live keep the policy without them.
 
 A health event that was sent stays an event of the organization: whoever reads
 the `deployment` stream, or gets it from an output, sees its subject for as
-long as the organization keeps its events, also after the 90 days. Exports,
-replays and builds are kept for 90 days after their last change. Approvals and
+long as the organization keeps its events, also after the 30 days. Replays and exports go with their run. The report of
+a build can be read for 30 days after the build's time limit. Approvals and
 the details of external writes are kept for 32 days. Export what you need for
 longer.
 
@@ -551,7 +551,9 @@ the parent starts while you page may be missed: read again from the first page
 to see it. `not_kept` counts the child runs whose own record is no longer
 kept, which the list leaves out. With `--all` it is the sum of all pages.
 
-The history of a run is kept for 90 days. For a run that began earlier, the
+The history of a run keeps each event for 60 days from the event. A run that
+started with a delay, or was open for more than 30 days, can lose its oldest
+events before the run itself is gone. For such a run the
 list is refused with `not_found` and the reason `HISTORY_GONE`, never answered
 short or empty, and `run graph` has `incomplete: true`: every count of the
 graph is at least what it says. The refusal can also come after the first page

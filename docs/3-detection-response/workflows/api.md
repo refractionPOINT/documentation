@@ -128,7 +128,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | --- | --- | --- |
 | `invalid` | 400 | Fix the request |
 | `denied` | 403 | The policy or your permissions do not allow it, or the workflow is paused or not active |
-| `not_found` | 404 | The object does not exist, or its [retention](operations.md#find-and-inspect-runs) ended: 90 days for a run |
+| `not_found` | 404 | The object does not exist, or its [retention](operations.md#find-and-inspect-runs) ended: 30 days after a run ends |
 | `conflict` | 409 | The state or the revision changed, or the key was used with another request. Read it again. |
 | `incomplete` | 409 | The data is not complete yet, or never will be |
 | `outcome_unknown` | 409, 502 or 504 | The change may have happened. Read the state, then retry with the **same** idempotency key. |
