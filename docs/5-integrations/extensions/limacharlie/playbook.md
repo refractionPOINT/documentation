@@ -13,7 +13,7 @@ The playbooks themselves are managed in the playbook Hive Configurations and can
 
 The execution of a playbook can be triggered through the following means:
 
-1. Interactively in the web app by going to the Extensions section for the Playbook extension.
+1. Interactively in the web app by going to the Extensions section for the Playbook extension, or with a [UI Action](../../../9-ai-sessions/ui-actions.md), a button you add to detections, cases, sensors or D&R rules.
 2. By issuing an `extension request` action through a [D&R rule](../../../3-detection-response/examples.md).
 3. By issuing an extension request on the API directly: <https://api.limacharlie.io/static/swagger/#/Extensions/createExtensionRequest>
 4. By issuing an extension request through the Python CLI/SDK or Golang SDK.
@@ -162,6 +162,32 @@ Besides answering the caller, each run posts events to the Organization's `ext-p
 | `run_error` | the playbook returned an `error`, raised an exception, or one of the events above could not be posted | `error`, and `duration` when the playbook returned the error |
 
 `duration` is the run time in seconds.
+
+#### Start a playbook from another playbook's result
+
+The [Feedback](feedback.md) extension starts a playbook without `credentials`, so that playbook gets no `sdk`. Whatever it returns as `data` is still published in its `run_success` event. This rule matches that event and starts a second playbook with an API key, passing on the returned data:
+
+```yaml
+detect:
+  event: run_success
+  op: and
+  rules:
+    - op: is tagged
+      tag: ext:ext-playbook
+    - op: is
+      path: event/name
+      value: my-first-playbook
+respond:
+  - action: extension request
+    extension name: ext-playbook
+    extension action: run_playbook
+    extension request:
+      name: '{{ "my-second-playbook" }}'
+      credentials: '{{ "hive://secret/my-api-key" }}'
+      data: event.data
+```
+
+The `is tagged` condition limits the rule to events from the Playbook extension. Always match the `name` too: the second playbook also posts `run_success`, and a rule that matched it would start it again and again. See [Human-in-the-Loop Response Automation](../../tutorials/human-in-the-loop-response.md) for a complete example.
 
 If posting an event fails because the connection dropped, it is sent once more. In rare cases that can deliver the same event twice.
 

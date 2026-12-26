@@ -1,386 +1,274 @@
 # Investigation Guide
 
-This guide provides opinionated best practices for SOC analysts using LimaCharlie Investigations to document and encode security investigations. By following these conventions, you enable attack chain visualization, cross-investigation analysis, and consistent reporting.
+This guide shows how to document an investigation in [Cases](../../5-integrations/extensions/limacharlie/cases.md), the LimaCharlie case management extension. It gives conventions for statuses, evidence, tags and notes, so that anyone on the team can pick up a case, and so that you can find and compare past cases.
 
-## Tag Format Specification
+The conventions are suggestions. Change the tag names and templates to fit your team, then keep them the same for everyone.
 
-Use colon-separated tags to categorize events, detections, and entities within your timeline. This section defines the format patterns - actual values are either format-based (you define them) or fetched dynamically from authoritative sources.
+You need the [Cases extension](../../5-integrations/extensions/limacharlie/cases.md#enabling-the-extension), and the `investigation.get` and `investigation.set` permissions. Everything here can be done on the case page in the web app. The examples use the CLI.
 
-### MITRE ATT&CK Tags (Dynamic)
+## Where Each Fact Goes
 
-MITRE ATT&CK tags should be validated against the authoritative MITRE STIX data rather than hardcoded lists.
+| What you found | Where to record it |
+|---|---|
+| The alerts that belong to the incident | [Detections](../../5-integrations/extensions/limacharlie/cases.md#detections) linked to the case |
+| The events that prove what happened | [Telemetry](../../5-integrations/extensions/limacharlie/cases.md#telemetry-references), each with a verdict and a note |
+| IP addresses, domains, hashes, accounts | [Entities](../../5-integrations/extensions/limacharlie/cases.md#entities-iocs), each with a verdict and a note |
+| Files, memory dumps, packet captures | [Artifacts](../../5-integrations/extensions/limacharlie/cases.md#artifacts) |
+| Your reasoning, handoffs, messages to the customer | [Notes](../../5-integrations/extensions/limacharlie/cases.md#notes), by type |
+| What kind of incident it is | [Tags](../../5-integrations/extensions/limacharlie/cases.md#tags) on the case |
+| What happened, for a manager | The summary |
+| The final determination | The classification and the conclusion |
 
-**Authoritative Source:** <https://github.com/mitre-attack/attack-stix-data>
+## Work the Case
 
-**Tag Formats:**
+### 1. Take the case
 
-| Format | Description | Example |
-|--------|-------------|---------|
-| `phase:{tactic-name}` | Attack phase aligned with MITRE tactic | `phase:initial-access` |
-| `mitre:{technique-id}` | Specific MITRE ATT&CK technique | `mitre:T1566` |
+Assign the case to yourself and move it to `in_progress`. This stops the time-to-acknowledge clock.
 
-**Fetching Valid Values at Runtime:**
-
-```yaml
-URL: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json
-
-Parsing:
-1. Tactics: Filter objects where type="x-mitre-tactic"
-   - Use x_mitre_shortname for phase tag values
-
-2. Techniques: Filter objects where type="attack-pattern"
-   - Extract external_references[] where source_name="mitre-attack"
-   - Use external_id for mitre: tag values (e.g., T1566)
+```bash
+limacharlie case update --case-number 42 --status in_progress --assignees analyst@example.com
 ```
 
-### Operational Tags (Format-Based)
+### 2. Collect the evidence
 
-These tags follow a consistent format pattern. You define the values based on your investigation context.
+Link the events that matter, not every event you looked at. Give each one a verdict, and start its note with the MITRE ATT&CK tactic and technique. Read in time order, the notes then tell the story of the attack.
 
-| Category | Format | Description | Examples |
-|----------|--------|-------------|----------|
-| **Timing** | `timing:{marker}` | Investigation timing markers | `timing:first-observed`, `timing:pivot-point`, `timing:detection-trigger` |
-| **Confidence** | `confidence:{level}` | Analyst confidence in findings | `confidence:high`, `confidence:medium`, `confidence:low` |
-| **Actor** | `actor:{identifier}` | Threat actor attribution | `actor:apt-29`, `actor:ransomware-lockbit`, `actor:nation-state` |
-| **Tool** | `tool:{name}` | Identified attack tools | `tool:cobalt-strike`, `tool:mimikatz`, `tool:psexec` |
-| **Impact** | `impact:{type}` | Observed or potential impact | `impact:data-exfiltration`, `impact:ransomware`, `impact:credential-compromise` |
-| **Scope** | `scope:{extent}` | Attack scope | `scope:single-host`, `scope:subnet`, `scope:domain-wide` |
-| **Root Cause** | `root-cause:{cause}` | Initial access method | `root-cause:phishing`, `root-cause:vuln-exploit`, `root-cause:credential-reuse` |
-| **Defense Gap** | `gap:{deficiency}` | Security control failures | `gap:no-mfa`, `gap:missing-detection`, `gap:no-segmentation` |
-| **Asset** | `asset:{classification}` | Business asset classification | `asset:crown-jewels`, `asset:pci-scope`, `asset:external-facing` |
-| **Customer** | `customer:{name}` | MSSP customer identifier | `customer:acme-corp` |
-
----
-
-## Attack Chain Visualization
-
-Use `phase:` tags chronologically to visualize attack progression through MITRE ATT&CK tactics:
-
-```text
-[phase:initial-access] → [phase:execution] → [phase:persistence] → [phase:credential-access] → [phase:lateral-movement] → [phase:exfiltration]
+```bash
+limacharlie case telemetry add --case 42 --event '<full event JSON>' \
+    --verdict malicious \
+    --note "execution T1059.001: encoded PowerShell started by Word"
 ```
 
-### Timing Markers
+Add each indicator as an entity, and write in the note where you found it:
 
-Apply timing tags to key events:
-
-| Tag | When to Apply |
-|-----|---------------|
-| `timing:first-observed` | Earliest confirmed malicious activity |
-| `timing:pivot-point` | Critical decision points in the attack chain |
-| `timing:detection-trigger` | Event/detection that initiated the investigation |
-
-### Example: Attack Chain Tags
-
-```json
-{
-  "events": [
-    {
-      "atom": "evt-001",
-      "sid": "sensor-001",
-      "tags": ["phase:initial-access", "mitre:T1566", "timing:first-observed"],
-      "relevance": "User opened phishing attachment"
-    },
-    {
-      "atom": "evt-002",
-      "sid": "sensor-001",
-      "tags": ["phase:execution", "mitre:T1059", "timing:pivot-point"],
-      "relevance": "Encoded PowerShell executed from macro"
-    },
-    {
-      "atom": "evt-003",
-      "sid": "sensor-001",
-      "tags": ["phase:credential-access", "mitre:T1003", "tool:mimikatz"],
-      "relevance": "LSASS memory access detected"
-    }
-  ]
-}
+```bash
+limacharlie case entity add --case 42 --type ip --value 203.0.113.50 \
+    --verdict malicious \
+    --note "Provenance: NETWORK_CONNECTIONS on DESKTOP-001. Validation: beacon every 60 seconds."
 ```
 
----
+### 3. Look for the same indicators elsewhere
 
-## Entity Enrichment Best Practices
+Search the other cases for each malicious entity:
 
-### IOC Provenance
-
-Document how entities were discovered and validated in the `context` field:
-
-**Pattern:** `Provenance: [how discovered]. Validation: [how confirmed]. Attribution: [threat intel correlation].`
-
-**Example:**
-
-```json
-{
-  "type": "ip",
-  "value": "203.0.113.50",
-  "context": "Provenance: Extracted from C2 beacon traffic. Validation: Cross-referenced with TI feed (58/72 VirusTotal). Attribution: Matches APT29 infrastructure per CISA AA24-001.",
-  "verdict": "malicious"
-}
+```bash
+limacharlie case entity search --type ip --value 203.0.113.50
 ```
 
-### Verdict Assignment
+If another case is part of the same incident, [merge](../../5-integrations/extensions/limacharlie/cases.md#case-merging) it into the main one:
 
-| Verdict | Criteria |
-|---------|----------|
-| `malicious` | Confirmed IOC match, known-bad behavior, validated threat |
-| `suspicious` | Anomalous but not definitively malicious, requires review |
-| `benign` | Cleared by investigation, legitimate activity |
-| `unknown` | Insufficient context, further analysis needed |
-
-### Entity Context Templates
-
-**For IPs:**
-
-```text
-Provenance: [discovered in which event type]. Geo: [country/ASN]. TI: [threat intel match]. Historical: [seen before in org?].
+```bash
+limacharlie case merge --target 42 --sources 45,47
 ```
 
-**For Hashes:**
+### 4. Tag the case
 
-```text
-Provenance: [file name and path]. AV: [detection ratio]. Sandbox: [behavior summary]. First seen: [date].
+```bash
+limacharlie case tag add --case-number 42 \
+    --tag phase:execution --tag mitre:T1059.001 --tag root-cause:phishing
 ```
 
-**For Domains:**
+### 5. Close the case
 
-```text
-Provenance: [DNS query or URL]. Registration: [age, registrar]. TI: [threat intel match]. Resolution: [IP addresses].
+Write the summary and the conclusion, set the classification, and resolve the case:
+
+```bash
+limacharlie case update --case-number 42 --status resolved \
+    --classification true_positive \
+    --summary "A phishing email compromised one Finance workstation. No data left the network." \
+    --conclusion "ROOT CAUSE: macro in a phishing attachment. CONTAINMENT: host isolated and rebuilt."
 ```
 
----
+## Statuses and Classification
 
-## Note-Taking Templates
+The status says where the work is. The classification says what the case turned out to be. They are separate fields: a false positive is a `resolved` or `closed` case with the classification `false_positive`.
 
-Use structured note types for consistent documentation:
+| Status | When to use it |
+|---|---|
+| `new` | Nobody has looked at it yet |
+| `in_progress` | An analyst is working on it |
+| `resolved` | The investigation is finished and documented. Resolved cases close by themselves after 7 days, unless you [change the setting](../../5-integrations/extensions/limacharlie/cases.md#configuration-options). |
+| `closed` | Nothing is left to do |
 
-### Observation Notes
+There is no status for a case that waits for a review or that was escalated. Keep it `in_progress`, assign it to the next person, and add an `escalation` or `handoff` note that says what you need from them. If your team wants a list of these cases, add a tag such as `needs:review`, and remove it once the review is done.
 
-Record raw facts without interpretation:
+**Before you resolve a false positive:**
 
-```text
-[TIMESTAMP] [HOST] [EVENT_TYPE]
-Observed: [description of what was seen]
-Key data: [relevant field values]
-Related atoms: [list of event atoms]
+- [ ] The conclusion says why the activity is benign
+- [ ] The classification is `false_positive`
+- [ ] If it will happen again, you wrote a [false positive rule](../../3-detection-response/false-positives.md)
+
+**Before you resolve a true positive:**
+
+- [ ] The threat is contained and removed, with a `remediation` note that says how you checked
+- [ ] The root cause is known, or the conclusion says that it is not
+- [ ] Every entity has a verdict
+- [ ] The summary and the conclusion are written
+- [ ] The classification is `true_positive`
+
+## Verdicts
+
+Telemetry, entities and artifacts all take a verdict:
+
+| Verdict | When to use it |
+|---|---|
+| `malicious` | Confirmed bad: a validated indicator or known-bad behavior |
+| `suspicious` | Unusual, but not proven bad |
+| `benign` | Checked and legitimate |
+| `informational` | Useful context that is neither good nor bad, such as the name of an affected server |
+| `unknown` | Not looked at yet, or not enough information |
+
+## Tags
+
+Tags are set on the case, not on its events or entities. A case holds up to 50 tags of up to 128 characters. Use the form `category:value`.
+
+| Category | What it records | Examples |
+|---|---|---|
+| `phase` | MITRE ATT&CK tactics that were seen | `phase:initial-access`, `phase:lateral-movement` |
+| `mitre` | MITRE ATT&CK techniques that were seen | `mitre:T1566`, `mitre:T1059.001` |
+| `root-cause` | How the attacker got in | `root-cause:phishing`, `root-cause:vuln-exploit`, `root-cause:credential-reuse` |
+| `impact` | What the attack did, or could have done | `impact:data-exfiltration`, `impact:ransomware`, `impact:credential-compromise` |
+| `scope` | How far it went | `scope:single-host`, `scope:domain-wide` |
+| `tool` | Attack tools that were identified | `tool:cobalt-strike`, `tool:mimikatz` |
+| `actor` | Who did it, if known | `actor:lockbit` |
+| `confidence` | How sure you are of the conclusion | `confidence:high`, `confidence:low` |
+| `gap` | The control that failed or was missing | `gap:no-mfa`, `gap:missing-detection` |
+| `asset` | The business value of what was affected | `asset:crown-jewels`, `asset:pci-scope` |
+
+Take the tactic and technique names from [MITRE ATT&CK](https://attack.mitre.org/). To check them in a script, MITRE publishes the full list as [STIX data](https://github.com/mitre-attack/attack-stix-data): a tactic's name is in `x_mitre_shortname`, and a technique's ID is in the `external_references` entry whose `source_name` is `mitre-attack`.
+
+A tag for the customer is not needed when each customer has its own organization: every case already belongs to one.
+
+### Find Cases by Tag
+
+The filter finds cases that have all the tags you give. It matches whole tags, so `actor:apt` does not find `actor:apt-29`.
+
+```bash
+# Phishing cases that led to stolen credentials
+limacharlie case list --tag root-cause:phishing --tag impact:credential-compromise
+
+# Open cases on critical assets
+limacharlie case list --tag asset:crown-jewels --status new --status in_progress
 ```
 
-### Hypothesis Notes
+## Notes
 
-Document working theories:
+Pick the [type](../../5-integrations/extensions/limacharlie/cases.md#notes) that says who the note is for:
+
+| Type | Use it for |
+|---|---|
+| `analysis` | What you saw, what you think happened, what you confirmed |
+| `remediation` | What was done to contain and fix it |
+| `recommendation` | What should be done next. The CLI does not offer this type: use the web app or the API. |
+| `escalation` | Why a senior analyst or a manager is needed |
+| `handoff` | What the next shift needs to know |
+| `to_stakeholder`, `from_stakeholder` | Messages to and from the customer or management |
+| `general` | Everything else |
+
+Notes support Markdown. For a long one, write it in a file and send it to the command:
+
+```bash
+limacharlie case add-note --case-number 42 --type analysis < finding.md
+```
+
+These templates are for `analysis` notes.
+
+**Hypothesis**, while you are still working it out:
 
 ```text
 HYPOTHESIS: [statement]
 
-Supporting evidence:
-- [evidence 1]
-- [evidence 2]
+Evidence for it:
+- [evidence]
 
-Tests to validate:
-1. [query or action to confirm/refute]
-2. [additional validation step]
+To confirm or rule out:
+1. [query or action]
 
-Alternative explanations:
-- [alternative 1]
+Other explanations:
+- [alternative]
 ```
 
-### Finding Notes
-
-Document confirmed discoveries:
+**Finding**, once it is confirmed:
 
 ```text
-FINDING: [definitive statement]
+FINDING: [statement]
 
 Evidence:
-- [primary evidence]
-- [corroborating evidence]
+- [event, entity or artifact in this case]
 
-Impact:
-- Affected systems: [list]
-- Data at risk: [description]
-
+Affected systems: [list]
+Data at risk: [description]
 Confidence: [high/medium/low]
 ```
 
-### Attack Chain Summary Note
-
-Document the full attack narrative:
+**Attack chain**, before you close the case:
 
 ```text
-ATTACK CHAIN:
-[Phase 1] → [Phase 2] → [Phase 3] → ...
+ATTACK CHAIN
+1. [time] initial-access T1566: [what happened, on which host]
+2. [time] execution T1059.001: [what happened, on which host]
+3. [time] credential-access T1003: [what happened, on which host]
 
-Techniques: [T1566] → [T1059] → [T1003] → ...
-Dwell time: [hours/days from first access to detection]
-
-Root cause: [initial access method]
-Defense gaps: [what failed]
+Dwell time: [from first access to detection]
+Root cause: [how the attacker got in]
+Gaps: [controls that failed or were missing]
 ```
 
----
+## Entity Notes
 
-## Investigation Workflow
+Say where the indicator comes from and how you checked it. A reader should be able to trust the verdict without doing the work again.
 
-### Status Transitions
+| Entity | Template |
+|---|---|
+| IP address | `Provenance: [event type and host]. Network: [country, ASN]. Threat intel: [match]. Seen before: [yes/no].` |
+| Domain | `Provenance: [event type and host]. Registered: [age, registrar]. Threat intel: [match]. Resolves to: [addresses].` |
+| Hash | `Provenance: [file path and host]. Signed: [signer]. Threat intel: [match]. First seen: [date].` |
+| User | `Provenance: [event type and host]. Role: [role]. Privileges: [level]. Status: [disabled, reset, active].` |
 
-| Status | When to Use |
-|--------|-------------|
-| `new` | Timeline just created, investigation not started |
-| `in_progress` | Active investigation underway |
-| `pending_review` | Analyst completed, awaiting peer review |
-| `escalated` | Requires senior analyst or management attention |
-| `closed_false_positive` | Confirmed benign, documented rationale |
-| `closed_true_positive` | Confirmed incident, remediation complete |
+## Summary and Conclusion
 
-### Closure Criteria
+Both fields hold up to 8192 characters and support Markdown.
 
-**For `closed_false_positive`:**
-
-- [ ] Benign explanation documented in conclusion
-- [ ] Finding note with FP rationale
-- [ ] Consider FP rule if pattern is common
-
-**For `closed_true_positive`:**
-
-- [ ] All action item notes resolved
-- [ ] Containment/eradication verified
-- [ ] Root cause identified
-- [ ] Summary field completed
-- [ ] Conclusion field completed
-- [ ] All entities have verdicts assigned
-
----
-
-## Summary and Conclusion Fields
-
-### Summary Field (Executive Audience)
-
-Write for non-technical stakeholders:
+Write the **summary** for people who are not technical:
 
 ```text
-On [date], [attack type] was detected on [target]. The attacker [brief action summary].
-Impact: [what was affected]. Status: [current state]. Attribution: [if known].
+On [date], [type of attack] was detected on [target]. The attacker [what they did].
+Impact: [what was affected]. Status: [contained, under investigation, closed].
 ```
 
-**Example:**
+For example:
 
 ```text
-On November 15, 2024, a targeted spearphishing attack compromised a Finance department workstation.
-The attacker harvested credentials and moved laterally to 15 servers, exfiltrating approximately 50GB
-of financial data over 72 hours. Containment was achieved by isolating affected systems.
-Attribution: Financially-motivated actor (medium confidence).
+On November 15, a phishing email compromised a workstation in the Finance department.
+The attacker stole one user's password and reached two file servers.
+Impact: no sign that data left the network. Status: contained, and the password was reset.
 ```
 
-### Conclusion Field (Technical Closure)
-
-Document technical determination:
+Write the **conclusion** for the next analyst:
 
 ```text
-CLASSIFICATION: [true positive/false positive] - [incident type]
-ROOT CAUSE: [initial access method]
-ATTRIBUTION: [threat actor/campaign] ([confidence level])
-IMPACT: [data affected], [systems affected]
-DWELL TIME: [duration from first access to detection]
-CONTAINMENT: [status and date]
+TYPE: [incident type]
+ROOT CAUSE: [how the attacker got in]
+ATTRIBUTION: [actor or campaign] ([confidence])
+IMPACT: [data and systems affected]
+DWELL TIME: [from first access to detection]
+CONTAINMENT: [what was done, and when]
 ```
 
----
+## Share and Keep the Case
 
-## Example: Complete Tagged Timeline
+Export the case with its timeline, detections, entities, telemetry and artifacts. With `--with-data`, the export includes the events and files themselves:
 
-*Note: MITRE technique IDs shown are illustrative. Validate against the authoritative STIX source.*
-
-```json
-{
-  "name": "APT-Investigation-2024-001",
-  "description": "Investigation of targeted attack against Finance department",
-  "status": "closed_true_positive",
-  "priority": "critical",
-  "events": [
-    {
-      "atom": "evt-001",
-      "sid": "sensor-001",
-      "tags": ["phase:initial-access", "mitre:T1566", "timing:first-observed", "root-cause:phishing"],
-      "relevance": "User opened phishing attachment with malicious macro",
-      "verdict": "malicious"
-    },
-    {
-      "atom": "evt-002",
-      "sid": "sensor-001",
-      "tags": ["phase:execution", "mitre:T1059", "timing:pivot-point"],
-      "relevance": "Encoded PowerShell executed by Word macro",
-      "verdict": "malicious"
-    },
-    {
-      "atom": "evt-003",
-      "sid": "sensor-001",
-      "tags": ["phase:credential-access", "mitre:T1003", "tool:mimikatz"],
-      "relevance": "LSASS memory access - credential harvesting",
-      "verdict": "malicious"
-    },
-    {
-      "atom": "evt-004",
-      "sid": "sensor-002",
-      "tags": ["phase:lateral-movement", "mitre:T1021", "scope:domain-wide"],
-      "relevance": "RDP to domain controller with stolen credentials",
-      "verdict": "malicious"
-    },
-    {
-      "atom": "evt-005",
-      "sid": "sensor-003",
-      "tags": ["phase:exfiltration", "mitre:T1041", "impact:data-exfiltration", "timing:detection-trigger"],
-      "relevance": "Large HTTPS upload to external IP",
-      "verdict": "malicious"
-    }
-  ],
-  "entities": [
-    {
-      "type": "ip",
-      "value": "203.0.113.50",
-      "name": "C2 Server",
-      "context": "Provenance: Network connection from compromised host. TI: Matches APT29 infrastructure per CISA AA24-001.",
-      "verdict": "malicious",
-      "related_events": ["evt-005"]
-    },
-    {
-      "type": "hash",
-      "value": "d41d8cd98f00b204e9800998ecf8427e",
-      "context": "Provenance: Dropped by macro execution. AV: 52/72 detections. Sandbox: Downloads secondary payload.",
-      "verdict": "malicious",
-      "related_events": ["evt-002"]
-    }
-  ],
-  "notes": [
-    {
-      "type": "finding",
-      "content": "ATTACK CHAIN:\nInitial Access (T1566) → Execution (T1059) → Credential Access (T1003) → Lateral Movement (T1021) → Exfiltration (T1041)\n\nDwell time: 48 hours from first access to detection."
-    },
-    {
-      "type": "finding",
-      "content": "DEFENSE GAPS IDENTIFIED:\n- gap:no-mfa on domain admin accounts\n- gap:missing-detection for PowerShell script block logging\n- gap:no-segmentation between workstations and servers"
-    },
-    {
-      "type": "action_item",
-      "content": "Rotate all domain admin credentials",
-      "resolved": true
-    }
-  ],
-  "summary": "Targeted spearphishing attack compromised Finance workstation. Attacker harvested domain admin credentials within 4 hours, moved laterally to file server, exfiltrated 50GB over 48 hours. Attributed to financially-motivated actor (medium confidence).",
-  "conclusion": "CLASSIFICATION: True positive - data breach\nROOT CAUSE: Spearphishing with compromised vendor sender\nATTRIBUTION: Financially-motivated (medium confidence)\nIMPACT: 50GB data exfiltrated, 15 servers accessed\nDWELL TIME: 48 hours\nCONTAINMENT: Complete as of 2024-11-18"
-}
+```bash
+limacharlie case export --case-number 42 --with-data ./case-42
 ```
 
----
+Cases are deleted at the end of their [retention](../../5-integrations/extensions/limacharlie/cases.md#data-retention), 90 days by default. Export the ones you must keep longer, or raise the retention.
 
-## Cross-Timeline Analysis
+To measure the team over time, use the [summary report](../../5-integrations/extensions/limacharlie/cases.md#summary-report): time to acknowledge, time to resolve, and the share of false positives.
 
-Consistent tagging enables searching across multiple investigations:
+## See Also
 
-| Search Goal | Tag Pattern to Query |
-|-------------|---------------------|
-| All ransomware incidents | `impact:ransomware` |
-| APT activity | `actor:apt-*` |
-| Critical asset compromises | `asset:crown-jewels` |
-| Open investigations | No tag. Use the `status` field instead, for example `in_progress` |
-| Phishing-originated attacks | `root-cause:phishing` |
-| MFA gaps | `gap:no-mfa` |
-| Specific customer (MSSP) | `customer:acme-corp` |
+- [Cases](../../5-integrations/extensions/limacharlie/cases.md)
+- [False Positive Rules](../../3-detection-response/false-positives.md)
+- [Incident Response](incident-response.md)

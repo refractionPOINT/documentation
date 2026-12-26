@@ -4,10 +4,7 @@ This document provides a complete reference for the AI Sessions REST API and Web
 
 ## Base URL
 
-| Environment | URL |
-|-------------|-----|
-| Production | `https://ai.limacharlie.io` |
-| Staging | `https://ai-staging.limacharlie.io` |
+`https://ai.limacharlie.io`
 
 ## Authentication
 
@@ -27,9 +24,12 @@ Sec-WebSocket-Protocol: access_token, <LC-JWT>
 
 | Operation | Limit |
 |-----------|-------|
-| API requests | 10 requests/second per user, with bursts of up to 20 |
+| API requests | 10/second per user, with bursts of up to 20 |
+| Maximum concurrent sessions | 10 per user |
 
-A request over the limit returns `429 rate_limit_exceeded`.
+A request over the first limit returns `429 rate_limit_exceeded`.
+
+The per-user limits do not apply to [Create Organization Session](#create-organization-session). That call has its own, much higher, limit per organization. Over it, the call also returns `429 rate_limit_exceeded`.
 
 ---
 
@@ -366,6 +366,110 @@ The credential can be a JWT for that organization or a LimaCharlie API key. For 
 
 Ended sessions stay available for 90 days after they end. See [Session History and Retention](session-history.md).
 
+#### Create Organization Session
+
+```text
+POST /v1/api/sessions
+```
+
+Starts a session owned by the organization, without a D&R rule. Use it to start an agent from your own automation, such as a SOAR or a scheduled job. To start an `ai_agent` record you already saved, [start it as a UI Action](ui-actions.md#start-an-action-from-the-api) instead: LimaCharlie then reads the secrets for you.
+
+Authenticate with a JWT or an API key that is valid for the organization, and send `X-LC-OID`. For a user API key, also send `X-LC-UID`.
+
+```bash
+curl -X POST "https://ai.limacharlie.io/v1/api/sessions" \
+  -H "Authorization: Bearer $LC_API_KEY" \
+  -H "X-LC-OID: YOUR_OID" \
+  -H "Content-Type: application/json" \
+  -d @- <<EOF
+{
+  "prompt": "List the sensors that went offline in the last 24 hours and summarize them.",
+  "name": "offline-sensors-report",
+  "anthropic_key": "$ANTHROPIC_API_KEY",
+  "lc_api_key": "$AGENT_LC_API_KEY",
+  "idempotent_key": "offline-report-2026-12-01",
+  "profile": {
+    "allowed_tools": ["Bash(limacharlie:*)"],
+    "max_turns": 30,
+    "max_budget_usd": 1.0
+  }
+}
+EOF
+```
+
+This call does not resolve `hive://secret/` references in credentials. Send the real values, and keep them in your own secret store. A reference returns `400`.
+
+##### Request fields
+
+| Field | Description |
+|-------|-------------|
+| `prompt` | The instructions for the agent. Required. |
+| `provider` | `anthropic` (default), `openai`, `google` or `openrouter`. |
+| AI credentials | Exactly one set, for the chosen provider. Required. See the next table. |
+| `lc_api_key` | The LimaCharlie API key the agent works with. The agent has only the permissions of this key. |
+| `lc_uid` | The user ID. Required when `lc_api_key` is a user API key. |
+| `name` | Display name of the session. |
+| `agent_name` | Name of the agent, used to group [usage](#organization-usage). |
+| `trigger_source`, `trigger_rule`, `trigger_detect_id` | Free-form notes on what started the session. `trigger_detect_id` holds up to 256 characters. |
+| `idempotent_key` | For 24 hours, a second request with the same key returns the first session instead of starting another. |
+| `debounce_key` | Only one session per key runs at a time. A request sent meanwhile is queued and starts when the active session ends. |
+| `system_prompt_suffix` | Text added to the system prompt, after the profile's own suffix. Up to 65536 bytes. |
+| `profile` | Settings of the session. See [Profile fields](#profile-fields). |
+
+##### AI credentials
+
+| Provider | Send one of |
+|----------|-------------|
+| `anthropic` | `anthropic_key`, `bedrock`, `vertex` or `federation` |
+| `openai` | `openai_api_key` (with optional `openai_org_id` and `openai_project_id`) or `azure_openai` |
+| `google` | `google_api_key` or `vertex` |
+| `openrouter` | `openrouter_api_key` |
+
+Four of these are objects:
+
+- `bedrock`: `region`, and either `bearer_token`, or `access_key_id` and `secret_access_key` with an optional `session_token`
+- `vertex`: `project_id`, `region`, `service_account_json`
+- `azure_openai`: `endpoint`, `deployment_name`, `api_version`, `api_key`
+- `federation`: `organization_id`, `federation_rule_id`, `service_account_id`, `workspace_id`. See [Workload Identity Federation](workload-identity-federation.md).
+
+##### Profile fields
+
+All are optional: `allowed_tools`, `denied_tools`, `permission_mode`, `mcp_servers`, `registry_mcp_servers` (up to 50), `model`, `effort`, `max_turns`, `max_budget_usd`, `task_budget_tokens`, `ttl_seconds`, `one_shot`, `plugins`, `environment` and `system_prompt_suffix`. They work as in [D&R-driven sessions](dr-sessions.md).
+
+Two defaults to know: `one_shot` is `true`, so the session ends when the agent finishes, and a session lasts at most 1 hour unless you set `ttl_seconds` (up to 24 hours).
+
+##### Response: 201 Created
+
+```json
+{
+  "session_id": "abc123",
+  "status": "starting",
+  "created_at": "2026-12-01T10:30:00Z",
+  "idempotent_key": "offline-report-2026-12-01"
+}
+```
+
+The call returns before the agent has done its work. Follow the session with [Get Organization Session](#get-organization-session), read its [history](#get-organization-session-history), or match its [`ai_session_ended` event](session-ended-event.md) in a D&R rule.
+
+A `200` means that no new session was started:
+
+- `"was_existing": true`: `session_id` is the session already started with this `idempotent_key`.
+- `"was_debounced": true`: another session with this `debounce_key` is running. `session_id` is empty until the queued request starts.
+
+##### Errors
+
+| Status | Error code | Meaning |
+|--------|-----------|---------|
+| `400` | `invalid_request` | A field is missing or wrong, or a credential is a `hive://secret/` reference |
+| `401` | `unauthorized` | The credential or `X-LC-OID` is missing, or they do not match |
+| `403` | `provider_not_enabled` | This AI provider is not available |
+| `409` | `conflict` | A session with this `idempotent_key` is being created. Retry |
+| `422` | `provider_key_rejected`, `provider_credit_exhausted` | The AI provider refused the key, or its credit has run out |
+| `429` | `rate_limit_exceeded` | Too many requests. Slow down and retry |
+| `503` | `session_capacity_unavailable` | No capacity right now. Retry later |
+
+The request body can be up to 1 MB.
+
 #### List Organization Sessions
 
 ```text
@@ -497,7 +601,27 @@ GET /v1/org/usage/agents
 GET /v1/org/usage/agents/{agent}
 ```
 
-Returns usage by the identity that started the sessions, such as an API key (`identities`), or by agent name (`agents`). The first route of each pair returns the names that have data, as `{"identities": [...]}` or `{"agents": [...]}`. The second returns `usage`, a list of hourly points for the last 7 days, each with `hour` (`YYYYMMDDHH`), `input_tokens`, `output_tokens` and `cost_usd`. Needs `ai_agent.get`.
+Returns usage by the identity that started the sessions, such as an API key (`identities`), or by agent name (`agents`). Use it to see which key or agent spends the most. Needs `ai_agent.get`.
+
+The first route of each pair returns the names that have data, as `{"identities": [...]}` or `{"agents": [...]}`. The second returns the usage of one name, in hourly points for the last 7 days:
+
+```json
+{
+  "agent": "detection-investigator",
+  "usage": [
+    {
+      "hour": "2026120110",
+      "input_tokens": 18420,
+      "output_tokens": 9120,
+      "cost_usd": 0.29
+    }
+  ]
+}
+```
+
+For an identity, the first field is `identity` instead of `agent`. `hour` is `YYYYMMDDHH` in UTC. Points are ordered from oldest to newest, and `usage` is empty when there is nothing to show. URL-encode the name in the path. A name that contains `:` returns `400`. A session counts under `agents` only when it has an `agent_name`.
+
+In the terminal, [`limacharlie ai usage`](cli.md#limacharlie-ai-usage) shows the usage by identity.
 
 ---
 
@@ -1067,6 +1191,13 @@ wss://ai.limacharlie.io/v1/ws/sessions/{sessionId}
 - Header: `Authorization: Bearer <JWT>`
 - Header, for browsers: `Sec-WebSocket-Protocol: access_token, <JWT>`
 
+**Sessions owned by an organization** have two ways to connect:
+
+| Endpoint | Use it to | JWT |
+|----------|-----------|-----|
+| `/v1/ws/org/sessions/{sessionId}` | Watch only. Commands, answers and file transfers get an `error` message with the code `forbidden`. | Any JWT with `ai_agent.get` in the organization |
+| `/v1/ws/sessions/{sessionId}` | Watch, send prompts, and answer approval requests and questions | A JWT made from an API key of the organization |
+
 ### Connection Errors
 
 When a connection is refused, the error is an HTTP response sent before the WebSocket opens:
@@ -1123,6 +1254,51 @@ Interrupt the current Claude operation.
 }
 ```
 
+An interrupt also cancels an approval request or a question that is waiting for an answer.
+
+#### tool_approval_response
+
+Answer a [`tool_approval_request`](#tool_approval_request).
+
+```json
+{
+  "type": "tool_approval_response",
+  "payload": {
+    "request_id": "req_789",
+    "approved": true,
+    "approval_scope": "session",
+    "approval_pattern": "Bash(git:*)"
+  }
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `request_id` | The `request_id` of the request. Required. |
+| `approved` | `true` to run the tool, `false` to deny it. Required. |
+| `approval_scope` | `once` (default) approves this call only. `session` also approves later calls that match `approval_pattern`, until the session ends. |
+| `approval_pattern` | The tool calls to approve for the rest of the session, in the [tool permission format](tool-permissions.md). Used with the `session` scope. |
+| `updated_input` | A replacement for `tool_input`. The tool runs with this input instead. |
+| `message` | When you deny, the reason. The agent receives it. |
+
+#### ask_user_question_response
+
+Answer an [`ask_user_question`](#ask_user_question) message.
+
+```json
+{
+  "type": "ask_user_question_response",
+  "payload": {
+    "request_id": "req_790",
+    "answers": {
+      "Scope": "Last 24 hours"
+    }
+  }
+}
+```
+
+Each key of `answers` is the `header` of a question. The value is the `label` of an option, or your own text. For a question with `multiSelect`, join the labels with commas in one string.
+
 #### heartbeat
 
 Keep the connection alive (send every 30 seconds).
@@ -1170,6 +1346,111 @@ Request a signed URL for file download.
 ---
 
 ### Server to Client Messages
+
+Ignore message types you do not know. The server can send others, and new ones can be added.
+
+#### history
+
+The messages of the session so far. The server sends it first when you connect, and again after a session resumes. Replace what you display with it.
+
+```json
+{
+  "type": "history",
+  "timestamp": "2025-01-15T10:30:00Z",
+  "payload": {
+    "messages": [
+      {
+        "type": "prompt",
+        "timestamp": "2025-01-15T10:29:00Z",
+        "payload": { "text": "List all files in the current directory" }
+      }
+    ],
+    "total_count": 1,
+    "truncated": false,
+    "full_history_available": false
+  }
+}
+```
+
+Each entry of `messages` is a complete message in the [message format](#message-format). What a person sent appears as `prompt`, `tool_approval_response` and `ask_user_question_response`. When `truncated` is `true`, older messages exist that are not in the list. When `full_history_available` is `true`, the session has ended and you can [download the whole transcript](session-history.md).
+
+#### session_phase
+
+What the agent is doing now. The server also sends the latest one when you connect. It is not part of `history`.
+
+```json
+{
+  "type": "session_phase",
+  "timestamp": "2025-01-15T10:30:01Z",
+  "payload": {
+    "phase": "tool_running",
+    "since": "2025-01-15T10:30:01Z",
+    "detail": {
+      "tool_name": "Bash",
+      "pending_tool_count": 1
+    }
+  }
+}
+```
+
+| Phase | Meaning |
+|-------|---------|
+| `idle` | Waiting for a prompt |
+| `thinking` | The model is working |
+| `tool_running` | A tool is running |
+| `awaiting_approval` | Waiting for a `tool_approval_response` |
+| `awaiting_question` | Waiting for an `ask_user_question_response` |
+| `resuming` | The session is coming back from hibernation |
+| `error_recovering` | The session is recovering from an error |
+
+#### tool_approval_request
+
+The agent wants to use a tool that the session's [permissions](tool-permissions.md) do not already allow. Answer with [`tool_approval_response`](#tool_approval_response).
+
+```json
+{
+  "type": "tool_approval_request",
+  "timestamp": "2025-01-15T10:30:01Z",
+  "payload": {
+    "request_id": "req_789",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git status"
+    }
+  }
+}
+```
+
+#### ask_user_question
+
+The agent asks one or more questions. Answer with [`ask_user_question_response`](#ask_user_question_response).
+
+```json
+{
+  "type": "ask_user_question",
+  "timestamp": "2025-01-15T10:30:01Z",
+  "payload": {
+    "request_id": "req_790",
+    "questions": [
+      {
+        "header": "Scope",
+        "question": "Which time range should I search?",
+        "options": [
+          { "label": "Last 24 hours", "description": "Faster" },
+          { "label": "Last 7 days", "description": "More complete" }
+        ],
+        "multiSelect": false
+      }
+    ]
+  }
+}
+```
+
+**How long a request waits.** An interactive session waits for the answer with no time limit. A `one_shot` session waits up to 5 minutes. After that, the call is denied, the server sends an `error` message, and the agent continues without it.
+
+A `one_shot` session of an organization does not wait when nobody who can answer is connected. It refuses the call at once and sends a `system` message with the subtype `tool_auto_denied`. For unattended sessions, list the tools the agent needs in `allowed_tools`.
+
+A prompt you send while a request is waiting is queued behind it.
 
 #### assistant
 
@@ -1219,21 +1500,30 @@ Result of a tool execution.
   "timestamp": "2025-01-15T10:30:02Z",
   "payload": {
     "tool_use_id": "tool_abc123",
-    "content": "total 16\ndrwxr-xr-x 2 user user 4096 Jan 15 10:00 .\n..."
+    "content": "total 16\ndrwxr-xr-x 2 user user 4096 Jan 15 10:00 .\n...",
+    "is_error": false
   }
 }
 ```
 
+With Claude, tool results normally arrive inside a [`user`](#user) message instead. Handle both.
+
 #### user
 
-Echo of user input (for display purposes).
+Content added to the conversation on the user side. With Claude, this is where tool results arrive, as `tool_result` blocks.
 
 ```json
 {
   "type": "user",
-  "timestamp": "2025-01-15T10:30:00Z",
+  "timestamp": "2025-01-15T10:30:02Z",
   "payload": {
-    "text": "List all files in the current directory"
+    "content": [
+      {
+        "type": "tool_result",
+        "tool_use_id": "tool_abc123",
+        "content": "total 16\ndrwxr-xr-x 2 user user 4096 Jan 15 10:00 .\n..."
+      }
+    ]
   }
 }
 ```
@@ -1273,18 +1563,29 @@ When the session has a reasoning effort, the runner reports what it applied with
 
 #### result
 
-Final result of a Claude operation.
+The agent finished a turn. The payload has the outcome and what the turn used.
 
 ```json
 {
   "type": "result",
   "timestamp": "2025-01-15T10:35:00Z",
   "payload": {
-    "success": true,
-    "summary": "Listed directory contents successfully"
+    "subtype": "success",
+    "is_error": false,
+    "duration_ms": 8200,
+    "num_turns": 3,
+    "total_cost_usd": 0.042,
+    "turn_cost_usd": 0.013,
+    "input_tokens": 5200,
+    "output_tokens": 640,
+    "cache_read_tokens": 4100,
+    "cache_write_tokens": 900,
+    "result": "The directory contains two files: file1.txt and file2.py."
   }
 }
 ```
+
+`total_cost_usd` is the running total of the conversation. The token counts are for this turn only. `turn_cost_usd` is the cost of this turn. Only Claude sessions have it, and it can be `null`.
 
 #### session_status
 
@@ -1296,6 +1597,37 @@ Session status update.
   "timestamp": "2025-01-15T10:30:00Z",
   "payload": {
     "status": "running"
+  }
+}
+```
+
+#### session_resuming
+
+You sent a message to a session that is hibernating. The message is kept, and the agent receives it when the session is back.
+
+```json
+{
+  "type": "session_resuming",
+  "timestamp": "2025-01-15T10:30:00Z",
+  "payload": {
+    "message": "Session is resuming, your message will be delivered"
+  }
+}
+```
+
+The server can close the connection right after this message. Connect again, and do not send the prompt a second time. If the session cannot resume, the server sends an [`error`](#error) message with the reason and closes the connection.
+
+#### suspend_progress
+
+The session is going into hibernation. `stage` is `starting`, `stopping`, `archiving`, `uploading` or `finalizing`. `message` is text to show to a person.
+
+```json
+{
+  "type": "suspend_progress",
+  "timestamp": "2025-01-15T10:45:00Z",
+  "payload": {
+    "stage": "uploading",
+    "message": "Uploading workspace archive..."
   }
 }
 ```
@@ -1420,8 +1752,9 @@ Response to download_request.
 If the connection is lost:
 
 1. Reconnect using the same session ID
-2. Server sends any buffered messages (up to 60 seconds old)
-3. If session has ended, server sends `session_end` message
+2. The server sends [`history`](#history), with the messages of the session so far, and the latest [`session_phase`](#session_phase)
+3. The server can repeat a recent message, so expect an occasional duplicate
+4. If the session has ended, the server sends a `session_end` message
 
 ### Message Size
 
@@ -1480,7 +1813,22 @@ ws.onmessage = (event) => {
     case 'tool_use':
       console.log('Using tool:', msg.payload.name);
       break;
+    case 'tool_approval_request':
+      // Deny by default. Show the request to a person to approve it.
+      ws.send(JSON.stringify({
+        type: 'tool_approval_response',
+        payload: {
+          request_id: msg.payload.request_id,
+          approved: false,
+          message: 'Not allowed in this session.'
+        }
+      }));
+      break;
     case 'tool_result':
+      console.log('Tool result:', msg.payload.content);
+      break;
+    case 'user':
+      // With Claude, tool results arrive here as tool_result blocks.
       console.log('Tool result:', msg.payload.content);
       break;
     case 'session_end':

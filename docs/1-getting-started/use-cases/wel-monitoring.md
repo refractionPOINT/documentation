@@ -15,8 +15,6 @@ LimaCharlie's Agentic SecOps Workspace transforms Windows Event Log monitoring b
 - **Flexible and customizable rule creation:** With WEL data structured as JSON, security teams can easily create custom D&R rules to detect and respond to specific Windows events as they occur, tailoring the monitoring process to their unique needs and environment.
 - **Historical log analysis:** Import historical event log data from disk, empowering teams to conduct in-depth investigations and gain valuable context around endpoint activity.
 
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
-
 ## What's Next
 
 - [SOAR / Automation](soar-automation.md)

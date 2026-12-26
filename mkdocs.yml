@@ -251,6 +251,7 @@ nav:
           - LimaCharlie with Claude: claude.md
           - LimaCharlie with Codex: codex.md
       - Core Concepts: 1-getting-started/core-concepts.md
+      - Web App Tour: 1-getting-started/web-app-tour.md
       - Starting an MSSP — Walkthrough: 1-getting-started/mssp-walkthrough.md
       - MSSP Infrastructure as Code with Git Sync: 1-getting-started/mssp-iac-tutorial.md
       - Recommended Deployment for MSSPs:
@@ -320,7 +321,9 @@ nav:
               - AWS GuardDuty: 2-sensors-deployment/adapters/types/aws-guardduty.md
               - AWS S3: 2-sensors-deployment/adapters/types/s3.md
               - AWS SQS: 2-sensors-deployment/adapters/types/sqs.md
+              - AWS SQS Files: 2-sensors-deployment/adapters/types/sqs-files.md
               - Azure Event Hub: 2-sensors-deployment/adapters/types/azure-event-hub.md
+              - GCP BigQuery: 2-sensors-deployment/adapters/types/bigquery.md
               - GCP Pub/Sub: 2-sensors-deployment/adapters/types/google-cloud-pubsub.md
               - GCP Storage: 2-sensors-deployment/adapters/types/google-cloud-storage.md
           - Azure Services:
@@ -350,6 +353,7 @@ nav:
               - Palo Alto SaaS Security (Prisma SaaS): 2-sensors-deployment/adapters/types/prisma-saas.md
           - Collaboration:
               - Microsoft 365: 2-sensors-deployment/adapters/types/microsoft-365.md
+              - Microsoft Graph: 2-sensors-deployment/adapters/types/ms-graph.md
               - Slack Audit: 2-sensors-deployment/adapters/types/slack-audit-logs.md
               - Google Workspace: 2-sensors-deployment/adapters/types/google-workspace.md
               - Gmail: 2-sensors-deployment/adapters/types/gmail.md
@@ -419,6 +423,8 @@ nav:
           - Soteria EDR: 3-detection-response/managed-rulesets/soteria/edr.md
           - Soteria AWS: 3-detection-response/managed-rulesets/soteria/aws.md
           - Soteria M365: 3-detection-response/managed-rulesets/soteria/m365.md
+          - Soteria Google Workspace: 3-detection-response/managed-rulesets/soteria/google-workspace.md
+          - BLOKWORX Remote Access: 3-detection-response/managed-rulesets/blokworx.md
 
   - Workflows (Experimental):
       - Overview: 3-detection-response/workflows/index.md
@@ -448,6 +454,7 @@ nav:
       - Query Limits & Performance: 4-data-queries/query-limits-and-performance.md
       - Keep a Year of Logs Searchable: 4-data-queries/keep-a-year-of-security-logs-searchable.md
       - Cross-Tenant IOC Search: 4-data-queries/ioc-search.md
+      - Domain Details: 4-data-queries/domain-details.md
       - Template Strings: 4-data-queries/template-strings.md
       - Template Transforms: 4-data-queries/template-transforms.md
       - Events:
@@ -470,6 +477,7 @@ nav:
               - Elastic: 5-integrations/outputs/destinations/elastic.md
               - OpenSearch: 5-integrations/outputs/destinations/opensearch.md
               - Humio: 5-integrations/outputs/destinations/humio.md
+              - Datadog: 5-integrations/outputs/destinations/datadog.md
               - Apache Kafka: 5-integrations/outputs/destinations/apache-kafka.md
               - Syslog: 5-integrations/outputs/destinations/syslog.md
               - Azure Event Hub: 5-integrations/outputs/destinations/azure-event-hub.md
@@ -487,9 +495,11 @@ nav:
               - Telegram: 5-integrations/outputs/destinations/telegram.md
               - SMTP: 5-integrations/outputs/destinations/smtp.md
               - Tines: 5-integrations/outputs/destinations/tines.md
+              - Torq: 5-integrations/outputs/destinations/torq.md
           - 'Destinations — HTTP':
               - Webhook: 5-integrations/outputs/destinations/webhook.md
               - Webhook Bulk: 5-integrations/outputs/destinations/webhook-bulk.md
+              - WebSocket: 5-integrations/outputs/destinations/websocket.md
       - Extensions:
           - Overview: 5-integrations/extensions/index.md
           - Using Extensions: 5-integrations/extensions/using-extensions.md
@@ -574,6 +584,7 @@ nav:
               - Govee: 5-integrations/extensions/third-party/govee.md
               - HaloPSA: 5-integrations/extensions/third-party/halopsa.md
               - Hayabusa: 5-integrations/extensions/third-party/hayabusa.md
+              - LOLDrivers: 5-integrations/extensions/third-party/loldrivers.md
               - Microsoft Response: 5-integrations/extensions/third-party/microsoft-response.md
               - NIMS: 5-integrations/extensions/third-party/nims.md
               - Okta: 5-integrations/extensions/third-party/okta.md
@@ -658,6 +669,7 @@ nav:
           - Session Lifetime Enforcement: 7-administration/access/session-lifetime.md
       - Billing:
           - Options: 7-administration/billing/options.md
+          - Fleet Billing: 7-administration/billing/fleet-billing.md
           - Security Products: 7-administration/billing/security-products.md
           - Pricing API: 7-administration/billing/pricing-api.md
           - Custom Plans: 7-administration/billing/custom-plans.md
@@ -684,6 +696,7 @@ nav:
       - Response Actions: 8-reference/response-actions.md
       - EDR Events: 8-reference/edr-events.md
       - Platform Events: 8-reference/platform-events.md
+      - Audit Events: 8-reference/audit-events.md
       - Schedule Events: 8-reference/schedule-events.md
       - Event Schemas: 8-reference/event-schemas.md
       - Sensor Selectors: 8-reference/sensor-selector-expressions.md
@@ -717,6 +730,7 @@ nav:
       - Architecture: 9-ai-sessions/architecture.md
       - D&R-Driven Sessions: 9-ai-sessions/dr-sessions.md
       - User Sessions: 9-ai-sessions/user-sessions.md
+      - UI Actions: 9-ai-sessions/ui-actions.md
       - Session History and Retention: 9-ai-sessions/session-history.md
       - Session Ended Event: 9-ai-sessions/session-ended-event.md
       - AI Providers: 9-ai-sessions/providers.md

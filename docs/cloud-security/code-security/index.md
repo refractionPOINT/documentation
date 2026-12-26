@@ -13,8 +13,9 @@ triage a leaked credential or a vulnerable dependency the same way you triage a
 public bucket, and the same automation events fire.
 
 It works with **GitHub**, **GitLab.com** and **Bitbucket Cloud**. On GitHub it
-can also rescan on every push, check pull requests before they merge, and open
-pull requests that upgrade vulnerable dependencies.
+can also rescan on every push and check pull requests before they merge. Pull
+requests that upgrade vulnerable dependencies ([AutoFix](autofix.md)) are not
+available yet.
 
 !!! tip "Ready to start?"
     [Get started](getting-started.md) takes about ten minutes on GitHub: the
@@ -110,7 +111,7 @@ source** filters narrow the list.
 - [Scan policy](policy.md): which repositories are scanned, which engines run and how often.
 - [Code rules](code-rules.md): the static-analysis rules scans run, LimaCharlie's defaults and your own.
 - [Pull-request checks and push rescans](pull-requests.md): scan every push and gate merges on GitHub.
-- [AutoFix pull requests](autofix.md): let LimaCharlie open dependency upgrade pull requests.
+- [AutoFix pull requests](autofix.md): let LimaCharlie open dependency upgrade pull requests. Not available yet.
 - [Bring your own scanner](bring-your-own-scanner.md): scan in your own CI, or push SARIF and CycloneDX results.
 - [What Code Security guarantees](guarantees.md): the rules behind `verified`, image lineage, runtime evidence and remediation.
 - [Configure evidence, lineage and remediation](containment-setup.md): permissions, connections, pull-request disclosure, remediation runs and playbooks.

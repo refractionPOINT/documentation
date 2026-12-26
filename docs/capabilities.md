@@ -325,7 +325,7 @@ Sign-in and audit logs from the services your people use, brought in by adapters
 
 ### Code Security {#code-security}
 
-- What it does: Scans repositories for leaked credentials, vulnerable dependencies and infrastructure-as-code mistakes, checks pull requests and can open fix pull requests.
+- What it does: Scans repositories for leaked credentials, vulnerable dependencies and infrastructure-as-code mistakes, and checks pull requests.
 - Good fit for: GitHub, GitLab or Bitbucket Cloud organizations.
 - Requires: [Cloud Security](#cloud-security), which runs it
 - You provide: A source-control administrator installs the app or creates a token.
@@ -385,15 +385,26 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Managed detection rules (Soteria) {#soteria-rules}
 
-- What it does: Rule sets maintained by Soteria and kept up to date for you: one for endpoint telemetry (Windows, macOS, Linux), one for AWS and one for Microsoft 365.
-- Good fit for: Every organization with endpoints, AWS or Microsoft 365.
+- What it does: Rule sets maintained by Soteria and kept up to date for you: one for endpoint telemetry (Windows, macOS, Linux), one for AWS, one for Microsoft 365 and one for Google Workspace.
+- Good fit for: Every organization with endpoints, AWS, Microsoft 365 or Google Workspace.
 - Requires: none
-- Works with: Each rule set needs only its own source: [EDR sensor](#edr) for the EDR set, [Cloud audit logs](#cloud-audit-logs) (CloudTrail and GuardDuty) for the AWS set, [Identity and sign-in logs](#identity-logs) (the Microsoft 365 adapter) for the Microsoft 365 set. Subscribe only to the sets that match what the customer has. The AWS and Microsoft 365 sets also use the free `tor-ips` lookup.
+- Works with: Each rule set needs only its own source: [EDR sensor](#edr) for the EDR set, [Cloud audit logs](#cloud-audit-logs) (CloudTrail and GuardDuty) for the AWS set, [Identity and sign-in logs](#identity-logs) for the Microsoft 365 set (the Microsoft 365 adapter) and the Google Workspace set (Google Workspace audit logs). Subscribe only to the sets that match what the customer has. The AWS and Microsoft 365 sets also use the free `tor-ips` lookup.
 - You provide: A yes to the subscription.
 - Onboarding: `recommended`
-- Set up: [Soteria EDR](3-detection-response/managed-rulesets/soteria/edr.md), [Soteria AWS](3-detection-response/managed-rulesets/soteria/aws.md), [Soteria M365](3-detection-response/managed-rulesets/soteria/m365.md)
+- Set up: [Soteria EDR](3-detection-response/managed-rulesets/soteria/edr.md), [Soteria AWS](3-detection-response/managed-rulesets/soteria/aws.md), [Soteria M365](3-detection-response/managed-rulesets/soteria/m365.md), [Soteria Google Workspace](3-detection-response/managed-rulesets/soteria/google-workspace.md)
 - CLI: `limacharlie extension subscribe --name soteria-rules-edr`
-- Pricing: `soteria_edr_rules`, `soteria_aws_rules`, `soteria_m365_rules`
+- Pricing: `soteria_edr_rules`, `soteria_aws_rules`, `soteria_m365_rules`, `soteriasec_google_workspace_rules`
+
+### Remote access tool detection (BLOKWORX) {#blokworx-rules}
+
+- What it does: Managed rules that detect remote access software on Windows and macOS, which attackers often install to keep control of a machine.
+- Good fit for: Organizations and MSSPs that allow few remote access tools and want to know about any other.
+- Requires: [EDR sensor](#edr)
+- You provide: The remote access tools you use, so that false positive rules can allow them.
+- Onboarding: `optional`
+- Set up: [BLOKWORX Remote Access Rules](3-detection-response/managed-rulesets/blokworx.md)
+- CLI: `limacharlie extension subscribe --name ext-blokworx-rules`
+- Pricing: `blokworx_remote_access_rules`
 
 ### Your own rules, drafted with AI {#ai-rules}
 
@@ -441,7 +452,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Threat intelligence and enrichment {#threat-intel}
 
-- What it does: Adds context to rules: lookup lists of known-bad indicators kept up to date by Lookup Manager, and API integrations such as VirusTotal, GreyNoise and IP geolocation.
+- What it does: Adds context to rules: lookup lists of known-bad indicators kept up to date by Lookup Manager, the free [LOLDrivers](5-integrations/extensions/third-party/loldrivers.md) list of vulnerable and malicious Windows drivers, and API integrations such as VirusTotal, GreyNoise and IP geolocation.
 - Good fit for: Teams that use threat feeds or want reputation checks in rules.
 - Requires: none
 - You provide: An API key for each third-party intelligence service you use.

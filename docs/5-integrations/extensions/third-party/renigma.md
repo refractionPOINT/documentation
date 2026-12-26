@@ -16,6 +16,13 @@ To use the REnigma extension, you will need your REnigma URL and API key. [Conta
 
 ![Configuration To use the REnigma extension, you will need your REnigma URL and API key](../../../assets/images/image(284).png)
 
+Both settings are required:
+
+| Setting | Description |
+|---|---|
+| `api_key` | Your REnigma API key. It can be a [secret](../../../7-administration/config-hive/secrets.md), such as `hive://secret/renigma`. |
+| `api_url` | Your REnigma URL. It must use `https` and a public address. |
+
 ## Using the Extension
 
 You can submit a file or URL to the REnigma extension for processing in one of 2 ways:
@@ -45,6 +52,43 @@ You can submit a file or URL to the REnigma extension for processing in one of 2
         extension request:
             artifact_id: '{{ .routing.log_id }}'
       ```
+
+## Actions
+
+| Action | What it does | Parameters |
+|---|---|---|
+| `upload_file` | Sends an artifact to REnigma, then analyzes it. With `manual: true`, puts it in the queue for manual analysis instead. | `artifact_id` (required), `manual` (default `false`) |
+| `analyze_file` | Analyzes a file that is already in REnigma. | `file_id` (required) |
+| `queue_file` | Puts a file that is already in REnigma in the queue for manual analysis. | `file_id` (required) |
+| `analyze_url` | Analyzes a URL. | `url` (required) |
+| `queue_url` | Puts a URL in the queue for manual analysis. | `url` (required) |
+| `get_object` | Gets an analysis, or another object that a data token points to. | `data_token` (required), `timeout` in seconds (default `60`) |
+| `get_list` | Gets a list that a data token points to, one page at a time. | `data_token` (required), `timeout` in seconds (default `60`), `offset` (default `0`), `max_count` (default `100`) |
+| `download_file` | Downloads a file from REnigma and saves it as an artifact. | `data_token` (required) |
+
+The results are not in the reply to the request. Each action sends an event of the same name to the `ext-renigma` sensor, with the answer from REnigma in `results`. That is where you find the `file_id` of an uploaded file (`event/results/file_id`) and the `data_token` of an analysis (`event/results/data_token`).
+
+After `upload_file`, `analyze_file` and `analyze_url`, the extension's own D&R rules run the next steps and get the analysis for you.
+
+To analyze a URL:
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST \
+      "https://api.limacharlie.io/v1/extension/request/ext-renigma" \
+      -H "Authorization: Bearer $LC_JWT" \
+      -d oid="YOUR_OID" \
+      -d action="analyze_url" \
+      --data-urlencode 'data={"url": "https://example.com/suspicious"}'
+    ```
+
+=== "CLI"
+
+    ```bash
+    limacharlie extension request --name ext-renigma --action analyze_url \
+      --data '{"url": "https://example.com/suspicious"}'
+    ```
 
 LimaCharlie Extensions allow users to expand and customize their security environments by integrating third-party tools, automating workflows, and adding new capabilities. Organizations subscribe to Extensions, which are granted specific permissions to interact with their infrastructure. Extensions can be private or public, enabling tailored use or broader community sharing. This framework supports scalability, flexibility, and secure, repeatable deployments.
 

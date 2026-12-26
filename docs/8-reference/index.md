@@ -18,6 +18,7 @@ Technical reference documentation for LimaCharlie operators, commands, and schem
 
 - [EDR Events](edr-events.md) - Endpoint agent event types
 - [Platform Events](platform-events.md) - Platform-level events
+- [Audit Events](audit-events.md) - Changes made to your organization, and who made them
 - [Event Schemas](event-schemas.md) - Event structure reference
 
 ## Other

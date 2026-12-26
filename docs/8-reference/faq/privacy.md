@@ -82,64 +82,20 @@ Core sensor telemetry is collected and presented in JSON format.
 
 By default, the following types of telemetry are collected on Windows-based systems:
 
-AUTORUN_CHANGE
- CODE_IDENTITY
- CONNECTED
- DIR_FINDHASH_REP
- DIR_LIST_REP
- DNS_REQUEST
- DRIVER_CHANGE
- EXEC_OOB
- EXISTING_PROCESS
- FILE_DEL_REP
- FILE_GET_REP
- FILE_HASH_REP
- FILE_INFO_REP
- FILE_MOV_REP
- FILE_TYPE_ACCESSED
- FIM_HIT
- FIM_LIST_REP
- GET_DOCUMENT_REP
- GET_EXFIL_EVENT_REP
- HIDDEN_MODULE_DETECTED
- HISTORY_DUMP_REP
- LOG_GET_REP
- LOG_LIST_REP
- MEM_FIND_HANDLE_REP
- MEM_FIND_STRING_REP
- MEM_HANDLES_REP
- MEM_MAP_REP
- MEM_READ_REP
- MEM_STRINGS_REP
- MODULE_MEM_DISK_MISMATCH
- NETSTAT_REP
- NETWORK_CONNECTIONS
- NEW_DOCUMENT
- NEW_PROCESS
- OS_AUTORUNS_REP
- OS_DRIVERS_REP
- OS_KILL_PROCESS_REP
- OS_PACKAGES_REP
- OS_PROCESSES_REP
- OS_RESUME_REP
- OS_SERVICES_REP
- OS_SUSPEND_REP
- OS_USERS_REP
- OS_VERSION_REP
- RECEIPT
- REGISTRY_LIST_REP
- SELF_TEST_RESULT
- SENSITIVE_PROCESS_ACCESS
- SERVICE_CHANGE
- TERMINATE_PROCESS
- THREAD_INJECTION
- USER_OBSERVED
- VOLUME_MOUNT
- VOLUME_UNMOUNT
- WEL
- YARA_DETECTION
+- **Processes and programs:** processes that start, stop or were already running (`NEW_PROCESS`, `TERMINATE_PROCESS`, `EXISTING_PROCESS`), with their command line and user, and the hash and signature of the programs that run (`CODE_IDENTITY`).
+- **Signs of tampering with a process:** `THREAD_INJECTION`, `SENSITIVE_PROCESS_ACCESS`, `HIDDEN_MODULE_DETECTED`, `MODULE_MEM_DISK_MISMATCH` and `EXEC_OOB`.
+- **Network:** DNS requests (`DNS_REQUEST`) and a summary of the connections each process makes (`NETWORK_CONNECTIONS`). The content of the traffic is not collected.
+- **Files and volumes:** the path and hash of new documents, scripts and programs (`NEW_DOCUMENT`), programs that open certain file types such as documents and archives (`FILE_TYPE_ACCESSED`), changes to the files you choose to monitor (`FIM_HIT`), and volumes that are mounted or unmounted (`VOLUME_MOUNT`, `VOLUME_UNMOUNT`).
+- **Users:** the user accounts seen on the host (`USER_OBSERVED`).
+- **System changes:** changes to services, drivers and programs that start automatically (`SERVICE_CHANGE`, `DRIVER_CHANGE`, `AUTORUN_CHANGE`).
+- **Windows Event Logs:** the logs you choose to collect (`WEL`).
+- **Detections and blocks made on the host:** YARA matches (`YARA_DETECTION`), and what Application Control and mitigations blocked or would have blocked, when you use those features.
+- **State of the sensor:** its connections to LimaCharlie (`CONNECTED`) and its answers to the commands it receives (`RECEIPT`).
+- **Replies to commands:** the events with a name that ends in `_REP`, such as `OS_PROCESSES_REP` or `FILE_GET_REP`. The sensor sends one only when a user, a rule or an extension asks for that information.
 
-Users can opt in / out of collection of event types on a per-platform basis. The default list varies based on OS platform and may change over time. For a full list of events, along with descriptions and samples, please see [Events](../../4-data-queries/events/index.md).
+The defaults on macOS and Linux are similar. macOS also collects local and SSH logins and logouts, and the entries of the macOS Unified Log you choose to collect.
+
+Users can opt in / out of collection of event types on a per-platform basis with the [Exfil extension](../../5-integrations/extensions/limacharlie/exfil.md), where the exact list for each platform is shown. The default list varies based on OS platform and may change over time. For a full list of events, along with descriptions and samples, please see [EDR Events](../edr-events.md).
 
 ## Examples of LimaCharlie Sensor Data
 
@@ -171,5 +127,3 @@ Users can opt in / out of collection of event types on a per-platform basis. The
     ![sensor 14](../../assets/images/sensor-14.png)
 14. Users
     ![sensor 15](../../assets/images/sensor-15.png)
-
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.

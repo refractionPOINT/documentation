@@ -65,8 +65,8 @@ text itself is published by CIS at
   reads need optional roles or APIs on the service account; without them, the
   controls they feed report NOT_ASSESSED and name the missing read. See
   [Google Cloud provider setup](provider-setup/gcp.md). A partly automated control
-  can FAIL from what LimaCharlie reads, but a PASS also needs your attestation,
-  so without one it reports NOT_ASSESSED.
+  can FAIL from what LimaCharlie reads, but a PASS also needs your
+  [attestation](#attest-a-manual-control), so without one it reports NOT_ASSESSED.
 - **`cis-m365-v7`** covers Entra ID, Exchange Online, Defender for Office 365,
   Purview, SharePoint and OneDrive, Teams, Intune, Microsoft Forms and
   Power BI / Fabric. It applies to a tenant connected as an
@@ -94,7 +94,7 @@ text itself is published by CIS at
 It lists every recommendation of the benchmark, across identity, networking,
 compute, logging and monitoring, storage and asset management. Audit log
 retention and API Gateway route authentication cannot be read with a read-only
-policy, so they do not PASS without your attestation. CIS 1.16 (credentials
+policy, so they do not PASS without your [attestation](#attest-a-manual-control). CIS 1.16 (credentials
 unused for 45 days) needs the connection's optional audit statement to PASS;
 without it, it is NOT_ASSESSED unless a check FAILs it.
 OCI findings carry the compartment of their resource as their account, so a
@@ -116,7 +116,8 @@ connection that owns the cluster.
 They list every control of the benchmark. LimaCharlie grades the ones it can read
 from cluster configuration, such as audit logging, private endpoint, network
 policy and Secrets encryption. Controls that need a shell on a worker node, such as
-kubelet file ownership, are manual. They report NOT_ASSESSED until you attest.
+kubelet file ownership, are manual. They report NOT_ASSESSED until you
+[attest](#attest-a-manual-control).
 
 !!! note "Licence-gated Microsoft 365 controls"
     37 `cis-m365-v7` controls grade a feature that exists only with a specific
@@ -233,7 +234,170 @@ limacharlie cloudsec compliance report --assignment prod-cis
 When `--assignment` is set, its framework is used and `--framework` is
 ignored.
 
+## Saved runs
+
+`compliance report` shows the estate as it is now and keeps nothing. A **run**
+is the same assessment, saved. Use runs when you need to show an auditor what
+was true on a date, or when a control needs an
+[attestation](#attest-a-manual-control): only runs read attestations.
+
+```bash
+# Assess the whole estate now and save the result.
+limacharlie cloudsec compliance run --framework cis-eks-v1-8
+
+# Or assess a scoped assignment. Its own framework is used.
+limacharlie cloudsec compliance run --assignment prod-cis --run-id 2027-Q1
+```
+
+A run cannot be changed after it is saved. Each call without `--run-id` does a
+full assessment and saves a new run. With `--run-id`, calling again with the same
+id returns the saved run, which makes a retry safe. The call is refused if that id
+already belongs to a different framework or scope.
+
+List the runs, then read one with the result of every control:
+
+```bash
+limacharlie cloudsec compliance runs --framework cis-eks-v1-8
+limacharlie cloudsec compliance runs --assignment prod-cis --framework cis-gcp
+limacharlie cloudsec compliance runs --run-id <RUN_ID>
+```
+
+!!! warning "Pass `--framework` together with `--assignment`"
+    `compliance run` takes the framework from the assignment. `runs`,
+    `attestations` and `attest` default to `cis-gcp` instead. If you pass only
+    `--assignment` and it uses another framework, `runs` and `attestations`
+    return an empty list, not an error.
+
+In a run's summary, read `applicable` first, then `score` together with
+`coverage`. `coverage` is the percentage of relevant controls that were graded.
+`low_coverage: true` means that it is under half, so the score covers little of
+the framework.
+
+### What changed between runs
+
+`compliance events` lists the control results that changed from one run to the
+next, newest first:
+
+```bash
+limacharlie cloudsec compliance events --assignment prod-cis --days 30
+```
+
+An event is written when a control's status or its evidence changes, so a control
+that stays PASS adds nothing. The first run of a framework writes one event per
+control. An empty list means that nothing changed between saved runs, or that no
+run was saved in the period. Events are listed for one assignment, or for
+whole-estate runs when you leave out `--assignment`. There is no framework filter.
+`--days` defaults to 90 and `--limit` to 200. A value over 3650 days or 1000
+events is ignored and the default applies.
+
+### Export a run
+
+```bash
+limacharlie cloudsec compliance export --run-id <RUN_ID> --format csv -o run.csv
+```
+
+| Format | Content |
+|---|---|
+| `json` (default) | The whole run: its metadata, summary, and every control with its evidence. |
+| `csv` | One row per control: verdict, basis, coverage, reason, counts and the evidence finding ids. |
+| `pdf` | A one-page summary with one line per control. A large framework does not fit on the page, so give an auditor the CSV or JSON as well. `--brand` sets the heading. |
+
+The export reads the saved run, not the live estate, so exporting the same run
+later gives the same content.
+
+## Attest a manual control
+
+Some controls need a human answer, for example whether someone reviews the audit
+logs. An **attestation** records that answer: the outcome, the reason, who gave it
+and how long it is valid. It applies to manual controls and to the manual part of
+a partly automated control. It never hides a problem: when an open finding proves
+a violation, the control stays FAIL whatever you attest.
+
+Attestations count in [saved runs](#saved-runs) only. `compliance report`,
+`GET /compliance` and the assignment scores do not read them, so a control you
+attested still shows NOT_ASSESSED there.
+
+1. **Find the control key.** Save a run and list the controls without a verdict.
+   Use the `key` field. In some frameworks it differs from `id`.
+
+    ```bash
+    limacharlie cloudsec compliance run --framework cis-eks-v1-8 \
+      --filter "report.controls[?status=='NOT_ASSESSED'].[key, title]"
+    ```
+
+2. **Write the attestation** to a file, here `attestation.json`:
+
+    ```json
+    {
+      "id": "eks-audit-logs-reviewed",
+      "revision": 1,
+      "control_key": "cis-eks-v1-8-2.1.2",
+      "outcome": "pass",
+      "rationale": "Audit logs go to our log archive. The platform team reviews them every week.",
+      "evidence_refs": ["https://wiki.example.com/eks-audit-log-review"],
+      "effective_at": "2026-12-01T00:00:00Z",
+      "approved_at": "2026-12-01T00:00:00Z",
+      "expires_at": "2027-12-01T00:00:00Z"
+    }
+    ```
+
+3. **Send it**, with the same framework, and the same assignment if you use one:
+
+    ```bash
+    limacharlie cloudsec compliance attest --framework cis-eks-v1-8 \
+      --input-file attestation.json
+    ```
+
+4. **Save a new run.** The control now passes, and its `basis` is
+   `manual_attestation`.
+
+    ```bash
+    limacharlie cloudsec compliance run --framework cis-eks-v1-8
+    ```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | Yes | Your name for this attestation. Use a different one for each control and assignment. |
+| `revision` | Yes | Starts at 1. Only the highest revision of an `id` counts. |
+| `control_key` | Yes | The control's `key` in the framework. An unknown key is refused. |
+| `outcome` | Yes | `pass`, `fail` or `not_applicable`. |
+| `effective_at`, `expires_at` | Yes | The attestation counts from the first time until the second. After it expires, the control goes back to NOT_ASSESSED. |
+| `approved_at` | To count | Without it, the attestation is saved but **never counts**. |
+| `rationale` | No | Why the outcome is true. Nothing checks this field, but an auditor will read it. |
+| `evidence_refs` | No | Links to the proof. Each must start with `https://`, `output://` or `ticket://` and contain no credentials. |
+| `requirement_id` | No | Limits the attestation to one requirement of the control. Leave it out to cover all its manual requirements. |
+| `compensating_control_ref`, `supersedes_id` | No | References for your own records. They do not change the result. |
+
+LimaCharlie fills in who attested, who approved and when it was created, from the
+identity that sent the request. Values you send for these fields are replaced.
+
+**To correct or renew an attestation**, send the same `id` with a higher
+`revision`. A saved revision never changes, so the old ones stay as history:
+
+```bash
+limacharlie cloudsec compliance attestations --framework cis-eks-v1-8
+```
+
+**To revoke it**, run `compliance attest` with the same framework and assignment.
+Send the same `id`, a `revision` exactly one higher than the last, and
+`revoked_at`. The other fields are copied from the previous revision:
+
+```json
+{
+  "id": "eks-audit-logs-reviewed",
+  "revision": 2,
+  "revoked_at": "2027-03-01T00:00:00Z"
+}
+```
+
+!!! warning "Changing an assignment drops its attestations"
+    An attestation is tied to the exact assignment it was written for. Editing
+    the assignment's scope or description, or a new version of the framework,
+    means that existing attestations no longer count. Write them again after the
+    change.
+
 !!! info "Permissions"
-    Reading compliance requires `cloudsec.get`. Assignments are Hive policy
-    records, so creating them follows the `cloudsec_policy` hive
-    permissions.
+    Reading compliance, runs, events and attestations, and exporting a run,
+    requires `cloudsec.get`. Saving a run or writing an attestation requires
+    `cloudsec.set`. Assignments are Hive policy records, so creating them follows
+    the `cloudsec_policy` hive permissions.

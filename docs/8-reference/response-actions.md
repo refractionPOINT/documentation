@@ -465,6 +465,23 @@ Removes a tag from a Hive record.
   tag: high-hit
 ```
 
+### webhook accept, webhook reject
+
+Marks a request sent to a [webhook adapter](../2-sensors-deployment/adapters/tutorials/webhook-adapter.md) as accepted or rejected, before the sender gets an answer. Both actions only work in rules with [`target: webhook`](../3-detection-response/alternate-targets.md#webhook-target), and take no parameters.
+
+```yaml
+- action: webhook accept
+```
+
+```yaml
+- action: webhook reject
+```
+
+- `webhook reject` wins when rules disagree: one matching reject rule rejects the request.
+- A rejected request is still ingested. The sender is told that it was rejected, and its events are marked.
+- `webhook accept` matters when the webhook sets `default_reject`, which rejects every request that no rule accepts.
+- The webhook must have `dr_rules` enabled. See [Accepting and rejecting requests with D&R rules](../2-sensors-deployment/adapters/tutorials/webhook-adapter.md#accepting-and-rejecting-requests-with-dr-rules-dr_rules).
+
 ### start ai agent
 
 Spawns a Claude AI session to perform automated investigation, analysis, or response actions. See [AI Sessions](../9-ai-sessions/index.md) for full documentation.

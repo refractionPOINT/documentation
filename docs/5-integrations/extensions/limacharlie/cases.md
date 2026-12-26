@@ -867,11 +867,86 @@ limacharlie case redact-note --case-number 42 --event-id EVENT_ID --confirm
 
 In the API, use `PUT /api/v1/cases/{case_number}/notes/{event_id}/content?oid=YOUR_OID` with `{"content": "..."}`, and `POST /api/v1/cases/{case_number}/notes/{event_id}/redact?oid=YOUR_OID`.
 
+An edit replaces whatever the note holds, including an edit someone else made after you read it. To avoid that, also send `expected_edit_count`, the number of edits you saw on the note. If the note has a different number by then, the API answers `409` and changes nothing.
+
+The reply to a redaction has `images_pending_deletion`, the number of attached images that are still being deleted.
+
 #### Images in Notes
 
 Paste, drop or pick images while you write a note on the case page. PNG, JPEG, GIF and WebP are accepted. Animated WebP is refused, and a GIF keeps only its first frame. Metadata such as the GPS location is removed from the file.
 
 Limits: 10 MB per image, 10 images per note, 200 images and 500 MB per case, and 10 GB per organization. An uploaded image that is never attached to a note is deleted after 24 hours.
+
+To add an image from a script, upload it, then name it in a new note. An image can only go in a new note, and only the identity that uploaded it can attach it. The CLI has no command for this.
+
+```bash
+# 1. Upload the image. The reply has its attachment.attachment_id.
+curl -s -X POST \
+  "https://cases.limacharlie.io/api/v1/cases/42/attachments?oid=YOUR_OID" \
+  -H "Authorization: Bearer $LC_JWT" \
+  -F "file=@screenshot.png"
+
+# 2. Create the note with it.
+curl -s -X POST \
+  "https://cases.limacharlie.io/api/v1/cases/42/notes?oid=YOUR_OID" \
+  -H "Authorization: Bearer $LC_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "content": "Ransom note found on the desktop.",
+    "note_type": "analysis",
+    "attachment_ids": ["ATTACHMENT_ID"]
+  }'
+```
+
+| Request | What it does | Permission |
+|---|---|---|
+| `POST /api/v1/cases/{case_number}/attachments` | Upload one image | `investigation.set` |
+| `GET /api/v1/cases/{case_number}/attachments` | List the images of the case | `investigation.get` |
+| `GET /api/v1/cases/{case_number}/attachments/{attachment_id}` | Download an image | `investigation.get` |
+| `DELETE /api/v1/cases/{case_number}/attachments/{attachment_id}` | Remove an image | `investigation.set` |
+
+All of them need the `oid` query parameter. Images are stored as PNG or JPEG, whatever format you upload.
+
+### Time Logs
+
+Record the time a person spent on a case. Each entry is a `case_time_logged` event in the case timeline.
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST \
+      "https://cases.limacharlie.io/api/v1/cases/42/time-logs?oid=YOUR_OID" \
+      -H "Authorization: Bearer $LC_JWT" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "billable_seconds": 1800,
+        "assignee": "analyst@example.com",
+        "note": "Containment"
+      }'
+    ```
+
+=== "CLI"
+
+    ```bash
+    limacharlie case log-time --case-number 42 --seconds 1800 \
+        --assignee analyst@example.com --note "Containment"
+    ```
+
+=== "Python"
+
+    ```python
+    c = Cases(org)
+    c.log_time(42, 1800, assignee="analyst@example.com", note="Containment")
+    ```
+
+| Field | Required | Description |
+|---|---|---|
+| `billable_seconds` | yes | Time spent, in seconds. A positive integer. |
+| `cost_profile` | no | Key of the [cost profile](../../../9-ai-sessions/cost-tracking.md#cost-profiles) that gives the hourly rate |
+| `assignee` | no | The analyst who did the work |
+| `note` | no | What the time was spent on |
+
+It needs `investigation.set`. The [summary report](#summary-report) returns the total in `resolution.logged_human_seconds` and the split by cost profile in `resolution.logged_seconds_by_profile`. The AI cost page uses the same figures to [calculate savings](../../../9-ai-sessions/cost-tracking.md#logging-human-time-on-cases).
 
 ## Case Merging
 
@@ -972,9 +1047,79 @@ respond:
 
 The extension configuration page includes a sample D&R rule template for tailored mode that you can copy and modify.
 
+### Control the Case from the Rule
+
+A rule can decide how its detections are filed, with these keys in the `metadata` of its `report` action. They apply in both ingestion modes. In tailored mode, the forwarding rule must send `detect_mtd`, as in the example above.
+
+| Key | Description |
+|---|---|
+| `case_group_key` | Put all the detections with the same key in one case, whatever their sensor, category or time, and even when auto-grouping is off. If that case is resolved or closed, a new detection reopens it. Up to 256 bytes. |
+| `case_summary` | The summary of the case that the detection opens. A detection that joins an existing case does not change its summary. |
+| `case_sid` | The sensor ID to file the case under, instead of the sensor that sent the event. Use it when an adapter carries alerts about your endpoints. |
+| `case_hostname` | The hostname that goes with `case_sid`. Up to 253 bytes. Ignored without `case_sid` or `case_sensorless`. |
+| `case_sensorless` | `"true"` when the detection is not about any sensor. The case then shows `case_hostname` (required) where the hostname goes. `case_sid` wins if both are set. |
+
+An invalid value is ignored, and the case is filed as if the key was not there. The [`create_case`](#create-a-case-manually) action does not read these keys.
+
+This rule opens one case per locked account, however many domain controllers report it. It needs the [Security event log](../../../2-sensors-deployment/tutorials/windows-event-logs.md) of the domain controllers.
+
+```yaml
+detect:
+  event: WEL
+  op: is
+  path: event/EVENT/System/EventID
+  value: "4740"
+
+respond:
+  - action: report
+    name: account-locked
+    priority: 3
+    metadata:
+      case_group_key: "account-lockout/{{ .detect.event.EVENT.EventData.TargetUserName }}"
+      case_summary: "Account {{ .detect.event.EVENT.EventData.TargetUserName }} is locked out"
+```
+
+Templates in `metadata` read the detection, not the event, so the path to an event field starts with `.detect.event`.
+
+### Update a Case from a Rule
+
+The `update_case` action changes the status of an existing case, adds a note to it, or reopens it. This rule resolves the case opened above when an administrator unlocks the account:
+
+```yaml
+detect:
+  event: WEL
+  op: is
+  path: event/EVENT/System/EventID
+  value: "4767"
+
+respond:
+  - action: extension request
+    extension name: ext-cases
+    extension action: update_case
+    extension request:
+      case_group_key: "account-lockout/{{ .event.EVENT.EventData.TargetUserName }}"
+      status: '{{ "resolved" }}'
+      note: "Unlocked by {{ .event.EVENT.EventData.SubjectUserName }}"
+```
+
+Name the case with one of the first three parameters. If you send several, the first one in this table is used.
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `case_number` | integer | The case number. |
+| `detect_id` | string | The ID of a detection linked to the case. |
+| `case_group_key` | string | The [`case_group_key`](#control-the-case-from-the-rule) the case was filed under. |
+| `status` | string | Optional. `in_progress`, `resolved` or `closed`. A `new` or `closed` case can go straight to `resolved`: it passes through `in_progress` on the way. A `resolved` case can only be closed. |
+| `note` | string | Optional. Text added to the case as a `general` note, up to 8192 bytes. |
+| `reopen_if_closed` | boolean | Optional. Reopen the case if it is resolved or closed, and leave it as it is otherwise. When `true`, `status` is ignored. |
+
+When no case matches, nothing happens and the request succeeds with `{"updated": 0}`, so the rule does not need to check first. If the case was merged, the update goes to the case it was merged into.
+
+Changes made by D&R rules do not extend the [retention](#data-retention) of a case. For more examples, see [Cloud Security automation](../../../cloud-security/automation.md#findings-cases-automation).
+
 ### Create a Case Manually
 
-Create a case from a D&R rule response action. The `create_case` action accepts an optional `detection` object containing the full detection data, and an optional `severity` override. If `detection` is omitted, an empty investigation case is created.
+Create a case from a D&R rule response action. The `create_case` action accepts an optional `detection` object containing the full detection data. If `detection` is omitted, an empty investigation case is created.
 
 ```yaml
 respond:
@@ -992,12 +1137,52 @@ respond:
 ```
 
 !!! note "Value resolution"
-    Values in `extension request` are resolved as gjson paths against the triggering event. Bare names like `detect_id` extract the actual field value, preserving nested object structure for fields like `routing`. Do not use Go template syntax (`{{ }}`), as it stringifies objects.
+    Values in `extension request` are resolved as gjson paths against the triggering event. Bare names like `detect_id` extract the actual field value, preserving nested object structure for fields like `routing`. Do not use Go template syntax (`{{ }}`) for objects, as it turns them into text. Use it for text you write yourself: `severity: '{{ "high" }}'`.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `detection` | object | Optional. Full LC detection object. Fields `detect_id`, `cat`, `source`, `priority`, `routing`, and `detect_mtd` are extracted automatically. Omit to create an empty investigation case. |
 | `severity` | string | Optional. Severity override: `critical`, `high`, `medium`, `low`, `info`. Defaults to the severity derived from the detection as in [Severity Mapping](#severity-mapping) (`low` without a detection). When calling from the REST API or SDK, pass as a top-level string field. |
+| `summary` | string | Optional. Summary of the new case, up to 8192 characters. Longer text is cut. |
+| `operation_key` | string | Optional. A key of your choice, 1 to 256 bytes, that makes the request safe to send again. See below. |
+
+#### Retry Without Creating a Second Case
+
+A script that gets a timeout cannot tell whether its case was created. Send an `operation_key` that names the reason for the case, such as a ticket number, and send the same request again after a failure. The case is created once, and every reply gives the same case number.
+
+=== "REST API"
+
+    ```bash
+    curl -s -X POST \
+      "https://api.limacharlie.io/v1/extension/request/ext-cases" \
+      -H "Authorization: Bearer $LC_JWT" \
+      -d oid="YOUR_OID" \
+      -d action="create_case" \
+      --data-urlencode 'data={
+        "summary": "Phishing report from the help desk",
+        "severity": "medium",
+        "operation_key": "helpdesk-ticket-18233"
+      }'
+    ```
+
+=== "CLI"
+
+    ```bash
+    limacharlie extension request \
+      --name ext-cases \
+      --action create_case \
+      --data '{
+        "summary": "Phishing report from the help desk",
+        "severity": "medium",
+        "operation_key": "helpdesk-ticket-18233"
+      }'
+    ```
+
+The reply has `case_number`, `created` (`1` when this request created the case, else `0`), `replayed` (`true` when the key was already used) and a `receipt`. In the receipt, `outcome` is `created`, or `existing_detection` when the detection you sent was already linked to a case. That case is then the one returned.
+
+Using the same key with different content fails with `operation_conflict`.
+
+To look up a key later without creating anything, send the `get_create_case_receipt` action with only `operation_key`. It returns the `receipt` and `resource_state`, which is `present`, or `deleted` when the case no longer exists. For a key that was never used, it fails with `receipt_not_found`.
 
 ### Query Open Case Count
 

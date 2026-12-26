@@ -4,6 +4,8 @@
 
 A D&R rule record can optionally contain unit tests. These tests describe events that should match, and events that should not match. When a D&R rule is updated or created, LimaCharlie will simulate the rules and if the tests fail, an error is produced.
 
+You can write the tests by hand, as described below, or build them from real events in the web app. See [Test in the Web App](tutorials/writing-testing-rules.md#test-in-the-web-app).
+
 !!! warning "Not supported for stateful rules"
     Unit tests evaluate the `detect` block one event at a time, with no
     cross-event state. A rule that uses a

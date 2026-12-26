@@ -168,7 +168,9 @@ subject to parser and analysis depth limits.
 | `mdm_version` | integer | Always |
 | `direction` | string | Always |
 | `provider` | string | Always |
+| `provider_host` | string | Non-empty. The mail server, for IMAP connections only |
 | `msg_uuid` | string | Non-empty |
+| `group_id` | string | Non-empty. The [message group](groups.md) this copy belongs to |
 | `mailbox` | [Mailbox](#mailbox) | Always |
 | `external` | [External](#external) | Always |
 | `timestamps` | [Timestamps](#timestamps) | Always |
@@ -218,7 +220,12 @@ D&R rule on `EMAIL_MESSAGE`. Message-list filtering does not accept `mail_type`.
 |---|---|---|
 | `id` | string | Non-empty |
 | `address` | string | Always |
+| `upn` | string | Non-empty |
 | `display_name` | string | Non-empty |
+
+`upn` is the sign-in name of the mailbox owner. On Microsoft 365 it can differ from
+`address`, so use it to match an email event to a sign-in event. An absent `upn`
+means the provider did not report one.
 
 ### External
 
@@ -386,11 +393,56 @@ note" conditions.
 | `unverified_hint` | boolean | Non-empty |
 | `hint_mismatch` | boolean | Non-empty |
 | `redirects_resolved` | array of string | Non-empty |
+| `qr_sources` | array of [QRSource](#qrsource) | Non-empty |
+| `display_text_varies` | boolean | Non-empty |
+| `display_text_unseen` | boolean | Non-empty |
+| `landing_inspected` | boolean | Non-empty |
+| `landing_password_input` | boolean | Non-empty |
+| `landing_form_action_hosts` | array of string | Non-empty |
+
+`source` is `html`, `plain` or `qr`. To ask whether a link came from a QR code, test
+that `qr_sources` exists. A link that is both in the body and in a QR code keeps the
+source of the body link and also carries `qr_sources`.
+
+`display_text_varies` means the same URL appears under more than one label, and
+`display_text` holds only the first. `display_text_unseen` means `display_text` is
+not text the reader sees, such as hidden text or an image's alternative text.
+
+The `landing_*` fields describe the page this link led to when
+[link detonation](detections.md#link-detonation) read it. Read the other two only
+when `landing_inspected` is `true`. Without it, the page is unknown, not clean. Like
+the rest of detonation, they arrive after the first verdict.
 
 `unverified_hint` marks a destination derived from an author-controlled hint,
 rather than decoded from a gateway wrapper. It is a lead to investigate, not
 proof of where a click goes. `hint_mismatch` marks disagreement between that hint
 and a decoded destination; when both links are emitted, it is set on both.
+
+### QRSource
+
+Where a QR code that carries the link was found.
+
+| Field | Type | Presence |
+|---|---|---|
+| `attachment` | string | Non-empty. Name of the attachment the reader received |
+| `attachment_sha256` | string | Non-empty |
+| `file` | string | Non-empty. Name of the inner file, when the code was in a file extracted from the attachment |
+| `file_sha256` | string | Non-empty |
+
+For example, this condition matches a QR code that leads to a bare IP address:
+
+```yaml
+op: scope
+path: links
+rule:
+  op: and
+  rules:
+    - op: exists
+      path: qr_sources
+    - op: is
+      path: href_url/is_ip
+      value: true
+```
 
 ### URLInfo
 
@@ -624,6 +676,15 @@ most 16. They are raw evidence: read
 | `dmarc` | [DMARCResult](#dmarcresult) | When set |
 | `arc` | [ARCResult](#arcresult) | When set |
 | `compauth` | [CompAuthResult](#compauthresult) | When set |
+| `dmarc_source` | string | Non-empty |
+
+`dmarc_source` tells a missing DMARC record apart from a missing answer:
+
+| Value | Meaning |
+|---|---|
+| `header` | The receiving provider reported a DMARC result |
+| `no_record` | The provider reported SPF or DKIM but no DMARC result, because the sender's domain publishes no DMARC record |
+| `unavailable` | No trusted provider header was found. The DMARC result is unknown, and `dmarc` is absent |
 
 ### SPFResult
 
@@ -647,6 +708,12 @@ most 16. They are raw evidence: read
 | `result` | string | Non-empty |
 | `policy` | string | Non-empty |
 | `alignment` | boolean | Non-empty |
+| `no_record` | boolean | Non-empty. The sender's domain publishes no DMARC record |
+| `inferred` | boolean | Non-empty. The provider reported no DMARC result, so `result` was filled in as `none` |
+| `spf_aligned` | boolean | Non-empty. SPF passed for a domain that matches the From domain |
+| `dkim_aligned` | boolean | Non-empty. A DKIM signature passed for a domain that matches the From domain |
+
+`spf_aligned` and `dkim_aligned` compare organizational domains (relaxed alignment).
 
 ### ARCResult
 
@@ -782,6 +849,8 @@ Because `crypto` is informational and often absent, treat a missing field as unk
 | `thread_verification` | [ThreadVerification](#threadverification) | When set |
 | `password_in_body` | boolean | Non-empty |
 | `detonation` | [Detonation](#detonation) | When set |
+| `detonation_results` | array of [Detonation](#detonation) | Non-empty. One result per URL that was opened; `detonation` is the most serious of them |
+| `brand_claims` | [BrandClaims](#brandclaims) | When a brand was recognised |
 | `phone_numbers` | [PhoneNumbers](#phonenumbers) | When a number was found |
 | `pii` | [PIIFindings](#piifindings) | When a validated value was found or inspection was truncated |
 | `template` | [Template](#template) | When the message is a recognised platform notification |
@@ -878,6 +947,7 @@ Neither establishes safety or overrides content and authentication findings.
 | `feed_lookup_skipped` | boolean | Non-empty |
 | `mixed_script` | boolean | Non-empty |
 | `credentials_in_url` | boolean | Non-empty |
+| `credential_path` | boolean | Non-empty. The URL path looks like a login or account page |
 
 When `feed_lookup_skipped` is true, that URL exceeded the per-message lookup
 budget. An absent or false `in_urlhaus` then means it was not checked, rather than
@@ -914,6 +984,28 @@ A personal name beside the brand ("John Smith via PayPal"), another company, or 
 brand's own mail (regional domains included) never sets it. Consumer mailbox
 domains such as `outlook.com` and `gmail.com` are never a brand's own. It needs no
 organization configuration.
+
+### BrandClaims
+
+Well-known brands that the message's pictures, or the page behind a link, claim to
+be. A brand is listed only when it is not the brand's own mail or page. Brand names
+are the same ones `display_name_brand` uses. An absent field is not proof that no
+brand is shown. Use these fields as supporting evidence, together with other
+conditions.
+
+| Field | Type | Presence |
+|---|---|---|
+| `image_brand` | string | Non-empty. Brand named by the text in an image |
+| `image_text` | string | Non-empty. Text of the images that name a brand, joined and shortened |
+| `logo_brand` | string | Non-empty. Brand whose logo was found in an image or on the first page of a PDF |
+| `landing_brand` | string | Non-empty. Brand the landing page claims to be, when the page is not on that brand's domains |
+| `landing_claim` | string | Non-empty. Where the claim was read: `title` or `text` |
+| `landing_credential_form` | boolean | Non-empty. The landing page has a password field, or a form that posts to another domain |
+| `logo_landing_agrees` | boolean | Non-empty. The landing page claims a brand whose logo is also in the message |
+
+The `landing_*` fields and `logo_landing_agrees` need
+[link detonation](detections.md#link-detonation), so they arrive after the first
+verdict.
 
 ### PhoneNumbers
 
@@ -985,6 +1077,7 @@ text examined.
 | `hops` | array of [DetonationHop](#detonationhop) | Non-empty |
 | `landing` | [DetonationLanding](#detonationlanding) | When set |
 | `refusal` | [DetonationRefusal](#detonationrefusal) | When set |
+| `any_refused_scan` | boolean | Non-empty. At least one of the message's links was refused, even if this result is about another link |
 | `elapsed_ms` | integer | Non-empty |
 | `detonated_at` | timestamp | Always |
 
@@ -1059,6 +1152,7 @@ text examined.
 | `rule_severity` | string | Non-empty |
 | `inspection_incomplete` | boolean | Non-empty |
 | `coverage_signals` | array of string | Non-empty |
+| `link_inspection_required` | boolean | Non-empty. See [The verdict](detections.md#the-verdict) |
 | `score` | integer | Always |
 | `top_signals` | array of [TopSignal](#topsignal) | Non-empty |
 | `matched_signals` | array of string | Non-empty |

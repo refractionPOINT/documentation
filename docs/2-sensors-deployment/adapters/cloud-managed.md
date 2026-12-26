@@ -33,7 +33,7 @@ Use a **local configuration** when the host must not depend on LimaCharlie for i
 3. At startup the adapter fetches the record from LimaCharlie and starts the adapter type named by `sensor_type`, with that configuration.
 4. Every minute the adapter asks LimaCharlie whether the record changed. When it has, the adapter stops the running collector and starts a new one with the new configuration. The logs show `conf update received`, `stopping previous adapter` and `starting new adapter`.
 
-If LimaCharlie can't be reached during step 4, the adapter logs the error and keeps running with the configuration it already has. If it can't fetch the record during step 3, it exits with an error, so run it as a service that restarts on failure.
+If LimaCharlie can't be reached during step 4, the adapter logs the error and keeps running with the configuration it already has. If it can't fetch the record during step 3, it exits with an error, so run it in a way that starts it again, as described in [Start the adapter on the host](#3-start-the-adapter-on-the-host).
 
 The adapter fetches its record from a public endpoint with the Organization ID and GUID only, without an API key. This is why the host needs nothing else to start, and why you should treat the GUID as a secret.
 
@@ -99,13 +99,39 @@ docker run -d --restart unless-stopped -p 514:514/udp refractionpoint/lc-adapter
   cloud conf_guid=<RECORD GUID> oid=<ORG ID>
 ```
 
-To keep it running across reboots, install it as a service with the same arguments, as described in [Adapters as a Service](as-a-service.md). On Windows:
+To keep it running across reboots, set it up for the operating system of the host.
+
+**Linux with systemd:** create the service described in [Adapters as a Service](as-a-service.md#linux-systemd). Use `cloud conf_guid=<RECORD GUID> oid=<ORG ID>` as the adapter arguments in `ExecStart`, and set `Restart=always`.
+
+**Windows:** run the adapter from a scheduled task. The adapter's own Windows service (`-install`) doesn't support the `cloud` method: the service stops as soon as it starts.
+
+First run the command in a console to check that the adapter starts, then stop it with Ctrl+C. Move `lc_adapter.exe` to a permanent folder that only administrators can write to, because the task runs it as `SYSTEM`. Then, in PowerShell as Administrator on Windows 10, Windows Server 2016 or later:
 
 ```powershell
-.\lc_adapter.exe -install:branch-office-fw cloud conf_guid=<RECORD GUID> oid=<ORG ID>
+$action = New-ScheduledTaskAction `
+  -Execute "C:\Program Files\lc_adapter\lc_adapter.exe" `
+  -Argument "cloud conf_guid=<RECORD GUID> oid=<ORG ID>"
+
+$triggers = @(
+  (New-ScheduledTaskTrigger -AtStartup),
+  (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5))
+)
+
+$settings = New-ScheduledTaskSettingsSet `
+  -MultipleInstances IgnoreNew `
+  -ExecutionTimeLimit ([TimeSpan]::Zero) `
+  -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+
+Register-ScheduledTask -TaskName "branch-office-fw" -User "SYSTEM" -RunLevel Highest `
+  -Action $action -Trigger $triggers -Settings $settings
+
+Start-ScheduledTask -TaskName "branch-office-fw"
 ```
 
-On Linux with systemd, use `cloud conf_guid=<RECORD GUID> oid=<ORG ID>` as the adapter arguments in `ExecStart`, and set `Restart=always`.
+- The first trigger starts the adapter when Windows starts. The second one starts it again within five minutes if it has stopped. `IgnoreNew` makes that trigger do nothing while the adapter is running.
+- `-ExecutionTimeLimit ([TimeSpan]::Zero)` removes the time limit. By default, Windows stops a scheduled task after three days.
+
+`Get-ScheduledTask -TaskName "branch-office-fw"` shows the state `Running` while the adapter runs. To restart the adapter, use `Stop-ScheduledTask` and then `Start-ScheduledTask`.
 
 Because the configuration is not on the host, the same command deploys any adapter type. Only the GUID differs between hosts.
 
@@ -128,7 +154,7 @@ Restart the adapter process after you change `sensor_type` or remove an option f
 1. Take the adapter's current configuration file, or turn its command line into YAML. Each `a.b=c` argument is a nested `a: b: c` key under the block of the adapter type.
 2. Add `sensor_type: <type>` at the top if the file doesn't have it, and save it as an External Adapter record.
 3. Keep the same `sensor_seed_key` and `hostname`, so the adapter keeps reporting to its existing sensor.
-4. Replace the adapter's arguments on the host with `cloud conf_guid=<RECORD GUID> oid=<ORG ID>` and restart it.
+4. Replace the adapter's arguments on the host with `cloud conf_guid=<RECORD GUID> oid=<ORG ID>` and restart it. If it runs as a Windows service, remove the service with `-remove:<service_name>` and [create a scheduled task](#3-start-the-adapter-on-the-host) instead.
 5. Delete the local configuration file, which may hold credentials.
 
 ## Manage many adapters
@@ -178,7 +204,12 @@ Anyone who has your Organization ID and a record's GUID can read that record, wi
 
 Disabling or deleting the record does not stop an adapter that is already running. The adapter keeps its last configuration and logs an error each minute when the record is gone.
 
-To stop collecting, stop or uninstall the adapter on the host (see [Service Uninstallation](as-a-service.md#service-uninstallation)), then delete the record.
+To stop collecting, stop or uninstall the adapter on the host, then delete the record. On Linux, see [Service Uninstallation](as-a-service.md#service-uninstallation). On Windows, stop and remove the scheduled task:
+
+```powershell
+Stop-ScheduledTask -TaskName "branch-office-fw"
+Unregister-ScheduledTask -TaskName "branch-office-fw" -Confirm:$false
+```
 
 ## Limits
 

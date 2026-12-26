@@ -212,7 +212,7 @@ For `gauge` and `sum` types, the `value` field contains the numeric value. For `
 
 OTel events flow through the same D&R rule evaluation as regular webhook events. You can write rules that target the `otel_type` field or any other field in the event.
 
-Example D&R rule that rejects error-level OTel logs. Rules with `target: webhook` run only when `dr_rules.enabled` is `true` in the webhook's configuration:
+Example D&R rule that rejects error-level OTel logs. Rules with `target: webhook` run only when `dr_rules.enabled` is `true` in the webhook's configuration. See [Accepting and rejecting requests with D&R rules](webhook-adapter.md#accepting-and-rejecting-requests-with-dr-rules-dr_rules):
 
 ```yaml
 detect:

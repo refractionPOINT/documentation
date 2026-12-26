@@ -2,7 +2,7 @@
 
 Output events and detections to [Elastic](https://www.elastic.co/).
 
-- `addresses`: the IPs or DNS where to send the data to.
+- `addresses`: the IPs or DNS where to send the data to, separated by commas. Set either `addresses` or `cloud_id`.
 - `index`: the index name to send data to. It cannot use the `pivot` and `pivots` template functions.
 - `username`: user name if using username/password auth. (use either username/password -or- API key)
 - `password`: password if using username/password auth.
@@ -10,6 +10,7 @@ Output events and detections to [Elastic](https://www.elastic.co/).
 - `api_key`: API key; if using it for auth. (use either username/password -or- API key)
 - `is_create_action`: if `true`, the `_bulk` request uses the `create` action instead of `index`. Required when sending to a data stream.
 - `is_compress_request`: if `true`, the `_bulk` request body is gzipped.
+- `sec_per_file`: the number of seconds after which a batch is cut and sent (default 120, maximum 3600).
 
 Example:
 

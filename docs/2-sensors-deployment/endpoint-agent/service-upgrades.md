@@ -36,7 +36,7 @@ The upgrade process stops the running service, replaces the binary with the new 
 The `--version` flag can be used to move to any available sensor version, whether newer or older than the currently installed version. This is useful for rolling back to a known-good version or pinning to a specific release.
 
 !!! note
-    The `--version` flag requires sensor version **4.33.28 or later**.
+    The `--version` flag requires sensor version **4.33.28 or later**. It is not available on Alpine and other musl-based Linux distributions, where the installer always gets the latest version.
 
 === "Linux / macOS"
 

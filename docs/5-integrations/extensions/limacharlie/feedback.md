@@ -46,8 +46,10 @@ When a respondent answers, the extension dispatches the response to the configur
 | Destination | Behavior |
 |-------------|----------|
 | `case` | Adds a note to the specified case via ext-cases. Requires a `case_id`. |
-| `playbook` | Triggers the specified playbook via ext-playbook with the response data. Requires a `playbook_name`. |
-| `ai_agent` | Starts an AI agent session with the response data appended to the agent's prompt. Requires an `ai_agent_name` referencing an `ai_agent` hive record. |
+| `playbook` | Triggers the specified playbook via ext-playbook with the response data. Requires a `playbook_name`. The playbook runs without credentials (see below). |
+| `ai_agent` | Starts an AI agent session with the response data appended to the agent's prompt. Requires an `ai_agent_name` referencing an `ai_agent` hive record. The session uses the LimaCharlie API key named in that record. |
+
+Feedback does not send `credentials` to the playbook, so the playbook's `sdk` is `None` and it cannot isolate or tag a sensor by itself. To act on an answer, have that playbook return the answer as `data`. A D&R rule on its [`run_success` event](playbook.md#run-events) can then start a second playbook with `credentials`. [Human-in-the-Loop Response Automation](../../tutorials/human-in-the-loop-response.md) has the complete playbooks and rules.
 
 ### Response Content
 
@@ -280,7 +282,7 @@ The response event includes `choice: "answered"` and a `text` field with the res
 
 ### D&R Rule Example
 
-A D&R rule can request human approval before taking automated action. The response is dispatched to a playbook that performs the action.
+A D&R rule can request human approval before taking automated action. The response is dispatched to a playbook that returns the decision. A second D&R rule then starts the playbook that acts on it, as described in [Feedback Destinations](#feedback-destinations).
 
 **Detection:**
 
@@ -301,12 +303,10 @@ value: /usr/bin/suspicious-tool
     channel: '{{ "ops-slack" }}'
     question: '{{ "Suspicious process detected on " }}{{ .routing.hostname }}{{ ". Isolate host?" }}'
     feedback_destination: '{{ "playbook" }}'
-    playbook_name: '{{ "isolate-host" }}'
+    playbook_name: '{{ "relay-isolation-decision" }}'
     approved_content:
-      action: '{{ "isolate" }}'
       sid: routing.sid
     denied_content:
-      action: '{{ "monitor" }}'
       sid: routing.sid
     timeout_seconds: 300
     timeout_choice: '{{ "denied" }}'
@@ -337,17 +337,17 @@ def playbook(sdk, data):
             "channel": "ops",
             "question": f"Isolate host {context.get('hostname', 'unknown')}?",
             "feedback_destination": "playbook",
-            "playbook_name": "handle-isolation-response",
-            "approved_content": {"action": "isolate", "sid": context.get("sid")},
-            "denied_content": {"action": "skip"},
+            "playbook_name": "relay-isolation-decision",
+            "approved_content": {"sid": context.get("sid")},
+            "denied_content": {"sid": context.get("sid")},
             "timeout_seconds": 300,
             "timeout_choice": "denied",
         },
     )
 
-    # The response will trigger the handle-isolation-response playbook
-    # when the human responds (or after 5 minutes with choice="denied"
-    # and responder="timeout").
+    # The response will trigger the relay-isolation-decision playbook,
+    # without credentials, when the human responds (or after 5 minutes
+    # with choice="denied" and responder="timeout").
     return {"data": {"request_id": response["data"]["request_id"]}}
 ```
 
