@@ -5,6 +5,33 @@ Release notes for the adapters that bring third-party telemetry into LimaCharlie
 !!! tip "Subscribe"
     Get each release as it ships with the [Adapters RSS feed](https://docs.limacharlie.io/10-release-notes/adapters.xml).
 
+## 2026-12-27
+
+### Adapters 1.32.78
+
+Covers every change since 1.32.74.
+
+#### Breaking Changes
+
+These two changes correct data that arrived wrong. Check your detection rules, saved queries and outputs before you upgrade if you use either adapter.
+
+- BigQuery: events now use the column names of your query's result. Before, values were named after the table's columns in order, so a query that selected, renamed or reordered columns could put values under the wrong names. `RECORD` columns are now objects instead of lists. `DATE`, `TIME`, `DATETIME`, `NUMERIC` and `BIGNUMERIC` values are now readable text, such as `2026-12-25` and `12.5`, instead of base64. Rules that match the old names or values need updating.
+- IMAP: `max_body_size` is now a size in bytes for each attachment that is uploaded as an artifact. A larger attachment is not uploaded, and the adapter logs a warning. The email itself is always sent whole. Before, the option counted the parts of the email: a value of `1` emptied every email, and other values limited nothing. If you set this option, check that the value is the size you want.
+
+#### Improvements
+
+- BigQuery: `query_interval` is checked when the adapter starts and must be longer than 0. It can be left out when `is_one_time_load` is `true`.
+- Security updates: the adapters are built with Go 1.27.5 and an updated `golang.org/x/net`.
+
+#### Bug Fixes
+
+- Windows service: an adapter installed with `-install` and a cloud-managed configuration no longer stops when it starts. It gets its configuration from LimaCharlie and follows later changes.
+- File: with `no_follow`, each file is read once and later additions are not sent. A file that is replaced or rewritten is read again. With `inactivity_threshold` also set, the adapter could send the whole file again.
+- SentinelOne: a connection that breaks off during a response is retried instead of stopping the adapter.
+- Container images for Zeek, Zeek extraction and Kubernetes Pods contain the adapter version that their tag names. They could contain an older one.
+
+---
+
 ## 2026-12-17
 
 ### Adapters 1.32.74
