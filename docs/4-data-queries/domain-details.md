@@ -119,7 +119,7 @@ Example response:
 | `zone.removed_at` | When the domain left the zone file |
 | `zone.delegated` | Whether the domain is in the zone file now. `null` if that is not known |
 
-Always read `age.source` before you use the number of days. With `absent_from_fresh_zone`, `estimate_days` can be `0` for a domain that is old or was never registered.
+Always read `age.source` before you use the number of days. With `absent_from_fresh_zone` and `unknown`, `estimate_days` and `max_days` are `null`.
 
 ### Errors
 
