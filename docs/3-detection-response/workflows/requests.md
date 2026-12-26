@@ -123,10 +123,10 @@ list set with the CLI or in the console lasts only until the next pull writes
 the policy again. Without the list, everybody with `workflow.approve` may decide
 again.
 
-`approvers` needs a recent client. Use version 5.25.0 or later of the Python SDK
-and CLI, or go-limacharlie from commit `8ffd262` on. Version 5.24.0
-and earlier cannot write such a policy. A CLI built from the main branch
-between the two can remove the list during a rollback without saying so, and
+`approvers` needs a recent client. Use version 5.25.0 or later of the Python
+SDK and CLI, or go-limacharlie from commit `8ffd262` on. Version 5.24.0 and
+earlier cannot write such a policy. A CLI built from the main branch between
+the two can remove the list during a rollback without saying so, and
 then everybody with `workflow.approve` may decide.
 
 From 5.25.0 on, the CLI and the Python SDK never remove a field that

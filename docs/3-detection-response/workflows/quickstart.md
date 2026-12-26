@@ -27,9 +27,9 @@ a Linux container.
 
 ## Install the CLI
 
-`limacharlie` 5.25.0 has these commands, but not yet the compiler that `init`,
-`lock` and `test` download. This guide works with the first release that has
-both.
+Workflows needs `limacharlie` 5.25.0 or later. Version 5.25.0 cannot
+download the toolchain yet, so building and testing a project wait for a
+later release.
 
 ```bash
 pip install limacharlie pytest
