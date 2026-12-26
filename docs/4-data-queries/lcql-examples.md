@@ -318,7 +318,7 @@ Event 7 looks like this in full:
 }
 ```
 
-Without `ORDER BY`, the rows of a `GROUP BY` result come back in no particular order, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
+Without `ORDER BY`, the order of the rows of a `GROUP BY` result is not guaranteed, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
 
 ### COUNT
 
@@ -710,7 +710,7 @@ What `LIMIT` does depends on the query:
 -1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT == 443 | COUNT(event) as Connections LIMIT 5
 ```
 
-A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns any `N` of the groups, in no particular order. Running the same query again can return different groups. The values of each returned group are still complete. Add an `ORDER BY` to choose which groups you get.
+A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns any `N` of the groups, not necessarily the largest ones. Which groups you get, and their order, are not guaranteed and can change between runs or over time, so do not rely on them even if repeated runs return the same groups. The values of each returned group are still complete. To choose the groups, add an `ORDER BY`. For example, `COUNT(event) as n GROUP BY(host) ORDER BY(n desc) LIMIT 10` returns the 10 hosts with the most events.
 
 To make a query with a `LIMIT` faster or cheaper, see [Make LIMIT Queries Scan Less](query-limits-and-performance.md#make-limit-queries-scan-less).
 
