@@ -22,19 +22,19 @@ Subscribe the organization to it once, with a user or key that has
 limacharlie extension subscribe --name ext-infrastructure --oid "$OID"
 ```
 
-You need Linux or macOS with CPython 3.13 installed. On Windows, use WSL 2 or
+You need Linux, or macOS 13 or later, with CPython 3.13 installed. On Windows, use WSL 2 or
 a Linux container.
 
 ## Install the CLI
 
-The released `limacharlie` package does not include Workflows yet. These
-commands work with the first release that does.
+Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
+earlier version needs `workflow lock` again.
 
 ```bash
 pip install limacharlie pytest
 ```
 
-The first command below, `workflow init`, downloads the compiler, about 7 MB,
+The first command below, `workflow init`, downloads the compiler, about 6 MB,
 and says so. There is nothing else to install. See
 [Set up](projects.md#set-up) for the details.
 
