@@ -27,8 +27,9 @@ a Linux container.
 
 ## Install the CLI
 
-The released `limacharlie` package does not include Workflows yet. These
-commands work with the first release that does.
+Workflows needs `limacharlie` 5.25.0 or later. Version 5.25.0 cannot
+download the toolchain yet, so building and testing a project wait for a
+later release.
 
 ```bash
 pip install limacharlie pytest
