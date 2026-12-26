@@ -465,7 +465,8 @@ included, and what steps used: `provider_calls`, `cpu_ms`, `memory_mib_ms`,
 A month counts a step where it began, so around midnight at the end of a month
 the days and the month can differ.
 
-These fields are counted by day, and a month is the sum of its days. They
+The fields in the table below are counted by day, and for them a month is the
+sum of its days. They
 start when your region gets the version that counts them, so that first month
 is not a whole one. A key that is missing in an object is 0.
 

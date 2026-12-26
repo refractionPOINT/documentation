@@ -11,7 +11,8 @@ Both branches return the original input. Neither contacts a provider.
 You need a test organization with Workflows enabled, and a user or API key
 with `org.get`, `workflow.get`, `workflow.set`, `workflow_policy.get`,
 `workflow_policy.set`, `workflow.exec`, `workflow.run.get` and `ext.request`
-in it. Set `OID` to its ID.
+in it. Set `OID` to its ID. No role includes the Workflows permissions, not
+even Owner: see [Get access](index.md#get-access) to add them.
 
 `sync push` uses the
 [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md).
@@ -31,7 +32,7 @@ Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
 earlier version needs `workflow lock` again.
 
 ```bash
-pip install limacharlie pytest
+pip install --upgrade 'limacharlie>=5.26.0' pytest
 ```
 
 The first command below, `workflow init`, downloads the compiler, about 6 MB,
