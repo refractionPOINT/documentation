@@ -447,6 +447,8 @@ Build custom detection logic with automated response actions.
 
 A rule that matches 12,000 times within a minute on one LimaCharlie server is paused on that server. Events handled by that server are no longer checked by this rule. Your other rules keep running, and so does this rule on the other servers, so it may still produce some detections. It stays paused there until you save it again or that server restarts, which can take hours. Rules that use the `output` action have no such limit, because they are made to forward many events.
 
+Rules on [scheduled events](../8-reference/schedule-events.md) (`target: schedule`) have a different limit, because those events come in bursts. Such a rule is paused on a server once it has acted on 1,230,000 scheduled events there within an hour, however fast they came. An event for which suppression holds back all of the rule's actions does not count.
+
 When this happens to a rule you wrote, an error appears in the web app, next to the rule and under **Platform Logs** > **Errors**. You can also list it with `limacharlie org errors`. The mark next to the rule disappears after 30 minutes, although the rule can stay paused for hours. The error under **Platform Logs** stays longer, so check there.
 
 To fix it:
@@ -454,7 +456,7 @@ To fix it:
 1. **Make the rule narrower.** Add conditions so that it matches only what you want to act on: a path, a command line, a tag, or an exclusion for the program that sets it off.
 2. **Save the rule.** That turns it back on right away. If it is still too wide, it is paused again and the error comes back with a new time.
 
-[Suppression](../8-reference/response-actions.md#suppression) does not lower the count. It limits how often a rule's actions run, and a match counts even when its actions are suppressed.
+[Suppression](../8-reference/response-actions.md#suppression) does not lower the count of matches per minute. It limits how often a rule's actions run, and a match counts even when its actions are suppressed. Rules on scheduled events are the exception: there, adding suppression to each of the rule's actions does lower the count.
 
 The error does not clear when you save the rule. Dismiss it under **Platform Logs** > **Errors**, or let it expire 7 days after it was last reported.
 
