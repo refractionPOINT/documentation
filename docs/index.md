@@ -76,8 +76,8 @@ Every box is a part of LimaCharlie. Select one to open its documentation.
 
 <div class="lc-map__row lc-map__row--run" markdown>
 
-- [**CLI** One command line for every operation](6-developer-guide/cli.md)
-- [**API and SDKs** Go and Python](6-developer-guide/sdk-overview.md)
+- [**CLI** One command line for every operation](6-developer-guide/sdk-overview.md)
+- [**API and SDKs** Go and Python](6-developer-guide/sdks/index.md)
 - [**MCP server** Connect an AI assistant](6-developer-guide/mcp-server.md)
 - [**AI agents** Operators that use the same CLI and API](9-ai-sessions/index.md){ .lc-ai }
 

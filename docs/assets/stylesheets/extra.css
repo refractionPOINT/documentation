@@ -8,6 +8,10 @@
    - Code is blue, grey, and navy. No pink in code.
    - Small labels are Geist Mono capitals. Headings are Geist Light. */
 
+/* Material's font setting loads weights 300, 400 and 700 only. The labels, tabs and
+   buttons below are set in 500, so load it here. */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@500&family=Geist+Mono:wght@500&display=swap');
+
 :root {
   --lc-navy: #00183C;
   --lc-dark: #123C78;
@@ -133,6 +137,7 @@
 
 /* ---------- header, tabs, search ---------- */
 .md-header { border-bottom: 1px solid var(--lc-rule); }
+.md-header--shadow { box-shadow: none; }
 .md-header__button.md-logo img, .md-header__button.md-logo svg { height: 1.5rem; }
 .md-header__title { font-family: var(--lc-mono); font-size: .62rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--md-primary-bg-color--light); }
 .md-tabs { border-bottom: 1px solid var(--lc-rule); }
@@ -144,7 +149,7 @@
 .md-search__form:hover { background: transparent; }
 .md-search__input { font-size: .7rem; }
 .md-search__input::placeholder, .md-search__icon { color: var(--md-primary-bg-color--light) !important; }
-[data-md-toggle="search"]:checked ~ .md-header .md-search__form { border-radius: 0; background: var(--lc-box); }
+[data-md-toggle="search"]:checked ~ .md-header .md-search__form { border-radius: 0; background: var(--lc-box); box-shadow: none; }
 .md-search__output { border-radius: 0; border: 1px solid var(--lc-outline); border-top: 0; }
 .md-search__scrollwrap { background: var(--lc-box); }
 .md-search-result__meta { background: var(--lc-soft); font-family: var(--lc-mono); font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; }
@@ -206,9 +211,11 @@
 .md-typeset .grid.cards > :is(ul, ol) > li > hr { margin: .7em 0; border-color: var(--lc-rule); }
 .md-typeset .grid.cards .twemoji, .md-typeset .grid.cards .lg { color: currentColor; }
 .md-typeset .md-button { border-radius: 0; border: 1px solid var(--lc-outline); color: var(--md-default-fg-color); font-family: var(--lc-mono); font-size: .62rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; padding: .75em 1.4em; }
-.md-typeset .md-button:hover { background: var(--md-default-fg-color); border-color: var(--md-default-fg-color); color: var(--md-default-bg-color); }
+/* Focus is listed with hover: Material's own focus rule fills a button with the accent
+   colour, and pink is never a button fill. */
+.md-typeset .md-button:is(:hover, :focus) { background: var(--md-default-fg-color); border-color: var(--md-default-fg-color); color: var(--md-default-bg-color); }
 .md-typeset .md-button--primary { background: var(--lc-blue); border-color: var(--lc-blue); color: #fff; }
-.md-typeset .md-button--primary:hover { background: var(--lc-dark); border-color: var(--lc-dark); color: #fff; }
+.md-typeset .md-button--primary:is(:hover, :focus) { background: var(--lc-dark); border-color: var(--lc-dark); color: #fff; }
 .md-typeset .tabbed-labels > label { font-family: var(--lc-mono); font-size: .6rem; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; }
 .md-typeset .tabbed-labels::before { background: var(--md-accent-fg-color); }
 .md-typeset hr { border-bottom: 1px solid var(--lc-rule); }
@@ -223,6 +230,7 @@
 .md-footer-meta { border-top: 1px solid var(--lc-rule); }
 .md-copyright { font-family: var(--lc-mono); font-size: .56rem; letter-spacing: .1em; text-transform: uppercase; color: var(--md-footer-fg-color--lighter); }
 [data-md-color-scheme="default"] .md-footer-meta .md-social__link svg, [data-md-color-scheme="default"] .md-footer-meta a { color: var(--lc-navy); fill: currentColor; }
+.md-top:is(:hover, :focus) { background: var(--md-default-fg-color); color: var(--md-default-bg-color); }
 .md-top { border-radius: 0; border: 1px solid var(--lc-outline); background: var(--lc-box); color: var(--md-default-fg-color); font-family: var(--lc-mono); font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; }
 
 /* Scroll bars in dark mode */
