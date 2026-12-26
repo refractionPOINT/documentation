@@ -151,7 +151,7 @@ respond:
     definition: hive://ai_agent/triage-agent
 ```
 
-The inline form of the action takes the same `provider` and `credentials` keys in place of `anthropic_secret`.
+The inline form of the action does not accept `provider` or `credentials`. Use definition mode.
 
 The credential envelope replaces `anthropic_secret`, `bedrock:` and `vertex:` on the record; a record carries exactly one credential source. Hive validates the IDs when you save the record: the organization ID must be a UUID, and the other IDs must start with `fdrl_`, `svac_` and `wrkspc_`. Values may also be `hive://secret/<name>` references if you prefer to keep them in [Hive Secrets](../7-administration/config-hive/secrets.md), but since the IDs are not secret, literals are fine.
 

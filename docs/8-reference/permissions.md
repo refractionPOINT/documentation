@@ -367,6 +367,7 @@ See [Controlling Access to Mail Content](../email-security/access-control.md) fo
 | mailsec.get | Read messages, campaigns, sender profiles, user reports, the action audit and coverage, and the mail rules and mail policy |
 | mailsec.set | Change triage state, and create, modify and delete mail rules and mail policy |
 | mailsec.act | Remediate live messages at the mail provider, and run the connection test |
+| mailsec.detonate | Request [link detonation](../email-security/detections.md#link-detonation) for a stored message, without the right to move mail. Also requires `mailsec.get`. `mailsec.act` also allows it |
 | mailsec.get.eml | Download a message's original bytes. Also requires `mailsec.get` |
 | mailsec_provider.get | Access mail provider connections |
 | mailsec_provider.set | Create and modify mail provider connections |

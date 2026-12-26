@@ -399,7 +399,7 @@ for pilot setup and first tools.
 
 **For users (OAuth/JWT):**
 
-1. Go to your organization in [app.limacharlie.io](https://app.limacharlie.io) → **Access Management** → **Users**
+1. Go to your organization in [app.limacharlie.io](https://app.limacharlie.io) → **Access Management** → **Users & Roles**
 2. Click the Edit icon next to the user
 3. Assign permissions individually or select a pre-set permission scheme
 

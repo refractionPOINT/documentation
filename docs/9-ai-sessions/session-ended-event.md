@@ -147,14 +147,14 @@ Create an Output on the `event` stream and keep only this event type. This examp
 
 ```yaml
 name: ai-session-ended-to-webhook
-module: webhook
+module: webhook_bulk
 type: event
 event_white_list: |
   ai_session_ended
 dest_host: https://hooks.example.com/ai-sessions
 ```
 
-Use any other Output module the same way, for example S3, GCS or BigQuery, to keep a long-term record of your sessions. See [Outputs](../5-integrations/outputs/index.md).
+`webhook_bulk` sends events in batches, as newline-separated JSON. Use any other Output that supports the `event` stream the same way, for example S3, GCS or BigQuery, to keep a long-term record of your sessions. Webhook, SMTP, Slack, Microsoft Teams, Telegram, Tines and Torq do not support it. See [Outputs](../5-integrations/outputs/index.md).
 
 ## Match it in a D&R rule
 

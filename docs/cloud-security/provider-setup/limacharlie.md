@@ -78,7 +78,7 @@ Set these on the API key. Each maps to a preflight check of the same name.
 | Permission | Unlocks | Preflight check |
 |---|---|---|
 | `ext.conf.get` | Extension subscriptions as applications | `extensions` |
-| `replicant.get` | Extension configuration detail | `replicant` |
+| `replicant.get` | Nothing more is collected. It is a legacy permission that `provider test` still checks | `replicant` |
 | `billing.ctrl` | Sign-in requirement posture on the Account node *(user-key mode only)* | `billing` |
 
 !!! info "Several permissions satisfy the extension read"

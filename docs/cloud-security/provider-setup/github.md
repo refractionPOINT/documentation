@@ -71,8 +71,8 @@ Create the App with **read-only** access on the following. All are
 | **Dependabot alerts** | Repository | GitHub's own **Dependabot** alerts, ingested as findings and deduplicated against LimaCharlie's own dependency scanning; and whether each repository has Dependabot alerts **enabled** | `dependabot_alerts` |
 | **Code scanning alerts** | Repository | GitHub's own **code-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `security_events` |
 | **Secret scanning alerts** | Repository | GitHub's own **secret-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `secret_scanning_alerts` |
-| **Checks**, **Pull requests** (Read and write) | Repository | [Pull-request checks and comments](../code-security/pull-requests.md). Write access, granted only if you want these | *(reported on the **Code security** page)* |
-| **Contents** (Read and write) | Repository | [AutoFix pull requests](../code-security/autofix.md), together with **Pull requests: Read and write**. Write access, granted only if you want it | *(reported on the **Code security** page)* |
+| **Checks**, **Pull requests** (Read and write) | Repository | [Pull-request checks and comments](../code-security/pull-requests.md). Write access, granted only if you want these | *(reported on the **Code Security** page)* |
+| **Contents** (Read and write) | Repository | [AutoFix pull requests](../code-security/autofix.md), together with **Pull requests: Read and write**. Write access, granted only if you want it | *(reported on the **Code Security** page)* |
 
 ### Enable image attestations on an existing App
 
@@ -175,7 +175,7 @@ connection shows **Failed**.
    **uncheck Webhook → Active** (the collector polls; it needs no callback).
    If you plan to use Code Security's push rescans or pull-request checks, the
    webhook is needed after all: once connected, use **Set up webhook** on the
-   **Code security** page, which shows the URL and secret to add here, then tick
+   **Code Security** page, which shows the URL and secret to add here, then tick
    **Active** and subscribe to **Push** and **Pull request** (see
    [Set up webhook](../code-security/pull-requests.md#set-up-webhook)).
 3. Under **Permissions**, set each permission above to **Read-only**.
@@ -347,7 +347,7 @@ you grant them the App stays read-only, and granting a permission only makes a f
 available — the `code_scanning` policy switches are what turn it on.
 
 Each write mints a token for only the permissions that one action needs, so publishing a
-check never carries the ability to change source. The **Code security** page reports, per
+check never carries the ability to change source. The **Code Security** page reports, per
 connection, what the App can currently do and which permission to add.
 
 A **separate write App** is still supported for teams that prefer to keep write access on a

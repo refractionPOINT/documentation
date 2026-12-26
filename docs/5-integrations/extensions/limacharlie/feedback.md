@@ -59,7 +59,7 @@ Each feedback request can include optional JSON data per choice. When the respon
 
 ### Response Data
 
-The response is delivered to a playbook as its `data`, to an `ai_agent` session as a JSON block appended to the agent's prompt, and to a `case` as a note. These fields describe it:
+The response is delivered to a playbook in its `data["data"]`, to an `ai_agent` session as a JSON block appended to the agent's prompt, and to a `case` as a note. These fields describe it:
 
 | Field | Present | Meaning |
 |-------|---------|---------|

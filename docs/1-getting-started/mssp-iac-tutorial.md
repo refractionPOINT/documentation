@@ -656,8 +656,8 @@ An error from a pull or push shows in the web app as a toast, and on the CLI as 
 | --- | --- |
 | `organization not found in the repository: no orgs/<OID>/index.yaml on branch <branch>` | The branch has no `orgs/<OID>/index.yaml` for this org. Check the OID in the folder name and that the file is on the configured branch. |
 | `failed to apply configuration: file not found: <path>` | An `include:` path does not exist, or it is a wildcard. Paths are relative to the including file. List every file. |
-| `failed to apply configuration: yaml: ...` | A YAML syntax error in an included file. |
-| `invalid version found (<file>): 0` | The file has no `version: 3`. |
+| `failed to apply configuration: invalid configuration in <path> at line <n>` | A YAML syntax error in that file, or a value of the wrong type. The line is not always given. |
+| `failed to apply configuration: unsupported version in <path>: 0` | That file has no `version: 3`. |
 | `Git Sync is not configured for this organization, or its configuration is disabled` | There is no `ext-git-sync` configuration record, or it is disabled. Save it with `usr_mtd: {enabled: true}`. |
 | `ssh key is required` | The configuration is enabled but has no `ssh_key`. |
 | `failed using secret ssh_key: ... RECORD_NOT_FOUND` | The secret named in `ssh_key` does not exist in this org. |

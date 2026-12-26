@@ -69,7 +69,7 @@ Notes are meant to be read whole, so keep each one to a single subject. A dozen
 focused notes beat one `everything` document that no reader can pull selectively.
 
 !!! warning "New notes are created disabled"
-    Like every Hive record, a note is created **disabled** unless you pass
+    Like most Hive records, a note is created **disabled** unless you pass
     `--enabled` or set `usr_mtd.enabled: true`.
 
 ## How agents use notes

@@ -140,12 +140,12 @@ These let you connect events to each other — see [Event Correlation](#event-co
 
 ## `routing` in Detections
 
-When a [D&R rule](../3-detection-response/index.md) matches an event and generates a **detection**, the detection **inherits the `routing` of the event that triggered it**. The triggering event's payload is copied into a `detect` field, and detection-specific metadata is added at the top level.
+When a [D&R rule](../3-detection-response/index.md) matches an event and generates a **detection**, the detection **inherits the `routing` of the event that triggered it**. The whole triggering event, with its own `routing` and `event`, is copied into a `detect` field, and detection-specific metadata is added at the top level.
 
 ```json
 {
   "cat": "Suspicious PowerShell Execution",
-  "source": "dr-general",
+  "source": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd.7d23bee6-aaaa-aaaa-aaaa-c8e8cca132a1.bb4b30af-aaaa-aaaa-aaaa-f014ada33345.10000000.2",
   "routing": {
     "oid": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
     "sid": "bb4b30af-aaaa-aaaa-aaaa-f014ada33345",
@@ -156,8 +156,11 @@ When a [D&R rule](../3-detection-response/index.md) matches an event and generat
     "parent": "42217cb0326ca254999554a862c3298e"
   },
   "detect": {
-    "FILE_PATH": "C:\\...\\powershell.exe",
-    "COMMAND_LINE": "powershell.exe -enc SGVsbG8gV29ybGQ="
+    "routing": { "event_type": "NEW_PROCESS", "...": "same as above" },
+    "event": {
+      "FILE_PATH": "C:\\...\\powershell.exe",
+      "COMMAND_LINE": "powershell.exe -enc SGVsbG8gV29ybGQ="
+    }
   },
   "detect_id": "f1e2d3c4-aaaa-aaaa-aaaa-123456789abc"
 }

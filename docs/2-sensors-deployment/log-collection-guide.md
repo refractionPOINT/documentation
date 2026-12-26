@@ -28,8 +28,8 @@ file:
     platform: "text"  # or "json" for structured logs
     sensor_seed_key: "linux-logs"
   file_path: "/path/to/logfile"
-  backfill: false  # Set true to read existing content
-  no_follow: false # Set true to stop after reading existing content
+  backfill: false  # Set true to also read what existing files already contain
+  no_follow: false # Set true to stop at the end of each file. To read existing files once, also set backfill: true
 ```
 
 ### Syslog Adapter

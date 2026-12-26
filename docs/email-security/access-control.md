@@ -145,9 +145,10 @@ before anything is tagged.
 ### 2.1 Give yourself the ACL permissions
 
 Managing scopes and `acl:` tags needs `acl.set`, and listing what a scope covers
-needs `acl.get`. The user who created the organization does not have them, and
-neither does anyone who was given Owner or Administrator before Resource ACLs were
-introduced. Add them, or assign the Owner role again:
+needs `acl.get`. The user who creates a new organization gets both. The creator of
+an older organization, and anyone who was given Owner or Administrator before
+Resource ACLs were introduced, does not have them. Add them, or assign the Owner
+role again:
 
 ```bash
 limacharlie user permissions add --email you@example.com --permission acl.set --oid $OID

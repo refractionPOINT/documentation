@@ -10,7 +10,7 @@ Next, navigate to the `Artifact Collection` section and set up an artifact colle
 
 ![ingest wel 2](../../assets/images/ingest-wel-2.png)
 
-To ingest WEL real-time events in the timeline, use the `wel://[Log Name]` format. For example, to ingest the System event log, you'd use the following pattern:
+To ingest WEL real-time events in the timeline, use the `wel://[Log Name]:[Filter]` format, where the filter `*` collects every event. For example, to ingest the System event log, you'd use the following pattern:
 
 `wel://system:*`
 

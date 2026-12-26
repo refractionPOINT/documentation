@@ -50,7 +50,7 @@ Issue an HTTP POST to `https://jwt.limacharlie.io` with the Organization ID and 
 === "CLI"
 
     ```bash
-    # Credentials are stored in ~/.limacharlie after login
+    # Credentials are stored in ~/.limacharlie.d/config.yaml after login
     limacharlie auth login
     ```
 

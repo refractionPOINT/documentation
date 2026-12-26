@@ -14,7 +14,7 @@ Configurations are a great way of storing rarely-written settings for an Extensi
 
 The structure of the configuration for a given Extension is published by the Extension via its "schema".
 
-Schemas are available through the [Schema API](https://api.limacharlie.io/static/swagger/#/Extension-Schema/getExtensionSchema) or the LimaCharlie CLI: `limacharlie extension schema --help`.
+Schemas are available through the [Schema API](https://api.limacharlie.io/static/swagger/#/Extensions/getExtensionSchema) or the LimaCharlie CLI: `limacharlie extension schema --help`.
 
 ### Requests
 
@@ -22,7 +22,7 @@ Requests are, as the name implies, direct individual requests to an Extension. A
 
 The "action" and "payload" entirely depends on the Extension it is destined to. The list of actions and individual payload structures available for an Extension is documented by each Extension using the "schema" they publish.
 
-Schemas are available through the [Schema API](https://api.limacharlie.io/static/swagger/#/Extension-Schema/getExtensionSchema) or the LimaCharlie CLI: `limacharlie extension schema --help`.
+Schemas are available through the [Schema API](https://api.limacharlie.io/static/swagger/#/Extensions/getExtensionSchema) or the LimaCharlie CLI: `limacharlie extension schema --help`.
 
 ## Interacting
 
@@ -38,8 +38,8 @@ The LimaCharlie webapp automatically displays a machine-generated user interface
 
 Extensions can be interacted with using a few different APIs:
 
-- Getting the schema for an Extension: <https://api.limacharlie.io/static/swagger/#/Extension-Schema>
-- Making requests to an Extension: <https://api.limacharlie.io/static/swagger/#/Extension-Request>
+- Getting the schema for an Extension: <https://api.limacharlie.io/static/swagger/#/Extensions/getExtensionSchema>
+- Making requests to an Extension: <https://api.limacharlie.io/static/swagger/#/Extensions/createExtensionRequest>
 
 LimaCharlie Extensions allow users to expand and customize their security environments by integrating third-party tools, automating workflows, and adding new capabilities. Organizations subscribe to Extensions, which are granted specific permissions to interact with their infrastructure. Only the owner can subscribe organizations to a private extension. Authorized users in a subscribed organization can use it. Public extensions are listed for everyone. This framework supports scalability, flexibility, and secure, repeatable deployments.
 

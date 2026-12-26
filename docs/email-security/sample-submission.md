@@ -58,7 +58,7 @@ or retention expiry.
 
 ## Who can submit
 
-Only a person. Submitting and withdrawing need `mailsec.act`, and the request
+Only a person or an API key. Submitting and withdrawing need `mailsec.act`, and the request
 must come from an analyst in the console or from an API key.
 **D&R rules, automations and the AI agent cannot submit or withdraw.** The backend
 refuses them, records the refusal as a `failed` action, and returns:
@@ -75,7 +75,7 @@ Listing and reading submissions needs `mailsec.get`.
 mailbox, and submitting or withdrawing a sample touches none. So an organization in
 alert-only mode can still submit and withdraw samples, and `--force` is not needed
 or used. What governs these two actions is the opt-in and the rule that only a
-person can run them.
+person or an API key can run them.
 
 ## What you choose when you submit
 
@@ -251,7 +251,7 @@ platform audit events.
 **Does submitting change my verdicts?** No. It copies the message to LimaCharlie;
 it does not revise the verdict or move the message.
 
-**Is anything submitted automatically?** No. Nothing is submitted unless a person
+**Is anything submitted automatically?** No. Nothing is submitted unless a person or an API key
 runs the action on a message, and only after your organization has opted in.
 
 **Is it per message?** Yes. Each submission is one message. There is no bulk or

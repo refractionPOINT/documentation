@@ -79,7 +79,7 @@ Run `limacharlie hive set --help` to see every option. `--expiry` is a Unix time
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    You need a valid API key with `dr.list` and `dr.set` permissions.
+    You need a valid API key with `dr.list` and `dr.set` permissions. Deleting a rule also needs `dr.del`.
     See [API Keys](../access/api-keys.md) for setup instructions.
 
 The D&R rules hive is named `dr-general`. Managed rules use `dr-managed`.

@@ -198,8 +198,8 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Turns on the Varist Hybrid Analyzer built into the sensor. It scans every program that starts and answers on-demand scans of files and folders.
 - Good fit for: Windows and Linux x86-64 hosts that need a malware scanner, with a Varist license.
-- Requires: [EDR sensor](#edr) 5.3.9 or later
-- You provide: A Varist license key.
+- Requires: [EDR sensor](#edr) 5.3.9 or later, [Event collection (Exfil)](#exfil)
+- You provide: A Varist license key, and an event collection rule that lists the Varist events.
 - Onboarding: `optional`
 - Set up: [Varist Hybrid Analyzer](5-integrations/extensions/limacharlie/varist.md)
 - Pricing: marketplace listing for `ext-varist`
@@ -555,7 +555,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Binary library (BinLib) {#binlib}
 
-- What it does: Keeps a private library of the executables seen in your environment, which you can search, tag, download and scan with YARA.
+- What it does: Keeps a private library of the executables seen in your environment, which you can search, tag and scan with YARA. Downloading a file needs approval from LimaCharlie support.
 - Good fit for: Threat hunters who track binaries across the fleet.
 - Requires: [EDR sensor](#edr), [Reliable Tasking](#reliable-tasking)
 - You provide: Nothing.

@@ -43,11 +43,9 @@ hives:
     extension_config:                   # Example lookup manager extension config
         ext-lookup-manager:
             data:
-                lookup_manager_rules:
-                    - arl: ""
-                      format: json
-                      name: tor
-                      predefined: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
+                predefined_lookup_manager_rules:
+                    - name: tor
+                      arl: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
                       tags:
                         - tor
             usr_mtd:

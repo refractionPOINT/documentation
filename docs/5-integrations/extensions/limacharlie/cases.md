@@ -548,7 +548,7 @@ Each case is created from a detection and can have additional detections linked 
         "detection": {
           "detect_id": "DETECTION_ID",
           "cat": "lateral-movement",
-          "source": "dr-general",
+          "source": "YOUR_OID.7d23bee6-aaaa-aaaa-aaaa-c8e8cca132a1.550e8400-e29b-41d4-a716-446655440000.10000000.2",
           "routing": {
             "sid": "550e8400-e29b-41d4-a716-446655440000",
             "hostname": "DESKTOP-001"

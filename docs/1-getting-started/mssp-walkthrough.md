@@ -59,7 +59,7 @@ Every event in LimaCharlie flows through one of four streams. Knowing them by re
 | `event` | Real-time telemetry from sensors and adapters. Two top-level objects: `routing` (sensor metadata) and `event` (event-specific data). | High | SIEM, data lake, S3 |
 | `detect` | Detections produced when a D&R rule's `detect:` matches. Inherits the event's `routing` plus adds `cat`, `priority`, `detect_id`, `detect_data`. | Low–medium | SIEM, SOAR, IR, Cases |
 | `audit` | Platform management actions (user added, rule changed, output created, secret rotated). Flat object with `oid`, `ts`, `ident`, `entity`. | Low | Compliance archive |
-| `deployment` | Sensor lifecycle events (install, uninstall, version change). | Very low | Asset management |
+| `deployment` | Sensor enrollments, cloned or deleted sensors that connect, sensor crashes, exhausted quotas, and cloud adapter or output failures. | Very low | Asset management |
 
 A real-world `event` payload looks like this:
 
@@ -110,9 +110,9 @@ Resulting `detect` record (the same `routing` carried through, the matching even
 ```json
 {
   "cat": "whoami-execution",
-  "source": "dr-general",
+  "source": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd.7d23bee6-aaaa-aaaa-aaaa-c8e8cca132a1.bb4b30af-aaaa-aaaa-aaaa-f014ada33345.10000000.2",
   "routing": { /* same as event */ },
-  "detect": { /* the event payload */ },
+  "detect": { "routing": { /* same as event */ }, "event": { /* the event payload */ } },
   "detect_id": "f1e2d3c4-aaaa-aaaa-aaaa-123456789abc",
   "detect_mtd": { "level": "low" }
 }
@@ -514,12 +514,14 @@ okta:
     platform: json
     sensor_seed_key: okta-system-logs-sensor
     mapping:
-      sensor_hostname_path: client.device
       event_type_path:      eventType
       event_time_path:      published
 ```
 
 #### AWS CloudTrail adapter — S3-based config
+
+!!! warning "The S3 adapter deletes files after reading them"
+    Unless `single_load` is `true`, each object is deleted from the bucket once it is ingested. If the customer needs to keep the logs, point the adapter at a copy of the data. See [S3](../2-sensors-deployment/adapters/types/s3.md).
 
 ```yaml
 s3:
@@ -1297,7 +1299,7 @@ limacharlie case config-set --input-file cases-config.yaml
 The two settings that move the needle most:
 
 - **`auto_grouping_enabled: true`** — without it, every detection is its own case. With it, detections from the same sensor (and optionally same category) within a sliding window collapse into one case. For a noisy customer, this can reduce case volume 5–10×.
-- **`sla_config`** — match your contracts. If your highest-tier customer has a 15-minute MTTA SLA on critical, set it here so dashboards alert you when you're at risk of missing it.
+- **`sla_config`** — match your contracts. If your highest-tier customer has a 15-minute MTTA SLA on critical, set it here so the case list and the case page mark the cases that are over or close to it.
 
 ### Case lifecycle
 
@@ -2112,7 +2114,7 @@ hives:
                tag needs-escalation
              - suspicious but unclear → classification pending, status in_progress,
                tag needs-escalation
-        name: "Lean Investigator Case {{ .event.case_number }}"
+        name: "Lean Investigator Case"
         data:
           oid: routing.oid
           case_id: event.case_id
@@ -2245,7 +2247,7 @@ Every D&R-driven agent should set:
 
 ### Bring your own provider
 
-Agents run on Claude by default. To route Claude through your own AWS or GCP account instead of Anthropic directly (compliance, billing consolidation), use the `bedrock:` or `vertex:` block on the `ai_agent` record instead of `anthropic_secret`. See [Alternative AI Providers](../9-ai-sessions/alternative-providers.md). Same agent, different transport. User sessions and SOC Bots can also run on OpenAI, Google Gemini or OpenRouter with the user's own credentials ([AI Providers](../9-ai-sessions/providers.md)). Selecting another vendor for an unattended `ai_agent` record is still rolling out, so check that page before you plan around it.
+Agents run on Claude by default. To route Claude through your own AWS or GCP account instead of Anthropic directly (compliance, billing consolidation), use the `bedrock:` or `vertex:` block on the `ai_agent` record instead of `anthropic_secret`. See [Alternative AI Providers](../9-ai-sessions/alternative-providers.md). Same agent, different transport. User sessions and SOC Bots can also run on OpenAI, Google Gemini or OpenRouter with the user's own credentials ([AI Providers](../9-ai-sessions/providers.md)). To run an unattended agent on another vendor, set `provider` and `credentials` on its `ai_agent` record.
 
 ### Event data is untrusted
 

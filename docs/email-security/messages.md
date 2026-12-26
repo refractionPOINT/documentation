@@ -304,7 +304,7 @@ messages" only means something alongside the window it looked at.
 
 ## Actions
 
-Six typed actions apply to a single message. Each is idempotent, performed at the
+Seven typed actions apply to a single message: the six below and [`release_message`](#release-a-message). Each is idempotent, performed at the
 provider, and audited.
 
 | Action | Effect |
@@ -339,7 +339,7 @@ Actions require `mailsec.act`.
 
 Two more actions, `submit_sample` and `withdraw_sample`, do not touch the message's
 placement: they copy it to LimaCharlie to help improve detection, or delete that copy.
-They are opt-in, only a person can run them, and alert-only mode does not withhold them. See
+They are opt-in, only a person or an API key can run them, and alert-only mode does not withhold them. See
 [Sample Submission](sample-submission.md).
 
 To act on many messages at once — a filtered page of this queue, or a selection

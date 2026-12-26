@@ -169,6 +169,8 @@ def playbook(sdk, data):
     if not sdk:
         return {"error": "credentials required"}
 
+    # The feedback response is in data["data"].
+    data = data.get("data") or {}
     content = data.get("content", {})
     choice = data.get("choice")
     responder = data.get("responder")
@@ -217,7 +219,7 @@ def playbook(sdk, data):
 
 ### What the Playbook Receives
 
-When ext-feedback dispatches to a playbook, the `data` parameter contains:
+When ext-feedback dispatches to a playbook, `data["data"]` contains:
 
 | Field | Description |
 |-------|-------------|
@@ -245,6 +247,8 @@ hives:
               if not sdk:
                   return {"error": "credentials required"}
 
+              # The feedback response is in data["data"].
+              data = data.get("data") or {}
               content = data.get("content", {})
               choice = data.get("choice")
               responder = data.get("responder")
@@ -292,7 +296,7 @@ hives:
 ```
 
 !!! warning
-    The playbook needs an API key with the `sensor.task` (for isolation) and `sensor.tag` (for tagging) permissions. When triggering the playbook from a D&R rule, pass credentials via the `credentials` field, or configure the playbook extension with a default API key.
+    The playbook needs an API key with the `sensor.task` (for isolation) and `sensor.tag` (for tagging) permissions. A playbook gets an `sdk` only when the request that starts it has a `credentials` field. Feedback does not send `credentials`, and the Playbook extension has no default API key, so when Feedback starts this playbook, `sdk` is `None` and the playbook stops with `credentials required`. To act on sensors, the playbook must be started by a request that has `credentials`, such as an [`extension request` in a D&R rule](../extensions/limacharlie/playbook.md).
 
 ## Step 4: Test the Workflow
 

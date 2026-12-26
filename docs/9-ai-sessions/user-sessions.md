@@ -510,7 +510,7 @@ Claude: Here's how to create a D&R rule for detecting PowerShell
 
 ### WebSocket Connection Issues
 
-- Use the query parameter for JWT if header doesn't work
+- In a browser, pass the JWT in the `Sec-WebSocket-Protocol` header (`access_token, <JWT>`). The `?token=` query parameter is not supported
 - Send heartbeats every 30 seconds to keep connection alive
 - Check the session status: a dormant session has to resume first, which can take a moment, and an ended session only returns its history
 

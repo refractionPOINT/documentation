@@ -54,4 +54,4 @@ Note that the signed URLs are only valid for a few minutes.
 Payloads are managed with two permissions:
 
 - `payload.ctrl` allows you to create and delete payloads.
-- `payload.use` allows you to run a given payload.
+- `payload.use` allows you to use the [`run`](../../8-reference/endpoint-commands.md#run) command, to run a payload or a shell command. It also requires `sensor.task`.

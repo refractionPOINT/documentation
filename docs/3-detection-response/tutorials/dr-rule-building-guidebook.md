@@ -86,9 +86,9 @@ value: ceo-laptop
 
 ### 3. Deployment Target
 
-**Purpose**: Process sensor lifecycle events.
-**Data Source**: Sensor enrollment, cloning, deletion, and quota events.
-**Event Types**: `enrollment`, `sensor_clone`, `sensor_over_quota`, `deleted_sensor`
+**Purpose**: Process events about sensors connecting to the cloud and about the state of the Organization's deployment.
+**Data Source**: Sensor enrollment, cloning, crash and quota events, cloud adapter errors, and Output drops.
+**Event Types**: `enrollment`, `sensor_clone`, `sensor_over_quota`, `deleted_sensor`, `sensor_crash`, `installation_key_exhausted`, `quota_changed`, `cloud_adapter_error`, `cloud_adapter_disabled`, `output_drop`
 
 ```yaml
 target: deployment

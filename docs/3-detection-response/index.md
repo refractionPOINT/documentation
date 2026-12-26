@@ -267,7 +267,8 @@ Build custom detection logic with automated response actions.
 
     ```bash
     # Rules are tested on your organization's Replay host.
-    REPLAY_HOST=$(curl -s "https://api.limacharlie.io/v1/orgs/YOUR_OID/url" | jq -r '.url.replay')
+    REPLAY_HOST=$(curl -s "https://api.limacharlie.io/v1/orgs/YOUR_OID/url" \
+      -H "Authorization: Bearer $LC_JWT" | jq -r '.url.replay')
 
     curl -s -X POST "https://$REPLAY_HOST/" \
       -H "Authorization: Bearer $LC_JWT" \
@@ -324,7 +325,8 @@ Build custom detection logic with automated response actions.
 === "REST API"
 
     ```bash
-    REPLAY_HOST=$(curl -s "https://api.limacharlie.io/v1/orgs/YOUR_OID/url" | jq -r '.url.replay')
+    REPLAY_HOST=$(curl -s "https://api.limacharlie.io/v1/orgs/YOUR_OID/url" \
+      -H "Authorization: Bearer $LC_JWT" | jq -r '.url.replay')
 
     curl -s -X POST "https://$REPLAY_HOST/" \
       -H "Authorization: Bearer $LC_JWT" \

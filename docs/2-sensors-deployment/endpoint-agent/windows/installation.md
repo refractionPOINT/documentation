@@ -336,6 +336,7 @@ Older installers failed partway through instead. The MSI reported a generic erro
 **Cause:** Some antivirus software may flag the sensor installer.
 
 **Solution:**
+
 1. Temporarily disable your antivirus during installation, OR
 2. Add an exclusion for `rphcp.exe` in both places it can be installed, `C:\Program Files\limacharlie\rphcp.exe` (an EXE installation, and any installation after a service upgrade) and `C:\Windows\System32\rphcp.exe` (an MSI installation), and for the sensor's data directory `C:\ProgramData\limacharlie`
 3. Contact your antivirus vendor if issues persist
@@ -345,6 +346,7 @@ Older installers failed partway through instead. The MSI reported a generic erro
 **Cause:** The sensor cannot reach LimaCharlie cloud services.
 
 **Solution:** Ensure outbound HTTPS (port 443) traffic is allowed to:
+
 - `*.limacharlie.io`
 - `storage.googleapis.com`, which is only needed to upgrade the installed service to a pinned version with `upgrade_core --version`
 
@@ -353,6 +355,7 @@ Older installers failed partway through instead. The MSI reported a generic erro
 **Cause:** The installation key was copied incorrectly, was deleted, or has used up its enrollment quota.
 
 **Solution:**
+
 1. Verify the key in the LimaCharlie web application
 2. Ensure you copied the entire key without extra spaces
 3. Check that the key hasn't been deleted and that its quota isn't used up. Installation keys do not expire
@@ -362,6 +365,7 @@ Older installers failed partway through instead. The MSI reported a generic erro
 **Cause:** Various issues including file permission problems or system configuration.
 
 **Solution:**
+
 1. Check Windows Event Viewer (Application and System logs) for errors
 2. Ensure the system meets minimum requirements
 3. Try reinstalling with the `-c` flag first to clean up, then install fresh

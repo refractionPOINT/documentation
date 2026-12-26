@@ -169,7 +169,7 @@ All LimaCharlie structures use consistent path patterns:
 
 - **Events**: `event/FIELD_NAME` or `routing/FIELD_NAME`
 - **Detections**: `detect/event/FIELD_NAME` (for event data), `routing/FIELD_NAME`, or top-level like `cat`, `priority`
-- **Audit**: Direct field access like `ident`, `entity/type`, `mtd/action`
+- **Audit**: Direct field access like `etype`, `ident`, `entity/hive_name`
 
 ### Next Steps
 

@@ -118,7 +118,7 @@ Detections include the original event's routing, the triggering event data, and 
 ```json
 {
   "cat": "Suspicious PowerShell Execution",
-  "source": "dr-general",
+  "source": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd.7d23bee6-aaaa-aaaa-aaaa-c8e8cca132a1.bb4b30af-aaaa-aaaa-aaaa-f014ada33345.10000000.2",
   "routing": {
     "oid": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
     "sid": "bb4b30af-aaaa-aaaa-aaaa-f014ada33345",
@@ -171,7 +171,7 @@ Detections include the original event's routing, the triggering event data, and 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cat` | string | Yes | Detection name/category |
-| `source` | string | Yes | Rule source (`dr-general`, `dr-managed`, `fp`) |
+| `source` | string | Yes | The sensor the event came from, as `OID.IID.SID.PLATFORM.ARCHITECTURE`, with the platform and architecture in hexadecimal. The rule that matched is in `source_rule` |
 | `routing` | object | Yes | Inherited from triggering event |
 | `detect` | object | Yes | Copy of the whole event that triggered the detection, with its `routing` and `event` objects |
 | `detect_id` | string (UUID) | Yes | Unique detection identifier |
@@ -569,9 +569,9 @@ Audit logs are critical for compliance and should be stored in tamper-proof, lon
 
 Use deployment events to track sensor health and detect:
 
-- Unexpected uninstalls (potential evasion)
-- Sensors stuck on old versions (patch management)
-- Gaps in coverage (missing sensors)
+- Cloned sensors (`sensor_clone`) and deleted sensors that still connect (`deleted_sensor`)
+- Sensors refused because a quota is used up (`sensor_over_quota`, `installation_key_exhausted`)
+- Sensor crashes (`sensor_crash`) and failing cloud adapters (`cloud_adapter_error`, `cloud_adapter_disabled`)
 
 ---
 
