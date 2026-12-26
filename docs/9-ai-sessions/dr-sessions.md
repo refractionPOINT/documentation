@@ -16,6 +16,8 @@ The session runs autonomously, performing the investigation or analysis you've d
 
 There are two ways to configure the action: **inline mode** (all parameters in the rule) or **definition mode** (referencing a pre-configured AI agent from the Hive).
 
+The user or API key that saves the rule needs [`ai_agent.exec`](../8-reference/permissions.md#ai_agentexec-launch-a-configured-agent) as well as the permission to write the rule. Without it the save is refused with an error that names the permission.
+
 ### Inline Mode
 
 Specify all session parameters directly in the D&R rule:

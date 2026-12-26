@@ -28,6 +28,8 @@ The `secret` hive requires the following permissions for the various operations:
 - `secret.get.mtd`
 - `secret.set.mtd`
 
+A D&R rule can put the value of a secret in its output with the `secret` template function, such as `{{ secret "my-secret-name" }}` in a response action. The user or API key that creates such a rule, or changes its `detect` or `respond`, needs `secret.get`. A reference does not need it, written as `hive://secret/my-secret-name` or as `{{ "hive://secret/my-secret-name" }}`: the rule passes on the name, not the value.
+
 ## Secret Management
 
 Over time, and with enough integrations, you may need to create and/or update secrets on demand. We provide quick options for both via either the LimaCharlie CLI or web app.
