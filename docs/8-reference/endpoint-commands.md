@@ -673,7 +673,9 @@ Retrieve a previously cached document from the sensor's local cache.
 
 - `-f, --file_pattern` (optional): Pattern to match on the path and name of the document, with the wildcards `*` and `?`
 
-Without a pattern, the reply holds every document in the cache.
+The reply holds one document: the oldest one in the cache that matches the pattern, or the oldest one of all without a pattern. Use a precise pattern to get the document you want.
+
+On macOS, the sensor's default configuration caches no documents, so the reply is empty.
 
 **Response Event:** GET_DOCUMENT_REP
 
@@ -2140,7 +2142,7 @@ limacharlie task send --sid <SID> --task 'segregate_network'
 
 Turn performance mode on or off. In performance mode, the sensor stops collecting file and named pipe events, which lowers its cost on servers with heavy disk activity. What is built from file events stops too: [NEW_DOCUMENT](edr-events.md#new_document), [FILE_TYPE_ACCESSED](edr-events.md#file_type_accessed) and the file hits of [File Integrity Monitoring](edr-events.md#fim_hit).
 
-The mode is held in memory. It lasts until you send the command again without `--is-enabled`, or until the sensor restarts. For a lasting change on Windows sensors, use the Performance Rules of the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md).
+The mode is held in memory. It lasts until you send the command again without `--is-enabled`, or until the sensor restarts. On macOS and Linux, some file events from that time can still arrive when the mode ends. For a lasting change on Windows sensors, use the Performance Rules of the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md).
 
 **Platforms:** macOS | Windows | Linux
 

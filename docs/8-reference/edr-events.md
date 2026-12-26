@@ -54,7 +54,7 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [FILE\_TYPE\_ACCESSED](#file_type_accessed) | ☑️ | ☑️ |  |  |  |
 | [GET\_DOCUMENT\_REP](#get_document_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [GET\_EXFIL\_EVENT\_REP](#get_exfil_event_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| [HIDDEN\_MODULE\_DETECTED](#hidden_module_detected) | ☑️ | ☑️ | ☑️ |  |  |
+| [HIDDEN\_MODULE\_DETECTED](#hidden_module_detected) |  | ☑️ | ☑️ |  |  |
 | [HISTORY\_DUMP\_REP](#history_dump_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [HTTP\_REQUEST](#http_request) |  |  |  | ☑️ | ☑️ |
 | [HTTP\_REQUEST\_HEADERS](#http_request_headers) |  |  |  | ☑️ | ☑️ |
@@ -342,7 +342,7 @@ Each `APP_CONTROL_RULE` carries:
 
 ### AUTORUN\_CHANGE
 
-Generated when an Autorun is changed.
+Generated when an Autorun is changed. Endpoint agent versions up to 5.6.1 don't send this event. To see what starts automatically on a host, use the [`os_autoruns`](endpoint-commands.md#os_autoruns) command.
 
 **Platforms:** Windows
 
@@ -834,7 +834,7 @@ never mistaken for an empty one:
 
 ### DIR\_FINDHASH\_REP
 
-Response event for the `dir_find_hash` sensor command.
+Response event for the `dir_find_hash` sensor command. The times use the same units as in [`DIR_LIST_REP`](#dir_list_rep).
 
 **Platforms:** macOS | Windows | Linux
 
@@ -876,7 +876,7 @@ Response event for the `dir_find_hash` sensor command.
 
 ### DIR\_LIST\_REP
 
-Response event for the `dir_list` sensor command. Includes Alternate Data Streams on Windows.
+Response event for the `dir_list` sensor command. Includes Alternate Data Streams on Windows. The times are in milliseconds, except on macOS and Linux with endpoint agent versions up to 5.6.1, where they are in seconds.
 
 **Platforms:** macOS | Windows | Linux
 
@@ -1521,7 +1521,7 @@ Note that the name of the event does not confirm the presence of a hidden module
 
 A detection carries `BASE_ADDRESS`, `MEMORY_SIZE`, `MEMORY_TYPE` and `MEMORY_ACCESS` of the memory region, and `PROCESS`, the process it was found in. Every scan ends with one event carrying `ERROR` and `ERROR_MESSAGE`, as in the sample below, which reports no detection.
 
-**Platforms:** macOS | Windows | Linux
+**Platforms:** Windows | Linux
 
 **Sample Event:**
 
