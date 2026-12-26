@@ -290,7 +290,7 @@ respond:
 Manage the rule the same way you manage every other MSSP-wide D&R rule. The two common patterns:
 
 - **Git-Sync.** Commit the rule (and the payload manifest) to your shared infrastructure repo and let [Git-Sync](../../5-integrations/extensions/limacharlie/git-sync.md) push it to each customer org. Parameterize `<CUSTOMER_TEAM_URL>` per-org through the templating mechanism your repo uses.
-- **Organization Groups + IaC CLI.** Define the rule once and apply it to every organization in your "developer-coverage" Organization Group via `limacharlie sync push`.
+- **Organization Groups + IaC CLI.** Define the rule once and apply it to every organization in your "developer-coverage" Organization Group by running `limacharlie sync push` for each one.
 
 See [Designing Access for MSSPs](../../7-administration/access/designing-access.md) for the recommended Organization Group layout.
 
@@ -298,7 +298,7 @@ See [Designing Access for MSSPs](../../7-administration/access/designing-access.
 
 For each newly tagged endpoint, confirm the install succeeded:
 
-1. **Task results in the sensor timeline.** Each `put` task and each `run --shell-command` task produces a [`RECEIPT`](../../8-reference/edr-events.md#receipt) event. For a `run` task, `ERROR` is the exit status of the command, and `STDOUT` and `STDERR` hold its output. Confirm there are no errors. On macOS and Linux, `STDOUT` contains `Joined team successfully!` and `Hooks installed successfully!` when the install worked. On Windows, the helper starts Viberails in a separate scheduled task, so these messages are not in the `RECEIPT`.
+1. **Task results in the sensor timeline.** Each `put` task and each `run --shell-command` task produces a [`RECEIPT`](../../8-reference/edr-events.md#receipt) event. For a `put` task, `ERROR` is `200` on success. For a `run` task, `ERROR` is the exit status of the command (`0` on success), and `STDOUT` and `STDERR` hold its output. Confirm there are no errors. On macOS and Linux, `STDOUT` contains `Joined team successfully!` and `Hooks installed successfully!` when the install worked. On Windows, the helper starts Viberails in a separate scheduled task, so these messages are not in the `RECEIPT`.
 2. **Tag rotation.** The sensor should now carry `viberails-installed` and no longer carry `viberails-deploy`. The rule changes these tags whether or not the install worked, so this only shows that the rule ran.
 3. **Viberails events flowing.** Watch the same customer org's timeline (or the dedicated Viberails view in the app) for the first AI tool events the next time a developer uses one of the hooked tools — they arrive via the `viberails` webhook adapter you created in Step 1.
 

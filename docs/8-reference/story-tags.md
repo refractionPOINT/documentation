@@ -236,7 +236,7 @@ Neither `links:` tag carries an `edge-label:`, so the assembler fills in the can
 
 ## Applying tags
 
-Use the [`limacharlie` CLI](../6-developer-guide/cli.md) or the API equivalents documented in [Sensor Tags](../2-sensors-deployment/sensor-tags.md). Tags can be added at the Hive record level via the standard tag editor in the web app, via the CLI, or via D&R rule responses.
+Use the [`limacharlie` CLI](../6-developer-guide/sdk-overview.md) or the API equivalents documented in [Sensor Tags](../2-sensors-deployment/sensor-tags.md). Tags can be added at the Hive record level via the standard tag editor in the web app, via the CLI, or via D&R rule responses.
 
 The workflow is: **tag membership on everything, declare only the edges no config expresses.** If a member's configuration already references another member (a rule's `hive://lookup/...`, an adapter's `hive://secret/...`, an `extension request`), the edge is derived automatically — adding a `links:` tag for it is redundant.
 
@@ -293,4 +293,4 @@ Data-flow singletons (`output`, `payload`), Records (`case`, `artifact`, `detect
 
 - [Asset Tags (`lc:asset:*`)](../2-sensors-deployment/asset-tags.md) — sister tag namespace for asset metadata; same drop-rule philosophy.
 - [Sensor Tags](../2-sensors-deployment/sensor-tags.md) — the underlying tagging mechanism and API surface.
-- [`limacharlie` CLI](../6-developer-guide/cli.md) — `hive set` (`--tag-add`/`--tag-rm`) reference.
+- [`limacharlie` CLI](../6-developer-guide/sdk-overview.md) — `hive set` (`--tag-add`/`--tag-rm`) reference.

@@ -878,7 +878,7 @@ All response actions support `suppression` to manage repetitive or noisy alerts.
 **Parameters:**
 
 - `max_count`: Maximum action executions per period. One of `max_count` or `min_count` is required.
-- `min_count`: Minimum threshold before executing. Set `max_count` to the same value to execute once per period; without it, the action executes on every match from the threshold on.
+- `min_count`: Minimum threshold before executing. Set `max_count` to the same value to execute once per period; without `max_count`, the action executes on every match from the threshold on.
 - `period` (required): Time window as a duration string from `1s` to `720h`, such as `30m`, `1h` or `168h` (units `ns`, `us`, `ms`, `s`, `m`, `h`; no `d`). Never a number: `period: 3600` is rejected, unlike `ttl` on `add tag`, which is seconds.
 - `is_global`: `true` for organization-wide suppression, `false` (default) for per-sensor
 - `keys` (required): Non-empty list of strings that form the uniqueness key (supports templates)

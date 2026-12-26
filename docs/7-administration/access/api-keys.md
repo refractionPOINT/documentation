@@ -82,7 +82,11 @@ A User API key cannot create other User API keys. Key creation needs a signed-in
 
 #### Ingestion Keys
 
-The [artifact collection](../../5-integrations/extensions/limacharlie/artifact.md) in LC requires Ingestion Keys, which can be managed through the REST API section of the LC web interface. Access to manage these Ingestion Keys requires the `ingestkey.ctrl` permission.
+The [artifact collection](../../5-integrations/extensions/limacharlie/artifact.md) in LC requires Ingestion Keys. Managing them requires the `ingestkey.ctrl` permission. You can manage them with:
+
+- The REST API section of the LC web interface.
+- The CLI: `limacharlie ingestion-key list`, `limacharlie ingestion-key create --name <name>` and `limacharlie ingestion-key delete --name <name> --confirm`.
+- The REST API: `GET`, `POST` and `DELETE` on `https://api.limacharlie.io/v1/insight/YOUR_OID/ingestion_keys`.
 
 ## SDKs
 

@@ -52,6 +52,16 @@ When you are done testing, run Cleanup to reverse the changes made by Prepare:
 
 Cleanup is best-effort — if some components can't be removed (e.g., files locked), it reports partial success with details.
 
+### Extension actions
+
+To run the same steps from a D&R rule, the API or the CLI, use these extension request actions:
+
+| Action | Parameters |
+|--------|------------|
+| `prepare_host` | `sid` |
+| `run_tests` | `sid`, `rules` (list of technique IDs, for example `T1059.001`), `clean` (optional boolean) |
+| `cleanup_host` | `sid` |
+
 ## Checking Results
 
 When the extension is enabled, you will see an Adapter named `ext-atomic-red-team`. This adapter receives all extension activity as webhook events:

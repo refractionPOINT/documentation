@@ -503,7 +503,8 @@ tell an analyst's console session apart from an automation or an
 ### Finding the events
 
 Reading the audit log needs the `audit.get` permission. In the web console, open
-**Audit Logs** in the organization and filter on the event type. From the CLI:
+**Platform Logs** in the organization, then the **Audit** tab, and filter on the
+event type. From the CLI:
 
 ```bash
 limacharlie audit list --event-type mailsec_message_content_read \

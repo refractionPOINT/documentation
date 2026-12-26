@@ -26,6 +26,7 @@ Output individually each detection, audit, deployment or log through an email. T
 - `is_starttls`: no longer has any effect. LimaCharlie connects with TLS first, and switches to STARTTLS on its own when the server's port uses it.
 - `is_authlogin`: if 'true', authenticate using `AUTH LOGIN` instead of `AUTH PLAIN`.
 - `subject`: is specified, use this as the alternate "subject" line. It can use the `pivot` and `pivots` functions; see [Pivots in Rules and Outputs](../../../cloud-security/rule-pivots.md#outputs).
+- `template`: (optional) a [template string](../../../4-data-queries/template-strings.md) for the body of the email. With `is_readable` set to 'true', write it as HTML.
 
 Example:
 

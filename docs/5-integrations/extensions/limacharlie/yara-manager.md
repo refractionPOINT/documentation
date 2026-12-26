@@ -26,7 +26,16 @@ For creating a rule out of multiple YARA rules, we could use the following ARL, 
 
 `[github,Yara-Rules/rules/email]`
 
-Giving the rule configuration a name, the URL or ARL, and clicking the Save button will create the new rule source to sync to your YARA rules.
+Giving the rule configuration a name, the URL or ARL, and clicking the Save button will create the new rule source to sync to your YARA rules. By default, everything in the source is imported as a single YARA rule record with that name. Turn on **split** to import each file as its own record, named `<configuration name>_<file name>`.
+
+To manage it as code, use the `ext-yara-manager` record of the `extension_config` hive. Its `data` looks like this:
+
+```yaml
+yara_manager_rules:
+  - name: phishing
+    arl: '[github,Yara-Rules/rules/email]'
+    split: true
+```
 
 ## Option 3: Private YARA Repository
 

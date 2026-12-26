@@ -339,9 +339,9 @@ Clearing does not bring a release back by itself:
 the policy requires review, approve the release again. Runs that started before
 the revocation stay stopped: start new ones.
 
-In the console, open **Settings** and select **Revocations**. The page lists the
-active revocations, shows what a new one affects, and asks for a reason before
-you confirm. You can also start from a workflow's **Settings** tab, with
+In the console, under **Workflows**, open **Settings** and select
+**Revocations**. The page lists the active revocations, shows what a new one
+affects, and asks for a reason before you confirm. You can also start from a workflow's **Settings** tab, with
 **Review what will stop**, or select **Revoke** on a release.
 
 ### Stop a connection
@@ -375,8 +375,8 @@ use the connection. A `w.read` or `w.effect` step then ends as `blocked`. An
 activity whose `ctx.read` is refused ends as `failed` with `user_error`.
 
 Enable the record to allow its use again, with no new review. In the console,
-open **Settings**, select **Connections** and open the connection: the page shows
-what **Disable connection** affects.
+under **Workflows**, open **Settings**, select **Connections** and open the
+connection: the page shows what **Disable connection** affects.
 
 ## Run limits
 

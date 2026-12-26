@@ -17,10 +17,10 @@ All API requests require a valid LimaCharlie JWT token in the Authorization head
 Authorization: Bearer <LC-JWT>
 ```
 
-For WebSocket connections, you can also pass the token as a query parameter:
+A browser cannot set that header on a WebSocket connection. Pass the token in the `Sec-WebSocket-Protocol` header instead:
 
 ```text
-wss://ai.limacharlie.io/v1/ws/sessions/{sessionId}?token=<LC-JWT>
+Sec-WebSocket-Protocol: access_token, <LC-JWT>
 ```
 
 ## Rate Limits
@@ -59,7 +59,6 @@ Registering again is safe. It returns `200` with the original `registered_at`.
 **Error Responses:**
 
 - `401`: Invalid or missing JWT token
-- `403`: Email domain not in allowed list
 
 #### Deregister User
 
@@ -488,6 +487,17 @@ The link is valid for 15 minutes. The file is gzip-compressed JSON of the form `
 
 - `404`: No such session, the session is past the 90 day retention, or it has no history
 - `409 session_running`: The session has not ended yet (it is running or waiting)
+
+#### Organization Usage
+
+```text
+GET /v1/org/usage/identities
+GET /v1/org/usage/identities/{identity}
+GET /v1/org/usage/agents
+GET /v1/org/usage/agents/{agent}
+```
+
+Returns usage by the identity that started the sessions, such as an API key (`identities`), or by agent name (`agents`). The first route of each pair returns the names that have data, as `{"identities": [...]}` or `{"agents": [...]}`. The second returns `usage`, a list of hourly points for the last 7 days, each with `hour` (`YYYYMMDDHH`), `input_tokens`, `output_tokens` and `cost_usd`. Needs `ai_agent.get`.
 
 ---
 
@@ -1055,7 +1065,7 @@ wss://ai.limacharlie.io/v1/ws/sessions/{sessionId}
 **Authentication:**
 
 - Header: `Authorization: Bearer <JWT>`
-- Query parameter: `?token=<JWT>`
+- Header, for browsers: `Sec-WebSocket-Protocol: access_token, <JWT>`
 
 ### Connection Errors
 
@@ -1299,13 +1309,14 @@ Session has ended.
   "type": "session_end",
   "timestamp": "2025-01-15T10:35:00Z",
   "payload": {
-    "reason": "completed",
-    "exit_code": 0
+    "reason": "The session runner stopped responding."
   }
 }
 ```
 
-**End Reasons:**
+`reason` is a sentence to show to a person, and its text can change. For a value to test in code, read `end_reason` from [Get Session](#get-session).
+
+**Values of `end_reason`:**
 
 - `completed`: Session completed normally
 - `failed`: Session encountered an execution error
@@ -1450,7 +1461,8 @@ while (status === 'starting') {
 
 // 3. Connect via WebSocket
 const ws = new WebSocket(
-  `wss://ai.limacharlie.io/v1/ws/sessions/${session.id}?token=${jwt}`
+  `wss://ai.limacharlie.io/v1/ws/sessions/${session.id}`,
+  ['access_token', jwt]
 );
 
 // 4. Set up heartbeat

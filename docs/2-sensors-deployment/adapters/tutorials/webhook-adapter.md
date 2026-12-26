@@ -117,8 +117,8 @@ A webhook request is answered with one of these status codes. Senders that retry
 | `200` | The events were accepted and queued for ingestion. The body is `{"success":true}`, or a JSON-RPC 2.0 response when the request itself is a JSON-RPC 2.0 request. |
 | `400` | The body could not be parsed, or the compressed body is corrupt, or the URL is malformed. |
 | `401` | The secret is wrong, or the signature is missing or invalid. |
-| `413` | The request is too large: over 8 MiB raw (16 MiB once decompressed). Nothing is ingested. Split it into smaller requests. |
 | `409` | The same signed delivery is already being processed. The response carries a `Retry-After` header; the sender should retry later. |
+| `413` | The request is too large: over 8 MiB raw (16 MiB once decompressed). Nothing is ingested. Split it into smaller requests. |
 | `500` | An internal error. The sender should retry later. |
 | `503` | The adapter's queue is full or its configuration is being reloaded. The response carries a `Retry-After` header; the sender should retry later. |
 

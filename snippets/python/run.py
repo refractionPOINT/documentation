@@ -11,7 +11,7 @@ end = int(time.time())
 start = end - 3600  # 1 hour ago
 
 for result in Search(org).execute(
-    query="event/FILE_PATH ends with .exe",
+    query='* | * | event/FILE_PATH ends with ".exe"',
     start_time=start,
     end_time=end,
     stream="event",

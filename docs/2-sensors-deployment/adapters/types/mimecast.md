@@ -19,6 +19,8 @@ Adapter Type: `mimecast`
 
 - `client_id`: your Mimecast client ID
 - `client_secret`: your Mimecast client secret
+- `base_url`: optional, the root URL of the Mimecast API. Defaults to `https://api.services.mimecast.com`.
+- `overlap_period`: optional, how far back each poll looks, as a duration such as `45m`. Defaults to `30m`, maximum `24h`. Raise it if your events reach the Mimecast API later than that, otherwise they are missed.
 
 ### CLI Deployment
 
@@ -45,7 +47,7 @@ client_id=$CLIENT_ID client_secret=$CLIENT_SECRET
 
 sensor_type: "mimecast"
 mimecast:
-  client_id: "YOUR_MIMECAST_CLIENT_ID"  # The value itself, a hive:// reference does not work here
+  client_id: "YOUR_MIMECAST_CLIENT_ID"  # Enter the ID itself: hive:// references do not work in this field
   client_secret: "hive://secret/mimecast-client-secret"
   client_options:
     identity:

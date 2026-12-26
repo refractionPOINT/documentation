@@ -118,7 +118,9 @@ limacharlie sync push --all --dry-run --config-file /path/to/template.yaml --oid
 
 All these capabilities are also supported directly by the `Configs` SDK class (`limacharlie.sdk.configs`).
 
-The Sync functionality supports all common useful configurations. Instead of `--all`, use the type flags (`--hive-dr-general`, `--hive-fp`, `--outputs`, etc.) to control which resource types are synced. See `limacharlie sync --help` for all options.
+The Sync functionality supports all common useful configurations. Instead of `--all`, use the type flags (`--hive-dr-general`, `--hive-fp`, `--outputs`, etc.) to control which resource types are synced. See `limacharlie sync pull --help` for all options.
+
+`--all` includes the `secret` hive, so the pulled file holds your secrets in plain text. Do not commit it to Git. See [Backing up an organization with the CLI](../5-integrations/extensions/limacharlie/infrastructure.md#backing-up-an-organization-with-the-cli).
 
 To understand better the config format, do a `pull` from your organization. Notice the use of the `include` statement. Using this statement you can combine multiple config files together, making it ideal for the management of complex rule sets and their versioning.
 

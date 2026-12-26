@@ -193,7 +193,7 @@ This lets you reuse one `ai_agent` definition as a starting point and vary only 
 - **Scalars and lists** — replace the template value when the flag is passed. Omitted flags leave the template intact.
 - **Environment** — merges the template's `environment` with `--env KEY=VALUE` flags. On key collision the CLI value wins.
 - **MCP servers** — the template's `mcp_servers` are always used (not overridable from the CLI).
-- **Not used by the CLI** — the template's `registry_mcp_servers`, `debounce_key` and `data`. They apply only when a D&R rule starts the session.
+- **Not used by the CLI** — the template's `registry_mcp_servers`, `debounce_key` and `data`. They apply when a D&R rule starts the session.
 - **`hive://secret/<name>` references** — valid in any override value, not just in the template. They are resolved before the request is sent, so secrets never appear in `argv`.
 
 ### Examples
@@ -415,6 +415,20 @@ limacharlie ai chats terminate --id <SESSION_ID>
 | `chats terminate` | `session terminate` | Calls `DELETE /v1/sessions/{id}` (user-scoped). |
 
 Sessions you create with `ai chat` will appear in `chats list`. Sessions you create with `ai start-session` (or that DR rules trigger) will appear in `session list`. The two sets do not overlap; a `chats get --id <org-session-id>` returns a `403` forbidden error rather than the org session, and vice versa.
+
+## `limacharlie ai usage`
+
+Shows what your organization's sessions used, for each identity that started them, such as an API key. Needs `ai_agent.get`.
+
+```bash
+# Identities that have usage data
+limacharlie ai usage list
+
+# Hourly tokens and cost for one identity, last 7 days
+limacharlie ai usage get --identity my-api-key
+```
+
+For spend by model and by rule, see [Cost Tracking & Savings](cost-tracking.md).
 
 ## Related pages
 

@@ -310,7 +310,7 @@ Returns `{ "count": N, "changes": [...], "watermark": "YYYY-MM-DD HH:MM:SS" }`. 
 The extension holds no schedule of its own, so you drive each direction:
 
 - **LC → ServiceNow**: a D&R rule on Case events calls `mirror_case` with the case fields, pushing changes as they happen.
-- **ServiceNow → LC**: a scheduled D&R rule starts a Playbook or an AI agent. It calls `pull_incident_changes` with the watermark it stored on the previous run, applies the returned changes to Cases, and stores the new watermark.
+- **ServiceNow → LC**: a scheduled D&R rule starts a Playbook or an AI agent. The Playbook or agent calls `pull_incident_changes` with the watermark it stored on the previous run, applies the returned changes to Cases, and stores the new watermark.
 
 Because `pull_incident_changes` excludes the integration user's own writes, the LC → SN → LC round trip does not re-import what the extension itself mirrored.
 

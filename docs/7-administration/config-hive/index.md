@@ -18,6 +18,8 @@ The Config Hive is LimaCharlie's hierarchical configuration store. It provides a
 - [SOPs](../../9-ai-sessions/sops.md) - Standard Operating Procedures that AI agents read and follow
 - [Organization Notes](../../9-ai-sessions/org-notes.md) - Free-form reference documents about the organization, read by analysts and AI agents
 
+Other features store their records in hives too, for example false positive rules, saved queries, playbooks, AI agents, extension configurations, Cloud Security and Email Security. Run `limacharlie hive list-types` to print the names of the most common hives.
+
 ## Restricting Records
 
 Tag a record `acl:<scope>` to restrict its `data` to members of that scope. Other users still see the record's name and metadata. See [Resource ACLs](../access/resource-acls.md).
@@ -31,7 +33,7 @@ Hive records can be:
 - Version controlled using the Git Sync extension
 
 !!! warning "Most new records are disabled by default"
-    Most new Hive records — D&R rules, FP rules, secrets, lookups, YARA sources, cloud sensors, AI skills, playbooks, etc. — are created **disabled** unless the request explicitly sets `usr_mtd.enabled: true`. A disabled record is stored normally but is skipped by every consumer that respects the flag (rules don't fire, lookups aren't queried, AI skills aren't enumerated). When debugging "the record exists but nothing happens", check `usr_mtd.enabled` first.
+    Most new Hive records (D&R rules, FP rules, secrets, lookups, YARA sources, cloud sensors, AI skills, playbooks and others) are created **disabled** unless the request explicitly sets `usr_mtd.enabled: true`. A disabled record is stored normally but is skipped by every consumer that respects the flag (rules don't fire, lookups aren't queried, AI skills aren't enumerated). When debugging "the record exists but nothing happens", check `usr_mtd.enabled` first.
 
     Some hives do the opposite: a new record sent without any `usr_mtd` is created **enabled**. These include Application Control and Network Control policies and rules, Host Posture rules, ACL scopes and extension configurations. If you send `usr_mtd` without `enabled`, the new record is disabled in every hive, so always set `enabled` explicitly.
 

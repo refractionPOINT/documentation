@@ -188,7 +188,7 @@ infrastructure and license findings are complete and still close normally.
 | `sast_rules_hive_unavailable` | This deployment cannot read code rules yet. | Nothing; it is fixed on LimaCharlie's side. |
 
 The rules that failed are listed by record key, rule id and the engine's error. On
-the **Code security** page, a repository's **Details** drawer lists them, each
+the **Code Security** page, a repository's **Details** drawer lists them, each
 linking to its record in Code rules. In the API and `limacharlie cloudsec code repos` output, a repository
 that static analysis covered also carries:
 

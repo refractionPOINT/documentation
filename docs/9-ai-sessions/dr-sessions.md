@@ -419,6 +419,20 @@ mcp_servers:
       API_KEY: hive://secret/tool-api-key
 ```
 
+#### Registry MCP Server
+
+On an `ai_agent` record, you can pick a server by its name in the [MCP registry](https://registry.modelcontextprotocol.io). LimaCharlie looks up how to run it when the session starts. This field has no effect in a rule's inline `profile`.
+
+```yaml
+registry_mcp_servers:
+  - server_name: com.example/threat-intel
+    version: 1.2.0  # Optional. Default: the latest version
+    headers:
+      Authorization: hive://secret/threat-intel-token
+```
+
+Each entry can also set `env` and `variables`. Values in `headers` and `env` can use `hive://secret/`. You can list up to 50 servers, and a name can appear only once. If a server cannot be resolved, the session starts without it.
+
 ## Examples
 
 ### Example 1: Basic Detection Investigation
@@ -652,6 +666,9 @@ This approach keeps D&R rules clean and lets you update the agent's behavior (pr
 !!! tip "Reuse the same definition from the CLI"
     The same `ai_agent` Hive record can be used as a template from the CLI with `limacharlie ai start-session --definition <name>`. Individual fields (prompt, model, budget, tool list, environment, credentials) can be overridden per run, so one definition doubles as both a D&R-driven agent and an ad-hoc CLI template. See [Command Line Interface](cli.md#limacharlie-ai-start-session) for the full list of override flags.
 
+!!! tip "Start from the console catalog"
+    On the organization's **AI Agents** page, **Manage AI Agents/Teams** opens a catalog of ready-made agents and teams. Choose one and click **Install with AI**: an AI session installs it in the organization with you. To run an agent by hand, open the actions menu on its row and choose **Trigger agent**. You can add context as a JSON object. This needs [`ai_agent.exec`](../8-reference/permissions.md).
+
 #### AI Agent Record Fields
 
 The same record can also supply a one-shot model call from the [`ask ai` detection operator](../8-reference/detection-logic-operators.md#ask-ai). That operator uses the provider credentials, `prompt`, `data` and `model`. Every credential form a session accepts works, including [Anthropic Workload Identity Federation](workload-identity-federation.md#use-wif-with-the-ask-ai-operator) (`auth: federation`), whose short-lived tokens LimaCharlie renews in the background so evaluations do not wait for them. For ordinary calls, `prompt` is a system message and `max_tokens` limits output. With [decision questions](../8-reference/detection-logic-operators.md#decision-questions), the prompt and event data form shared input; only OpenAI API-key agents are supported, the default model is `gpt-6-luna`, and the record model takes precedence, so use a separate record without `model` (or with a decision-capable model) for question rules. The decision API does not receive `max_tokens`. It ignores session names, LimaCharlie credentials, tool permissions, plugins, turns, budget, lifetime, debounce, environment, MCP servers and `system_prompt_suffix`. Configure those fields for `start ai agent` when the record serves both purposes.
@@ -683,7 +700,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `one_shot` | boolean | No | Auto-terminate after initial task. The agent still takes as many turns and tool calls as the task needs, up to `max_turns`; the session ends when it returns its final answer. |
 | `environment` | map | No | Environment variables (values can use `hive://secret/`). |
 | `mcp_servers` | map | No | External/third-party MCP server configurations. Not needed for LimaCharlie access (handled by the auto-installed CLI). |
-| `registry_mcp_servers` | list | No | MCP servers from the public MCP registry, resolved when the session starts. Each entry has a `server_name` and, optionally, `version`, `headers`, `env` and `variables`. At most 50. |
+| `registry_mcp_servers` | list | No | MCP servers from the public MCP registry, resolved when the session starts. Each entry has a `server_name` and, optionally, `version`, `headers`, `env` and `variables`. At most 50. See [Registry MCP Server](#registry-mcp-server). |
 | `debounce_key` | string | No | Runs one session at a time for this key. See [Debounced Sessions](#debounced-sessions). Not templated: for a key per sensor or host, set `debounce_key` on the rule's action. |
 
 ## Best Practices

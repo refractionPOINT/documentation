@@ -35,6 +35,8 @@ Adapter Type: `threatlocker`
 | `dedupe_ttl` | no | How long a record id is remembered to suppress re-shipping. Default 7 days. |
 | `retry_base_delay` / `max_retry_delay` / `max_retry_attempts` | no | Transient-failure retry tuning. |
 
+Write durations, including a feed's `window`, as integers in nanoseconds on the command line and in a Cloud Adapter or [External Adapter](../cloud-managed.md) record. In a local YAML configuration file, write them as strings such as `5m`: plain integers are rejected there.
+
 ### Feed fields
 
 Each entry in `feeds` describes one ThreatLocker `*GetByParameters` endpoint to poll.
@@ -49,7 +51,7 @@ Each entry in `feeds` describes one ThreatLocker `*GetByParameters` endpoint to 
 | `timestamp_field` | no | Path to the record's event time, supports `/`-separated nested paths. Default `dateTime`. |
 | `id_field` | no | Path to the record's stable identifier, used for deduplication. Falls back to common id fields, then a content hash. |
 | `max_pages` | no | Caps pages fetched per poll. Default `100`. |
-| `window` | no | A Go duration in **nanoseconds**, e.g. `300000000000` for 5 minutes. When set, rewrites `startDate` / `endDate` in the request body on every poll to a rolling `[now-window-poll_interval, now]` range. **Required** for endpoints that mandate a date range (`ActionLog`, `SystemAudit`). The overlap with the previous poll is absorbed by the deduper. |
+| `window` | no | A duration in **nanoseconds**, e.g. `300000000000` for 5 minutes (`5m` in a local YAML configuration file). When set, rewrites `startDate` / `endDate` in the request body on every poll to a rolling `[now-window-poll_interval, now]` range. **Required** for endpoints that mandate a date range (`ActionLog`, `SystemAudit`). The overlap with the previous poll is absorbed by the deduper. |
 | `start_date_field` / `end_date_field` | no | Override the request-body field names used by `window`. Defaults: `startDate` / `endDate`. |
 
 ### Default feeds
@@ -144,7 +146,7 @@ threatlocker:
       id_field: approvalRequestId
     - name: unified_audit
       url: ActionLog/ActionLogGetByParametersV2
-      window: 300000000000   # 5 minutes, in nanoseconds
+      window: 300000000000   # 5 minutes, in nanoseconds (5m in a local YAML file)
       parameters:
         paramsFieldsDto: []
         groupBys: []
@@ -156,7 +158,7 @@ threatlocker:
       id_field: actionLogId
     - name: system_audit
       url: SystemAudit/SystemAuditGetByParameters
-      window: 300000000000   # 5 minutes, in nanoseconds
+      window: 300000000000   # 5 minutes, in nanoseconds (5m in a local YAML file)
       parameters:
         viewChildOrganizations: false
       id_field: systemAuditId
@@ -195,7 +197,7 @@ Click `Complete Cloud Installation`. LimaCharlie will authenticate against the P
 
 ## Sample Rule
 
-The adapter ships each record under an `EventType` matching the feed's `name`. For the default feed set, that gives `approval_request`, `unified_audit`, and `system_audit` — so D&R rules can route directly on the feed.
+The adapter ships each record under an `EventType` matching the feed's `name`. For the default feed set, that gives `approval_request`, `unified_audit`, and `system_audit`, so D&R rules can route directly on the feed.
 
 This is the case with `platform: json`. With `platform: threatlocker`, which adapters created in the web app use, the type also carries the status or action, such as `approval_request.pending` or `unified_audit.execute`. The rule below matches both:
 

@@ -740,7 +740,7 @@ Passing validation only proves the syntax. A replay with no hits doesn't prove t
 
 ### Step 3: Browse the Community Rules library
 
-In the web app, **Automation → Rules → Add Rule → Community Library**. Thousands of third-party rules from Anvilogic, Sigma, Panther, and Okta. Search by ATT&CK technique, CVE, or keyword, click "Load Rule", and the AI converter renders it as native LimaCharlie YAML in your editor. Use it for one-off additions and as a source of ideas for Step 2, and run the same validate, test and replay steps before you keep a rule. See [Community Rules](../3-detection-response/managed-rulesets/community-rules.md).
+In the web app, **Automation → D&R Rules → New Rule → Community Library**. Thousands of third-party rules from Anvilogic, Sigma, Panther, and Okta. Search by ATT&CK technique, CVE, or keyword, click "Load Rule", and the AI converter renders it as native LimaCharlie YAML in your editor. Use it for one-off additions and as a source of ideas for Step 2, and run the same validate, test and replay steps before you keep a rule. See [Community Rules](../3-detection-response/managed-rulesets/community-rules.md).
 
 ### EDR event types you'll detect on most often
 
@@ -1798,9 +1798,9 @@ respond:
     extension name: ext-velociraptor
     extension action: collect
     extension request:
-      artifact_list: ['Windows.KapeFiles.Targets']
+      artifact_list: ['Windows.Triage.Targets']
       sid:  '{{ .routing.sid }}'
-      args: '{{ "EventLogs=Y" }}'
+      args: '{{ "Targets=[\"EventLogs\"]" }}'
       collection_ttl: 3600
       retention_ttl: 7
       ignore_cert: false
@@ -1941,7 +1941,7 @@ The rule reports and stops there on purpose. An AI agent fills these lists, and 
 
 ### Threat-feed-rule pattern
 
-Many feeds publish signatures, not just IOCs. To use one, fetch the feed on a schedule from your own CI, convert its signatures to D&R rules, and commit them to your IaC repo. For IOC feeds, the [threat feed tutorial](../3-detection-response/tutorials/threat-feed-rule.md) shows the lookup rule. Treat the converted rules as untrusted — replay each before enabling, suppress aggressively, classify outcomes for tuning.
+Many feeds publish signatures, not just IOCs. To use one, fetch the feed on a schedule from your own CI, convert its signatures to D&R rules, and commit them to your IaC repo. Treat the converted rules as untrusted — replay each before enabling, suppress aggressively, classify outcomes for tuning. For IOC feeds, the [threat feed tutorial](../3-detection-response/tutorials/threat-feed-rule.md) shows the lookup rule.
 
 ---
 

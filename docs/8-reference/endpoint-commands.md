@@ -11,7 +11,7 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [cert\_store\_list](#cert_store_list) | [CERT\_STORE\_LIST\_REP](edr-events.md#cert_store_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [container\_list](#container_list) | [CONTAINER\_LIST\_REP](edr-events.md#container_list_rep) |  |  | ☑️ |  |  |
 | [crash\_dump\_info](#crash_dump_info) | [CRASH\_DUMP\_INFO\_REP](edr-events.md#crash_dump_info_rep) |  | ☑️ |  |  |  |
-| deny\_tree | N/A | ☑️ | ☑️ | ☑️ |  |  |
+| [deny\_tree](#deny_tree) | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [dir\_find](#dir_find) | [DIR\_FIND\_REP](edr-events.md#dir_find_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [dir\_find\_hash](#dir_find_hash) | [DIR\_FINDHASH\_REP](edr-events.md#dir_findhash_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [dir\_list](#dir_list) | [DIR\_LIST\_REP](edr-events.md#dir_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
@@ -75,7 +75,7 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [run](#run) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [seal](#seal) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [segregate\_network](#segregate_network) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
-| set\_performance\_mode | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
+| [set\_performance\_mode](#set_performance_mode) | [RECEIPT](edr-events.md#receipt) |  | ☑️ |  |  |  |
 | shutdown | [RECEIPT](edr-events.md#receipt) (not guaranteed) | ☑️ | ☑️ |  |  |  |
 | [toaster\_notify](#toaster_notify) | [TOASTER\_NOTIFY\_REP](edr-events.md#toaster_notify_rep) | ☑️ | ☑️ |  |  |  |
 | [uninstall](#uninstall) | SERVICE\_UNINSTALL\_REP (with `--native`) | ☑️ | ☑️ | ☑️ |  |  |
@@ -84,12 +84,16 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [upgrade\_core](#upgrade_core) | SERVICE\_UPGRADE\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [yara\_scan](#yara_scan) | [YARA\_DETECTION](edr-events.md#yara_detection) | ☑️ | ☑️ | ☑️ |  |  |
 | yara\_update | N/A | ☑️ | ☑️ | ☑️ |  |  |
-| epp\_status | [EPP\_STATUS\_REP] | ☑️ | ☑️ |  |  |  |
-| [epp\_scan](#epp_scan) | [EPP\_SCAN\_REP] |  | ☑️ |  |  |  |
-| [epp\_list\_exclusions](#epp_list_exclusions) | [EPP\_LIST\_EXCLUSIONS\_REP] |  | ☑️ |  |  |  |
-| [epp\_add\_exclusion](#epp_add_exclusion) | [EPP\_ADD\_EXCLUSION\_REP] |  | ☑️ |  |  |  |
-| [epp\_rem\_exclusion](#epp_rem_exclusion) | [EPP\_REM\_EXCLUSION\_REP] |  | ☑️ |  |  |  |
-| [epp\_list\_quarantine](#epp_list_quarantine) | [EPP\_LIST\_QUARANTINE\_REP] |  | ☑️ |  |  |  |
+| [varist\_scan](../5-integrations/extensions/limacharlie/varist.md#varist_scan) | VARIST\_SCAN\_FILE\_REP, VARIST\_SCAN\_REP |  | ☑️ | ☑️ |  |  |
+| [varist\_start](../5-integrations/extensions/limacharlie/varist.md#varist_start) | VARIST\_START\_REP |  | ☑️ | ☑️ |  |  |
+| [varist\_status](../5-integrations/extensions/limacharlie/varist.md#varist_status) | VARIST\_STATUS\_REP |  | ☑️ | ☑️ |  |  |
+| [varist\_stop](../5-integrations/extensions/limacharlie/varist.md#varist_stop) | VARIST\_STOP\_REP |  | ☑️ | ☑️ |  |  |
+| [epp\_status](../5-integrations/extensions/limacharlie/epp.md#endpoint-protection-commands) | EPP\_STATUS\_REP | ☑️ | ☑️ |  |  |  |
+| [epp\_scan](#epp_scan) | EPP\_SCAN\_REP |  | ☑️ |  |  |  |
+| [epp\_list\_exclusions](#epp_list_exclusions) | EPP\_LIST\_EXCLUSIONS\_REP |  | ☑️ |  |  |  |
+| [epp\_add\_exclusion](#epp_add_exclusion) | EPP\_ADD\_EXCLUSION\_REP |  | ☑️ |  |  |  |
+| [epp\_rem\_exclusion](#epp_rem_exclusion) | EPP\_REM\_EXCLUSION\_REP |  | ☑️ |  |  |  |
+| [epp\_list\_quarantine](#epp_list_quarantine) | EPP\_LIST\_QUARANTINE\_REP |  | ☑️ |  |  |  |
 
 ## Command Descriptions
 
@@ -465,6 +469,28 @@ One dump:
 ```bash
 limacharlie task send --sid <SID> --task 'crash_dump_info --file-path "C:\\Windows\\Minidump\\102526-12345-01.dmp"'
 ```
+
+---
+
+### deny_tree
+
+Kill a process and all its running descendants, and keep killing any new process started in that tree. The sensor drops the block after about 10 minutes without a new process to kill.
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:**
+
+- `atom` (positional): Atom of the process at the root of the tree, such as the `routing/this` value of its `NEW_PROCESS` event. To give several, put them in one quoted value separated by spaces: `deny_tree "<ATOM_1> <ATOM_2>"`
+
+**Response Event:** None.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'deny_tree <ATOM>'
+```
+
+In a D&R rule on `NEW_PROCESS`, use `deny_tree <<routing/this>>` for the new process, or `deny_tree <<routing/parent>>` for its parent. On other events, `<<routing/parent>>` is the process that produced the event.
 
 ---
 
@@ -1299,7 +1325,7 @@ Export a dump of recent events from the sensor's local event cache.
 
 Without a filter, the whole cache is dumped.
 
-**Response Event:** HISTORY_DUMP_REP. Each dumped event arrives as an event of its own type, and `HISTORY_DUMP_REP` marks the end of the dump. A dumped event leaves the cache, so a second dump does not return it again.
+**Response Event:** HISTORY_DUMP_REP. Each dumped event arrives as an event of its own type, and `HISTORY_DUMP_REP` marks the end of the dump. On Chrome and Edge, a [RECEIPT](edr-events.md#receipt) event marks the end instead. A dumped event leaves the cache, so a second dump does not return it again.
 
 **Usage Example:**
 
@@ -1532,7 +1558,7 @@ limacharlie task send --sid <SID> --task 'os_kill_process --pid 1234'
 
 ### os_packages
 
-List installed software packages on the endpoint.
+List installed software packages on the endpoint. On Chrome and Edge, list the extensions and apps installed in the browser.
 
 **Platforms:** macOS | Windows | Linux | Chrome | Edge
 
@@ -1948,6 +1974,7 @@ Execute a command or script on the endpoint (out-of-band execution).
 - `--interpreter` (optional): Interpreter to run the payload with
 - `--user` (optional): Run the command as this user instead of as the sensor
 - `--timeout` (optional): Number of seconds to wait for the command to end (default: 30)
+- `--is-ignore-cert` (optional): Ignore SSL certificate mismatches when downloading the payload
 
 **Response Event:** [RECEIPT](edr-events.md#receipt). Its `ERROR` is the exit status of the command, `FILE_PATH` is the command line that was run, and `STDOUT` and `STDERR` hold its output.
 
@@ -1999,6 +2026,28 @@ On the endpoint agent (macOS, Windows, Linux), the `ERROR` says what happened:
 
 ```bash
 limacharlie task send --sid <SID> --task 'segregate_network'
+```
+
+---
+
+### set_performance_mode
+
+Turn performance mode on or off. In performance mode, a Windows sensor stops collecting file, named pipe and document events, which lowers its cost on servers with heavy disk activity.
+
+If the organization uses the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md), the extension's next update to the sensor sets the mode its Performance Rules call for. Use those rules for a lasting change, or to set the mode on many sensors.
+
+**Platforms:** Windows
+
+**Parameters:**
+
+- `--is-enabled` (optional): Turn performance mode on. Without it, the command turns performance mode off
+
+**Response Event:** [RECEIPT](edr-events.md#receipt)
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'set_performance_mode --is-enabled'
 ```
 
 ---

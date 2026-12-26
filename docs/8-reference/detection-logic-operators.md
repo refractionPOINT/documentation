@@ -190,6 +190,16 @@ Example:
 op: is 64 bit
 ```
 
+### is windows, is linux, is mac, is chrome and other shorthands
+
+These operators take no additional arguments. `is windows`, `is linux`, `is mac`, `is net` (the `vpn` platform), `is text`, `is json`, `is gcp` and `is carbon_black` match if the Sensor is of that platform. `is chrome` matches the Chrome browser sensor on every operating system. For any other platform, use [`is platform`](#is-platform).
+
+Example:
+
+```yaml
+op: is windows
+```
+
 ### is platform
 
 Checks if the event under evaluation is from a sensor of the given platform.
@@ -447,7 +457,7 @@ Event data is sent to the configured provider. The same resource ACL egress rest
 The answer is attached to the detection under `mtd.ai_agent_<name>`. Response templates read it from there:
 
 - In a `report` action's `detect_data` and `metadata`, the template context is the detection, so write `{{ .mtd.ai_agent_<name>.<field> }}`. The original event is at `.detect.event`.
-- An `extension request` or `service request` is built from the event unless it sets `based on report: true`. With it, the request is built from the detection the preceding `report` made, so the same `.mtd.ai_agent_<name>.<field>` paths work.
+- An `extension request` is built from the event unless it sets `based on report: true`. With it, the request is built from the detection the preceding `report` made, so the same `.mtd.ai_agent_<name>.<field>` paths work.
 - The report's `name` is templated against the event, so it cannot include the answer.
 
 Name the `ai_agent` record with letters, digits and underscores. Go templates cannot read a field name that contains a hyphen, so `{{ .mtd.ai_agent_cmdline-triage.verdict }}` fails. A record named `cmdline_triage` gives `{{ .mtd.ai_agent_cmdline_triage.verdict }}`.

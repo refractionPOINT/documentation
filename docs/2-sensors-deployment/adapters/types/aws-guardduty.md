@@ -28,7 +28,7 @@ If collecting GuardDuty logs via an S3 bucket, you will need the following param
 - `access_key` - The AWS access key for the API key
 
 !!! warning "The S3 adapter deletes files after reading them"
-    Each object is deleted from the bucket once it is ingested, and the key needs the `s3:DeleteObject` permission. To keep your logs, point the Adapter at a copy of the data. See [S3](s3.md) for the required permissions.
+    Unless `single_load` is `true`, each object is deleted from the bucket once it is ingested, and the key needs the `s3:DeleteObject` permission. To collect continuously and still keep your logs, point the Adapter at a copy of the data. See [S3](s3.md) for the options and required permissions.
 
 The following command will create an Adapter using the (1) Adapter binary and (2) logs stored in an S3 bucket:
 

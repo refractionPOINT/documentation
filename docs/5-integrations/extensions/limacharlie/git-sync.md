@@ -112,8 +112,9 @@ because the workflow may come later. Such a rule starts nothing. When the
 workflow in the same organization. It warns when that workflow does not
 exist, has no policy, or has a policy whose `dr_rules` does not list the
 rule. It also warns when an emergency stop keeps a workflow it synced from
-running, and gives the stop ID to lift. The warnings, at most 20, are in the reply to the sync and in its
-`apply` event, as `warnings`. They do not fail the sync.
+running, and gives the stop ID to lift. The warnings, at most 20, are in the
+reply to the sync and in its `apply` event, as `warnings`. They do not fail
+the sync.
 
 ## Repository structure
 

@@ -321,9 +321,9 @@ You need Linux or macOS, on x86-64 or ARM64, with CPython 3.13 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
 `limacharlie` 5.25.0 has these commands, but not yet the toolchain that some of
-them download, so `init`, `lock`, `build` and `test` work with the first release
-that has both. Version 5.24.0 and earlier have older, experimental Workflows
-commands that do not work with this format.
+them download. `init`, `lock`, `validate`, `build` and `test` work with the
+first release that has both. Versions 5.24.0 and earlier have older,
+experimental Workflows commands that do not work with this format.
 
 ```bash
 pip install limacharlie pytest

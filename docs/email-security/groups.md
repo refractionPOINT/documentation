@@ -190,10 +190,17 @@ for the shared conventions.
 ## Opt-in Cases detection pack
 
 In **Email Security → Settings → Additional protection**, install the
-**Email Security Cases pack** after enabling Cases. The pack creates ordinary `dr-general` rules with your credentials. It
-only reports detections; it does not change verdicts, dispositions or placement.
-Installation needs permission to call the extension and read/write detection
-rules. Removal also needs detection-rule delete permission.
+**Email Security Cases pack** after enabling Cases. The pack creates ordinary
+`dr-general` rules with your credentials. It only reports detections; it does not
+change verdicts, dispositions or placement. Installation needs permission to call
+the extension and read/write detection rules. Removal also needs detection-rule
+delete permission.
+
+To install the pack as code, call the read-only `get_cases_pack` action of the
+`ext-email-security` extension. It returns the pack's records, each with its hive,
+key and data, for you to write with your own credentials. `get_dlp_pack` does the
+same for the rules and lookups of the
+[outbound data loss pack](detections.md#outbound-data-loss-detections).
 
 The pack reports:
 

@@ -66,8 +66,7 @@ once a day while it stays disabled — see
 ### Editing preserves what you did not touch
 
 The console's **Policies** page edits every record type except `hunt_defaults`,
-which it shows read-only, and saves are
-**patch-preserving**: fields the form does not manage are written back exactly as
+which it shows read-only. Saves are **patch-preserving**: fields the form does not manage are written back exactly as
 they were. Editing a policy record in the UI never silently drops a field you set
 through the API or through
 [Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture).

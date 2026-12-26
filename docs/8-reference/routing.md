@@ -131,8 +131,8 @@ These let you connect events to each other — see [Event Correlation](#event-co
 | `tags` | array[string] | The sensor's tags at the moment the event was generated. Note: this reflects tags *at event time*, which may differ from the sensor's current tags. |
 | `replayed` | boolean (optional) | Present, and `true`, only on an event the sensor sent again because LimaCharlie had not yet confirmed it as stored. Only appears for sensors and organizations that use [durable telemetry delivery](../2-sensors-deployment/endpoint-agent/durable-delivery.md). A replayed event has a new `event_id`. Events that are not replays do not carry the field. |
 | `latency` | integer | Milliseconds between `event_time` and the moment LimaCharlie processed the event. Set on every event a sensor or adapter sends. See [Understanding Latency](latency.md). |
-| `event_time_pinned` | boolean (optional) | Present, and `true`, only when the source sent a time that cannot be right, such as a negative one or one more than a year in the future. `event_time` is then the time LimaCharlie received the event, and `latency` is `0`. |
-| `original_event_time` | string (optional) | Present only with `event_time_pinned`: the time the source sent, as a decimal string. |
+| `event_time_pinned` | boolean (optional) | Present, and `true`, only when the source sent a time that cannot be right: a negative time, or one more than a year in the future. `event_time` is then the time LimaCharlie received the event, and `latency` is `0`. |
+| `original_event_time` | string (optional) | Present only with `event_time_pinned`: the time the source sent, as a decimal string. A negative time shows as a very large number. |
 
 > **Note:** Cloud-adapter and SaaS-log events (Office 365, GCP, Okta, etc.) carry the identity, event-description, and platform fields, but typically do **not** carry `parent`/`target` or process hashes, which only make sense for EDR telemetry. Their `this` is only an identifier generated for the event, and their `int_ip` is empty.
 

@@ -317,9 +317,10 @@ aws_role_session_name: acme-security-audit
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the AWS-specific checks follow.
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The AWS-specific checks follow.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
@@ -461,8 +462,8 @@ never read.
 
 Everything else behaves as before. Other collectors and checks still try every
 region. A refusal there still shows as a failed check under **Needs attention**,
-even when an SCP you recognize is the cause. Adding a permission to the role only fixes a refusal that is a real
-permission gap.
+even when an SCP you recognize is the cause. Adding a permission to the role only
+fixes a refusal that is a real permission gap.
 
 A policy shape Cloud Security cannot interpret blocks nothing. The scan then
 behaves as it did without this feature. The organization's management account

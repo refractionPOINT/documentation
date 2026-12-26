@@ -3,7 +3,7 @@
 For evidence-chain, lineage, runtime-check and remediation reason codes, see
 [Unknown, partial and refusal reasons](reasons.md).
 
-Start with the **Set up code security** checklist on the **Code security** page,
+Start with the **Set up code security** checklist on the **Code Security** page,
 if it is shown. It names what is not set up and links to the fix. From the CLI,
 `limacharlie cloudsec code status` shows whether scans run and what failed.
 

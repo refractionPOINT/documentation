@@ -155,7 +155,7 @@ For real-time interaction, connect to the session via WebSocket:
 
 ```javascript
 const ws = new WebSocket(
-  'wss://ai.limacharlie.io/v1/sessions/{sessionId}/ws?token={jwt}'
+  'wss://ai.limacharlie.io/v1/ws/sessions/{sessionId}?token={jwt}'
 );
 
 ws.onmessage = (event) => {
@@ -305,9 +305,9 @@ Several [Profile Options](#profile-options) act as automatic termination trigger
 cumulative AI cost exceeds the cap, and `one_shot` after the initial task. For
 sessions started through the API or by a D&R rule, `ttl_seconds` also sets the
 session lifetime (capped at 24 hours). A platform maximum session duration, set by
-your organization's tier, also applies. When one of these is reached the session moves to `ended` with the matching `end_reason` below. A session
-stopped by `max_turns` or `max_budget_usd` keeps the `end_reason` it would otherwise
-have (`completed` for Claude sessions) and also carries `limit_reached` (`max_turns`
+your organization's tier, also applies. When one of these is reached the session
+moves to `ended` with the matching `end_reason` below. A session stopped by
+`max_turns` or `max_budget_usd` keeps the `end_reason` it would otherwise have (`completed` for Claude sessions) and also carries `limit_reached` (`max_turns`
 or `max_budget_usd`), so you can tell it from a session that finished its work.
 
 ### End Reasons
@@ -396,6 +396,8 @@ curl -X POST https://ai.limacharlie.io/v1/io/sessions/{sessionId}/download \
   -H "Content-Type: application/json" \
   -d '{"path": "/workspace/output.txt"}'
 ```
+
+The signed URL arrives as a [`download_url`](api-reference.md#download_url) message on the session's WebSocket, so connect to it before you send this request.
 
 1. Download the file from the signed URL:
 
@@ -489,12 +491,8 @@ Claude: Here's how to create a D&R rule for detecting PowerShell
 
 | Operation | Limit |
 |-----------|-------|
-| Registration requests | 10/minute per user |
-| Session creation | 10/minute per user |
+| API requests | 10/second per user, with bursts of up to 20 |
 | Maximum concurrent sessions | 10 per user |
-| WebSocket messages | 100/second per connection |
-| Prompts | 60/minute per session |
-| File uploads | 10/minute per session |
 
 ## Troubleshooting
 

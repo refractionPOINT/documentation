@@ -21,6 +21,7 @@ Trigger a CLI command as a D&R rule response action using `extension request`:
 Field descriptions:
 
 - `command_line`: the CLI command to execute, without the leading `limacharlie`.
+- `command_tokens`: the same command as a list of arguments. Use it instead of `command_line` when an argument can contain spaces or quotes, such as a value taken from the event.
 - `credentials`: a reference to stored credentials in the [secrets manager](../7-administration/config-hive/secrets.md), used to authenticate the CLI command. The secret holds `ORG_ID/API_KEY`, or `ORG_ID/API_KEY/USER_ID` for a user API key.
 
 The extension runs version 4 of the CLI, so use the [v4 syntax](sdks/python-sdk-v4.md). The command must start with one of `replay`, `query`, `configs`, `spotcheck`, `detections`, `events`, `audit`, `hive`, `create_org`, `schema`, `mass-tag` or `sensors`. A request cannot attach files, so commands that read a local file, such as `configs push`, cannot be used.

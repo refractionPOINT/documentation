@@ -75,6 +75,12 @@ limacharlie cloudsec compliance report --framework cis-gcp
 limacharlie cloudsec compliance report --assignment prod-cis
 limacharlie cloudsec compliance frameworks
 limacharlie cloudsec compliance assignments
+limacharlie cloudsec compliance run --assignment prod-cis                             # assess now and save the result
+limacharlie cloudsec compliance runs --assignment prod-cis --framework cis-gcp
+limacharlie cloudsec compliance export --run-id <run_id> --format pdf -o run.pdf
+limacharlie cloudsec compliance events --assignment prod-cis --days 30                # control results that changed
+limacharlie cloudsec compliance attestations --assignment prod-cis --framework cis-gcp
+limacharlie cloudsec compliance attest --assignment prod-cis --framework cis-gcp --input-file attestation.json
 
 # Sensors <-> cloud assets
 limacharlie cloudsec resolve sensors $SID1 $SID2

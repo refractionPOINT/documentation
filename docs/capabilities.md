@@ -106,7 +106,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Lists the software installed on each computer and matches it to known vulnerabilities (CVEs), ranked with CISA KEV, EPSS and your asset tags, so you patch what is being exploited first.
 - Good fit for: Organizations that want to know which computers need patching.
-- Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux)
+- Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux), [Reliable Tasking](#reliable-tasking)
 - You provide: Nothing beyond the sensors.
 - Onboarding: `optional`
 - Set up: [Vulnerability Reporting](5-integrations/extensions/limacharlie/vulnerability-reporting.md)
@@ -153,7 +153,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Shows the status of Microsoft Defender on each Windows computer, brings its alerts into LimaCharlie and runs Defender commands such as scans.
 - Good fit for: Windows computers that use Microsoft Defender.
-- Requires: [EDR sensor](#edr) 4.33.5 or later on Windows
+- Requires: [EDR sensor](#edr) 4.33.5 or later on Windows, [Event collection (Exfil)](#exfil), [Artifact collection](#artifacts)
 - You provide: Nothing beyond the sensors.
 - Onboarding: `optional`
 - Set up: [EPP](5-integrations/extensions/limacharlie/epp.md)

@@ -380,7 +380,7 @@ Consistent tagging enables searching across multiple investigations:
 | All ransomware incidents | `impact:ransomware` |
 | APT activity | `actor:apt-*` |
 | Critical asset compromises | `asset:crown-jewels` |
-| Open investigations | None: filter on the `status` field (`in_progress`) |
+| Open investigations | No tag. Use the `status` field instead, for example `in_progress` |
 | Phishing-originated attacks | `root-cause:phishing` |
 | MFA gaps | `gap:no-mfa` |
 | Specific customer (MSSP) | `customer:acme-corp` |

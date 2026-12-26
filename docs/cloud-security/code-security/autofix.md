@@ -26,7 +26,7 @@ AutoFix needs:
   does not include it. See [Permissions](containment-setup.md#permissions).
 
 There is no separate policy switch. Once the permissions are granted, the
-**Code security** Overview tab stops showing **Automated fixes** as needing
+**Code Security** Overview tab stops showing **Automated fixes** as needing
 setup, and `limacharlie cloudsec code capabilities` reports `fix_pull_requests`
 as `available`.
 

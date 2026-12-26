@@ -10,7 +10,7 @@ inspect the full YAML/JSON, edit, enable, disable or delete any rule. Reading ta
 The catalog shows each rule’s human name alongside its record ID, class, authored
 severity, and scoring strength. Weight is scaled by confidence before matching
 signals contribute to the verdict. Response automations are configured separately
-under **Policy → Response automations**.
+under **Policies → Response automations**.
 
 ## Default rules and ownership
 
@@ -137,7 +137,7 @@ limacharlie hive set --hive-name dr-mail --key vendor-bank-change \
 | `phase` | ✅ | `pre_verdict` or `post_verdict` — see below |
 | `detect` | ✅ | A standard D&R detect block over the MDM |
 | `class` | — | `signal` (default), `detection` or `graymail` |
-| `weight` | ✅ for `signal` and `detection` | 1–100 for `signal` and `detection`. **Omit the field for `graymail`**; the Hive rejects any weight other than `0` for that class |
+| `weight` | ✅ for `signal` and `detection` | 1–100 for `signal` and `detection` (`0` only for an [inspection-only rule](rule-reference.md#limits)). **Omit the field for `graymail`**; the Hive rejects any weight other than `0` for that class |
 | `confidence` | — | 0–100, **default 100**. An author who does not express a confidence means "when this fires, it is right" |
 | `shared_fact` | — | Optional group for overlapping scoring signals. Only the strongest weighted contribution in the group counts; not allowed on graymail or response rules |
 | `respond` | — | Native responses, `post_verdict` only |

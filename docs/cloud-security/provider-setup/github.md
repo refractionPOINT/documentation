@@ -90,7 +90,7 @@ or an unsigned build claim remains an assertion.
 
 ### GitHub's own alerts, and what happens to them
 
-With the two alert permissions granted, GitHub's own security products become a second
+With the three alert permissions granted, GitHub's own security products become a second
 *source* rather than a second worklist:
 
 - A **Dependabot** alert for an advisory LimaCharlie already found in the same repository

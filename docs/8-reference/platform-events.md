@@ -377,7 +377,7 @@ Enables performance mode in the kernel (e.g., disables file tracking on Windows)
 
 ### SYNC
 
-Internal event used as a heartbeat to the cloud. Sent by default every 10 minutes.
+Internal event used as a heartbeat to the cloud. Sent by default every 5 minutes.
 
 ### UNLOAD_KERNEL
 

@@ -48,14 +48,15 @@ outcomes for bulk jobs. See [enforcement](messages.md#enforcement).
 
 ## Permissions
 
-Four, rather than the usual get/set pair, because Email Security asks to be
-trusted with four separable things — plus one command that is not any of them:
+Five, rather than the usual get/set pair, because Email Security asks to be
+trusted with five separable things — plus one command that is not any of them:
 
 | Permission | Covers |
 |---|---|
 | `mailsec.get` | Read the product's own view: queue, drawer, campaigns, senders, audit trail |
 | `mailsec.set` | Change triage state — resolving a user report |
 | `mailsec.act` | Remediate live mail at the provider; submit and withdraw samples |
+| `mailsec.detonate` | Request link detonation for a stored message through the [API](api-reference.md#writes); requires `mailsec.get` as well. `mailsec.act` also allows it |
 | `mailsec.get.eml` | Download the original bytes of a message; requires a logged justification |
 | `mailsec.act` **and** `billing.ctrl` **and** `user.ctrl` | `tenant purge`, in both its preview and its destructive form. Owner-level authority, the same trio deleting the organization requires — there is no separate "owner" permission |
 
@@ -108,6 +109,7 @@ limacharlie mailsec submission withdraw <submission_id>
 # Campaigns: one attack, triaged once
 limacharlie mailsec campaign list --min-members 3
 limacharlie mailsec campaign get <campaign_id>
+limacharlie mailsec campaign members <campaign_id> --limit 200
 limacharlie mailsec campaign action <campaign_id> --action quarantine_message              # preview
 limacharlie mailsec campaign action <campaign_id> --action quarantine_message --confirm <token>
 
@@ -125,6 +127,9 @@ limacharlie mailsec report reopen <report_id>
 # Custom rules
 limacharlie mailsec rule validate --file rule.json --rule-id custom-lookalike
 limacharlie mailsec rule backtest --file rule.json --since 2026-08-01
+
+# Warning banner: render a candidate without saving it
+limacharlie mailsec banner preview --file banner.json --verdict malicious
 
 # Analysis and setup
 limacharlie mailsec analyze --file suspect.eml --org-domain corp.example

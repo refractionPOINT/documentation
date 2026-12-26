@@ -432,10 +432,13 @@ or other message enrichment is unchanged.
 
 ### Outbound data loss detections
 
-The optional email DLP pack looks at mail your users send. It is a set of platform
-D&R rules on `EMAIL_MESSAGE`, separate from the engine verdict. Installing it does
-not change the verdict or automatically move mail. Each rule only considers
-`outbound` messages.
+The optional email DLP pack looks at mail your users send. Install it in
+**Email Security → Settings → Additional protection**, under **Outbound DLP
+detections**. It is a set of platform D&R rules on `EMAIL_MESSAGE`, separate from
+the engine verdict. Installing it does not change the verdict or automatically move
+mail. Each rule only considers `outbound` messages, so it only sees mail from
+connections that have [`outbound_observation`](providers.md) on, which is the
+default.
 
 | Detection | What it looks for |
 |---|---|

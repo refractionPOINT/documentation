@@ -643,8 +643,7 @@ ext-feedback adapter for audit.
 
 For an email channel, the response can also have `refused_recipients`, the
 number of recipients the mail server refused while the others got the mail,
-and `warning`, which says what to change in the channel's output. The
-`request_*` actions return the same two fields.
+and `warning`, which says what to change in the channel's output.
 
 `operation`, `target`, `count` and `expires_at` say what waits. They come
 first in the message. Without them, the message is the fixed one.

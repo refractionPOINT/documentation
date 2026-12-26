@@ -57,7 +57,7 @@ Output is also split between these streams:
 - Detections (`detect`)
 - Audit logs (`audit`)
 - Deployments (`deployment`)
-- Artifacts: files and logs collected from sensors or uploaded
+- Artifacts (`artifact`): files and logs collected from sensors or uploaded
 - Tailored (`tailored`): events that a D&R rule sends with its [`output`](../8-reference/response-actions.md#output) action
 - Billing (`billing`): billing events
 

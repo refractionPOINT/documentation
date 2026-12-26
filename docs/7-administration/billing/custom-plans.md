@@ -13,4 +13,4 @@ How to apply your custom billing plan to newly created organizations:
 - REST API: Use the `loc` parameter (general location). If you need to specify a custom plan, provide the exact plan ID. [API Documentation](https://api.limacharlie.io/static/swagger/#/Organizations/requestCreateOrg)
 - Python SDK: Use the `location` parameter for the same purpose. [Python SDK Reference](https://github.com/refractionPOINT/python-limacharlie/blob/master/limacharlie/sdk/organization.py)
 
-Note: If you give a region code or pick the standard plan, LimaCharlie applies the custom plan that your email domain has in that region, as long as there is only one, or exactly one is set as the default. Otherwise, the organization gets standard pricing and no discount. Specify the exact plan ID to be sure.
+Note: If you give a region code or pick the standard plan, LimaCharlie applies your email domain's custom plan for that region, if there is only one or if one of them is set as the default. Otherwise, the organization gets standard pricing and no discount. To be sure, specify the exact plan ID.

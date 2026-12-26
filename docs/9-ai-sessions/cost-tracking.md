@@ -83,6 +83,8 @@ You can manage profiles two ways:
 - In the **AI Resolution & Savings** panel, use **Manage profiles** to add, edit, or remove them.
 - Directly as records in the **`ai_cost_model` Hive** (Infrastructure-as-Code, the API, or the CLI: `limacharlie ai-cost-model set --key soc-l1 --input-file profile.yaml`).
 
+Viewing profiles requires the `ai_cost_model.get` permission, creating or changing them requires `ai_cost_model.set`, and deleting them requires `ai_cost_model.del`.
+
 A typical set of profiles for a managed SOC might look like:
 
 | Profile | Loaded rate | Minutes / investigation | Cost to handle one |
@@ -124,7 +126,7 @@ Step by step:
 1. **Count the AI-handled cases.** That's the AI-only and AI+Human buckets combined — every case an agent touched.
 2. **Value each one at its cost to handle.** By default each case is valued at the cost profile matching its severity (see [Per-severity valuation](#per-severity-valuation)); when you select a single profile, you see only the cases whose severity maps to that profile, with a proportional share of the AI spend. The result is the **analyst-equivalent value** — what it would have cost to do all that work by hand.
     - Note the crediting rule: **any case an AI agent worked is credited the full cost to handle it** — including AI+Human cases. We then subtract the human time that was actually spent (next step), rather than trying to estimate a split.
-3. **Subtract the human time that was still spent.** When an analyst logs time against a case (see below), that time is valued at the profile rate and subtracted. If no human time was logged, nothing is subtracted.
+3. **Subtract the human time that was still spent.** When an analyst logs time against a case (see [Logging human time on cases](#logging-human-time-on-cases)), that time is valued at the profile rate and subtracted. If no human time was logged, nothing is subtracted.
 4. **Subtract the AI spend.** What the agents cost to run over the period.
 5. **The result is net savings.** And **ROI** is the analyst-equivalent value divided by the AI spend.
 
@@ -189,6 +191,14 @@ If you haven't created a profile yet, the panel prompts you to add one. If there
 ## Logging human time on cases
 
 For AI+Human cases, the human still spent some time — and the only honest way to know how much is for the analyst to **record it on the case**. When time is logged on a case, it's subtracted from the analyst-equivalent value, so the savings figure reflects the work AI genuinely took off your team. Logged time can also be tagged with the cost profile it belongs to, so it's valued at the right rate.
+
+Log time with the CLI, in seconds. It requires the `investigation.set` permission:
+
+```bash
+limacharlie case log-time --case-number 42 --seconds 1800 --cost-profile soc-l1 --note "Containment"
+```
+
+`--cost-profile` (the key of a cost profile), `--assignee` and `--note` are optional. The REST equivalent is `POST /api/v1/cases/{case_number}/time-logs?oid=YOUR_OID` on the [Cases](../5-integrations/extensions/limacharlie/cases.md) API, with `billable_seconds` in the JSON body.
 
 If your team doesn't log time, the model still works — AI+Human cases are credited the full cost to handle them (the crediting rule above), and you simply won't see the human time netted out. Logging time makes the figure more precise; it's never required.
 

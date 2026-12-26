@@ -87,7 +87,7 @@ Compliance scopes only, restricted to their own organization.
 | Scope | Unlocks |
 |---|---|
 | `read:compliance_org_data` | Enforced organization security settings |
-| `read:compliance_activities` | The activity feed — the last audited action per key and per user. It does not include API usage, so it does not drive dormancy findings |
+| `read:compliance_activities` | The activity feed: the last audited action per key and per user. It does not include API usage, so it does not drive dormancy findings |
 
 Those two are the whole ask. Anthropic's `read:analytics` scope is **not used by
 this connector today** — no usage-analytics endpoint is called, so adding it

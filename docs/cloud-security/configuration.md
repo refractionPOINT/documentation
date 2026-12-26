@@ -375,6 +375,21 @@ use a [closed operator
 allowlist](custom-rules.md#the-operator-allowlist), and per-organization bounds
 apply (200 rules, 25 per resource type, 1000 overrides, 512 KiB composed).
 
+### `agent_vulnerabilities` — vulnerabilities on endpoints
+
+Matches the packages your sensors report against known CVEs and records
+`vulnerability` findings: `HIGH` and above, plus any CVE in the CISA Known
+Exploited Vulnerabilities catalog. Off until you create the record, whose body has
+no settings: `{"policy_type": "agent_vulnerabilities", "agent_vulnerabilities": {}}`.
+It needs two things:
+
+- **At least one enabled provider connection.** Matching runs after a
+  connection's collection, at most once every 24 hours per organization.
+- **A recent package inventory.** The policy does not ask sensors for one. It uses
+  the `os_packages` reports of the last 48 hours, which the
+  [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md)
+  extension collects daily by default.
+
 ### `sla` — remediation due dates
 
 The organization's remediation clock: how long a finding may stay open before it

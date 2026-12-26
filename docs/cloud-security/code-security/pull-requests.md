@@ -21,7 +21,7 @@ policy's schedule.
 | **`pr_checks: true`** in the policy | Turns pull-request checks on | Only with the starter policy |
 
 Push rescans need only the webhook and rules. Use the
-[webhook status](#webhook-status) on the **Code security** Overview tab to see
+[webhook status](#webhook-status) on the **Code Security** Overview tab to see
 what is missing for your connection.
 
 ## How it works

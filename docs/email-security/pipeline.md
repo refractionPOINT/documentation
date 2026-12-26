@@ -328,8 +328,10 @@ are installed on subscription and updated with each new rule-pack release. An
 update replaces your edits to a default and recreates one you deleted, but keeps
 your enabled or disabled choice. To turn a default off, disable it in
 **Email Security → Detection rules**. To change one, copy it to a rule of your own.
-See [default rule ownership](custom-rules.md#default-rules-and-ownership). An empty scoring set leaves messages `unknown`;
-there is no embedded fallback. See [Detection Rules](custom-rules.md).
+See [default rule ownership](custom-rules.md#default-rules-and-ownership).
+
+An empty scoring set leaves messages `unknown`; there is no embedded fallback. See
+[Detection Rules](custom-rules.md).
 
 ## The state model
 

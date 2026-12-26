@@ -57,7 +57,7 @@ If both are disabled, all detections in the org group into one case during the w
 
 **Reopening closed cases** -- `auto_grouping_reopen_closed` (default `true`) controls whether a matching detection can reopen an already `resolved` or `closed` case. When true, the case is reopened and a `case_reopened` event with `source=auto_grouping` is added to its audit trail. When false, a matching detection against a closed case creates a new case instead.
 
-A case takes at most 1,000 grouped detections. After that, the next matching detection opens a new case.
+These settings group at most 1,000 detections into one case. After that, the next matching detection opens a new case.
 
 When a detection is grouped into an existing case:
 
@@ -78,12 +78,11 @@ stateDiagram-v2
     in_progress --> closed: close
     resolved --> closed: close
     resolved --> in_progress: auto-group reopen
-    resolved --> new: auto-group reopen (never acknowledged)
     closed --> in_progress: reopen
     closed --> new: auto-group reopen (never acknowledged)
 ```
 
-Manual updates can move a case from `resolved` only to `closed`. Auto-grouping (when `auto_grouping_reopen_closed` is enabled) can additionally reopen a `resolved` or `closed` case when a matching detection arrives. The case goes back to `in_progress`, or to `new` if nobody had acknowledged it. When an auto-grouping reopen happens, the stale `resolved_at` / `closed_at` timestamps and `ttr_seconds` are cleared so that re-resolution recalculates TTR correctly.
+Manual updates can move a case from `resolved` only to `closed`. Auto-grouping (when `auto_grouping_reopen_closed` is enabled) can additionally reopen a `resolved` or `closed` case when a matching detection arrives. The case goes back to `in_progress`, or to `new` if it was closed without ever being acknowledged. When an auto-grouping reopen happens, the stale `resolved_at` / `closed_at` timestamps and `ttr_seconds` are cleared so that re-resolution recalculates TTR correctly.
 
 ### Status Definitions
 
@@ -142,7 +141,7 @@ Default SLA targets:
 | `low` | 100 minutes | ~47 hours |
 | `info` | 8 hours | 7 days |
 
-The [summary report](#summary-report) compares the average times with these targets.
+In the web UI, the case list and the case page show each case's times against these targets, and mark the ones that are over or close to them. The [summary report](#summary-report) compares the average times with the targets.
 
 ## Configuration
 
@@ -178,7 +177,9 @@ The following settings are available through the REST API (`GET/PUT /api/v1/conf
 
 Auto-grouping is enabled by default; an organization's saved configuration may disable it.
 
-The following settings are managed through the extension configuration page in the LimaCharlie web UI (not through the REST API):
+To manage these settings as code, use the `ext-cases` record of the `extension_config` hive. The names are the same as above, except for severity mapping, which is flat: `severity_mapping_critical_min`, `severity_mapping_high_min` and `severity_mapping_medium_min`. Include every setting you changed: saving the record resets a setting it leaves out to its default. SLA targets are not in the record and are left as they are. Set them in the web UI or through the REST API.
+
+The following setting is only in the extension configuration (the web UI or the `extension_config` record), not in the REST API:
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
@@ -852,6 +853,26 @@ After a note is created, you can toggle its `is_public` flag:
 
 The `EVENT_ID` is the `event_id` returned when the note was created.
 
+#### Editing and Redacting Notes
+
+You can edit or redact a saved note from the case page, the CLI or the API. Both need `investigation.set`.
+
+```bash
+limacharlie case edit-note --case-number 42 --event-id EVENT_ID --content "Corrected text"
+limacharlie case redact-note --case-number 42 --event-id EVENT_ID --confirm
+```
+
+- **Edit** replaces the text and keeps the earlier versions in the case history, with who changed them and when. A note holds up to 8192 bytes and can be edited 100 times.
+- **Redact** cannot be undone. It replaces the text with `[redacted]` and deletes the earlier versions and the attached images. A redacted note can no longer be edited. Copies that were already sent or downloaded, such as webhook notifications, are not recalled, and the text can stay in backups for up to 30 days.
+
+In the API, use `PUT /api/v1/cases/{case_number}/notes/{event_id}/content?oid=YOUR_OID` with `{"content": "..."}`, and `POST /api/v1/cases/{case_number}/notes/{event_id}/redact?oid=YOUR_OID`.
+
+#### Images in Notes
+
+Paste, drop or pick images while you write a note on the case page. PNG, JPEG, GIF and WebP are accepted. Animated WebP is refused, and a GIF keeps only its first frame. Metadata such as the GPS location is removed from the file.
+
+Limits: 10 MB per image, 10 images per note, 200 images and 500 MB per case, and 10 GB per organization. An uploaded image that is never attached to a note is deleted after 24 hours.
+
 ## Case Merging
 
 Related cases can be merged when multiple detections are part of the same incident. Merging consolidates the investigation into a single primary case.
@@ -904,7 +925,7 @@ List all unique assignee emails across your accessible organizations. Useful for
 
 ## Subscribed Organizations
 
-List all organizations subscribed to the Cases extension that you have access to.
+List all organizations subscribed to the Cases extension that you have access to. From the CLI, run `limacharlie case orgs`.
 
 ```bash
 curl -s -X GET \
@@ -1018,7 +1039,7 @@ Returns:
 - Case counts by status
 - Case counts by severity
 
-For SLA figures, use the [summary report](#summary-report).
+For average times against the SLA targets, use the [summary report](#summary-report).
 
 ## Reporting
 
@@ -1049,7 +1070,7 @@ Query parameters:
 | `from` | Start of reporting period (RFC 3339 timestamp) |
 | `to` | End of reporting period (RFC 3339 timestamp) |
 
-The summary report gives one set of metrics for all the organizations in the request:
+The summary report gives one set of metrics for all the organizations in the request. A report on more than one organization uses the default SLA targets, not each organization's own:
 
 - **MTTA** -- Average time to acknowledge per severity, with the SLA target and whether the average is within it
 - **MTTR** -- Average time to resolve per severity, with the SLA target and whether the average is within it

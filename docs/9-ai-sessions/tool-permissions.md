@@ -6,7 +6,7 @@ Every AI Session runs a Claude Agent SDK process inside a managed sandbox. What 
 - `denied_tools`
 - `permission_mode`
 
-These three settings use the pattern syntax of the upstream [Claude Code permissions reference](https://code.claude.com/docs/en/permissions). LimaCharlie evaluates the patterns with its own matcher, so some details differ from upstream. This page explains how LimaCharlie surfaces them, the full tool-name grammar, and how the bridge evaluates patterns at tool-call time.
+The two lists use the pattern syntax of the upstream [Claude Code permissions reference](https://code.claude.com/docs/en/permissions), and `permission_mode` takes one of its permission modes. LimaCharlie evaluates the patterns with its own matcher, so some details differ from upstream. This page explains how LimaCharlie surfaces them, the full tool-name grammar, and how the bridge evaluates patterns at tool-call time.
 
 ## Organization permissions versus tool approvals
 
@@ -161,7 +161,7 @@ The first time a user registers for AI Sessions, two profiles are provisioned au
 
 - **Full Permissions** — `permission_mode: bypassPermissions`, both lists empty. Lets Claude use any tool without prompting; use only when you're comfortable granting that blast radius.
 
-The Default profile is marked `is_default: true` and is what the web UI starts with unless the user picks another one. The Default profile cannot be deleted; you can edit it, mark another profile as default, or create additional profiles up to the 10-per-user limit.
+The Default profile is marked `is_default: true` and is what the web UI starts with unless the user picks another one. You can edit or delete it, mark another profile as default, or create additional profiles up to the 10-per-user limit. If you delete the default profile, you have no default until you set another one.
 
 ## Examples
 
@@ -237,4 +237,4 @@ denied_tools:
 - [D&R-Driven Sessions](dr-sessions.md#session-profiles) — attaching these fields to an `ai_agent` Hive record or to an inline `profile:` block on a `start ai agent` action.
 - [Command Line Interface](cli.md#limacharlie-ai-start-session) — per-run overrides for `--allowed-tools`, `--denied-tools`, and `--permission-mode` when starting a session from a Hive template.
 - [API Reference](api-reference.md#profiles) — the REST shape of the Profile resource.
-- [Claude Code permissions (upstream)](https://code.claude.com/docs/en/permissions) — the source of truth for the pattern grammar.
+- [Claude Code permissions (upstream)](https://code.claude.com/docs/en/permissions): the upstream pattern grammar.

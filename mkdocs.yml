@@ -70,6 +70,8 @@ plugins:
         'docs/lc-extensions.md': '5-integrations/extensions/limacharlie/index.md'
         'docs/third-party-extensions.md': '5-integrations/extensions/third-party/index.md'
         'cloud-security/code-scanning.md': 'cloud-security/code-security/index.md'
+        # Linked from the web app's Microsoft Teams output form
+        '5-integrations/outputs/destinations/microsoft-teams.md': '5-integrations/outputs/destinations/ms-teams.md'
         # Retired lc-compliance plugin pages
         '9-ai-sessions/compliance/index.md': 'cloud-security/compliance.md'
         '9-ai-sessions/compliance/installation.md': 'cloud-security/compliance.md'
@@ -130,6 +132,8 @@ plugins:
         'docs/addons-services-velociraptor.md': '5-integrations/extensions/third-party/velociraptor.md'
         'docs/addons-services-yara.md': '5-integrations/extensions/third-party/yara.md'
         'docs/addons-services-infrastructure-service.md': '5-integrations/extensions/limacharlie/infrastructure.md'
+        'docs/5-integrations/extensions/third-party/threatlocker.md': '5-integrations/extensions/third-party/threatlocker.md'
+        'docs/reference-authentication-resource-locator.md': '8-reference/authentication-resource-locator.md'
         # Versioned Readme.io paths
         'v1/docs/extensions-third-party-extensions-hayabusa.md': '5-integrations/extensions/third-party/hayabusa.md'
         'v2/docs/reference-edr-events.md': '8-reference/edr-events.md'
@@ -566,11 +570,13 @@ nav:
           - Third Party:
               - Overview: 5-integrations/extensions/third-party/index.md
               - Atomic Red Team: 5-integrations/extensions/third-party/atomic-red-team.md
+              - Cloudflare: 5-integrations/extensions/third-party/cloudflare.md
               - Govee: 5-integrations/extensions/third-party/govee.md
               - HaloPSA: 5-integrations/extensions/third-party/halopsa.md
               - Hayabusa: 5-integrations/extensions/third-party/hayabusa.md
               - Microsoft Response: 5-integrations/extensions/third-party/microsoft-response.md
               - NIMS: 5-integrations/extensions/third-party/nims.md
+              - Okta: 5-integrations/extensions/third-party/okta.md
               - OTX: 5-integrations/extensions/third-party/otx.md
               - PagerDuty: 5-integrations/extensions/third-party/pagerduty.md
               - Plaso: 5-integrations/extensions/third-party/plaso.md

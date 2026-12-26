@@ -108,7 +108,7 @@ limacharlie auth list-orgs --output yaml
 limacharlie auth signup --provider google --org-name "NAME"
 ```
 
-This opens the browser, signs the person in, creates the account and an organization, and saves the sign-in. Use `--provider microsoft` for Microsoft. With `--no-browser` the command prints a URL for the person to open. If that browser is on another computer, the last page does not load: the person copies its full address and pastes it into the terminal that runs the command, which must be interactive. The sign-in is the person's job: tell them to choose their account and approve.
+This opens the browser, signs the person in, creates the account and an organization, and saves the sign-in. Use `--provider microsoft` for Microsoft. With `--no-browser` the command prints a URL for the person to open. If that browser is on another computer, the last page does not load: the person copies its full address and pastes it into the terminal that runs the command. That terminal must be interactive, and pasting does not work when the command runs on Windows. The sign-in is the person's job: tell them to choose their account and approve.
 
 Do not rely on the command's text to know it worked. It does not always say that the organization was created, and it does not always select the new organization as the default. Look for the organization by name, wait a few seconds between tries for up to a few minutes while the person signs in, and then select it yourself. A new organization has a name nobody else has, so the match is exact:
 
@@ -329,11 +329,11 @@ If you only have chat, send the person to these places in [app.limacharlie.io](h
 | Subscribe to Cloud Security or Email Security | **Extensions**, then the product's page and **Subscribe** |
 | Add an adapter | **Sensors**, then **Add Sensor**, and choose the adapter type |
 | Store a credential | **Organization Settings**, then **Secrets Manager** |
-| Add detection rules | **Automation**, then **Rules**, then **Add Rule** |
+| Add detection rules | **Automation**, then **D&R Rules**, then **New Rule** |
 | Send alerts elsewhere | **Outputs**, then **Add Output** |
 | See alerts | **Detections** |
 
-Ask the person to read back what they see, such as the sensor name and its status, since you cannot check it yourself. For the safe test detection, they create a rule on the Rules screen with the same two parts.
+Ask the person to read back what they see, such as the sensor name and its status, since you cannot check it yourself. For the safe test detection, they create a rule on the **D&R Rules** screen with the same two parts.
 
 ### When something goes wrong
 

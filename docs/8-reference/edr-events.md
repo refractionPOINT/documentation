@@ -25,9 +25,8 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [CONNECTED](#connected) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [CONTAINER\_LIST\_REP](#container_list_rep) |  |  | ☑️ |  |  |
 | [CRASH\_DUMP\_INFO\_REP](#crash_dump_info_rep) |  | ☑️ |  |  |  |
-| DATA\_DROPPED | ☑️ | ☑️ | ☑️ |  |  |
+| [DATA\_DROPPED](platform-events.md#data_dropped) | ☑️ | ☑️ | ☑️ |  |  |
 | [DEBUG\_DATA\_REP](#debug_data_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| DELETED\_SENSOR | ☑️ | ☑️ | ☑️ |  |  |
 | [DIR\_FIND\_REP](#dir_find_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [DIR\_FINDHASH\_REP](#dir_findhash_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [DIR\_LIST\_REP](#dir_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
@@ -35,7 +34,6 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [DRIVER\_CHANGE](#driver_change) |  | ☑️ |  |  |  |
 | EXEC\_OOB |  | ☑️ |  |  |  |
 | [EXISTING\_PROCESS](#existing_process) | ☑️ | ☑️ | ☑️ |  |  |
-| EXPORT\_COMPLETE | ☑️ | ☑️ | ☑️ |  |  |
 | [FIM\_HIT](#fim_hit) | ☑️ | ☑️ | ☑️ |  |  |
 | [FIM\_LIST\_REP](#fim_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [FILE\_CREATE](#file_create) | ☑️ | ☑️ | ☑️ |  |  |
@@ -60,7 +58,6 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [HTTP\_REQUEST](#http_request) |  |  |  | ☑️ | ☑️ |
 | [HTTP\_REQUEST\_HEADERS](#http_request_headers) |  |  |  | ☑️ | ☑️ |
 | [HTTP\_RESPONSE\_HEADERS](#http_response_headers) |  |  |  | ☑️ | ☑️ |
-| INGEST | ☑️ | ☑️ | ☑️ |  |  |
 | [LOG\_GET\_REP](#log_get_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [LOG\_LIST\_REP](#log_list_rep) |  |  |  |  |  |
 | [MEM\_FIND\_HANDLE\_REP](#mem_find_handle_rep) |  | ☑️ |  |  |  |
@@ -78,7 +75,7 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [MITIGATION\_TEST\_REP](#mitigation_test_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [MITIGATION\_WOULD\_BLOCK](#mitigation_would_block) | ☑️ | ☑️ | ☑️ |  |  |
 | [MODULE\_LOAD](#module_load) | ☑️ | ☑️ | ☑️ |  |  |
-| MODULE\_MEM\_DISK\_MISMATCH | ☑️ | ☑️ | ☑️ |  |  |
+| [MODULE\_MEM\_DISK\_MISMATCH](endpoint-commands.md#hollowed_module_scan) | ☑️ | ☑️ | ☑️ |  |  |
 | [MUL](#mul) | ☑️ |  |  |  |  |
 | [NETSTAT\_REP](#netstat_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [NETWORK\_CONNECTIONS](#network_connections) | ☑️ | ☑️ | ☑️ |  |  |
@@ -139,7 +136,7 @@ These are the events emitted by the endpoint agent for each supported operating 
 | [USER\_OBSERVED](#user_observed) | ☑️ | ☑️ | ☑️ |  |  |
 | [VOLUME\_MOUNT](#volume_mount) | ☑️ | ☑️ | ☑️ |  |  |
 | [VOLUME\_UNMOUNT](#volume_unmount) | ☑️ | ☑️ | ☑️ |  |  |
-| WEL |  | ☑️ |  |  |  |
+| [WEL](../2-sensors-deployment/tutorials/windows-event-logs.md) |  | ☑️ |  |  |  |
 | [YARA\_DETECTION](#yara_detection) | ☑️ | ☑️ | ☑️ |  |  |
 
 ## Event Descriptions
@@ -382,7 +379,7 @@ in two stores appears twice, once under each.
 Every certificate that parses also says what its key and its signature are, and
 how ready they are for a quantum adversary. See
 [Certificate and signature cryptography](#certificate-and-signature-cryptography)
-below. These fields require the first sensor release after 5.4.5.
+below. These fields require endpoint agent 5.5.0 or later.
 
 The reply also describes the listing itself:
 
@@ -430,7 +427,7 @@ carries no certificates and none of the fields above.
 
 #### Certificate and signature cryptography
 
-Introduced in the first sensor release after 5.4.5. Older sensors send none of these fields.
+Introduced in endpoint agent 5.5.0. Older sensors send none of these fields.
 
 | Field | Meaning | Example |
 | --- | --- | --- |
@@ -503,7 +500,7 @@ for the signer's certificate, plus:
 | --- | --- | --- |
 | `SIGNATURE_DIGEST_ALGORITHM` | The hash the code signature itself is computed over. On Windows, the Authenticode or catalog signer's digest; on macOS, the code directory hash | `SHA-256`, `SHA-1` |
 
-A SHA-1 code signature makes `PQ_STATUS` `legacy`, whatever the signer's key. An ad hoc macOS signature has no certificate, so it reports `SIGNATURE_DIGEST_ALGORITHM` alone. Linux `CODE_IDENTITY` is unchanged. These fields require the first sensor release after 5.4.5.
+A SHA-1 code signature makes `PQ_STATUS` `legacy`, whatever the signer's key. An ad hoc macOS signature has no certificate, so it reports `SIGNATURE_DIGEST_ALGORITHM` alone. Linux `CODE_IDENTITY` is unchanged. These fields require endpoint agent 5.5.0 or later.
 
 To find binaries signed over SHA-1:
 
@@ -895,7 +892,7 @@ Response event for the `dir_list` sensor command. Includes Alternate Data Stream
 
 ### DNS\_REQUEST
 
-On Windows, macOS and Linux, generated from DNS responses and therefore includes both the requested domain and the response from the server. The shape of the event depends on where the sensor saw the response:
+On Windows, macOS and Linux, this event is generated from DNS responses, so it includes both the requested domain and the response from the server. The shape of the event depends on where the sensor saw the response:
 
 - **From the DNS packets** (Linux, macOS, and on Windows a process that resolves names itself rather than through the Windows DNS Client): one event per `A`, `AAAA` or `CNAME` answer, with `DOMAIN_NAME`, `DNS_TYPE`, `MESSAGE_ID`, the `PROCESS_ID` when it is known, and the answer in `IP_ADDRESS` or `CNAME`. If the server responds with multiple answers (as allowed by the DNS protocol) the N answers will become N DNS\_REQUEST events. Answers of other record types produce no event.
 - **From the Windows DNS Client** (most lookups on Windows): one event per query, with `DOMAIN_NAME`, `DNS_TYPE`, `PROCESS_ID`, `THREAD_ID`, `ERROR` (the status of the query, `0` on success) and, when the query returned results, `IP_ADDRESSES`, the list of results as the DNS Client reported them. A process that asks for the same name again within 30 seconds is normally reported once.
@@ -1978,7 +1975,7 @@ Available on Windows, macOS and Linux (preview), with endpoint agent 5.6.0 or la
 
 The cryptography a TLS or SSH connection negotiated, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md). The sensor reads only the unencrypted start of a connection (the TLS hello messages and, for TLS 1.2, the server's certificate and key exchange, the SSH key exchange initialization, and the cleartext exchange before a STARTTLS upgrade) and never the encrypted data. Nothing is reported per connection: it is an inventory, one event per process, destination and set of negotiated parameters per day.
 
-**Platforms:** Linux and macOS. Requires the first sensor release after 5.4.5. Capture on Windows is coming in a later sensor release.
+**Platforms:** Linux and macOS. Requires endpoint agent 5.5.0 or later. Capture on Windows is coming in a later sensor release.
 
 **Off by default.** A host runs none of the capture until the organization's [exfil](../5-integrations/extensions/limacharlie/exfil.md#network-crypto-telemetry) rules name `NETWORK_CRYPTO`. An organization that does not ask for the event pays nothing for it.
 

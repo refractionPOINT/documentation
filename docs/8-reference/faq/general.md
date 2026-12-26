@@ -54,7 +54,7 @@ We are SOC 2 (Type 2) compliant and a copy of our audit report can be provided u
 
 ## What is detected by LimaCharlie after it's initially installed?
 
-When the Sensor is installed, LimaCharlie will start recording the telemetry. It will not, however, generate detections or take actions to protect the endpoints automatically. As an infrastructure company, we recognize that each environment is different, and one size fits all approach rarely works well. By default, a new organization starts without any threat detection rules: you choose which ones to add. It does come with telemetry retention turned on and a few utility extensions subscribed: Artifact, Exfil (Event Collection), Feedback, Infrastructure, Integrity, Reliable Tasking and YARA Manager.
+When the Sensor is installed, LimaCharlie will start recording the telemetry. It will not, however, generate detections or take actions to protect the endpoints automatically. As an infrastructure company, we recognize that each environment is different, and one size fits all approach rarely works well. By default, a new organization starts without any threat detection rules: you choose which ones to add. It does come with telemetry retention turned on and a few utility extensions subscribed: Artifact, Exfil (Event Collection), Feedback, Infrastructure, Integrity, Reliable Tasking and [YARA](../../5-integrations/extensions/third-party/yara.md). If you create the organization from your own template, the template decides what is turned on instead.
 
 ## Can LimaCharlie be deployed on-premises?
 
@@ -70,7 +70,7 @@ LimaCharlie makes it easy to add a detection & response rule as soon as new vari
 
 The D&R engine processes events in real-time with sub-100ms latency. Batch outputs (S3, SFTP, GCS) have configurable timing; live outputs (Syslog) deliver immediately.
 
-If you are seeing high `routing.latency` values on detections, note that this field measures end-to-end time from event origin to detection creation, not D&R processing time. See [Understanding Latency](../latency.md) for a full explanation of what contributes to this value and how to diagnose it.
+If you are seeing high `routing.latency` values on detections, note that this field measures the time from event origin to its arrival in the D&R engine, not D&R processing time. See [Understanding Latency](../latency.md) for a full explanation of what contributes to this value and how to diagnose it.
 
 ## How can I integrate LimaCharlie with my existing SIEM?
 

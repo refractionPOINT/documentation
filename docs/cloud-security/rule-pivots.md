@@ -97,7 +97,7 @@ Two `pivot` operators in one rule that would write the same key are refused when
 
 The result is part of the detection, so outputs, cases and playbooks that receive the detection already have it under `mtd`. Copying it into a report's `metadata` is optional.
 
-In the response half, `.mtd` is available in a `report`'s `metadata`, and in an `extension request` or `service request` that sets `based on report: true` after the `report`. It is not available in the report `name`, `add tag`, `task` or a request without `based on report`; there it renders as `<no value>` or fails. To use a pivoted value in those actions, call the [`pivot` template function](#template-functions) instead.
+In the response half, `.mtd` is available in a `report`'s `metadata`, and in an `extension request` that sets `based on report: true` after the `report`. It is not available in the report `name`, `add tag`, `task` or a request without `based on report`; there it renders as `<no value>` or fails. To use a pivoted value in those actions, call the [`pivot` template function](#template-functions) instead.
 
 The `values` of a stored result are a generic list, and `join` only accepts a list of strings, so `join` does not apply to it. Read it with `index`, `json` or `range` instead:
 

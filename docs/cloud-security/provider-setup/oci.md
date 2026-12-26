@@ -807,9 +807,10 @@ for the sync flags and Git Sync.
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the OCI-specific checks follow. Each optional check is one policy statement, and
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The OCI-specific checks follow. Each optional check is one policy statement, and
 its failure names the statement that looks missing.
 
 | Check | Required | Meaning if it fails |

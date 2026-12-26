@@ -1053,10 +1053,9 @@ if err != nil {
 fmt.Printf("Authorized as %s with %d permissions\n", identity, len(perms))
 ```
 
-#### Service and Extension Requests
+#### Extension Requests
 
 ```go
-// Extension request
 var extResponse map[string]interface{}
 err := org.ExtensionRequest(
     &extResponse,

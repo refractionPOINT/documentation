@@ -261,7 +261,7 @@ All three actions are available over the REST API and the CLI.
 
 Returns `items` — rows of `analysis_id`, `sensor_id`, `hostname`, `platform`, `file_name`, `sha256`, `object_type`, `size`, `rating`, `rating_flag`, `scan_duration_ms`, `ts_ms` and `event_atom`.
 
-One call returns at most 500 rows and there is no paging. To see more, call again with a different or narrower `start`/`end` window. `rating_min`, `flag` and `sensor_id` are applied after the scans are fetched, to at most 500 of them, so a filtered call over a busy window can miss matching scans.
+One call returns at most 500 rows and there is no paging. To see more, call again with a different or narrower `start`/`end` window. `rating_min`, `flag` and `sensor_id` are applied after the scans are fetched. A filtered call looks at four times `limit` scans, and never more than 500, so over a busy window it can miss matching scans. Set `limit` to 125 or more to look at the full 500.
 
 ```bash
 curl --location 'https://api.limacharlie.io/v1/extension/request/ext-varist' \

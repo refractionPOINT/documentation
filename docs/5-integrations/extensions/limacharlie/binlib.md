@@ -273,7 +273,7 @@ Here are some examples of useful rules that could be used to automate interactio
 
 ### Scan all acquired files with Yara
 
-This rule will automatically scan every file that BinLib acquires from a host with a Yara rule. A binary that BinLib already holds is not acquired again: it only produces a `first_seen` event with `needs_fetch` set to `false`. To scan those too, add a second rule on that event.
+This rule automatically runs a Yara rule on every file that BinLib acquires from a host. A binary that BinLib already holds is not acquired again: it only produces a `first_seen` event with `needs_fetch` set to `false`. To scan those too, add a second rule on that event.
 
 ```yaml
 detect:

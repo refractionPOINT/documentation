@@ -39,7 +39,7 @@ If a sensor carries multiple tags for the same singleton field (for example, bot
 
 ## Applying tags
 
-Use the [`limacharlie` CLI](../6-developer-guide/cli.md) (or the API equivalents documented in [Sensor Tags](sensor-tags.md)).
+Use the [`limacharlie` CLI](../6-developer-guide/sdk-overview.md) (or the API equivalents documented in [Sensor Tags](sensor-tags.md)).
 
 ### Tag a single sensor
 
@@ -146,4 +146,4 @@ Driven by `limacharlie tag mass-add` calls keyed off existing infrastructure tag
 - [Sensor Tags](sensor-tags.md) — General tagging mechanism and API surface
 - [Sensor Selector Expressions](../8-reference/sensor-selector-expressions.md) — Selector syntax used by mass-add
 - [Vulnerability Reporting Extension](../5-integrations/extensions/limacharlie/vulnerability-reporting.md) — First consumer of the namespace
-- [`limacharlie` CLI](../6-developer-guide/cli.md) — `tag add` / `tag mass-add` reference
+- [`limacharlie` CLI](../6-developer-guide/sdk-overview.md) — `tag add` / `tag mass-add` reference

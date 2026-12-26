@@ -40,7 +40,7 @@ In GitHub go to *Settings* and click *Developer settings* in the left hand side 
 Next click *Personal access token* followed by *Generate new token*. Select repo permissions and finally *Generate token*.
 
 **Step 2: Connect LimaCharlie to your GitHub Repository**
-Inside of LimaCharlie, click on *Extensions* in the left hand menu and open *Lookup Manager*. Then click *Add New Lookup Configuration*.
+Inside of LimaCharlie, click on *Lookup Manager* under *Automation* in the left hand menu. Then click *Add New Lookup Configuration*.
 
 Give your lookup a name and then use the token you generated with the following format linked to your repository.
 

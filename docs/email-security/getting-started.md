@@ -52,8 +52,8 @@ requires `mailsec.act`. Reading results requires `mailsec.get`.
 New subscriptions have no response automations, so nothing acts on mail
 automatically. An automation you add is **alert-only** unless you set it to
 `enforce`: it records what it would do without moving or modifying messages. The
-provider credential still grants the access required for response actions. While no automation is in
-`enforce`, actions you run yourself are withheld too, until you
+provider credential still grants the access required for response actions. While
+no automation is in `enforce`, actions you run yourself are withheld too, until you
 [force](remediation.md#forcing-an-action-in-alert-only-mode) them.
 
 <span id="2-grant-the-permissions"></span>

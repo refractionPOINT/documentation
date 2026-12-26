@@ -1,6 +1,6 @@
 # Telegram
 
-Output detections and audit (only) to a Telegram chat, group, or channel.
+Output detections, audit, deployment, artifact and tailored records to a Telegram chat, group, or channel. This destination does not support the event stream.
 
 - `bot_token`: the Telegram Bot API token obtained from @BotFather.
 - `chat_id`: the target chat, group, or channel ID to send messages to.

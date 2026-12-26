@@ -49,7 +49,7 @@ sensor_type: "zendesk"
 zendesk:
   api_token: "hive://secret/zendesk-api-token"
   zendesk_domain: "yourcompany.zendesk.com"
-  zendesk_email: "you@yourcompany.com"  # The value itself, a hive:// reference does not work here
+  zendesk_email: "you@yourcompany.com"  # Enter the address itself: hive:// references do not work in this field
   client_options:
     identity:
       oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"

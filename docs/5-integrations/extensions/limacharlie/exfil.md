@@ -113,7 +113,7 @@ IR mode is designed to give a balance between recording all events, while mainta
 
 ## Configuration via Hive
 
-In addition to the web UI and the REST actions below, the full Exfil configuration is stored under the `extension_config` hive at the key `ext-exfil` and can be managed via [git-sync](git-sync.md) or directly with the LimaCharlie CLI.
+The full Exfil configuration is stored under the `extension_config` hive at the key `ext-exfil`. Besides the web UI, it can be managed via [git-sync](git-sync.md), the [REST API](#managing-rules-via-rest-api) or the LimaCharlie CLI.
 
 A complete, valid Watch Rule looks like:
 
@@ -169,102 +169,17 @@ An empty (`{}`) response means the record is valid and would be accepted by a su
 
 `validate` is read-only: it never modifies the stored configuration regardless of the result.
 
-## Actions via REST API
+## Managing Rules via REST API
 
-The following REST API actions can be sent to interact with the Exfil extension:
+The extension has no actions to list, add or remove single rules. To change rules over the REST API, read the `ext-exfil` record, edit it and write it back, as shown in [Extension Configuration CRUD](../using-extensions.md#extension-configuration-crud). A write replaces the whole configuration, so keep the rules that are already there.
 
-### List Rules
+Event Collection Rules go under `list`, Watch Rules under `watch` and Performance Rules under `perf`. For example, this Performance Rule applies to Windows sensors tagged `sql`:
 
-```json
-{
-  "action": "list_rules"
-}
-```
-
-### Event Collection Rules
-
-#### Add Event Collection Rule
-
-```json
-{
-  "action": "add_event_rule",
-  "name": "windows-vip",
-  "events": [
-    "NEW_TCP4_CONNECTION",
-    "NEW_TCP6_CONNECTION"
-  ],
-  "tags": [
-    "vip"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Event Collection Rule
-
-```json
-{
-  "action": "remove_event_rule",
-  "name": "windows-vip"
-}
-```
-
-### Watch Rules
-
-#### Add Watch Rule
-
-```json
-{
-  "action": "add_watch",
-  "name": "wininet-loading",
-  "event": "MODULE_LOAD",
-  "operator": "ends with",
-  "value": "wininet.dll",
-  "path": [
-    "FILE_PATH"
-  ],
-  "tags": [
-    "server"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Watch Rule
-
-```json
-{
-  "action": "remove_watch",
-  "name": "wininet-loading"
-}
-```
-
-### Performance Rules
-
-#### Add Performance Rule
-
-```json
-{
-  "action": "add_perf_rule",
-  "name": "sql-servers",
-  "tags": [
-    "sql"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Performance Rule
-
-```json
-{
-  "action": "remove_perf_rule",
-  "name": "sql-servers"
-}
+```yaml
+exfil_rules:
+  perf:
+    sql-servers:
+      filters:
+        tags:
+          - sql
 ```

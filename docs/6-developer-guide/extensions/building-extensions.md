@@ -184,7 +184,7 @@ acl_scopes:
   - '*'
 ```
 
-Organizations can restrict sensors with [Resource ACLs](../../7-administration/access/resource-acls.md). On a restricted sensor the platform refuses `extension request`, `service request` and `start ai agent` unless the rule's `acl_scopes` covers the sensor's scopes. Your extension cannot know an organization's scope names, so it lists `*`, which stands for the scopes your extension's API key is a member of at the moment the rule fires. The organization's administrator decides what your extension can reach by adding its key to a scope, or removing it.
+Organizations can restrict sensors with [Resource ACLs](../../7-administration/access/resource-acls.md). On a restricted sensor the platform refuses `extension request` and `start ai agent` unless the rule's `acl_scopes` covers the sensor's scopes. Your extension cannot know an organization's scope names, so it lists `*`, which stands for the scopes your extension's API key is a member of at the moment the rule fires. The organization's administrator decides what your extension can reach by adding its key to a scope, or removing it.
 
 - Write these rules with the organization client your callbacks receive, so the rule's author is your extension's key. `*` is only accepted from an org API key.
 - The platform adds an `acl_scopes_author` field to the stored rule. If you read your rules back and compare them with what you wrote, ignore that field.

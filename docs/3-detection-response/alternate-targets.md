@@ -53,7 +53,7 @@ This rule takes a pre-existing detection report named `virus-total-hit` and send
 
 ## Target: deployment
 
-Deployment events relate to sensors connecting to the cloud: `enrollment`, `sensor_clone`, `sensor_over_quota`, `deleted_sensor`.
+Deployment events relate to sensors connecting to the cloud (`enrollment`, `sensor_clone`, `sensor_over_quota`, `deleted_sensor`, `sensor_crash`, `installation_key_exhausted`) and to the state of the Organization's deployment (`quota_changed`, `cloud_adapter_error`, `cloud_adapter_disabled`, `output_drop`).
 
 Take the `sensor_clone` event as an example. This event can happen when a Sensor is installed in a VM image, leading to duplicate sensor IDs connecting to the cloud. When this is detected we can use this event to automate behavior to de-duplicate the sensor.
 

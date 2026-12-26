@@ -83,8 +83,10 @@ Kick off a `Windows.Triage.Targets` artifact collection in the LimaCharlie Veloc
 
 **Argument options:**
 
-- `Targets=["EventLogs"]`
-- `HighLevelTargets=["_KapeTriage"]` - this is an option, however the extension will first take all .evtx files out of the triage collection and send them through Hayabusa, and ignore the rest, so there is more overhead involved, versus just using `Targets=["EventLogs"]`.
+- `"Targets=[\"EventLogs\"]"`
+- `"HighLevelTargets=[\"_KapeTriage\"]"` - this is an option, however the extension will first take all .evtx files out of the triage collection and send them through Hayabusa, and ignore the rest, so there is more overhead involved, versus just using `"Targets=[\"EventLogs\"]"`.
+
+Enter the value exactly as shown, including the outer quotes and the backslashes.
 
 Configure a D&R rule to look for these events upon ingestion, and then trigger the Hayabusa extension:
 

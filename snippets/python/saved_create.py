@@ -7,7 +7,7 @@ org = Organization(client)
 Hive(org, "query").set(HiveRecord(
     name="my-saved-query",
     data={
-        "query": "event/FILE_PATH ends with .exe",
+        "query": '* | * | event/FILE_PATH ends with ".exe"',
         "stream": "event",
     },
     enabled=True,

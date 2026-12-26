@@ -12,7 +12,7 @@ Extensions built and maintained by LimaCharlie that extend the platform with add
 - [DLP](dlp.md) - USB device control and data loss prevention
 - [Dumper](dumper.md) - Memory dump collection
 - [EPP](epp.md) - Endpoint Protection Platform
-- [Exfil](exfil.md) - Data exfiltration monitoring
+- [Exfil](exfil.md) - Choose which events sensors send to the cloud
 - [Feedback](feedback.md) - Approvals, acknowledgements and questions sent to people over Slack, Telegram, Microsoft Teams, email or the web
 - [Git Sync](git-sync.md) - Infrastructure-as-Code synchronization
 - [Host Posture](host-posture.md) - Misconfiguration checks on Windows, macOS and Linux hosts, with your own rules

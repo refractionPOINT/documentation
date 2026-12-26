@@ -45,7 +45,7 @@ Each finding carries:
   `ciem_risk`, `privilege_escalation`, `vulnerability`, `misconfig`,
   `malware`, `secret`, `scan_finding`, `coverage_gap`, `device_posture`,
   plus `license_risk`, `eol_runtime` and `code_weakness` (`scan_finding` is
-  reserved for a capability not yet enabled) and the five classes in the
+  reserved for a capability not yet enabled) and the six classes in the
   table below. The suppression rule picker offers every class.
 
     `secret`, `malware`, `license_risk`, `eol_runtime` and `code_weakness`, and
@@ -62,6 +62,7 @@ Each finding carries:
     | `authz_coverage_gap` | An authorization surface could not be read, for example the management group hierarchy, a scope's role assignments or PIM eligibility. Effective-access answers for that scope are a lower bound. Always on, no policy needed. |
     | `iac_drift` | A live resource no longer matches the value its infrastructure-as-code declaration sets. See [Code Security](code-security/index.md). |
     | `operational` | A problem in LimaCharlie's own response machinery, not your estate. For example, a temporary response control that could not be removed when its window ended. |
+    | `host_config` | A [Host Posture](../5-integrations/extensions/limacharlie/host-posture.md#cloud-security-integration) rule that at least one of your hosts fails. One finding per rule, not one per host. Needs both subscriptions. |
 
 - `severity` (`CRITICAL` … `INFO`), `lc_risk`, and the `risk_breakdown`
   above.

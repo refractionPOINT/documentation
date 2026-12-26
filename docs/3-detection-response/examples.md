@@ -6,6 +6,14 @@ The following are sample detection and response rules can help you get started i
 
 Before listing examples, it's worth mentioning [uncoder.io](https://uncoder.io/) by [SOC Prime](https://socprime.com/) is a great resource for learning by analogy. If you're already familiar with another platform for rules or search queries (Sigma, Splunk, Kibana, etc.) you can use uncoder to translate to LimaCharlie's D&R rules.
 
+To convert many rules at once, use the CLI. It reads a local folder (`--input-dir`) or a GitHub repository (`--github`) and translates each rule with AI. This needs the `dr.set` permission. To write the results to files without saving anything to your organization:
+
+```bash
+limacharlie dr convert-rules --input-dir ./my-rules --dry-run --output-dir ./converted
+```
+
+Without `--dry-run`, the converted rules are also saved to your organization as disabled D&R rules. Review and [replay](../5-integrations/services/replay.md) each one before you enable it.
+
 Looking for more?
 
 Check out this video that shows you the power of leveraging community resources with LimaCharlie

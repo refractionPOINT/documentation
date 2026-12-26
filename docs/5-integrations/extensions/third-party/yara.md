@@ -36,7 +36,21 @@ Scanners define which sets of sensors should be scanned with which sets of YARA 
 
 Filter Tags are tags that must ALL be present on a sensor for it to match (AND condition), while the platform of the sensor much match one of the platforms in the filter (OR condition).
 
-To apply YARA rules to scan an endpoint (or set of endpoints), you must select the platform or tags, and then add the YARA rules you would like to run.
+To apply YARA rules to scan an endpoint (or set of endpoints), select at least one platform and, optionally, tags, and then add the YARA rules you would like to run.
+
+To manage scanners as code, use the `ext-yara` record of the `extension_config` hive:
+
+```yaml
+yara_scanners:
+  windows-servers:
+    sources:
+      - my-yara-rule
+    filters:
+      platforms:
+        - windows
+      tags:
+        - server
+```
 
 ## Using Yara in D&R Rules
 

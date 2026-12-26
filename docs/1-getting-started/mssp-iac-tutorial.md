@@ -688,7 +688,7 @@ limacharlie sync push --config-file orgs/$ACME_OID/index.yaml --oid "$ACME_OID" 
 
 To keep the files readable by Git Sync, name the types with `--hive-*` flags. Avoid `--all` and `--all-available` (the lenient form, which skips hives the key cannot read): both include the `secret` and `acl` hives. Also avoid the legacy `--integrity`, `--exfil`, `--artifact` and `--yara` flags, which write the top-level sections Git Sync ignores. Use `--hive-extension-config` and `--hive-yara` instead.
 
-The CLI differs from Git Sync in two ways. It expands wildcards in `include:`, and when two files define the same record it picks one of them in no fixed order. Keep record names unique and do not use wildcards, and the two tools give the same result.
+The CLI differs from Git Sync in one way: it expands wildcards in `include:`. Do not use wildcards, and the two tools give the same result. When two files define the same record, both follow the same rule: the file included later wins, and an included file wins over the file that includes it. CLI versions before 5.13.0 picked one of the files in no fixed order, so upgrade older installs.
 
 An Organization API key works on one org only, so CI needs a key per org. See [API keys](../7-administration/access/api-keys.md).
 

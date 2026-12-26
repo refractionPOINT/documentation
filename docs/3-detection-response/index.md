@@ -236,7 +236,8 @@ Build custom detection logic with automated response actions.
         Key:          "my-rule",
     })
     enabled := false
-    hc.Add(limacharlie.HiveArgs{
+    // Update without Data changes the metadata only.
+    if _, err := hc.Update(limacharlie.HiveArgs{
         HiveName:     "dr-general",
         PartitionKey: org.GetOID(),
         Key:          "my-rule",
@@ -244,7 +245,9 @@ Build custom detection logic with automated response actions.
         Tags:         existing.UsrMtd.Tags,
         Expiry:       &existing.UsrMtd.Expiry,
         Comment:      &existing.UsrMtd.Comment,
-    })
+    }); err != nil {
+        panic(err)
+    }
     ```
 
 === "CLI"

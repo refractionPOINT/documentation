@@ -36,7 +36,7 @@ If collecting CloudTrail logs via an S3 bucket, you will need the following para
 - `access_key` - The AWS access key for the API key
 
 !!! warning "The S3 adapter deletes files after reading them"
-    Each object is deleted from the bucket once it is ingested, and the key needs the `s3:DeleteObject` permission. To keep your logs, point the Adapter at a copy of the data. See [S3](s3.md) for the required permissions.
+    Unless `single_load` is `true`, each object is deleted from the bucket once it is ingested, and the key needs the `s3:DeleteObject` permission. To collect continuously and still keep your logs, point the Adapter at a copy of the data. See [S3](s3.md) for the options and required permissions.
 
 The following sample configuration can be used to create an S3 CLI Adapter for AWS CloudTrail events:
 

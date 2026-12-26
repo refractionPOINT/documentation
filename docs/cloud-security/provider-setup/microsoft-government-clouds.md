@@ -15,8 +15,9 @@ In the web app, **Microsoft cloud** is a select on the Azure and Entra ID
 **Configuration** step. It defaults to **Commercial**, which writes nothing to the
 record. Pick **GCC High** or **DoD** if your tenant signs in at
 `login.microsoftonline.us`. Pick **GCC** if your tenant is Microsoft 365 GCC
-(moderate); the test cannot always detect that choice for you. The provider list then shows the cloud next to the
-tenant, and the setup instructions and generated PowerShell follow your choice.
+(moderate); the test cannot always detect that for you. The provider list then
+shows the cloud next to the tenant, and the setup instructions and generated
+PowerShell follow your choice.
 
 | Value | Web app label | Use it when |
 |---|---|---|

@@ -276,9 +276,10 @@ preset, or **Custom interval** for a duration of your own).
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the Azure-specific checks follow.
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The Azure-specific checks follow.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|

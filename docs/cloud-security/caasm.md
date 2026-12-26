@@ -240,9 +240,11 @@ The action takes `source` plus either one `record` or a `records` batch, and the
 record is the raw vendor event — the same shape the CLI sends, which is why the
 rule just forwards `event` untouched. Write it without `{{ }}`: a value with
 `{{ }}` is rendered to text, and the action refuses a record that is not an
-object. Substitute the field the source
-identifies its records by: for `okta` that is `actor.id` (or `id` on the users
-inventory shape), for `crowdstrike` the agent id, for `ms_graph` the device id.
+object.
+
+In the detection and the suppression key, use the field the source identifies its
+records by: for `okta` that is `actor.id` (or `id` on the users inventory shape),
+for `crowdstrike` the agent id, for `ms_graph` the device id.
 
 Ingestion is idempotent, so a re-sent record is harmless; the suppression block
 is about volume, not correctness. One forward per asset per day keeps freshness

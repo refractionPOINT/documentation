@@ -92,6 +92,7 @@ Debian packages are offered for the various architectures the Linux sensor suppo
 
 - **x64**: <https://downloads.limacharlie.io/sensor/linux/deb64>
 - **arm64**: <https://downloads.limacharlie.io/sensor/linux/debarm64>
+- **x86 (32-bit)**: <https://downloads.limacharlie.io/sensor/linux/deb32>
 
 ### RPM Package
 
@@ -158,7 +159,7 @@ wget https://downloads.limacharlie.io/sensor/linux/64 -O /tmp/lc_sensor
 
 > Other Linux Versions
 >
-> If installing on an ARM64 or Alpine64 system, replace the URL in the command above with the respective URL from the installation wizard within LimaCharlie
+> On other systems, replace the URL in the command above with the one for your system: ARM64 <https://downloads.limacharlie.io/sensor/linux/arm64>, Alpine (musl) x64 <https://downloads.limacharlie.io/sensor/linux/alpine64>, or 32-bit x86 <https://downloads.limacharlie.io/sensor/linux/32>
 
 Executing the installer via the command line, pass the `-d INSTALLATION_KEY` argument where `INSTALLATION_KEY` is the key mentioned above.
 

@@ -458,7 +458,7 @@ Since both Rule A and Rule B report the same detection name (`indicator-hit`), t
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `max_count` | integer | Maximum action executions per period per key. Use `1` for first-seen. |
-| `min_count` | integer | Minimum activations before the action fires. Set `max_count` to the same value to fire once per period. Without it, the action fires on every activation from the minimum on. |
+| `min_count` | integer | Minimum activations before the action fires. Set `max_count` to the same value to fire once per period. Without `max_count`, the action fires on every activation from the minimum on. |
 | `period` | string | Time window. Formats: `s`, `m`, `h`. Range: 1s to 720h (30 days). |
 | `is_global` | boolean | `true` = org-wide counter. `false` (default) = per-sensor counter. |
 | `keys` | list | Template strings that form the uniqueness key. Supports `{{ .event.* }}`, `{{ .routing.* }}`, and `{{ .mtd.* }}`. |

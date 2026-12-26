@@ -120,7 +120,7 @@ Chat apps and mail gateways fetch every link they see before a person does. Thos
 | Classification | When | Default rule |
 | --- | --- | --- |
 | `scanner-likely` | A known scanner User-Agent or scanner network. | `deception-drop-preview`, priority 3 |
-| `link-preview-likely` | A known link unfurler or link checker (Slack, Teams, LinkedIn, Discord, Telegram, WhatsApp, Bing and Google previewers, among others), an entry of your own `drop_preview_match`, or, for url and qr tokens, a request with an ordinary browser's User-Agent (not one that names a script, an AI client or a headless browser) that is a `HEAD` request or lacks the headers a browser sends when a person navigates. | `deception-drop-preview`, priority 3 |
+| `link-preview-likely` | A known link unfurler or link checker (Slack, Teams, LinkedIn, Discord, Telegram, WhatsApp, Bing and Google previewers, among others), an entry of your own `drop_preview_match`, or, for url and qr tokens, a request that claims to come from a browser but is a `HEAD` request, or lacks the headers a browser sends when a person navigates. A User-Agent that names a script, an AI client or a headless browser is never downgraded this way. | `deception-drop-preview`, priority 3 |
 | `human-likely` with `details.proxied: true` | An image proxy such as Gmail's fetched a document's image for a person who opened the email. The source address is the proxy's. | `deception-drop-alert`, priority 10 |
 | Otherwise | `ai-agent-likely`, `automated`, `human-likely` or `unknown`, as for decoys on hosts. | `deception-drop-alert`, priority 10 |
 

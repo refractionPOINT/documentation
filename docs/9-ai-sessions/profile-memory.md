@@ -19,7 +19,7 @@ When a session starts from a profile that has memories:
 3. The runner injects a `## Persistent Memory Bank` section into Claude's system prompt that explains how persistence works, and gives Claude the list of current entry paths with the first prompt. This tells the model the directory exists, what it holds, and that edits there carry over to later sessions. Without the section Claude has no reason to look in `.memory/`, because the Agent SDK has no built-in convention for it.
 4. While the session runs, the runner watches `/workspace/.memory/`. Whenever Claude writes, edits, or deletes a file there, the change is debounced and synced back to the bank. Anything the model learns is available in the next session that uses this profile.
 
-The system-prompt section is only injected for user-based sessions (D&R / org-scoped sessions never carry a profile and never see the bank). For empty banks the section instructs Claude to create the first entry rather than listing entries.
+The system-prompt section is only injected for user-based sessions (D&R / org-scoped sessions never carry a profile and never see the bank). When the bank is empty, Claude is told so, and the section asks it to create an entry when it learns something worth keeping.
 
 The directory belongs entirely to the bank: do not store transient files in `.memory/`, they will be wiped on the next session start.
 

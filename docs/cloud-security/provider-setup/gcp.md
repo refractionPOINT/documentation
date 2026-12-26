@@ -645,9 +645,10 @@ your own).
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the GCP-specific checks follow.
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The GCP-specific checks follow.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
@@ -662,7 +663,7 @@ the GCP-specific checks follow.
 | `vertex_ai` | — | Vertex AI endpoint inventory unavailable. |
 | `serverless` | — | Cloud Run / Cloud Functions inventory unavailable, and with it the "invocable by anyone on the internet" verdict for that tier. Reported per API, so a partial grant names the half that is missing. |
 | `cloud_identity` | — | Group membership is not expanded; `group:` bindings do not resolve to people. |
-| `gke` | — | `container.clusters.list` denied — GKE cluster posture unavailable. |
+| `gke` | — | `container.clusters.list` denied: GKE cluster posture unavailable. |
 | `artifact_registry` | — | Artifact Registry image inventory unavailable. |
 | `image_pull` | — | Code Security cannot pull private images to scan them. Add `roles/artifactregistry.reader` (see [Container image scanning](#container-image-scanning-by-code-security)). |
 | `artifact_analysis` | — | Container image vulnerability findings from Artifact Analysis unavailable. |

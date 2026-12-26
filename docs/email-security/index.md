@@ -42,8 +42,9 @@ deploy it:
   Online Protection / Defender or Gmail's own filters and judges what they let
   through.
 - **It does not modify mail by default.** There are no automations until you add
-  one, and a new one defaults to `alert_only` mode. Banners are off, and reporter replies are off. Until an automation is in
-  `enforce`, an action a person starts is recorded and withheld too, unless it is
+  one, and a new one defaults to `alert_only` mode. Banners are off, and reporter
+  replies are off. Until an automation is in `enforce`, an action a person starts
+  is recorded and withheld too, unless it is
   [forced](remediation.md#forcing-an-action-in-alert-only-mode). See
   [Policy Reference](policy.md).
 
@@ -83,14 +84,15 @@ See [Custom Rules](custom-rules.md) and [Events & Automation](automation.md).
 
 ## Permissions
 
-Four permissions rather than the usual get/set pair, because the product asks to
-be trusted with four separable things:
+Five permissions rather than the usual get/set pair, because the product asks to
+be trusted with five separable things:
 
 | Permission | Covers |
 |---|---|
 | `mailsec.get` | Read the product's own view: the message queue and drawer, campaigns, sender profiles, the action audit, reports, coverage, rule validation and backtests |
 | `mailsec.set` | Change triage state, such as resolving a user report, and create, change or delete mail rules and mail policy |
 | `mailsec.act` | Remediate live mail at the provider, and run the connection test |
+| `mailsec.detonate` | Request [link detonation](detections.md#link-detonation) for a stored message. Requires `mailsec.get` **as well**. `mailsec.act` also allows it |
 | `mailsec.get.eml` | Download a message's original bytes. Requires `mailsec.get` **as well**, plus a logged justification |
 
 `mailsec.get.eml` is separate on purpose: opening the drawer shows you the

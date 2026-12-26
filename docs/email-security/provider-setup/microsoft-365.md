@@ -265,7 +265,7 @@ is `0`. See [backfill cleanup](../providers.md#cleaning-up-an-unwanted-backfill)
 before changing retention to remove indexed history.
 
 Read the [enforcement model](../policy.md#mode) before enabling actions:
-connections start with alert-only automation, and manual actions in an alert-only
+organizations start in alert-only mode, and manual actions in an alert-only
 organization need an explicit `--force` override.
 
 ```bash

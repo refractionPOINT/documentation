@@ -125,6 +125,15 @@ The value is a path within the JSON. For example, the schema above would represe
 }
 ```
 
+### Using the CLI
+
+```bash
+limacharlie schema list
+limacharlie schema get --name evt:DNS_REQUEST
+```
+
+If a schema is out of date, for example after the shape of your data changed, `limacharlie schema reset --confirm` (or a `DELETE` on `api.limacharlie.io/v1/orgs/YOUR-OID/schema`) clears all the schemas of the organization. One schema cannot be reset on its own. The schemas are learned again as new events arrive, so they are incomplete for a while.
+
 ## Event Structure Reference
 
 All events in LimaCharlie follow a canonical structure with two top-level objects: `routing` and `event`. Understanding this structure is essential for writing D&R rules, LCQL queries, and configuring outputs.

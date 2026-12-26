@@ -83,9 +83,9 @@ Sophos documentation - <https://developer.sophos.com/getting-started-tenant>
 
 sensor_type: "sophos"
 sophos:
-  clientid: "YOUR_SOPHOS_CLIENT_ID"  # The value itself, a hive:// reference does not work here
+  clientid: "YOUR_SOPHOS_CLIENT_ID"  # Enter the ID itself: hive:// references do not work in this field
   clientsecret: "hive://secret/sophos-client-secret"
-  tenantid: "YOUR_SOPHOS_TENANT_ID"  # The value itself, a hive:// reference does not work here
+  tenantid: "YOUR_SOPHOS_TENANT_ID"  # Enter the ID itself: hive:// references do not work in this field
   url: "https://api-us01.central.sophos.com"
   client_options:
     identity:

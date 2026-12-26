@@ -52,7 +52,7 @@ without moving mail. See [Policy Reference](policy.md).
 
 ## 2. Grant the permissions
 
-Email Security ships four permissions. A user or API key that will triage mail
+Email Security ships five permissions. A user or API key that will triage mail
 typically needs `mailsec.get`, `mailsec.set` and `mailsec.act`; a read-only
 analyst needs only `mailsec.get`. `mailsec.get.eml` is an escalation on top of
 `mailsec.get` and should be granted deliberately — see
@@ -326,10 +326,11 @@ controls. See [Messages & Triage](messages.md).
 
 ## 8. Decide whether the product may act
 
-Setup grants access to read and modify mail, and establishes notification subscriptions. There are no automations by default. An automation you add is `alert_only` unless you set its mode, which
-means the rule is evaluated, its intent is recorded, and **the mailbox is not
-touched**. Manual actions are also withheld in an alert-only organization:
-`force_required: true` asks for explicit consent. Repeat with `--force` in the
+Setup grants access to read and modify mail, and establishes notification
+subscriptions. There are no automations by default. An automation you add is
+`alert_only` unless you set it to `enforce`. In `alert_only`, the rule is
+evaluated, its intent is recorded, and **the mailbox is not touched**. Manual
+actions are also withheld in an alert-only organization: `force_required: true` asks for explicit consent. Repeat with `--force` in the
 CLI or JSON `force: true` in the API to perform that action without enabling
 organization-wide automation. See [manual overrides](messages.md#enforcement).
 

@@ -30,7 +30,7 @@ Create a new key, switch your clients to it, then delete the old one. See [Rotat
 
 ## Is There a Way to Wipe an Organization?
 
-You can wipe the data retention by deleting the `Insight` add-on (using `DELETE /insight/{oid}`) and re-enabling it again. The call requires the `insight.del` permission. No built-in role includes it, not even Owner, so grant it explicitly first. Please note that disabling `Insight` (unsubscribing from the marketplace) will only pause data collection but will **not** delete historical telemetry. To permanently delete all stored telemetry for a selected organization, you must explicitly issue a delete operation, and this action cannot be undone.
+You can wipe the data retention by deleting the `Insight` add-on (using `DELETE /insight/{oid}`) and re-enabling it again. The call requires the `insight.del` permission. No built-in role includes it, not even Owner, and the web app does not list it, so grant it first with the CLI: `limacharlie user permissions add --email <email> --permission insight.del`. Please note that disabling `Insight` (unsubscribing from the marketplace) will only pause data collection but will **not** delete historical telemetry. To permanently delete all stored telemetry for a selected organization, you must explicitly issue a delete operation, and this action cannot be undone.
 
 To wipe the configuration, you can use Templates / Infrastructure as Code functionality with the `is_force` flag to remove everything. To learn more about the infrastructure as code, visit [Infrastructure Extension](../../5-integrations/extensions/limacharlie/infrastructure.md).
 
@@ -58,6 +58,14 @@ To set your time zone, click your avatar in the top right corner and select `Set
 You can set your preferred time zone under the `General` section of the `User Settings` tab; all changes are saved automatically.
 
 ![account 2](../../assets/images/account-2.png)
+
+## How Do I Turn On Multi-Factor Authentication?
+
+Click your avatar in the top right corner and select `Settings`. On the `User Settings` tab, under **Multi-Factor Authentication**, select **Add Multi-Factor Authentication** and choose **Authenticator App** (recommended) or **SMS**. Your email address must be verified first, and you may be asked to sign in again.
+
+The same section lists the methods you have enrolled. You can remove one with **Unenroll**, unless a sign-in policy requires it.
+
+To find the users of an organization who have no MFA, open **Access Management** in the organization, then the **Users & Roles** tab, and turn on **Only show users without MFA**.
 
 ## How Can I Unsubscribe/Cancel/Delete My Limacharlie Account?
 

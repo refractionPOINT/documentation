@@ -48,7 +48,7 @@ The following events will be pushed to the `ext-plaso` sensor timeline:
 - `job_queued`: indicates that `ext-plaso` has received and queued a request to process data
 - `job_started`: indicates that `ext-plaso` has started processing the data
 - `job_failed`: indicates that the processing job failed; the `error` field contains the reason
-- `extraction_warning`: indicates that some entries of a `.zip` artifact could not be extracted and were skipped, so they are missing from the timeline; `skipped_count` and `skipped_entries` say which
+- `extraction_warning`: indicates that some entries of a `.zip` artifact could not be extracted and were skipped, so they are missing from the timeline; `skipped_count` says how many, and `skipped_entries` lists the first 20 with the reason
 - `pinfo`: contains the `pinfo.py` output summarizing the results of the plaso file generation
 - `plaso`: contains the `artifact_id` of the plaso file that was uploaded to LimaCharlie
 - `csv`: contains the `artifact_id` of the CSV file that was uploaded to LimaCharlie; when timeline ingestion is enabled, it also reports `events_sent_to_timeline` and `rows_skipped`
@@ -106,10 +106,10 @@ If you use the LimaCharlie [Velociraptor](velociraptor.md) extension, a good use
 
 2. Launch a `Windows.Triage.Targets` artifact collection in the LimaCharlie Velociraptor extension. This instructs Velociraptor to gather all endpoint artifacts defined in [this KAPE Target file](https://github.com/EricZimmerman/KapeFiles/blob/master/Targets/Compound/KapeTriage.tkape).
 
-   **Argument options:**
+   **Argument options** (enter the value exactly as shown, including the outer quotes and the backslashes):
 
-   - `Targets=["EventLogs"]` - EventLogs only, quicker processing time for proof of concept
-   - `HighLevelTargets=["_KapeTriage"]` - full [KapeTriage](https://github.com/EricZimmerman/KapeFiles/blob/master/Targets/Compound/KapeTriage.tkape) files collection
+   - `"Targets=[\"EventLogs\"]"` - EventLogs only, quicker processing time for proof of concept
+   - `"HighLevelTargets=[\"_KapeTriage\"]"` - full [KapeTriage](https://github.com/EricZimmerman/KapeFiles/blob/master/Targets/Compound/KapeTriage.tkape) files collection
 3. Once Velociraptor collects, zips, and uploads the evidence, the previously created D&R rule will send the triage `.zip` to `ext-plaso` for processing. Watch the `ext-plaso` sensor timeline for status and the Artifacts page for the resulting `.plaso` & `.csv` output files. See [Working with the Output](#working-with-the-output).
 
 ### MFT Processing

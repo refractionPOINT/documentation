@@ -137,8 +137,7 @@ Regardless of tool, agents perform dramatically better with standing context abo
 
     Validate before running broad queries: `limacharlie search estimate
     --query '...' --start <epoch> --end <epoch>` gives a cost estimate. If MCP
-    is available,
-    `generate_lcql_query` → `validate_lcql_query` → `run_lcql_query` is a
+    is available, `generate_lcql_query` → `validate_lcql_query` → `run_lcql_query` is a
     reliable alternative to free-handing syntax, and `get_event_schema` checks
     field paths for an event type.
 
@@ -455,12 +454,16 @@ Underneath: MCP `isolate_network` (verify with `is_isolated`, undo with `rejoin_
 
 ### Infrastructure-as-Code
 
-> "Pull this org's full config and commit it to git so we can track changes."
+> "Pull this org's D&R rules, false positive rules, outputs and extensions, and commit them to git so we can track changes."
 
 ```bash
-limacharlie sync pull --all --oid $LC_OID --config-file lc-config.yaml
-limacharlie sync push --all --dry-run --oid $LC_OID --config-file lc-config.yaml   # always dry-run first
+limacharlie sync pull --oid $LC_OID --config-file lc-config.yaml \
+  --hive-dr-general --hive-fp --outputs --extensions
+limacharlie sync push --dry-run --oid $LC_OID --config-file lc-config.yaml \
+  --hive-dr-general --hive-fp --outputs --extensions   # always dry-run first
 ```
+
+Do not use `--all` for a file you commit: it includes the `secret` hive, so the file would hold your secrets in plain text. Outputs can also hold credentials, so check the file before the first commit.
 
 This pairs well with a coding agent: keep your org config in a repo, let the agent edit the YAML, review the diff, `sync push --dry-run`, then apply.
 
@@ -547,7 +550,7 @@ Generate a weekly SOC report: detection volume by day and category, top 10 noisi
 ```
 
 ```text
-Produce a MITRE ATT&CK coverage summary for this org based on the current detection rules.
+Produce a MITRE ATT&CK coverage summary for this org based on the current detection rules. Start from the report that `limacharlie org mitre` returns.
 ```
 
 ### Infrastructure-as-Code prompts

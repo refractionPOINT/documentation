@@ -45,7 +45,7 @@ The agent never needs write access to production tenants for this. Its pull requ
 
 For working across tenants directly:
 
-- The [CLI](../../6-developer-guide/cli.md) takes the organization ID (`--oid`) on organization-scoped commands, and the [MCP server](../../6-developer-guide/mcp-server.md) exposes many of the same operations as tools. The Claude Code plugin from the public [lc-ai repository](https://github.com/refractionPOINT/lc-ai) adds skills for multi-organization work.
+- The [CLI](../../6-developer-guide/sdk-overview.md) takes the organization ID (`--oid`) on organization-scoped commands, and the [MCP server](../../6-developer-guide/mcp-server.md) exposes many of the same operations as tools. The Claude Code plugin from the public [lc-ai repository](https://github.com/refractionPOINT/lc-ai) adds skills for multi-organization work.
 - Give automation an Organization API key per tenant with only the permissions it needs. Agents that operate on an organization need `ai_agent.operate`. See [API keys](../../7-administration/access/api-keys.md) and the walkthrough's [API key recipes](../mssp-walkthrough.md#use-organization-api-keys-for-automation-never-user-keys).
 
 ## Investigation and response

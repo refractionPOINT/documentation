@@ -209,6 +209,7 @@ Use `>` / `<` (or the words `is greater than` / `is lower than`):
 
 - Match a CIDR range: `event/DESTINATION/IP_ADDRESS cidr "10.0.0.0/8"`
 - Public vs private address: `event/DESTINATION/IP_ADDRESS is public address` (also `is private address`)
+- The same test for one IP version: `is public ipv4 address`, `is public ipv6 address`, `is private ipv4 address`, `is private ipv6 address`
 
 Example - outbound connections to public IPs on high ports:
 
@@ -263,6 +264,14 @@ cmd.exe --> firefox.exe --> calc.exe    (no match)
 
 !!! tip "Repetition thresholds (count / within)"
     To match *repeated* events - for example 5 failed logons within 60 seconds - use the `count` and `within` modifiers. Those are available in [D&R stateful rules](../3-detection-response/stateful-rules.md) (YAML), which use the same `with child` / `with descendant` / `with events` model and include additional sample data.
+
+### Sensor tag and platform
+
+`is tagged` and `is platform` test the sensor an event came from, so they take no field: `is tagged "production"`, `is not tagged "test"`, `is platform "windows"`. Use them to combine a tag or a platform with other conditions. To limit the whole query to some sensors, use the sensor field instead (see [Target specific sensors](#target-specific-sensors)).
+
+```lcql
+-1h | * | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" and is not tagged "test"
+```
 
 ### Target specific sensors
 

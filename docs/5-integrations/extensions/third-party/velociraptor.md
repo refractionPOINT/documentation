@@ -88,7 +88,7 @@ As a collection progresses, the extension sends a lifecycle of events to the tim
 | `velociraptor_collection` | `job_id`, `sid`, `collection`, `collection_artifact`, `inv_id` | Collection ingested and parsed |
 | `job_finished` | `job_id` | All taskings for the job are complete. Sent by a daily check, so it can arrive a day or more after the last collection |
 
-When a collection, or a file in it, is too large to parse, a `velociraptor_collection` event is sent with a `reason` (`artifact_too_large` or `file_too_large`) instead of `collection`. The full ZIP is still available as the artifact in `collection_artifact`.
+When a collection, or a file in it, is too large to parse, a `velociraptor_collection` event is sent with a `reason` (`artifact_too_large` or `file_too_large`) instead of `collection`. If only some files are too large, the rest of the collection still arrives in its own `velociraptor_collection` event. The full ZIP is always available as the artifact in `collection_artifact`.
 
 The `collection_artifact` field in the `velociraptor_collection` event is the LimaCharlie **artifact ID** for that `job_id`. This is the definitive `job_id` to artifact mapping.
 
@@ -141,7 +141,7 @@ This example will kick off the `Windows.Triage.Targets` Velociraptor artifact to
     artifact_list: ['Windows.Triage.Targets']
     sid: '{{ .routing.sid }}' # Use a sensor selector OR a sid, **not both**
     sensor_selector: '' # Use a sensor selector OR a sid, **not both**
-    args: '{{ "Targets=[\"EventLogs\"]" }}'
+    args: '{{ `"Targets=[\"EventLogs\"]"` }}' # Keep the backticks, the quotes and the backslashes
     collection_ttl: 3600 # 1 hour - collection_ttl is specified in seconds
     retention_ttl: 7 # retention_ttl is specified in days
     ignore_cert: false

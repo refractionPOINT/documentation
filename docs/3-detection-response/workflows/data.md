@@ -71,8 +71,8 @@ where it runs. The build refuses a selector with a `/` or a `~`, and one whose
 name holds, in any case, `auth`, `token`, `password`, `passwd`, `secret`,
 `cookie`, `credential`, `api_key`, `private_key`, `header`, `body`,
 `signature` or `session_id`, so `author` and `apiToken` are refused too. The
-policy also refuses a field named exactly `response`, `passphrase` or `jwt`. In a
-value kept whole, a member with a secret in its name, such as `apiToken`, is
+policy also refuses a field named exactly `response`, `passphrase` or `jwt`, in
+any case. In a value kept whole, a member with a secret in its name, such as `apiToken`, is
 left out, while `author` and `max_tokens` are kept. Selectors are checked against the
 package and catalog. Activity logs are kept only with `activity.log`.
 
@@ -87,9 +87,10 @@ show for the run. Writing such a policy is taken, with the warning
 `highlight_in_group`; see
 [Warnings on a policy that is taken](releases.md#warnings-on-a-policy-that-is-taken).
 
-The names in `inspect_fields` are also stricter. Each part is a lowercase name
-or a list index, so `fetch.webUrl` can be captured but not inspected. A field
-named `raw` or `request` is refused too.
+`inspect_fields` also has stricter rules for names than `capture_fields`. Each
+part is a lowercase name or a list index, so `fetch.webUrl` can be captured but
+not inspected. A field named exactly `raw`, `request` or `session` is refused
+too.
 
 Omitting capture does not mean capture everything: such a run is not recorded,
 and you cannot export or [replay](testing.md#replay-recorded-observations) it
