@@ -317,19 +317,21 @@ side effects. An activity's output is data, not authorization.
 
 ## Set up
 
-You need Linux or macOS, on x86-64 or ARM64, with CPython 3.13 installed. The
+You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
+installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.25.0 or later. Version 5.25.0 cannot
-download the toolchain yet, so building and testing a project wait for a
-later release.
+Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
+earlier version needs `workflow lock` again.
 
 ```bash
 pip install limacharlie pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
-usually `workflow init`, downloads it, about 7 MB, and says so in one line. The package
+usually `workflow init`, downloads it, about 6 MB, and says so in one line. It comes from
+`https://storage.googleapis.com`, so a firewall must let the machine reach that
+host. The package
 holds the SHA-256 of the toolchain, and the CLI checks it before anything
 runs. Later commands need no network. An upgrade of `limacharlie` downloads a
 new toolchain when it needs one. If a project was then locked with another
@@ -341,7 +343,10 @@ can also write, build and test the project in the console.
 
 **CI.** `package-sha256`, `profile-sha256`, `render` and `publish` use neither
 the toolchain nor CPython 3.13, so a job that only deploys needs just
-`pip install limacharlie`. A job that runs `workflow test` needs both.
+`pip install limacharlie`. A job that runs `workflow test` needs both. In
+GitHub Actions, the CLI refuses the Python of `actions/setup-python`, because
+other users can write to its folder. Run the job in the `python:3.13`
+container, or install the Python with `uv python install 3.13`.
 
 To install the toolchain ahead of time, for example in a container image, or
 to choose the Python:
