@@ -70,6 +70,8 @@ The results are not in the reply to the request. Each action sends an event of t
 
 After `upload_file`, `analyze_file` and `analyze_url`, the extension's own D&R rules run the next steps and get the analysis for you.
 
+The extension cannot turn off internet access for an analysis. A request with `disable_internet: true` is refused, and the file is not sent.
+
 To analyze a URL:
 
 === "REST API"
