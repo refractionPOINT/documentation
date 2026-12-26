@@ -2,16 +2,21 @@
 
 ## Sensors
 
+A Sensor is anything that sends telemetry to LimaCharlie. There are two kinds:
+
+- **Endpoint agents** (EDR) run on a host. They send its telemetry and can take action on it.
+- **Adapters** bring in telemetry from external sources, such as cloud platforms, SaaS applications and log files. They are read-only: they send data, and cannot take action on the source.
+
 ### Endpoint Agents
 
 The LimaCharlie endpoint agent is a cross platform endpoint Sensor. It is a low-level, light-weight sensor which executes detection and response functionality in real-time.
 
-The sensor provides a wide range of advanced capability.
+The endpoint agent provides a wide range of advanced capability.
 
 - Flight Data Recorder (FDR) type functionality like Processes, Network Connections, Domain Name requests etc.
 - Host isolation, automated response rules, intelligent local caching of events for in-depth Incident Response (IR) as well as some forensic features like dumping memory.
 
-The sensor can change a host as well as observe it. For example, `run` executes a shell command or a payload, and other commands delete files, kill processes or isolate the host from the network. Sending a command requires the `sensor.task` permission, and `run` also requires `payload.use`, so grant both only to the people and API keys that need them. All access and interactions with the hosts are also logged for audit both within the cloud and tamper-proof forwarding to your own infrastructure.
+The endpoint agent can change a host as well as observe it. For example, `run` executes a shell command or a payload, and other commands delete files, kill processes or isolate the host from the network. Sending a command requires the `sensor.task` permission, and `run` also requires `payload.use`, so grant both only to the people and API keys that need them. All access and interactions with the hosts are also logged for audit both within the cloud and tamper-proof forwarding to your own infrastructure.
 
 Full commands list is in the [Endpoint Agent Commands](../8-reference/endpoint-commands.md) section.
 

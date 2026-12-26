@@ -60,7 +60,9 @@ or retention expiry.
 
 Only a person or an API key. Submitting and withdrawing need `mailsec.act`, and the request
 must come from an analyst in the console or from an API key.
-**D&R rules, automations and the AI agent cannot submit or withdraw.** The backend
+An AI agent has the permissions of the API key it uses, so an agent whose key has
+`mailsec.act` can submit and withdraw. Leave `mailsec.act` off the key to prevent it.
+**D&R rules and automations cannot submit or withdraw.** The backend
 refuses them, records the refusal as a `failed` action, and returns:
 
 ```text

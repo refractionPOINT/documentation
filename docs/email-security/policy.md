@@ -840,8 +840,9 @@ a record that sets nothing is refused. A suggested record name is
 `billing.ctrl` and `user.ctrl` authority. Turning it off needs only `mailsec.set`:
 write `enabled: false` on an active record without expiry. Removing, disabling or
 expiring an override requires Owner authority because an earlier enabled record
-could become effective. Nothing is ever submitted automatically, and D&R rules,
-automations and the AI agent cannot submit even when the record is on.
+could become effective. D&R rules and automations cannot submit even when
+the record is on. A person or an API key with `mailsec.act` can, and an AI agent has the
+permissions of the API key it uses.
 
 ---
 
