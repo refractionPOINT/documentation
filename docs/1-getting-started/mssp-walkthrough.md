@@ -1800,7 +1800,7 @@ respond:
     extension request:
       artifact_list: ['Windows.Triage.Targets']
       sid:  '{{ .routing.sid }}'
-      args: '{{ "Targets=[\"EventLogs\"]" }}'
+      args: '{{ `"Targets=[\"EventLogs\"]"` }}'  # keep the backticks, quotes and backslashes
       collection_ttl: 3600
       retention_ttl: 7
       ignore_cert: false

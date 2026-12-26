@@ -247,7 +247,6 @@ Takes a `name` parameter for the platform name. The current platforms are:
 
 - `carbon_black`
 - `cortex_xdr` (Palo Alto Cortex XDR)
-- `cortex_xsoar` (Palo Alto Cortex XSOAR)
 - `crowdstrike`
 - `cylance`
 - `falconcloud`

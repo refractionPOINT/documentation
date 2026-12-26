@@ -1681,7 +1681,7 @@ The SDK retries a request automatically after a transient failure. A request get
 - Set appropriate timeouts for long-running operations
 - Use selectors to filter sensors server-side
 
-## Firehose CLI Tool
+## Firehose CLI Tool {#firehose-cli-tool_1}
 
 The `firehose` module provides a standalone CLI tool for streaming LimaCharlie data to local applications via TCP.
 

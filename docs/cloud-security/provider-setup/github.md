@@ -1,7 +1,7 @@
 # GitHub
 
 !!! tip "Start with the guided GitHub App setup"
-    Open **Cloud Security → Settings → Providers → Add provider → GitHub**
+    Open **Code Security → Settings → Source control → Add provider → GitHub**
     and choose **Create a GitHub App for me (recommended)** when available.
     An owner of your GitHub organization must approve and install the app.
     The wizard prepares the app and stores its credential for you. Review its

@@ -74,13 +74,13 @@ Create an API token under **Portal → Administration → API Users** in the Thr
 
 ThreatLocker hosts each tenant on one of several lettered instances (`b`, `c`, `d`, …, `g`, `h`, …) and API tokens are scoped to the instance that minted them. To find yours, open the ThreatLocker Portal, click the **Help** button in the top-right corner of any page, and read the letter in parentheses next to **ThreatLocker Access** (e.g. `ThreatLocker Access (C)` → `instance: c`).
 
-> ⚠️ **A token from one instance returns `403 TOKEN_REVOKED` on every other instance** — the API does not distinguish "wrong instance" from a genuinely revoked token. If you are confident the token is active and still see `TOKEN_REVOKED`, double-check the instance letter before assuming the token was revoked. An authentication failure stops the adapter so the misconfiguration is surfaced loudly.
+> ⚠️ **A token from one instance returns `403 TOKEN_REVOKED` on every other instance** — the API does not distinguish "wrong instance" from a genuinely revoked token. If you are confident the token is active and still see `TOKEN_REVOKED`, double-check the instance letter before assuming the token was revoked. The adapter logs a warning that names the instance setting each time ThreatLocker rejects the token.
 
 ## How polling works
 
 On every poll the adapter walks a feed's pages (`pageNumber` / `pageSize`) until the result set is exhausted (a short or empty page) or the feed's `max_pages` cap is reached. An in-memory deduper, keyed per feed, guarantees each record is shipped to LimaCharlie exactly once even though pages are re-fetched on every poll.
 
-Transient API failures (HTTP 5xx, 429, network errors) are retried with exponential backoff. An authentication failure (401/403) stops the adapter rather than burning the token via repeated retries.
+Transient API failures (HTTP 5xx, 429, network errors) are retried with exponential backoff. An authentication failure (401/403) is not retried right away: the adapter logs a warning, skips that poll and tries again at the next one. It keeps running, so check its log if no events arrive.
 
 The adapter deliberately re-walks every page rather than stopping at the first page of already-seen records: the Portal API paginates by offset over a live, mutable list, so a record can shift across a page boundary between two page fetches. Re-walking costs more requests but is correct.
 

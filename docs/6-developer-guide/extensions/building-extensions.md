@@ -144,7 +144,7 @@ When starting out, use the simplest data type that fits each field — `string`,
 
 ### Config Schema
 
-An optional description of the extension's configuration, stored per organization as a Hive record in `extension_configuration`. Not every extension needs one.
+An optional description of the extension's configuration, stored per organization as a record in the `extension_config` Hive. Not every extension needs one.
 
 ### Request Schema
 

@@ -155,7 +155,8 @@ For real-time interaction, connect to the session via WebSocket:
 
 ```javascript
 const ws = new WebSocket(
-  'wss://ai.limacharlie.io/v1/ws/sessions/{sessionId}?token={jwt}'
+  `wss://ai.limacharlie.io/v1/ws/sessions/${sessionId}`,
+  ['access_token', jwt]
 );
 
 ws.onmessage = (event) => {

@@ -159,7 +159,7 @@ Regardless of tool, agents perform dramatically better with standing context abo
     | Live detection stream | `limacharlie stream detections` | — |
     | IOC search (data lake) | `limacharlie ioc --help` | `search_iocs`, `batch_search_iocs` |
     | List / set D&R rules | `limacharlie dr list`, `dr set` ⚠️ | `get_detection_rules`, `set_rule` ⚠️ |
-    | Replay rule vs history | `limacharlie replay --help` | — |
+    | Replay rule vs history | `limacharlie replay --help` | `replay_dr_rule` |
     | Live process listing | `limacharlie task request --sid <SID> --command os_processes` | `get_processes` (sensor must be online) |
     | Network connections | `limacharlie task request --sid <SID> --command netstat` | `get_network_connections` |
     | Autoruns / services / drivers | `limacharlie task request` with `os_autoruns`, `os_services` or `os_drivers` | `get_autoruns`, `get_services`, `get_drivers` |

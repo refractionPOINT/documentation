@@ -48,8 +48,8 @@ hives:
                             - bytes_tx
                             - ext-usage-alerts
                             - Output data over threshold
-                        max_count: 1.073741824e+09
-                        min_count: 1.073741824e+09
+                        max_count: 1073741824
+                        min_count: 1073741824
                         period: 43200m
 ```
 
