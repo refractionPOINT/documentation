@@ -22,7 +22,7 @@ Windows Vista and Windows Server 2008 (not R2) are not supported.
 
 !!! note "Windows 7 and Windows Server 2008 R2"
     - Install Microsoft's SHA-2 code signing updates, [KB4474419](https://support.microsoft.com/help/4474419) and [KB4490628](https://support.microsoft.com/help/4490628). The sensor's kernel driver is signed with SHA-2 only, and without these updates Windows refuses to load it.
-    - The kernel driver does not load on Windows 7 or Windows Server 2008 R2 in sensor versions 5.3.8 and every later 5.3.x release, or in 5.4.0 through 5.4.4. The fix is in 5.4.5, and no 5.3.x release has it. To move sensors to a fixed version once it is released, see [Upgrading to Specific Versions](../versioning-upgrades.md#upgrading-to-specific-versions).
+    - The kernel driver does not load on Windows 7 or Windows Server 2008 R2 in sensor versions 5.3.8 and every later 5.3.x release, or in 5.4.0 through 5.4.4. The fix is in 5.4.5, and no 5.3.x release has it. To move sensors to a fixed version, see [Upgrading to Specific Versions](../versioning-upgrades.md#upgrading-to-specific-versions).
 
 ## Prerequisites
 
@@ -301,7 +301,7 @@ if ($null -eq $service) {
     Write-Host "LimaCharlie sensor is installed but NOT running." -ForegroundColor Yellow
     Write-Host "  Current Status: $($service.Status)"
 }
-```python
+```
 
 ### LimaCharlie Web Application
 
@@ -350,12 +350,12 @@ Older installers failed partway through instead. The MSI reported a generic erro
 
 ### Installation Key Errors
 
-**Cause:** The installation key is invalid, expired, or incorrectly copied.
+**Cause:** The installation key was copied incorrectly, was deleted, or has used up its enrollment quota.
 
 **Solution:**
 1. Verify the key in the LimaCharlie web application
 2. Ensure you copied the entire key without extra spaces
-3. Check that the key hasn't been revoked or expired
+3. Check that the key hasn't been deleted and that its quota isn't used up. Installation keys do not expire
 
 ### Service Won't Start
 
@@ -375,31 +375,25 @@ Older installers failed partway through instead. The MSI reported a generic erro
 
 Run the installer with the clean uninstall flag:
 
-```
-
+```batch
 rphcp.exe -c
-
-```text
+```
 
 This removes the service and deletes all identity files.
 
 To uninstall but keep identity files (for potential reinstallation):
 
-```
-
+```batch
 rphcp.exe -r
-
-```text
+```
 
 ### Using the MSI
 
 Uninstall an MSI installation from the command line:
 
-```
-
+```batch
 msiexec /x "path\to\installer.msi" /qn
-
-```text
+```
 
 An MSI installation is hidden from **Control Panel** > **Programs** > **Programs and Features**, unless the property `SHOW_ARP=1` was added to the `msiexec /i` command that installed it. In that case it is listed as **LimaCharlie installer**, and can be uninstalled from there.
 

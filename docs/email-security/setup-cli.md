@@ -182,7 +182,7 @@ is `0`. See [backfill cleanup](providers.md#cleaning-up-an-unwanted-backfill)
 before changing retention to remove indexed history.
 
 Read the [enforcement model](policy.md#mode) before enabling actions:
-connections start with alert-only automation, and manual actions in an alert-only
+organizations start in alert-only mode, and manual actions in an alert-only
 organization need an explicit `--force` override.
 
 ```bash
@@ -236,6 +236,9 @@ checks:
     detail: Mail.Send is not granted; reporter auto-replies will be refused by name until it is
 ```
 
+This output is shortened. See
+[every check per provider](providers.md#the-connection-test).
+
 A failed **optional** check is not an error and `ok` stays `true`: a tenant that
 deliberately declined the optional grant has a working connection, and the
 product tells you by name which capability it does not have rather than
@@ -252,10 +255,12 @@ watch, which is idempotent and expires on its own.
 limacharlie mailsec coverage --oid $OID --output yaml
 ```
 
-Coverage is the product's honesty surface. It reports mailboxes in four separate
-states — `protected`, `discovered`, `excluded`, `error` — and never collapses
-them, because a broken subscription hiding behind a deliberate exclusion is
-exactly how a coverage number starts lying. `connections.state` summarizes to
+Coverage is the product's honesty surface. It reports mailboxes in five separate
+states — `protected`, `discovered`, `excluded`, `error`, `upstream_disabled` — and
+never collapses them, because a broken subscription hiding behind a deliberate
+exclusion is exactly how a coverage number starts lying. `upstream_disabled` is
+Microsoft 365 only: Microsoft reports that the mailbox is not enabled for API
+access. It is rechecked automatically. `connections.state` summarizes to
 the **worst** connection, and an organization with no connection at all reads
 `unconfigured`, never `ok`.
 
@@ -263,7 +268,7 @@ The same call reports message volume and the verdict funnel over a window, the
 parse-degradation rate, backfill progress, the emission backlog, open reports,
 active campaigns, and the effective automation mode.
 
-It also carries an `entitlement` block: which plan the organization is on, when
+It also carries an `entitlement` block: which plan the organization is on,
 how many mailboxes it may protect against how many it is protecting, and — if
 one is scheduled — the date its Email Security data will be deleted and what
 cancels it. On a free organization this is where you check that the 10 mailboxes
@@ -276,11 +281,12 @@ entitlement:
   mailbox_cap: 10
   mailbox_cap_enforced: true
   mailboxes_active: 10
-  mailboxes_over_cap: 118        # found, not protected
+  mailboxes_over_cap: 0
+  mailboxes_held_by_cap: 118     # found, not protected
   mailbox_cap_reached: true
 ```
 
-`mailboxes_over_cap` is the number that matters: those mailboxes were found and
+`mailboxes_held_by_cap` is the number that matters: those mailboxes were found and
 are not being watched. Narrow the connection's `scope` (for example with
 `include_groups`), or raise the sensor quota
 above 2. See
@@ -320,8 +326,8 @@ controls. See [Messages & Triage](messages.md).
 
 ## 8. Decide whether the product may act
 
-Setup grants access to read and modify mail, and establishes notification subscriptions. Default automation does not change messages. Automations ship in `alert_only`, which
-means a rule is evaluated, its intent is recorded, and **the mailbox is not
+Setup grants access to read and modify mail, and establishes notification subscriptions. There are no automations by default. An automation you add is `alert_only` unless you set its mode, which
+means the rule is evaluated, its intent is recorded, and **the mailbox is not
 touched**. Manual actions are also withheld in an alert-only organization:
 `force_required: true` asks for explicit consent. Repeat with `--force` in the
 CLI or JSON `force: true` in the API to perform that action without enabling

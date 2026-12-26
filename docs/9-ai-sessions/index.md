@@ -124,7 +124,7 @@ To track what your AI agents spend and the analyst work they took on — includi
 
 ## Privacy & Security
 
-- **Bring Your Own Key**: You provide your own Anthropic API key; LimaCharlie never has access to your Claude conversations
+- **Bring Your Own Key**: You provide your own AI provider credentials, and the provider processes the conversations under your own account. LimaCharlie stores each session's conversation for 90 days after the session ends so that you can read and download it (see [Session History and Retention](session-history.md))
 - **Isolated execution**: Each session runs in an isolated container
 - **Encrypted storage**: Credentials are encrypted at rest using AES-256-GCM
 - **No training**: Neither LimaCharlie nor Anthropic uses your data for model training

@@ -2,7 +2,7 @@
 
 Output events and detections to a Kafka target.
 
-- `dest_host`: the IP or DNS and port to connect to, format `kafka.myorg.com`.
+- `dest_host`: the IP or DNS and port to connect to, format `kafka.myorg.com:9092`. The port defaults to `9092`.
 - `is_tls`: if `true` will output over TCP/TLS.
 - `is_strict_tls`: if `true` will enforce validation of TLS certs.
 - `username`: if specified along with `password`, use for Basic authentication.

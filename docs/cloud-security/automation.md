@@ -215,7 +215,8 @@ shape.
 
 Add `?format=csv` to `findings`, `inventory`, `compliance`, or `query` to
 stream the result as a CSV attachment instead of JSON. Filter parameters apply;
-paging parameters are ignored, because the export owns its own walk:
+paging parameters are ignored unless you set `max_rows` (below), because the
+export owns its own walk:
 
 ```bash
 curl -H "Authorization: Bearer $JWT" \
@@ -227,7 +228,10 @@ The `inventory` CSV ends with cryptography columns (`crypto_use`, `crypto_algori
 
 **`findings` and `inventory`** are multi-page sets, so the server pages through
 the whole filtered set for you, capped at 100,000 rows with a trailing
-`#`-comment row as the truncation notice. **`compliance` and `query`** are
+`#`-comment row as the truncation notice. To export a larger set, add `max_rows`
+(1 to 100,000): the export stops after about that many rows and ends with a
+`# next_cursor=<token>` row. Repeat the request with the same filters, `max_rows`
+and `cursor=<token>` until no such row comes back. **`compliance` and `query`** are
 single-shot: one evaluation or one query execution produces the whole result, so
 there is nothing to walk and the CSV is exactly that result in row form.
 

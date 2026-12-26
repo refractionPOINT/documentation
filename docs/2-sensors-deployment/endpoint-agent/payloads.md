@@ -31,7 +31,7 @@ The STDOUT and STDERR data will be returned in a related `RECEIPT` event, up to 
 
     To keep large output under the limit, emit UTF-8 or ASCII rather than UTF-16 — in PowerShell, `Out-File -Encoding utf8` or `[Console]::Out.Write()` — which doubles the number of characters that fit.
 
-The payload is retrieved by the endpoint agent over HTTPS to the Ingestion API DNS endpoint. This DNS entry is available from the Sensor Download section of the web app if you need to allow it.
+The payload is retrieved by the endpoint agent over HTTPS to the Ingestion API DNS endpoint. If you need to allow it, this DNS entry is listed in the web app on the **Sensors > Installation Keys** page, in the **Connectivity** section.
 
 The sensor receives the address to download from, and the credentials for it, from the cloud after it connects, along with its artifact collection configuration. It keeps them in memory only, so they have to arrive again after each sensor restart. A `put` or `run --payload-name` task that reaches the sensor before they do, for example from a rule that runs on `CONNECTED`, downloads nothing: on sensor version 5.3.5 and later, its `RECEIPT` carries `ERROR` `9` and the `ERROR_MESSAGE` `payload download is not configured yet (no artifact collection config received from the cloud)`. Send the task again a little later. If the error persists, check that the [Artifact](../../5-integrations/extensions/limacharlie/artifact.md) extension is enabled for the organization.
 

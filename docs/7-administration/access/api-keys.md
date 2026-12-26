@@ -104,7 +104,7 @@ Below is a list of privileges required for some common tasks.
 
 When "going Live" through the web UI, the following is required by the user:
 
-- `output.*`: for the creation of the real-time output via HTTP to the browser.
+- `live_stream.ctrl`: to open the real-time stream to the browser. `output.set` and `output.del` also work, but they give control over every output.
 - `sensor.task`: to send the commands (both manually for the console and to populate the various tabs) to the Sensor.
 
 ## Flair

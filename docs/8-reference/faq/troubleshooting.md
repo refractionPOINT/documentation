@@ -111,11 +111,11 @@ However, in niche cases we have seen examples of:
 
 One method to troubleshoot and determine root cause is to utilize Sysinternals' [DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) to investigate the error caused during Sensor installaton/start-up. A release sensor sends nothing to DebugView unless logging is turned on: set `RPAL_LOG_LEVEL` in the service's environment first (see [Enabling Verbose and File Logging](#enabling-verbose-and-file-logging)).
 
-Another quick troubleshooting technique may be to determine whether the Sensor process `rphcp.exe`
+Another quick troubleshooting technique may be to determine whether the Sensor process `rphcp.exe` is running and stays running.
 
 ## Upgrading Sensors
 
-To ensure the sensor version is up-to-date, open the "Install Sensors" page in the web app (under "Setup") and navigate to the "Upgrading Sensors" section.
+To ensure the sensor version is up-to-date, open **Sensors > Deployed Versions** in the web app and go to the "Upgrading Sensors" section.
 
 Upgrading sensors is done transparently for you once you click the button in the web app interface. You do not need to re download installers (in fact the installer stays the same). The new version should be in effect across the organization within about 20 minutes.
 
@@ -381,7 +381,7 @@ service inherits them):
 | `RPAL_LOG_FILE` | Path to a log file. It only names a destination and does not turn logging on: without `RPAL_LOG_LEVEL` (or `-v`) nothing is written and the file is not created. |
 
 !!! note
-This describes sensor 5.3.9 and later, where `info` produces more output than `warning` on a release sensor. Older sensors are turned verbose with `LC_VERBOSE=1`, which 5.3.9 and later ignore; on them `RPAL_LOG_FILE` alone turns file logging on, and `warning` is the most verbose level.
+    This describes sensor 5.3.9 and later, where `info` produces more output than `warning` on a release sensor. Older sensors are turned verbose with `LC_VERBOSE=1`, which 5.3.9 and later ignore; on them `RPAL_LOG_FILE` alone turns file logging on, and `warning` is the most verbose level.
 
 For example, to capture logs to a file while reproducing an issue:
 

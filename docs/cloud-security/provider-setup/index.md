@@ -125,10 +125,11 @@ jq -Rs '{secret: .}' credential.json \
     guarantee of secure erasure on SSDs, snapshots, or backups.
 
 !!! tip "Bare keys are accepted for single-key providers"
-    For [OpenAI](openai.md), [Anthropic](anthropic.md), and
-    [LimaCharlie](limacharlie.md) you may store the raw key string instead of a
-    JSON object — it is wrapped into the documented shape automatically. Every
-    other provider needs the JSON object exactly as its page documents.
+    For [OpenAI](openai.md), [Anthropic](anthropic.md),
+    [LimaCharlie](limacharlie.md), [GitLab](gitlab.md) and
+    [Bitbucket](bitbucket.md) you may store the raw key or token string instead
+    of a JSON object. Every other provider needs the JSON object exactly as its
+    page documents.
 
 ### Always preflight before saving
 
@@ -163,9 +164,10 @@ limacharlie hive set --hive-name cloudsec_provider --key <name> \
 
 ### The two checks every provider reports first
 
-Before any provider-specific probe runs, the report always contains these two
-**required** checks. They are identical for every connector, which is
-why the per-provider tables in this section start at `auth`:
+Before any provider-specific probe runs, the test makes these two **required**
+checks. They are identical for every connector, which is why the per-provider
+tables in this section start at `auth`. The report lists `credential` only when
+it fails, so a passing report shows `config` and then the provider's own checks:
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
@@ -229,6 +231,8 @@ Only once both pass does `auth` actually reach the platform.
 | [CrowdStrike Falcon](crowdstrike.md) | `{"client_id": "...", "client_secret": "..."}` |
 | [SentinelOne](sentinelone.md) | `{"api_token": "..."}` |
 | [GitHub](github.md) | `{"private_key": "-----BEGIN RSA PRIVATE KEY-----…"}` |
+| [GitLab](gitlab.md) | `{"token": "..."}` |
+| [Bitbucket](bitbucket.md) | `{"token": "..."}` |
 | [OpenAI](openai.md) | `{"admin_api_key": "sk-admin-..."}` |
 | [Anthropic](anthropic.md) | `{"admin_api_key": "sk-ant-admin01-..."}` and/or `{"compliance_api_key": "sk-ant-api01-..."}` |
 | [LimaCharlie](limacharlie.md) | `{"api_key": "..."}` |

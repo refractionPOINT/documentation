@@ -10,7 +10,7 @@ Note: This example uses PowerShell backtick (`` ` ``) line continuation. On Linu
     client_options.sensor_seed_key=domain-controller1 `
     client_options.hostname=domain-controller1 `
     client_options.platform=wel `
-    evt_sources=security:*,application:*,system:*,Microsoft-Windows-Windows Defender/Operational:*
+    "evt_sources=security:*,application:*,system:*,Microsoft-Windows-Windows Defender/Operational:*"
 ```
 
 Here's a breakdown of the above example:

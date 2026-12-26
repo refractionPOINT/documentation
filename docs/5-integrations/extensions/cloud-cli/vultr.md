@@ -13,7 +13,7 @@ The following example of a response action will enumerate a list of instance wit
   extension action: run
   extension name: ext-cloud-cli
   extension request:
-    cloud: '{{ "vultr-cli" }}'
+    tool: '{{ "vultr-cli" }}'
     command_line: '{{ "instance list" }}'
     credentials: '{{ "hive://secret/secret-name" }}'
 ```

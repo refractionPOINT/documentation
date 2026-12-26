@@ -30,7 +30,7 @@ reference bundle you copy.
 
     A **passive** agent — one that investigates and explains but never moves mail — is
     simply an agent whose key lacks `mailsec.act`. If it tries to act anyway, the API
-    refuses server-side and writes an audit row; the agent cannot talk its way past it.
+    refuses server-side; the agent cannot talk its way past it.
     **Do not rely on the prompt for this.** A prompt is a request, not a control.
 
 ## The two halves: substrate vs recipe
@@ -92,7 +92,7 @@ agent passive or active. Create the key, then store it as a secret too.
 
     A passive agent investigates and explains. It reads the queue, the parsed message
     model, sender history, campaigns and the audit trail, and it writes a conclusion — but
-    it cannot move mail. If it tries, the API returns a refusal and audits the attempt.
+    it cannot move mail. If it tries, the API returns a refusal.
 
     ```bash
     limacharlie api-key create --oid "$OID" \

@@ -33,7 +33,7 @@ respond:
 | Parameter | Description |
 |-----------|-------------|
 | `prompt` | The instructions for Claude. Supports [template strings](../4-data-queries/template-transforms.md), but pass event fields through `data` so they are [marked as untrusted](#untrusted-event-data). |
-| `anthropic_secret` | Your Anthropic API key. Use `hive://secret/<name>` to reference a [Hive Secret](../7-administration/config-hive/secrets.md). To route Claude through AWS Bedrock or Google Cloud Vertex AI instead, use a `bedrock:` or `vertex:` block in place of this field — see [Alternative AI Providers](alternative-providers.md). To use short-lived tokens instead of an API key, use `provider: anthropic` with a `credentials:` block — see [Anthropic Workload Identity Federation](workload-identity-federation.md). |
+| `anthropic_secret` | Your Anthropic API key. Use `hive://secret/<name>` to reference a [Hive Secret](../7-administration/config-hive/secrets.md). Inline mode accepts no other AI credential. To use AWS Bedrock or Google Cloud Vertex AI ([Alternative AI Providers](alternative-providers.md)), or short-lived Anthropic tokens ([Anthropic Workload Identity Federation](workload-identity-federation.md)), put the credentials on an `ai_agent` record and start it in [definition mode](#definition-mode). |
 | `lc_api_key_secret` | LimaCharlie API key for org-level API access. Use `hive://secret/<name>`. The session does not start without it: the action fails with `lc_api_key is required for AI Sessions API authentication`. |
 
 #### Optional Parameters (Inline Mode)
@@ -82,7 +82,8 @@ respond:
     # Merged with the ai_agent record's data: extraction; rule keys win
     data:
       trigger_rule: "credential-dumping-suspect"
-      detection_name: "{{ .detect.cat }}"
+      # Only in rules with `target: detection`
+      detection_name: "{{ .cat }}"
 ```
 
 `debounce_key` can also be set at the action level even in definition mode (it overrides the value on the `ai_agent` record):
@@ -114,8 +115,7 @@ Use the `data` parameter to extract specific fields and include them as structur
     sensor_id: "{{ .routing.sid }}"
     process_path: "{{ .event.FILE_PATH }}"
     command_line: "{{ .event.COMMAND_LINE }}"
-    parent_process: "{{ .event.PARENT/FILE_PATH }}"
-    detection_name: "{{ .detect.cat }}"
+    parent_process: "{{ .event.PARENT.FILE_PATH }}"
 ```
 
 The extracted data is appended to the prompt as a marked block of untrusted data, described in [Untrusted event data](#untrusted-event-data).
@@ -159,6 +159,7 @@ Only `data:` is wrapped. A field you write into `prompt` with `{{ }}` becomes pa
 - action: start ai agent
   prompt: "Decide whether the command line in the event data is malicious."
   anthropic_secret: hive://secret/anthropic-key
+  lc_api_key_secret: hive://secret/lc-api-key
   data:
     command_line: "{{ .event.COMMAND_LINE }}"
 ```
@@ -190,8 +191,10 @@ Prevent duplicate sessions for the same event using `idempotent_key`:
   prompt: "Investigate this detection..."
   anthropic_secret: hive://secret/anthropic-key
   lc_api_key_secret: hive://secret/lc-api-key
-  idempotent_key: "{{ .detect.detect_id }}"
+  idempotent_key: "{{ .detect_id }}"
 ```
+
+`.detect_id` exists only in rules with `target: detection`. In a rule on events, use `{{ .routing.event_id }}`.
 
 If a session with the same idempotent key was recently created (within 24 hours), the action is skipped.
 
@@ -274,7 +277,7 @@ Profiles let you configure Claude's behavior, available tools, and resource limi
 | `task_budget_tokens` | integer | Token budget told to the model. `0` means no budget is shown. Otherwise the minimum is `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
 | `effort` | string | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`. Omit it to keep the model's own default. See [Reasoning Effort](#reasoning-effort). |
 | `one_shot` | boolean | When `true`, session completes all work for the initial prompt (including tools, skills, and subagents) then terminates automatically. Default: `true` for D&R-triggered sessions. |
-| `ttl_seconds` | integer | Maximum session lifetime in seconds. Capped at 24 hours. |
+| `ttl_seconds` | integer | Maximum session lifetime in seconds. Default: 1 hour. Capped at 24 hours. |
 | `environment` | map | Environment variables. Values can use `hive://secret/` |
 | `mcp_servers` | map | External/third-party MCP server configurations (see below). Not needed for LimaCharlie access. |
 
@@ -298,7 +301,7 @@ A tight `max_budget_usd` can therefore leave the agent almost nothing after its 
 
 If the token budget is under 120,000 tokens, the session history shows a `task_budget_low` warning. To fix it, set `task_budget_tokens` to `200000` or more. There is no warning when the model is told no budget.
 
-Not every Claude model takes a token budget. Sonnet 5.5 and the Haiku models are told none, and the session history shows `task_budget_skipped` instead.
+Not every Claude model takes a token budget. Fable 5.1, Sonnet 5.5, Sonnet 4.6, Opus 4.6, the Haiku models and older Claude models (Sonnet 4.5, Opus 4.5 and earlier) are told none, and the session history shows `task_budget_skipped` instead.
 
 The token budget is a Claude feature. On other [providers](providers.md) it is not applied, and requesting `task_budget_tokens` there surfaces a notice.
 
@@ -379,7 +382,8 @@ system_prompt_suffix: |
   Reply with JSON: {"verdict": "...", "confidence": 0-100, "reasons": [...]}
 data:
   hostname: routing.hostname
-  detection_name: detect.cat
+  # Only in rules with `target: detection`
+  detection_name: cat
 ```
 
 The `ask ai` operator ignores `system_prompt_suffix`. It already sends `prompt` as a system message.
@@ -475,7 +479,7 @@ respond:
       - Suggested long-term mitigations
     anthropic_secret: hive://secret/anthropic-key
     lc_api_key_secret: hive://secret/lc-api-key
-    idempotent_key: "{{ .detect.detect_id }}"
+    idempotent_key: "{{ .detect_id }}"
     profile:
       max_turns: 100
       max_budget_usd: 10.0
@@ -588,14 +592,12 @@ ai_agent:
 
         Document all findings in a structured report.
 
-      # Session name (supports template strings)
-      name: "investigate-{{ .routing.hostname }}"
-
       # Extract event data fields to include in the prompt
       data:
         hostname: routing.hostname
         sensor_id: routing.sid
-        detection_name: detect.cat
+        # Only in rules with `target: detection`
+        detection_name: cat
 
       # Session configuration
       model: claude-sonnet-4-20250514
@@ -665,7 +667,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `vertex` | object | No | Google Cloud Vertex AI provider block (`project_id`, `region`, `service_account_json_secret`). Applied on record-based launches — see [Alternative AI Providers](alternative-providers.md#google-cloud-vertex-ai). |
 | `lc_api_key_secret` | string | Yes, for sessions | LimaCharlie API key or `hive://secret/` reference. A D&R-started session does not start without it. A record used only by the `ask ai` operator does not need it. |
 | `lc_uid_secret` | string | No | LimaCharlie User ID or `hive://secret/` reference. Required when `lc_api_key_secret` is a user API key. |
-| `name` | string | No | Session name. Supports template strings. |
+| `name` | string | No | Session name for sessions started from the CLI. Not templated. A session started by a D&R rule takes the `name` set on the rule's action, or the record's key if there is none. |
 | `data` | map | No | Event data extraction mapping. |
 | `allowed_tools` | list | No | Tools Claude can use. |
 | `denied_tools` | list | No | Tools Claude cannot use. |
@@ -677,10 +679,12 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `task_budget_tokens` | integer | No | Token budget told to the model. `0` means no budget is shown; otherwise at least `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](#how-the-token-budget-works). |
 | `effort` | string | No | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (lowercase). Omit it, or leave it empty, to keep the model's own default. Any other value is refused when the record is saved. Ignored by the `ask ai` operator. See [Reasoning Effort](#reasoning-effort). |
 | `plugins` | list | No | LimaCharlie skill packs to load: `lc-essentials`, `lc-advanced-skills` and `lc-fundamentals`. Other names are ignored, and the session records an `unknown_plugin` event for each one. To give the agent third-party tools, use `mcp_servers`. An empty list (`plugins: []`) is treated as unset, so the default plugins (`lc-essentials` and `lc-advanced-skills`) load. |
-| `ttl_seconds` | integer | No | Maximum session lifetime in seconds. |
+| `ttl_seconds` | integer | No | Maximum session lifetime in seconds. Default: 1 hour. Capped at 24 hours. |
 | `one_shot` | boolean | No | Auto-terminate after initial task. The agent still takes as many turns and tool calls as the task needs, up to `max_turns`; the session ends when it returns its final answer. |
 | `environment` | map | No | Environment variables (values can use `hive://secret/`). |
 | `mcp_servers` | map | No | External/third-party MCP server configurations. Not needed for LimaCharlie access (handled by the auto-installed CLI). |
+| `registry_mcp_servers` | list | No | MCP servers from the public MCP registry, resolved when the session starts. Each entry has a `server_name` and, optionally, `version`, `headers`, `env` and `variables`. At most 50. |
+| `debounce_key` | string | No | Runs one session at a time for this key. See [Debounced Sessions](#debounced-sessions). Not templated: for a key per sensor or host, set `debounce_key` on the rule's action. |
 
 ## Best Practices
 

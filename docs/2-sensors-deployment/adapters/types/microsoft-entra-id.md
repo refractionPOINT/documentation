@@ -125,7 +125,7 @@ Create a new Adapter within LimaCharlie, and select Microsoft Entra ID. Select `
 
 Click **Complete Cloud Installation**, and the Adapter should be created successfully. Monitor the **Platform Logs** for any errors.
 
-**Note:** Collection starts from the moment the Adapter is created (there is no historical backfill), so a stream only produces events as new ones occur. For `risk_detections` in particular, silence after creation usually just means no risky events have happened yet!
+**Note:** When a cloud-hosted Adapter starts, it also collects about the last 3 hours. An Adapter you run yourself collects from the moment it starts. There is no older backfill, so after that a stream only produces events as new ones occur. For `risk_detections` in particular, silence after creation usually just means no risky events have happened yet!
 
 ### Webhooks
 

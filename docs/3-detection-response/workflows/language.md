@@ -146,6 +146,8 @@ A `workflow-tool` that you installed from files must be replaced first with
 | Read or write table records | `await w.table_get(...)`, `await w.table_read(...)`, `await w.table_write(...)` |
 | Fan out | `await w.map(...)`, `await w.spawn(...)` with `await w.join(...)`, `await w.group(...)` |
 | Call another workflow | `await w.subflow("id", "child_alias", inputs=..., timeout_s=...)` |
+| Own a key, or hand this run's input to the run that owns it | `await w.claim("id", key=...)`; see [Group alerts by a key](#group-alerts-by-a-key) |
+| Let another system answer by its own ID | `await w.reference("id", "kind", value)`, then `await w.signal(...)`; see [Answer from another system](requests.md#answer-from-another-system) |
 | Take a change back | The opposite action as its own step, such as `sensor.rejoin@1` after `sensor.isolate@1`. It does not run after a cancel, a stop, a revocation or the run's deadline. |
 
 `timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,

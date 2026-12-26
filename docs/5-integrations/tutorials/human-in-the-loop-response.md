@@ -210,7 +210,7 @@ def playbook(sdk, data):
                 "action": "monitoring",
                 "hostname": hostname,
                 "decided_by": responder,
-                "reason": "denied" if choice == "denied" else "timeout",
+                "reason": "timeout" if responder == "timeout" else "denied",
             },
         }
 ```
@@ -281,7 +281,7 @@ hives:
                           "action": "monitoring",
                           "hostname": hostname,
                           "decided_by": responder,
-                          "reason": "denied" if choice == "denied" else "timeout",
+                          "reason": "timeout" if responder == "timeout" else "denied",
                       },
                   }
       usr_mtd:
@@ -292,7 +292,7 @@ hives:
 ```
 
 !!! warning
-    The playbook needs an API key with `sensor.set` permissions (for isolation and tagging). When triggering the playbook from a D&R rule, pass credentials via the `credentials` field, or configure the playbook extension with a default API key.
+    The playbook needs an API key with the `sensor.task` (for isolation) and `sensor.tag` (for tagging) permissions. When triggering the playbook from a D&R rule, pass credentials via the `credentials` field, or configure the playbook extension with a default API key.
 
 ## Step 4: Test the Workflow
 

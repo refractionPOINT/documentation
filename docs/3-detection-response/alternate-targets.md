@@ -159,7 +159,7 @@ case sensitive: false
 
 ## Target: schedule
 
-Schedule events are triggered automatically at various intervals per Organization or per Sensor, observable in  rules via the `schedule` target.
+Schedule events are triggered automatically at various intervals per Organization, per Sensor or per Cloud Adapter, observable in rules via the `schedule` target.
 
 For more information, see [Reference: Schedule Events](../8-reference/schedule-events.md)
 

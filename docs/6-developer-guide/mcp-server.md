@@ -95,7 +95,7 @@ A profile is a named set of tools. Add the profile's name to the URL to offer th
 | `live_investigation` | Live inspection of an endpoint | `get_processes`, `get_network_connections`, `yara_scan_process`, `yara_scan_file` |
 | `threat_response` | Response actions | `isolate_network`, `rejoin_network`, `add_tag`, `reliable_tasking` |
 | `fleet_management` | Installation keys and cloud sensors | `list_installation_keys`, `create_installation_key`, `list_cloud_sensors` |
-| `detection_engineering` | Detection, false positive and YARA rules | `list_dr_general_rules`, `set_dr_general_rule`, `get_detection_rules` |
+| `detection_engineering` | Detection and false positive rules, with validation and replay | `list_dr_general_rules`, `set_dr_general_rule`, `get_detection_rules` |
 | `platform_admin` | Outputs, secrets, lookups, extensions, billing and pricing | `get_org_info`, `get_usage_stats`, `get_billing_details`, `get_pricing` |
 | `ai_powered` | Generated queries, rules and playbooks | `generate_lcql_query`, `generate_dr_rule_detection`, `generate_python_playbook` |
 | `investigation_management` | Cases and investigations | `create_case`, `list_cases`, `get_investigation` |

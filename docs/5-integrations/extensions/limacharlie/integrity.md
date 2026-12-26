@@ -8,7 +8,7 @@ To enable the Integrity extension, navigate to the [Integrity extension page](ht
 
 ![integrity 1(1).png "image(242).png"](../../../assets/images/integrity-1(1).png "image(242).png")
 
-After clicking **Subscribe**, the Infrastructure extension should be available almost immediately.
+After clicking **Subscribe**, the Integrity extension should be available almost immediately.
 
 ## Using the Integrity Extension
 
@@ -72,7 +72,7 @@ Linux hosts capable of running with [eBPF](https://ebpf.io/) have file notificat
 
 #### Legacy Support
 
-FIM is partially supported on systems without eBPF. Specified file expressions are actively monitored via `inotify` (as opposed to macOS and Windows, which utilize passive kernel monitoring). Due to [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) limitations, paths with wildcards are less efficient. The sensor sets no limit on the number of sub-directories a wildcard covers, but the kernel's limit on inotify watches (`fs.inotify.max_user_watches`) applies, and a directory whose path is 255 characters or longer is not monitored. In addition to this, the path expressions should specify a final wildcard of *when all files under a directory need to be monitored. Omitting the final* `*` will result in only the top-level directory being monitoring.
+FIM is partially supported on systems without eBPF. Specified file expressions are actively monitored via `inotify` (as opposed to macOS and Windows, which utilize passive kernel monitoring). Due to [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) limitations, paths with wildcards are less efficient. The sensor sets no limit on the number of sub-directories a wildcard covers, but the kernel's limit on inotify watches (`fs.inotify.max_user_watches`) applies, and a directory whose path is 255 characters or longer is not monitored. In addition to this, the path expressions should end with a final `*` wildcard when all files under a directory need to be monitored. Omitting the final `*` will result in only the top-level directory being monitored.
 
 ## Actions via REST API
 

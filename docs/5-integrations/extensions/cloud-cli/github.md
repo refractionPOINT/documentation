@@ -13,7 +13,7 @@ The following example returns a list of GitHub organizations.
   extension action: run
   extension name: ext-cloud-cli
   extension request:
-    cloud: '{{ "gh" }}'
+    tool: '{{ "gh" }}'
     command_line: '{{ "org list" }}'
     credentials: '{{ "hive://secret/secret-name" }}'
 ```

@@ -81,7 +81,7 @@ Each profile has these fields:
 You can manage profiles two ways:
 
 - In the **AI Resolution & Savings** panel, use **Manage profiles** to add, edit, or remove them.
-- Directly as records in the **`ai_cost_model` Hive** (Infrastructure-as-Code, the API, or the [CLI](cli.md)).
+- Directly as records in the **`ai_cost_model` Hive** (Infrastructure-as-Code, the API, or the CLI: `limacharlie ai-cost-model set --key soc-l1 --input-file profile.yaml`).
 
 A typical set of profiles for a managed SOC might look like:
 
@@ -122,7 +122,7 @@ graph TD
 Step by step:
 
 1. **Count the AI-handled cases.** That's the AI-only and AI+Human buckets combined — every case an agent touched.
-2. **Value each one at its cost to handle.** By default each case is valued at the cost profile matching its severity (see [Per-severity valuation](#per-severity-valuation)); when you select a single profile, the whole AI-handled caseload is valued at that profile. The result is the **analyst-equivalent value** — what it would have cost to do all that work by hand.
+2. **Value each one at its cost to handle.** By default each case is valued at the cost profile matching its severity (see [Per-severity valuation](#per-severity-valuation)); when you select a single profile, you see only the cases whose severity maps to that profile, with a proportional share of the AI spend. The result is the **analyst-equivalent value** — what it would have cost to do all that work by hand.
     - Note the crediting rule: **any case an AI agent worked is credited the full cost to handle it** — including AI+Human cases. We then subtract the human time that was actually spent (next step), rather than trying to estimate a split.
 3. **Subtract the human time that was still spent.** When an analyst logs time against a case (see below), that time is valued at the profile rate and subtracted. If no human time was logged, nothing is subtracted.
 4. **Subtract the AI spend.** What the agents cost to run over the period.
@@ -179,7 +179,7 @@ For the selected time range, the **AI Resolution & Savings** panel shows:
 Beneath the headline figure the full arithmetic is shown (analyst-equivalent value − logged human time − AI spend = net savings), so nothing is hidden. You also get:
 
 - The **resolution mix** as a single bar with the counts beside it.
-- A **profile selector** if you've defined more than one cost profile, so you can value the same activity against different kinds of analyst work, or scope the view to one — e.g. *"how much did I save on Incident Responder cases?"*
+- A **profile selector** if you've defined more than one cost profile, so you can scope the savings to one of them — e.g. *"how much did I save on Incident Responder cases?"*
 - A **per-profile P&L** table breaking net savings down by cost profile.
 - A **cumulative net savings** chart showing how savings accrued over the range. It uses real daily AI spend with the period's analyst value distributed across days by AI activity — accrual, not a per-day measurement.
 - The **rate source note** from the selected profile, so anyone reading the figure can see where the rate came from.
@@ -239,7 +239,7 @@ Because both an agent and a person took action on it. The AI did work on the cas
 No. They're shown in the resolution mix as your manual baseline, but they contribute nothing to savings — AI wasn't involved.
 
 **My SOC has several analyst tiers with different rates. How do I model that?**
-Create a cost profile for each (e.g. L1, L2, IR), each with its own rate and handling time. With more than one profile, cases are valued per severity automatically; you can also select a single profile to value the whole caseload against one kind of work.
+Create a cost profile for each (e.g. L1, L2, IR), each with its own rate and handling time. With more than one profile, cases are valued per severity automatically; you can also select a single profile to see the savings on the cases that map to it.
 
 **Is this a bill or a charge?**
 No. The savings figure is an internal estimate of displaced analyst labor for your own reporting. It is not an invoice and nothing is charged based on it.
@@ -252,5 +252,4 @@ If AI spend (plus any logged human time) exceeds the value of the work displaced
 - [D&R-Driven Sessions](dr-sessions.md) — how agents are triggered to work cases automatically, and `max_budget_usd`.
 - [User Sessions](user-sessions.md) — interactive sessions and budgets.
 - [Tool Permissions & Profiles](tool-permissions.md) — what agents are allowed to do.
-- [Command Line Interface](cli.md) — manage Hive records, including `ai_cost_model`, from the CLI.
 - [Billing options](../7-administration/billing/options.md) — how LimaCharlie billing works overall.

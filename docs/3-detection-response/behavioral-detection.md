@@ -67,9 +67,10 @@ respond:
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: exists
-  path: event/USER_NAME
+  event: SSH_LOGIN                 # macOS endpoints only
+  op: is
+  path: event/LOGIN_SUCCESSFUL     # refused attempts send 0
+  value: 1
 
 respond:
   - action: report
@@ -80,9 +81,11 @@ respond:
       is_global: true
       keys:
         - 'first-login-src'
-        - '{{ .event.USER_NAME }}'
-        - '{{ .event.SOURCE_IP }}'
+        - '{{ .event.LOGIN_USERNAME }}'
+        - '{{ .event.LOGIN_SOURCE_ADDRESS }}'
 ```
+
+The login examples on this page use `SSH_LOGIN`, which only macOS endpoints send. On Windows, use the same patterns on event ID 4624 of the Security log, which you must [collect](../2-sensors-deployment/tutorials/windows-event-logs.md) first: the user is in `event/EVENT/EventData/TargetUserName` and the source address in `event/EVENT/EventData/IpAddress` of the `WEL` event.
 
 Using `is_global: true` means the suppression is org-wide — the counter is shared across all sensors. This is important for user-scoped detections where the user may log in from different sensors.
 
@@ -96,10 +99,15 @@ The `.mtd` namespace contains the metadata returned by the detection's lookup op
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: lookup
-  path: event/SOURCE_IP
-  resource: lcr://api/ip-geo
+  event: SSH_LOGIN                     # macOS endpoints only
+  op: and
+  rules:
+    - op: is
+      path: event/LOGIN_SUCCESSFUL     # refused attempts send 0
+      value: 1
+    - op: lookup
+      path: event/LOGIN_SOURCE_ADDRESS
+      resource: lcr://api/ip-geo
 
 respond:
   - action: report
@@ -110,13 +118,13 @@ respond:
       is_global: true
       keys:
         - 'first-country'
-        - '{{ .event.USER_NAME }}'
+        - '{{ .event.LOGIN_USERNAME }}'
         - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
 This rule:
 
-1. Looks up the `SOURCE_IP` of every `USER_LOGIN` event via the GeoIP API
+1. Looks up the `LOGIN_SOURCE_ADDRESS` of every successful `SSH_LOGIN` event via the GeoIP API
 2. Matches when the API has a result for the address
 3. Generates a suppression key from the user name and the resolved country ISO code
 4. Reports once per unique `(user, country)` combination per 30 days
@@ -125,10 +133,15 @@ This rule:
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: lookup
-  path: event/SOURCE_IP
-  resource: lcr://api/ip-asn
+  event: SSH_LOGIN                     # macOS endpoints only
+  op: and
+  rules:
+    - op: is
+      path: event/LOGIN_SUCCESSFUL     # refused attempts send 0
+      value: 1
+    - op: lookup
+      path: event/LOGIN_SOURCE_ADDRESS
+      resource: lcr://api/ip-asn
 
 respond:
   - action: report
@@ -139,7 +152,7 @@ respond:
       is_global: true
       keys:
         - 'first-asn'
-        - '{{ .event.USER_NAME }}'
+        - '{{ .event.LOGIN_USERNAME }}'
         - '{{ (index .mtd "api_ip-asn").autonomous_system_number }}'
 ```
 
@@ -191,10 +204,10 @@ First-seen detection composes naturally with all D&R operators using `and`/`or`:
 
 ```yaml
 detect:
+  event: DNS_REQUEST
   op: and
   rules:
-    - event: DNS_REQUEST
-      op: lookup
+    - op: lookup
       path: event/DOMAIN_NAME
       resource: hive://lookup/rare-domains
     - op: is tagged
@@ -272,9 +285,10 @@ Detect a user accessing more than 5 unique hosts in 6 hours:
 ```yaml
 # Rule 1: Deduplicate per (user, host)
 detect:
-  event: USER_LOGIN
-  op: exists
-  path: event/USER_NAME
+  event: SSH_LOGIN                 # macOS endpoints only
+  op: is
+  path: event/LOGIN_SUCCESSFUL     # refused attempts send 0
+  value: 1
 
 respond:
   - action: report
@@ -285,7 +299,7 @@ respond:
       is_global: true
       keys:
         - 'lateral-dedup'
-        - '{{ .event.USER_NAME }}'
+        - '{{ .event.LOGIN_USERNAME }}'
         - '{{ .routing.hostname }}'
 ```
 
@@ -307,7 +321,7 @@ respond:
       is_global: true
       keys:
         - 'lateral-count'
-        - '{{ .detect.event.USER_NAME }}'
+        - '{{ .detect.event.LOGIN_USERNAME }}'
 ```
 
 ### Example: Excessive External Connections
@@ -319,7 +333,7 @@ Detect a host connecting to more than 50 unique external IPs in 1 hour:
 detect:
   event: NEW_TCP4_CONNECTION
   op: is public address
-  path: event/IP_ADDRESS
+  path: event/DESTINATION/IP_ADDRESS
 
 respond:
   - action: report
@@ -330,7 +344,7 @@ respond:
       is_global: false
       keys:
         - 'ext-conn-dedup'
-        - '{{ .event.IP_ADDRESS }}'
+        - '{{ .event.DESTINATION.IP_ADDRESS }}'
 ```
 
 ```yaml
@@ -408,7 +422,7 @@ respond:
 detect:
   event: SENSITIVE_PROCESS_ACCESS
   op: exists
-  path: event/TARGET/FILE_PATH
+  path: event/EVENTS
 
 respond:
   - action: report
@@ -444,7 +458,7 @@ Since both Rule A and Rule B report the same detection name (`indicator-hit`), t
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `max_count` | integer | Maximum action executions per period per key. Use `1` for first-seen. |
-| `min_count` | integer | Minimum activations before the action fires. Must be used with `max_count`. |
+| `min_count` | integer | Minimum activations before the action fires. Set `max_count` to the same value to fire once per period. Without it, the action fires on every activation from the minimum on. |
 | `period` | string | Time window. Formats: `s`, `m`, `h`. Range: 1s to 720h (30 days). |
 | `is_global` | boolean | `true` = org-wide counter. `false` (default) = per-sensor counter. |
 | `keys` | list | Template strings that form the uniqueness key. Supports `{{ .event.* }}`, `{{ .routing.* }}`, and `{{ .mtd.* }}`. |

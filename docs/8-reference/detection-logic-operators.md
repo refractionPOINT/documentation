@@ -237,6 +237,7 @@ Takes a `name` parameter for the platform name. The current platforms are:
 
 - `carbon_black`
 - `cortex_xdr` (Palo Alto Cortex XDR)
+- `cortex_xsoar` (Palo Alto Cortex XSOAR)
 - `crowdstrike`
 - `cylance`
 - `falconcloud`
@@ -257,6 +258,7 @@ Takes a `name` parameter for the platform name. The current platforms are:
 - `office365`
 - `slack`
 - `email`
+- `gmail`
 
 **IT & Business Services:**
 
@@ -271,6 +273,7 @@ Takes a `name` parameter for the platform name. The current platforms are:
 **Network & Infrastructure:**
 
 - `canary_token`
+- `cato` (Cato Networks)
 - `fortigate`
 - `iis` (Internet Information Services)
 - `netscaler`
@@ -299,7 +302,7 @@ op: is platform
 name: 1password
 ```
 
-Note: Platform names are case-sensitive and should be lowercase.
+Note: The case of the platform name does not matter. A rule with an unknown name is rejected when you save it.
 
 ### is tagged
 

@@ -6,7 +6,7 @@ Extensions can be interacted with using two main components:
 
 ### Configurations
 
-Extension Configurations are records in [Hive](../../7-administration/config-hive/index.md). Each Extension has its configuration in the Hive record of the same name in the `extension_configuration` Hive.
+Extension Configurations are records in [Hive](../../7-administration/config-hive/index.md). Each Extension has its configuration in the Hive record of the same name in the `extension_config` Hive.
 
 These configurations are manipulated by simply storing the value in the record, LimaCharlie takes care of validating and notifying the Extension with the new value.
 
@@ -38,7 +38,7 @@ The LimaCharlie webapp automatically displays a machine-generated user interface
 
 Extensions can be interacted with using a few different APIs:
 
-- Getting the schema for an Extension: [https://api.limacharlie.io/static/swagger/#/Extension-Schema](https://api.limacharlie.io/static/swagger/#/Extension-Request)
+- Getting the schema for an Extension: <https://api.limacharlie.io/static/swagger/#/Extension-Schema>
 - Making requests to an Extension: <https://api.limacharlie.io/static/swagger/#/Extension-Request>
 
 LimaCharlie Extensions allow users to expand and customize their security environments by integrating third-party tools, automating workflows, and adding new capabilities. Organizations subscribe to Extensions, which are granted specific permissions to interact with their infrastructure. Only the owner can subscribe organizations to a private extension. Authorized users in a subscribed organization can use it. Public extensions are listed for everyone. This framework supports scalability, flexibility, and secure, repeatable deployments.

@@ -30,8 +30,10 @@ Hive records can be:
 - Managed via the web interface, CLI, or API
 - Version controlled using the Git Sync extension
 
-!!! warning "New records are disabled by default"
-    Every new Hive record — D&R rules, FP rules, secrets, lookups, YARA sources, cloud sensors, AI skills, playbooks, etc. — is created **disabled** unless the request explicitly sets `usr_mtd.enabled: true`. A disabled record is stored normally but is skipped by every consumer that respects the flag (rules don't fire, lookups aren't queried, AI skills aren't enumerated). When debugging "the record exists but nothing happens", check `usr_mtd.enabled` first.
+!!! warning "Most new records are disabled by default"
+    Most new Hive records — D&R rules, FP rules, secrets, lookups, YARA sources, cloud sensors, AI skills, playbooks, etc. — are created **disabled** unless the request explicitly sets `usr_mtd.enabled: true`. A disabled record is stored normally but is skipped by every consumer that respects the flag (rules don't fire, lookups aren't queried, AI skills aren't enumerated). When debugging "the record exists but nothing happens", check `usr_mtd.enabled` first.
+
+    Some hives do the opposite: a new record sent without any `usr_mtd` is created **enabled**. These include Application Control and Network Control policies and rules, Host Posture rules, ACL scopes and extension configurations. If you send `usr_mtd` without `enabled`, the new record is disabled in every hive, so always set `enabled` explicitly.
 
     Enable a record at creation time by either:
 

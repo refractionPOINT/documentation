@@ -41,12 +41,14 @@ as records arrive; when that view is not ready for an organization the same
 resolution runs **on read**, so the answer is the same either way.
 
 Supported sources: `sentinelone`, `crowdstrike`, `defender`, `okta`,
-`entraid`, `ms_graph`, `wiz`, plus two **native** sources — `limacharlie`
-(your own LimaCharlie endpoint sensors, capability `edr`) and `google_workspace`
-(managed devices from the Workspace directory, capability `mdm`). The native
-sources feed automatically once the corresponding provider is connected — no
-ingest needed. On the LimaCharlie side that means the provider's own sweep of
-your sensors, and only real endpoints become assets: USP adapters and the
+`entraid`, `ms_graph`, `wiz`, plus three **native** sources — `limacharlie`
+(your own LimaCharlie endpoint sensors, capability `edr`), `google_workspace`
+(managed devices from the Workspace directory, capability `mdm`) and `intune`
+(managed devices from a Microsoft Entra connection, capability `mdm`; it needs an
+[optional permission](provider-setup/entra.md#intune-managed-device-inventory-optional)).
+The native sources feed automatically once the corresponding provider is
+connected — no ingest needed. On the LimaCharlie side that means the
+provider's own sweep of your sensors, and only real endpoints become assets: USP adapters and the
 cloud/SaaS log-ingestion platforms are inventory noise here and are skipped.
 
 Telemetry the organization pulls through USP adapters does **not** flow into
@@ -118,8 +120,8 @@ The policy shape is `{expect: [ ... ]}`, and each expectation rule takes:
 - `kinds` — what the rule applies to; defaults to `["device"]`. See
   [the three kinds](#the-three-kinds) below.
 - `capability` **or** `sources` **(one required)** — either a required
-  capability (`edr`, `idp`, `mdm`, `vuln_scanner`, or `cloud_scanner`) or an
-  explicit list of source names that must see the asset.
+  capability (`edr`, `idp`, `mdm`, or `cloud_scanner`) or an explicit list of
+  source names that must see the asset.
 - `severity` — severity of the gap finding; defaults to `MEDIUM`.
 - `max_age_days` — an **exemption** window, not a coverage gate. An asset whose
   own last-seen is older than this (or absent) is skipped entirely: no finding
@@ -134,11 +136,10 @@ With no policy set, there are **no gap findings** — coverage expectations are
 entirely user-declared. The policy is validated on write; an invalid policy is
 rejected loudly rather than silently ignored.
 
-!!! warning "`vuln_scanner` has no supplying source yet"
-    Of the five capabilities, `vuln_scanner` is accepted by validation but no
-    connected source currently attests it. An expectation gating on it therefore
-    flags every asset in scope, permanently. Declare `edr`, `idp`, `mdm`,
-    `cloud_scanner`, or an explicit `sources` list instead.
+!!! warning "`vuln_scanner` cannot be required yet"
+    No supported source attests `vuln_scanner`, so a policy that requires it for
+    devices or identities is rejected when you save it. Declare `edr`, `idp`,
+    `mdm`, `cloud_scanner`, or an explicit `sources` list instead.
 
 ### The three kinds
 
@@ -200,7 +201,7 @@ limacharlie cloudsec caasm ingest --source okta --records-file users.json
 limacharlie cloudsec caasm ingest --source crowdstrike --record-json '{...}'
 ```
 
-The two native sources are **not** push-ingestable: their own collector is their
+The three native sources are **not** push-ingestable: their own collector is their
 single writer, so a raw push under their name is rejected rather than
 mis-normalized into a phantom asset.
 
@@ -226,7 +227,7 @@ respond:
     extension action: caasm_ingest
     extension request:
       source: '{{ "okta" }}'
-      record: "{{ .event }}"
+      record: event
     suppression:
       keys:
         - caasm-okta
@@ -237,7 +238,9 @@ respond:
 
 The action takes `source` plus either one `record` or a `records` batch, and the
 record is the raw vendor event — the same shape the CLI sends, which is why the
-detect side just forwards `.event` untouched. Substitute the field the source
+rule just forwards `event` untouched. Write it without `{{ }}`: a value with
+`{{ }}` is rendered to text, and the action refuses a record that is not an
+object. Substitute the field the source
 identifies its records by: for `okta` that is `actor.id` (or `id` on the users
 inventory shape), for `crowdstrike` the agent id, for `ms_graph` the device id.
 

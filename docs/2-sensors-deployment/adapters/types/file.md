@@ -16,10 +16,10 @@ All adapters support the same `client_options`, which you should always specify 
 Adapter type `file`:
 
 - `file_path`: simple file pattern like `./files_*.txt`
-- `no_follow`: if `true`, the file content will be sent, but additions to the file will not be reported
-- `inactivity_threshold`: the number of seconds after which an unmodified file becomes ignored (default: 86400, i.e. 24 hours)
+- `no_follow`: if `true`, the adapter stops at the end of each file instead of following additions to it. Files that already exist when the adapter starts are read from their end by default, so also set `backfill: true` to ingest existing files once
+- `inactivity_threshold`: the number of seconds after which an unmodified file becomes ignored (default: 0, files are never ignored)
 - `reactivation_threshold`: the number of seconds within which a previously inactive file must be modified to resume tailing (default: 60)
-- `backfill`: if `true`, a single pass at all the matching files will be made to ingest them, useful for historical ingestion
+- `backfill`: if `true`, files that already exist when the adapter starts are read from the beginning instead of from their end, useful for historical ingestion. The adapter then keeps following them, unless `no_follow` is `true`
 - `serialize_files`: if `true`, files will be ingested one at a time, useful for very large number of files that could blow up memory
 - `poll`: if `true`, use polling instead of filesystem event notifications to detect file changes. See [Polling Mode](#polling-mode) below
 - `multi_line_json`: if `true`, the adapter will buffer lines and assemble complete JSON objects spanning multiple lines before sending them

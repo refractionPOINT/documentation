@@ -30,7 +30,7 @@ Create a new key, switch your clients to it, then delete the old one. See [Rotat
 
 ## Is There a Way to Wipe an Organization?
 
-You can wipe the data retention by deleting the `Insight` add-on (using `DELETE /insight/{oid}`) and re-enabling it again. Please note that disabling `Insight` (unsubscribing from the marketplace) will only pause data collection but will **not** delete historical telemetry. To permanently delete all stored telemetry for a selected organization, you must explicitly issue a delete operation, and this action cannot be undone.
+You can wipe the data retention by deleting the `Insight` add-on (using `DELETE /insight/{oid}`) and re-enabling it again. The call requires the `insight.del` permission. No built-in role includes it, not even Owner, so grant it explicitly first. Please note that disabling `Insight` (unsubscribing from the marketplace) will only pause data collection but will **not** delete historical telemetry. To permanently delete all stored telemetry for a selected organization, you must explicitly issue a delete operation, and this action cannot be undone.
 
 To wipe the configuration, you can use Templates / Infrastructure as Code functionality with the `is_force` flag to remove everything. To learn more about the infrastructure as code, visit [Infrastructure Extension](../../5-integrations/extensions/limacharlie/infrastructure.md).
 
@@ -51,11 +51,11 @@ You'll want to ask the person who granted access if they added you to the indivi
 
 All dates and times displayed in the web app follow the user preferred time zone.
 
-To set your time zone, navigate to the settings icon in the right hand corner and select `Manage User Settings`.
+To set your time zone, click your avatar in the top right corner and select `Settings`.
 
 ![account 1](../../assets/images/account-1.png)
 
-You can set your preferred time zone under `Display` section of the `User Settings`; all changes are saved automatically.
+You can set your preferred time zone under the `General` section of the `User Settings` tab; all changes are saved automatically.
 
 ![account 2](../../assets/images/account-2.png)
 

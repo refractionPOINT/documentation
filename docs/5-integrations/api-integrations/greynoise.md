@@ -13,6 +13,17 @@ LimaCharlie offers integrations with two GreyNoise API lookups:
 
 ## IP Context
 
+**D&R Rule:**
+
+```yaml
+event: NETWORK_CONNECTIONS
+op: lookup
+path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
+resource: lcr://api/greynoise-noise-context
+```
+
+**Response Data:**
+
 ```json
 {
   "api_greynoise-noise-context": {
@@ -23,6 +34,17 @@ LimaCharlie offers integrations with two GreyNoise API lookups:
 ```
 
 ## RIOT IP Lookup
+
+**D&R Rule:**
+
+```yaml
+event: NETWORK_CONNECTIONS
+op: lookup
+path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
+resource: lcr://api/greynoise-riot
+```
+
+**Response Data:**
 
 ```json
 {

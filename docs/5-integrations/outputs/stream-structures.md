@@ -234,7 +234,7 @@ Audit logs track actions within the LimaCharlie platform:
   "etype": "config_change",
   "msg": "D&R rule created",
   "origin": "api",
-  "time": 1656959942,
+  "time": 1717597398000,
   "ident": "user@company.com",
   "entity": {
     "type": "dr_rule",
@@ -258,7 +258,7 @@ Audit logs track actions within the LimaCharlie platform:
 | `etype` | string | Event type (config_change, api_call, user_action, error) |
 | `msg` | string | Human-readable audit message |
 | `origin` | string | Origin of action (api, ui, cli, system) |
-| `time` | integer | Unix timestamp in seconds |
+| `time` | integer | Unix timestamp in milliseconds |
 | `ident` | string | Identity performing the action (email, API key name) |
 | `entity` | object | Object the action was performed on |
 | `mtd` | object | Action characteristics (action type, source IP, etc.) |
@@ -369,7 +369,7 @@ output about once a minute.
   },
   "event": {
     "output": "splunk-events",
-    "module": "webhook",
+    "module": "webhook_bulk",
     "stream": "event",
     "count": 1742,
     "bytes": 9483120
@@ -438,7 +438,7 @@ module: slack
 type: detect  # Detection stream
 slack_api_token: xoxb-your-slack-token
 slack_channel: security-alerts
-cat: high-priority  # Category filter for high-priority detections
+cat: Suspicious PowerShell Execution  # Only detections with this exact name
 ```
 
 ### Audit Logs to S3
@@ -484,17 +484,17 @@ event_black_list: |
 
 ### Category Filtering
 
-Filter detections by category:
+Filter detections by category, which is the detection's name (`cat`):
 
 ```yaml
-# Only send specific detection categories
+# Only send detections with these exact names
 cat_white_list: |
-  high-priority
-  critical
+  Suspicious PowerShell Execution
+  Encoded Command Line
 
-# Or exclude certain categories
+# Or exclude detections with these exact names
 cat_black_list: |
-  informational
+  New Service Installed
 ```
 
 ### Tag-Based Filtering

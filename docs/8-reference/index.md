@@ -6,7 +6,7 @@ Technical reference documentation for LimaCharlie operators, commands, and schem
 
 - [Detection Operators](detection-logic-operators.md) - All available detection logic operators
 - [Response Actions](response-actions.md) - Available response action types
-- [Error Codes](error-codes.md) - D&R error code reference
+- [Error Codes](error-codes.md) - Error codes in sensor responses to commands
 
 ## Sensors
 

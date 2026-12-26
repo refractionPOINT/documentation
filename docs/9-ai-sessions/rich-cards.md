@@ -19,7 +19,7 @@ validates that data against the card's schema and renders the matching component
 Cards that collect sensitive input (for example, a secret value) are schema-locked
 so the agent cannot pre-fill the fields it shouldn't see.
 
-There are roughly forty card types. They fall into a few groups:
+There are more than fifty card types. They fall into a few groups:
 
 - **Resource cards** — detail and list views of LimaCharlie resources: organizations,
   secrets, D&R rules, false-positive rules, YARA rules, lookups, sensors,
@@ -45,9 +45,9 @@ what you want. Common examples:
 | `/billing` | Billing and usage for the active org |
 | `/share` | The share / invite card |
 | `/secrets [filter]` | Your secrets |
-| `/dnr [filter]` | D&R rules |
-| `/fp [filter]` | False-positive rules |
-| `/yara [filter]` | YARA rules |
+| `/dnrrules [filter]` | D&R rules |
+| `/fprules [filter]` | False-positive rules |
+| `/yararules [filter]` | YARA rules |
 | `/lookups [filter]` | Lookup tables |
 
 The agent can also emit any of these cards itself in the course of a conversation —

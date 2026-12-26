@@ -27,8 +27,9 @@ a Linux container.
 
 ## Install the CLI
 
-The released `limacharlie` package does not include Workflows yet. These
-commands work with the first release that does.
+`limacharlie` 5.25.0 has these commands, but not yet the compiler that `init`,
+`lock` and `test` download. This guide works with the first release that has
+both.
 
 ```bash
 pip install limacharlie pytest
@@ -123,7 +124,7 @@ limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
 
 The run graph shows each step with its state. Start another run with
 `{"flag": false}` and check that it takes `skip`. In the console, open the
-workflow in **Library** and select **Canvas** to see the plan. Open the run in
+workflow in **All workflows** and select **Canvas** to see the plan. Open the run in
 **Runs** to see the same plan with a state on each step.
 
 ## Next steps

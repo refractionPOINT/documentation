@@ -101,7 +101,7 @@ When the rule refuses a program, the sensor reports it: `mitigation.blocked` wit
 
 `windows_exec_deny` can be monitored with every target form, the new ones included. The program starts, and the sensor reports a would-block for each start that an enforced rule would have refused. See [Monitor mode](monitor.md).
 
-macOS `exec_deny` cannot be monitored in this version, with any target form. A record or proposal that asks to monitor it is refused with `monitor_unsupported`, and a record that does not set `enforcement` enforces.
+macOS `exec_deny` cannot be monitored in this version, with any target form. A record or proposal that asks to monitor it is refused with `monitor_unsupported`, and a record that does not set `enforcement` is refused with `enforcement_required`. Write `enforcement: enforce`.
 
 ## What it needs
 

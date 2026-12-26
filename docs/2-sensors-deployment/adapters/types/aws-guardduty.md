@@ -27,12 +27,16 @@ If collecting GuardDuty logs via an S3 bucket, you will need the following param
 - `secret_key` - The API key for AWS that has access to the respective bucket.
 - `access_key` - The AWS access key for the API key
 
+!!! warning "The S3 adapter deletes files after reading them"
+    Each object is deleted from the bucket once it is ingested, and the key needs the `s3:DeleteObject` permission. To keep your logs, point the Adapter at a copy of the data. See [S3](s3.md) for the required permissions.
+
 The following command will create an Adapter using the (1) Adapter binary and (2) logs stored in an S3 bucket:
 
 ```bash
 ./lc_adapter s3 client_options.identity.installation_key=<INSTALLATION_KEY> \
 client_options.identity.oid=<OID> \
 client_options.platform=guard_duty \
+client_options.sensor_seed_key=<SENSOR_SEED_KEY> \
 bucket_name=lc-ct-test \
 access_key=YYYYYYYYYY \
 secret_key=XXXXXXXX \

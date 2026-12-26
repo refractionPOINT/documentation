@@ -76,6 +76,8 @@ Additional behavior to be aware of:
 - **Case-insensitive.** Both the configured value and the event field are lowercased before comparison, so `wininet.dll` and `WININET.DLL` match.
 - **String fields only.** Only string-typed event fields are evaluated; numeric fields at the configured `path` are skipped.
 - **Unknown operators are dropped silently.** A Watch Rule whose `operator` is anything other than the four values above will not match any event. Use one of the supported operators above (or combine multiple Watch Rules) to express the condition you need.
+- **At most 100 Watch Rules per sensor.** The limit counts the rules whose filters match the sensor. Rules over the limit are dropped without an error, so use `filters.platforms` and `filters.tags` to keep each sensor under it.
+- **At most 5 elements in a `path`.** A longer path is cut to its first 5 elements, so the rule does not match the field you meant.
 
 > Performance Rules
 >
@@ -135,7 +137,7 @@ Note the YAML list form (`-`) used for `path`, `filters.platforms`, and `filters
 
 ### Network crypto telemetry
 
-`NETWORK_CRYPTO` reports the cryptography that TLS and SSH connections negotiate on Linux and macOS hosts, for [post-quantum readiness](../../../1-getting-started/post-quantum-readiness.md). It is off by default and is switched on by an Event Collection Rule that names it. Sensors that match the rule start reading the unencrypted start of TLS and SSH connections; sensors that do not match run none of that capture. It needs the first sensor release after 5.4.5.
+`NETWORK_CRYPTO` reports the cryptography that TLS and SSH connections negotiate on Linux and macOS hosts, for [post-quantum readiness](../../../1-getting-started/post-quantum-readiness.md). It is off by default and is switched on by an Event Collection Rule that names it. Sensors that match the rule start reading the unencrypted start of TLS and SSH connections; sensors that do not match run none of that capture. It needs endpoint agent 5.5.0 or later.
 
 ```yaml
 exfil_rules:

@@ -56,7 +56,11 @@ example `limacharlie/autofix/npm-babel-core` for `@babel/core`). There is at mos
 one open AutoFix pull request per repository and package.
 
 You can only ask for a fix by finding: the package and target version come from
-LimaCharlie's own scan, never from the request.
+LimaCharlie's own scan, never from the request. The target is the fixed version
+on your installed release line. When that line has no fix, AutoFix proposes the
+lowest fixed version above it. The pull request title then says **(major
+upgrade)** and the body carries a warning, because the upgrade may include
+breaking changes.
 
 The finding closes once the pull request is merged and the next scan of the
 default branch no longer sees the vulnerable version. A merged pull request
@@ -69,7 +73,7 @@ deployment also runs the fixed build. When no deployment is in scope, it ends
 | Ecosystem | Edited | Lockfile |
 |---|---|---|
 | **npm** | The version in `package.json`, keeping its range operator (`^`, `~`) | The lockfile beside the manifest is updated too: `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. A yarn or pnpm lockfile that cannot be rewritten safely is refused before any job runs (`autofix_not_applicable`, with the reason). |
-| **pip** | The pin in `requirements.txt` | None to update. Requirements pinned with `--hash`, compound specifiers such as `>=2.0,<3.0`, and projects locked with Poetry, Pipenv or PDM are refused. |
+| **pip** | The pin in `requirements.txt`, and the same pin in related requirements and constraints files | None to update. The fix is refused when a related file has a pin that conflicts with the fixed version. Requirements pinned with `--hash`, compound specifiers such as `>=2.0,<3.0`, and projects locked with Poetry, Pipenv or PDM are refused. |
 | **Go** | The `require` line in `go.mod` | `go.sum` is written from the Go checksum database. A Go fix whose `go.sum` cannot be completed this way, or a repository with no `go.sum`, is refused before any job runs (`autofix_not_applicable`) instead of opening a pull request that does not build. |
 | **Maven** | The `<version>` in `pom.xml`, or the property it references | None to update. |
 
@@ -142,7 +146,7 @@ Some requests are refused immediately, with an HTTP error:
 |---|---|
 | `403 missing_permission` | You lack `cloudsec.respond`. |
 | `422 action_unavailable` | The finding is not a dependency finding AutoFix can raise, or fix pull requests are not enabled for your organization. |
-| `429 capacity` | Your organization already has 100 active remediation runs, or this finding has 10. |
+| `429 capacity` | Your organization already has 50 active runs that open pull requests, or this finding has 5. The limits for all remediation runs together are 100 and 10. |
 | `503 disabled` | Remediation is not enabled for your organization yet. |
 
 See [Unknown, partial and refusal reasons](reasons.md#remediation-runs) for

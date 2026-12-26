@@ -404,7 +404,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - You provide: The risks and techniques that matter to you.
 - Onboarding: `recommended`
 - Set up: [Writing and testing rules](3-detection-response/tutorials/writing-testing-rules.md#using-ai-to-build-a-detection), [Detection & Response](3-detection-response/index.md)
-- Console: **Automation**, then **Rules**.
+- Console: **Automation**, then **D&R Rules**.
 - CLI: `limacharlie ai generate-detection`, `limacharlie dr validate`, `limacharlie dr set`
 - Pricing: included with every organization (your own rules have no separate charge)
 

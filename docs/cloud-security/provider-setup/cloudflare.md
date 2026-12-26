@@ -46,12 +46,15 @@ zones/DNS inventory):
 | Account | Account Settings | Read |
 | Zone | Zone | Read |
 | Zone | DNS | Read |
+| Zone | Zone Settings | Read |
 
-!!! warning "DNS: Read is not covered by the preflight check"
+!!! warning "DNS: Read and Zone Settings: Read are not covered by the preflight check"
     The `zones` check reads the zone *list*, which needs only **Zone: Read** — so
     a token without **DNS: Read** passes preflight and then collects zero DNS
     records. Every check that depends on record-level data, such as unproxied
-    origin IPs published in public DNS, then silently never fires. Grant both.
+    origin IPs published in public DNS, then silently never fires. Without
+    **Zone Settings: Read**, the same happens to the SSL mode and minimum TLS
+    version checks. Grant all three.
 
 **Optional permissions** — each lights up an additional inventory surface
 (skip any you do not want):
@@ -61,6 +64,7 @@ zones/DNS inventory):
 | Zero Trust Access (apps, IdPs, service tokens) | Access: Apps and Policies · Access: Service Tokens · Access: Organizations, Identity Providers, and Groups |
 | Security Center findings | Security Center Insights |
 | R2 storage inventory | Workers R2 Storage |
+| Account-owned API token inventory (not covered by the preflight check) | Account API Tokens |
 
 Scope the token's resources:
 
@@ -128,8 +132,10 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
 | `auth` | ✅ | The token was rejected (401), or it is valid but missing **Account Settings: Read** (403), or it cannot see the configured account. A failure here stops the run — nothing else is probed. |
-| `zones` | ✅ | Zone inventory unavailable. Note this reads the zone list only; see the DNS caveat above. |
-| `access` | — | Zero Trust Access apps, identity providers, and service tokens unavailable. Passes with a note when Zero Trust Access is not enabled on the account. |
+| `zones` | ✅ | Zone inventory unavailable. Note this reads the zone list only; see the DNS and Zone Settings caveat above. |
+| `access` | — | Zero Trust Access applications unavailable (**Access: Apps and Policies**). |
+| `access_idp` | — | Zero Trust Access identity providers unavailable (**Access: Organizations, Identity Providers, and Groups**). |
+| `access_service_tokens` | — | Zero Trust Access service tokens unavailable (**Access: Service Tokens**). All three `access` checks pass with a note when Zero Trust Access is not enabled on the account. |
 | `security_center` | — | Security Center findings unavailable. Passes with a note when Security Center is not available on the account's plan. |
 | `r2` | — | R2 storage inventory unavailable. Passes with a note when R2 is not enabled on the account. |
 | `user_scoped` | — | The configured `user_api_token` could not read account members and/or user-owned API tokens. Passes with a note when no `user_api_token` is configured at all. |

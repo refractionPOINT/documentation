@@ -66,7 +66,7 @@ All parameters are provided in the request body as URL-encoded form data. The `d
 **Optional Parameters:**
 
 - `context`: An identifier that will be reflected in the `investigation_id` of the corresponding `RECEIPT` or `_REP` event, allowing you to craft D&R rules based on the response
-- `ttl`: Time-to-live in seconds - how long the extension should keep trying to deliver the task to sensors that haven't acknowledged it. Defaults to 1 week (604800 seconds). There is no minimum value; short TTLs (even a few seconds) are valid and are a supported way to bound how late a task may be delivered. See [TTL and Delivery Guarantees](#ttl-and-delivery-guarantees).
+- `ttl`: Time-to-live in seconds - how long the extension should keep trying to deliver the task to sensors that haven't acknowledged it. Defaults to 1 week (604800 seconds). The maximum is 180 days (15552000 seconds), and a larger value is lowered to it. There is no minimum value; short TTLs (even a few seconds) are valid and are a supported way to bound how late a task may be delivered. See [TTL and Delivery Guarantees](#ttl-and-delivery-guarantees).
 
 For more details on sensor selector syntax and available fields (`sid`, `plat`, `tags`, `hostname`, `int_ip`, etc.), see the [Sensor Selector Expressions reference](../../../8-reference/sensor-selector-expressions.md).
 
@@ -77,6 +77,7 @@ For more details on sensor selector syntax and available fields (`sid`, `plat`, 
   "task_id": "abc123...",
   "total_sensors": 250,
   "tasked_sensors": 200,
+  "skipped_sensors": 0,
   "queued_sensors": 50
 }
 ```
@@ -84,6 +85,7 @@ For more details on sensor selector syntax and available fields (`sid`, `plat`, 
 - `task_id`: The unique ID for this tasking request across all targeted sensors. Keep it if you may need to [untask](#untask) later or correlate feedback events.
 - `total_sensors`: Number of sensors matched by the targeting criteria.
 - `tasked_sensors`: Sensors that were online and were sent the task immediately.
+- `skipped_sensors`: Sensors that a [resource ACL](../../../7-administration/access/resource-acls.md) keeps the task from. The task is removed from their queue and not tried again. The `task_skipped` events say which sensors and why (see [Monitoring Task Delivery](#monitoring-task-delivery)).
 - `queued_sensors`: Sensors that were offline; the task remains queued for them until they reconnect or the TTL expires.
 
 **Additional Examples:**
@@ -200,6 +202,7 @@ The extension reports its activity as events in your organization through a webh
 - `task_sent`: The task was sent to the sensor (includes `sid` and `task_id`)
 - `task_done`: The sensor confirmed receipt; the task is removed from the queue
 - `task_failure`: Sending the task to a sensor failed (includes the error)
+- `task_skipped`: A [resource ACL](../../../7-administration/access/resource-acls.md) keeps the task from this sensor, so it was removed from the queue and is not tried again. `reason` is `creator_not_member` when the task's creator is not a member of the sensor's scope, or `extension_not_member` when the extension's own API key (named `_ext-reliable-tasking-<uuid>`) is not. In the second case, add that key to the scope and create the task again.
 
 These events can be used in D&R rules to track fleet-wide completion or alert on failures, for example:
 

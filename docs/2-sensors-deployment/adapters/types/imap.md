@@ -25,19 +25,16 @@ Adapter Type: `imap`
 ```yaml
 imap:
   server: "imap.yourmailserver.com:993"
-  username: "hive://secret/imap-username"
-  password: "hive://secret/imap-password"
+  # In a cloud-to-cloud configuration, these two can be hive://secret/<secret-name> references
+  username: "YOUR_IMAP_USERNAME"
+  password: "YOUR_IMAP_PASSWORD"
   client_options:
     identity:
       oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
       installation_key: "YOUR_LC_INSTALLATION_KEY_IMAP"
     hostname: "imap-email-collector"
-    platform: "json"
+    platform: "email"
     sensor_seed_key: "imap-sensor-001"
-    mapping:
-      sensor_hostname_path: "headers.X-Originating-IP"
-      event_type_path: "headers.Subject"
-      event_time_path: "headers.Date"
     indexing: []
   # Optional IMAP-specific configuration
   inbox_name: "INBOX"                    # Default: "INBOX"
@@ -46,7 +43,7 @@ imap:
   include_attachments: true              # Default: false
   max_body_size: 102400                  # Default: 0 (no limit)
   attachment_ingest_key: "attachments_data"      # Default: empty
-  attachment_retention_days: 30          # Default: 0 (no retention)
+  attachment_retention_days: 30          # Default: 0 (kept for 30 days)
 ```
 
 ## Use Cases

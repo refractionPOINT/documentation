@@ -46,7 +46,7 @@ Run `ldd --version` to check the glibc version on a host.
 
 ### Deb Package
 
-If you are deploying on a Debian Linux system, we recommend using the `.deb` package. You can find a link to the Debian package for various architectures at [Downloading the Agent](../../index.md).
+If you are deploying on a Debian Linux system, we recommend using the `.deb` package. The download links for the Debian packages are at the end of this section.
 
 The deb package will install the LimaCharlie sensor using a `systemd` service, or if unavailable a `system V` service.
 

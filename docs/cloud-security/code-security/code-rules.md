@@ -7,7 +7,7 @@ layer. What the Hive holds is what a scan runs. The [scan policy](policy.md)
 decides whether static analysis runs on a repository; code rules decide what it
 looks for.
 
-In the console they are under **Cloud Security → Policies → Code rules**: search
+In the console they are under **Code Security → Settings → Code rules**: search
 and filter by language, severity, source, tag and status, turn records on and off,
 and create, edit (as YAML or JSON) or delete them. Reading them needs
 `cloudsec.get`; changing them needs `cloudsec.set`.
@@ -221,6 +221,7 @@ See [What the check says](pull-requests.md#what-the-check-says).
 
 ## Local scans
 
-Local scans never apply your organization's code rules. See
-[Scan locally or in CI](bring-your-own-scanner.md#scan-locally-or-in-ci) for which
-rules they run.
+By default, a local scan with `sast` runs LimaCharlie's default rules, not your
+organization's. Pass `--org-rules` to run your organization's enabled code rules
+instead. See
+[Scan locally or in CI](bring-your-own-scanner.md#scan-locally-or-in-ci).

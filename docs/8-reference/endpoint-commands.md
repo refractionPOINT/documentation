@@ -21,7 +21,7 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [dlp\_usb\_permissive](#usb-dlp-commands) | DLP\_SET\_PERMISSIVE\_REP | ☑️ | ☑️ |  |  |  |
 | [dlp\_usb\_rem](#usb-dlp-commands) | DLP\_USB\_REM\_SERIAL\_REP | ☑️ | ☑️ |  |  |  |
 | [dns\_resolve](#dns_resolve) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
-| [doc\_cache\_get](#doc_cache_get) | [GET\_DOCUMENT\_REP](edr-events.md#get_document_rep) | ☑️ | ☑️ |  |  |  |
+| [doc\_cache\_get](#doc_cache_get) | [GET\_DOCUMENT\_REP](edr-events.md#get_document_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [get\_debug\_data](#get_debug_data) | [DEBUG\_DATA\_REP](edr-events.md#debug_data_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [exfil\_add](#exfil_add) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [exfil\_del](#exfil_del) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
@@ -293,7 +293,7 @@ Each certificate that parses also reports its key algorithm, key size or curve,
 signature algorithm and a post-quantum readiness status (`PQ_STATUS`), so one
 command inventories which trusted certificates are weak today (RSA under 2048
 bits, SHA-1 or MD5 signatures) and which will need replacing. These fields
-require the first sensor release after 5.4.5. See
+require sensor version 5.5.0 or later. See
 [Certificate and signature cryptography](edr-events.md#certificate-and-signature-cryptography).
 
 **Bounds.** The listing is bounded so it cannot run away on a host with an
@@ -302,6 +302,12 @@ unusually large store. When a bound stops it, the reply says so with
 truncated listing is never mistaken for a complete one.
 
 **Response Event:** [CERT_STORE_LIST_REP](edr-events.md#cert_store_list_rep)
+
+The reply reaches the cloud only if the sensor is set to send
+`CERT_STORE_LIST_REP`, which the default
+[exfil rules](../5-integrations/extensions/limacharlie/exfil.md) do not include.
+Add the event to your exfil rules, or turn it on for one sensor with
+[`exfil_add CERT_STORE_LIST_REP`](#exfil_add) before you run the command.
 
 **Usage Examples:**
 
@@ -635,18 +641,20 @@ limacharlie task send --sid <SID> --task 'dns_resolve "example.com"'
 
 Retrieve a previously cached document from the sensor's local cache.
 
-**Platforms:** macOS | Windows
+**Platforms:** macOS | Windows | Linux
 
 **Parameters:**
 
-- `hash` (required): Hash of the cached document
+- `-f, --file_pattern` (optional): Pattern to match on the path and name of the document, with the wildcards `*` and `?`
+
+Without a pattern, the reply holds every document in the cache.
 
 **Response Event:** GET_DOCUMENT_REP
 
 **Usage Example:**
 
 ```bash
-limacharlie task send --sid <SID> --task 'doc_cache_get --hash <DOC_HASH>'
+limacharlie task send --sid <SID> --task 'doc_cache_get --file_pattern "*.docx"'
 ```
 
 ---
@@ -1359,7 +1367,7 @@ Search process memory for specific string patterns.
 - `-p, --pid` (required): Process ID to scan
 - `-s, --string` (required): String to search for, repeatable
 
-A search string is matched, case sensitive, against each whole string found in memory: `password` only finds a string that is exactly `password`. Use wildcards to match part of a string, as in `*password*`.
+A search string is matched, case sensitive, against each whole string found in memory: `password` only finds a string that is exactly `password`. Use wildcards to match part of a string, as in `*password*`. Only strings of 5 to 128 characters are searched, so a shorter or longer string in memory is never matched, even with wildcards.
 
 **Response Event:** MEM_FIND_STRING_REP
 
@@ -1440,7 +1448,7 @@ limacharlie task send --sid <SID> --task 'mem_read --pid 1234 0x00400000 400'
 
 ### mem_strings
 
-Extract all readable strings from a process's memory.
+Extract the readable strings of 5 to 128 characters from a process's memory. Shorter and longer strings are not reported.
 
 **Platforms:** macOS | Windows | Linux
 
@@ -1526,7 +1534,7 @@ limacharlie task send --sid <SID> --task 'os_kill_process --pid 1234'
 
 List installed software packages on the endpoint.
 
-**Platforms:** macOS | Windows | Linux
+**Platforms:** macOS | Windows | Linux | Chrome | Edge
 
 **Response Event:** [OS_PACKAGES_REP](edr-events.md#os_packages_rep)
 
@@ -1929,6 +1937,8 @@ limacharlie task send --sid <SID> --task 'restart_core --is-confirmed'
 Execute a command or script on the endpoint (out-of-band execution).
 
 **Platforms:** macOS | Windows | Linux
+
+**Permissions:** `payload.use` in addition to `sensor.task`, even when only `--shell-command` is used.
 
 **Parameters:**
 

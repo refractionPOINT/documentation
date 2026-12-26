@@ -512,8 +512,8 @@ and select **Canvas**: branches are diamonds with their `then` and `else`
 edges, `map` and `spawn` are containers, `collect`, timers, reads, tables
 and effects each have their own shape, and a reviewed operation carries a
 shield. Select a step to see its settings, then **Open code** to see its
-source. To see the canvas of an older release, select **Canvas** next to it
-in **Release history**.
+source. To see the canvas of an older release, select **View canvas**
+next to it in the **Releases** tab.
 
 The canvas never changes a workflow. In the project editor it also follows
 the [Assistant](projects.md#build-a-workflow-with-the-assistant) while it
@@ -718,7 +718,7 @@ stays false. Runs in progress wait, and starts work again once the region is
 back on the newer engine.
 
 In the console, open a workflow and select **Health**. The labels show the
-time the numbers start from, such as **Starts since 9:00 AM**.
+time the numbers start from, such as **Events since 9:00 AM**.
 
 ### Health events
 

@@ -32,7 +32,7 @@ client_options.identity.oid=$OID \
 client_options.platform=json \
 client_options.sensor_seed_key=$SENSOR_NAME \
 client_options.hostname=$SENSOR_NAME \
-client_options.mappings.event_type_path=category \
+client_options.mapping.event_type_path=category \
 client_id=$CLIENT_ID client_secret=$CLIENT_SECRET
 ```
 
@@ -41,12 +41,11 @@ client_id=$CLIENT_ID client_secret=$CLIENT_SECRET
 ```python
 # For cloud sensor deployment, store credentials as hive secrets:
 
-#   client_id: "hive://secret/mimecast-client-id"
 #   client_secret: "hive://secret/mimecast-client-secret"
 
 sensor_type: "mimecast"
 mimecast:
-  client_id: "hive://secret/mimecast-client-id"
+  client_id: "YOUR_MIMECAST_CLIENT_ID"  # The value itself, a hive:// reference does not work here
   client_secret: "hive://secret/mimecast-client-secret"
   client_options:
     identity:
@@ -56,8 +55,7 @@ mimecast:
     platform: "json"
     sensor_seed_key: "mimecast-audit-sensor"
     mapping:
-      sensor_hostname_path: "sender"
-      event_type_path: "eventType"
+      event_type_path: "category"
       event_time_path: "eventTime"
     indexing: []
 ```

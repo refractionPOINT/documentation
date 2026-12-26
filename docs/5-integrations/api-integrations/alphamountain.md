@@ -33,7 +33,6 @@ The data returned is in JSON format, and includes the API response and a threatY
     "categories": [
       34
     ],
-    "confidence": 0.90371,
     "scope": "domain",
     "threatyeti_url": "https://www.threatyeti.com/search?q=logging-alv.googleapis.com"
   }

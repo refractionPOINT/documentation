@@ -110,7 +110,7 @@ The filter does not change the exports: they always cover all assets.
 
 ### Findings grouped by fix
 
-Within each band (Legacy, Key exchange, Signatures, Other), the page lists each fix once, instead of once per host. Each source groups its findings its own way, and every count comes from the source's own totals, so it is exact:
+Within each band (Legacy, Key exchange, Signatures, Other, and Unknown for findings the source could not decide, such as a distribution build that may carry a backported fix), the page lists each fix once, instead of once per host. Each source groups its findings its own way, and every count comes from the source's own totals, so it is exact:
 
 | Source | One fix is |
 |---|---|
@@ -249,7 +249,7 @@ Once a worklist was run, both files carry its rows. In the CSV each network work
 Everything here is declared in configuration, so one change applies the same way to every organization. There is no per-organization testing step and nothing that tunes itself. Each tenant still needs the Host Posture pack installed and the Vulnerability Reporting extension subscribed, and the opt-in event (`NETWORK_CRYPTO`) and the compliance assignment need a decision. The rest is on once those are in place.
 
 !!! note "Availability"
-    The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) require an endpoint agent version after 5.4.5. Older sensors send none of them. `NETWORK_CRYPTO` also reads the certificate and key exchange of TLS 1.2 handshakes, the STARTTLS upgrade of mail, LDAP and PostgreSQL connections, and names short-lived processes, in the sensor release that follows 5.4.5 too. Capture on macOS comes in that same release. Capture on Windows is coming in a later sensor release. The Cloud Security checks (`pqc` and `mail_crypto`) are live, including Cloud VPN, CloudHSM, IAM certificates, Key Vault certificates and VPN ciphers, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md).
+    The endpoint fields (`cert_store_list` and `CODE_IDENTITY` cryptography, `NETWORK_CRYPTO`) require endpoint agent 5.5.0 or later. Older sensors send none of them. `NETWORK_CRYPTO` is captured on Linux and macOS. It also reads the certificate and key exchange of TLS 1.2 handshakes and the STARTTLS upgrade of mail, LDAP and PostgreSQL connections, and it names short-lived processes. Capture on Windows is coming in a later sensor release. The Cloud Security checks (`pqc` and `mail_crypto`) are live, including Cloud VPN, CloudHSM, IAM certificates, Key Vault certificates and VPN ciphers, see [Cloud Security: post-quantum readiness](../cloud-security/pqc-readiness.md).
 
 | Product | What to do in each tenant | How to do it for many |
 |---|---|---|

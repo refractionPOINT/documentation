@@ -48,7 +48,7 @@ LimaCharlie hands you a small set of primitives that, once you internalize them,
 | **Sensor / Adapter** | The thing that produces events. Sensors are EDR agents on hosts; adapters are connectors that ingest logs from cloud / SaaS / third-party security tools. Both stream events into the org. | [Sensors](../2-sensors-deployment/index.md), [Adapters](../2-sensors-deployment/adapters/index.md). |
 | **D&R Rule** | A `detect:` block + `respond:` block in YAML. If `detect` matches an event, `respond` runs. This is the entire automation engine. | [D&R Rules](../3-detection-response/index.md). |
 | **Hive** | The platform's typed key-value store. Each "kind" of configuration lives in its own hive: `dr-general` (your rules), `dr-managed` (rules managed by extensions such as Soteria), `secret`, `lookup`, `query`, `yara`, `ai_agent`, `fp` (false positives), `extension_config`, etc. Everything you configure ends up as a record in some hive. | [Config Hive](../7-administration/config-hive/index.md). |
-| **Output** | A continuous stream of one of the four data types (`event`, `detect`, `audit`, `deployment`) to an external destination — Splunk, S3, BigQuery, Slack, Teams, syslog, etc. | [Outputs](../5-integrations/outputs/index.md). |
+| **Output** | A continuous stream of one data type (usually `event`, `detect`, `audit` or `deployment`) to an external destination — Splunk, S3, BigQuery, Slack, Teams, syslog, etc. | [Outputs](../5-integrations/outputs/index.md). |
 
 ### The four data structures
 
@@ -114,7 +114,7 @@ Resulting `detect` record (the same `routing` carried through, the matching even
   "routing": { /* same as event */ },
   "detect": { /* the event payload */ },
   "detect_id": "f1e2d3c4-aaaa-aaaa-aaaa-123456789abc",
-  "priority": 2
+  "detect_mtd": { "level": "low" }
 }
 ```
 
@@ -427,8 +427,9 @@ sudo LC_INSTALLATION_KEY=$INSTALLATION_KEY /tmp/lc_sensor -d -
 chmod +x lc_sensor
 sudo ./lc_sensor -i $INSTALLATION_KEY
 
-# macOS will prompt the user to grant Full Disk Access and Network
-# Filter via System Settings. Document this step in your customer
+# macOS will prompt the user to approve the system extension and the
+# network filter, then to grant Full Disk Access, in System Settings.
+# All three are needed. Document this step in your customer
 # onboarding email — it's the #1 cause of "the sensor isn't seeing
 # anything" tickets.
 
@@ -631,33 +632,41 @@ You'll use these in `limacharlie sensor list --selector`, Sensor Cull rules, Rel
 
 ### Tune what you collect with the Exfil extension
 
-Some events are gold (`NEW_PROCESS`, `DNS_REQUEST`, `NETWORK_CONNECTIONS`, `CODE_IDENTITY`, `WEL` for relevant channels). Some are firehoses (`MODULE_LOAD`, `FILE_PATH` events on a build server). Subscribe to the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md) and use **Watch Rules** to get fine-grained.
+Some events are gold (`NEW_PROCESS`, `DNS_REQUEST`, `NETWORK_CONNECTIONS`, `CODE_IDENTITY`, `WEL` for relevant channels). Some are firehoses (`MODULE_LOAD`, `FILE_CREATE` events on a build server). Subscribe to the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md) and use **Watch Rules** to get fine-grained. The rules live in the `ext-exfil` record of the `extension_config` hive. Add the ones below to that record's `data`, and keep the rules already there.
 
 The most useful Watch Rule pattern: collect `MODULE_LOAD` only when the loaded DLL is interesting:
 
-```json
-{
-  "action": "add_watch",
-  "name": "wininet-loading",
-  "event": "MODULE_LOAD",
-  "operator": "ends with",
-  "value": "wininet.dll",
-  "path": ["FILE_PATH"],
-  "tags": ["server"],
-  "platforms": ["windows"]
-}
+```yaml
+exfil_rules:
+  watch:
+    wininet-loading:
+      event: MODULE_LOAD
+      operator: ends with
+      value: wininet.dll
+      path:
+        - FILE_PATH
+      filters:
+        platforms:
+          - windows
+        tags:
+          - server
 ```
 
-For VIP-tagged hosts, send everything — the volume is small and the value of full telemetry on an executive's laptop dwarfs the cost:
+For VIP-tagged hosts, send everything — the volume is small and the value of full telemetry on an executive's laptop dwarfs the cost. The console does not offer these high-volume events in its event collection form, so set this rule in the record:
 
-```json
-{
-  "action": "add_event_rule",
-  "name": "vip-full-collection",
-  "events": ["NEW_TCP4_CONNECTION", "NEW_TCP6_CONNECTION", "MODULE_LOAD"],
-  "tags": ["vip"],
-  "platforms": ["windows"]
-}
+```yaml
+exfil_rules:
+  list:
+    vip-full-collection:
+      events:
+        - NEW_TCP4_CONNECTION
+        - NEW_TCP6_CONNECTION
+        - MODULE_LOAD
+      filters:
+        platforms:
+          - windows
+        tags:
+          - vip
 ```
 
 For sensors with extreme I/O (build servers, SQL hosts), use **Performance Rules** (Windows-only) and the `ir` tag pattern. Tagging a sensor `ir` activates [IR Mode](../5-integrations/extensions/limacharlie/exfil.md#ir-mode) — full event collection without running every D&R rule, which is what you want both during incident response and on hosts with extreme event rates.
@@ -669,8 +678,8 @@ Before declaring telemetry "working", run this 5-minute smoke test on each conne
 | Source | What to do | What to look for |
 | --- | --- | --- |
 | Windows EDR | Run `cmd.exe /c whoami /all` on the host | A `NEW_PROCESS` event with that command line in the sensor's Live Feed within ~5 seconds. |
-| Linux EDR | `cat /etc/passwd` | `SENSITIVE_PROCESS_ACCESS` or `NEW_PROCESS` event in Live Feed. |
-| macOS EDR | `id` from a Terminal | `NEW_PROCESS` event. If nothing appears, Full Disk Access wasn't granted — re-prompt the user. |
+| Linux EDR | `cat /etc/passwd` | A `NEW_PROCESS` event for `cat` in Live Feed. |
+| macOS EDR | `id` from a Terminal | `NEW_PROCESS` event. If nothing appears, check in System Settings that the system extension is approved and that Full Disk Access is granted. Both are needed. |
 | M365 adapter | Sign in to the customer's M365 portal as a test user | A `UserLoggedIn` event under platform `office365` within ~5 minutes (M365 has API delay). |
 | Okta adapter | Trigger an Okta event (e.g., MFA challenge) | `user.session.start` event within ~2 minutes. |
 | CloudTrail adapter | `aws sts get-caller-identity` (or any API call) | A CloudTrail event in the platform within ~5 minutes (S3 batch delivery time). |
@@ -884,10 +893,15 @@ respond:
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: lookup
-  path: event/SOURCE_IP
-  resource: lcr://api/ip-geo
+  event: SSH_LOGIN          # macOS endpoints only
+  op: and
+  rules:
+    - op: is
+      path: event/LOGIN_SUCCESSFUL   # refused attempts send 0
+      value: 1
+    - op: lookup
+      path: event/LOGIN_SOURCE_ADDRESS
+      resource: lcr://api/ip-geo
 respond:
   - action: report
     name: first-login-from-country
@@ -897,7 +911,7 @@ respond:
       is_global: true
       keys:
         - first-country
-        - "{{ .event.USER_NAME }}"
+        - "{{ .event.LOGIN_USERNAME }}"
         - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
@@ -918,7 +932,7 @@ respond:
       level: high
 ```
 
-The `crimeware-ips` lookup lives in your `lookup` hive and is auto-refreshed by the Lookup Manager extension (see Part 13).
+The `crimeware-ips` lookup comes from a threat feed you subscribe to in the marketplace; see [Create a D&R Rule Using a Threat Feed](../3-detection-response/tutorials/threat-feed-rule.md). To use a feed that the Lookup Manager extension refreshes instead, point `resource` at one of the lookups set up in Part 13, for example `hive://lookup/alienvault`.
 
 ### Step 5: Sensor variables — share state across rules
 
@@ -927,10 +941,15 @@ Sometimes a detection needs to remember something a previous detection saw. [Sen
 ```yaml
 # Rule A: when an admin logs in, set a per-sensor var
 detect:
-  event: USER_LOGIN
-  op: is
-  path: event/USER_NAME
-  value: Administrator
+  event: WEL               # needs the Security log collected (wel://Security:*)
+  op: and
+  rules:
+    - op: is
+      path: event/EVENT/System/EventID
+      value: '4624'
+    - op: is
+      path: event/EVENT/EventData/TargetUserName
+      value: Administrator
 respond:
   - action: add var
     name: admin-active
@@ -1116,7 +1135,7 @@ Queries are billed per million events evaluated ([[price:replay]] per million at
 
 ```bash
 limacharlie search estimate \
-  --query "-30d | * | NEW_PROCESS | event/FILE_PATH ends with '.bat'" \
+  --query "-720h | * | NEW_PROCESS | event/FILE_PATH ends with '.bat'" \
   --start "$(date -d '30 days ago' +%s)" \
   --end "$(date +%s)"
 ```
@@ -1148,7 +1167,7 @@ Commit these as saved queries in `query.yaml` in your IaC repo (the `query` hive
 -12h | plat == windows | WEL | event/EVENT/System/EventID == "7045" and event/EVENT/EventData/ImagePath contains "COMSPEC"
 
 # 7. WEL — Overpass-the-Hash signatures
--12h | plat == windows | WEL | event/EVENT/System/EventID == "4624" and event/EVENT/EventData/LogonType == "9" and event/EVENT/EventData/AuthenticationPackageName == "Negotiate" and event/EVENT/EventData/LogonProcess == "seclogo"
+-12h | plat == windows | WEL | event/EVENT/System/EventID == "4624" and event/EVENT/EventData/LogonType == "9" and event/EVENT/EventData/AuthenticationPackageName == "Negotiate" and event/EVENT/EventData/LogonProcessName == "seclogo"
 
 # 8. WEL — failed logins by source
 -1h | plat == windows | WEL | event/EVENT/System/EventID == "4625" | event/EVENT/EventData/IpAddress as SrcIP event/EVENT/EventData/LogonType as LogonType event/EVENT/EventData/TargetUserName as Username event/EVENT/EventData/WorkstationName as SrcHostname
@@ -1235,7 +1254,7 @@ Subscribe via the marketplace (per customer org). On subscription, Cases:
 
 1. Installs D&R rules in `dr-managed` that forward detections into the case system.
 2. Initializes the org with default severity mapping, SLA targets, and retention.
-3. Begins emitting `case_created`, `case_updated`, etc. events that your AI agents and downstream automations can subscribe to.
+3. Begins emitting `case_created`, `case_status_changed`, `case_note_added`, etc. events that your AI agents and downstream automations can subscribe to.
 
 ### Configure Cases — the canonical YAML
 
@@ -1369,7 +1388,7 @@ Slack provisioning (one-time per workspace):
 Customers will eventually ask "can you push this into our Jira / ServiceNow / Zendesk?" You have two clean paths:
 
 1. **Webhook output on the `detect` stream** — generic, fast to set up, you control the payload with `custom_transform` (see the [Webhook output](../5-integrations/outputs/destinations/webhook.md)).
-2. **Cases webhook notifications** — Cases emits structured events (`created`, `status_changed`, `assigned`, `classified`, `note_added`) via the configured webhook adapter. This is what you want when the customer's ticketing system needs the full case lifecycle, not just first-fire alerts. See [Cases → Webhook Notifications](../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
+2. **Cases webhook notifications** — Cases emits structured events (`case_created`, `case_status_changed`, `case_assigned`, `case_classified`, `case_note_added`) via the configured webhook adapter. This is what you want when the customer's ticketing system needs the full case lifecycle, not just first-fire alerts. See [Cases → Webhook Notifications](../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
 
 #### Webhook output config
 
@@ -1394,7 +1413,7 @@ Telemetry retention in Insight is one year by default and is included free. [Ext
 
 ### Pick the right stream
 
-Every output is bound to one of `event`, `detect`, `audit`, `deployment`. The cost shape is different — `event` is voluminous, `detect` is sparse. Pick deliberately.
+Every output is bound to one stream. The four main ones are `event`, `detect`, `audit` and `deployment`. There is also `tailored`, which carries only the events a D&R rule forwards with the [`output`](../8-reference/response-actions.md#output) action. The cost shape is different — `event` is voluminous, `detect` is sparse. Pick deliberately.
 
 | Need | Output module | Stream |
 | --- | --- | --- |
@@ -1746,11 +1765,11 @@ For the moments when "look in the timeline" is not enough.
 
 [Artifact extension](../5-integrations/extensions/limacharlie/artifact.md) collects entire log channels and stores them centrally for IR. Three sources you'll use most:
 
-- **Windows Event Log** — `wel://Security`, `wel://System`, `wel://Sysmon/Operational`
-- **Mac Unified Log** — `mul://*` with optional filters
+- **Windows Event Log** — `wel://Security:*`, `wel://System:*`, `wel://Microsoft-Windows-Sysmon/Operational:*`. These stream as `WEL` events in the sensor's timeline and are included in the sensor's flat price. To store the log file itself as an artifact, give the path of the `.evtx` file instead.
+- **Mac Unified Log** — `mul://` followed by a macOS log predicate, for example `mul://process == "Safari"`. These stream as `MUL` events in the timeline, also included in the flat price.
 - **Network packet capture (Linux)** — tcpdump rules
 
-Configure once per customer; artifacts are billable per GB-month stored ([[price:artifact_storage]] at list price).
+Configure once per customer; files kept as artifacts are billable per GB-month stored ([[price:artifact_storage]] at list price).
 
 ### Memory dumps on demand
 
@@ -1844,16 +1863,12 @@ hives:
   extension_config:
     ext-lookup-manager:
       data:
-        lookup_manager_rules:
+        predefined_lookup_manager_rules:
           - name: alienvault
-            arl: ""
-            format: json
-            predefined: '[https,storage.googleapis.com/lc-lookups-bucket/alienvault-ip-reputation.json]'
+            arl: '[https,storage.googleapis.com/lc-lookups-bucket/alienvault-ip-reputation.json]'
             tags: [alienvault]
           - name: tor
-            arl: ""
-            format: json
-            predefined: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
+            arl: '[https,storage.googleapis.com/lc-lookups-bucket/tor-ips.json]'
             tags: [tor]
       usr_mtd:
         enabled: true
@@ -1926,7 +1941,7 @@ The rule reports and stops there on purpose. An AI agent fills these lists, and 
 
 ### Threat-feed-rule pattern
 
-Many feeds publish signatures, not just IOCs. The [threat-feed-rule tutorial](../3-detection-response/tutorials/threat-feed-rule.md) walks the pattern: fetch a community feed, convert via the Sigma converter, push to `dr-managed`, refresh weekly. Treat the converted rules as untrusted — replay each before enabling, suppress aggressively, classify outcomes for tuning.
+Many feeds publish signatures, not just IOCs. To use one, fetch the feed on a schedule from your own CI, convert its signatures to D&R rules, and commit them to your IaC repo. For IOC feeds, the [threat feed tutorial](../3-detection-response/tutorials/threat-feed-rule.md) shows the lookup rule. Treat the converted rules as untrusted — replay each before enabling, suppress aggressively, classify outcomes for tuning.
 
 ---
 
@@ -2354,7 +2369,7 @@ Sync runs every hour; first sync is manual via the **Sync Usage Alert Rules** bu
 
 ### Sensor Cull keeps fleets clean
 
-The [Sensor Cull extension](../5-integrations/extensions/limacharlie/sensor-cull.md) automatically removes sensors that haven't checked in for N days. Without it, decommissioned hosts pile up and you keep paying their connectivity fee. Rules run once a day and live in the extension's config. Each rule has a `rule_name`, a `ttl` in days, and a `tag` or a `selector`. A sensor is culled as soon as *any* rule that matches it has expired, so rules must not overlap: a catch-all 30-day rule would cull VIP hosts at 30 days no matter what a longer VIP rule says. Default to 30 days for everything except VIP hosts, keep those 90, and deploy on every customer:
+The [Sensor Cull extension](../5-integrations/extensions/limacharlie/sensor-cull.md) automatically removes sensors that haven't checked in for N days. Without it, decommissioned hosts pile up in your sensor list and reports. Rules run once a day and live in the extension's config. Each rule has a `rule_name`, a `ttl` in days, and a `tag` or a `selector`. A sensor is culled as soon as *any* rule that matches it has expired, so rules must not overlap: a catch-all 30-day rule would cull VIP hosts at 30 days no matter what a longer VIP rule says. Default to 30 days for everything except VIP hosts, keep those 90, and deploy on every customer:
 
 ```yaml
 hives:
@@ -2507,7 +2522,7 @@ Telemetry:
   [ ] Hand customer the install commands + key strings
     - Windows PowerShell snippet
     - Linux .deb + debconf one-liner
-    - Mac shell + reminder about Full Disk Access
+    - Mac shell + reminder about the system extension, network filter and Full Disk Access prompts
   [ ] Set up M365 / Workspace adapter (if applicable)
   [ ] Set up identity adapter — Okta / Entra / Duo
   [ ] Set up cloud control plane — CloudTrail/Event Hub/Pub-Sub

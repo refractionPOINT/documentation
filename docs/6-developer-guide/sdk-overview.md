@@ -28,17 +28,17 @@ To list available organizations:
 limacharlie auth list-orgs
 ```
 
-Setting a given organization in the current shell session can be done like this:
+To set the default organization, pass its ID. It is saved in your credentials file, so it applies to every session:
 
 ```bash
-limacharlie auth use-org my-dev-org
+limacharlie auth use-org YOUR_ORG_ID
 ```
 
 You can also specify a `UID` (User ID) during login to use a *user* API key representing the total set of permissions that user has (see User Profile in the web interface).
 
 ### Option 2 - Environment Variables
 
-You can use the `LC_OID` and `LC_API_KEY` and `LC_UID` environment variables to replace the values used logging in. The environment variables will be used if no other credentials are specified.
+You can use the `LC_OID` and `LC_API_KEY` and `LC_UID` environment variables to replace the values used logging in. The environment variables take priority over the credentials saved by `limacharlie auth login`.
 
 ## Compressed Responses
 
@@ -52,16 +52,16 @@ See [Compressed Responses](sdks/python-sdk.md#compressed-responses) in the Pytho
 
 ## Docker Image
 
-The CLI is also available as a Docker image on DockerHub (<https://hub.docker.com/r/refractionpoint/limacharlie>).
+Version 4 of the CLI is also available as a Docker image on DockerHub (<https://hub.docker.com/r/refractionpoint/limacharlie>). The image takes the [v4 commands](sdks/python-sdk-v4.md), not the commands on this page. For the current version, use `pip`.
 
 ```bash
 docker run refractionpoint/limacharlie:latest whoami
 
 # Using a specific version (Docker image tag matches the library version)
-docker run refractionpoint/limacharlie:5.0.0 whoami
+docker run refractionpoint/limacharlie:4.11.3 whoami
 
 # If you already have a credential file locally, you can mount it inside the Docker container
-docker run -v ${HOME}/.limacharlie:/root/.limacharlie:ro refractionpoint/limacharlie:latest whoami
+docker run -v ${HOME}/.limacharlie.d/config.yaml:/root/.limacharlie:ro refractionpoint/limacharlie:latest whoami
 ```
 
 ## Commands
@@ -83,7 +83,7 @@ ARLs can be used in the [YARA manager](../5-integrations/extensions/limacharlie/
 Testing an ARL before applying it somewhere can be helpful to shake out access or authentication errors beforehand. You can test an ARL and see what files are fetched, and their contents, by running the following command:
 
 ```bash
-limacharlie arl get -a [github,Yara-Rules/rules/email]
+limacharlie arl get --url "[github,Yara-Rules/rules/email]"
 ```
 
 ### Streaming
@@ -107,28 +107,20 @@ limacharlie stream audit
 The `pull` command will fetch the organization configuration and write it to a local YAML file.
 
 ```bash
-limacharlie sync pull --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca
+limacharlie sync pull --all --config-file /path/to/template.yaml --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca
 ```
 
 Then `push` can upload the configuration specified in the YAML file to your organization. The `--dry-run` simulates the sync and displays the changes that would occur.
 
 ```bash
-limacharlie sync push --dry-run --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca --config /path/to/template.yaml
+limacharlie sync push --all --dry-run --config-file /path/to/template.yaml --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca
 ```
 
 All these capabilities are also supported directly by the `Configs` SDK class (`limacharlie.sdk.configs`).
 
-The Sync functionality supports all common useful configurations. Use the hive flags (`--hive-dr-general`, `--hive-fp`, `--outputs`, etc.) to control which resource types are synced. See `limacharlie sync --help` for all options.
+The Sync functionality supports all common useful configurations. Instead of `--all`, use the type flags (`--hive-dr-general`, `--hive-fp`, `--outputs`, etc.) to control which resource types are synced. See `limacharlie sync --help` for all options.
 
 To understand better the config format, do a `pull` from your organization. Notice the use of the `include` statement. Using this statement you can combine multiple config files together, making it ideal for the management of complex rule sets and their versioning.
-
-### Spot Checks
-
-Used to perform Organization-wide checks for specific indicators of compromise. Supports many types of IoCs like file names, directories, registry keys, file hashes and YARA signatures.
-
-```bash
-limacharlie spotcheck --help
-```
 
 ### IOC Search
 

@@ -31,7 +31,7 @@ client_options.identity.oid=$OID \
 client_options.platform=json \
 client_options.sensor_seed_key=$SENSOR_NAME \
 client_options.hostname=$SENSOR_NAME \
-client_options.mappings.event_type_path=method \
+client_options.mapping.event_type_path=method \
 api_key=$API_KEY
 ```
 

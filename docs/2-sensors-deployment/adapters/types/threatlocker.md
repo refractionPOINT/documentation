@@ -27,6 +27,8 @@ Adapter Type: `threatlocker`
 | `instance` | yes* | ThreatLocker instance letter (`b`, `c`, …, `g`, `h`, …). *Required unless `base_url` is set. |
 | `base_url` | no | Full API root override, e.g. `https://portalapi.g.threatlocker.com/portalapi`. Use to point the adapter at a non-standard endpoint; otherwise prefer `instance`. |
 | `managed_organization_id` | no | UUID of the managed (child) organization. Sent as the `managedOrganizationId` header — used by MSP **parent** tokens to scope every request to a specific child tenant. |
+| `include_child_organizations` | no | Set to `true` when the token belongs to a parent organization and you want the data of its child organizations. With it off, a parent token returns no approval requests and the `unified_audit` feed can fail. Default `false`. Applies to the default feeds only. |
+| `collect_approval_requests` / `collect_unified_audit` / `collect_system_audit` | no | Set one to `false` to turn off that default feed. All are on by default and at least one must stay on. Ignored when `feeds` is set. |
 | `feeds` | no | List of feeds to poll (see [Feed fields](#feed-fields) below). When omitted the adapter polls the three default feeds described under [Default feeds](#default-feeds). |
 | `page_size` | no | Records per page. Default `100`, maximum `1000`. |
 | `poll_interval` | no | Wait between polls of a feed, as a Go duration in **nanoseconds**. Default `60000000000` (1 minute). |
@@ -47,7 +49,7 @@ Each entry in `feeds` describes one ThreatLocker `*GetByParameters` endpoint to 
 | `timestamp_field` | no | Path to the record's event time, supports `/`-separated nested paths. Default `dateTime`. |
 | `id_field` | no | Path to the record's stable identifier, used for deduplication. Falls back to common id fields, then a content hash. |
 | `max_pages` | no | Caps pages fetched per poll. Default `100`. |
-| `window` | no | When set (e.g. `5m`), rewrites `startDate` / `endDate` in the request body on every poll to a rolling `[now-window-poll_interval, now]` range. **Required** for endpoints that mandate a date range (`ActionLog`, `SystemAudit`). The overlap with the previous poll is absorbed by the deduper. |
+| `window` | no | A Go duration in **nanoseconds**, e.g. `300000000000` for 5 minutes. When set, rewrites `startDate` / `endDate` in the request body on every poll to a rolling `[now-window-poll_interval, now]` range. **Required** for endpoints that mandate a date range (`ActionLog`, `SystemAudit`). The overlap with the previous poll is absorbed by the deduper. |
 | `start_date_field` / `end_date_field` | no | Override the request-body field names used by `window`. Defaults: `startDate` / `endDate`. |
 
 ### Default feeds
@@ -119,7 +121,6 @@ threatlocker:
     platform: "json"
     sensor_seed_key: "threatlocker-sensor"
     mapping:
-      event_type_path: "_lc_threatlocker_feed"
       event_time_path: "dateTime"
     indexing: []
 ```
@@ -143,7 +144,7 @@ threatlocker:
       id_field: approvalRequestId
     - name: unified_audit
       url: ActionLog/ActionLogGetByParametersV2
-      window: 5m
+      window: 300000000000   # 5 minutes, in nanoseconds
       parameters:
         paramsFieldsDto: []
         groupBys: []
@@ -155,7 +156,7 @@ threatlocker:
       id_field: actionLogId
     - name: system_audit
       url: SystemAudit/SystemAuditGetByParameters
-      window: 5m
+      window: 300000000000   # 5 minutes, in nanoseconds
       parameters:
         viewChildOrganizations: false
       id_field: systemAuditId
@@ -184,18 +185,28 @@ Pick or create an Installation Key for this adapter, then fill in:
 | API Key | ThreatLocker Portal API token (from *Administration → API Users*). |
 | Instance | Single instance letter from *Help → ThreatLocker Access (X)*, e.g. `g`. |
 | Managed Organization ID | *(optional)* Child-tenant UUID for MSP parent tokens. |
-| Feeds | *(optional)* JSON / YAML array of custom feeds. Leave empty to use the three defaults. |
+| Base URL | *(optional)* Full API root, instead of the instance letter. |
+| Include child organizations | *(optional)* Turn on for a parent (MSP) token to collect the child organizations' data. |
+| Collect approval requests, unified audit, system audit | *(optional)* Turn off any of the three default feeds. |
+
+This form cannot set [custom feeds](#custom-feeds). Add them to the adapter's configuration instead.
 
 Click `Complete Cloud Installation`. LimaCharlie will authenticate against the Portal and begin polling.
 
 ## Sample Rule
 
-The adapter ships each record under an `EventType` matching the feed's `name`. For the default feed set, that gives `approval_request`, `unified_audit`, and `system_audit` — so D&R rules can route directly on the feed:
+The adapter ships each record under an `EventType` matching the feed's `name`. For the default feed set, that gives `approval_request`, `unified_audit`, and `system_audit` — so D&R rules can route directly on the feed.
+
+This is the case with `platform: json`. With `platform: threatlocker`, which adapters created in the web app use, the type also carries the status or action, such as `approval_request.pending` or `unified_audit.execute`. The rule below matches both:
 
 ```yaml
 # Detection — flag every new pending approval request so an AI agent
 # can pick it up and call the ext-threatlocker enrichment actions.
-event: approval_request
+events:
+  - approval_request           # platform: json
+  - approval_request.pending   # platform: threatlocker
+op: exists
+path: event/approvalRequestId
 
 # Response
 - action: report

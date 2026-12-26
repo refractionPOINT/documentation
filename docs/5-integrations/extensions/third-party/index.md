@@ -21,7 +21,7 @@ Extensions built by third-party developers that integrate external tools and ser
 - [ServiceNow](servicenow.md) - ITSM ticketing, CMDB and bidirectional Case mirroring
 - [Strelka](strelka.md) - File analysis with Strelka
 - [ThreatLocker](threatlocker.md) - ThreatLocker Application Control approval workflow
-- [Twilio](twilio.md) - SMS and voice notifications
+- [Twilio](twilio.md) - SMS notifications
 - [Velociraptor](velociraptor.md) - DFIR artifact collection
 - [YARA](yara.md) - YARA rule scanning
 - [Zeek](zeek.md) - Network traffic analysis

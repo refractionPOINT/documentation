@@ -38,7 +38,7 @@ Codex runs commands in a sandbox. OpenAI's documentation says the agent runs wit
 
 Check OpenAI's [approvals and security page](https://learn.chatgpt.com/docs/agent-approvals-security) and the rest of the [Codex documentation](https://learn.chatgpt.com/docs) for the current setting names. Do not use a mode that disables the sandbox and approvals for this setup.
 
-The sign-in opens your browser and waits for it to return to a `localhost` address on the same computer. Run Codex on your own computer, not on a remote machine, or the sign-in cannot finish.
+The sign-in opens your browser and waits for it to return to a `localhost` address on the same computer. Running Codex on your own computer is simplest. On a remote machine, run the sign-in yourself in a terminal there and paste the final browser address into it, as described in [Sign in on a remote computer](6-developer-guide/cli-quickstart.md#sign-in-on-a-remote-computer).
 
 Start Codex in an empty folder you do not mind it writing to, for example `~/limacharlie-setup`.
 

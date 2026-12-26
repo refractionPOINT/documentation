@@ -126,15 +126,15 @@ chmod +x /path/to/lc_adapter
 ## Infrastructure as Code Deployment
 
 ```yaml
-# For cloud sensor deployment, store credentials as hive secrets:
-#
-#   password: "hive://secret/servicenow-password"
+# This is an External Adapter record: the adapter runs on a host you control.
+# ServiceNow is not available as a Cloud Adapter, and hive:// references are
+# not resolved here, so give the password itself.
 
 sensor_type: "servicenow"
 servicenow:
   instance: "example"
   username: "lc.collector"
-  password: "hive://secret/servicenow-password"
+  password: "YOUR_SERVICENOW_PASSWORD"
   client_options:
     identity:
       oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
@@ -144,6 +144,8 @@ servicenow:
     sensor_seed_key: "servicenow-sensor"
 ```
 
+See [Cloud-Managed Adapters](../cloud-managed.md) to create the record and start the adapter.
+
 ### Custom feeds
 
 Override `feeds` to add tables or replace the default entirely. The list is **replacing**, not merging — re-declare `sys_audit` if you want to keep it. The example below keeps the default and adds login telemetry and the transaction log:
@@ -152,7 +154,7 @@ Override `feeds` to add tables or replace the default entirely. The list is **re
 servicenow:
   instance: "example"
   username: "lc.collector"
-  password: "hive://secret/servicenow-password"
+  password: "YOUR_SERVICENOW_PASSWORD"
   feeds:
     - table: sys_audit
     - name: login_events

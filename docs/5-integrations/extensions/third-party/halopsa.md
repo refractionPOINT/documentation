@@ -164,13 +164,15 @@ Example response action that opens a HaloPSA ticket for a detection:
   extension action: create_ticket
   extension name: ext-halopsa
   extension request:
-    summary: '{{ .cat }} - {{ .routing.hostname }}'
+    summary: 'LimaCharlie alert - {{ .routing.hostname }}'
     details: '{{ .event }}'
     client_id: 12
     site_id: 18
     tickettype_id: 1
     priority_id: 3
 ```
+
+In a rule that targets detections (`target: detection`), use `{{ .cat }}` for the detection name and `{{ .detect.event }}` instead of `{{ .event }}`.
 
 > **Wrap literal strings in `{{ "..." }}`.**
 > Values under `extension request` are evaluated as templates. A bare string without `{{ }}` is interpreted as a [gjson](https://github.com/tidwall/gjson) path against the event and, if it doesn't resolve, the key is silently dropped from the payload. See [Writing the request values](../../../8-reference/response-actions.md#writing-the-request-values).

@@ -16,7 +16,7 @@ User sessions give you:
 
 ### Step 1: Registration
 
-Before using AI Sessions, you must register. Registration is available to LimaCharlie users with approved email domains.
+Before using AI Sessions, you must register. Registration is available to every LimaCharlie user.
 
 **Via Web UI:**
 Navigate to the AI Sessions section in the LimaCharlie web console and click "Register".
@@ -210,9 +210,10 @@ curl -X POST https://ai.limacharlie.io/v1/profiles \
 | `max_budget_usd` | float | Maximum spend limit in USD. Also sets the token budget the model sees unless `task_budget_tokens` is set. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `task_budget_tokens` | integer | Token budget told to the model. `0` means no budget is shown; otherwise at least `20000`. Overrides the budget derived from `max_budget_usd`. Claude only. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `one_shot` | boolean | When `true`, session terminates after completing its initial work. Default: `false` for user sessions. |
-| `ttl_seconds` | integer | Maximum session lifetime in seconds |
 | `environment` | map | Environment variables passed to the session |
 | `mcp_servers` | map | External/third-party MCP server configurations. LimaCharlie access is handled by the auto-installed `limacharlie` CLI and does not need an entry here. |
+| `registry_mcp_servers` | list | MCP servers picked from the MCP registry, up to 50. Each entry has a `server_name` and optionally `version`, `headers`, `env` and `variables`. |
+| `plugins` | list | LimaCharlie skill packs to load: `lc-essentials`, `lc-advanced-skills`, `lc-fundamentals`. When omitted, the first two are loaded. |
 | `system_prompt_suffix` | string | Free-form text appended to the agent's system prompt for sessions launched from this profile. Use it for a persona, project context, or house rules. Maximum 65536 bytes (64 KiB). The suffix is copied onto the session when it is created, so editing the profile later does not change sessions already running. To add text for a single session, pass `system_prompt_suffix` on the create-session request instead (see [Per-session system prompt suffix](#per-session-system-prompt-suffix)). |
 
 ### Per-session system prompt suffix
@@ -301,10 +302,10 @@ profiles, so you can acknowledge them before forking.
 
 Several [Profile Options](#profile-options) act as automatic termination triggers:
 `max_turns` ends the session after a number of turns, `max_budget_usd` when
-cumulative AI cost exceeds the cap, `one_shot` after the initial task, and
-`ttl_seconds` sets the session lifetime (capped at 24 hours). A platform maximum
-session duration, set by your organization's tier, also applies. When one of these is
-reached the session moves to `ended` with the matching `end_reason` below. A session
+cumulative AI cost exceeds the cap, and `one_shot` after the initial task. For
+sessions started through the API or by a D&R rule, `ttl_seconds` also sets the
+session lifetime (capped at 24 hours). A platform maximum session duration, set by
+your organization's tier, also applies. When one of these is reached the session moves to `ended` with the matching `end_reason` below. A session
 stopped by `max_turns` or `max_budget_usd` keeps the `end_reason` it would otherwise
 have (`completed` for Claude sessions) and also carries `limit_reached` (`max_turns`
 or `max_budget_usd`), so you can tell it from a session that finished its work.
@@ -317,12 +318,16 @@ When a session enters the `ended` state, the `end_reason` field indicates why:
 |--------|-------------|
 | `completed` | Session completed its task normally |
 | `failed` | Session encountered an execution error |
-| `job_completed` | Session runner process exited |
+| `job_deleted` | The session runner was stopped unexpectedly |
 | `user_requested` | User terminated the session |
 | `org_api_requested` | Session was terminated via the org API |
 | `max_duration_exceeded` | Session exceeded its maximum duration |
 | `startup_timeout` | Session failed to start within the allowed time |
-| `heartbeat_stale` | Lost connection to the session runner |
+| `heartbeat_missing` | The session runner stopped responding |
+| `hibernation_stuck`, `hibernation_archival_failed` | The session could not be paused when it went idle |
+| `resume_timeout`, `resume_job_status_unknown` | The session could not be resumed |
+| `fork_resume_failed` | The runner of a forked session failed to start |
+| `dormant_ttl_expired` | The session stayed dormant for 60 days and was ended |
 | `idle_not_resumable` | A session started through the API or by a D&R rule went idle. It cannot resume, because its credentials are not kept, so it ended. `end_error` says why. See [Hibernation](#hibernation) |
 
 ### Terminating a Session
@@ -495,7 +500,6 @@ Claude: Here's how to create a D&R rule for detecting PowerShell
 
 ### Cannot Register
 
-- Verify your email domain is in the allowed list
 - Check that your JWT token is valid
 - Contact support if the issue persists
 
@@ -509,7 +513,7 @@ Claude: Here's how to create a D&R rule for detecting PowerShell
 
 - Use the query parameter for JWT if header doesn't work
 - Send heartbeats every 30 seconds to keep connection alive
-- Check session status—connection only works for `running` sessions
+- Check the session status: a dormant session has to resume first, which can take a moment, and an ended session only returns its history
 
 ### Session Crashes
 

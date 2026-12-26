@@ -16,7 +16,7 @@ Adding a new sensor-model field for asset metadata would require schema changes,
 
 ## Schema
 
-The namespace defines six tag prefixes. The value follows the prefix as a third colon-separated segment.
+The namespace defines six tag prefixes. The value follows the prefix as the fourth colon-separated segment.
 
 | Tag | Values | Cardinality | Purpose |
 |---|---|---|---|

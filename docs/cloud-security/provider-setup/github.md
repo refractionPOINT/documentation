@@ -67,8 +67,10 @@ Create the App with **read-only** access on the following. All are
 | **Secrets** | Repository | Whether a repository has Actions secrets at all — an existence flag, not a name list (org-level secrets are the ones inventoried by name) | *(collected during the sweep)* |
 | **Contents** | Repository | [Code Security](../code-security/index.md) — dependencies, secrets, infrastructure-as-code, container images, code weaknesses and licenses. Without it the connector inventories repositories but cannot read them | `code_contents` |
 | **Attestations** | Repository | Verify GitHub Actions artifact attestations for container-image lineage. Without it, other scans continue, but GitHub-signed image lineage is unavailable | *(exercised during image lineage collection)* |
+| **Actions** | Repository | Whether each repository's GitHub Actions OIDC subject claim is the broad default | `actions` |
 | **Dependabot alerts** | Repository | GitHub's own **Dependabot** alerts, ingested as findings and deduplicated against LimaCharlie's own dependency scanning; and whether each repository has Dependabot alerts **enabled** | `dependabot_alerts` |
-| **Code scanning alerts**, **Secret scanning alerts** | Repository | GitHub's own **code-scanning** and **secret-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `security_events` |
+| **Code scanning alerts** | Repository | GitHub's own **code-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `security_events` |
+| **Secret scanning alerts** | Repository | GitHub's own **secret-scanning** alerts, ingested as findings and deduplicated against LimaCharlie's own analysis | `secret_scanning_alerts` |
 | **Checks**, **Pull requests** (Read and write) | Repository | [Pull-request checks and comments](../code-security/pull-requests.md). Write access, granted only if you want these | *(reported on the **Code security** page)* |
 | **Contents** (Read and write) | Repository | [AutoFix pull requests](../code-security/autofix.md), together with **Pull requests: Read and write**. Write access, granted only if you want it | *(reported on the **Code security** page)* |
 
@@ -258,6 +260,11 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `teams` | — | Team and team-membership edges unavailable. |
 | `installed_apps` | — | Installed-App inventory (over-privileged-app findings) unavailable. |
 | `org_secrets` | — | Organization Actions-secret inventory unavailable. |
+| `code_contents` | — | Repository contents unreadable, so Code Security cannot scan the repositories. |
+| `dependabot_alerts` | — | GitHub's own Dependabot alerts are not ingested. |
+| `security_events` | — | GitHub's own code-scanning alerts are not ingested. |
+| `secret_scanning_alerts` | — | GitHub's own secret-scanning alerts are not ingested. |
+| `actions` | — | The Actions OIDC subject claim of each repository is not assessed. |
 | `sso_identities` | — | SAML/SCIM external identities unavailable; identity unification falls back to verified-domain and public-profile emails. Passes with a note when the org has no SAML SSO. |
 
 ## Troubleshooting

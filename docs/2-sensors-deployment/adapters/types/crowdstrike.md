@@ -56,7 +56,7 @@ client_options.identity.oid=$OID \
 client_options.platform=json \
 client_options.sensor_seed_key=$SENSOR_NAME \
 client_options.hostname=$SENSOR_NAME \
-client_options.mappings.event_type_path=metadata/eventType \
+client_options.mapping.event_type_path=metadata/eventType \
 client_id=$CLIENT_ID \
 client_secret=$CLIENT_SECRET
 ```
@@ -65,22 +65,22 @@ client_secret=$CLIENT_SECRET
 
 ```python
 sensor_type: "falconcloud"
-  falconcloud:
-    client_id: "YOUR_CROWDSTRIKE_FALCON_API_CLIENT_ID"
-    client_secret: "YOUR_CROWDSTRIKE_FALCON_API_CLIENT_SECRET"
-    client_options:
-      identity:
-        oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-        installation_key: "YOUR_LC_INSTALLATION_KEY_FALCONCLOUD"
-      hostname: "crowdstrike-falcon-adapter"
-      platform: "falconcloud"
-      sensor_seed_key: "falcon-cloud-sensor"
-      indexing: []
-    # Optional configuration
-    write_timeout_sec: 600  # Default: 10 minutes
-    is_using_offset: false  # Default: false (recommended)
-    offset: 0               # Only used if is_using_offset is true
-    not_before: "2026-06-01T00:00:00Z"  # Only used if is_using_offset is false
+falconcloud:
+  client_id: "YOUR_CROWDSTRIKE_FALCON_API_CLIENT_ID"
+  client_secret: "YOUR_CROWDSTRIKE_FALCON_API_CLIENT_SECRET"
+  client_options:
+    identity:
+      oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+      installation_key: "YOUR_LC_INSTALLATION_KEY_FALCONCLOUD"
+    hostname: "crowdstrike-falcon-adapter"
+    platform: "falconcloud"
+    sensor_seed_key: "falcon-cloud-sensor"
+    indexing: []
+  # Optional configuration
+  write_timeout_sec: 600  # Default: 10 minutes
+  is_using_offset: false  # Default: false (recommended)
+  offset: 0               # Only used if is_using_offset is true
+  not_before: "2026-06-01T00:00:00Z"  # Only used if is_using_offset is false
 ```
 
 ## API Doc

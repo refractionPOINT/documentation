@@ -89,7 +89,7 @@ value: web-server-2
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    You need a valid API key with `dr.list` and `dr.set` permissions.
+    You need a valid API key with the `fp.ctrl` permission.
     See [API Keys](../7-administration/access/api-keys.md) for setup instructions.
 
 ### List FP Rules

@@ -3,7 +3,7 @@
 --8<-- "includes/email-security-availability.md"
 
 VIP settings protect names and email addresses that attackers may impersonate,
-such as executives and finance staff. In **Email Security → Policy → Protected
+such as executives and finance staff. In **Email Security → Policies → Protected
 identities**, add each VIP's display name, email address and optional title.
 Titles provide context; they do not establish identity.
 

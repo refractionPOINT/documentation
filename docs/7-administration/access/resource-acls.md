@@ -41,7 +41,7 @@ A few details:
 | `acl.get` | Read scope records and list the resources tagged with a scope |
 | `acl.set` | Create, change and delete scope records, and add or remove any `acl:` tag |
 
-The `Owner` and `Administrator` roles include both. Permissions are stored when a role is assigned, so users who already had one of these roles, and the user who created the org, do not have `acl.get` or `acl.set` until the role is assigned again or the permissions are granted directly. Both can be granted individually to users and API keys.
+The `Owner` and `Administrator` roles include both. The user who creates a new organization gets both. Permissions are stored when a role is assigned, so users who got one of these roles before it included these permissions, and the creators of older organizations, do not have `acl.get` or `acl.set` until the role is assigned again or the permissions are granted directly. Both can be granted individually to users and API keys.
 
 `acl.set` does **not** grant read access. An administrator who can edit scopes still sees nothing restricted until they add themselves as a member. Since an `acl.set` holder can add themselves to any scope, treat `acl.set` as equivalent to seeing everything and grant it accordingly.
 

@@ -2,7 +2,7 @@
 
 Hayabusa Extension Pricing
 
-While it is free to enable the Hayabusa extension, it is billed at [[price:hayabusa]] per GB of data processed: the size of the artifact you ask it to analyze. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the prices that apply to you (the standard list price is shown here), as the `hayabusa` product, and the rates of the artifact products.
+While it is free to enable the Hayabusa extension, it is billed at [[price:hayabusa]] per GB of data processed: the size of the .evtx file you ask it to analyze or, for a .zip, the total uncompressed size of the .evtx files inside it. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the prices that apply to you (the standard list price is shown here), as the `hayabusa` product, and the rates of the artifact products.
 
 The [Hayabusa](https://github.com/Yamato-Security/hayabusa) extension allows you to run Hayabusa against a specified event log (.evtx) or a collection of event logs (.zip).
 
@@ -44,7 +44,7 @@ Note that the only required field here is the `artifact_id`. The other values su
 ```bash
 hayabusa update-rules
 
-hayabusa csv-timeline -f /path/to/your/artifact --RFC-3339 -p timesketch-$profile --min-level $min_rule_level --no-wizard --quiet -o $artifact_id.csv -U
+hayabusa csv-timeline -f /path/to/your/artifact --RFC-3339 -p $profile --min-level $min_rule_level --no-wizard --quiet -o $artifact_id.csv -U
 ```
 
 Upon running Hayabusa, a CSV file is generated. The CSV file will be uploaded as a LimaCharlie artifact.
@@ -79,13 +79,12 @@ Go to Extensions / Velociraptor, and run Collect Artifact request.
 
 ![hayabusa 1](../../../assets/images/hayabusa-1.png)
 
-Kick off a `Windows.KapeFiles.Targets` artifact collection in the LimaCharlie Velociraptor extension
+Kick off a `Windows.Triage.Targets` artifact collection in the LimaCharlie Velociraptor extension
 
 **Argument options:**
 
-- `EventLogs=Y`
-   ![hayabusa 2](../../../assets/images/hayabusa-2.png)
-- `KapeTriage=Y` - this is an option, however the extension will first take all .evtx files out of the triage collection and send them through Hayabusa, and ignore the rest, so there is more overhead involved, versus just using `EventLogs=Y`.
+- `Targets=["EventLogs"]`
+- `HighLevelTargets=["_KapeTriage"]` - this is an option, however the extension will first take all .evtx files out of the triage collection and send them through Hayabusa, and ignore the rest, so there is more overhead involved, versus just using `Targets=["EventLogs"]`.
 
 Configure a D&R rule to look for these events upon ingestion, and then trigger the Hayabusa extension:
 

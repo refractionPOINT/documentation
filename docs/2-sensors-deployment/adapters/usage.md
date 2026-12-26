@@ -11,12 +11,12 @@ Configurations can be provided to the adapter in one of three ways:
 
 1. By specifying a configuration file.
 2. By specifying the configurations via the command line in the format `config-name=config-value`.
-3. By specifying the configurations via the environment variables in the format `config-name=config-value`.
+3. By specifying the configurations via the environment variables in the format `config-name=config-value`. This complements the command line and does not replace it: environment variables are read only when at least two configurations are also given on the command line, and they override the command line. They are not read when you use a configuration file.
 
 Here's an example config as a config file for an adapter using the `file` method of collection:
 
 ```yaml
-file: // The root of the config is the adapter collection method.
+file: # The root of the config is the adapter collection method.
   client_options:
     identity:
       installation_key: e9a3bcdf-efa2-47ae-b6df-579a02f3a54d
@@ -77,7 +77,7 @@ file:
 
 The Adapter runtime supports some custom behaviors to make it more suitable for specific deployment scenarios:
 
-- `healthcheck`: an integer that specifies a port to start an HTTP server on that can be used for healthchecks.
+- `healthcheck`: an integer that specifies a port to start an HTTP server on that can be used for healthchecks. Set it at the top level of a configuration file, next to the adapter type and not inside it. It has no effect on the command line, or when the adapter runs as an installed Windows service.
 
 ## Core Configuration
 
@@ -132,7 +132,8 @@ Data sent via USP can be formatted in many different ways. Data is processed in 
 1. Regular Expression with named capture groups parsing a string into a JSON object.
 2. Built-in (in the cloud) LimaCharlie parsers that apply to specific `platform` values (like `carbon_black`).
 3. The various "extractors" defined, like `EventTypePath`, `EventTimePath`, `SensorHostnamePath` and `SensorKeyPath`.
-4. Custom `Mappings` directives provided by the client.
+4. The fields listed in `drop_fields` are removed.
+5. The `transform`, if there is one, is applied to what is left.
 
 ### Configurations
 
@@ -234,7 +235,7 @@ The grok pattern line must start with **message:** , followed by the patterns, a
 
 Custom patterns can be defined using the pattern name as a key
 
-This means that the patterns should not include extracted field names called message as it will conflict with the assumed root of the grok pattern called message.
+A pattern may still extract a field called `message`, for example with `%{GREEDYDATA:message}`. That field is left out of the event only when its value is the whole input line.
 
 ##### Built-in Patterns
 
@@ -460,6 +461,7 @@ This is the list of currently supported index types:
 - `user`
 - `service_name`
 - `package_name`
+- `email`
 
 ### Sensor IDs
 

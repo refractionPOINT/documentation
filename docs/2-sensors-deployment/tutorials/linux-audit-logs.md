@@ -1,6 +1,6 @@
 # Ingesting Linux Audit Logs
 
-One data source of common interest on Linux systems is the `audit.log` file. By default, this file stores entries from the Audit system, which contains information about logins, privilege escalations, and other account-related events. See [Audit Log file documentation](https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/6/html/security_guide/sec-understanding_audit_log_files).
+Two data sources of common interest on Linux systems are the Audit system's log, `/var/log/audit/audit.log`, and the authentication log, `/var/log/auth.log` on Debian and Ubuntu. Both contain information about logins, privilege escalations, and other account-related events. The steps below use `/var/log/auth.log`. To collect the Audit system's log, use `/var/log/audit/audit.log` in its place. See [Audit Log file documentation](https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/6/html/security_guide/sec-understanding_audit_log_files).
 
 There are a few techniques to ingest Linux Audit logs into LimaCharlie:
 

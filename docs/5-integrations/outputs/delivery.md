@@ -38,7 +38,7 @@ By default an output processes up to 100,000 records at the same time. When the 
 LimaCharlie buffers records locally and sends a batch when either of these happens first:
 
 - `sec_per_file` seconds have passed. The default is 120 and the maximum is 3600.
-- The batch holds about 10 MiB of records, measured before compression.
+- The batch holds about 10 MiB of records (50 MiB for BigQuery), measured before compression.
 
 Each batch gets up to 50 upload attempts, 2 seconds apart. Counting the uploads themselves, that is about 100 seconds or more. An error that a retry cannot fix stops the retries earlier. After the last failed attempt, LimaCharlie discards the batch. Part of it may already have reached the destination.
 

@@ -484,8 +484,8 @@ the same for every send of that key.
   person as `needs_resolution`.
 
 A person then checks the service: did the comment, ticket or change arrive?
-Open the job in **Runs** and record what you found as **Applied** or **Not
-applied**, with evidence such as the ticket number. See
+Open the job in **Runs**. Under **How do you know?**, give evidence such as the
+ticket number, then select **Yes, it is there** or **No, it is not there**. See
 [Reconcile an unknown write](operations.md#reconcile-an-unknown-write).
 Never start a duplicate run to find out.
 

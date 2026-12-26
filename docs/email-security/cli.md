@@ -83,7 +83,7 @@ limacharlie mailsec message list --link-domain evil.example # IOC pivot
 limacharlie mailsec message list --attachment-sha256 <sha>  # IOC pivot
 limacharlie mailsec message get <msg_uuid>
 limacharlie mailsec message similar <msg_uuid>              # who else got it
-limacharlie mailsec message eml <msg_uuid> --justification "INC-4471"
+limacharlie mailsec message eml <msg_uuid> --justification "INC-4471 credential harvest" --out-file suspect.eml
 
 # Re-judging a message, and reading how its verdict moved
 limacharlie mailsec message revise <msg_uuid> --verdict malicious --rationale "confirmed credential harvest"
@@ -141,12 +141,6 @@ limacharlie mailsec tenant purge
 
 `--window-days` accepts 1-35 (the platform's maximum message retention) and cannot be combined with an explicit `--since`/`--until`. Out-of-range values for `--limit`, `--min-score` and `--min-members` are refused with an error naming the flag rather than silently clamped or ignored.
 
-The `--lane`, explicit coverage-window and personalized-onboarding flags are
-development additions. Check the command's `--help`; an older development
-checkout may lack them. They are tracked in the
-[public SDK update](https://github.com/refractionPOINT/python-limacharlie/pull/408);
-until it is merged, `master` does not include every new flag. Use the equivalent query parameters in the
-[API reference](api-reference.md#reads) with `limacharlie api` until you update.
 `--lane` cannot be combined with `--mailbox`, `--sender-email` or `--campaign-id`;
 it filters where a message was judged, not its threat verdict.
 
@@ -201,10 +195,8 @@ job's own identity, so the attempt is part of what it names, while a sweep's
 token authorizes a member set and nothing else. Repeat a bulk `--attempt` on the
 execute; add or change a sweep's freely.
 
-`--attempt` on a campaign sweep needs the beta CLI from `master`; an older
-one refuses the flag as unknown, and the field can be sent directly to the API
-in the meantime (see
-[Campaigns](campaigns.md#repeating-a-sweep-and-asking-for-a-second-one-on-purpose)).
+For when to use `--attempt` on a campaign sweep, see
+[Campaigns](campaigns.md#repeating-a-sweep-and-asking-for-a-second-one-on-purpose).
 
 ```bash
 limacharlie mailsec campaign action "$CAMPAIGN" \
@@ -243,8 +235,8 @@ limacharlie mailsec message list --no-user-reported   # only unreported mail
 ### The EML download is audited
 
 `message eml` requires `--justification`, and it is written to the access audit
-with your identity. There is no way to fetch raw mail without leaving a record
-of why.
+with your identity. It must be 12 to 1,024 bytes long. There is no way to fetch
+raw mail without leaving a record of why.
 
 ```bash
 limacharlie mailsec message eml <msg_uuid> \

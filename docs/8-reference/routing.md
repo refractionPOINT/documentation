@@ -130,8 +130,11 @@ These let you connect events to each other — see [Event Correlation](#event-co
 |-------|------|-------------|
 | `tags` | array[string] | The sensor's tags at the moment the event was generated. Note: this reflects tags *at event time*, which may differ from the sensor's current tags. |
 | `replayed` | boolean (optional) | Present, and `true`, only on an event the sensor sent again because LimaCharlie had not yet confirmed it as stored. Only appears for sensors and organizations that use [durable telemetry delivery](../2-sensors-deployment/endpoint-agent/durable-delivery.md). A replayed event has a new `event_id`. Events that are not replays do not carry the field. |
+| `latency` | integer | Milliseconds between `event_time` and the moment LimaCharlie processed the event. Set on every event a sensor or adapter sends. See [Understanding Latency](latency.md). |
+| `event_time_pinned` | boolean (optional) | Present, and `true`, only when the source sent a time that cannot be right, such as a negative one or one more than a year in the future. `event_time` is then the time LimaCharlie received the event, and `latency` is `0`. |
+| `original_event_time` | string (optional) | Present only with `event_time_pinned`: the time the source sent, as a decimal string. |
 
-> **Note:** Cloud-adapter and SaaS-log events (Office 365, GCP, Okta, etc.) carry the identity, event-description, and platform fields, but typically do **not** carry endpoint-specific fields like `this`/`parent`/`target`, `int_ip`, or process hashes — those only make sense for EDR telemetry.
+> **Note:** Cloud-adapter and SaaS-log events (Office 365, GCP, Okta, etc.) carry the identity, event-description, and platform fields, but typically do **not** carry `parent`/`target` or process hashes, which only make sense for EDR telemetry. Their `this` is only an identifier generated for the event, and their `int_ip` is empty.
 
 ---
 
@@ -226,13 +229,13 @@ Because the hashes are computed consistently across events, you can follow them:
    powershell.exe  (routing/parent = BBB, routing/this = CCC)
 ```
 
-A later `DNS_REQUEST` made by that `powershell.exe` will carry `routing/this = CCC`, letting you tie the network activity back to the exact process chain. This is the foundation of [stateful rules](../3-detection-response/stateful-rules.md) and process-tree response actions like `deny_tree`.
+A later `DNS_REQUEST` made by that `powershell.exe` will carry `routing/parent = CCC`, letting you tie the network activity back to the exact process chain. Only the process's own `NEW_PROCESS` or `EXISTING_PROCESS` event carries its identifier as `routing/this`. This is the foundation of [stateful rules](../3-detection-response/stateful-rules.md) and process-tree response actions like `deny_tree`.
 
 ```yaml
 # Match any event coming from one specific process
 detect:
   op: is
-  path: routing/this
+  path: routing/parent
   value: "a443f9c48bef700740ef27e062c333c6"
 ```
 
@@ -280,7 +283,7 @@ Milliseconds (a 13-digit number). Remember that LimaCharlie *API parameters* gen
 `sid` identifies a *sensor installation*, `did` identifies the underlying *device/hardware* (more stable across re-installs), and `iid` identifies the *installation key* used to enroll. Use `sid` for day-to-day pivoting and `did` for long-term device tracking.
 
 **Why do my cloud-adapter events have fewer routing fields than my EDR events?**
-Fields like `this`/`parent`/`target`, `int_ip`, and process hashes are endpoint concepts. Cloud and SaaS log sources don't have a process tree or a LAN IP, so those fields are simply absent.
+Fields like `parent`/`target` and process hashes are endpoint concepts. Cloud and SaaS log sources don't have a process tree, so those fields are usually absent. `this` is still present, as an identifier generated for the event, and `int_ip` is present but empty because there is no LAN IP to report.
 
 **Are the `tags` in routing the sensor's current tags?**
 No — they are a snapshot of the sensor's tags *at the moment the event was generated*. If you re-tag a sensor, older events keep the old tags.

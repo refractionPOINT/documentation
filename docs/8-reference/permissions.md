@@ -74,6 +74,8 @@ Unlike most hive permissions, these have no per-record form: `acl.set.<scope>` g
 
 #### Service D&R Rules
 
+These permissions are reserved for LimaCharlie. You cannot give them to a user, a group or an API key.
+
 | Permission | Description |
 | --- | --- |
 | dr.list.service | List service detection rules |
@@ -337,15 +339,15 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 | ext.conf.del | Delete extension configurations |
 | ext.conf.get.mtd | View extension metadata only |
 | ext.conf.set.mtd | Modify extension metadata only |
-| ext.sub | Subscribe to extension services |
-| ext.sub.mtd | Manage extension subscription metadata |
+
+Subscribing to an extension requires `billing.ctrl` and `user.ctrl`. Unsubscribing requires `billing.ctrl`.
 
 ### Replicant Services
 
 | Permission | Description |
 | --- | --- |
-| replicant.get | View replicant service status |
-| replicant.ctrl | Control replicant services |
+| replicant.get | Legacy. Kept so that existing keys and roles stay valid. Services were replaced by [extensions](../5-integrations/extensions/index.md) |
+| replicant.task | Legacy. Kept so that existing keys and roles stay valid. Services were replaced by [extensions](../5-integrations/extensions/index.md) |
 
 ## Data Access & Analytics
 
@@ -353,9 +355,8 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 
 | Permission | Description |
 | --- | --- |
-| insight.list | List available insights |
-| insight.ctrl | Control insight generation |
-| insight.del | Delete insights |
+| insight.list | View whether telemetry retention is enabled, and read the parsed content of artifacts |
+| insight.del | Permanently delete all the telemetry stored for the organization. No built-in role includes it, not even Owner |
 | insight.evt.get | Access detailed event data |
 | insight.evt.get.simple | Access simplified event data |
 | insight.det.get | Access detection details |
@@ -366,7 +367,6 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 | Permission | Description |
 | --- | --- |
 | audit.get | Access audit logs and error messages |
-| audit.set | Create audit logs entries |
 
 ## Operations Management
 
@@ -374,8 +374,8 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 
 | Permission | Description |
 | --- | --- |
-| job.get | View job status and results |
-| job.ctrl | Create and schedule jobs |
+| job.get | Legacy. Kept so that existing keys and roles stay valid. The job endpoints were retired with the legacy services |
+| job.set | Legacy. Kept so that existing keys and roles stay valid. The job endpoints were retired with the legacy services |
 
 ### Outputs
 

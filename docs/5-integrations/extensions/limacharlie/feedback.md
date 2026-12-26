@@ -27,7 +27,7 @@ A **channel** defines how feedback requests are delivered to respondents. Each c
 | `slack` | Sends an interactive Block Kit message to a Slack channel with action buttons. | Yes | A [Slack Tailored Output](../../outputs/destinations/slack.md) with `slack_api_token` and `slack_channel`. A `slack_signing_secret` is optional and recommended for approvals. See [Slack Setup](#slack-setup). |
 | `telegram` | Sends a message with inline keyboard buttons to a Telegram chat via Bot API. | Yes | A [Telegram Tailored Output](../../outputs/destinations/telegram.md) with `bot_token` and `chat_id`. See [Telegram Setup](#telegram-setup). |
 | `ms_teams` | Sends an Adaptive Card to a Microsoft Teams channel via webhook. A button links to the web UI for response. | No (link to web UI) | A [Microsoft Teams Tailored Output](../../outputs/destinations/ms-teams.md) with `webhook_url`. See [Microsoft Teams Setup](#microsoft-teams-setup). |
-| `email` | Sends an HTML email with the question and a link to the web approval page. | No (link to web UI) | An [SMTP Tailored Output](../../outputs/destinations/smtp.md) with `dest_host`, `dest_email`, `from_email`, and SMTP credentials. See [Email Setup](#email-setup). |
+| `email` | Sends an HTML email with the question and a link to the web approval page. | No (link to web UI) | An [SMTP Tailored Output](../../outputs/destinations/smtp.md) with `dest_host`, `dest_email` and `from_email`, plus SMTP credentials if your server needs them. See [Email Setup](#email-setup). |
 
 ### Feedback Types
 
@@ -81,13 +81,13 @@ All feedback actions accept an optional timeout. When `timeout_seconds` is set (
 
 | Parameter | Applies To | Description |
 |-----------|-----------|-------------|
-| `timeout_seconds` | All actions | Number of seconds to wait before auto-responding (minimum 60) |
+| `timeout_seconds` | All actions | Number of seconds to wait before auto-responding (minimum 60, maximum 601200, which is 7 days less one hour) |
 | `timeout_choice` | `request_simple_approval` | Which choice to auto-select: `approved` or `denied`. Required when `timeout_seconds` is set. |
 | `timeout_content` | All actions | JSON data to include in the timeout response (overrides the per-choice content). Required for `request_question` when `timeout_seconds` is set. |
 
 For `request_acknowledgement`, the timeout choice is always `acknowledged`. For `request_question`, the timeout choice is always `answered` and `timeout_content` provides the automatic answer.
 
-When a timeout is configured, the channel message includes a note like "(Auto-denied in 5 minutes if no response)" so the respondent knows the deadline.
+When a timeout is configured, the channel message includes a note like "(Auto-denied in 5m if no response)" so the respondent knows the deadline.
 
 ## Channel Configuration
 
@@ -118,22 +118,28 @@ Channels are managed through the extension config, not via extension actions. Yo
 === "Infrastructure as Code"
     Channels can be managed via [git-sync](git-sync.md) by including the extension config in your synced repository:
     ```yaml
-    # extension_config/ext-feedback
-    channels:
-      - name: ops
-        channel_type: web
-      - name: slack-ops
-        channel_type: slack
-        output_name: my-slack-output
-      - name: tg-ops
-        channel_type: telegram
-        output_name: my-telegram-output
-      - name: teams-ops
-        channel_type: ms_teams
-        output_name: my-teams-output
-      - name: email-ops
-        channel_type: email
-        output_name: my-smtp-output
+    version: 3
+    hives:
+      extension_config:
+        ext-feedback:
+          data:
+            channels:
+              - name: ops
+                channel_type: web
+              - name: slack-ops
+                channel_type: slack
+                output_name: my-slack-output
+              - name: tg-ops
+                channel_type: telegram
+                output_name: my-telegram-output
+              - name: teams-ops
+                channel_type: ms_teams
+                output_name: my-teams-output
+              - name: email-ops
+                channel_type: email
+                output_name: my-smtp-output
+          usr_mtd:
+            enabled: true
     ```
 
 For all channel types except `web`, the `output_name` field references a LimaCharlie [Tailored Output](../../outputs/index.md) that holds the credentials for the channel.
@@ -142,7 +148,7 @@ The credential fields of those outputs (`slack_api_token`, the email `password`,
 
 A Slack channel also accepts an optional `slack_signing_secret` field to verify button clicks. See [Verifying Slack clicks](#verifying-slack-clicks).
 
-A Slack, email, Telegram or Teams channel can set `allow_workflow_text: true` to accept notifications whose text a workflow's author wrote (the `send_notification` kind `message`). It is off by default. Set it in the extension settings page (**Allow Workflow Text**), in the Hive record or through git-sync. See [Send your own text](../../../3-detection-response/workflows/requests.md#send-your-own-text).
+A Slack, email, Telegram or Teams channel can set `allow_workflow_text: true` to accept notifications whose text a workflow's author wrote (the `send_notification` kind `message`). It is off by default. Set it in the extension settings page (**Allow Workflow Text**), with `limacharlie feedback channel update --name <channel> --allow-workflow-text`, in the Hive record or through git-sync. See [Send your own text](../../../3-detection-response/workflows/requests.md#send-your-own-text).
 
 ## Sending Feedback Requests
 
@@ -316,17 +322,23 @@ A playbook can request approval during execution:
 
 ```python
 def playbook(sdk, data):
+    if not sdk:
+        return {"error": "LC API key required"}
+
+    # The values passed by whoever started the playbook.
+    context = data.get("data") or {}
+
     # Request human approval with a 5-minute timeout.
-    # sdk is a limacharlie.Manager instance.
+    # On SDK v4 (the default), sdk is a limacharlie.Manager instance.
     response = sdk.extensionRequest(
         "ext-feedback",
         "request_simple_approval",
         {
             "channel": "ops",
-            "question": f"Isolate host {data.get('hostname', 'unknown')}?",
+            "question": f"Isolate host {context.get('hostname', 'unknown')}?",
             "feedback_destination": "playbook",
             "playbook_name": "handle-isolation-response",
-            "approved_content": {"action": "isolate", "sid": data.get("sid")},
+            "approved_content": {"action": "isolate", "sid": context.get("sid")},
             "denied_content": {"action": "skip"},
             "timeout_seconds": 300,
             "timeout_choice": "denied",
@@ -336,7 +348,7 @@ def playbook(sdk, data):
     # The response will trigger the handle-isolation-response playbook
     # when the human responds (or after 5 minutes with choice="denied"
     # and responder="timeout").
-    return {"request_id": response.get("request_id")}
+    return {"data": {"request_id": response["data"]["request_id"]}}
 ```
 
 ## Response Flow
@@ -606,31 +618,38 @@ The extension sends an HTML email containing the feedback question and a **Respo
 
 Workflows sends its notices and alerts with this action. The message has a
 fixed title per kind, the workflow, step and run, and one link that opens
-the run in the console. Nobody can answer, approve or change anything from
+the run in the console. Without a run, the link opens the list of runs. For
+`rebuild` it opens the organization's workflows, and for `fleet` the page of
+all organizations. Nobody can answer, approve or change anything from
 it. Every field is a string, and any other field is refused.
 
 | Parameter | Required | Description |
 |-----------|:--------:|-------------|
 | `channel` | Yes | A `slack`, `email`, `telegram` or `ms_teams` channel. A `web` channel is refused. |
 | `workflow` | Yes | The workflow name |
-| `kind` | Yes | `question`, `approval`, `reminder` or `escalation`, which need `run_id` and `step`. `notice`, which needs `run_id`. `message`, which needs `run_id` and `text`. `failure`, `silence`, `slow` or `volume`. |
+| `kind` | Yes | `question`, `approval`, `reminder` or `escalation`, which need `run_id` and `step`. `notice`, which needs `run_id`. `message`, which needs `run_id` and `text`. `failure`, `unclear`, `silence`, `slow`, `volume` or `start_limit`, where `run_id` and `step` are optional. `rebuild`, for workflows that stop unless they are rebuilt, and `fleet`, for a workflow that needs attention in one or more organizations: neither takes `run_id` or `step`. |
+| `reason` | Kind `fleet` | `failure`, `approval` or `limit`. Refused with any other kind. |
 | `run_id` | Per kind | The run: 64 lower-case hex characters |
 | `step` | Per kind | The step ID, only with `run_id` |
 | `text` | Kind `message` | 1 to 1,000 characters. See [Send your own text](../../../3-detection-response/workflows/requests.md#send-your-own-text). |
-| `operation` | No | Kinds `approval` and `reminder`. The catalog name with its version, such as `sensor.isolate@1`. Shown as "Action: Isolate a sensor". |
-| `target` | No | Kinds `approval` and `reminder`. A host name or ID of 1 to 253 characters. Shown as "On: WEB-01". |
-| `count` | No | Kinds `approval` and `reminder`. A whole number from 1 to 1000. Shown as "Approvals waiting: 3". |
-| `expires_at` | No | Kinds `approval` and `reminder`. An RFC 3339 time. Shown as "Decide before: December 22, 2026 16:00 UTC", always in UTC and without seconds. |
+| `operation` | No | Kinds `approval`, `reminder` and `escalation`. The catalog name with its version, such as `sensor.isolate@1`. Shown as "Action: Isolate a sensor". |
+| `target` | No | Kinds `approval`, `reminder` and `escalation`. A host name or ID of 1 to 253 characters. Shown as "On: WEB-01". |
+| `count` | No | Kinds `approval`, `reminder`, `escalation`, `question`, `unclear` and `rebuild`. A whole number from 1 to 1000. Shown for an approval as "Approvals waiting: 3". |
+| `expires_at` | No | Kinds `approval`, `reminder`, `escalation`, `question` and `rebuild`. An RFC 3339 time. Shown for an approval as "Decide before: December 22, 2026 16:00 UTC", always in UTC and without seconds. |
 
 The response is `{"notification_id": "<uuid>"}`. A `feedback_notification`
 event with the same fields, without the text, goes to the organization's
 ext-feedback adapter for audit.
 
-`operation`, `target`, `count` and `expires_at` say what waits for an
-approval. They come first in the message. Without them, the message is the
-fixed one.
+For an email channel, the response can also have `refused_recipients`, the
+number of recipients the mail server refused while the others got the mail,
+and `warning`, which says what to change in the channel's output. The
+`request_*` actions return the same two fields.
 
-- With any other kind they are refused.
+`operation`, `target`, `count` and `expires_at` say what waits. They come
+first in the message. Without them, the message is the fixed one.
+
+- A field that the table does not list for the kind is refused.
 - For a message about several approvals, send only what they share. A
   `target` next to a `count` of 3 reads as three approvals for that target.
   `expires_at` is then the earliest deadline.

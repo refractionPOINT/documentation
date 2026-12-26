@@ -37,7 +37,6 @@ Every field has the following optional details to further adjust the UI.
 - **description**: A description for this field can be added that will be available as a tooltip on the UI next to the field label
 - **display\_index**: The display index starts at 1 (not 0) and guides the GUI on the order to show the fields. A display index of 1, will display before a display index of 2. A `0` is indistinguishable from an unset value once the schema is serialized, and unset fields sort last
 - **default\_value**: A default value for the field. The UI pre-populates it, and the platform fills it in server-side when the field is absent from a request
-- **required**: Marks the field as required in the UI. This complements the schema-level `requirements` array, which is what the platform actually enforces
 
 Some other configurations that conditionally apply to specific data\_types:
 

@@ -137,7 +137,7 @@ limacharlie hive set --hive-name dr-mail --key vendor-bank-change \
 | `phase` | ✅ | `pre_verdict` or `post_verdict` — see below |
 | `detect` | ✅ | A standard D&R detect block over the MDM |
 | `class` | — | `signal` (default), `detection` or `graymail` |
-| `weight` | ✅ for `signal` and `detection` | 1–100 for `signal` and `detection`. **Omit the field for `graymail`**, including an explicit zero; the Hive rejects any supplied weight for that class |
+| `weight` | ✅ for `signal` and `detection` | 1–100 for `signal` and `detection`. **Omit the field for `graymail`**; the Hive rejects any weight other than `0` for that class |
 | `confidence` | — | 0–100, **default 100**. An author who does not express a confidence means "when this fires, it is right" |
 | `shared_fact` | — | Optional group for overlapping scoring signals. Only the strongest weighted contribution in the group counts; not allowed on graymail or response rules |
 | `respond` | — | Native responses, `post_verdict` only |
@@ -230,14 +230,17 @@ the record key as the ID and omitting graymail `weight`.
 | Phase | Sees | May do |
 |---|---|---|
 | `pre_verdict` | The message and its enrichments, before the verdict exists | Contribute weighted evidence to the verdict. **No `respond` block** — there is no verdict yet to respond to, and a rule with one is refused |
-| `post_verdict` | The whole message *and* its verdict | `respond` — dispatch a mail action, or raise a detection |
+| `post_verdict` | The whole message *and* its verdict | `respond` — dispatch a mail action |
 
 ### What a `post_verdict` rule may respond with
 
 | Action | |
 |---|---|
 | `extension request` naming `ext-email-security` | The way a rule reaches remediation. The typed action goes to the same executor every other action uses, which is where `alert_only` / `enforce` is decided |
-| `report` | Raise a detection into the platform's detection stream |
+
+No other response action is accepted, including `report`. To raise a detection,
+write a `dr-general` rule on the `EMAIL_MESSAGE` or `EMAIL_VERDICT` event. See
+[Events & Automation](automation.md).
 
 ```yaml
 # hive: dr-mail, record name: custom-quarantine-cfo-malicious
@@ -357,8 +360,8 @@ rule:
 
 A `dr-mail` record is validated at **write time**: required fields, supported
 operators, path restrictions, and budgets are checked, and the `detect` block is
-compiled on the real engine. The `respond` block is checked for shape and size;
-full response compilation happens when the collector loads it. Validation does
+compiled on the real engine. The `respond` block is checked for shape, size and
+allowed actions, and is compiled too. Validation does
 not prove that a field will be present or that a response will succeed.
 
 Validate a candidate before saving it. The API calls the same validator as the
@@ -446,9 +449,11 @@ A `post_verdict` rule is refused: this backtest does not compute a new verdict o
 execute responses. Backtest the `pre_verdict` conditions instead.
 
 The service re-parses stored EMLs and restores `direction` and `mailbox/address`
-from the index. It does **not** reconstruct the original pipeline's sender
-history, VIP matches, domain-age enrichments, attachment scanner results, or
-detonation results. Zero matches on a rule that requires those fields does not
+from the index. For a rule that reads `enrichments/lookalike` (VIP matches and
+lookalike domain distances), it uses the facts stored with each message's latest
+judgement, and `rows_without_judged_facts` counts the messages that had none. It
+does **not** reconstruct the original pipeline's sender history, domain-age
+enrichments, attachment scanner results, or detonation results. Zero matches on a rule that requires those fields does not
 prove that the rule would never match live mail. Use representative enriched
 message fixtures for those conditions and inspect live matches before relying
 on them for remediation.
@@ -627,7 +632,7 @@ fields that distinguish them:
 | Only what a signed-in person decided | `path: event/revision/mode`, `value: analyst` |
 | Only what an API key decided, including an agent or a D&R rule | `path: event/revision/mode`, `value: api` |
 | Only a *change* to malicious | `path: event/revision/prior/verdict`, `op: is`, `not: true`, `value: malicious` |
-| A specific rule that fired | `op: is`, `path: event/revision/top_signals/?/rule_id`, `value: ms-link-credentials-in-url` — the `?` matches any element of the list (`seq 0` only; an override carries no signals) |
+| A specific rule that fired | `op: is`, `path: event/revision/top_signals/?/rule_id`, `value: ms-link-credentials-in-url` — the `?` matches any element of the list (`seq 0` and `detonation` revisions; an analyst or API override carries no signals) |
 
 !!! warning "Overrides go both ways"
     An override can also clear a verdict. A rule that quarantines on

@@ -138,7 +138,9 @@ the threat classes these checks feed, see
 - Per link: popularity rank bucket, domain age, mixed-script (homograph) domains,
   credentials in the URL, and a match against the
   [threat feeds you configure](policy.md#threat_feeds).
-- Link detonation follows for suspicious messages, up to five distinct URLs.
+- [Link detonation](detections.md#what-gets-detonated) follows for suspicious
+  messages, and for benign or graymail messages whose automatic verdict depends on
+  the links being checked, up to five distinct URLs.
 
 ##### Attachments
 
@@ -322,8 +324,11 @@ for completion triage and provider-delay alerts.
 ## Rules are organization-owned
 
 The organization’s enabled `dr-mail` records are the complete rule set. Defaults
-are installed once on subscription and can be edited, disabled or deleted in
-**Email Security → Detection rules**. An empty scoring set leaves messages `unknown`;
+are installed on subscription and updated with each new rule-pack release. An
+update replaces your edits to a default and recreates one you deleted, but keeps
+your enabled or disabled choice. To turn a default off, disable it in
+**Email Security → Detection rules**. To change one, copy it to a rule of your own.
+See [default rule ownership](custom-rules.md#default-rules-and-ownership). An empty scoring set leaves messages `unknown`;
 there is no embedded fallback. See [Detection Rules](custom-rules.md).
 
 ## The state model

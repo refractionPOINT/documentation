@@ -16,7 +16,7 @@ policy's schedule.
 | Piece | What it does | Already done by **Create a GitHub App for me**? |
 |---|---|---|
 | **The App's webhook** | GitHub sends push and pull-request events to LimaCharlie | Yes |
-| **Three D&R rules** | Turn those events into a rescan or a check | Yes, if you had `dr.list` and `dr.set` |
+| **Three D&R rules** | Turn those events into a rescan or a check | Normally installed when you subscribe to `ext-cloud-security`. The setup adds missing ones if you have `ext.request` and `dr.set` |
 | **Checks** and **Pull requests: Read and write** on the App | Lets LimaCharlie publish the check | Yes |
 | **`pr_checks: true`** in the policy | Turns pull-request checks on | Only with the starter policy |
 
@@ -125,8 +125,11 @@ The check shows the full counts and up to 50 annotations, which is GitHub's
 limit per update. Pushes within about 20 seconds produce one check, on the
 newest commit.
 
-Each check uses 2 of the connection's 500 daily pull-request writes, or 3 with
-comments on, so a connection can publish roughly 250 checks a day.
+Each check uses 2 of the connection's 3,000 daily pull-request writes, or 3 with
+comments on, so a connection can publish roughly 1,000 to 1,500 checks a day.
+Past the limit, checks wait and run automatically after 00:00 UTC. A waiting pull
+request normally shows a queued check titled **Waiting: daily check limit
+reached**.
 
 !!! warning "Required checks and declined events"
     If a pull-request event is declined (see [Is it firing?](#is-it-firing)), no
@@ -138,9 +141,10 @@ GitHub's commits rather than the values in the event.
 
 ## Webhook status
 
-The **Code security** Overview tab has a **GitHub webhooks** section. It reads
-each connection's App settings from GitHub and shows whether events reach this
-organization:
+On the **Code Security** Overview tab, choose **Manage webhooks** under **Webhooks
+& automation**. The **Connections** tab of the dialog has a **GitHub webhooks**
+section. It reads each connection's App settings from GitHub and shows whether
+events reach this organization:
 
 | Status | Meaning | What to do |
 |---|---|---|
@@ -158,17 +162,33 @@ webhook that breaks on GitHub can keep showing **Receiving events** for up to 5
 minutes. The status reads the App's settings. It does not prove deliveries
 arrive, so use GitHub's **Recent Deliveries** for that.
 
-The **Webhook automation** panel below it shows whether the three rules are
-installed. **Install the webhook rules** installs all three, and **Remove the
-rules** takes them out. Both need `dr.list` and `dr.set`.
+**Webhook automation**, on the dialog's **Automation** tab, shows whether the
+three rules are installed:
+
+- **Install the webhook rules** creates the missing ones. It needs `ext.request`
+  and `dr.set`.
+- **Reset default rules** also restores the rules the extension installed to the
+  shipped version, so your edits to them are lost. Rules you created yourself, or
+  whose `ext:ext-cloud-security` tag you removed, are not touched. It needs the
+  same permissions.
+- **Remove the rules** deletes the webhook rules of every provider. It needs
+  `dr.del`.
+
+You can also install the missing rules from the CLI. Without `missing_only`, the
+same action resets the rules:
+
+```bash
+limacharlie extension request --name ext-cloud-security \
+    --action reset_code_webhook_rules --data '{"missing_only": true}'
+```
 
 ### Set up webhook
 
 For an App with no active webhook. **Set up webhook** creates the connection's
 webhook adapter and signing secret if needed, installs missing rules, and shows a
 **Payload URL** and **Secret**. It needs `secret.get`, `secret.set`,
-`cloudsensor.get`, `cloudsensor.set`, `ikey.list` and `ikey.set`, plus `dr.list`
-and `dr.set` for the rules.
+`cloudsensor.get`, `cloudsensor.set`, `ikey.list` and `ikey.set`, plus
+`ext.request` and `dr.set` to install missing rules.
 
 GitHub's API cannot create or activate an App webhook, so a GitHub organization
 owner finishes on GitHub. Open **Organization → Settings → Developer settings →
@@ -259,9 +279,6 @@ check each of these:
 - the pull request is not open, its head moved since the event, or its base and
   head are the same commit;
 - GitHub could not be read to confirm the pull request;
-- the connection used its daily budget of 500 pull-request writes (if the budget
-  cannot be read, a `neutral` check saying the scan did not run is published
-  instead);
 - a retarget event did not actually change the base commit.
 
 ## Manual setup
@@ -476,9 +493,10 @@ respond:
       `{{ ... }}` template. A template turns the number into text, the request is
       rejected with `invalid value for pr: not an integer, a string`, and no check
       appears.
-    - Do not add `prev_base_sha` to `cloudsec-code-pr-check`. Those events have
-      no such field, so the template renders as `<no value>` and every check is
-      rejected.
+    - `prev_base_sha` belongs only in `cloudsec-code-pr-retarget`. It is read
+      only when `action` is `edited`, and ignored for every other action. Keep
+      that rule's `event/changes/base/sha/from` condition: without it, an `edited`
+      event that did not change the base is rejected.
     - To skip draft pull requests, add a condition that `event/pull_request/draft`
       is `false`. Marking a draft ready for review does not trigger a new check,
       so push a commit afterwards or a required check never arrives.

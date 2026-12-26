@@ -79,15 +79,13 @@ Sophos documentation - <https://developer.sophos.com/getting-started-tenant>
 ```python
 # For cloud sensor deployment, store credentials as hive secrets:
 
-#   clientid: "hive://secret/sophos-client-id"
 #   clientsecret: "hive://secret/sophos-client-secret"
-#   tenantid: "hive://secret/sophos-tenant-id"
 
 sensor_type: "sophos"
 sophos:
-  clientid: "hive://secret/sophos-client-id"
+  clientid: "YOUR_SOPHOS_CLIENT_ID"  # The value itself, a hive:// reference does not work here
   clientsecret: "hive://secret/sophos-client-secret"
-  tenantid: "hive://secret/sophos-tenant-id"
+  tenantid: "YOUR_SOPHOS_TENANT_ID"  # The value itself, a hive:// reference does not work here
   url: "https://api-us01.central.sophos.com"
   client_options:
     identity:
@@ -97,9 +95,8 @@ sophos:
     platform: "json"
     sensor_seed_key: "sophos-siem-sensor"
     mapping:
-      sensor_hostname_path: "endpoint.hostname"
       event_type_path: "type"
-      event_time_path: "raisedAt"
+      event_time_path: "when"
     indexing: []
 ```
 

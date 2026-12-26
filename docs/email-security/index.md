@@ -41,8 +41,8 @@ deploy it:
 - **It does not replace your provider's own filtering.** It sits behind Exchange
   Online Protection / Defender or Gmail's own filters and judges what they let
   through.
-- **It does not modify mail by default.** Automations ship in `alert_only` mode,
-  banners are off, and reporter replies are off. Until an automation is in
+- **It does not modify mail by default.** There are no automations until you add
+  one, and a new one defaults to `alert_only` mode. Banners are off, and reporter replies are off. Until an automation is in
   `enforce`, an action a person starts is recorded and withheld too, unless it is
   [forced](remediation.md#forcing-an-action-in-alert-only-mode). See
   [Policy Reference](policy.md).
@@ -58,9 +58,9 @@ deploy it:
    reports each one independently. See [Connecting Providers](providers.md).
 3. **Mailboxes are discovered and subscribed.** The collector enumerates the
    directory, subscribes to change notifications (Microsoft Graph subscriptions,
-   Gmail watch → your own Pub/Sub topic), and runs a historical backfill — up to
-   fourteen days, judged with the same rules as live mail but emitting no
-   telemetry and taking no actions — so the queue has real verdicts on day one
+   Gmail watch → your own Pub/Sub topic), and runs a historical backfill — fourteen
+   days by default, up to 90, judged with the same rules as live mail but emitting
+   no telemetry and taking no actions — so the queue has real verdicts on day one
    and sender-history signals work on day two rather than day ninety.
 4. **Each message is judged.** Fetch → parse → enrich → evaluate signal rules →
    score → verdict → campaign clustering → policy automations → persist and emit.

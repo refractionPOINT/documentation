@@ -31,29 +31,24 @@ client_options.identity.oid=$OID \
 client_options.platform=json \
 client_options.sensor_seed_key=$SENSOR_NAME \
 client_options.hostname=$SENSOR_NAME \
-client_options.mappings.event_type_path=category \
+client_options.mapping.event_type_path=category \
 access_token=$ACCESS_TOKEN
 ```
 
 ### Infrastructure as Code Deployment
 
 ```python
-sensor_type: hubspot
-  hubspot:
-    access_token: "YOUR_HUBSPOT_PRIVATE_APP_ACCESS_TOKEN"
-    client_options:
-      identity:
-        oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-        installation_key: "YOUR_LC_INSTALLATION_KEY_HUBSPOT"
-      destination:
-        hostname: "input.limacharlie.io"
-        port: 443
-        is_tls: true
-      net:
-        identity_timeout: 30
-        request_timeout: 30
-        heartbeat_timeout: 120
-      indexing: []
+sensor_type: "hubspot"
+hubspot:
+  access_token: "YOUR_HUBSPOT_PRIVATE_APP_ACCESS_TOKEN"
+  client_options:
+    identity:
+      oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+      installation_key: "YOUR_LC_INSTALLATION_KEY_HUBSPOT"
+    hostname: "hubspot-adapter"
+    platform: "hubspot"
+    sensor_seed_key: "hubspot-sensor"
+    indexing: []
 ```
 
 ## API Doc

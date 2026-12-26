@@ -58,10 +58,15 @@ The `.mtd` namespace contains the metadata returned by lookup operators in the d
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: lookup
-  path: event/SOURCE_IP
-  resource: lcr://api/ip-geo
+  event: SSH_LOGIN                     # macOS endpoints only
+  op: and
+  rules:
+    - op: is
+      path: event/LOGIN_SUCCESSFUL     # refused attempts send 0
+      value: 1
+    - op: lookup
+      path: event/LOGIN_SOURCE_ADDRESS
+      resource: lcr://api/ip-geo
 
 respond:
   - action: report
@@ -72,7 +77,7 @@ respond:
       is_global: true
       keys:
         - 'first-country'
-        - '{{ .event.USER_NAME }}'
+        - '{{ .event.LOGIN_USERNAME }}'
         - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
@@ -100,13 +105,15 @@ Here's an example of this:
     min_count: 3
     max_count: 3
     period: 24h
+    keys:
+      - 'high-alerts'
 ```
 
 The above example means the `high-alerts` detection will be generated at most once per 24 hours, and only after the rule the action belongs to has matched 3 times within that period.
 
 This could be useful if you wanted to create higher order alerts that trigger a different type of detection, or send a page alert to a SOC, when more than X alerts occurred on a single host per period.
 
-> Note: Both `min_count` and `max_count` must be specified when setting a threshold.
+> Note: Set `max_count` to the same value as `min_count` to run the action once per period. With `min_count` alone, the action runs on every match from the threshold on, until the period ends.
 
 ### Variable Count
 
@@ -267,6 +274,16 @@ Example:
   name: my-output
 ```
 
+### re-enroll
+
+Enrolls the sensor again, which gives it a new Sensor ID, and makes it reconnect. It takes no parameters and has no effect if the sensor is not connected.
+
+```yaml
+- action: re-enroll
+```
+
+It is meant for sensors installed on a cloned machine image. See [De-duplicate Cloned Sensors](../3-detection-response/examples.md#de-duplicate-cloned-sensors).
+
 ### rejoin network
 
 Removes the isolation status of a sensor that had it set using `isolate network`.
@@ -280,7 +297,6 @@ Removes the isolation status of a sensor that had it set using `isolate network`
 ```yaml
 - action: report
   name: my-detection-name
-  publish: true # defaults to true
   priority: 3   # optional
   metadata:     # optional & free-form
     author: Alice (alice@wonderland.com)
@@ -497,6 +513,7 @@ Pass event fields to the session in `data:`, not by interpolating them into `pro
 | `lc_uid_secret` | LimaCharlie User ID. Required when `lc_api_key_secret` is a user API key. Use `hive://secret/<name>`. (Inline mode only.) |
 | `idempotent_key` | Unique key to prevent duplicate sessions. Supports template strings. (Inline mode only.) |
 | `debounce_key` | Serializes sessions: only one active session per key. New requests queue behind the active session and re-fire when it ends. Supports template strings. (Both modes.) |
+| `prompt` | In definition mode, extra instructions appended to the agent record's own prompt. See [Per-rule Augmentation](../9-ai-sessions/dr-sessions.md#per-rule-augmentation). (Required in inline mode, see above.) |
 | `data` | Extract event fields to include in the prompt as JSON. Values follow the same [transform rules](#writing-the-request-values) as `extension request`: use `{{ }}` templates. The platform marks this block as untrusted; event fields interpolated into `prompt` are not marked. See [Untrusted event data](../9-ai-sessions/dr-sessions.md#untrusted-event-data). (Both modes; in definition mode it is merged with the record's own `data`.) |
 | `profile` | Inline session configuration (tools, model, limits, external MCP servers). (Inline mode only.) |
 | `profile_name` | Reference a saved profile by name. (Inline mode only.) |

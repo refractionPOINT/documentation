@@ -12,7 +12,7 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 2. In the policy, grant the operation in `operations`.
 3. For `lc@1`, `cases@1` and `feedback@1`, set `identity` in the policy to the
     Secret that holds the API key. Do not list the alias in the profile. For
-    `okta@1` and `jira@1`, set up a [shared connection](#connections).
+    `okta@1`, `jira@1` and `http@1`, set up a [shared connection](#connections).
 
     One command makes the key and stores it as an enabled Secret. It needs
     `apikey.ctrl` and `secret.set`. The [operation reference](operation-reference.md)

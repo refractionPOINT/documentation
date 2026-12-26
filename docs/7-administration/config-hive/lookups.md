@@ -380,7 +380,8 @@ Lookups support three data formats: `lookup_data` (key-value pairs), `newline_co
         Key:          "my-lookup",
     })
     enabled := false
-    hc.Add(limacharlie.HiveArgs{
+    // Update without Data changes the metadata only.
+    if _, err := hc.Update(limacharlie.HiveArgs{
         HiveName:     "lookup",
         PartitionKey: org.GetOID(),
         Key:          "my-lookup",
@@ -388,7 +389,9 @@ Lookups support three data formats: `lookup_data` (key-value pairs), `newline_co
         Tags:         existing.UsrMtd.Tags,
         Expiry:       &existing.UsrMtd.Expiry,
         Comment:      &existing.UsrMtd.Comment,
-    })
+    }); err != nil {
+        panic(err)
+    }
     ```
 
 === "CLI"

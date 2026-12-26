@@ -107,7 +107,7 @@ file:
       parsing_grok:
         message: "%{SYSLOGTIMESTAMP:date} %{HOSTNAME:host} kernel: %{GREEDYDATA:message}"
       sensor_hostname_path: "host"
-      event_type_path: "kernel"
+      event_type_path: '{{ "kernel" }}'  # a fixed event type, written as a template
   file_path: "/var/log/kern.log"
 ```
 
@@ -124,7 +124,7 @@ file:
     mapping:
       parsing_grok:
         message: "%{COMMONAPACHELOG}"
-      event_type_path: "verb"
+      event_type_path: "http/request/method"
   file_path: "/var/log/apache2/access.log"  # or /var/log/httpd/access_log
 ```
 
@@ -140,8 +140,8 @@ file:
     sensor_seed_key: "nginx-logs"
     mapping:
       parsing_grok:
-        message: "%{NGINXACCESS}"
-      event_type_path: "verb"
+        message: "%{COMBINEDAPACHELOG}"  # also matches the default nginx "combined" format
+      event_type_path: "http/request/method"
   file_path: "/var/log/nginx/access.log"
 ```
 
@@ -281,7 +281,7 @@ file:
 - **Use backfill carefully** - Only enable for initial historical data collection to avoid duplicates.
 - **Enable polling when needed** - Set `poll: true` if the adapter stops collecting after log rotation, or when running on FreeBSD/BSD systems or network filesystems. See the [File Adapter documentation](adapters/types/file.md#polling-mode) for details.
 - **Implement proper field mapping** - Extract hostname, timestamps, and event types for better searchability.
-- **Pattern testing** - Test Grok patterns against sample log lines before deployment. Common patterns include %{COMMONAPACHELOG}, %{SYSLOGTIMESTAMP}, and %{NGINXACCESS}.
+- **Pattern testing** - Test Grok patterns against sample log lines before deployment. Common patterns include %{COMMONAPACHELOG}, %{SYSLOGTIMESTAMP}, and %{COMBINEDAPACHELOG}.
 
 ## Troubleshooting
 

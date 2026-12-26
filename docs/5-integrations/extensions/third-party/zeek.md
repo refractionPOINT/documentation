@@ -2,7 +2,7 @@
 
 ## Zeek Extension Pricing
 
-While it is free to enable the Zeek extension, it is billed at [[price:zeek]] per GB of PCAP processed. Artifact storage and export of the input and output apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the prices that apply to you (the standard list price is shown here), as the `zeek` product.
+While it is free to enable the Zeek extension, it is billed at [[price:zeek]] per GB of PCAP processed. Artifact storage and export of the input PCAP, and the ingestion of the resulting Zeek logs as events, apply separately. The [Pricing API](../../../7-administration/billing/pricing-api.md) returns the prices that apply to you (the standard list price is shown here), as the `zeek` product.
 
 [Zeek](https://zeek.org/) is a comprehensive platform for network traffic analysis and intrusion detection.
 
@@ -94,26 +94,4 @@ target: artifact_event
   extension request:
     artifact_id: '{{ .routing.log_id }}'
     retention: 30
-```
-
-### Migrating D&R Rule from legacy Service to new Extension
-
-***Note: LimaCharlie has migrated from Services to Extensions. Legacy services are no longer supported.***
-
-The [Python CLI](https://github.com/refractionPOINT/python-limacharlie) gives you a direct way to assess if any rules reference legacy zeek service, preview the change and execute the conversion required in the rule "response".
-
-Command line to preview zeek rule conversion:
-
-```bash
-limacharlie extension convert_rules --name ext-zeek
-```
-
-A dry-run response (default) will display the rule name being changed, a JSON of the service request rule and a JSON of the incoming extension request change.
-
-To execute the change in the rule, explicitly set `--dry-run` flag to `--no-dry-run`
-
-Command line to execute zeek rule conversion:
-
-```bash
-limacharlie extension convert_rules --name ext-zeek --no-dry-run
 ```

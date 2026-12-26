@@ -1,6 +1,6 @@
 # Webhook
 
-Output individually each event, detection, audit, deployment or artifact through a POST webhook.
+Output individually each detection, audit, deployment or artifact through a POST webhook. This destination does not support the event stream. Use [Webhook (Bulk)](webhook-bulk.md) for events.
 
 - `dest_host`: the IP or DNS, port and page to HTTP(S) POST to, format `https://www.myorg.com:514/whatever`.
 - `secret_key`: an arbitrary shared secret used to compute an HMAC (SHA256) signature of the webhook to verify authenticity. [See "Webhook Details" section.](../allowlisting.md)

@@ -54,7 +54,7 @@ We are SOC 2 (Type 2) compliant and a copy of our audit report can be provided u
 
 ## What is detected by LimaCharlie after it's initially installed?
 
-When the Sensor is installed, LimaCharlie will start recording the telemetry. It will not, however, generate detections or take actions to protect the endpoints automatically. As an infrastructure company, we recognize that each environment is different, and one size fits all approach rarely works well. By default, we take the AWS approach - any new organization starts empty, without any pre-configured settings, add-ons, or  rules.
+When the Sensor is installed, LimaCharlie will start recording the telemetry. It will not, however, generate detections or take actions to protect the endpoints automatically. As an infrastructure company, we recognize that each environment is different, and one size fits all approach rarely works well. By default, a new organization starts without any threat detection rules: you choose which ones to add. It does come with telemetry retention turned on and a few utility extensions subscribed: Artifact, Exfil (Event Collection), Feedback, Infrastructure, Integrity, Reliable Tasking and YARA Manager.
 
 ## Can LimaCharlie be deployed on-premises?
 
@@ -62,7 +62,7 @@ LimaCharlie is a cloud-based solution. The LimaCharlie platform is hosted on the
 
 ## Does LimaCharlie detect variants of the latest malware?
 
-When the sensor is installed, LimaCharlie will start recording telemetry. It will not, however, generate detections or take actions to protect the endpoints automatically. As an infrastructure company, we recognize that each environment is different, and one size fits all approach rarely works well. By default, any new organization starts empty, without any pre-configured settings, add-ons, or D&R rules.
+When the sensor is installed, LimaCharlie will start recording telemetry. It will not, however, generate detections or take actions to protect the endpoints automatically. As an infrastructure company, we recognize that each environment is different, and one size fits all approach rarely works well. By default, a new organization starts without any threat detection rules.
 
 LimaCharlie makes it easy to add a detection & response rule as soon as new variants of malware are discovered. This way, you are in a full control of your coverage and there is no need to wait for a vendor to come up with a new detection rule.
 
@@ -85,6 +85,7 @@ Remember to select the type of data forwarded by this configuration (stream). Th
 - **audit**: Contains auditing events about activity around the management of the platform in the cloud.
 - **deployment**: Contains all "deployment" events like sensor enrollment, cloned sensors etc.
 - **artifact**: Contains all "artifact" events of files collected through the Artifact Collection mechanism.
+- **tailored**: Contains only the events that your D&R rules forward with the [`output`](../response-actions.md#output) action. Use it to send a selection of events instead of everything.
 
 While sending detections and events data from LimaCharlie into the SIEM is the most common way we see our users set up the integration between these two systems, you can also bring in the data into LimaCharlie from SIEM or build other custom workflows. Contact our support team if you need help with your use case or if you have further questions.
 

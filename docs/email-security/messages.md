@@ -46,7 +46,7 @@ scope to its default.
 
 | Filter | Notes |
 |---|---|
-| `verdict` | Repeatable: `malicious`, `suspicious`, `graymail`, `benign`, `unknown` |
+| `verdict` | Repeatable: `malicious`, `suspicious`, `graymail`, `benign`, `unknown`, `error` |
 | `severity` | Repeatable threat severity: `informational`, `low`, `medium`, `high`, `critical` |
 | `disposition` | Repeatable analyst disposition: `malicious`, `spam`, `graymail`, `benign`, `simulation`; `none` selects copies without a disposition |
 | `state` | Repeatable: `delivered`, `quarantined`, `trashed`, `restored`, `bannered`, `spam`. `spam` is a message in the provider's spam folder: one the provider had already filed there when it was collected, or one moved there by `move_to_spam` |
@@ -58,7 +58,6 @@ scope to its default.
 | `sender_root_domain` | One sender registrable domain |
 | `campaign_id` | The members of one campaign |
 | `group_id` | Every indexed recipient copy of one hardened message group |
-| `severity` | Repeatable threat severity: `informational`, `low`, `medium`, `high`, `critical` |
 | `link_domain` | Messages linking to this **registrable root** domain (`evil.example`, not `login.evil.example`) |
 | `attachment_sha256` | Messages carrying an attachment with this hash |
 | `user_reported` | Tri-state — see below |

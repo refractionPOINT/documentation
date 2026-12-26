@@ -154,11 +154,11 @@ map onto the capabilities above:
 | **Attack Surface** | The toxic-combination paths, grouped by shared fix, on an interactive graph canvas — plus a **Query console** tab for ad-hoc graph queries and saved queries. |
 | **Identity & Access** | CIEM — who can reach what, with a per-identity drill-down (**Grants** and **Access map** tabs). |
 | **Data Security** | DSPM — data-store posture and exposure. |
-| **Code security** | [Code Security](code-security/index.md): repository scan status, the priority fix queue, container images, SBOM downloads, GitHub webhook status, and results from hosted or customer-run scanners. |
+| **Code Security** (its own item in the sidebar) | [Code Security](code-security/index.md): repository scan status, the priority fix queue, container images, SBOM downloads, GitHub webhook status, and results from hosted or customer-run scanners. |
 | **Inventory** | The estate itself, in four views: **Topology** (the landing view — an aggregated diagram of the estate), **Resources** (the resource system-of-record), **Third-party assets**, and **Sensor coverage** (CAASM). |
 | **Compliance** | Per-control framework assessment and scoped assignments. |
 | **Report** | A print-optimized posture report over the current estate, also reachable from **Overview → View report**. |
-| **Policies** | Data classification (crown jewels), coverage, asset coverage, agent vulnerabilities, code scanning, code rules, exclusions, suppression, VEX, and SLAs. |
+| **Policies** | Data classification (crown jewels), coverage, asset coverage, agent vulnerabilities, exclusions, suppression, VEX, and SLAs. Code scanning and code rules are under **Code Security → Settings**. |
 | **Settings** | Provider connections and the Cases integration. |
 
 A separate cross-tenant **Cloud Security Fleet** board rolls risk up across every

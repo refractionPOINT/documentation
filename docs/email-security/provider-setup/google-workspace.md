@@ -563,7 +563,7 @@ limacharlie mailsec connection test gws-prod --include-watch --oid $OID --output
 | `credential` | ✅ | The service-account key is malformed, or `admin_email` is missing |
 | `directory` | ✅ | `admin.directory.user.readonly` is not delegated |
 | `mail_modify` | ✅ | `gmail.modify` is not delegated — no analysis or remediation |
-| `mail_full` | — | `https://mail.google.com/` not delegated; banners and reporter replies are unavailable. Reported as `skipped`, and `ok` stays true |
+| `mail_full` | — | `https://mail.google.com/` not delegated; banners and reporter replies are unavailable. Reported as `failed`, but the check is optional, so `ok` stays true |
 | `mailbox_read` | ✅ | Delegation is in place but the directory returned nothing, or the impersonated admin cannot list users |
 | `group_members` / `group_scope` | ✅ (only with `include_groups`) | The group-member scope is not delegated, a group does not exist or the administrator cannot see it, or a group's member is the whole organization. Each failing group is named. Present only when the connection sets `include_groups` |
 | `pubsub_pull` | ✅ | The service account lacks `roles/pubsub.subscriber` on the subscription, or the subscription name is wrong |

@@ -74,7 +74,7 @@ In **Extensions → ext-microsoft-response → Configuration**, fill in:
 | `graph_base_url` | no | Microsoft Graph base override. Default `https://graph.microsoft.com/v1.0`. |
 | `defender_base_url` | no | Defender for Endpoint base override. Default `https://api.securitycenter.microsoft.com/api`. |
 
-The three base-URL overrides support sovereign clouds (US Government GCC High / DoD, China 21Vianet); leave them empty for the public cloud.
+The three base-URL overrides support sovereign clouds: US Government GCC High / DoD for all three, and China 21Vianet for `login_base_url` and `graph_base_url` only. Only Microsoft's documented endpoints are accepted. Leave them empty for the public cloud.
 
 ## Actions
 
@@ -82,13 +82,13 @@ Every action that targets an entity requires an explicit selector (`user_id`, `d
 
 ### Common list parameters
 
-The `list_*` actions share an OData query schema and return `{data: [...], pagination: {next_link}}`:
+The actions marked "common list params" below share this OData query schema and return `{data: [...], pagination: {next_link}}`. The other `list_*` actions take only the parameters listed in their row, and a parameter an action doesn't accept is refused.
 
 | Field | Type | Notes |
 | --- | --- | --- |
 | `filter` | string | OData `$filter`, e.g. `accountEnabled eq false`. |
 | `select` | string | OData `$select` — comma-separated fields. |
-| `search` | string | Free-text `$search`, e.g. `displayName:alex` (Graph sets `ConsistencyLevel: eventual` automatically). |
+| `search` | string | Free-text `$search`, e.g. `displayName:alex` (the extension sets `ConsistencyLevel: eventual` automatically). For `list_user_groups` and `list_group_members`, also set `count` to `true`. |
 | `order_by` | string | OData `$orderby`, e.g. `createdDateTime desc`. |
 | `top` | int | Page size, default `100`, clamped to `999`. |
 | `count` | bool | Request a `$count`. |
@@ -107,7 +107,7 @@ Generic passthrough to Graph or Defender for Endpoint.
 | `method` | enum | `GET` (default), `POST`, `PATCH`, `PUT`, `DELETE`. |
 | `path` | string | **Required.** Path relative to the service base (e.g. `users/{id}/revokeSignInSessions`) or a full `@odata.nextLink` URL. |
 | `query` | object | Query-string parameters (`$filter`, `$select`, `$top`, …). |
-| `headers` | object | Extra request headers, e.g. `{"ConsistencyLevel": "eventual"}`. |
+| `headers` | object | Extra request headers, e.g. `{"ConsistencyLevel": "eventual"}`. Only `Accept`, `Accept-Language`, `Content-Type`, `If-Match`, `If-None-Match`, `If-Modified-Since`, `Prefer`, `ConsistencyLevel`, `Client-Request-Id`, `Return-Client-Request-Id` and `X-Request-Id` are accepted. |
 | `body` | object | JSON body for `POST`/`PATCH`/`PUT`. Note Defender bodies use PascalCase keys (`IsolationType`, `Comment`, …). |
 
 ### Entra ID identities
@@ -169,6 +169,8 @@ Cross-product alerts and incidents from Defender for Endpoint / Office 365 / Ide
 | --- | --- | --- |
 | `add_group_member` | `group_id`, `user_id` | Add a user to a group — e.g. drop a compromised user into a Conditional-Access block/quarantine group. |
 | `remove_group_member` | `group_id`, `user_id` | Remove a user from a group — e.g. strip a compromised user out of a privileged group. |
+
+For both actions, `user_id` must be the user object ID (GUID). A UPN is not accepted here.
 
 ### Intune devices
 
@@ -238,6 +240,7 @@ Create a Defender custom threat indicator to block or alert on an IoC across the
 | `expiration_time` | string | ISO-8601 UTC expiry; omit for no expiry. |
 | `recommended_actions` | string | Recommended-actions text shown with the alert. |
 | `generate_alert` | bool | Generate an alert on match. **Required `true` when `action` is `Audit`.** |
+| `application` | string | Application or source label for the indicator. |
 | `data` | object | Extra fields merged into the payload (e.g. `rbacGroupNames`). |
 
 #### `delete_indicator`
@@ -253,7 +256,7 @@ Example response action that isolates the Defender machine named in a detection:
   extension action: isolate_machine
   extension name: ext-microsoft-response
   extension request:
-    machine_id: '{{ .event/machine_id }}'
+    machine_id: '{{ .event.machine_id }}'
     isolation_type: '{{ "Full" }}'
     comment: '{{ "Isolated by LimaCharlie D&R rule" }}'
 ```

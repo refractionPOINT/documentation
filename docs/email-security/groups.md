@@ -189,8 +189,8 @@ for the shared conventions.
 
 ## Opt-in Cases detection pack
 
-In **Email Security → Protection setup**, install the Cases pack after enabling
-Cases. The pack creates ordinary `dr-general` rules with your credentials. It
+In **Email Security → Settings → Additional protection**, install the
+**Email Security Cases pack** after enabling Cases. The pack creates ordinary `dr-general` rules with your credentials. It
 only reports detections; it does not change verdicts, dispositions or placement.
 Installation needs permission to call the extension and read/write detection
 rules. Removal also needs detection-rule delete permission.

@@ -13,7 +13,7 @@ When enabled, dumper will be added to the Extensions view inside your Organizati
 - `retention` - the number of days the memory dump should be retained for (default is 30)
 - `ignore_cert` - ignore cert errors for payload and collection purposes (default `false`)
 
-Upon submission of a request, the extension will perform a full memory dump of a host and upload the resulting dumps to LimaCharlie's artifact ingestion system and delete the local dumps afterwards.
+Upon submission of a request, the extension will dump the chosen `target` (the memory or the MFT) of the host, upload the resulting dumps to LimaCharlie's artifact ingestion system and delete the local dumps afterwards.
 
 Dumper requests can also be made via D&R rules. Here is is example of a D&R rule action that makes a request to Dumper:
 

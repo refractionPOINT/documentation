@@ -6,7 +6,7 @@ Every AI Session runs a Claude Agent SDK process inside a managed sandbox. What 
 - `denied_tools`
 - `permission_mode`
 
-These three settings map directly to the corresponding options on `ClaudeAgentOptions` in the Claude Agent SDK, so the matching semantics are exactly those documented in the upstream [Claude Code permissions reference](https://code.claude.com/docs/en/permissions). This page explains how LimaCharlie surfaces them, the full tool-name grammar, and how the bridge evaluates patterns at tool-call time.
+These three settings use the pattern syntax of the upstream [Claude Code permissions reference](https://code.claude.com/docs/en/permissions). LimaCharlie evaluates the patterns with its own matcher, so some details differ from upstream. This page explains how LimaCharlie surfaces them, the full tool-name grammar, and how the bridge evaluates patterns at tool-call time.
 
 ## Organization permissions versus tool approvals
 
@@ -91,12 +91,13 @@ Bash(kubectl get:*)    # read-only kubectl verbs
 
 ### 3. MCP tool pattern
 
-MCP server tools are exposed to Claude under a mangled name of the form `mcp__<server_name>__<tool_name>`. You can deny or allow them with either the full name or a scoped pattern.
+MCP server tools are exposed to Claude under a mangled name of the form `mcp__<server_name>__<tool_name>`. In `allowed_tools`, list the full name of each tool. A bare server name does not match there. In `denied_tools`, use the full name of a tool, or `mcp__<server_name>` to block every tool of that server.
 
 ```yaml
-# Allow every tool exposed by the VirusTotal MCP server
+# Allow two tools of the VirusTotal MCP server (use the tool names your server exposes)
 allowed_tools:
-  - mcp__virustotal
+  - mcp__virustotal__get_file_report
+  - mcp__virustotal__get_ip_report
 
 # Deny one specific tool from the VirusTotal MCP server
 denied_tools:
@@ -111,7 +112,7 @@ Both lists are seeded into the bridge's own pattern sets at session start and ev
 
 1. **Deny check first.** If any `denied_tools` pattern matches under the deny semantics, the call is blocked and Claude receives a deny result. Deny always wins.
 2. **Allow check second.** Otherwise, if the call is fully covered by an `allowed_tools` pattern under the allow semantics, it is auto-approved without a prompt.
-3. **Fallback on no match.** If neither list matches, `permission_mode` decides what happens: `acceptEdits` auto-approves file-edit tools and prompts the user for everything else, `plan` keeps the session read-only, and `bypassPermissions` auto-approves the call.
+3. **Fallback on no match.** If neither list matches, `permission_mode` decides what happens: `acceptEdits` auto-approves file reads and edits and prompts the user for most other calls (see [`permission_mode`](#permission_mode)), `plan` keeps the session read-only, and `bypassPermissions` auto-approves the call.
 4. **Both lists empty.** Nothing is pre-authorised and nothing is pre-blocked; every tool call falls through to `permission_mode`.
 
 > A practical mental model: `allowed_tools` is the positive intent ("these are the things this agent should be able to do without asking"), `denied_tools` is the backstop ("even if a looser allow rule would cover it, never let the agent do this"). For unattended D&R-driven agents, a tight `allowed_tools` plus `permission_mode: bypassPermissions` replaces the interactive approval flow entirely.
@@ -122,7 +123,7 @@ Both lists are seeded into the bridge's own pattern sets at session start and ev
 
 | Value | Behaviour |
 |---|---|
-| `acceptEdits` (default) | File-editing tools (`Write`, `Edit`, `NotebookEdit`, `MultiEdit`) are auto-approved; every other tool call triggers an approval prompt. Best for human-in-the-loop user sessions. |
+| `acceptEdits` (default) | File-editing tools (`Write`, `Edit`, `NotebookEdit`, `MultiEdit`) and read-only tools (`Read`, `Glob`, `Grep`) are auto-approved. On Claude, shell commands that Claude Code itself accepts in this mode also run without a prompt. Other tool calls trigger an approval prompt. To block a tool or command, put it in `denied_tools`. Best for human-in-the-loop user sessions. |
 | `plan` | Claude is kept in plan-only mode: it can read and reason but cannot execute any mutating tool without explicit approval. Useful for review/preview flows. |
 | `bypassPermissions` | All tool calls are auto-approved (subject to `denied_tools` still taking effect). Use it for unattended D&R-driven agents that need tools beyond their `allowed_tools`: without it, those tool calls are denied (see [Unattended sessions](#unattended-sessions)). |
 
@@ -149,7 +150,7 @@ Session-scoped patterns share a single pattern store with the Profile-supplied `
 
 The first time a user registers for AI Sessions, two profiles are provisioned automatically:
 
-- **Default** — a read-only safe baseline. `permission_mode: acceptEdits`, no `denied_tools`, and `allowed_tools` limited to:
+- **Default** — a baseline for interactive use. `permission_mode: acceptEdits` (so file edits are auto-approved too), no `denied_tools`, and `allowed_tools` limited to:
 
     ```text
     Read
@@ -166,7 +167,7 @@ The Default profile is marked `is_default: true` and is what the web UI starts w
 
 ### Read-only investigation profile
 
-Good baseline for interactive triage — Claude can inspect workspace files and common read-only shell utilities, but never writes or edits, and any non-read tool still requires an approval prompt.
+Good baseline for interactive triage: Claude can inspect workspace files and use common shell utilities, and the file-editing tools are blocked. Patterns match a command by its prefix, so an allowed command is approved with all of its options, including any that write or delete files. Leave out commands whose write options you do not want to approve.
 
 ```json
 {
@@ -203,11 +204,12 @@ ai_agent:
 
 ### Scoping MCP tools to a single server
 
-Let the agent call the VirusTotal MCP server for enrichment, but nothing else — and specifically block the one tool that would submit local files to the service. Any other MCP server the session inherits is still subject to the normal approval flow (or denied outright under `permission_mode: plan`).
+Let the agent call chosen tools of the VirusTotal MCP server for enrichment, and specifically block the one tool that would submit local files to the service. List each allowed tool by its full name. Any other MCP tool the session inherits is still subject to the normal approval flow (or denied outright under `permission_mode: plan`).
 
 ```yaml
 allowed_tools:
-  - mcp__virustotal
+  - mcp__virustotal__get_file_report
+  - mcp__virustotal__get_ip_report
 denied_tools:
   - mcp__virustotal__upload_file
 ```

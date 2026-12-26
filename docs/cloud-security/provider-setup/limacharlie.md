@@ -92,7 +92,8 @@ Set these on the API key. Each maps to a preflight check of the same name.
 Each configuration store is inventoried separately and needs its own
 metadata-read permission. Grant only the stores you want inventoried — a store
 whose permission is missing is left out, with no effect on the rest of the
-sweep.
+sweep. The secret store is the exception: without `secret.get.mtd` it is
+reported as a collection failure on every sweep.
 
 | Store | Permission | Preflight check |
 |---|---|---|
@@ -223,7 +224,7 @@ it passes or fails.
 | `auth` fails | Key revoked, mistyped, or an org key used in user mode (or vice versa) | Re-copy the key; confirm the mode matches the field you set |
 | `scope` fails | `limacharlie_oid` is not the org the key belongs to, or the user ID is wrong | Confirm the org UUID / user ID; the user ID is case-sensitive |
 | A permission check fails after granting it | Permission changes need the key's effective permissions to refresh | Re-run the test; re-issue the key if it persists |
-| `billing` fails in org-key mode | Expected — the sign-in posture is keyed on a user identity, so an org key cannot observe it | Use user-key mode if you want that posture |
+| `billing` fails in org-key mode | The key does not hold `billing.ctrl`. Granting it makes the check pass, but the sign-in posture is keyed on a user identity, so an org key still cannot observe it | Ignore it, or use user-key mode if you want that posture |
 | `billing` reports the permission as missing, yet the sign-in posture is collected | The check looks for `billing.ctrl` on the key, while the underlying read is gated on the user identity rather than that permission | Grant `billing.ctrl` if you want the check to pass cleanly |
 | A configuration store is missing from the inventory | Its metadata-read permission is not on the key, and most stores have no preflight check | Grant the store's permission from the [Configuration stores](#configuration-stores) table |
 | Only some orgs appear in user-key mode | The user does not have the required permissions in the missing orgs | Grant the same permission set in each org you want inventoried |

@@ -18,7 +18,7 @@ Data sent by outputs is billed at [[price:outputs]] per GB at list price, except
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    All API examples require an API key with the `output` permission. See [API Keys](../../7-administration/access/api-keys.md) for setup.
+    The API examples require an API key with the `output.list` permission to list outputs, `output.set` to create them, and `output.del` to delete them. See [API Keys](../../7-administration/access/api-keys.md) for setup.
 
 ### List Outputs
 

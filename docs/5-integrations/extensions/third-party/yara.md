@@ -47,30 +47,7 @@ If you want to trigger a Yara scan as a response to one of your detections, you 
   extension action: scan
   extension name: ext-yara
   extension request:
- sources: [ ]# Specify Yara Rule sources as strings
- selector: ''
-        sid: '{{ .routing.sid }}' # Use a sensor selector OR a sid, **not both**
- yara_scan_ttl: 86400 # "Default: 1 day (86,400 seconds)"
-```
-
-## Migrating D&R Rule from legacy Service to new Extension
-
-***Note: LimaCharlie has migrated from Services to Extensions. Legacy services are no longer supported.***
-
-The [Python CLI](https://github.com/refractionPOINT/python-limacharlie) gives you a direct way to assess if any rules reference legacy Yara service, preview the change and execute the conversion required in the rule "response".
-
-Command line to preview Yara rule conversion:
-
-```bash
-limacharlie extension convert_rules --name ext-yara
-```
-
-A dry-run response (default) will display the rule name being changed, a JSON of the service request rule and a JSON of the incoming extension request change.
-
-To execute the change in the rule, explicitly set `--dry-run` flag to `--no-dry-run`
-
-Command line to execute Yara rule conversion:
-
-```bash
-limacharlie extension convert_rules --name ext-yara --no-dry-run
+    sources: ['my-yara-rule'] # Names of the YARA rules to use
+    sid: '{{ .routing.sid }}' # Use a sid OR a sensor selector (`selector`), not both
+    yara_scan_ttl: 86400 # Default: 1 day (86,400 seconds)
 ```

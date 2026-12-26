@@ -77,16 +77,19 @@ Apply timing tags to key events:
   "events": [
     {
       "atom": "evt-001",
+      "sid": "sensor-001",
       "tags": ["phase:initial-access", "mitre:T1566", "timing:first-observed"],
       "relevance": "User opened phishing attachment"
     },
     {
       "atom": "evt-002",
+      "sid": "sensor-001",
       "tags": ["phase:execution", "mitre:T1059", "timing:pivot-point"],
       "relevance": "Encoded PowerShell executed from macro"
     },
     {
       "atom": "evt-003",
+      "sid": "sensor-001",
       "tags": ["phase:credential-access", "mitre:T1003", "tool:mimikatz"],
       "relevance": "LSASS memory access detected"
     }
@@ -377,7 +380,7 @@ Consistent tagging enables searching across multiple investigations:
 | All ransomware incidents | `impact:ransomware` |
 | APT activity | `actor:apt-*` |
 | Critical asset compromises | `asset:crown-jewels` |
-| Open investigations | `status:in_progress` |
+| Open investigations | None: filter on the `status` field (`in_progress`) |
 | Phishing-originated attacks | `root-cause:phishing` |
 | MFA gaps | `gap:no-mfa` |
 | Specific customer (MSSP) | `customer:acme-corp` |

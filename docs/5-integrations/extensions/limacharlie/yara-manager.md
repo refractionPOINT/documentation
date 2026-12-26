@@ -38,7 +38,7 @@ In GitHub go to *Settings* and click *Developer settings* in the left hand side 
 Next click *Personal access token* followed by *Generate new token*. Select repo permissions and finally *Generate token*.
 
 **Step 2: Connect LimaCharlie to your GitHub repository**
-Inside of LimaCharlie, click on *Yara Manager* in the left hand menu. Then click *Add New Yara Configuration*.
+Inside of LimaCharlie, click on *Extensions* in the left hand menu and open *YARA Manager*. Then click *Add New YARA Configuration*.
 
 Give your rule a name and then use the token you generated with the following format linked to your repo.
 
