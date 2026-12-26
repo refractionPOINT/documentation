@@ -243,7 +243,40 @@ public-*and*-sensitive counts, plus seven facet dimensions — `store_kind`,
 `provider`, `account`, and `data_class` (the classifier labels a store
 carries). The facets are cross-filtered: each dimension is counted under every
 *other* selector but not its own, so a value's number tells you how many stores
-you would see if you added it. Sensitivity is your declaration:
+you would see if you added it.
+
+A store's exposure is one of three values:
+
+| Exposure | Meaning |
+|---|---|
+| **Public** | LimaCharlie read the store's access settings, and anyone can reach it. |
+| **Not public** (`private` in the API) | LimaCharlie found no public access to the store. |
+| **Unknown** | LimaCharlie has not read everything that decides it, so the store may be public. |
+
+A Google Cloud Storage bucket is Unknown for one of two reasons:
+
+- **Its access policy has not been read.** Check the permissions of the
+  connection. In a very large project, the first read can take several sweeps.
+- **It allows access lists on single objects.** LimaCharlie does not read those
+  lists, so some objects may be public even when the bucket is not. Turn on
+  uniform bucket-level access, or enforce public access prevention on the
+  bucket.
+
+**Not public** on a bucket rests on the bucket's own access policy. Google Cloud
+also lets you make a single managed folder public. LimaCharlie does not check
+managed folders, so a bucket with a public folder still shows as Not public. To
+block all public access, enforce public access prevention on the bucket.
+
+The CIS Google Cloud control on public buckets (5.1) judges the access granted
+on the bucket itself. It needs the access policy of every bucket to be read;
+until then it is **Not assessed**. Access lists on single objects don't change
+its result: the control on uniform bucket-level access (5.2) covers them. Access
+granted on a managed folder isn't checked by either control.
+
+In the API, stores with unknown exposure are counted in `exposure_unknown`,
+outside the `exposure` facet.
+
+Sensitivity is your declaration:
 `classification`-policy rules matching on account, name, resource type, label,
 or tag decide what counts as sensitive (the retired `auto_classify` boolean is
 gone, and the `content_class` dimension is accepted but content detection is
