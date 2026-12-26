@@ -443,18 +443,50 @@ Change a limit with `budget set`, the observed expected revision and a new
 idempotency key. The period is a month from 2020-01 to 2100-12. Counters are decimal strings: never round them through
 floating point. Counts are usage, not invoices.
 
-### Usage by source organization
+### Usage by day, month and source organization {#usage-by-source-organization}
 
 ```bash
 limacharlie --oid "$OID" workflow usage --period 2026-12
+limacharlie --oid "$OID" workflow usage --period 2026-12-25
 limacharlie --oid "$OID" workflow usage --period 2026-12 --workflow score-entity --by source
 ```
 
-`usage` needs `workflow_policy.get`. It returns the month's runs and
-resource use. Its `cost_micros` is always `0` and has no unit: it is not a
-cost. `--by source` adds the runs and events of every organization
-that sent work, and reads all the pages. To read one page at a time, add
+`usage` needs `workflow_policy.get`. `--period` is a UTC month (`2026-12`)
+or one UTC day (`2026-12-25`). A day is kept for 400 days. Without
+`--workflow` the numbers are those of the organization. Its `cost_micros` is
+always `0` and has no unit: it is not a cost. `--by source` adds the runs and
+events of every organization that sent work, and reads all the pages. It is
+for a month only, like the monthly run limits. To read one page at a time, add
 `--limit` (1 to 100) and then `--cursor`.
+
+A month and a day both have `run_count`, every run that began, child runs
+included, and what steps used: `provider_calls`, `cpu_ms`, `memory_mib_ms`,
+`storage_bytes`, `egress_bytes` and `ai_tokens`, on the day it was measured.
+A month counts a step where it began, so around midnight at the end of a month
+the days and the month can differ.
+
+These fields are counted by day, and a month is the sum of its days. They
+start when your region gets the version that counts them, so that first month
+is not a whole one. A key that is missing in an object is 0.
+
+| Field | Counts |
+| --- | --- |
+| `runs_started` | Runs that something outside started, on the day they began. Child runs are not in it. |
+| `started_by_trigger` | The same by trigger: `manual`, `dr`, `webhook`, `schedule` and `key`. |
+| `python_steps` | Each time Python code ran and its result or failure was taken. Each try of the step's own `retry` counts. |
+| `python_ms` | How long that code ran, in milliseconds. Starting a sandbox is not in it. |
+| `python_ms_at_least_10s` | The same, with each run of code counted as at least 10,000 ms. |
+| `steps_by_kind` | Steps of runs that ended, each once however often it was tried, on the day the run ended: `python`, `call` (a service or LimaCharlie), `ai`, `approval`, `wait`, `child_run`, `table` and `logic` (everything else). |
+| `runs_by_python_time` | Runs of `runs_started` that ended that day, by the Python time of the run and its child runs: `up_to_10s`, `up_to_1m`, `up_to_5m`, `up_to_15m` and `more`. |
+| `runs_by_steps` | The same runs by their steps and those of their child runs: `up_to_10`, `up_to_100`, `up_to_1000` and `more`. |
+| `kept_bytes` | Bytes of values that runs still had when they ended: the input, the values of the run's own steps and its result. Without `inspect_seconds`, or once it is over, the result alone. |
+
+None of these fields counts test runs, simulations or replays. Work that the
+platform lost or ran again counts nowhere, and neither does code whose result
+was dropped because the run was stopped. A run that the platform lost before
+any of it ran is taken back from `run_count` and `runs_started`. `kept_bytes`
+leaves out the history, replay evidence, shared tables and bookkeeping, and it
+does not go down when values are deleted later.
 
 ## Monitors and health thresholds
 
