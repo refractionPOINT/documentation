@@ -710,7 +710,7 @@ What `LIMIT` does depends on the query:
 -1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT == 443 | COUNT(event) as Connections LIMIT 5
 ```
 
-A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns `N` of the groups, in no particular order. Add an `ORDER BY` to choose which ones you get.
+A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns any `N` of the groups, in no particular order. Running the same query again can return different groups. The values of each returned group are still complete. Add an `ORDER BY` to choose which groups you get.
 
 To make a query with a `LIMIT` faster or cheaper, see [Make LIMIT Queries Scan Less](query-limits-and-performance.md#make-limit-queries-scan-less).
 
