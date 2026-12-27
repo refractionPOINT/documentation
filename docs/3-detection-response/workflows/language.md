@@ -652,9 +652,9 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, alert):
-    first = await w.collect("first", max_items=256, release=False, timeout_s=60)
-    second = await w.collect("second", max_items=256, release=False, timeout_s=60)
-    third = await w.collect("third", max_items=256, timeout_s=60)
+    first = await w.collect("first", max_items=256, max_bytes=131072, release=False, timeout_s=60)
+    second = await w.collect("second", max_items=256, max_bytes=131072, release=False, timeout_s=60)
+    third = await w.collect("third", max_items=256, max_bytes=131072, timeout_s=60)
     tally = await w.activity("tally", "tally", {"alert": alert, "batches": [first, second, third]})
     await w.table_write("add", ops=[{"table": "bursts", "key": trigger["key"], "op": "incr",
                                      "column": "alerts", "by": tally["count"]}])
@@ -673,9 +673,11 @@ needs a number column for `incr`, such as `columns: {alerts: number}`.
 Start the workflow with a [keyed start](triggers.md#keyed-starts) whose key
 is the host and whose `delay` is a minute, such as `delay: 1m`. The first run
 waits that minute while alerts queue, then takes its own alert and up to 768
-queued ones, and adds their number to the host's record. The runs after it
-start without the delay and drain the rest. A burst of 3,000 alerts gives at
-least four runs and one record that says 3,000. The activity is where you
+queued ones, and adds their number to the host's record. Each `collect`
+takes at most 128 KiB, so the three batches and the alert fit in the 512 KiB
+of one activity input. With larger alerts a run takes fewer. The runs after
+it start without the delay and drain what is left. A burst of 3,000 alerts
+gives at least four runs and one record that says 3,000. The activity is where you
 would also count by rule or keep the first and last time. Size
 `queue.max_per_key` for the burst, as [Keyed starts](triggers.md#keyed-starts)
 explains.
