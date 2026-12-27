@@ -233,6 +233,12 @@ Two things have to know the scope, and they are separate:
    the step waits and then ends with
    [`detection_not_stored`](actions.md#detections-events-and-searches).
 
+Some events of such a sensor do not carry its `acl:` tags yet: deployment events
+(`enrollment`, `sensor_crash`, `sensor_over_quota` and `deleted_sensor`) and
+[artifact](../../5-integrations/extensions/limacharlie/artifact.md) events, with
+the detections of artifact rules. A rule that matches one starts the workflow
+without `acl_scopes`, and the run gets no scope from it.
+
 The run is then [restricted to the same scopes](operations.md#restricted-runs).
 Everybody else with `workflow.run.get` sees that it ran, when, and how it
 ended, but not what it is about. Only members of the scopes can approve its

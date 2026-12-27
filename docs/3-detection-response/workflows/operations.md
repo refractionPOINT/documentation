@@ -325,7 +325,7 @@ who holds all of them sees what the run holds.
 
 | What the run gets | Scopes |
 | --- | --- |
-| A start by a D&R rule, or a queued event of one | The `acl:` tags of what the rule matched |
+| A start by a D&R rule, or a queued event of one | The `acl:` tags of what the rule matched. [Deployment and artifact events](triggers.md#sensors-with-an-acl-tag) do not carry them yet, so such a start gives none. |
 | `detection.get@1`, `event.around@2`, `sensor.get@2` | The `acl:` tags of the sensor at that time |
 | `search.query@1`, `lookup.get@1`, the `cases.*` reads and the `mail.*` reads and actions | **Every scope that the workflow's `identity` holds** |
 | A child run | What the child has counts for the runs above it, and a child begins with the scopes of its parent |
