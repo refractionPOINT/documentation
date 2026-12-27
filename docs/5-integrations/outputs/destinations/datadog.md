@@ -2,15 +2,19 @@
 
 Output events, detections, audit, deployment, artifact and tailored records to [Datadog](https://www.datadoghq.com/) as logs. Each record is sent as JSON in its own HTTPS POST to the Datadog logs intake.
 
-- `dest_host`: the URL of the Datadog logs intake, with your Datadog API key in the `dd-api-key` query parameter.
+- `dest_host`: the URL of the Datadog logs intake.
+- `auth_header_name`: the HTTP header that carries your Datadog API key, `DD-API-KEY`.
+- `auth_header_value`: your Datadog API key.
 
 Example:
 
 ```text
-dest_host: https://http-intake.logs.datadoghq.com/api/v2/logs?dd-api-key=YOUR_DATADOG_API_KEY&ddsource=limacharlie&service=detections
+dest_host: https://http-intake.logs.datadoghq.com/api/v2/logs?ddsource=limacharlie&service=detections
+auth_header_name: DD-API-KEY
+auth_header_value: hive://secret/datadog-api-key
 ```
 
-This output has no option for an authentication header, so the API key has to be in the URL. To keep the key out of the output's configuration, store the whole URL as a [secret](../../../7-administration/config-hive/secrets.md) and set `dest_host` to `hive://secret/<name>`.
+`dest_host` and `auth_header_value` can refer to a [secret](../../../7-administration/config-hive/secrets.md) as `hive://secret/<name>`. An output that has the key in the `dd-api-key` parameter of the URL keeps working.
 
 - The host name of the intake depends on your Datadog site. See [Send logs](https://docs.datadoghq.com/api/latest/logs/send-logs/) in the Datadog documentation for the list.
 - `ddsource` and `service` are optional. Datadog sets them on every log it receives through this URL.
