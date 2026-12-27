@@ -454,7 +454,7 @@ When this happens to a rule you wrote, an error appears in the web app, next to 
 To fix it:
 
 1. **Make the rule narrower.** Add conditions so that it matches only what you want to act on: a path, a command line, a tag, or an exclusion for the program that sets it off.
-2. **Save the rule.** That turns it back on right away. If it is still too wide, it is paused again and the error comes back with a new time.
+2. **Save the rule.** That turns it back on right away. For a rule on scheduled events, detections can take up to an hour to come back. If it is still too wide, it is paused again and the error comes back with a new time.
 
 [Suppression](../8-reference/response-actions.md#suppression) does not lower the count of matches per minute. It limits how often a rule's actions run, and a match counts even when its actions are suppressed. Rules on scheduled events are the exception: there, adding suppression to each of the rule's actions does lower the count.
 
