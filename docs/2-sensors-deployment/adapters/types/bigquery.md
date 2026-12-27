@@ -27,42 +27,38 @@ Adapter Type: `bigquery`
 - `dataset_name`: the name of the dataset.
 - `table_name`: the name of the table or view the query reads.
 - `sql_query`: the query to run, in GoogleSQL. See [Writing the query](#writing-the-query).
-- `query_interval`: how long to wait between two runs of the query, for example `30s`, `15m` or `1h`. It is required, even with `is_one_time_load`.
+- `query_interval`: how long to wait between two runs of the query, for example `30s`, `15m` or `1h`. Required, unless `is_one_time_load` is `true`. It must be longer than 0.
 - `is_one_time_load`: optional, if `true`, run the query once and stop (default: `false`). Don't run such an Adapter as a service that restarts on its own, because each start ingests the rows again.
 - `service_account_creds`: optional, the JSON key of the service account, or the path of the file that holds it. When it is not set, the Adapter uses the [default credentials](https://cloud.google.com/docs/authentication/application-default-credentials) of the host.
 
 ### Writing the query
 
-**Select all the columns of one table or view.** The Adapter takes the names of the columns from `table_name`, in order, and not from the result of the query. So always use `SELECT *` on the table or view that `table_name` points to, and only filter the rows. If you want fewer columns, other names or a join, create a [view](https://cloud.google.com/bigquery/docs/views) and query the view.
+This section describes the Adapter from v1.32.78. Update older versions first: they take the names of the columns from `table_name`, so they only work with `SELECT *` and simple column types.
 
-**Use simple column types.** `STRING`, `INT64`, `FLOAT64` and `BOOL` columns are ingested as they are. Convert the others in a view, for example `DATE`, `DATETIME` and `NUMERIC` columns with `CAST(... AS STRING)`. The fields of a `RECORD` column lose their names, so select them as separate columns.
+**Select the columns you need.** Each event has the names and values of the query result, so you can choose columns, rename them with `AS`, or join tables. `bigquery_project`, `dataset_name` and `table_name` are required, but only `sql_query` decides what is read. Give every computed column a name.
+
+**Column types.** `RECORD` columns become objects and repeated columns become lists. `DATE`, `TIME`, `DATETIME`, `NUMERIC`, `BIGNUMERIC` and `INTERVAL` values are sent as text, so that no precision is lost. A `RANGE` becomes an object with `start` and `end`.
 
 **Select a time window.** The Adapter doesn't remember which rows it has already ingested: each run ingests everything the query returns. Filter on the time of the rows, with a window a little longer than `query_interval`, because the interval starts when the previous run ends. Rows in the overlap are ingested twice. With no overlap, some rows can be missed.
 
 ### Example
 
-This view keeps the last 65 minutes of a `logins` table and its useful columns. It turns the `TIMESTAMP` column into milliseconds, because `event_time_path` can't read a `TIMESTAMP` column:
-
-```sql
-CREATE VIEW `your-gcp-project.security.recent_logins` AS
-SELECT
-  UNIX_MILLIS(event_time) AS event_time_ms,
-  action,
-  user_email,
-  source_ip
-FROM `your-gcp-project.security.logins`
-WHERE event_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 65 MINUTE)
-```
-
-This configuration file ingests the content of the view every hour:
+This configuration file ingests the last 65 minutes of a `logins` table every hour, with only the useful columns. The query turns the `TIMESTAMP` column into milliseconds, because `event_time_path` can't read a `TIMESTAMP` column:
 
 ```yaml
 bigquery:
   project_id: "your-gcp-project"
   bigquery_project: "your-gcp-project"
   dataset_name: "security"
-  table_name: "recent_logins"
-  sql_query: "SELECT * FROM `your-gcp-project.security.recent_logins`"
+  table_name: "logins"
+  sql_query: |
+    SELECT
+      UNIX_MILLIS(event_time) AS event_time_ms,
+      action,
+      user_email,
+      source_ip
+    FROM `your-gcp-project.security.logins`
+    WHERE event_time >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 65 MINUTE)
   query_interval: "1h"
   service_account_creds: "/etc/limacharlie/bigquery-service-account.json"
   client_options:
@@ -88,8 +84,6 @@ For an [External Adapter](../cloud-managed.md) record, add `sensor_type: "bigque
 ## Troubleshooting
 
 The Adapter stops when a query fails, for example because of a syntax error, a missing permission or a temporary Google error. Run it in a way that starts it again, for example [with systemd](../as-a-service.md#linux-systemd), and check its log for a line that starts with `bigquery error`.
-
-If the values are in the wrong fields, the query doesn't return the columns of `table_name` in their order. Use `SELECT *`.
 
 ## API Doc
 

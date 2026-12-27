@@ -16,7 +16,7 @@ All adapters support the same `client_options`, which you should always specify 
 Adapter type `file`:
 
 - `file_path`: simple file pattern like `./files_*.txt`
-- `no_follow`: if `true`, the adapter stops at the end of each file instead of following additions to it. Files that already exist when the adapter starts are read from their end by default, so also set `backfill: true` to ingest existing files once
+- `no_follow`: if `true`, the adapter stops at the end of each file instead of following additions to it. Files that already exist when the adapter starts are read from their end by default, so also set `backfill: true` to ingest existing files once. Each file is read once, up to where it ends at that moment, so use this option for files that are complete when they appear. Later additions are not sent. A file that is replaced or rewritten is read again
 - `inactivity_threshold`: the number of seconds after which an unmodified file becomes ignored (default: 0, files are never ignored)
 - `reactivation_threshold`: the number of seconds within which a previously inactive file must be modified to resume tailing (default: 60)
 - `backfill`: if `true`, files that already exist when the adapter starts are read from the beginning instead of from their end, useful for historical ingestion. The adapter then keeps following them, unless `no_follow` is `true`

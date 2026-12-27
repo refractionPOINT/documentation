@@ -46,7 +46,7 @@ Both settings are optional. Set them on the extension's page in the web app, or 
 
 | Setting | Description |
 |---------|-------------|
-| `disable_by_default` | When `true`, new rules are installed disabled, so you can review and enable them yourself. An update that changes a rule disables that rule again. |
+| `disable_by_default` | When `true`, new rules are installed disabled, so you can review and enable them yourself. An update never changes whether an installed rule is enabled, and keeps its comment, expiry and the tags you added. |
 | `global_suppression_time` | Limits repeated detections from the same rule. A duration such as `30m` or `1h`, from 1 second to 24 hours. |
 
 ## See Also

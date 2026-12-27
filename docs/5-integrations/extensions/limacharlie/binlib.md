@@ -144,6 +144,8 @@ Searchable fields include:
 - tlsh_hash
 - type
 
+When you search by `tag`, case doesn't matter, and a tag that none of your binaries has returns no results.
+
 Note that search criteria are ANDed. Binaries must meet ALL criteria to be returned.
 
 Search results can be downloaded as a CSV.
@@ -261,7 +263,7 @@ The `yara_scan` operation lets you run YARA scans across observed files. Scans r
 - Criteria or hash to filter files to be scanned
 - [Rule name(s)](../../../7-administration/config-hive/yara.md) of YARA rules stored in your organization
 
-You also have the option to tag hits on match.
+You can also tag the binaries that match. These tags are stored in lower case.
 
 Note that search criteria are ANDed. Binaries must meet ALL criteria to be returned.
 

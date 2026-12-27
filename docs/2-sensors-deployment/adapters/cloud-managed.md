@@ -103,9 +103,15 @@ To keep it running across reboots, set it up for the operating system of the hos
 
 **Linux with systemd:** create the service described in [Adapters as a Service](as-a-service.md#linux-systemd). Use `cloud conf_guid=<RECORD GUID> oid=<ORG ID>` as the adapter arguments in `ExecStart`, and set `Restart=always`.
 
-**Windows:** run the adapter from a scheduled task. The adapter's own Windows service (`-install`) doesn't support the `cloud` method: the service stops as soon as it starts.
+**Windows:** first run the command in a console to check that the adapter starts, then stop it with Ctrl+C. Move `lc_adapter.exe` to a permanent folder that only administrators can write to, because it will run as `SYSTEM`. Then install it as a service, from a command prompt as Administrator:
 
-First run the command in a console to check that the adapter starts, then stop it with Ctrl+C. Move `lc_adapter.exe` to a permanent folder that only administrators can write to, because the task runs it as `SYSTEM`. Then, in PowerShell as Administrator on Windows 10, Windows Server 2016 or later:
+```batch
+"C:\Program Files\lc_adapter\lc_adapter.exe" -install:branch-office-fw cloud conf_guid=<RECORD GUID> oid=<ORG ID>
+```
+
+This starts the service now and each time Windows starts. `-install` supports the `cloud` method from v1.32.78. In an older version, the service stops as soon as it starts.
+
+Windows doesn't start the service again if the adapter stops with an error. If you want that, or can't update the adapter, use a scheduled task instead, in PowerShell as Administrator on Windows 10, Windows Server 2016 or later:
 
 ```powershell
 $action = New-ScheduledTaskAction `
@@ -154,7 +160,7 @@ Restart the adapter process after you change `sensor_type` or remove an option f
 1. Take the adapter's current configuration file, or turn its command line into YAML. Each `a.b=c` argument is a nested `a: b: c` key under the block of the adapter type.
 2. Add `sensor_type: <type>` at the top if the file doesn't have it, and save it as an External Adapter record.
 3. Keep the same `sensor_seed_key` and `hostname`, so the adapter keeps reporting to its existing sensor.
-4. Replace the adapter's arguments on the host with `cloud conf_guid=<RECORD GUID> oid=<ORG ID>` and restart it. If it runs as a Windows service, remove the service with `-remove:<service_name>` and [create a scheduled task](#3-start-the-adapter-on-the-host) instead.
+4. Replace the adapter's arguments on the host with `cloud conf_guid=<RECORD GUID> oid=<ORG ID>` and restart it. If it runs as a Windows service, remove the service with `-remove:<service_name>` and [install it again](#3-start-the-adapter-on-the-host) with the new arguments.
 5. Delete the local configuration file, which may hold credentials.
 
 ## Manage many adapters
@@ -204,7 +210,7 @@ Anyone who has your Organization ID and a record's GUID can read that record, wi
 
 Disabling or deleting the record does not stop an adapter that is already running. The adapter keeps its last configuration and logs an error each minute when the record is gone.
 
-To stop collecting, stop or uninstall the adapter on the host, then delete the record. On Linux, see [Service Uninstallation](as-a-service.md#service-uninstallation). On Windows, stop and remove the scheduled task:
+To stop collecting, stop or uninstall the adapter on the host, then delete the record. On Linux, see [Service Uninstallation](as-a-service.md#service-uninstallation). On Windows, remove the service with `lc_adapter.exe -remove:<service_name>`. If you used a scheduled task, stop and remove it:
 
 ```powershell
 Stop-ScheduledTask -TaskName "branch-office-fw"

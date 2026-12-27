@@ -52,16 +52,16 @@ See [Compressed Responses](sdks/python-sdk.md#compressed-responses) in the Pytho
 
 ## Docker Image
 
-Version 4 of the CLI is also available as a Docker image on DockerHub (<https://hub.docker.com/r/refractionpoint/limacharlie>). The image takes the [v4 commands](sdks/python-sdk-v4.md), not the commands on this page. For the current version, use `pip`.
+The CLI is also available as a Docker image on DockerHub (<https://hub.docker.com/r/refractionpoint/limacharlie>). Use the tag `5` for the newest version 5, or a full version such as `5.26.0`. The tag `latest` is still version 4.11.3, which takes the [v4 commands](sdks/python-sdk-v4.md), not the commands on this page.
 
 ```bash
-docker run refractionpoint/limacharlie:latest whoami
+docker run --rm -e LC_OID -e LC_API_KEY refractionpoint/limacharlie:5 auth whoami
 
-# Using a specific version (Docker image tag matches the library version)
-docker run refractionpoint/limacharlie:4.11.3 whoami
+# Using a specific version (the Docker image tag matches the CLI version)
+docker run --rm -e LC_OID -e LC_API_KEY refractionpoint/limacharlie:5.26.0 auth whoami
 
 # If you already have a credential file locally, you can mount it inside the Docker container
-docker run -v ${HOME}/.limacharlie.d/config.yaml:/root/.limacharlie:ro refractionpoint/limacharlie:latest whoami
+docker run --rm -v ${HOME}/.limacharlie.d/config.yaml:/root/.limacharlie.d/config.yaml:ro refractionpoint/limacharlie:5 auth whoami
 ```
 
 ## Find a command
