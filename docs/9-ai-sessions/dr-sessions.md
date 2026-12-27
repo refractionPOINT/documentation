@@ -217,6 +217,8 @@ Unlike `idempotent_key` which silently drops duplicates, `debounce_key` guarante
 debounce_key: "investigate-{{ .routing.sid }}"
 ```
 
+A field that the event doesn't have becomes the text `<no value>`, so all the events without that field share one key.
+
 > **Debounce vs Idempotent**: Use `idempotent_key` when the same event should never create more than one session. Use `debounce_key` when each event should be processed, but sequentially rather than in parallel.
 
 ### Session Profiles
@@ -699,7 +701,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `environment` | map | No | Environment variables (values can use `hive://secret/`). |
 | `mcp_servers` | map | No | External/third-party MCP server configurations. Not needed for LimaCharlie access (handled by the auto-installed CLI). |
 | `registry_mcp_servers` | list | No | MCP servers from the public MCP registry, resolved when the session starts. Each entry has a `server_name` and, optionally, `version`, `headers`, `env` and `variables`. At most 50. See [Registry MCP Server](#registry-mcp-server). |
-| `debounce_key` | string | No | Runs one session at a time for this key. See [Debounced Sessions](#debounced-sessions). Not templated: for a key per sensor or host, set `debounce_key` on the rule's action. |
+| `debounce_key` | string | No | Runs one session at a time for this key. See [Debounced Sessions](#debounced-sessions). Supports template strings. |
 
 ## Best Practices
 

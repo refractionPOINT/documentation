@@ -21,7 +21,7 @@ Output individually each detection, audit, deployment or log through an email. T
 - `from_email`: the email address set in the From field. Set it to an address your SMTP server accepts mail from. The default is a `limacharlie.io` address.
 - `username`: the username (if any) used to authenticate to the SMTP server.
 - `password`: the password (if any) used to authenticate to the SMTP server.
-- `secret_key`: (optional) an arbitrary shared secret used to compute an HMAC (SHA256) signature of the email to verify authenticity. The signature is in the body of the email. It covers the record as JSON, not the text produced by `template`. Unlike `password`, it cannot refer to a stored secret (`hive://secret/<name>`).
+- `secret_key`: (optional) an arbitrary shared secret used to compute an HMAC (SHA256) signature of the email to verify authenticity. The signature is in the body of the email. It covers the record as JSON, not the text produced by `template`. Like `password`, it can refer to a [secret](../../../7-administration/config-hive/secrets.md) as `hive://secret/<name>`.
 - `is_readable`: if 'true' the email format will be HTML and designed to be readable by a human instead of a machine.
 - `is_starttls`: no longer has any effect. LimaCharlie connects with TLS first, and switches to STARTTLS on its own when the server's port uses it.
 - `is_authlogin`: if 'true', authenticate using `AUTH LOGIN` instead of `AUTH PLAIN`.

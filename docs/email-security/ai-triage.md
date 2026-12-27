@@ -172,7 +172,7 @@ data:
 
   data:
     oid: routing.oid
-  # debounce_key is set on each rule in Step 4. It is not templated on the record.
+  # debounce_key is set on each rule in Step 4, because the rules use different IDs.
 
   plugins:
     - lc-essentials

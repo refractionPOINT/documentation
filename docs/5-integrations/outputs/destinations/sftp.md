@@ -9,6 +9,8 @@ Output events and detections over SFTP.
 - `secret_key`: the SSH private key to authenticate with.
 - `sec_per_file`: the number of seconds after which a file is cut and uploaded (default 120, maximum 3600).
 - `is_compression`: if set to "true", data will be gzipped before upload.
+- `is_indexing`: if set to "true", files are written under a time-based directory structure (`year/month/day/hour/`) instead of flat files with random names. Missing directories are created, `dir` included, so the user needs permission to create them.
+- `is_no_sharding`: with `is_indexing`, do not add a shard directory at the root of the files generated.
 - `is_json_list`: if set to "true", each file is a JSON list instead of newline-separated JSON.
 
 Example:

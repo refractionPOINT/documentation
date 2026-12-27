@@ -86,7 +86,7 @@ When you know the group, add `--help` to it to list its commands, for example `l
 
 ## Command index
 
-These are the main command groups, as of version 5.25.0. Run `limacharlie --version` to see which version you have, and `limacharlie --help` for the full list.
+These are the main command groups, as of version 5.26.0. Run `limacharlie --version` to see which version you have, and `limacharlie --help` for the full list.
 
 ### Account and setup
 
@@ -114,8 +114,8 @@ These are the main command groups, as of version 5.25.0. Run `limacharlie --vers
 
 | Group | What it does | Learn more |
 |-------|--------------|------------|
-| `cloud-adapter` | Manage the adapters that LimaCharlie runs for you | [Cloud-managed adapters](../2-sensors-deployment/adapters/cloud-managed.md) |
-| `external-adapter` | Manage the configuration of adapters you run yourself | [Adapters](../2-sensors-deployment/adapters/index.md) |
+| `cloud-adapter` | Manage the adapters that LimaCharlie runs for you | [Cloud Sensors](../7-administration/config-hive/cloud-sensors.md) |
+| `external-adapter` | Manage the configuration of adapters you run yourself | [Cloud-managed adapters](../2-sensors-deployment/adapters/cloud-managed.md) |
 | `usp` | Test the parsing of an adapter configuration before you deploy it | [Adapters](../2-sensors-deployment/adapters/index.md) |
 | `ingestion-key` | Manage the keys that external sources use to push data | `limacharlie ingestion-key --help` |
 | `output` | Manage where LimaCharlie sends your data | [Outputs](../5-integrations/outputs/index.md) |
