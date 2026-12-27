@@ -147,8 +147,8 @@ see it.
 
 ## Step values
 
-`run io` and the run canvas can show each step's input and output. Three
-things are needed:
+`run io` and the run canvas can show each step's input and output. Step data
+is off by default. Three things are needed:
 
 - The policy sets `inspect_step_values: true` and `inspect_seconds`. It is a
   grant, so turning it on is a new release.
@@ -159,6 +159,22 @@ things are needed:
 inspect_step_values: true
 inspect_seconds: 86400
 ```
+
+In the console, open the workflow, select the **Settings** tab and
+**Edit policy**, and turn on **Keep step data**. **Keep step data for
+(hours)** is 24 by default and up to 168. Saving writes these two settings. A
+run page that shows **Values hidden** because step data was off links there.
+
+- Turning it on applies to the runs that begin after you save. An older run
+  still answers `inspection_disabled`.
+- Turning it off also hides the step data of older runs: they answer
+  `authorization_revoked`. Turning it on again shows them again while their
+  window lasts.
+- Only callers with `workflow.evidence.get`, besides `workflow.run.get`, see
+  the values. For anyone else, reading them is refused, and the run canvas
+  shows the steps without their input and output.
+- `inspect_seconds` also bounds [`inspect_fields`](#capture-evidence-deliberately),
+  so changing the hours changes both.
 
 It does not need `inspect_fields`, which only selects the fields that
 `run inspect` returns.
