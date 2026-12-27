@@ -806,6 +806,11 @@ These reads use `lc@1`.
   `detection.get@1` and `lookup.get@1` answer `found: false`, `cases.link@1`
   refuses `detection_not_found`, and `cases.notes@1` refuses such a `note_id`
   with `invalid_request`.
+- `detection.get@1` does not return the detection's event. To have the event
+  in the run, let the rule pass it in `inputs` with
+  `event: {$path: detect/event}`, within the size limits of a start; see
+  [From a D&R rule](triggers.md#from-a-dr-rule). Or read the sensor's events
+  around the detection with `event.around@2`.
 - `event.around@2` returns the sensor's events closest to the detection, in
   the order of their time. Each row is one event as the sensor sent it, with
   `routing` (such as `event_type`, `event_time`, `this` and `parent`) and
@@ -824,9 +829,11 @@ These reads use `lc@1`.
   search service prices it at zero when Workflows asks before it runs it. A
   search that would be billed is refused with `search_not_free` before it
   starts. `query` is LCQL without the time range: `start_ms` and `end_ms` give
-  it. A query that aggregates, such as with `COUNT` or `GROUP BY`, returns no
-  rows, and the read fails. Validate a query with
-  `limacharlie search validate` first.
+  it. Validate a query with `limacharlie search validate` first.
+- A query can count and group. Each group is then one row, and a read
+  returns at most `limit` groups, up to 100. Sort the groups with
+  `ORDER BY`, so the first 100 are the ones you want. With more groups,
+  `partial` is `true`. See the [counting example](#count-events-with-a-search) below.
 
 - `search.query@1`, `event.around@2` and `sensor.list@2` wait up to 30
   seconds for their query; other platform reads have 10. An organization runs at most 8 of
@@ -878,6 +885,39 @@ fields and `mtd.projection` is `true`:
            "data": {"host": "ws1", "sid": "..."}}],
  "count": 1, "partial": false}
 ```
+
+### Count events with a search
+
+A query that counts and groups returns one row per group. This activity
+lists the 100 programs that started most often in the last day, with the
+same `[reads.search]` as above:
+
+```python
+def top_programs(ctx, inputs):
+    query = ("* | NEW_PROCESS | * | event/FILE_PATH as path COUNT(event) as n "
+             "GROUP BY(path) ORDER BY(n desc)")
+    found = ctx.read("search", {"query": query, "start_ms": ctx.clock - 86_400_000,
+                               "end_ms": ctx.clock, "limit": 100}, key="top")
+    top = [{"path": row["data"]["path"], "count": row["data"]["n"]} for row in found["rows"]]
+    return {"top": top, "complete": not found["partial"]}
+```
+
+```json
+{"rows": [{"mtd": {"id": "...", "ts": 0, "stream": "event", "projection": true},
+           "data": {"n": 17267, "path": "/usr/bin/getconf"}}],
+ "count": 1, "partial": false}
+```
+
+- `data` holds the group's fields and its count. `mtd.ts` is `0`, because a
+  group has no single time.
+- The read keeps the first `limit` groups in the order of `ORDER BY`.
+  Without it, the order is not defined, and neither is which groups you get.
+- `partial` is `true` when there were more groups than `limit` or the rows
+  were over 48 KiB, so some groups are missing. It is also `true` when the
+  search service skipped some events, so a count can be low.
+- A count reads every event of the window, while a plain search stops at its
+  first rows. Keep the window as short as the question allows: the step's
+  wait for its query, above, applies to counts too.
 
 ## Notify a person
 

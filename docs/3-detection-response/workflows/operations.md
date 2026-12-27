@@ -553,8 +553,8 @@ kept, which the list leaves out. With `--all` it is the sum of all pages.
 
 The history of a run keeps each event for 60 days from the event. A run that
 started with a delay, or was open for more than 30 days, can lose its oldest
-events before the run itself is gone. For such a run the
-list is refused with `not_found` and the reason `HISTORY_GONE`, never answered
+events before the run itself is gone. Once an event of a run's history is
+gone, the list is refused with `not_found` and the reason `HISTORY_GONE`, never answered
 short or empty, and `run graph` has `incomplete: true`: every count of the
 graph is at least what it says. The refusal can also come after the first page
 when an older version of the platform wrote part of the history. It voids the
@@ -760,6 +760,14 @@ every check.
 | `missing` | The stored event could not be found |
 | `stopped` | An [emergency stop](governance.md#emergency-stop) holds the workflow |
 | `summary` | More than 60 drops in a minute, added up in one event |
+
+A full key queue refuses new events, and says so. `workflow_limit_reached`
+with `limit: queue_full` comes when the refusals start, and
+`refusals_last_hour` of `workflow health get` counts them under
+`queue_full`. `workflow_queue_full` comes once `monitor.queue_depth` events
+wait in all the workflow's queues together, so it warns before a refusal
+only when that number is below the limit that refuses. To size the queues
+for a burst, see [Keyed starts](triggers.md#keyed-starts).
 
 ```json
 {
