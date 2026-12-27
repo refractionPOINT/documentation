@@ -124,7 +124,9 @@ workflow in it.
 ## Permissions
 
 Grant each responsibility explicitly. Users and API keys are equal: the
-permissions decide what a caller can do.
+permissions decide what a caller can do. To see or decide about a run that
+worked with a sensor under an `acl:` tag, the caller also has to be a member of
+that scope: see [Restricted runs](operations.md#restricted-runs).
 
 | Responsibility | Permissions |
 | --- | --- |

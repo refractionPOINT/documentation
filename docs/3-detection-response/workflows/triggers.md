@@ -78,7 +78,9 @@ limacharlie --oid "$OID" workflow queue list score-entity
 
 `--delay` takes `90`, `90s`, `15m`, `1h30m` or `2d`. `queue list` pages the
 queue: each entry has the source organization, key, depth, first event
-time, flush and pending flags, and the owner run.
+time, flush and pending flags, and the owner run. Entries of
+[restricted runs](operations.md#restricted-runs) are left out for callers
+outside the scope, and `withheld` counts them.
 
 These policy fields bound keyed starts. All are live controls.
 
@@ -231,24 +233,15 @@ Two things have to know the scope, and they are separate:
    the step waits and then ends with
    [`detection_not_stored`](actions.md#detections-events-and-searches).
 
-!!! warning "Whoever may read the workflow's runs sees what the rule passed in"
-    The scope protects the sensor, not the run, and nobody has to be in the
-    scope to read a run:
+The run is then [restricted to the same scopes](operations.md#restricted-runs).
+Everybody else with `workflow.run.get` sees that it ran, when, and how it
+ended, but not what it is about. Only members of the scopes can approve its
+actions. So add the people who read and approve these runs to the scopes too.
 
-    - Everyone with `workflow.run.get` sees the run's `key`, and the sensor
-      and detection it is about.
-    - The policy decides who else sees values: with
-      [`inspect_step_values`, `inspect_fields` or `capture`](data.md), people
-      with `workflow.evidence.get` read inputs, results and what steps read.
-    - People who get its approval requests and messages see what the workflow
-      puts in them.
-
-    The other actions that pass content on, such as `extension request`, work
-    the same way, and that is why the author of the rule has to name the scope.
-
-To keep content out of the runs, pass in only what the workflow needs, such as
-the detection ID. Put nothing from a restricted event in `key`, and leave
-inspection and capture off in the policy.
+!!! warning "The scope does not follow what the workflow sends out"
+    A message, a ticket, a table record or a case that the workflow writes is
+    open to everybody who can read it there. Put no restricted content in
+    them that those people may not see.
 
 For many organizations with one configuration, use the same scope names and
 the same name for the workflow's API key everywhere: scope records match a key
@@ -260,8 +253,9 @@ scope records, so create those with the API or the CLI.
 
 A start in a [home
 organization](multi-org.md#send-detections-to-a-home-organization) follows the
-same rule. The scopes are those of the rule's organization. They mean nothing
-in the home organization, where that one's permissions decide who reads the run.
+same rule. The scopes are those of the rule's organization, and a user needs
+both: `workflow.run.get` in the home organization, and membership in the scope
+in the rule's organization. See [Who holds a scope](operations.md#who-holds-a-scope).
 
 ### When a start can't begin at once
 

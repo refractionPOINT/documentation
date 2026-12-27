@@ -109,6 +109,10 @@ named people:
 - Somebody not on the list is refused with `DECIDER_NOT_ALLOWED`. The
   approval's `deciders` lists who may decide, and says whether you may now
   (`may_decide`).
+- For a [restricted run](operations.md#restricted-runs), an approver also has
+  to hold every scope of the run. Otherwise the decision is refused with
+  `ACL_CONTENT_RESTRICTED`. Nothing checks this when the policy is saved, so
+  add the approvers to the scope first.
 
 ```bash
 limacharlie --oid "$OID" workflow policy update contain-host \

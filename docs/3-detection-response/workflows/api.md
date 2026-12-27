@@ -144,6 +144,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `REVISION_CHANGED`, `STATE_CHANGED` | The object changed, or its state does not allow this |
 | `NOT_FOUND` | No such object in this organization, or its retention ended |
 | `NOT_ALLOWED` | The caller or the policy does not allow this |
+| `ACL_CONTENT_RESTRICTED` | The run is [restricted](operations.md#restricted-runs) by an `acl:` scope that the caller does not hold. `message` names the scopes. |
 | `NOT_ACTIVE` | The workflow has no live release |
 | `POLICY_PAUSED`, `POLICY_CHANGED` | The policy pauses the workflow, or no longer allows this for the run |
 | `TRIGGER_NOT_ALLOWED` | The policy or the package does not allow this kind of start, such as `allow_manual` |

@@ -313,6 +313,89 @@ jq .at job.json > at.json
 `at` holds the step ID, the branch or item path and the attempt. Several jobs
 can have the same step ID, so compare the path too.
 
+## Restricted runs
+
+An [`acl:` tag](../../7-administration/access/resource-acls.md) keeps the
+events and detections of a sensor to the members of a scope. A run that got
+such content keeps it to them too. `acl_scopes` in `run get` and `run list`
+lists the scopes of a run, each with its organization in `source_oid`. Only
+who holds all of them sees what the run holds.
+
+### Which scopes a run has
+
+| What the run gets | Scopes |
+| --- | --- |
+| A start by a D&R rule, or a queued event of one | The `acl:` tags of what the rule matched |
+| `detection.get@1`, `event.around@2`, `sensor.get@2` | The `acl:` tags of the sensor at that time |
+| `search.query@1`, `lookup.get@1`, the `cases.*` reads and the `mail.*` reads and actions | **Every scope that the workflow's `identity` holds** |
+| A child run | What the child has counts for the runs above it, and a child begins with the scopes of its parent |
+| Inputs of a manual or API start, a signed webhook or a schedule | None. Whoever sends them decides what is in them. |
+| Reads of names, counts and states, such as `sensor.list@2` | None |
+| HTTP calls, Okta, Jira and answers of an AI agent | None |
+
+A search or a case does not say which sensors its content came from. That is
+why such a read counts as content of every scope that the key holds. The same
+goes for a detection without a sensor, and for tags that cannot be read.
+
+!!! tip "Give the workflow's key only the scopes it needs"
+    With one key in every scope, each run that searches or reads a case is
+    restricted by all of them, and only people who hold all of them can read
+    it or approve its actions. Use a key of its own for each workflow, and
+    make it a member of only the scopes whose content the workflow reads.
+
+- Scopes are added while a run works, and never removed. A run stays
+  restricted after the tag is gone.
+- A scope with [`warn_only`](../../7-administration/access/resource-acls.md#warn-only-mode)
+  restricts no run.
+- A run that got its content before the scope was enforced stays open. Runs
+  are kept for 30 days after they end.
+- What a workflow writes to a [table](data.md#shared-tables), a case or a
+  message has no scope. Everybody who can read the table, the case or the
+  message sees it, so do not copy restricted content there.
+
+### What others see
+
+Somebody outside the scope still needs to know that the run exists. With
+`workflow.run.get`, they see its ID, workflow, release, state, D&R rule, kind
+of trigger, times, parent run and the ID of the step that failed. They do not see
+its key, what it is about, who started it, or why it failed.
+`content_withheld` says why:
+
+| `content_withheld` | Meaning |
+| --- | --- |
+| `not_in_scope` | You do not hold all of the run's `acl_scopes` |
+| `scopes_unread` | Your scopes could not be read just now. Try again. |
+
+| Somebody outside the scope | Result |
+| --- | --- |
+| Reads the run's jobs, events, changes, graph, values, evidence, replays or approvals | Refused with `ACL_CONTENT_RESTRICTED`. The `message` names the scopes. |
+| Approves, denies, signals, settles or recovers | Refused with `ACL_CONTENT_RESTRICTED`. An approval that no member of the scope decides runs out. |
+| Answers by [reference](requests.md#answer-from-another-system) with an API key | `NO_SUCH_WAIT`. An answer signed with the webhook secret still arrives. |
+| Searches with `--find` | The run is not in the answer. A page can be short or empty and still have a `cursor`, which shows that more runs match. |
+| Lists the queue | The run's entries are left out, and `withheld` says how many of that page. `queued` and `pending_keys` count them. |
+| Cancels the run, or uses an [emergency stop](governance.md#emergency-stop) | Works as for every run |
+
+Health events and messages about approvals go to people whom Workflows does
+not know, so they say less for everybody. The events have no `key`, `subject`
+or failure `reason` of a restricted run, and no `effect_id` for a step in a
+`w.map`. The messages do not say which action waits. Open the run to see it.
+
+Somebody who may start the workflow and guesses the `key` of a restricted run
+can learn that such a run exists. Do not use a secret as a `key`.
+
+### Who holds a scope
+
+The members in the [scope record](../../7-administration/access/resource-acls.md#scope-records)
+do. A change of the members counts for runs within about 6 minutes at most.
+That holds for somebody who was removed, too: until then, they may still read
+restricted runs.
+
+In a [home organization](multi-org.md#send-detections-to-a-home-organization),
+a run has the scopes of the tenant that the detection came from. A user who is
+a member of the scope in the tenant sees the run. An organization API key of
+the home organization does not, because a scope names only keys of its own
+organization.
+
 ## See what a run changed
 
 ```bash
