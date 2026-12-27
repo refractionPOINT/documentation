@@ -297,7 +297,8 @@ it, and don't wait for a turn of their own.
   [`workflow_trigger_refused`](operations.md#health-events) event for it.
 - The workflow's organization gets one
   [`workflow_starts_late`](operations.md#health-events) event per workflow
-  and outage, not one per start. `too_old` in it counts the refused ones.
+  and outage, not one per start. In it, `too_old` counts the starts that
+  were too old.
 - `run get` shows `late_ms`, how many milliseconds later than asked the run
   began. It is absent for a run that began on time.
 
