@@ -105,6 +105,18 @@ does not build a queue. When the owner run fails or is cancelled, its
 ownership ends and leftover events start a successor run with
 `trigger.kind = "key"`.
 
+Size the queue for the largest burst. Set `queue.max_per_key` to the
+largest burst you expect for one key, minus what the workflow takes out
+meanwhile. If you don't know it, use 10,000, the highest value. Keep
+`queue.max_total` above what all keys can hold at once. To see refusals,
+`workflow health get` counts them per limit in `refusals_last_hour`, with
+`queue_full` for full queues. `monitor.queue_depth` warns before
+anything is refused: `workflow_queue_full` comes when that many events wait
+in all the workflow's queues together. It counts every key, so to hear
+before one hot key fills, set it below `queue.max_per_key`. See
+[Health events](operations.md#health-events). To empty a burst into one
+record, see [Empty a burst into one record](language.md#empty-a-burst-into-one-record).
+
 ## From a D&R rule
 
 The `start workflow` response action starts a run, or queues an event for
@@ -146,6 +158,32 @@ On `target: detection` the detection's fields are at the top level: write
 `.priority`, `.routing.hostname`, `.detect_id` and `$path: priority`, not
 `.detect.priority`. The detection's original event is under `detect/`, for
 example `$path: detect/event/COMMAND_LINE`.
+
+`detection.get@1` does not return that event, so pass what the workflow
+needs in `inputs`. One line passes the whole event with its JSON types:
+
+```yaml
+    inputs:
+      detect_id: '{{ .detect_id }}'
+      event: {$path: detect/event}
+```
+
+The rendered inputs must fit in 64 KiB, or 16 KiB with a `key`. A larger
+start is refused, and the rule's organization gets
+[`workflow_trigger_refused`](operations.md#health-events). For events that
+can be large, pass chosen fields instead, and cut long ones. This passes the
+first 4,000 characters of the command line and says whether it was cut:
+
+```yaml
+    inputs:
+      command: '{{ printf "%.4000s" (default "" .detect.event.COMMAND_LINE) }}'
+      command_cut: '{{ $c := default "" .detect.event.COMMAND_LINE }}{{ ne (printf "%.4000s" $c) $c }}'
+```
+
+The cut counts characters and the limits count bytes, up to 4 per
+character. See [Shorten a long value](../../4-data-queries/template-strings.md#shorten-a-long-value).
+A workflow can also read the events around the detection later with
+[`event.around@2`](actions.md#detections-events-and-searches).
 
 | Field | Rules |
 | --- | --- |

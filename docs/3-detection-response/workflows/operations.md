@@ -761,6 +761,14 @@ every check.
 | `stopped` | An [emergency stop](governance.md#emergency-stop) holds the workflow |
 | `summary` | More than 60 drops in a minute, added up in one event |
 
+A full key queue refuses new events, and says so. `workflow_limit_reached`
+with `limit: queue_full` comes when the refusals start, and
+`refusals_last_hour` of `workflow health get` counts them under
+`queue_full`. `workflow_queue_full` comes once `monitor.queue_depth` events
+wait in all the workflow's queues together, so it warns before a refusal
+only when that number is below the limit that refuses. To size the queues
+for a burst, see [Keyed starts](triggers.md#keyed-starts).
+
 ```json
 {
   "routing": {
