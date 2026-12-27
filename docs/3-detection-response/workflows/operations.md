@@ -995,10 +995,17 @@ reason `denied`. A vote that was cast stays, also when its voter leaves
 `approvers` or loses `workflow.approve` later. A vote cannot be withdrawn. The
 only way to undo it is to deny, which ends the approval for everyone.
 
-If more than 64 people gave input to a run, or Workflows
-cannot tell who sent one of the inputs, nobody can decide its approvals and
-they wait until they expire. Keep people who approve out of the group that
-sends keyed events by hand.
+If more than 64 people gave input to a run, or Workflows cannot tell who sent
+one of the inputs, nobody can decide its approvals and they wait until they
+expire. Keep people who approve out of the group that sends keyed events by
+hand.
+
+The event of each vote and decision names who cast it in `decided_by`:
+`user:<uid>` or `apikey:<key-id>`, with `decided_by_label` for display.
+
+An old approval cannot authorize a changed intent, another branch or a later
+run. A denied, expired or cancelled approval does not permit the effect to run.
+A release review and a run approval are separate decisions.
 
 #### When the policy changed while the run waited
 
@@ -1016,13 +1023,6 @@ created it again, took the operation out of it, or lowered a limit. Then:
 - `run approval` is refused with `denied`, so take what the denial needs from
   [the job](#find-one-job): `approval_id`, `intent_sha256` and `revision`.
   Then use `run decide` with `--decision deny`.
-
-The event of each vote and decision names who cast it in `decided_by`:
-`user:<uid>` or `apikey:<key-id>`, with `decided_by_label` for display.
-
-An old approval cannot authorize a changed intent, another branch or a later
-run. A denied, expired or cancelled approval does not permit the effect to run.
-A release review and a run approval are separate decisions.
 
 ## Send a signal
 
