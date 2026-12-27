@@ -285,7 +285,8 @@ notes = "write"
 }
 ```
 
-The profile maps `notes` to the `host-notes` table.
+The profile maps `notes` to the `host-notes` table, whose definition has
+`columns: {owner: string}`.
 `workflow policy draft` writes these grants, with a placeholder for the
 Secret's name. The script holds only the Secret's value and signs each
 request:

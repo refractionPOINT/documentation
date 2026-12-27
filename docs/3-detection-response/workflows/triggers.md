@@ -110,11 +110,12 @@ largest burst you expect for one key, minus what the workflow takes out
 meanwhile. If you don't know it, use 10,000, the highest value. Keep
 `queue.max_total` above what all keys can hold at once. To see refusals,
 `workflow health get` counts them per limit in `refusals_last_hour`, with
-`queue_full` for full queues. To hear before anything is refused, set
-`monitor.queue_depth` below `queue.max_total`: `workflow_queue_full` comes
-when that many events wait in all the workflow's queues. See
+`queue_full` for full queues. `monitor.queue_depth` warns before
+anything is refused: `workflow_queue_full` comes when that many events wait
+in all the workflow's queues together. It counts every key, so to hear
+before one hot key fills, set it below `queue.max_per_key`. See
 [Health events](operations.md#health-events). To empty a burst into one
-record, see [Batch events per key with `collect`](language.md#batch-events-per-key-with-collect).
+record, see [Empty a burst into one record](language.md#empty-a-burst-into-one-record).
 
 ## From a D&R rule
 

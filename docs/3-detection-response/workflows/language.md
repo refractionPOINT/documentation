@@ -652,7 +652,6 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, alert):
-    await w.sleep("gather", seconds=60)
     first = await w.collect("first", max_items=256, release=False, timeout_s=60)
     second = await w.collect("second", max_items=256, release=False, timeout_s=60)
     third = await w.collect("third", max_items=256, timeout_s=60)
@@ -668,13 +667,22 @@ def tally(ctx, inputs):
 ```
 
 `workflow.toml` declares the table alias (`[tables] bursts = "write"`) and
-the `tally` activity. Start the workflow with a
-[keyed start](triggers.md#keyed-starts) whose key is the host. Each run
-takes its own alert and up to 768 queued ones, and adds their number to the
-host's record. A burst of 3,000 alerts gives at least four runs and one
-record that says 3,000. The activity is where you would also count by rule
-or keep the first and last time. Size `queue.max_per_key` for the burst, as
-[Keyed starts](triggers.md#keyed-starts) explains.
+the `tally` activity. The `workflow_table` record that the alias maps to
+needs a number column for `incr`, such as `columns: {alerts: number}`.
+
+Start the workflow with a [keyed start](triggers.md#keyed-starts) whose key
+is the host and whose `delay` is a minute, such as `delay: 1m`. The first run
+waits that minute while alerts queue, then takes its own alert and up to 768
+queued ones, and adds their number to the host's record. The runs after it
+start without the delay and drain the rest. A burst of 3,000 alerts gives at
+least four runs and one record that says 3,000. The activity is where you
+would also count by rule or keep the first and last time. Size
+`queue.max_per_key` for the burst, as [Keyed starts](triggers.md#keyed-starts)
+explains.
+
+The count is exact only while every run completes. A `collect` takes its
+events out of the queue, so a run that fails after it does not pass them on,
+and the record then counts fewer.
 
 ## Group alerts by a key
 
