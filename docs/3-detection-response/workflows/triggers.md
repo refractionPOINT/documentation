@@ -286,6 +286,9 @@ after more than two hours, raise the limit. If many alerts belong together,
 give them a [key](#keyed-starts): events of a key that already has a run join
 it, and don't wait for a turn of their own.
 
+After an outage, the late alerts of a key can come in more and smaller runs
+than usual, because their delay is already over when they arrive.
+
 - A late start is checked when it arrives, against the policy, release,
   limits and budgets in force then. A paused or inactive workflow, or a rule
   that is no longer allowed, refuses it. Lifting a pause does not bring back
