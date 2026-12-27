@@ -11,7 +11,8 @@ Both branches return the original input. Neither contacts a provider.
 You need a test organization with Workflows enabled, and a user or API key
 with `org.get`, `workflow.get`, `workflow.set`, `workflow_policy.get`,
 `workflow_policy.set`, `workflow.exec`, `workflow.run.get` and `ext.request`
-in it. Set `OID` to its ID.
+in it. Set `OID` to its ID. No role includes the Workflows permissions, not
+even Owner: see [Get access](index.md#get-access) to add them.
 
 `sync push` uses the
 [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md).
@@ -22,20 +23,23 @@ Subscribe the organization to it once, with a user or key that has
 limacharlie extension subscribe --name ext-infrastructure --oid "$OID"
 ```
 
-You need Linux or macOS with CPython 3.13 installed. On Windows, use WSL 2 or
+A workflow that reads, opens or changes cases also needs the organization
+subscribed to Cases (`ext-cases`). Right after that subscription, its case
+steps can answer `access_denied` for up to 5 minutes: wait, and run it again.
+
+You need Linux, or macOS 13 or later, with CPython 3.13 installed. On Windows, use WSL 2 or
 a Linux container.
 
 ## Install the CLI
 
-Workflows needs `limacharlie` 5.25.0 or later. Version 5.25.0 cannot
-download the toolchain yet, so building and testing a project wait for a
-later release.
+Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
+earlier version needs `workflow lock` again.
 
 ```bash
-pip install limacharlie pytest
+pip install --upgrade 'limacharlie>=5.26.0' pytest
 ```
 
-The first command below, `workflow init`, downloads the compiler, about 7 MB,
+The first command below, `workflow init`, downloads the compiler, about 6 MB,
 and says so. There is nothing else to install. See
 [Set up](projects.md#set-up) for the details.
 

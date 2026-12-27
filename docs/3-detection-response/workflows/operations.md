@@ -441,8 +441,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
 | `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
-| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key` |
-| `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
+| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. |
+| `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. One exception: right after an organization subscribes to Cases, its case steps can answer `access_denied` for up to 5 minutes, so wait and run it again. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
@@ -553,8 +553,8 @@ kept, which the list leaves out. With `--all` it is the sum of all pages.
 
 The history of a run keeps each event for 60 days from the event. A run that
 started with a delay, or was open for more than 30 days, can lose its oldest
-events before the run itself is gone. For such a run the
-list is refused with `not_found` and the reason `HISTORY_GONE`, never answered
+events before the run itself is gone. Once an event of a run's history is
+gone, the list is refused with `not_found` and the reason `HISTORY_GONE`, never answered
 short or empty, and `run graph` has `incomplete: true`: every count of the
 graph is at least what it says. The refusal can also come after the first page
 when an older version of the platform wrote part of the history. It voids the
@@ -760,6 +760,14 @@ every check.
 | `missing` | The stored event could not be found |
 | `stopped` | An [emergency stop](governance.md#emergency-stop) holds the workflow |
 | `summary` | More than 60 drops in a minute, added up in one event |
+
+A full key queue refuses new events, and says so. `workflow_limit_reached`
+with `limit: queue_full` comes when the refusals start, and
+`refusals_last_hour` of `workflow health get` counts them under
+`queue_full`. `workflow_queue_full` comes once `monitor.queue_depth` events
+wait in all the workflow's queues together, so it warns before a refusal
+only when that number is below the limit that refuses. To size the queues
+for a burst, see [Keyed starts](triggers.md#keyed-starts).
 
 ```json
 {
@@ -1076,9 +1084,8 @@ target yourself first. The action stays open past the run's time limit, until
 somebody settles it or its answer comes.
 
 Open the original job in **Runs**. Enter an audit ticket ID or another
-reference under **How do you know?**. **Check again automatically** checks for
-a verified result. **Yes, it is there** (`applied`) and **No, it is not there**
-(`not_applied`) [settle the step](#settle-it-as-applied-or-not-applied)
+reference in **Evidence**. **Look up receipt** checks for a verified result.
+**Applied** and **Not applied** [settle the step](#settle-it-as-applied-or-not-applied)
 and move the run. A [hold release](#release-a-hold-for-future-changes) does
 not.
 
@@ -1239,7 +1246,7 @@ all syncs on one ticket pair. Only the original job shows `held_reservation`
 2. If the reply is unavailable and you have verified that a new change is
    safe, release the hold as a user or an API key with `workflow.run.get`,
    `workflow.approve` and `workflow.exec`.
-3. On the original job, enter the reference under **How do you know?**. Confirm that
+3. On the original job, enter the reference in **Evidence**. Confirm that
    you checked the destination, select **Release hold** and confirm the
    specific quota change or ticket pair. With the CLI:
 

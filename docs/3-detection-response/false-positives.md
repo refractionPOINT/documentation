@@ -4,6 +4,13 @@ To reduce the number of false positives, you may want to create false positive (
 
 There are multiple ways to create a false positive rule in LimaCharlie web app.
 
+!!! warning "A hidden detection is gone for good"
+    An FP rule drops a matching detection before LimaCharlie stores it. Nothing keeps a copy. The detection is not in the detection list or in searches, opens no case, reaches no [output](../5-integrations/outputs/index.md), and runs no D&R rule with [`target: detection`](alternate-targets.md), so it starts no workflow from such a rule. Deleting the FP rule does not bring it back; only later detections show again.
+
+    A rule that matches too much can hide a real attack. Match the detection name (`cat`) and the narrowest field that explains the false positive, and give a temporary rule an expiry date.
+
+    The FP rule hides the detection, not the event. The other actions of the D&R rule that reported it still run, such as a `start workflow` next to the `report`.
+
 Have multiple organizations?
 
 Similar to detection & response rules, false positive rules are created on a per tenant level. This means that if you have more than one organization you want to apply the rule to, you will want to:
@@ -89,7 +96,7 @@ value: web-server-2
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    You need a valid API key with the `fp.ctrl` permission.
+    You need a valid API key with the `fp.ctrl` permission. It covers listing, reading, creating, changing and deleting FP rules.
     See [API Keys](../7-administration/access/api-keys.md) for setup instructions.
 
 ### List FP Rules
