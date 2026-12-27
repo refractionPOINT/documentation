@@ -259,9 +259,8 @@ in the rule's organization. See [Who holds a scope](operations.md#who-holds-a-sc
 
 ### When a start can't begin at once
 
-An alert whose workflow can't start right away is not lost. When the
-workflow engine does not answer, Workflows keeps the start and runs it later,
-once the engine is back.
+When the workflow engine does not answer, Workflows keeps the start and runs
+it once the engine is back, as long as it is not older than the policy allows.
 
 In a burst of alerts that comes faster than Workflows takes it, some starts
 also wait. They can arrive minutes late, and out of order within a key.
@@ -279,6 +278,14 @@ The policy's `max_start_delay_seconds` says how late a start may still begin:
 that could not begin on time is refused. No start ever begins more than 6
 hours late. Change it like any [live control](governance.md#live-controls).
 
+After an outage, or in a flood of alerts, the starts that wait begin bit by
+bit and not in order. With many thousands of them, some can get older than
+this limit before their turn. They are refused as `START_TOO_OLD`, and both
+organizations are told, as below. If your alerts are still worth handling
+after more than two hours, raise the limit. If many alerts belong together,
+give them a [key](#keyed-starts): events of a key that already has a run join
+it, and don't wait for a turn of their own.
+
 - A late start is checked when it arrives, against the policy, release,
   limits and budgets in force then. A paused or inactive workflow, or a rule
   that is no longer allowed, refuses it. Lifting a pause does not bring back
@@ -290,7 +297,7 @@ hours late. Change it like any [live control](governance.md#live-controls).
   [`workflow_trigger_refused`](operations.md#health-events) event for it.
 - The workflow's organization gets one
   [`workflow_starts_late`](operations.md#health-events) event per workflow
-  and outage, not one per start.
+  and outage, not one per start. `too_old` in it counts the refused ones.
 - `run get` shows `late_ms`, how many milliseconds later than asked the run
   began. It is absent for a run that began on time.
 
