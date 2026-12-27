@@ -1013,7 +1013,7 @@ The live policy may no longer allow the run: somebody removed the policy or
 created it again, took the operation out of it, or lowered a limit. Then:
 
 - An approval is refused with `POLICY_CHANGED` or `LIMIT_REACHED`.
-- A denial is always accepted. The run ends as `blocked` with the reason
+- A denial by somebody who may deny is still accepted. The run ends as `blocked` with the reason
   `denied`. The workflow's own steps for a denial
   ([`except Denied`](language.md#continue-after-a-denial-or-no-answer)) do not run.
 - `approvers` still says who may deny. A child run whose policy has no list
