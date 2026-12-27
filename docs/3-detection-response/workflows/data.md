@@ -255,6 +255,51 @@ and exits with status 4 and the `conflicts`. Each change prints its
 idempotency key on standard error before it is sent: reuse it with
 `--idempotency-key` if the outcome was uncertain.
 
+`workflow_policy.set` can also widen what a workflow may do, so don't give
+it to a script that only fills a table. To let a script write to one table,
+give it a [signed webhook](triggers.md#signed-webhooks) to a small workflow
+whose policy may write only that table:
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, note):
+    await w.table_write("save", ops=[{"table": "notes", "key": note["host"], "op": "merge",
+                                      "value": {"owner": note["owner"]}}])
+    return note
+```
+
+```toml
+triggers = ["webhook"]
+
+[tables]
+notes = "write"
+```
+
+```json
+{
+  "webhook_secret": "hive://secret/host-notes-webhook",
+  "tables": {"host-notes": "write"}
+}
+```
+
+The profile maps `notes` to the `host-notes` table.
+`workflow policy draft` writes these grants, with a placeholder for the
+Secret's name. The script holds only the Secret's value and signs each
+request:
+
+```bash
+limacharlie --oid "$OID" --output json workflow webhook sign host-notes --secret-file key.bin \
+  --delivery-id "$DELIVERY_ID" --file note.json > signed.json
+limacharlie --oid "$OID" workflow webhook send --file signed.json
+```
+
+Give the workflow a Secret that no other policy names. Then the Secret can
+start only this workflow, and the workflow can write only this table. The
+script needs no LimaCharlie permission at all.
+
 `POST /records/change` applies an atomic batch of 1 to 32 operations over
 at most 4 tables, each `(table, key)` once:
 

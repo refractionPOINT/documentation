@@ -635,6 +635,47 @@ more = await w.collect("batch", max_items=256, timeout_s=60)
   limits, so a run that collected events can be replayed. A batch over those
   limits marks the capture partial, with the reason.
 
+### Empty a burst into one record
+
+A test suite on one build host raises thousands of alerts in a few minutes.
+A flow has no loop, but it doesn't need one to count them all into one
+record:
+
+- One run can hold several `collect` steps, each taking up to 256 events.
+- Events still queued when the run lets go of the key start the next run at
+  once, without the rule's delay.
+- Every run adds to the same table record.
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, alert):
+    await w.sleep("gather", seconds=60)
+    first = await w.collect("first", max_items=256, release=False, timeout_s=60)
+    second = await w.collect("second", max_items=256, release=False, timeout_s=60)
+    third = await w.collect("third", max_items=256, timeout_s=60)
+    tally = await w.activity("tally", "tally", {"alert": alert, "batches": [first, second, third]})
+    await w.table_write("add", ops=[{"table": "bursts", "key": trigger["key"], "op": "incr",
+                                     "column": "alerts", "by": tally["count"]}])
+    return tally
+```
+
+```python
+def tally(ctx, inputs):
+    return {"count": 1 + sum(len(batch) for batch in inputs["batches"])}
+```
+
+`workflow.toml` declares the table alias (`[tables] bursts = "write"`) and
+the `tally` activity. Start the workflow with a
+[keyed start](triggers.md#keyed-starts) whose key is the host. Each run
+takes its own alert and up to 768 queued ones, and adds their number to the
+host's record. A burst of 3,000 alerts gives at least four runs and one
+record that says 3,000. The activity is where you would also count by rule
+or keep the first and last time. Size `queue.max_per_key` for the burst, as
+[Keyed starts](triggers.md#keyed-starts) explains.
+
 ## Group alerts by a key
 
 Three alerts about one person should give one case, not three. For an MSSP,

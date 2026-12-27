@@ -752,6 +752,13 @@ its parent. Failures and limit events need no configuration. Threshold
 events need the matching `monitor` field. Events fire on changes, not on
 every check.
 
+A full key queue refuses new events, and says so. `workflow_limit_reached`
+with `limit: queue_full` comes when the refusals start, and
+`refusals_last_hour` of `workflow health get` counts them under
+`queue_full`. `workflow_queue_full` warns earlier, once `monitor.queue_depth`
+events wait. To size the queues for a burst, see
+[Keyed starts](triggers.md#keyed-starts).
+
 | `workflow_events_dropped` reason | Cause |
 | --- | --- |
 | `expired` | No run owned the key for `queue.ttl_seconds`, see [Keyed starts](triggers.md#keyed-starts), or the event waited 90 days since it was received |
