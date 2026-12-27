@@ -34,6 +34,10 @@ Keep the key with the exact request and repeat it to recover a lost reply;
 a new key can start another run. A receipt is not a result: read the run to
 follow it. One caller can start 36,000 runs an hour in an organization.
 
+While no workflow engine of the region is ready, such as during an update,
+a start is refused with `unavailable` and nothing happens. Send the same
+request again with the same idempotency key; see [Errors](api.md#errors).
+
 ## Keyed starts
 
 A start with a `key` batches events per entity. The key space is
@@ -172,8 +176,9 @@ needs in `inputs`. One line passes the whole event with its JSON types:
       event: {$path: detect/event}
 ```
 
-The rendered inputs must fit in 64 KiB, or 16 KiB with a `key`. A larger
-start is refused, and the rule's organization gets
+The rendered inputs must fit in 64 KiB. Over that, the rule cannot make the
+start, and the rule's organization gets an error that names the rule. With a
+`key`, Workflows refuses inputs over 16 KiB, and the rule's organization gets
 [`workflow_trigger_refused`](operations.md#health-events). For events that
 can be large, pass chosen fields instead, and cut long ones. This passes the
 first 4,000 characters of the command line and says whether it was cut:
