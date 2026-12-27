@@ -1020,9 +1020,10 @@ created it again, took the operation out of it, or lowered a limit. Then:
   any more uses the list of the nearest run above it that has one. Without
   any list, everybody with `workflow.approve` may deny, except the person who
   started the run or gave it input.
-- `run approval` is refused with `denied`, so take what the denial needs from
-  [the job](#find-one-job): `approval_id`, `intent_sha256` and `revision`.
-  Then use `run decide` with `--decision deny`.
+- The request can no longer be read. The console says so and offers no
+  decision, and `run approval` is refused with `denied`. Deny with the CLI:
+  save [the job](#find-one-job), and use `run decide` as above with
+  `--decision deny`. Or cancel the run.
 
 ## Send a signal
 
