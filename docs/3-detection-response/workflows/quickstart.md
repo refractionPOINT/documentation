@@ -8,11 +8,11 @@ Build a workflow that takes a Boolean field called `flag`. When `flag` is
 true, the workflow takes the `review` branch. Otherwise it takes `skip`.
 Both branches return the original input. Neither contacts a provider.
 
-You need a test organization with Workflows enabled, and a user or API key
-with `org.get`, `workflow.get`, `workflow.set`, `workflow_policy.get`,
-`workflow_policy.set`, `workflow.exec`, `workflow.run.get` and `ext.request`
-in it. Set `OID` to its ID. No role includes the Workflows permissions, not
-even Owner: see [Get access](index.md#get-access) to add them.
+Workflows is in development and [not yet open to customers](index.md). The
+quickstart needs a test organization, and a user or API key with `org.get`,
+`workflow.get`, `workflow.set`, `workflow_policy.get`, `workflow_policy.set`,
+`workflow.exec`, `workflow.run.get` and `ext.request` in it. Set `OID` to its
+ID.
 
 `sync push` uses the
 [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md).
