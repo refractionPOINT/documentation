@@ -145,7 +145,7 @@ Use it to roll out a scope without locking out analysts or cutting a SIEM feed b
 - The org keeps one error entry per scope, holding the most recent violation. Reports are throttled to about one per scope every 15 minutes.
 - Members of the scope are never reported.
 - Warn-only does not relax tag writes. `acl.set` is still required to add or remove `acl:` tags.
-- Warn-only does not relax D&R rules. `service request`, `extension request` and `start ai agent` are still refused on tagged events unless the rule lists the scope in `acl_scopes`.
+- Warn-only does not relax D&R rules. `service request`, `extension request`, `start ai agent` and `start workflow` are still refused on tagged events unless the rule lists the scope in `acl_scopes`.
 - Setting `acl_scopes` on an output or D&R rule still requires real membership or `acl.set`.
 - Warn-only does not apply to a disabled or expired record. Those still lock.
 - Outputs are covered too. A record that would have been withheld from an output is normally delivered and reported. The first records after a platform restart may still be withheld for a short time.
@@ -179,7 +179,7 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 
 D&R rules cannot add or remove `acl:` tags. The `add tag`, `remove tag`, `add hive tag` and `remove hive tag` actions reject them, because rules run without a user identity to check `acl.set` against.
 
-Three response actions send event content outside the platform and are refused on events from restricted sensors: `service request`, `extension request` and `start ai agent`. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
+Four response actions pass event content on to something that does not check the sensor's scopes, and are refused on events from restricted sensors: `service request`, `extension request`, `start ai agent` and `start workflow`. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
 
 ```yaml
 detect:
@@ -202,6 +202,8 @@ acl_scopes:
 - Changing `acl_scopes` requires `acl.set` or membership in every scope in the new list. Removing all scopes requires `acl.set`.
 - Editing other parts of the rule does not require membership, as long as `acl_scopes` is unchanged. Include `acl_scopes` whenever you rewrite the whole rule. `limacharlie dr set --detect ... --respond ...` writes only `detect` and `respond`, which counts as removing every scope.
 - The rule's scopes are forwarded to the extension, which uses them to decide what the request may reach.
+- Whoever may read what the action started sees what the rule passed in, also without the scope: the runs of a workflow, the sessions of an AI agent, or whatever the extension keeps. Name a scope only in rules whose action may have the content.
+- `start workflow` is the strictest of the four. When the tags of the matched content cannot be read, or one is not a valid scope name, the start is refused, whatever `acl_scopes` says. The workflow's own API key needs membership too. See [Sensors with an `acl:` tag](../../3-detection-response/workflows/triggers.md#sensors-with-an-acl-tag).
 - `report` and `task` actions are not affected. Their results go through channels that are already gated.
 - A refused action does not disable the rule. The refusal shows up as a rate-limited org error naming the rule, the action and the scope, and the rule keeps running for the sensors it is allowed to act on.
 

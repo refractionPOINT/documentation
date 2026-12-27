@@ -195,9 +195,9 @@ D&R rules in the next step.
 
 ### 2.3 Prepare the rules and outputs that use mail events
 
-**D&R rules that act on mail.** Three response actions send event content out of
-the platform and are refused on events from tagged sensors: `extension request`,
-`service request` and `start ai agent`. The `ask ai` operator is refused too. Warn-only
+**D&R rules that act on mail.** Four response actions pass event content on
+and are refused on events from tagged sensors: `extension request`,
+`service request`, `start ai agent` and `start workflow`. The `ask ai` operator is refused too. Warn-only
 mode does not change this. That covers the most common Email Security automations:
 
 - a rule that quarantines, trashes or banners a message through
@@ -205,6 +205,8 @@ mode does not change this. That covers the most common Email Security automation
   ([Acting on mail from a D&R rule](automation.md#acting-on-mail-from-a-dr-rule))
 - AI triage with `start ai agent` ([AI Triage](ai-triage.md))
 - AI triage with `ask ai` ([AI Triage with ask ai](ask-ai-triage.md))
+- a [workflow](../3-detection-response/workflows/triggers.md#sensors-with-an-acl-tag)
+  that a rule starts with `start workflow`
 
 Add the scope to each such rule now, at the top level next to `detect` and
 `respond`. You can save `acl_scopes` before anything carries the tag:

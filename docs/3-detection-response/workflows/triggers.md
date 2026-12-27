@@ -17,6 +17,10 @@ the policy.
 | Schedule | `schedule` | `allow_schedule: true` |
 | Parent workflow | `subflow` | `allow_subflow: true` |
 
+A rule does not start a workflow for a sensor with an `acl:` tag unless its
+`acl_scopes` name the scope: see [Sensors with an `acl:`
+tag](#sensors-with-an-acl-tag).
+
 ## Manual and API starts
 
 ```bash
@@ -161,28 +165,83 @@ hold control characters and is used exactly as rendered. Write it in quotes
 on one line: a YAML `|` block adds a newline to every key, so saving the rule
 fails. White space around a rendered `delay` or `flush` is ignored.
 
-A refused start sends `workflow_trigger_refused` to the rule's organization
-with the reason. When Workflows refuses it, `reason` is a
-[`reason_code`](api.md#errors) such as `RULE_NOT_ALLOWED`, `NOT_ACTIVE`,
-`POLICY_PAUSED`, `INPUT_INVALID` or `LIMIT_REACHED`. A workflow in a
+When Workflows refuses a start, it sends `workflow_trigger_refused` to the
+rule's organization. Its `reason` is a [`reason_code`](api.md#errors) such as
+`RULE_NOT_ALLOWED`, `NOT_ACTIVE`, `POLICY_PAUSED`, `INPUT_INVALID` or
+`LIMIT_REACHED`. A workflow in a
 [home organization](multi-org.md#send-detections-to-a-home-organization)
-gives fewer reasons. The reasons for values a rule rendered are:
+gives fewer reasons.
 
-| Reason | Cause |
-| --- | --- |
-| `inputs_missing`, `field_missing` | The event does not have a field that `inputs`, or that `key`, `delay` or `flush`, refers to |
-| `inputs_render`, `field_render` | A template failed |
-| `inputs_ambiguous` | A `$path` matches more than one value |
-| `inputs_unsupported` | A `$path` holds a value that is not JSON |
-| `inputs_too_large`, `inputs_too_complex` | The inputs are over 64 KiB, or over 256 values or 8 levels |
-| `key_empty`, `key_invalid` | The key rendered empty, over 256 bytes or with a control character |
-| `delay_invalid`, `flush_invalid` | The rendered `delay` or `flush` is not one of the allowed values |
-| `acl_restricted` | The rule matched content restricted by a resource ACL |
+When the rule itself cannot make the start, nothing is sent to Workflows, and
+the rule's organization gets an error that names the rule
+(`limacharlie org errors`). The causes are:
+
+- The event does not have a field that `inputs`, `key`, `delay` or `flush`
+  refers to, or a template failed.
+- A `$path` matches more than one value, or holds one that is not JSON.
+- The inputs are over 64 KiB, or over 256 values or 8 levels.
+- The key rendered empty, over 256 bytes or with a control character.
+- The rendered `delay` or `flush` is not one of the allowed values.
+- The sensor has an `acl:` tag that the rule's `acl_scopes` do not cover.
 
 The platform derives the start's idempotency key from the rule and the
 document that fired it, so a re-evaluated detection does not queue twice.
-A match on content restricted by a resource ACL cannot start a workflow.
 See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+
+### Sensors with an `acl:` tag
+
+A [resource ACL](../../7-administration/access/resource-acls.md) keeps the
+events and detections of a sensor to the members of a scope. A rule starts a
+workflow for such a sensor only when its `acl_scopes` cover every `acl:` tag
+the sensor has. `acl_scopes` stands next to `detect` and `respond`:
+
+```yaml
+detect:
+  target: detection
+  op: exists
+  path: cat
+respond:
+  - action: start workflow
+    workflow: score-entity
+    inputs:
+      detect_id: '{{ .detect_id }}'
+acl_scopes:
+  - soc
+```
+
+Two things have to know the scope, and they are separate:
+
+1. **The rule**, so that it may start the workflow. Name the scopes in
+   `acl_scopes`, which needs membership in each of them or `acl.set`. A rule
+   that an organization API key saves can list `'*'` instead: the scopes that
+   this key holds when the rule fires. Without them the start is refused, and
+   the organization's error says which scopes are missing.
+2. **The workflow's `identity`**, so that its steps may read the content. Add
+   the name of its API key as an `api_key` member of each
+   [scope record](../../7-administration/access/resource-acls.md#scope-records).
+   The key also needs its usual permissions. A key outside the scope still
+   reads the sensor's name, tags and online status with `sensor.get@2`. It
+   does not see the sensor's detections, and cannot read its events or isolate
+   it. For `detection.get@1` such a detection is not there: when it is new,
+   the step waits and then ends with
+   [`detection_not_stored`](actions.md#detections-events-and-searches).
+
+!!! warning "Whoever may read the workflow's runs sees what the rule passed in"
+    The scope protects the sensor, not the run. Everyone in the workflow's
+    organization with `workflow.run.get` and `workflow.evidence.get` can read
+    a run's inputs, results and the values its steps read, also without being
+    in the scope. People who get its approval requests and messages see what
+    the workflow puts in them. The other actions that send content out, such
+    as `extension request`, work the same way, and that is why the author of
+    the rule has to name the scope.
+
+To keep content out of the runs, pass in only what the workflow needs, such as
+the detection ID, and let its steps return no more than that.
+
+A start in a [home
+organization](multi-org.md#send-detections-to-a-home-organization) follows the
+same rule. The scopes are those of the rule's organization. They mean nothing
+in the home organization, where that one's permissions decide who reads the run.
 
 ### When a start can't begin at once
 

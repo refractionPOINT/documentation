@@ -794,7 +794,9 @@ These reads use `lc@1`.
   Meanwhile the run is `active` and the step waits with the reason
   `detection_not_stored`. So the first step of a run can read its detection
   without a `retry`. After 5 minutes a miss is `unknown`, the step's retry
-  policy applies, and the `detail_code` is `detection_not_stored`.
+  policy applies, and the `detail_code` is `detection_not_stored`. A
+  detection of a sensor with an [`acl:` tag](triggers.md#sensors-with-an-acl-tag)
+  answers the same way when the workflow's `identity` is not in the scope.
   `event.around@2` waits the same way, and so does `cases.link@1`, which ends
   `not_sent` after that time. A `w.poll` looks again at its own interval:
   give it a longer `timeout_s` to wait longer. A `ctx.read` in an activity
