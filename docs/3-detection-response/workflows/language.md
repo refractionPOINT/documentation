@@ -635,6 +635,57 @@ more = await w.collect("batch", max_items=256, timeout_s=60)
   limits, so a run that collected events can be replayed. A batch over those
   limits marks the capture partial, with the reason.
 
+### Empty a burst into one record
+
+A test suite on one build host raises thousands of alerts in a few minutes.
+A flow has no loop, but it doesn't need one to count them all into one
+record:
+
+- One run can hold several `collect` steps, each taking up to 256 events.
+- Events still queued when the run lets go of the key start the next run at
+  once, without the rule's delay.
+- Every run adds to the same table record.
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, alert):
+    first = await w.collect("first", max_items=256, max_bytes=131072, release=False, timeout_s=60)
+    second = await w.collect("second", max_items=256, max_bytes=131072, release=False, timeout_s=60)
+    third = await w.collect("third", max_items=256, max_bytes=131072, timeout_s=60)
+    tally = await w.activity("tally", "tally", {"alert": alert, "batches": [first, second, third]})
+    await w.table_write("add", ops=[{"table": "bursts", "key": trigger["key"], "op": "incr",
+                                     "column": "alerts", "by": tally["count"]}])
+    return tally
+```
+
+```python
+def tally(ctx, inputs):
+    return {"count": 1 + sum(len(batch) for batch in inputs["batches"])}
+```
+
+`workflow.toml` declares the table alias (`[tables] bursts = "write"`) and
+the `tally` activity. The `workflow_table` record that the alias maps to
+needs a number column for `incr`, such as `columns: {alerts: number}`.
+
+Start the workflow with a [keyed start](triggers.md#keyed-starts) whose key
+is the host and whose `delay` is a minute, such as `delay: 1m`. The first run
+waits that minute while alerts queue, then takes its own alert and up to 768
+queued ones, and adds their number to the host's record. Each `collect`
+takes at most 128 KiB, so the three batches and the alert fit in the 512 KiB
+of one activity input. With larger alerts a run takes fewer. The runs after
+it start without the delay and drain what is left. A burst of 3,000 alerts
+gives at least four runs and one record that says 3,000. The activity is where you
+would also count by rule or keep the first and last time. Size
+`queue.max_per_key` for the burst, as [Keyed starts](triggers.md#keyed-starts)
+explains.
+
+The count is exact only while every run completes. A `collect` takes its
+events out of the queue, so a run that fails after it does not pass them on,
+and the record then counts fewer.
+
 ## Group alerts by a key
 
 Three alerts about one person should give one case, not three. For an MSSP,
