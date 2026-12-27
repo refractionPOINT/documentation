@@ -165,16 +165,18 @@ In the console, open the workflow, select the **Settings** tab and
 (hours)** is 24 by default and up to 168. Saving writes these two settings. A
 run page that shows **Values hidden** because step data was off links there.
 
-- Turning it on applies to the runs that begin after you save. An older run
-  still answers `inspection_disabled`.
-- Turning it off also hides the step data of older runs: they answer
-  `authorization_revoked`. Turning it on again shows them again while their
-  window lasts.
+- Turning it on applies to the runs that begin once the new release is
+  active, after its [review](releases.md#optional-review) when the policy
+  asks for one. An older run still answers `inspection_disabled`.
+- Turning it off, once that release is active, also hides the step data of
+  older runs: they answer `authorization_revoked`. Turning it on again shows
+  them again while their window lasts.
 - Only callers with `workflow.evidence.get`, besides `workflow.run.get`, see
   the values. For anyone else, reading them is refused, and the run canvas
   shows the steps without their input and output.
 - `inspect_seconds` also bounds [`inspect_fields`](#capture-evidence-deliberately),
-  so changing the hours changes both.
+  so the hours apply to both. More hours apply to the runs that begin
+  afterwards. Fewer hours also shorten the window of older runs.
 
 It does not need `inspect_fields`, which only selects the fields that
 `run inspect` returns.
