@@ -17,8 +17,8 @@ the policy.
 | Schedule | `schedule` | `allow_schedule: true` |
 | Parent workflow | `subflow` | `allow_subflow: true` |
 
-A rule does not start a workflow for a sensor with an `acl:` tag unless its
-`acl_scopes` name the scope: see [Sensors with an `acl:`
+A rule starts a workflow for a sensor with an `acl:` tag only when its
+`acl_scopes` cover every scope of the sensor: see [Sensors with an `acl:`
 tag](#sensors-with-an-acl-tag).
 
 ## Manual and API starts
@@ -184,6 +184,9 @@ the rule's organization gets an error that names the rule
 - The rendered `delay` or `flush` is not one of the allowed values.
 - The sensor has an `acl:` tag that the rule's `acl_scopes` do not cover.
 
+A rule that keeps failing is switched off for a while, as for any other action.
+Refusals because of an `acl:` tag do not count towards that.
+
 The platform derives the start's idempotency key from the rule and the
 document that fired it, so a re-evaluated detection does not queue twice.
 See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
@@ -213,9 +216,11 @@ Two things have to know the scope, and they are separate:
 
 1. **The rule**, so that it may start the workflow. Name the scopes in
    `acl_scopes`, which needs membership in each of them or `acl.set`. A rule
-   that an organization API key saves can list `'*'` instead: the scopes that
-   this key holds when the rule fires. Without them the start is refused, and
-   the organization's error says which scopes are missing.
+   that an organization API key saves can list
+   [`'*'`](../../7-administration/access/resource-acls.md#rules-written-by-an-api-key)
+   instead: the scopes that this key holds when the rule fires. Without them
+   the start is refused, and the organization's error says which scopes are
+   missing.
 2. **The workflow's `identity`**, so that its steps may read the content. Add
    the name of its API key as an `api_key` member of each
    [scope record](../../7-administration/access/resource-acls.md#scope-records).
@@ -227,16 +232,31 @@ Two things have to know the scope, and they are separate:
    [`detection_not_stored`](actions.md#detections-events-and-searches).
 
 !!! warning "Whoever may read the workflow's runs sees what the rule passed in"
-    The scope protects the sensor, not the run. Everyone in the workflow's
-    organization with `workflow.run.get` and `workflow.evidence.get` can read
-    a run's inputs, results and the values its steps read, also without being
-    in the scope. People who get its approval requests and messages see what
-    the workflow puts in them. The other actions that send content out, such
-    as `extension request`, work the same way, and that is why the author of
-    the rule has to name the scope.
+    The scope protects the sensor, not the run, and nobody has to be in the
+    scope to read a run:
+
+    - Everyone with `workflow.run.get` sees the run's `key`, and the sensor
+      and detection it is about.
+    - The policy decides who else sees values: with
+      [`inspect_step_values`, `inspect_fields` or `capture`](data.md), people
+      with `workflow.evidence.get` read inputs, results and what steps read.
+    - People who get its approval requests and messages see what the workflow
+      puts in them.
+
+    The other actions that pass content on, such as `extension request`, work
+    the same way, and that is why the author of the rule has to name the scope.
 
 To keep content out of the runs, pass in only what the workflow needs, such as
-the detection ID, and let its steps return no more than that.
+the detection ID. Put nothing from a restricted event in `key`, and leave
+inspection and capture off in the policy.
+
+For many organizations with one configuration, use the same scope names and
+the same name for the workflow's API key everywhere: scope records match a key
+by its name. The identity that applies the configuration needs `acl.set`, or
+membership in each scope, in every organization. Only an organization API key
+can save a new or changed rule with `'*'`. [Git
+Sync](../../5-integrations/extensions/limacharlie/git-sync.md) does not carry
+scope records, so create those with the API or the CLI.
 
 A start in a [home
 organization](multi-org.md#send-detections-to-a-home-organization) follows the
