@@ -265,6 +265,10 @@ once the engine is back.
 
 In a burst of alerts that comes faster than Workflows takes it, some starts
 also wait. They can arrive minutes late, and out of order within a key.
+An alert can also wait up to 25 seconds behind an earlier one with the same
+key that is already late, and then arrives late itself. Alerts with other keys
+don't wait for it.
+
 Tens of thousands of starts can wait for one organization. Past that they are
 refused, and the rule's organization gets a
 [`workflow_trigger_refused`](operations.md#health-events) event with the

@@ -679,6 +679,15 @@ current clock hour alone, so do not compare them with these numbers.
 [waited or were dropped](triggers.md#when-an-organization-starts-very-many-runs)
 while the region held back a burst, and are absent when there were none.
 
+`late_starts_last_hour` counts the starts that
+[could not begin at once](triggers.md#when-a-start-cant-begin-at-once) and ran
+later. `lost_starts_last_hour` counts those that never ran, because they were
+too old or because too many were waiting. `last_late_start_ms` and
+`last_lost_start_ms` are the times of the last ones. All four are absent when
+there were none. While `lost_starts_last_hour` is present, `state` is
+`alerting`, also without an open alert. A start that the policy refuses is in
+neither count.
+
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With
 `workflow_policy.get`, they have `monitor_configured`, which says whether the
