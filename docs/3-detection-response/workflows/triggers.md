@@ -263,6 +263,13 @@ An alert whose workflow can't start right away is not lost. When the
 workflow engine does not answer, Workflows keeps the start and runs it later,
 once the engine is back.
 
+In a burst of alerts that comes faster than Workflows takes it, some starts
+also wait. They can arrive minutes late, and out of order within a key.
+Tens of thousands of starts can wait for one organization. Past that they are
+refused, and the rule's organization gets a
+[`workflow_trigger_refused`](operations.md#health-events) event with the
+reason `CAPACITY_BUSY` and their number in `count`.
+
 The policy's `max_start_delay_seconds` says how late a start may still begin:
 0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. With 0, a start
 that could not begin on time is refused. No start ever begins more than 6
