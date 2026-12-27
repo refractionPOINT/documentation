@@ -231,6 +231,8 @@ The rules are part of the default pack. If [automatic updates](#keeping-the-pack
 
 The extension sweeps your sensors on the `schedule` of its [configuration](#extension-configuration): daily by default, or weekly, or off. Sweeps use [reliable tasking](reliable-tasking.md), so a sensor that is offline when the sweep starts is checked when it comes back, and start times are spread out so that your fleet does not report at once.
 
+A small organization is swept in one go. In a large one, the sweep is spread over several hours (up to 18 hours on a daily schedule), so results come in gradually. Each sensor is still checked once per day or week, as scheduled.
+
 Rules are sent only to sensors that need them: a sweep sends each sensor the rules for its platform and its tags.
 
 ### Sweep now
@@ -243,6 +245,13 @@ limacharlie host-posture sweep --tag prod --tag web
 ```
 
 A sweep reaches offline sensors the same way a scheduled one does. The response gives a `job_id` and the number of sensors tasked.
+
+If a scheduled sweep is still running, `sweep` does not start a new one. It moves the running sweep forward, which means:
+
+- Sensors that sweep has already reached are not scanned again.
+- `--tag` has no effect: the running sweep keeps the sensors it started with.
+
+`limacharlie host-posture status` shows whether a sweep is running. To check one sensor again right away, [scan that host](#scan-one-host).
 
 ### Scan one host
 

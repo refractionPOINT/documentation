@@ -95,7 +95,7 @@ again gets the same answer. The step fails at once with the reason, and its
 
 | Reason | Meaning |
 | --- | --- |
-| `access_denied` | The identity lacks a permission, or the organization is on hold |
+| `access_denied` | The identity lacks a permission, or the organization is on hold. Right after an organization subscribes to Cases, its case steps can answer this for up to 5 minutes: wait, and run it again. |
 | `invalid_request` | The destination does not take these arguments |
 | `case_not_found` | A write names a case that the organization does not have |
 | `case_changed` | `cases.update@2`, `cases.merge@2`: a case changed after the workflow read it |
@@ -723,7 +723,8 @@ the intent's `target` must be that same number.
   to, and without, `created_until_ms`, newest first. `severity`, `status` and
   `tag` narrow it. Pass `cursor` back for the next page: a page can have fewer
   cases than `limit` (1 to 100, 100 by default), and only an empty `cursor`
-  ends the list. Merged cases are left out. It needs `investigation.get`.
+  ends the list. Merged cases are left out. A range without a case gives an
+  empty list. It needs `investigation.get`.
 - `cases.add_entity@1` adds an entity to a case, with a `verdict` and a `note`
   if you want. An entity that the case has already keeps its verdict and note,
   and the answer has `changed: false`. A merged case takes none
@@ -829,11 +830,13 @@ These reads use `lc@1`.
   search service prices it at zero when Workflows asks before it runs it. A
   search that would be billed is refused with `search_not_free` before it
   starts. `query` is LCQL without the time range: `start_ms` and `end_ms` give
-  it. Validate a query with `limacharlie search validate` first.
+  it. Validate a query with `limacharlie search validate` first. A query
+  that the search service cannot run, such as one with a syntax mistake,
+  fails the step at once with `conflict`.
 - A query can count and group. Each group is then one row, and a read
   returns at most `limit` groups, up to 100. Sort the groups with
   `ORDER BY`, so the first 100 are the ones you want. With more groups,
-  `partial` is `true`. See the [counting example](#count-events-with-a-search) below.
+  `partial` is `true`. See the [counting examples](#count-events-with-a-search) below.
 
 - `search.query@1`, `event.around@2` and `sensor.list@2` wait up to 30
   seconds for their query; other platform reads have 10. An organization runs at most 8 of
@@ -918,6 +921,26 @@ def top_programs(ctx, inputs):
 - A count reads every event of the window, while a plain search stops at its
   first rows. Keep the window as short as the question allows: the step's
   wait for its query, above, applies to counts too.
+
+To count alerts, search the `detect` stream. A detection's own fields are at
+the top level, so its name is `cat`, not `event/cat`. This activity counts
+the alerts of the last day by rule and host:
+
+```python
+def alerts_by_rule_and_host(ctx, inputs):
+    query = ("* | * | * | cat as rule routing/hostname as host COUNT(event) as n "
+             "GROUP BY(rule host) ORDER BY(n desc)")
+    found = ctx.read("search", {"query": query, "stream": "detect", "start_ms": ctx.clock - 86_400_000,
+                               "end_ms": ctx.clock, "limit": 100}, key="alerts")
+    groups = [{"rule": row["data"]["rule"], "host": row["data"]["host"], "alerts": row["data"]["n"]}
+              for row in found["rows"]]
+    return {"groups": groups, "complete": not found["partial"]}
+```
+
+Each row is one rule on one host, such as
+`{"rule": "suspicious-script", "host": "build-04", "n": 343}` in `data`.
+An alert without a host, such as one from a cloud adapter, has an empty
+`host`. The search needs `insight.evt.get`, like any other.
 
 ## Notify a person
 
