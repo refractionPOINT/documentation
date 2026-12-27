@@ -4,8 +4,10 @@ description: Write automation as a tested Python project, deploy it as two Hive 
 
 # Workflows (experimental)
 
-Workflows is not available yet in any production region. It will be opened
-region by region.
+Workflows is experimental and open in every region. It stays off in an
+organization until somebody with `user.ctrl` adds its permissions: see
+[Get access](#get-access). The console doesn't show the Workflows pages in
+every organization yet. Where it doesn't, use the CLI or the API.
 
 Use Workflows to automate a response that spans several steps or needs to
 wait. A workflow can batch the detections of one host for 15 minutes, score
@@ -25,8 +27,8 @@ and a release needs an approval only when its policy asks for a
 Start with the [quickstart](quickstart.md).
 
 !!! warning "Experimental"
-    Your organization needs Workflows access. The feature changes without
-    backward compatibility while it is experimental. Records, suites and
+    Workflows changes without backward compatibility while it is
+    experimental. Records, suites and
     webhook signatures in older formats are refused with an error that says
     what to change.
 
@@ -44,8 +46,8 @@ console's user permissions or with the CLI:
 limacharlie user permissions add --email "$EMAIL" --permission workflow.get --oid "$OID"
 ```
 
-The console lists these permissions only in organizations with Workflows
-access; the CLI and the API take them in any organization. Run the command
+The console lists these permissions only where it shows the Workflows
+pages; the CLI and the API take them in any organization. Run the command
 once for each permission. `user permissions set-role` replaces all of
 a user's permissions with a role, so it removes the Workflows permissions
 again. Add them after a role change.
