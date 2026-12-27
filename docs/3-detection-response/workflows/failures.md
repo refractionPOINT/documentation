@@ -127,7 +127,7 @@ Any other reason ends the run as it does without a handler.
 | What happened | What happens instead |
 | --- | --- |
 | A write may have happened: a timeout, 3xx, 408 or 5xx after sending, a lost connection, a refused resend | The step waits for a person (`needs_resolution`) |
-| A person denied the change | `except Denied`, or `blocked` |
+| A person denied the change | `except Denied`, or `blocked`. Always `blocked` when the [policy no longer allows the run](operations.md#when-the-policy-changed-while-the-run-waited). |
 | A person denied the same change earlier in the run (`denied_by_person`) | The run fails |
 | A person denied, or cancelled a child, somewhere below a map, group or child | The run ends as it would without a handler. A parent cannot ask again for what a person refused in a child. |
 | Nobody answered an approval, signal or collect, or a child timed out | `except NoAnswer`, or `timed_out` |

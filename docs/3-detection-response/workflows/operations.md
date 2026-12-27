@@ -993,10 +993,29 @@ Each person votes once. If an approval needs several votes, each must come
 from a different person. One **Deny** ends the job as `blocked` with the
 reason `denied`. A vote that was cast stays, also when its voter leaves
 `approvers` or loses `workflow.approve` later. A vote cannot be withdrawn. The
-only way to undo it is to deny, which ends the approval for everyone. If more than 64 people gave input to a run, or Workflows
+only way to undo it is to deny, which ends the approval for everyone.
+
+If more than 64 people gave input to a run, or Workflows
 cannot tell who sent one of the inputs, nobody can decide its approvals and
 they wait until they expire. Keep people who approve out of the group that
 sends keyed events by hand.
+
+#### When the policy changed while the run waited
+
+The live policy may no longer allow the run: somebody removed the policy or
+created it again, took the operation out of it, or lowered a limit. Then:
+
+- An approval is refused with `POLICY_CHANGED` or `LIMIT_REACHED`.
+- A denial is always accepted. The run ends as `blocked` with the reason
+  `denied`. The workflow's own steps for a denial
+  ([`except Denied`](language.md#continue-after-a-denial-or-no-answer)) do not run.
+- `approvers` still says who may deny. A child run whose policy has no list
+  any more uses the list of the nearest run above it that has one. Without
+  any list, everybody with `workflow.approve` may deny, except the person who
+  started the run or gave it input.
+- `run approval` is refused with `denied`, so take what the denial needs from
+  [the job](#find-one-job): `approval_id`, `intent_sha256` and `revision`.
+  Then use `run decide` with `--decision deny`.
 
 The event of each vote and decision names who cast it in `decided_by`:
 `user:<uid>` or `apikey:<key-id>`, with `decided_by_label` for display.
