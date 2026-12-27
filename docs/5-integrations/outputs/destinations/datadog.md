@@ -19,7 +19,7 @@ auth_header_value: hive://secret/datadog-api-key
 - The host name of the intake depends on your Datadog site. See [Send logs](https://docs.datadoghq.com/api/latest/logs/send-logs/) in the Datadog documentation for the list.
 - `ddsource` and `service` are optional. Datadog sets them on every log it receives through this URL.
 
-The [common options](../stream-structures.md#common-options), such as `is_flat`, apply to this destination.
+The [common options](../stream-structures.md#common-options), such as `is_flat`, apply to this destination, except [`is_delete_on_failure`](../delivery.md#after-a-failure), which Datadog outputs do not accept.
 
 Datadog outputs send one request per record, so they suit low-volume streams. LimaCharlie accepts a Datadog output on the `event` stream, but we don't recommend it: the output may not keep up with the volume. To send only chosen events, use a D&R [`output`](../../../8-reference/response-actions.md#output) action and an output on the `tailored` stream.
 
