@@ -27,6 +27,10 @@ bytes and every locked wheel once, then waits until the region has built the
 package, run its JSON suite and granted it. It prints `package_sha256`, which
 the records use, and `artifact_sha256`, which names one built package.
 
+Run `limacharlie workflow test` before you publish. The region's build starts
+at most 64 activities across the whole suite, and `workflow test` counts them
+on your machine; see [The regional build gate](testing.md#the-regional-build-gate).
+
 - **Targets.** Without `--target`, only your organization receives the
   package. To publish to several organizations in one upload, repeat
   `--target OID` for **every** recipient, including your own organization if
@@ -336,6 +340,24 @@ release, with the same author and review state. Live controls (`paused`,
 `owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
 once and never creates a new release or a new review.
 
+### Update a policy with `hive set`
+
+A write over a `workflow_policy` record that exists must carry the record's
+current etag. `sync push` sends it for you. With `hive set`, a file without
+it is refused with `ETAG_MISMATCH`, so the command that created the policy
+fails the second time. Put your policy under `data` and add the etag that
+`hive get` prints:
+
+```bash
+limacharlie --oid "$OID" --output json hive get --hive-name workflow_policy --key score-entity > live.json
+jq --slurpfile live live.json '{data: ., etag: $live[0].sys_mtd.etag}' policy.json > update.json
+limacharlie --oid "$OID" hive set --hive-name workflow_policy --key score-entity --input-file update.json
+```
+
+If somebody changed the policy between the two commands, the write is refused
+again: run both again. To go back to an earlier release, use
+[`workflow rollback`](#roll-back) instead.
+
 ### When to write the policy again
 
 A release is bound to the exact records it was checked against. After some
@@ -613,8 +635,9 @@ already in progress or undo their external effects.
 ## Delete a workflow
 
 Delete the policy first, then the draft. Each delete needs the record's
-current `etag` and `write_version`, which `get` prints under `sys_mtd`, and
-`workflow_policy.del` or `workflow.del`:
+current `etag` and `write_version`, which `get` prints under `sys_mtd`.
+Deleting the policy needs `workflow_policy.del`, and deleting the draft needs
+`workflow.del`:
 
 ```bash
 limacharlie --oid "$OID" --output json workflow policy get my-workflow > policy.json

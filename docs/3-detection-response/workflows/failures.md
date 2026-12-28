@@ -302,7 +302,9 @@ A failure that no handler catches ends the run. Two things report it:
 - Every top-level run that ends `failed`, `timed_out` or `blocked` emits
   `workflow_run_failed` into the `deployment` stream, with no setting. A
   child's failure shows in its parent. A run whose action has an outcome that
-  nobody knows has not failed: it emits `workflow_run_unclear`.
+  nobody knows has not failed: it emits `workflow_run_unclear`. A ready D&R
+  rule on these and the other events is in
+  [Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel).
 - With `monitor.failures` and `monitor.channel` in the policy, one message
   per failed run goes to a [Feedback](../../5-integrations/extensions/limacharlie/feedback.md)
   channel. The policy also needs `identity`, and
@@ -321,8 +323,11 @@ workflow activated there tells nobody when a run fails until its policy has
 `monitor.failures` and `monitor.channel`. In the console, **Settings** >
 **Monitors** shows which workflows have alerts. A message goes out only when
 the channel, the identity and the Feedback grant are all set, and Feedback can
-deliver to the channel. Health has `failure_alert_configured` for it. That flag does not check the secret that the identity names, so keep that secret in
-place: without it, no message goes out.
+deliver to the channel. Health has `failure_alert_configured` for it. That flag checks neither the secret that the identity names nor the output
+behind the channel, so keep both in place: without them, no message goes out.
+A D&R rule on
+[`workflow_message_undelivered`](operations.md#when-a-message-to-somebody-is-lost)
+tells you when an alert reached nobody.
 
 The handler's own message has no rate limit: during an outage, it sends one
 message per run. The policy alert has one.

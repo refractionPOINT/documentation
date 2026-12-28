@@ -837,6 +837,11 @@ These reads use `lc@1`.
   it. Validate a query with `limacharlie search validate` first. A query
   that the search service cannot run, such as one with a syntax mistake,
   fails the step at once with `conflict`.
+- `partial: true` on a search does not by itself mean that rows are missing.
+  It also comes when the page was cut at `limit` or 48 KiB, when the search
+  service has a next page, and when it skipped single events over 512 KB,
+  which some log sources have every hour. To read more than one page, see
+  [Read more than one page of a search](#read-more-than-one-page-of-a-search).
 - A query can count and group. Each group is then one row, and a read
   returns at most `limit` groups, up to 100. Sort the groups with
   `ORDER BY`, so the first 100 are the ones you want. With more groups,
@@ -885,10 +890,11 @@ def hosts_that_ran(ctx, inputs):
 Each row has `mtd`, with the event's `id`, its time `ts` in milliseconds and
 its `stream`, and `data`. Without the last part of the query, `data` is the
 whole event, with `routing` and `event`. With it, `data` holds the named
-fields and `mtd.projection` is `true`:
+fields, `mtd.projection` is `true` and `mtd.ts` is `0`. Name
+`routing/event_time` in the query when you need the time:
 
 ```json
-{"rows": [{"mtd": {"id": "...", "ts": 1767225600000, "stream": "event", "projection": true},
+{"rows": [{"mtd": {"id": "...", "ts": 0, "stream": "event", "projection": true},
            "data": {"host": "ws1", "sid": "..."}}],
  "count": 1, "partial": false}
 ```
@@ -945,6 +951,58 @@ Each row is one rule on one host, such as
 `{"rule": "suspicious-script", "host": "build-04", "n": 343}` in `data`.
 An alert without a host, such as one from a cloud adapter, has an empty
 `host`. The search needs `insight.evt.get`, like any other.
+
+### Read more than one page of a search
+
+`search.query@1` returns one page and no token for the next one. The pages of
+a plain search do not follow the order of time, so moving the start of the
+window to the last row you got can skip rows, and nothing in the answer shows
+it. Sort the search on the event's time instead: a sorted search reads its
+whole window before it answers, or fails, and returns the oldest rows first.
+Then each page can start at the time of the last row of the page before.
+
+This activity lists every run of a file in the last day, with
+`max_calls = 8` in its `[reads.search]`:
+
+```python
+import re
+
+
+def runs_of(ctx, inputs):
+    sha256 = inputs["hash"].lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        return {"runs": [], "complete": False, "maybe_skipped": False}
+    query = (f'plat == windows | CODE_IDENTITY | event/HASH == "{sha256}" '
+             '| routing/event_time as t routing/hostname as host ORDER BY(t) LIMIT 100')
+    start, seen, runs, maybe_skipped = ctx.clock - 86_400_000, set(), [], False
+    for n in range(8):
+        page = ctx.read("search", {"query": query, "start_ms": start,
+                                   "end_ms": ctx.clock, "limit": 100}, key=f"page-{n}")
+        maybe_skipped = maybe_skipped or page["partial"]
+        new = [row for row in page["rows"] if row["mtd"]["id"] not in seen]
+        if not new:
+            return {"runs": runs, "complete": True, "maybe_skipped": maybe_skipped}
+        seen.update(row["mtd"]["id"] for row in new)
+        runs += [{"host": row["data"]["host"], "at": row["data"]["t"]} for row in new]
+        last = page["rows"][-1]["data"]["t"]
+        if last // 1000 == start // 1000:
+            break
+        start = last
+    return {"runs": runs, "complete": False, "maybe_skipped": maybe_skipped}
+```
+
+- The window counts whole seconds, so a page starts again with the rows of
+  the last second of the page before. `seen` drops them by `mtd.id`.
+- The list ends when a page brings no new row. A page that is cut at 48 KiB
+  has fewer rows than `limit` and is not the last one.
+- More rows than one page in a single second stop the loop, and
+  `complete` is `false`.
+- `complete` says that the pages ended. It does not cover single events over
+  512 KB that the search service skipped. `partial` is the only sign of
+  those, and a next page sets it too, so `maybe_skipped` keeps it as a
+  warning: it is `true` when one may be missing, not that one is.
+- A sorted search reads its whole window, so keep the window as short as the
+  question allows: the step waits 30 seconds for its query.
 
 ## Notify a person
 

@@ -68,6 +68,7 @@ Pick the permissions by job:
 | Write and publish workflows | `org.get`, `workflow.get`, `workflow.set` |
 | Activate, pause and roll back (the policy) | `workflow_policy.get`, `workflow_policy.set`, `secret.get` |
 | Start runs and watch them | `workflow.exec`, `workflow.run.get`, `workflow.cancel` |
+| Read what workflows wrote to tables | `workflow_policy.get`, `workflow.evidence.get` |
 | Approve runs and releases | `workflow.approve`, `workflow.run.get` |
 | Stop workflows in an emergency | `workflow.revoke` |
 | Deploy with `sync push` (the Infrastructure extension) | The first two rows, and `ext.request` |
