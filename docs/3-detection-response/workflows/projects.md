@@ -322,11 +322,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs the latest `limacharlie`. A project locked with a version
-before 5.26.0 needs `workflow lock --upgrade`.
+Workflows needs `limacharlie` 5.27.0 or later.
 
 ```bash
-pip install --upgrade limacharlie pytest
+pip install --upgrade 'limacharlie>=5.27.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -335,8 +334,8 @@ usually `workflow init`, downloads it, about 6 MB, and says so in one line. It c
 host. The package
 holds the SHA-256 of the toolchain, and the CLI checks it before anything
 runs. Later commands need no network, except `deps`. An upgrade of `limacharlie` downloads a
-new toolchain when it needs one. Your projects keep the
-[generation](#generations) they are locked for.
+new toolchain when it needs one. Your projects
+[build as before](#update-a-project).
 
 **Windows.** The project commands, `publish` and `render` included, do not run
 on Windows itself. Use WSL 2, or a Linux container such as `python:3.13`. You
@@ -374,34 +373,21 @@ limacharlie workflow tool install --binary "$BINARY" --manifest "$MANIFEST" \
 ```
 
 After an installation from files, run this command again when you upgrade
-that Python. The files are for one generation: run it once for each generation
-that your projects use.
+that Python.
 
-### Generations
+### Update a project
 
-A generation is a runtime, a compiler and a catalog of operations that belong
-together. `workflow.lock` pins one of them. A version of `limacharlie` can have
-several generations, now 6 and 7. A new project gets the newest.
-
-**A project keeps its generation.** After an upgrade of `limacharlie`, it builds
-to the same package as before. Only `lock` with one of these options changes
-the generation, and it says so:
+`workflow.lock` names the runtime, the compiler and the operations that a
+project is built with. An update of `limacharlie` changes none of them: the
+project builds to the same package. To move it to the newest ones, run:
 
 ```bash
-limacharlie workflow lock --project demo                  # keep the generation
-limacharlie workflow lock --project demo --upgrade        # move to the newest
-limacharlie workflow lock --project demo --generation 6   # move to this one, also back
+limacharlie workflow lock --project demo --upgrade
 ```
 
-Upgrade a project when it needs something newer, such as an operation or a
-Python package that its generation does not have. When a project of an older
-generation does not compile, the warning `older_generation` comes with the
-errors.
-
-- A parent and its children can be of different generations.
-- A lock of a generation that your `limacharlie` does not have is refused.
-  Update `limacharlie` first. If you have the latest version, the generation is
-  no longer supported: run `workflow lock --upgrade`.
+You need that for something newer, such as a new operation, or when `publish`
+says that the service no longer builds with yours. If your `limacharlie`
+doesn't know the lock of a project, update `limacharlie`.
 
 ## Start and build a project
 
@@ -467,7 +453,11 @@ When it fails, those three files stay as they were.
   keep their version and their exact wheel. If they don't fit with the new
   package, `deps add` refuses: name them too, or use `deps add --upgrade`,
   which takes the newest version of every package. It does not change the
-  generation.
+  compiler or the runtime.
+- **Hashes.** If your requirements file has them, as from
+  `pip-compile --generate-hashes`, the wheel of each package in it must have one
+  of its hashes. `deps add` names the packages it chose that are not in the
+  file. Compile the file for Linux.
 - **Extras.** `'requests[socks]'` adds the package and those of its extra, each
   as a dependency of its own.
 - **Where packages come from.** `deps` uses pip, with the index that pip is set
@@ -480,11 +470,8 @@ When it fails, those three files stay as they were.
   packages.
 - **Names.** A package can't have a module that your project or another package
   has too, or hide one: `six.py` in your project and the package `six`, for
-  example. `deps add` names both. Rename your file or folder. From generation 7
-  on, `workflow validate` checks this too.
-- **Generation.** Many packages, such as `requests`, `numpy` and `boto3`, need
-  generation 7 of the toolchain. `deps add` says so when your project is on an
-  older one; see [Generations](#generations).
+  example. `deps add` names both. Rename your file or folder.
+  `workflow validate` checks this too.
 
 **Git and CI.** Commit `pyproject.toml`, `pylock.toml` and `workflow.lock`, and
 leave `wheels` out. After a clone, and in a CI job, get the same wheels again:

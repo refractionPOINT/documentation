@@ -31,11 +31,10 @@ a Linux container.
 
 ## Install the CLI
 
-Workflows needs the latest `limacharlie`. A project locked with a version
-before 5.26.0 needs `workflow lock --upgrade`.
+Workflows needs `limacharlie` 5.27.0 or later.
 
 ```bash
-pip install --upgrade limacharlie pytest
+pip install --upgrade 'limacharlie>=5.27.0' pytest
 ```
 
 The first command below, `workflow init`, downloads the compiler, about 6 MB,
