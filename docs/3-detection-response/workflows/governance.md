@@ -411,9 +411,11 @@ A region can also set a shared start limit: how many runs an hour an
 organization starts over all its workflows that set no
 `max_starts_per_hour`. A workflow that sets one goes by its own number
 alone, so setting it is how to give a workflow more room. The hour is a UTC
-clock hour. Once the shared number is reached, starts by rules, webhooks,
-people and API keys are refused with `LIMIT_REACHED` on
-`max_starts_per_hour`. Schedules and child runs are not refused, and
+clock hour. Once the shared number is reached, starts by webhooks, people
+and API keys are refused with `LIMIT_REACHED` on `max_starts_per_hour`. A
+start by a D&R rule waits for the next hour instead, for at most
+[`max_start_delay_seconds`](triggers.md#when-a-start-cant-begin-at-once), and
+can begin some minutes into it. Schedules and child runs are not refused, and
 accepted keyed events wait for the next hour. The notice is
 `workflow_limit_reached` with `reason: organization`, once for each hour,
 for up to three of the workflows that started the most.
