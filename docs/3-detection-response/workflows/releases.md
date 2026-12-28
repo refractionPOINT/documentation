@@ -625,6 +625,17 @@ The [activation status](#check-activation-status) shows both versions. Its
 `state` is that of the update, and `standing` is the version that new starts
 use until the approval.
 
+To look at the package of the update before anybody approves it, find it by the
+`package_sha256` that the `workflow` record or its policy names. This needs
+`workflow.get`:
+
+```bash
+limacharlie --oid "$OID" workflow package find --package-sha256 "$PACKAGE_SHA256"
+```
+
+Pass the `artifact_sha256` of the answer to `workflow package plan` or
+`workflow package download`.
+
 ### See who decided
 
 The release lists its decisions:

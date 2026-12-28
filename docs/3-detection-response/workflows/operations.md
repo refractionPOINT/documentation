@@ -434,7 +434,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted or recreated, or it lost a column that the workflow uses since the release. Then `detail` names the table and the column, and the `detail_code` is `table_column_missing`. It is `table_column_retyped` when the column has another type than at the release, or the record holds an older value of another type. | For a deleted or recreated table, [write the policy again](releases.md#when-to-write-the-policy-again). For a missing column, [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. For another type, check the workflow and write the policy again; for an older value, write that column of the record again. |
-| `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock` with a current CLI, publish again and write the policy |
+| `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock --upgrade` with a current CLI, publish again and write the policy |
 | `package_gone` | The run cannot go on: its package, or that of a child workflow it was about to start, is no longer in the region or no longer accepted there. Work it had under way is settled | Release the workflow again and start a new run |
 
 ### Calls to other services
@@ -699,8 +699,9 @@ it with `workflow_policy.get`, and it is absent when there is no problem:
   waits for its review.
 
 `rebuild_required: true` means that the active release was built for an older
-sandbox or compiler version. Rebuild it: run `limacharlie workflow lock` with a
-current CLI, publish the project again, children first, and write the policy.
+sandbox or compiler version. Rebuild it: run
+`limacharlie workflow lock --upgrade` with a current CLI, publish the project
+again, children first, and write the policy.
 
 - With `rebuild_by_ms`, the region still runs the older version until that
   time, and the workflow works as before until then. A workflow can run on
