@@ -30,6 +30,7 @@ an operation.
 | `detection.get@1` | Read | [Read a detection](actions.md#detections-events-and-searches) by its ID |
 | `event.around@2` | Read | [Read the sensor's events closest to a detection](actions.md#detections-events-and-searches), and how far they reach |
 | `search.query@1` | Read | Run a search over a time window, only when it is free |
+| `search.query@2` | Read | Read a search over a time window page by page, only when it is free |
 | `ioc.prevalence@1` | Read | Count the hosts that saw an indicator, in four time windows |
 | `lookup.get@1` | Read | Read one entry of a lookup |
 | `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |

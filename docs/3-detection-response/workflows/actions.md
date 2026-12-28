@@ -111,7 +111,9 @@ again gets the same answer. The step fails at once with the reason, and its
 | `adapter_changed` | `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. Nothing was changed. See [Turn adapters off or on](#turn-adapters-off-or-on). |
 | `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
 | `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
-| `search_not_free` | `search.query@1`: the search would be billed, so it never started |
+| `search_not_free` | `search.query@1` and `@2`: the search would be billed, so it never started |
+| `query_refused` | `search.query@2`: the search service cannot run the query, for example because of a mistake in its syntax |
+| `cursor_expired` | `search.query@2`: the page that the cursor names is no longer there. Read the search again from its beginning. |
 | `tenant_inactive` | `cases.note@2`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
 | `case_closed` | `cases.merge@2`: one of the cases is closed. Nothing was merged. |
 | `merge_too_large` | `cases.merge@2`: the source cases hold more than 3,000 detections together. Nothing was merged. |
@@ -154,7 +156,8 @@ shows its own words:
 | `restored_no_handler` | Any step of a run from before a restore | The region was restored from a backup, and nobody can tell what the run did in between, so no handler or `timed_out` branch takes over and nothing after this step runs. Look at what was done and decide what is left to do. See [After a restore](operations.md#after-a-restore). |
 | `maker_unknown` | `cases.merge@2`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
 | `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
-| `searches_busy` | `search.query@1` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
+| `search_too_large` | `search.query@1` | The step ended `conflict`: the search found more than one read takes. Ask for fewer events or fields, search a shorter time, or read it in pages with `search.query@2`. |
+| `searches_busy` | `search.query@1` and `@2` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
 
 Three more reasons are about timing and versions, not about the request:
 
@@ -318,6 +321,7 @@ operation, and the error lists the codes it takes.
 | `notify.person@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
 | `notify.person@2` | `access_denied`, `channel_refuses_text`, `destination_busy`, `invalid_request`, `request_refused` |
 | `search.query@1` | `search_not_free` |
+| `search.query@2` | `access_denied`, `cursor_expired`, `destination_busy`, `invalid_request`, `query_refused`, `search_not_free` |
 | `sensor.isolate@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found` |
 | `sensor.list@2` | `invalid_request` |
 | `sensor.rejoin@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found` |
@@ -804,6 +808,7 @@ These reads use `lc@1`.
 | `detection.get@1` | `detection_id` | `cat`, `sid`, `source`, `priority`, `ts_ms`, `detect_mtd`, `routing` and `found` | `insight.det.get` |
 | `event.around@2` | `detection_id`, `before_s` and `after_s` (0 to 600), `limit` (1 to 200), and `event_types` (up to 4) | The sensor's events (`rows`) closest to the detection, with `sid`, `start_ms`, `end_ms`, `partial`, `complete_from_ms` and `complete_until_ms` | `insight.det.get`, `insight.evt.get` |
 | `search.query@1` | `query`, `start_ms`, `end_ms`, `stream` (`event`, `detect` or `audit`) and `limit` (1 to 100) | `rows`, `count` and `partial` | `insight.evt.get` |
+| `search.query@2` | The same, `limit` 1 to 100 (10 by default), and `cursor` for the next page | One page of `rows`, `count`, `cursor`, `stopped` and `missing`; see [Read a search in pages](#read-a-search-in-pages) | `insight.evt.get` |
 | `ioc.prevalence@1` | `type` and `name` of an indicator | Hosts that saw it 0-1, 1-7, 7-30 and 30-365 days ago, and `seen` | `insight.evt.get` |
 | `lookup.get@1` | `lookup` and `key` | `found` and the entry's `value` | `lookup.get`, `lookup.get.mtd` |
 
@@ -851,43 +856,53 @@ These reads use `lc@1`.
   ends now: read again later for the rest. `found: false` has the `reason`
   `detection_not_found` or `detection_has_no_sensor`. A detection ID is
   checked as for `detection.get@1`.
-- `search.query@1` runs only a search that costs nothing. A search is free
+- `search.query@1` and `search.query@2` run only a search that costs nothing,
+  `@2` on its later pages too. A search is free
   when its window starts within the last 31 days less one hour, and the
   search service prices it at zero when Workflows asks before it runs it. A
   search that would be billed is refused with `search_not_free` before it
   starts. `query` is LCQL without the time range: `start_ms` and `end_ms` give
   it. Validate a query with `limacharlie search validate` first. A query
   that the search service cannot run, such as one with a syntax mistake,
-  fails the step at once with `conflict`.
-- `partial: true` on a search does not by itself mean that rows are missing.
-  It also comes when the page was cut at `limit` or 48 KiB, when the search
-  service has a next page, and when it skipped single events over 512 KB,
-  which some log sources have every hour. To read more than one page, see
-  [Read more than one page of a search](#read-more-than-one-page-of-a-search).
+  fails the step at once: `search.query@1` with `conflict`, `search.query@2`
+  with `query_refused`.
+- `search.query@1` returns one page. When the search found more than one read
+  takes, the step ends with `conflict` and the `detail_code`
+  `search_too_large`. To read more, use `search.query@2`; see
+  [Read a search in pages](#read-a-search-in-pages).
+- `partial: true` on a `search.query@1` page does not by itself mean that rows
+  are missing. It also comes when the page was cut at `limit` or 48 KiB, when
+  the search service has a next page, and when it skipped single events over
+  512 KB, which some log sources have every hour.
 - A query can count and group. Each group is then one row, and a read
   returns at most `limit` groups, up to 100. Sort the groups with
   `ORDER BY`, so the first 100 are the ones you want. With more groups,
   `partial` is `true`. See the [counting examples](#count-events-with-a-search) below.
 
-- `search.query@1`, `event.around@2` and `sensor.list@2` wait up to 30
+- `search.query@1` and `@2`, `event.around@2` and `sensor.list@2` wait up to 30
   seconds for their query; other platform reads have 10. An organization runs at most 8 of
   them at once on one engine process, and fewer while it is busy. A step
   over that waits as `ready` with reason `capacity` until its turn, and its
   own timeout starts when it reads.
 - **Searches leave room for people.** An organization can run only a few
   searches at the same time. Workflows use at most half of those places, and
-  leave the other half for people.
-  - A `search.query@1` step that finds no place waits as `ready` with reason
-    `destination_busy` and the `detail_code` `searches_busy`. It waits for
-    as long as its run has time. The wait doesn't count against the step's
-    `timeout_s` or its retries. When the run has no time left for another
-    try, the step ends with `destination_busy`.
+  leave the other half for people. This holds for `search.query@1` and `@2`.
+  - A read step that finds no place waits as `ready` with reason
+    `destination_busy` and the `detail_code` `searches_busy`. It holds
+    nothing meanwhile, and waits for as long as its run has time, or the
+    parallel group or subflow that it is in. The wait doesn't count against
+    the step's `timeout_s` or its retries. When that time ends first, the
+    step ends with `destination_busy`, and nothing was searched.
   - Steps that wait don't start strictly in the order in which they asked.
     A later step can get a place first.
   - Code in an activity that reads a search waits only within its own time,
     at most 120 seconds. When that time ends first, the step ends with
-    `destination_busy`. In an organization with many searches, search in a
-    step and pass the result to the activity.
+    `destination_busy` too. A `w.poll` that searches waits within its own
+    `timeout_s`.
+  - **When a rule can start many runs at once, search in a read step,** and
+    pass the result to the activity. With places for 5 searches of 20
+    seconds each, a burst of 60 runs needs 4 minutes, which is more than an
+    activity has.
 - `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
   host can be in several. Hashes, domains and IPs match in any case.
 - `lookup.get@1` answers `found: false` when the Lookup is there and does not
@@ -996,57 +1011,74 @@ Each row is one rule on one host, such as
 An alert without a host, such as one from a cloud adapter, has an empty
 `host`. The search needs `insight.evt.get`, like any other.
 
-### Read more than one page of a search
+### Read a search in pages
 
-`search.query@1` returns one page and no token for the next one. The pages of
-a plain search do not follow the order of time, so moving the start of the
-window to the last row you got can skip rows, and nothing in the answer shows
-it. Sort the search on the event's time instead: a sorted search reads its
-whole window before it answers, or fails, and returns the oldest rows first.
-Then each page can start at the time of the last row of the page before.
+`search.query@2` reads one page of a search: up to `limit` rows (1 to 100, 10
+by default) and 48 KiB of them. Pass `cursor` back, with the same `query`,
+`start_ms`, `end_ms` and `stream`, for the next page. It is empty when nothing
+is left. `limit` may change between pages.
 
-This activity lists every run of a file in the last day, with
-`max_calls = 8` in its `[reads.search]`:
+A flow cannot loop, so read the pages in an activity. This one reads up to 5
+pages, with `max_calls = 5` in its `[reads.logons]`, and says whether the
+search saw everything in its window:
 
-```python
-import re
-
-
-def runs_of(ctx, inputs):
-    sha256 = inputs["hash"].lower()
-    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
-        return {"runs": [], "complete": False, "maybe_skipped": False}
-    query = (f'plat == windows | CODE_IDENTITY | event/HASH == "{sha256}" '
-             '| routing/event_time as t routing/hostname as host ORDER BY(t) LIMIT 100')
-    start, seen, runs, maybe_skipped = ctx.clock - 86_400_000, set(), [], False
-    for n in range(8):
-        page = ctx.read("search", {"query": query, "start_ms": start,
-                                   "end_ms": ctx.clock, "limit": 100}, key=f"page-{n}")
-        maybe_skipped = maybe_skipped or page["partial"]
-        new = [row for row in page["rows"] if row["mtd"]["id"] not in seen]
-        if not new:
-            return {"runs": runs, "complete": True, "maybe_skipped": maybe_skipped}
-        seen.update(row["mtd"]["id"] for row in new)
-        runs += [{"host": row["data"]["host"], "at": row["data"]["t"]} for row in new]
-        last = page["rows"][-1]["data"]["t"]
-        if last // 1000 == start // 1000:
-            break
-        start = last
-    return {"runs": runs, "complete": False, "maybe_skipped": maybe_skipped}
+```toml
+[reads.logons]
+operation = "search.query@2"
+binding = "lc"
+max_calls = 5
 ```
 
-- The window counts whole seconds, so a page starts again with the rows of
-  the last second of the page before. `seen` drops them by `mtd.id`.
-- The list ends when a page brings no new row. A page that is cut at 48 KiB
-  has fewer rows than `limit` and is not the last one.
-- More rows than one page in a single second stop the loop, and
-  `complete` is `false`.
-- `complete` says that the pages ended. It does not cover single events over
-  512 KB that the search service skipped. `partial` is the only sign of
-  those, and a next page sets it too, so `maybe_skipped` keeps it as a
-  warning: it is `true` when one may be missing, not that one is.
-- A sorted search reads its whole window, so keep the window as short as the
-  question allows: the step waits 30 seconds for its query.
+```python
+def failed_logons(ctx, inputs):
+    rows, cursor, missing = [], "", 0
+    for n in range(5):  # 5 pages of 48 KiB: an activity may read 256 KiB in all
+        args = {"query": inputs["query"], "start_ms": inputs["start_ms"],
+                "end_ms": inputs["end_ms"], "limit": 50}
+        page = ctx.read("logons", args | ({"cursor": cursor} if cursor else {}), key=f"page-{n}")
+        rows += page["rows"]
+        missing += sum(count for name, count in page["missing"].items() if name != "other_reasons")
+        cursor = page["cursor"]
+        if not cursor:
+            break
+    return {"rows": rows, "complete": page["stopped"] == "end" and not missing}
+```
+
+`stopped` says why the page ends:
+
+| `stopped` | Meaning | `cursor` |
+| --- | --- | --- |
+| `end` | The whole window was read | Empty |
+| `limit` | The page is full | Goes on after its last row |
+| `time` | The time of this read was over, or the organization's places for searches were in use. There may be more, and the page can have few rows or none. | Goes on there |
+| `cut` | The search service ended the search early and can't go on: too many groups, too much memory or too many rows | Empty |
+
+`missing` counts what this page passed over: `large_events` (events the search
+does not look at because of their size), `large_rows` (rows over 48 KiB),
+`read_errors`, `unreadable` and `too_slow` (batches of events that could not be
+fetched, could not be read, or took too long). `other` counts reasons without a
+count of their own, and `other_reasons` names up to 8 of them. When all are 0
+and the last page says `end`, the search saw everything in its window.
+
+- **A cursor is for the activity that reads the pages, not for later.** It
+  lasts an hour, and 15 minutes at most in the middle of a result of the search
+  service. After that, the next page ends with `cursor_expired`, and so does a
+  cursor whose workflow identity changed its access scopes since the search
+  began. Read the search again from its beginning then.
+- **A cursor works only for the same search:** the same organization, workflow
+  identity, query, window and stream. Any other use is refused with
+  `invalid_request`. What is in it is encrypted.
+- **A retried activity** gets the pages it read already, with their cursors, and
+  goes on after the last one. When that one is too old by then, the next page
+  ends with `cursor_expired`, on every further retry too. Keep the retries of
+  such a step close together, or search in a new step to begin again.
+- Rows come in the order in which the search service finds them. A page that
+  starts a new part of the search needs a place for searches; see
+  [Detections, events and searches](#detections-events-and-searches).
+- The rows of all pages count toward the 256 KiB that an activity may read.
+  Name the fields that the workflow needs in the query, so that the rows are
+  small. The query and the cursor count toward the 8 KiB of the arguments of a
+  read.
 
 ## Notify a person
 

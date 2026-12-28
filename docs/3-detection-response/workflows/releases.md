@@ -497,7 +497,8 @@ Set `require_review: true` in the policy to hold a new release in
 `awaiting_review` until a second person approves it. Until then, the workflow
 [goes on with the version before](#while-an-update-waits-for-its-review), if
 there is one. Any user or API key
-with `workflow.approve` can review, except the author of the policy.
+with `workflow.approve` can review, except the author of the policy and those
+named in [Who may approve an update](#who-may-approve-an-update).
 `review target` and the decisions need only `workflow.approve`; `review list`
 also needs `workflow.get` and `workflow_policy.get`.
 
@@ -505,7 +506,8 @@ As with [run approvals](operations.md#who-can-decide), Workflows compares
 people. The author cannot review the release with any of their API keys. An
 organization API key is its own person, so when CI writes the policy with an
 organization key, any person or another organization key with
-`workflow.approve` can review it.
+`workflow.approve` can review it, unless
+[Who may approve an update](#who-may-approve-an-update) rules them out.
 
 Whoever may write the policy (`workflow_policy.set`) can also set
 `require_review: false`, or name themselves in `approvers`. Give
