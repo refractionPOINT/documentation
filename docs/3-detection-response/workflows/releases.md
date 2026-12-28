@@ -381,14 +381,18 @@ If the connection or its Secret is what changed, an
 
 ## Activate a saved version in the console
 
-Saving a workflow in the console's editor stores a new version without
-activating it. The version activated before keeps running, and the workflow's
-page says "Version saved by … on … is not active yet."
+In the console's editor, **Save** appears once a build passes. It stores a
+new version without activating it. The version activated before keeps
+running, and the workflow's page says "Version saved by … on … is not active
+yet."
 
 To activate the saved version, select **Activate this version** right after
 the save, or **Review and activate** on the workflow's page. Both open the
 activation form with the saved version chosen. Check it and select **Save and
-activate**. Activating needs `workflow_policy.get` and `workflow_policy.set`.
+activate**. The new version runs once it is active, after its
+[review](#optional-review) when the policy asks for one; until then the
+version activated before keeps running. Activating needs
+`workflow_policy.get` and `workflow_policy.set`.
 
 While a saved version waits, **Edit** asks which version to open: the saved
 one or the one activated before. If somebody else saved a version after you

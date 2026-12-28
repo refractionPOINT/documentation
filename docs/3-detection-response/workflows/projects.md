@@ -544,7 +544,8 @@ in the browser tab when you leave the editor. When you come back, the editor
 says "You have unsaved changes from …" and offers **Restore** or **Discard**.
 It never puts the draft over a newer version by itself. Changes the assistant
 had not finished, and the conversation with it, are gone. The tab drops the
-draft after a save and when you sign out. To activate what you saved, see
+draft after you select **Save** and when you sign out. To activate what you
+saved, see
 [Activate a saved version in the console](releases.md#activate-a-saved-version-in-the-console).
 
 You can also give your own AI agent the Workflows skill, which describes
