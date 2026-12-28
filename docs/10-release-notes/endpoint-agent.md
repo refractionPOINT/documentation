@@ -5,6 +5,18 @@ Release notes for the EDR sensor installed on Windows, macOS, Linux and Chrome e
 !!! tip "Subscribe"
     Get each release as it ships with the [Endpoint Agent RSS feed](https://docs.limacharlie.io/10-release-notes/endpoint-agent.xml).
 
+## 2026-12-25
+
+### Endpoint Agent 5.3.25
+
+#### Bug Fixes
+
+- Windows: programs that open their files through a network share hosted on the same machine no longer get a sharing violation while the sensor reads a new document there.
+- macOS: the sensor now reconnects right after an update replaces its system extension, instead of staying offline for up to 10 minutes.
+- A sensor no longer stays online without recording events after an update that a stuck task kept from completing; it now restarts itself and finishes the update.
+- Linux and macOS: `file_hash` on a named pipe now returns an error instead of never finishing.
+- `upgrade_core` no longer skips the upgrade on hosts where only the Host Based Sensor had been updated.
+
 ## 2026-12-21
 
 ### Endpoint Agent 5.6.1

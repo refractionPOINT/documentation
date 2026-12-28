@@ -24,8 +24,7 @@ limacharlie extension subscribe --name ext-infrastructure --oid "$OID"
 ```
 
 A workflow that reads, opens or changes cases also needs the organization
-subscribed to Cases (`ext-cases`). Right after that subscription, its case
-steps can answer `access_denied` for up to 5 minutes: wait, and run it again.
+subscribed to Cases (`ext-cases`).
 
 You need Linux, or macOS 13 or later, with CPython 3.13 installed. On Windows, use WSL 2 or
 a Linux container.

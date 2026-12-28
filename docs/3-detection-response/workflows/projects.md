@@ -524,9 +524,10 @@ assistant.
    changes** to compare the files. Then select **Keep** or **Discard**. If you
    edited the draft in the meantime, a warning says that **Keep** replaces
    your edits.
-4. Select **Build & test**, then **Upload private draft and build**. For a
-   Git-managed workflow, select **Download** instead and commit the files to
-   your repository.
+4. Select **Build and test**. It checks the files, uploads the draft
+   privately and runs its tests. When the build passes, select **Save** to
+   store it as a new version of the workflow. For a Git-managed workflow,
+   select **Download** instead and commit the files to your repository.
 
 The assistant has no access to your organization. It cannot save, publish or
 activate anything. It can run the project's own tests and graph in its
