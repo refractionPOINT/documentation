@@ -611,8 +611,9 @@ already in progress or undo their external effects.
 ## Delete a workflow
 
 Delete the policy first, then the draft. Each delete needs the record's
-current `etag` and `write_version`, which `get` prints under `sys_mtd`, and
-`workflow_policy.del` or `workflow.del`:
+current `etag` and `write_version`, which `get` prints under `sys_mtd`.
+Deleting the policy needs `workflow_policy.del`, and deleting the draft needs
+`workflow.del`:
 
 ```bash
 limacharlie --oid "$OID" --output json workflow policy get my-workflow > policy.json
