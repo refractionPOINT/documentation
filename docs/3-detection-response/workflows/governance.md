@@ -654,6 +654,13 @@ which account the workflows act as. After you change the connection's
 `host`, `kind`, `header` or `secret`, or recreate the connection or its Secret,
 [write the policy again](releases.md#when-to-write-the-policy-again).
 
+To save a connection, you must be able to read every Secret that it names,
+however you write it: in the console, with the CLI, through the API or as
+code. That holds for a new connection and for any change to one. Saving it
+again unchanged, or only removing its `test_secret`, needs no such access.
+Writing the same policy again, for example after a change to the connection,
+needs no access to the connection's Secrets either.
+
 ## Team library
 
 The optional `workflow_library` Hive holds non-secret authoring material,

@@ -235,12 +235,16 @@ web app or with `limacharlie org errors`.
 | `inputs_too_large`, `inputs_too_complex` | The inputs are over 64 KiB, or over 256 values or 8 levels |
 | `key_empty`, `key_invalid` | The key rendered empty, over 256 bytes or with a control character |
 | `delay_invalid`, `flush_invalid` | The rendered `delay` or `flush` is not one of the allowed values |
-| `acl_restricted` | The rule matched content restricted by a resource ACL |
+| `acl_restricted` | The rule matched content restricted by a resource ACL, and its `acl_scopes` doesn't cover every scope on it, or part of the content couldn't be read for its scopes |
 
 The platform derives the start's idempotency key from the rule and the
 document that fired it, so a re-evaluated detection does not queue twice.
-A match on content restricted by a resource ACL cannot start a workflow.
-See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+A match on content restricted by a resource ACL starts a workflow only when the
+rule's `acl_scopes` covers every scope on the content, by name, or with `*`
+through the scopes that the rule's author holds. Content of which a part
+couldn't be read for its scopes, or that has an `acl:` tag that isn't a valid
+scope name, never starts one: no `acl_scopes` can allow it. Otherwise the start
+is refused with `acl_restricted`, in **Platform Logs > Errors**. See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
 
 ### When a start can't begin at once
 
