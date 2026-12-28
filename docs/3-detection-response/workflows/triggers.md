@@ -169,7 +169,35 @@ the API or `detection.get@1` was stored, and storing adds fields such as
 or `gen_time`. Test a rule with a detection as it was raised, not one read
 back from storage.
 
-`detection.get@1` does not return that event, so pass what the workflow
+A new or changed rule usually takes effect a few seconds after you save it.
+That holds for every D&R rule, not only for those that start workflows. An
+event that arrives before then doesn't start the workflow, and isn't caught up
+later. When you test a new rule, wait about 10 seconds before you send the
+test event, or send it again.
+
+A new organization has no sensor to raise a detection. To try a rule there,
+write it on the `audit` target, which fires on changes to the organization
+itself. This rule fires when somebody saves a Secret, also a new value of
+one, and passes the Secret's name:
+
+```yaml
+detect:
+  target: audit
+  event: hive_set
+  op: is
+  path: entity/hive_name
+  value: secret
+respond:
+  - action: start workflow
+    workflow: my-workflow
+    inputs:
+      record: '{{ .entity.hive_record_name }}'
+```
+
+Name the rule in the policy's `dr_rules`, then save any Secret, for example
+with `limacharlie secret set`, to start a run.
+
+`detection.get@1` does not return the detection's original event, so pass what the workflow
 needs in `inputs`. One line passes the whole event with its JSON types:
 
 ```yaml
@@ -202,7 +230,7 @@ A workflow can also read the events around the detection later with
 | Field | Rules |
 | --- | --- |
 | `workflow` | A literal workflow name |
-| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). `secret`, `pivot` and `pivots` are refused. |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). A template can't call the functions `secret`, `pivot` or `pivots`: saving such a rule is refused. Read a Secret in the workflow instead. |
 | `key` | Template or literal, 1 to 256 bytes. A key that renders empty fails the action; it never falls back to an unkeyed start. |
 | `delay` | A duration in whole seconds, `0s` to `168h`, literal or templated |
 | `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
@@ -224,7 +252,7 @@ gives fewer reasons.
 A start is also refused when a value that the rule rendered can't be used, for
 one of the reasons in this table. For now, such a refusal sends no event. It is
 only in the organization's error list, under **Platform Logs > Errors** in the
-web app or with `limacharlie org errors`.
+web app or with `limacharlie org errors`, which needs `audit.get`.
 
 | Reason | Cause |
 | --- | --- |
@@ -235,12 +263,18 @@ web app or with `limacharlie org errors`.
 | `inputs_too_large`, `inputs_too_complex` | The inputs are over 64 KiB, or over 256 values or 8 levels |
 | `key_empty`, `key_invalid` | The key rendered empty, over 256 bytes or with a control character |
 | `delay_invalid`, `flush_invalid` | The rendered `delay` or `flush` is not one of the allowed values |
-| `acl_restricted` | The rule matched content restricted by a resource ACL |
+| `acl_restricted` | The rule matched content restricted by a resource ACL, and its `acl_scopes` doesn't cover every scope on it. Also when part of the content couldn't be read for its scopes, or it has an `acl:` tag that isn't a valid scope name. |
 
 The platform derives the start's idempotency key from the rule and the
 document that fired it, so a re-evaluated detection does not queue twice.
-A match on content restricted by a resource ACL cannot start a workflow.
-See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+A match on content restricted by a resource ACL starts a workflow only when the
+rule's `acl_scopes` covers every scope on the content, by name, or with `*`
+through the scopes that the rule's author holds; see
+[Resource ACLs: D&R rules](../../7-administration/access/resource-acls.md#dr-rules).
+Content of which a part couldn't be read for its scopes, or that has an `acl:`
+tag that isn't a valid scope name, never starts one: no `acl_scopes` can allow
+it. Every such start is refused with `acl_restricted`, in
+**Platform Logs > Errors**. See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
 
 ### When a start can't begin at once
 

@@ -633,6 +633,17 @@ The [activation status](#check-activation-status) shows both versions. Its
 `state` is that of the update, and `standing` is the version that new starts
 use until the approval.
 
+To look at the package of the update before anybody approves it, find it by the
+`package_sha256` that the `workflow` record or its policy names. This needs
+`workflow.get`:
+
+```bash
+limacharlie --oid "$OID" workflow package find --package-sha256 "$PACKAGE_SHA256"
+```
+
+Pass the `artifact_sha256` of the answer to `workflow package plan` or
+`workflow package download`.
+
 ### See who decided
 
 The release lists its decisions:
@@ -734,6 +745,11 @@ since:
 | The draft was deleted and recreated | `CANDIDATE_RECREATED` |
 
 A new value in a Secret does not block a rollback.
+
+When going back to an earlier package is refused with `REFERENCE_INVALID`
+because a connection changed since, put that package back into the workflow
+record too, and save the policy again. That makes a new release of the earlier
+package with the connection as it is now.
 
 To go back to an older version anyway, write **both** records of that version,
 the draft and the policy. That freezes a new release with the records as they

@@ -76,7 +76,10 @@ records, so Git Sync deploys them like any other hive. Turn on the hives you
 keep in Git: `workflow` (drafts naming a package and its profiles),
 `workflow_policy` (grants and live controls), `workflow_table`,
 `workflow_connection` and `workflow_library`. All default to off, in both
-`sync_hives` and `export_hives`.
+`sync_hives` and `export_hives`. To pull a new or changed
+`workflow_connection`, the Git Sync key must be able to read every Secret
+that the connection names; see
+[Shared connections](../../../3-detection-response/workflows/governance.md#shared-connections).
 
 **Writing an enabled `workflow_policy` activates the workflow.** No other
 call is needed. Publish the package to each organization before the pull
@@ -113,6 +116,12 @@ workflow in the same organization. It warns when that workflow does not
 exist, has no policy, or has a policy whose `dr_rules` does not list the
 rule. The warnings, at most 20, are in the reply to the sync and in its
 `apply` event, as `warnings`. They do not fail the sync.
+
+Git Sync cannot create or change a D&R rule that starts a workflow in another
+organization (`org` in the `start workflow` action): its key works in one
+organization only. It leaves such a rule alone when it is already saved with
+the same content. Push the rule with the CLI first. See
+[Save the rule in each tenant](../../../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant).
 
 ## Repository structure
 
