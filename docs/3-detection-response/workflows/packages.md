@@ -9,8 +9,9 @@ A workflow project can bring Python packages for its activities. See
 which packages work once they are there.
 
 What this page describes holds for projects locked with the current toolchain.
-A project locked before keeps its old toolchain: lock it again with
-`limacharlie workflow lock --upgrade` and publish it to get it.
+A project locked before keeps its old toolchain, which takes fewer packages:
+numpy, pandas and scikit-learn don't install with it, for example. Lock it
+again with `limacharlie workflow lock --upgrade` and publish it to move it.
 
 ## A step has no network
 
