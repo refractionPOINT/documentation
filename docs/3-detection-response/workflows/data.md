@@ -356,7 +356,12 @@ lost:
   column's name is anywhere in its workflow function, as a key or a member that
   it reads or writes. If yours has the same word for something else, it is
   blocked too. The message names the column: check the workflow, then
-  [write the policy again](releases.md#when-to-write-the-policy-again).
+  [write the policy again](releases.md#when-to-write-the-policy-again). An
+  `incr` whose column name the workflow computes does not count: its step fails
+  with `table_invalid` when the column is gone.
+- **While an update waits for its review,** the version that runs until then is
+  checked against the table in the same way: a new column does not stop it, and
+  a removed one that it uses does.
 - **A column that the table never had** can be read with a default, as in
   `flags.get("shadow", False)`: the run gets the default until the table has
   the column.
@@ -369,7 +374,9 @@ lost:
 - **Child workflows.** A child that uses a removed column does not start, so
   none of its steps run. The step of the parent that would start it fails with
   `reference_invalid`, and `detail` names the table, the column and the child.
-  The same goes for a child of that child.
+  The same goes for a child of that child. If the column does not come back,
+  two writes are needed: first the policy of the child, then the policy of each
+  workflow that starts it.
 - **A new name** for a column is one removed and one new column: the values
   don't move to the new name.
 - **Added again with another type,** a column blocks the workflows that use it
