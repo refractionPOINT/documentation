@@ -30,6 +30,51 @@ Start with the [quickstart](quickstart.md).
     webhook signatures in older formats are refused with an error that says
     what to change.
 
+## Get access
+
+No role includes the Workflows permissions, not even Owner. The owner of an
+organization starts without them, like everyone else. Somebody with
+`user.ctrl` grants them to people, and that can be the owner, for themselves.
+Somebody with `apikey.ctrl` makes an API key that has them.
+
+**For yourself or a teammate**, add each permission the person needs, in the
+console's user permissions or with the CLI:
+
+```bash
+limacharlie user permissions add --email "$EMAIL" --permission workflow.get --oid "$OID"
+```
+
+The console lists these permissions only in organizations with Workflows
+access; the CLI and the API take them in any organization. Run the command
+once for each permission. `user permissions set-role` replaces all of
+a user's permissions with a role, so it removes the Workflows permissions
+again. Add them after a role change.
+
+**For infrastructure as code**, make an API key in each organization:
+
+```bash
+limacharlie api-key create --oid "$OID" --name workflows-deploy \
+  --permissions "org.get,secret.get,workflow.get,workflow.set,workflow_policy.get,workflow_policy.set,ext.request"
+```
+
+To publish to many organizations at once, use a user API key, or a login,
+whose user holds `workflow.set` in each of them. See
+[Many organizations](multi-org.md).
+
+Pick the permissions by job:
+
+| Job | Permissions |
+| --- | --- |
+| Write and publish workflows | `org.get`, `workflow.get`, `workflow.set` |
+| Activate, pause and roll back (the policy) | `workflow_policy.get`, `workflow_policy.set`, `secret.get` |
+| Start runs and watch them | `workflow.exec`, `workflow.run.get`, `workflow.cancel` |
+| Read what workflows wrote to tables | `workflow_policy.get`, `workflow.evidence.get` |
+| Approve runs and releases | `workflow.approve`, `workflow.run.get` |
+| Stop workflows in an emergency | `workflow.revoke` |
+| Deploy with `sync push` (the Infrastructure extension) | The first two rows, and `ext.request` |
+
+[Permissions](#permissions) has the full list, with what each one allows.
+
 ## How it fits together
 
 | Concept | What it is |
@@ -112,7 +157,8 @@ CLI, Git Sync or the console. Writing only a record's metadata, such as
 `enabled`, needs the hive's `.set` or `.set.mtd` permission.
 Deleting a draft or a policy needs `workflow.del` or `workflow_policy.del`.
 Shared connections and table definitions use the workflow-policy
-permissions. The optional `workflow_library` Hive uses the workflow
+permissions. Writing a shared connection also needs `secret.get`, because the
+write checks the Secret that it names. The optional `workflow_library` Hive uses the workflow
 permissions.
 
 ## Where data runs

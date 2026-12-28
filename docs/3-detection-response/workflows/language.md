@@ -270,8 +270,8 @@ Log one summary, not one line per item: a recording keeps only
 `sensor.list@2`, `adapter.list@1` and `cases.notes@1` return one page at a
 time. A flow cannot loop, so read the pages in an activity with `ctx.read`
 and pass each page's `cursor` back until it is empty. `search.query@1` has no
-cursor: it returns at most 100 rows, and `partial: true` says that more
-matched. Narrow the query or the time window instead.
+cursor; see
+[Read more than one page of a search](actions.md#read-more-than-one-page-of-a-search).
 
 ```toml
 [reads.sensors]
@@ -558,6 +558,9 @@ operations = ["notify.person@1"]
   that assigns a new name, such as `why = "denied"`, builds.
 - Without the matching `except`, the step ends as before: `blocked` with
   `denied`, or `timed_out`.
+- When the live policy no longer allows the run, a denial ends the run as
+  `blocked` with `denied`, and `except Denied` does not run. See
+  [When the policy changed](operations.md#when-the-policy-changed-while-the-run-waited).
 - Cancelling the run, the run's deadline and a revoked permission never go
   to a handler. They end the run as before. Keep the step's `timeout_s`
   shorter than the run's deadline, 24 hours by default, or the deadline
@@ -634,6 +637,57 @@ more = await w.collect("batch", max_items=256, timeout_s=60)
 - A recording keeps the inputs each `collect` took, within the capture
   limits, so a run that collected events can be replayed. A batch over those
   limits marks the capture partial, with the reason.
+
+### Empty a burst into one record
+
+A test suite on one build host raises thousands of alerts in a few minutes.
+A flow has no loop, but it doesn't need one to count them all into one
+record:
+
+- One run can hold several `collect` steps, each taking up to 256 events.
+- Events still queued when the run lets go of the key start the next run at
+  once, without the rule's delay.
+- Every run adds to the same table record.
+
+```python
+from limacharlie.workflow import workflow
+
+
+@workflow
+async def main(w, alert):
+    first = await w.collect("first", max_items=256, max_bytes=131072, release=False, timeout_s=60)
+    second = await w.collect("second", max_items=256, max_bytes=131072, release=False, timeout_s=60)
+    third = await w.collect("third", max_items=256, max_bytes=131072, timeout_s=60)
+    tally = await w.activity("tally", "tally", {"alert": alert, "batches": [first, second, third]})
+    await w.table_write("add", ops=[{"table": "bursts", "key": trigger["key"], "op": "incr",
+                                     "column": "alerts", "by": tally["count"]}])
+    return tally
+```
+
+```python
+def tally(ctx, inputs):
+    return {"count": 1 + sum(len(batch) for batch in inputs["batches"])}
+```
+
+`workflow.toml` declares the table alias (`[tables] bursts = "write"`) and
+the `tally` activity. The `workflow_table` record that the alias maps to
+needs a number column for `incr`, such as `columns: {alerts: number}`.
+
+Start the workflow with a [keyed start](triggers.md#keyed-starts) whose key
+is the host and whose `delay` is a minute, such as `delay: 1m`. The first run
+waits that minute while alerts queue, then takes its own alert and up to 768
+queued ones, and adds their number to the host's record. Each `collect`
+takes at most 128 KiB, so the three batches and the alert fit in the 512 KiB
+of one activity input. With larger alerts a run takes fewer. The runs after
+it start without the delay and drain what is left. A burst of 3,000 alerts
+gives at least four runs and one record that says 3,000. The activity is where you
+would also count by rule or keep the first and last time. Size
+`queue.max_per_key` for the burst, as [Keyed starts](triggers.md#keyed-starts)
+explains.
+
+The count is exact only while every run completes. A `collect` takes its
+events out of the queue, so a run that fails after it does not pass them on,
+and the record then counts fewer.
 
 ## Group alerts by a key
 
@@ -952,7 +1006,8 @@ if w.branch("lost_race", not res["ok"]):
   `delete` removes it.
 - Preconditions: `if_etag` or `if_absent`, never both.
 - One write holds up to 32 operations over at most 4 tables, each
-  `(table, key)` once. It is all or nothing. A failed precondition writes
+  `(table, key)` once, also when two aliases name the same table. It is all or
+  nothing. A failed precondition writes
   nothing and returns `{"ok": false, "conflicts": [{table, key, reason}]}`
   with the reason `etag_mismatch`, `exists`, `absent` or `table_full`.
   Branch on `res["ok"]`. A type error fails the step with `table_invalid`.
@@ -1178,13 +1233,27 @@ publish the parent. To move it to a new child configuration, write the
 parent's policy again. When the parent is cancelled or reaches its deadline,
 the child stops too. Children can nest 4 levels deep.
 
+**A paused child** holds every workflow that starts it, at any depth:
+
+- The parent is `blocked` with the reason `POLICY_PAUSED`, and `blocking_child`
+  names the child. A start of the parent is refused with `POLICY_PAUSED` and the
+  field `children.<alias>`.
+- A run of the parent that is under way ends when it comes to the step of the
+  child: `blocked`, with `authorization_revoked`. Runs of the child that had
+  begun go on.
+- The parent's schedule stays armed. The slots during the pause start nothing.
+- When the pause ends, the parent is ready again, with no write and no review.
+- Until then, a changed policy of the parent is refused with
+  `CHILD_NOT_READY`. You can still pause the parent or roll it back.
+
 Every child run is a run of its own: it counts toward the child's
 `max_starts_per_hour` and the monthly run limits. A `map` over 200 items that
 calls a child starts 200 more runs.
 
 ## Compile diagnostics
 
-Every error names the place and says what to write instead. The most common
+Every error names the place and says what to write instead, on your machine and
+in the [regional build](testing.md#the-regional-build-gate). The most common
 codes:
 
 | Code | Fix |

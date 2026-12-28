@@ -105,8 +105,10 @@ Review is optional. With `require_review`, a frozen release is
 than the author of the policy, approves it. A user and their API keys count
 as one person, an organization API key is its own person, and a release
 whose author is unknown cannot be approved. A denial or revocation sticks to
-the release, and writing the same policy again cannot clear it. See
-[Optional review](releases.md#optional-review).
+the release, and writing the same policy again cannot clear it. While an update
+waits, the workflow goes on with the version before it, without what the update
+takes away. See [Optional review](releases.md#optional-review) and
+[While an update waits for its review](releases.md#while-an-update-waits-for-its-review).
 
 Review the release, not a source label: the package and profile, the
 resolved Secret and connection references, the operations and hosts, the
@@ -267,6 +269,10 @@ stopped workflow.
 
 None of them takes back what the runs already did.
 
+Each of them also holds the workflows that start this one as a
+[child](language.md#subflow), at any depth: a parent does not start work that
+it could not finish.
+
 ## Revocation
 
 Revoke to block a build, a set of bindings, a workflow or the whole
@@ -311,12 +317,14 @@ limacharlie --oid "$OID" workflow policy preview-revocation \
 | `items` | The releases covered, also ones that are no longer live. `via_child` names the child workflow that a release is covered through. |
 | `incomplete` | The organization has more than a preview reads, so the totals are lower bounds |
 | `denied` | Whether the scope is revoked now |
-| `generation` | What the next `revoke` or `clear` of this scope needs. `0` if it was never revoked. |
+| `generation` | What the next `clear` of this scope needs. `0` if it was never revoked. |
 
 ### Revoke and clear
 
-Send the `generation` of the preview. If someone changed the scope in the
-meantime, the request is refused: preview again.
+Send the `generation` of the preview. A revocation takes effect with an old one
+too, so it works at the first try. To clear a revocation, you need the current
+one: if someone changed the scope in the meantime, the request is refused, so
+read it again.
 
 ```bash
 limacharlie --oid "$OID" workflow policy revoke \
@@ -339,8 +347,8 @@ Clearing does not bring a release back by itself:
 the policy requires review, approve the release again. Runs that started before
 the revocation stay stopped: start new ones.
 
-In the console, open **Tools** and select **Revoke**, or select **Revoke** on
-a workflow or a release. The page lists the active revocations, shows what a
+In the console, open **Settings** and select **Revocations**, or select
+**Revoke** on a release. The page lists the active revocations, shows what a
 new one affects, and asks for a reason before you confirm.
 
 ### Stop a connection
@@ -374,7 +382,7 @@ use the connection. A `w.read` or `w.effect` step then ends as `blocked`. An
 activity whose `ctx.read` is refused ends as `failed` with `user_error`.
 
 Enable the record to allow its use again, with no new review. In the console,
-open **Tools**, select **Connections** and open the connection: the page shows
+open **Settings**, select **Connections** and open the connection: the page shows
 what **Disable connection** affects.
 
 ## Run limits
@@ -411,12 +419,17 @@ A region can also set a shared start limit: how many runs an hour an
 organization starts over all its workflows that set no
 `max_starts_per_hour`. A workflow that sets one goes by its own number
 alone, so setting it is how to give a workflow more room. The hour is a UTC
-clock hour. Once the shared number is reached, starts by rules, webhooks,
-people and API keys are refused with `LIMIT_REACHED` on
-`max_starts_per_hour`. Schedules and child runs are not refused, and
-accepted keyed events wait for the next hour. The notice is
-`workflow_limit_reached` with `reason: organization`, once for each hour,
-for up to three of the workflows that started the most.
+clock hour. Once the shared number is reached, starts by webhooks, people
+and API keys are refused with `LIMIT_REACHED` on `max_starts_per_hour`. A
+start by a D&R rule waits for the next hour instead, and can begin some
+minutes into it. When that is later than
+[`max_start_delay_seconds`](triggers.md#when-a-start-cant-begin-at-once)
+allows, the start is refused with `START_TOO_OLD`, and the rule's
+organization gets a `workflow_trigger_refused` event. Schedules and child
+runs are not refused, and accepted keyed events wait for the next hour. The
+notice is `workflow_limit_reached` with `reason: organization`, once for each
+hour, for up to three of the workflows that started the most. It also goes to
+their `monitor.channel`, with the reason `start_limit`.
 
 A [child run](language.md#subflow) is admitted like any other run. It counts
 toward the child workflow's own `max_active` and `max_starts_per_hour`, and
@@ -443,18 +456,71 @@ Change a limit with `budget set`, the observed expected revision and a new
 idempotency key. The period is a month from 2020-01 to 2100-12. Counters are decimal strings: never round them through
 floating point. Counts are usage, not invoices.
 
-### Usage by source organization
+### When a run budget is reached
+
+Once a monthly run limit is reached, every start is refused until the UTC
+month ends or somebody sets the limit above the runs of the month. A schedule
+skips its slots and does not make up for them, and the step that starts a
+child run ends `blocked`. Keyed events that already wait stay queued until
+`queue.ttl_seconds` is over.
+
+- The first refused start sends a `workflow_limit_reached`
+  [health event](operations.md#health-events) with `limit: run_budget`, the
+  runs of the month in `value` and the limit in `threshold`. It comes once
+  for the month and the limit, whatever asked for the start. For the
+  organization's limit, it comes once for all workflows, with
+  `reason: organization`, and names the workflow that was refused first.
+- [Health](operations.md#numbers) has the alert `run_budget` and
+  `state: alerting` for as long as the limit is reached. The organization's
+  limit is an alert of each of its workflows.
+- `workflow_limit_cleared` comes when the month ends, or as soon as somebody
+  sets the limit above the runs of the month.
+
+### Usage by day, month and source organization {#usage-by-source-organization}
 
 ```bash
 limacharlie --oid "$OID" workflow usage --period 2026-12
+limacharlie --oid "$OID" workflow usage --period 2026-12-25
 limacharlie --oid "$OID" workflow usage --period 2026-12 --workflow score-entity --by source
 ```
 
-`usage` needs `workflow_policy.get`. It returns the month's runs and
-resource use. Its `cost_micros` is always `0` and has no unit: it is not a
-cost. `--by source` adds the runs and events of every organization
-that sent work, and reads all the pages. To read one page at a time, add
+`usage` needs `workflow_policy.get`. `--period` is a UTC month (`2026-12`)
+or one UTC day (`2026-12-25`). A day is kept for 400 days. Without
+`--workflow` the numbers are those of the organization. Its `cost_micros` is
+always `0` and has no unit: it is not a cost. `--by source` adds the runs and
+events of every organization that sent work, and reads all the pages. It is
+for a month only, like the monthly run limits. To read one page at a time, add
 `--limit` (1 to 100) and then `--cursor`.
+
+A month and a day both have `run_count`, every run that began, child runs
+included, and what steps used: `provider_calls`, `cpu_ms`, `memory_mib_ms`,
+`storage_bytes`, `egress_bytes` and `ai_tokens`, on the day it was measured.
+A month counts a step where it began, so around midnight at the end of a month
+the days and the month can differ.
+
+The fields in the table below are counted by day, and for them a month is the
+sum of its days. They
+start when your region gets the version that counts them, so that first month
+is not a whole one. A key that is missing in an object is 0.
+
+| Field | Counts |
+| --- | --- |
+| `runs_started` | Runs that something outside started, on the day they began. Child runs are not in it. |
+| `started_by_trigger` | The same by trigger: `manual`, `dr`, `webhook`, `schedule` and `key`. |
+| `python_steps` | Each time Python code ran and its result or failure was taken. Each try of the step's own `retry` counts. |
+| `python_ms` | How long that code ran, in milliseconds. Starting a sandbox is not in it. |
+| `python_ms_at_least_10s` | The same, with each run of code counted as at least 10,000 ms. |
+| `steps_by_kind` | Steps of runs that ended, each once however often it was tried, on the day the run ended: `python`, `call` (a service or LimaCharlie), `ai`, `approval`, `wait`, `child_run`, `table` and `logic` (everything else). |
+| `runs_by_python_time` | Runs of `runs_started` that ended that day, by the Python time of the run and its child runs: `up_to_10s`, `up_to_1m`, `up_to_5m`, `up_to_15m` and `more`. |
+| `runs_by_steps` | The same runs by their steps and those of their child runs: `up_to_10`, `up_to_100`, `up_to_1000` and `more`. |
+| `kept_bytes` | Bytes of values that runs still had when they ended: the input, the values of the run's own steps and its result. Without `inspect_seconds`, or once it is over, the result alone. |
+
+None of these fields counts test runs, simulations or replays. Work that the
+platform lost or ran again counts nowhere, and neither does code whose result
+was dropped because the run was stopped. A run that the platform lost before
+any of it ran is taken back from `run_count` and `runs_started`. `kept_bytes`
+leaves out the history, replay evidence, shared tables and bookkeeping, and it
+does not go down when values are deleted later.
 
 ## Monitors and health thresholds
 

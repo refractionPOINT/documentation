@@ -105,6 +105,18 @@ does not build a queue. When the owner run fails or is cancelled, its
 ownership ends and leftover events start a successor run with
 `trigger.kind = "key"`.
 
+Size the queue for the largest burst. Set `queue.max_per_key` to the
+largest burst you expect for one key, minus what the workflow takes out
+meanwhile. If you don't know it, use 10,000, the highest value. Keep
+`queue.max_total` above what all keys can hold at once. To see refusals,
+`workflow health get` counts them per limit in `refusals_last_hour`, with
+`queue_full` for full queues. `monitor.queue_depth` warns before
+anything is refused: `workflow_queue_full` comes when that many events wait
+in all the workflow's queues together. It counts every key, so to hear
+before one hot key fills, set it below `queue.max_per_key`. See
+[Health events](operations.md#health-events). To empty a burst into one
+record, see [Empty a burst into one record](language.md#empty-a-burst-into-one-record).
+
 ## From a D&R rule
 
 The `start workflow` response action starts a run, or queues an event for
@@ -147,6 +159,46 @@ On `target: detection` the detection's fields are at the top level: write
 `.detect.priority`. The detection's original event is under `detect/`, for
 example `$path: detect/event/COMMAND_LINE`.
 
+The rule sees the detection as the rule that raised it made it: `cat`,
+`detect`, `detect_id`, `routing`, `source` and `gen_time`, and, when that rule
+set them, `priority`, `author`, `source_rule`, `rule_tags`, `link`, `mtd`,
+`detect_mtd` and `detect_data`. A detection that you read back from search,
+the API or `detection.get@1` was stored, and storing adds fields such as
+`ts`. A rule never sees those: `$path: ts` fails the action with
+`inputs_missing`, and no run starts. For the time, use `routing/event_time`
+or `gen_time`. Test a rule with a detection as it was raised, not one read
+back from storage.
+
+`detection.get@1` does not return that event, so pass what the workflow
+needs in `inputs`. One line passes the whole event with its JSON types:
+
+```yaml
+    inputs:
+      detect_id: '{{ .detect_id }}'
+      event: {$path: detect/event}
+```
+
+Command lines, mail and many log events can hold passwords, tokens and
+personal data. Whatever a rule passes in is stored with the run, and the
+people who may read the workflow's runs and their data can see it. Pass only
+the fields the workflow needs.
+
+The rendered inputs must fit in 64 KiB, or 16 KiB with a `key`. A larger
+start is [refused](#refused-starts). For events that can be large, pass
+chosen fields instead, and cut long ones. This passes the first 4,000
+characters of the command line and says whether it was cut:
+
+```yaml
+    inputs:
+      command: '{{ printf "%.4000s" (default "" .detect.event.COMMAND_LINE) }}'
+      command_cut: '{{ $c := default "" .detect.event.COMMAND_LINE }}{{ ne (printf "%.4000s" $c) $c }}'
+```
+
+The cut counts characters and the limits count bytes, up to 4 per
+character. See [Shorten a long value](../../4-data-queries/template-strings.md#shorten-a-long-value).
+A workflow can also read the events around the detection later with
+[`event.around@2`](actions.md#detections-events-and-searches).
+
 | Field | Rules |
 | --- | --- |
 | `workflow` | A literal workflow name |
@@ -161,12 +213,18 @@ hold control characters and is used exactly as rendered. Write it in quotes
 on one line: a YAML `|` block adds a newline to every key, so saving the rule
 fails. White space around a rendered `delay` or `flush` is ignored.
 
-A refused start sends `workflow_trigger_refused` to the rule's organization
-with the reason. When Workflows refuses it, `reason` is a
+<a id="refused-starts"></a>
+A start that Workflows refuses sends `workflow_trigger_refused` to the rule's
+organization. Its `reason` is a
 [`reason_code`](api.md#errors) such as `RULE_NOT_ALLOWED`, `NOT_ACTIVE`,
 `POLICY_PAUSED`, `INPUT_INVALID` or `LIMIT_REACHED`. A workflow in a
 [home organization](multi-org.md#send-detections-to-a-home-organization)
-gives fewer reasons. The reasons for values a rule rendered are:
+gives fewer reasons.
+
+A start is also refused when a value that the rule rendered can't be used, for
+one of the reasons in this table. For now, such a refusal sends no event. It is
+only in the organization's error list, under **Platform Logs > Errors** in the
+web app or with `limacharlie org errors`.
 
 | Reason | Cause |
 | --- | --- |
@@ -448,6 +506,17 @@ the schedule with
 Each slot has a stable delivery identity, and admission limits still apply.
 
 A scheduled run gets the `inputs` of `[schedule]`, the same for every slot.
+
+On the days the clocks change for daylight saving time, the hour field decides
+what happens:
+
+- **Fixed hours**, such as `30 2 * * *` or `0 8-18 * * 1-5`: one start for
+  each local time. A time that the clocks skip starts right after the jump,
+  and one that they repeat starts the first time only. Several skipped times
+  are one start.
+- **`*`, `*/n` or all 24 hours (`0-23`)**: the schedule goes on through the
+  change. Nothing starts for the skipped hour, and the repeated hour counts
+  twice. Any other range, such as `1-23/2`, is fixed hours.
 
 ### Late and missed slots
 

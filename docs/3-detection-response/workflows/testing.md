@@ -440,7 +440,10 @@ or `different` when the candidate differed before that step.
 
 Read a build with `limacharlie workflow builds get --build-id ID` and its
 case results with `builds report`, which also needs `workflow_policy.get`. A
-failed build names the phase where it stopped in the diagnostic `step_id`.
+failed build names the phase where it stopped in the diagnostic `step_id`. When
+the source does not compile, each mistake has its `code`, a `message`, a `hint`
+and its place in the file or the suite; see
+[Compile diagnostics](language.md#compile-diagnostics).
 
 `limacharlie workflow package test` runs the suite again for one organization
 with a chosen non-secret `config` and child releases. It needs
@@ -592,7 +595,7 @@ The list holds only replays that the same user or API key created, until their
 `expires_at_ms`, at most 24 hours later. A replay also leaves the list when
 you can no longer read the evidence of its run, or when a
 [revocation](governance.md#revocation) covers that run. In the console, open
-**Tools** and select **Replay**.
+**Settings** and select **Replays**.
 
 ## What a passing test proves
 
