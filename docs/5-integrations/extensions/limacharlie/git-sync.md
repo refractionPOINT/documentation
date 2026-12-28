@@ -116,6 +116,12 @@ running, and gives the stop ID to lift. The warnings, at most 20, are in the
 reply to the sync and in its `apply` event, as `warnings`. They do not fail
 the sync.
 
+Git Sync cannot create or change a D&R rule that starts a workflow in another
+organization (`org` in the `start workflow` action): its key works in one
+organization only. It leaves such a rule alone when it is already saved with
+the same content. Push the rule with the CLI first. See
+[Save the rule in each tenant](../../../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant).
+
 ## Repository structure
 
 A pull needs this file for each organization:
