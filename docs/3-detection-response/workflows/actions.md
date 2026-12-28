@@ -1475,7 +1475,8 @@ connection:
   prove that a write will be accepted.
 - **A connection to an [outside service](http.md)**: the check does not call the
   service. `--operation` is `http.get@1` when the package declares a read on the
-  connection, or `http.send@1` when the connection's `operations` list it. With
+  connection, or `http.send@1` when `operations` of the connection in
+  `workflow.toml` lists it. With
   `kind: oauth2`, the check asks the token service for an access token, so it
   proves the client's ID and secret, the scope and the `token_url`. With another
   `kind`, it only checks that the Secret has the right form, because nobody but

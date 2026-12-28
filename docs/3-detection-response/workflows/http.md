@@ -167,6 +167,12 @@ fields its `projection` selects. `capture_fields` can name `<step>.status`
 of an `http.get@1` read even when the projection leaves the status out: a
 refusal always has it.
 
+`http.get@1` leaves out a page mark whose name contains `token`, such as
+`nextPageToken`. A service that also takes the list request as a `POST` can be
+read with `http.send@1` without a `projection`. Otherwise ask for the largest
+page that the service allows. Marks with other names, such as `next`,
+`next_cursor`, `marker` or `@odata.nextLink`, are kept.
+
 ### Large numbers and odd characters in JSON
 
 A workflow computes with numbers up to 9007199254740991 (2^53-1). Services send
