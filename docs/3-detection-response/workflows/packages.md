@@ -8,11 +8,6 @@ A workflow project can bring Python packages for its activities. See
 [Dependencies](projects.md#dependencies) for how to add them. This page says
 which packages work once they are there.
 
-What this page describes holds for projects locked with the current toolchain.
-A project locked before keeps its old toolchain, which takes fewer packages:
-numpy, pandas and scikit-learn don't install with it, for example. Lock it
-again with `limacharlie workflow lock --upgrade` and publish it to move it.
-
 ## A step has no network
 
 Code in a step can't connect to anything. A package that talks to a service
@@ -126,7 +121,7 @@ A build refuses a package that can't work in a step, with the reason
 `package_refused`. The message names the package and what is wrong, and a hint
 says what to do. For example:
 
-- `The package "pandas" has a file whose path is longer than 256 bytes.`
+- `The package "msgraph-sdk" has a file whose path is longer than 256 bytes.`
 - `The package "one" has a module or file with the same name as one of the package "two".`
 
 A package is refused when:
@@ -148,7 +143,3 @@ A package is refused when:
 - `pylock.toml` lacks a package or a version that it needs;
 - the descriptions of all packages (`METADATA`) are more than the platform
   reads.
-
-A project locked with an older toolchain gets `invalid_package` instead. Its
-message doesn't name the package, and a hint says to move the project to the
-current toolchain.
