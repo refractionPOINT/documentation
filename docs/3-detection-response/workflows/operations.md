@@ -441,8 +441,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
 | `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
-| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. |
-| `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. One exception: right after an organization subscribes to Cases, its case steps can answer `access_denied` for up to 5 minutes, so wait and run it again. |
+| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
+| `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
@@ -465,7 +465,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `denied` | A person denied the approval, or the policy does not allow the operation | Read the approval job, then the policy |
-| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time; see `deadline` when none does. | Run `workflow status get`. `STALE_REFERENCES`: enable the record if it is disabled, otherwise [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. Then start a new run. |
+| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, the [child workflow](language.md#subflow) that the step starts is paused, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time; see `deadline` when none does. | Run `workflow status get`. `STALE_REFERENCES`: enable the record if it is disabled, otherwise [write the policy again](releases.md#when-to-write-the-policy-again). Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. `POLICY_PAUSED` with a `blocking_child`: end the pause of that child. Then start a new run. |
 | `denied_by_person` | A person denied the same action earlier, in this run or a run above it. Nothing was asked or sent. | Read the earlier denial. Propose a different change, or start a new run once the reason is gone. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
 | `budget_exceeded` | The run, or a parent run, reached a value of the policy's [`limits`](governance.md#run-limits) or the platform cap. What a child uses counts for its parents too. | Raise the limit if it is below the cap, or do less in one run |
@@ -665,8 +665,36 @@ to 20 runs per workflow.
 release declares and the live policy allows. Its `kind` is `manual`, `dr`,
 `webhook`, `schedule` or `subflow`. A `schedule` adds its `cron` and
 `timezone`. A `dr` trigger lists its rules in `rules` only for a caller with
-`workflow_policy.get`. A paused policy has an empty list. Without an active
+`workflow_policy.get`. The list is empty while the policy, or that of a
+[child workflow](language.md#subflow), is paused. Without an active
 release, or when the release can't be read, `triggers` is absent.
+
+While an update [waits for its review](releases.md#while-an-update-waits-for-its-review),
+`triggers`, `rebuild_required`, `rebuild_by_ms` and the connections below are
+about the version that runs until then.
+
+`connection_problems` says that connections of the workflow to
+[outside services](http.md) can't sign in. `health get` and `health list` have
+it with `workflow_policy.get`, and it is absent when there is no problem:
+
+```json
+{"connection_problems": {"count": 1, "code": "credential_incomplete"}}
+```
+
+- `count` is the number of connections. `code` is one of their problems:
+  `credential_incomplete`, the Secret is not what the connection's `kind`
+  needs, or `token_refused`, the token service of an `oauth2` connection
+  refused. More codes can come.
+- `health get` also names up to four of these connections in
+  `monitor_warnings`, with the `field` `shared_connections.<alias>`.
+- It says what the last call showed, for about 30 days after that call. It
+  changes neither `state` nor the alerts.
+- It ends when a call gets through, or a
+  [connection check](actions.md#check-a-connection) does. After you correct a
+  Secret with `credential_incomplete`, `health get` sees it at once, and
+  `health list` once somebody asked `health get`.
+- A connection check is refused while the workflow is paused or an update
+  waits for its review.
 
 `rebuild_required: true` means that the active release was built for an older
 sandbox or compiler version. Rebuild it: run `limacharlie workflow lock` with a
@@ -747,7 +775,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
 | `workflow_backlog`, `workflow_backlog_cleared` | The backlog reached `monitor.backlog_runs`, or went back under it |
 | `workflow_lag`, `workflow_lag_cleared` | The [lag](governance.md#health-checks) reached `monitor.lag_seconds`, or went back under it |
-| `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy |
+| `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy. With `standing: true`, the event is about the version that runs [while an update waits for its review](releases.md#while-an-update-waits-for-its-review). |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
 | `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
 | `workflow_rebuild_required` | Live workflows of the organization must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
@@ -884,8 +912,8 @@ would feed itself. Start a different workflow, or add
 ### When a message to somebody is lost
 
 A message can end without reaching anybody: the channel's login expired, the
-output behind the channel was deleted, the policy was paused or names another
-channel or identity by now, the release was revoked or denied, or the platform
+output behind the channel was deleted, the policy was paused, switched the alert
+off or names another channel or identity by now, the release was revoked or denied, or the platform
 could not send it in time. An approval, a question or an action whose outcome
 is open then waits on, or a run failed, and nobody was told. The health event
 `workflow_message_undelivered` says so.
@@ -1000,7 +1028,9 @@ list mean that no step failed. Steps of a `map` around the approval, and of a
 parent run, are not covered. The console shows these steps on the approval,
 and says for each one whether the action uses it.
 
-A `conflict` means that the job changed: read it again. Use one
+A `conflict` means that the job changed: read it again. A denial takes effect
+with an old `--expected-revision` too, so a busy run cannot hold it up. It still
+has to name the approval and the action. Use one
 idempotency key per decision, and the same key when you repeat it.
 
 When the approval no longer waits, `run approval` is refused with `denied` and
@@ -1540,7 +1570,8 @@ still misses what the lost time wrote:
 - A [table](data.md#shared-tables) is as it was at the time of the backup,
   without the rows written since. A restore does not change
   [Lookups](../../7-administration/config-hive/lookups.md), so keep a list that keeps things safe, such as hosts that
-  must never be isolated, in a Lookup and read it with `lookup.get@1`.
+  must never be isolated, in a Lookup and read it with `lookup.get@1`. The step
+  [fails when the Lookup is not there](actions.md#detections-events-and-searches).
 - An operation key used in that time is free again, so a business key does not
   stop a second write.
 - A start that a webhook or a client sends again, because the first answer was
@@ -1602,6 +1633,9 @@ limacharlie --oid "$OID" workflow run cancel --run-id "$RUN_ID" \
   --expected-revision "$(limacharlie --oid "$OID" workflow run get --run-id "$RUN_ID" | jq -r .revision)" \
   --idempotency-key "$KEY"
 ```
+
+A cancel works at the first try. A busy run has another revision with every
+step, so Workflows takes the cancel whatever revision it names.
 
 No new step is scheduled. A Python step that was just starting may still
 start within 2 seconds of the cancel. Reads it asks for after the cancel are
