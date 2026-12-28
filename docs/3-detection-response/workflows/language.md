@@ -267,11 +267,11 @@ Log one summary, not one line per item: a recording keeps only
 
 ### Page through a list
 
-`sensor.list@2`, `adapter.list@1` and `cases.notes@1` return one page at a
-time. A flow cannot loop, so read the pages in an activity with `ctx.read`
-and pass each page's `cursor` back until it is empty. `search.query@1` has no
-cursor; see
-[Read more than one page of a search](actions.md#read-more-than-one-page-of-a-search).
+`sensor.list@2`, `adapter.list@1`, `cases.notes@1` and `search.query@2`
+return one page at a time. A flow cannot loop, so read the pages in an
+activity with `ctx.read` and pass each page's `cursor` back until it is empty.
+`search.query@1` has no cursor; see
+[Read a search in pages](actions.md#read-a-search-in-pages).
 
 ```toml
 [reads.sensors]

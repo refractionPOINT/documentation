@@ -340,10 +340,11 @@ The check is not the only gate. If a policy reaches Hive without it, the
 platform freezes the release when it next reads the policy, and runs every
 check again. A failure then shows as `blocked` with the reason.
 
-### Writing the same policy again changes nothing
+### Writing the same policy again selects the same release
 
 Writing the same package, profile and grants again selects the same
-release, with the same author and review state. Live controls (`paused`,
+release, with the same author and review state. Only a release whose author
+is unknown changes: whoever writes the policy becomes its author. Live controls (`paused`,
 `max_active`, `max_starts_per_hour`, `max_events_per_hour`,
 `max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
 `owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
@@ -496,7 +497,8 @@ Set `require_review: true` in the policy to hold a new release in
 `awaiting_review` until a second person approves it. Until then, the workflow
 [goes on with the version before](#while-an-update-waits-for-its-review), if
 there is one. Any user or API key
-with `workflow.approve` can review, except the author of the policy.
+with `workflow.approve` can review, except the author of the policy and those
+named in [Who may approve an update](#who-may-approve-an-update).
 `review target` and the decisions need only `workflow.approve`; `review list`
 also needs `workflow.get` and `workflow_policy.get`.
 
@@ -504,16 +506,31 @@ As with [run approvals](operations.md#who-can-decide), Workflows compares
 people. The author cannot review the release with any of their API keys. An
 organization API key is its own person, so when CI writes the policy with an
 organization key, any person or another organization key with
-`workflow.approve` can review it.
+`workflow.approve` can review it, unless
+[Who may approve an update](#who-may-approve-an-update) rules them out.
 
 Whoever may write the policy (`workflow_policy.set`) can also set
 `require_review: false`, or name themselves in `approvers`. Give
 `workflow_policy.set` only to those who may decide that.
 
-If Workflows cannot tell who wrote the policy, nobody can approve the
-release. `can_review` is then `false` for everyone. Have a user or an API
-key write a changed policy to give the new release a known author. Writing
-the same policy again does not help.
+### Who may approve an update
+
+- **The author can't approve.** The author is whoever last saved a change to
+  the content of the workflow's policy, or saved it while its author was
+  unknown. Somebody else has to approve that update.
+- **Pausing, resuming or turning a policy on again** makes nobody the author.
+- **When nobody knows who wrote the policy,** `can_review` is `false` for
+  everyone until a user or an API key saves it again, also unchanged. Whoever
+  saves it becomes the author, so they can't approve it.
+
+Two cases are allowed, so look at the whole update before you save on top of
+it:
+
+- Somebody who saved an earlier version that was never approved may approve,
+  once somebody else saved on top of it. Their own changes can still be in
+  what they approve.
+- Somebody who saved the policy of a child workflow may approve the update of
+  the parent.
 
 `can_review` says whether you may approve the release, and `can_deny`
 whether you may deny or revoke it. The person who last changed a

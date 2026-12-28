@@ -410,7 +410,7 @@ Returns (`HttpResponse`):
 | --- | --- | --- |
 | `content_type` | optional | text, up to 256 characters |
 | `json` | optional | any JSON value |
-| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep` |
+| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
 
@@ -731,6 +731,43 @@ Returns (`SearchResult`):
 | `count` | yes | whole number, 0 or more |
 | `partial` | yes | true or false |
 | `rows` | yes | list of objects (up to 100) |
+
+### `search.query@2`
+
+Read one page (up to 100 rows) of a search over a time window; pass the cursor back for the next. missing counts what could not be read. A search that would be billed is refused before it starts.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `insight.evt.get`
+- Refusals: `access_denied`, `cursor_expired`, `destination_busy`, `invalid_request`, `query_refused`, `search_not_free`
+
+Takes (`SearchInput2`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `cursor` | no | text, up to 4,608 characters |
+| `end_ms` | yes | time in milliseconds since 1970 |
+| `limit` | no | whole number, 1 to 100 |
+| `query` | yes | text, 1 to 8,192 characters |
+| `start_ms` | yes | time in milliseconds since 1970 |
+| `stream` | no | one of `event`, `detect`, `audit` |
+
+Returns (`SearchResult2`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `count` | yes | whole number, 0 or more |
+| `cursor` | yes | text, up to 4,608 characters |
+| `missing` | yes | object |
+| `missing.large_events` | yes | whole number, 0 or more |
+| `missing.large_rows` | yes | whole number, 0 or more |
+| `missing.other` | yes | whole number, 0 or more |
+| `missing.other_reasons` | yes | list of text (up to 8) |
+| `missing.read_errors` | yes | whole number, 0 or more |
+| `missing.too_slow` | yes | whole number, 0 or more |
+| `missing.unreadable` | yes | whole number, 0 or more |
+| `rows` | yes | list of objects (up to 100) |
+| `stopped` | yes | one of `end`, `limit`, `time`, `cut` |
 
 ### `sensor.count@1`
 
@@ -1081,7 +1118,7 @@ Returns (`CaseUpdateResult`):
 
 ### `http.send@1`
 
-POST, PUT, PATCH or DELETE to a host the policy lists, with a shared connection's credential. A lost reply is resent only if the connection names an idempotency_header.
+POST, PUT, PATCH or DELETE json, text or a form to a host the policy lists, with a shared connection's credential. A lost reply is resent only if the connection has an idempotency_header.
 
 - Kind: Write
 - Adapter: `http@1`
@@ -1092,6 +1129,7 @@ Takes (`HttpSendInput`):
 
 | Field | Required | Value |
 | --- | --- | --- |
+| `form` | no | object of value, up to 256 entries |
 | `headers` | no | object of text, up to 1,024 characters, up to 8 entries |
 | `json` | no | any JSON value |
 | `method` | yes | one of `POST`, `PUT`, `PATCH`, `DELETE` |
@@ -1106,7 +1144,7 @@ Returns (`HttpResponse`):
 | --- | --- | --- |
 | `content_type` | optional | text, up to 256 characters |
 | `json` | optional | any JSON value |
-| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep` |
+| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
 
