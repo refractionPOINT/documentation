@@ -336,7 +336,6 @@ lost:
 | --- | --- | --- |
 | Add a column | Stay. The new column is absent until something writes it. | Go on, and so do waiting runs. You don't write a policy again. |
 | Remove a column | Stay. The values of the column are kept out of sight, and are back when you add the column again. | One that uses the column is `blocked` with `STALE_REFERENCES`, and is ready again when the column is back. Others go on. |
-| Give a column another type | The write is refused | Use a new column name, or a new table |
 
 - **See what a write removes.** The answer of a write or a validation has the
   warning `column_removed` for each column that goes, when you have
