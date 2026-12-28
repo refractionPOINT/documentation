@@ -1021,7 +1021,8 @@ created it again, took the operation out of it, or lowered a limit. Then:
   any list, everybody with `workflow.approve` may deny, except the person who
   started the run or gave it input.
 - The request can no longer be read. The console says so and offers no
-  decision, and `run approval` is refused with `denied`. Deny with the CLI:
+  decision, and `run approval` is refused with the reason `POLICY_CHANGED`
+  or, for a lower limit, `LIMIT_REACHED`. Deny with the CLI:
   save [the job](#find-one-job), and use `run decide` as above with
   `--decision deny`. Or cancel the run.
 
