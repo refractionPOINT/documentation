@@ -518,9 +518,17 @@ Whoever may write the policy (`workflow_policy.set`) can also set
 - **The author can't approve.** The author is whoever last saved the content
   of the workflow's policy. Somebody else has to approve that update.
 - **Pausing, resuming or turning a policy on again** makes nobody the author.
-- **When nobody knows who wrote the policy,** `can_review` is `false` for
-  everyone until a user or an API key saves it again, also unchanged. Whoever
-  saves it becomes the author, so they can't approve it.
+- **Whoever changed a record can't approve.** An update can come from a change
+  to a connection, Secret, table or AI agent that the workflow uses. Whoever
+  made that change can't approve the update. When two people changed
+  something, neither of them can.
+- **The author may approve somebody else's change of a record.** That holds
+  when the update holds nothing else, and the same policy was approved before.
+- **When nobody knows who changed something,** nobody can approve until a user
+  or an API key saves the policy again. Whoever saves it answers for the
+  change, so they can't approve it either. The same goes for a policy whose
+  author is unknown: `can_review` is `false` for everyone until somebody
+  saves it, also unchanged.
 
 Two cases are allowed, so look at the whole update before you save on top of
 it:
