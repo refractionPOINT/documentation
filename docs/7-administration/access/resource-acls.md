@@ -170,7 +170,7 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 - A record reaches the output only if every `acl:` tag on its sensor is listed.
 - To set `acl_scopes`, the caller needs `acl.set` or membership in every listed scope. The check runs when the output is saved. Later membership changes do not affect an existing output.
 - Reading samples of an opted-in output requires membership in all of its scopes.
-- Deployment events about a sensor (`enrollment`, `sensor_crash`, `sensor_over_quota`, `deleted_sensor`), artifact events and artifact detections follow the sensor's `acl:` tags like its other events. A `deleted_sensor` event can arrive without them, because the sensor's tags may already be gone.
+- Every deployment event about a sensor (such as `enrollment`, `sensor_clone` or `sensor_crash`), artifact events and artifact detections follow the sensor's `acl:` tags like its other events. A `deleted_sensor` event can arrive without them, because the sensor's tags may already be gone.
 - Records with no sensor, such as billing events, are not affected.
 - Live streams, which the web app and `limacharlie stream` open, carry only the scopes the viewer holds. `acl.set` is not a bypass there, since opening a stream is reading content.
 - Exporting query or Replay results to an output drops **every** restricted record, whatever scopes you hold and whatever the output names. An export is a shared org-level archive, so it is built the same way for everyone.
