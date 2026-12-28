@@ -47,16 +47,16 @@ operations = ["http.get@1", "http.send@1"]
 [reads.ticket]
 operation = "http.get@1"
 binding = "tickets"
-projection = ["/json", "/status", "/omitted"]
+projection = ["/json", "/status"]
 max_calls = 1
 ```
 
-Keep `/omitted` in the projection. When an answer contains the connection's
-credential, Workflows withholds the whole body and sets `omitted: withheld`.
-Without `/omitted` the read keeps only its status and nothing says why, so a
-step that reads a field of `json` fails with `invalid_output`. Test services
-that echo the request back, such as httpbin.org, do this on every call that
-carries the token. See [The credential](#the-credential).
+When an answer contains the connection's credential, Workflows withholds the
+whole body and sets `omitted: withheld`. A step of the flow that reads a field
+of `json` then fails, and its `detail` says why. Test services that echo the
+request back, such as httpbin.org, do this on every call that carries the
+token. Fields whose names look like credentials, such as `token`, are withheld
+one by one: see [Fields that hold credentials](#fields-that-hold-credentials).
 
 Each organization declares the connection and grants it. Create the Secret
 `ticketing-token` first, then write these records:
@@ -175,18 +175,11 @@ The response is `status`, `content_type`, and the body in `json`
 (`application/json` or `+json`) or `text` (`text/*`). Any other type keeps
 its status and sets `omitted: unsupported_type`, and a JSON body that isn't
 valid sets `omitted: invalid_json`. JSON nested deeper than 32
-levels keeps its status and sets `omitted: too_deep`. A read keeps only the
-fields its `projection` selects. `capture_fields` can name `<step>.status`
+levels keeps its status and sets `omitted: too_deep`. `omitted` is there
+whenever the body was left out, whatever the `projection` names. A read keeps
+only the fields its `projection` selects. `capture_fields` can name `<step>.status`
 of an `http.get@1` read even when the projection leaves the status out: a
 refusal always has it.
-
-`http.get@1` leaves out a page mark whose name contains `token`, such as
-`nextPageToken`. A service that also takes the list request as a `POST` can be
-read with `http.send@1` without a `projection`. That is a write: list it in
-`operations` of the connection in `workflow.toml`, and the policy's approvals
-and send rules apply to it. Otherwise ask for the largest page that the service
-allows. Marks with other names, such as `next`,
-`next_cursor`, `marker` or `@odata.nextLink`, are kept.
 
 ### Large numbers and odd characters in JSON
 
@@ -235,8 +228,8 @@ a replay.
 - The list is fixed text with 1 to 32 members: `/status`, `/content_type`,
   `/text`, `/omitted`, `/json` or a member below it. An item of a list has no
   name, so select the whole list.
-- A protected name, such as one with `token` or `secret`, is refused. Protected
-  members inside a selected object are left out.
+- A field whose name looks like a credential is there only when the list
+  names it. See [Fields that hold credentials](#fields-that-hold-credentials).
 - A member that this answer lacks is left out. The write was made, so that is
   no failure. Read a member that may be missing with `.get()`.
 - The build refuses a flow that reads a member its projection does not name.
@@ -271,18 +264,25 @@ an activity uses lists the path templates it may ask in `paths`:
 operation = "http.get@1"
 binding = "tickets"
 paths = ["/v2/tickets/{id}"]
-projection = ["/json", "/status", "/omitted"]
+projection = ["/json", "/status"]
 max_calls = 8
 ```
 
 ```python
 def ticket_states(ctx, inputs):
-    states = []
+    states, missing = [], []
     for n, ticket in enumerate(inputs["tickets"]):
         page = ctx.read("ticket", {"path": "/v2/tickets/{id}", "params": {"id": ticket}}, key=f"t-{n}")
-        states.append(page["status"])
-    return {"states": states}
+        if "json" not in page:
+            # No body: omitted says why, such as "withheld" or "too_large".
+            missing.append({"ticket": ticket, "why": page.get("omitted", "")})
+            continue
+        states.append(page["json"]["state"])
+    return {"states": states, "missing": missing}
 ```
+
+The code of an activity gets no hint when the body is missing:
+`page["json"]` raises a plain `KeyError`. Check for it first, as above.
 
 - List up to 16 paths, in sorted order.
 - `ctx.read` passes one of them as `path`, with its `params`. Any other path
@@ -396,6 +396,79 @@ it plain, in base64, and behind URL, HTML or JSON escapes, up to three deep.
 `idempotency_header` exists on `workflow_connection` records only, not on a
 policy's inline `connections`. Setting or changing it needs read access to
 the connection's Secrets, and a new release.
+
+### Fields that hold credentials
+
+An outside service can answer with credentials of its own, such as a new
+token. Workflows withholds such fields from the answers of `http.get@1` and
+`http.send@1`, also from the `response` of an `http_refused`, with and without
+a `projection`. LimaCharlie's own data, such as events, detections, searches,
+lookups and tables, arrives whole.
+
+A field is withheld when its name ends with `password`, `passwd`,
+`passphrase`, `secret`, `authorization`, `token`, `jwt`, `api_key`,
+`access_key`, `private_key` or `secret_key`, in any spelling and also in the
+plural, such as `clientSecret`, `X-Api-Key` or `accesstoken`. What it
+withholds is a text that isn't empty, a number, or a list that holds one of
+them, as a whole. These stay:
+
+- A page or version mark: a name that ends with `token` after `next`, `page`,
+  `pagination`, `continuation`, `sync`, `skip`, `delta`, `resume`, `start`,
+  `change`, `forward`, `backward`, `lock` or `update`, such as
+  `nextPageToken`, `NextToken` or `$skipToken`.
+- A number under a plural name, which is a count, such as `total_tokens`.
+- `true`, `false` and `null`.
+- Other names, such as `signature`, `headers`, `cookie`, `session_id`,
+  `author`, `password_hash` and `token_type`.
+
+An object under such a name is read by the same rule, member by member:
+`{"token": {"id": "t1", "token": "..."}}` keeps `id`.
+
+When something was withheld, the answer has two more members:
+
+- `withheld_fields`: where, as 1 to 32 sorted JSON pointers, with `*` for each
+  item of a list: `["/json/items/*/secret", "/json/token"]`. With a
+  `projection`, only what is missing from the selected members.
+- `withheld_more: true`: there were more, or a place too long to list.
+
+Both count toward the 64 KiB kept of an answer.
+
+**To use one, name it in the `projection`**, such as
+`["/json/id", "/json/token"]`. An item of a list has no name, so a field
+inside a list of objects can't be named, and the build refuses a flow that
+reads one. A reviewer of the release sees each named field: "The workflow
+reads `/json/token`, a field that looks like a credential."
+
+A named credential stays between the steps and outside services. The steps
+of the run, the code of activities and child workflows get it, and it can go
+out in another `http.get@1` or `http.send@1`. Everywhere else `[redacted]`
+stands in its place, also inside a longer text, escaped or in base64: in
+history, step values, the run's output, activity logs, approvals, evidence
+and the run's subject. A text shorter than 6 bytes, and a number, are
+redacted only under their own name.
+
+- In a text for people, such as the `text` of `notify.person@2` or a case
+  note, `[redacted]` stands in its place.
+- Where LimaCharlie would store it or work with it, such as a table row, a
+  tag, the key of a lookup, a query, an `operation_key`, or the key of a map
+  item or of a claim, the step ends `blocked` with `credential_in_data`.
+  Nothing is sent or written, and `detail` names the argument. A `ctx.read`
+  with one ends its step `failed`, with the same reason.
+- A `w.claim` also ends `blocked` with `credential_in_data` when the run's
+  input holds one, as in a child run that got one from its parent.
+- A run holds at most 256 such values, 128 KiB together. What is over that is
+  withheld from the step. A map, a join or a child run whose results bring
+  the run over it fails with `result_limit`.
+- A replay of the run is `incomplete`, with the reason `withheld` in
+  `missing` for that step.
+
+Such a name can't be used in `capture_fields`, `inspect_fields`, `[about]`,
+a fact of an approval, or the answer of `w.ask`. Only the last name of a place
+counts: `create.json.token.id` is allowed, and `input.tokens.0` isn't, because
+an item of a list has the name of its list.
+
+A suite gives the whole answer, credentials too, and the step gets what it
+would get live. Write invented values.
 
 ### Sign in with a client ID and secret
 

@@ -408,7 +408,7 @@ file and waits up to 30 minutes for the verdict, checking every 30 seconds:
 [reads.job]
 operation = "http.get@1"
 binding = "sandbox"
-projection = ["/json", "/status", "/omitted"]
+projection = ["/json", "/status"]
 max_calls = 1
 ```
 
@@ -1136,7 +1136,10 @@ whatever its mode:
   item with a write nobody knows once a person settled it. No step
   after the map runs before they all stopped. A `join` that runs out of time
   stops its spawned function the same way.
-- Results over 512 KiB together fail the step with `result_limit`.
+- Results over 512 KiB together fail the step with `result_limit`. So do
+  results that bring the run over 256
+  [values that look like credentials](http.md#fields-that-hold-credentials),
+  or 128 KiB of them.
 - An item with a write whose outcome is unknown holds the map. The run is
   `needs_resolution` until you
   [resolve the write](operations.md#reconcile-an-unknown-write), also after
