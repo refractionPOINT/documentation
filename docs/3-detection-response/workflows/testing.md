@@ -8,8 +8,13 @@ pytest is the dev loop. The JSON suite is the build gate: the region runs it
 once for each package and refuses to activate a package whose suite failed.
 `run.to_case` moves a pytest scenario into the suite.
 
-Neither kind of test grants permission to change a live system, and neither
-reaches the network.
+Neither kind of test grants permission to change a live system. Reads,
+actions and HTTP steps get fakes or the suite's observations, never the real
+service. The Python code of an activity runs as it is, though: in a local
+test on your machine it can reach the network, for example with `requests`.
+In the region an activity has no network, so the same code fails there, when
+the suite runs at publish and in a live run. Call other services with an
+[HTTP step](http.md).
 
 | Test | Where it runs | What it uses |
 | --- | --- | --- |

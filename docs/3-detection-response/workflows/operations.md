@@ -17,7 +17,7 @@ API paths below are relative to `/v1/workflows/{oid}`.
 | --- | --- |
 | `accepted` | Admission acknowledged; execution is not yet complete |
 | `active` | Work can advance |
-| `waiting` | Waiting for a delay, a `collect`, a decision, a signal or a time |
+| `waiting` | Waiting for a delay, a `collect`, a decision, a signal or a time. Also while the code of a step runs in its sandbox, or waits for one: the reason is then `offered`, `claimed` or `redeemed`. |
 | `completed` | The run completed successfully. `handled_failures` says when a [handler](failures.md) took over from a failed step. |
 | `partial` | The run has a partial outcome; inspect jobs and effects |
 | `failed`, `blocked`, `timed_out` | Execution failed, authority or another requirement blocked it, or a deadline ended |
@@ -391,7 +391,10 @@ with `path`, `line` and `function`. Lines in the standard library, the SDK or a
 dependency are left out, so an error raised inside a library ends at your call
 into it. A syntax error ends at the line it names, with the `function`
 `<module>`. `oom` and `timeout` have no frames. The report is about the last
-attempt and never has the exception's message: read it with `run io`. When the
+attempt. Workflows never keeps the exception's message, so no command shows
+it. `run io` shows the input that the step got, when the policy allows
+[step values](data.md#step-values): reproduce the error with that input in a
+[pytest test](testing.md#write-a-pytest-test). When the
 sandbox reports something that does not fit the package, Workflows drops the
 report and the job keeps the same reason.
 

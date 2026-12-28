@@ -68,6 +68,10 @@ Pick the permissions by job:
 | Write and publish workflows | `org.get`, `workflow.get`, `workflow.set` |
 | Activate, pause and roll back (the policy) | `workflow_policy.get`, `workflow_policy.set`, `secret.get` |
 | Start runs and watch them | `workflow.exec`, `workflow.run.get`, `workflow.cancel` |
+| See what each step got and returned | `workflow.run.get`, `workflow.evidence.get`, and [`inspect_step_values`](data.md#step-values) in the policy |
+| Call an outside service (a connection and its Secret) | `secret.set`, `secret.get` |
+| Start from a D&R rule | `dr.list`, `dr.set`, `workflow.exec` |
+| See refused starts (`limacharlie org errors`) | `audit.get` |
 | Read what workflows wrote to tables | `workflow_policy.get`, `workflow.evidence.get` |
 | Approve runs and releases | `workflow.approve`, `workflow.run.get` |
 | Stop workflows in an emergency | `workflow.revoke` |
