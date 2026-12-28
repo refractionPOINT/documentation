@@ -12,7 +12,8 @@ which packages work once they are there.
 
 Code in a step can't connect to anything. A package that talks to a service
 installs and imports, but each of its calls fails. `requests.get(...)` ends
-the step with `ConnectionError`.
+the step with `ConnectionError`, in `workflow test` as in a run, and
+`workflow validate` warns about the call.
 
 To call a service, use an HTTP step,
 [`http.get@1` or `http.send@1`](http.md), with a

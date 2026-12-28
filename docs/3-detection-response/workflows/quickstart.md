@@ -31,10 +31,10 @@ a Linux container.
 
 ## Install the CLI
 
-Workflows needs `limacharlie` 5.27.0 or later.
+Workflows needs `limacharlie` 5.28.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.27.0' pytest
+pip install --upgrade 'limacharlie>=5.28.0' pytest
 ```
 
 The first command below, `workflow init`, downloads the compiler, about 6 MB,
@@ -119,13 +119,15 @@ not published to this organization. See
 
 ```bash
 echo '{"flag": true}' > inputs.json
-limacharlie --oid "$OID" workflow run start demo --input-file inputs.json --idempotency-key "run-$(date +%s)"
+limacharlie --oid "$OID" workflow run start demo --input-file inputs.json \
+  --idempotency-key "run-$(date +%s)" --wait 600
 ```
 
-The receipt carries the `run_id`. Set `RUN_ID` to it and follow the run:
+`--wait 600` waits until the run has ended, at most 600 seconds, and prints
+the run. The exit status is 0 when it completed. Set `RUN_ID` to its `run_id`
+and look at its steps:
 
 ```bash
-limacharlie --oid "$OID" workflow run get --run-id "$RUN_ID"
 limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
 ```
 

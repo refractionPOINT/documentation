@@ -214,7 +214,12 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
   operations, extensions, activity classes and tables it declares. On stderr
   it lists what only you know, such as the secret for `identity`. It never
   writes over a file. `render` and `validate` refuse its `change-me`
-  placeholders until you fill them in.
+  placeholders until you fill them in. It doesn't turn on
+  [step values](data.md#step-values): add `inspect_step_values: true` and
+  `inspect_seconds` yourself.
+- `validate` prints `ok` and the `diagnostics`, and on stderr the rules in the
+  project or in `--rules` that start the workflow, or that none does. The plan
+  is in [`workflow graph`](testing.md#render-the-plan).
 - `validate` exits with code 4 when the policy does not grant an operation,
   extension, activity class, table, connection or target that the package
   uses (`grant_exceeded`), when the profile's config does not fit the config
@@ -231,6 +236,12 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
   A template such as `"{{ .detect_id }}"` always gives a text. The value of
   `{$path: priority}` is known only when an event comes, so it is not
   compared.
+- `validate` warns about code of your activities that a sandbox stops
+  (`sandbox_limit`), with the file and the line: a call that opens a
+  connection, such as `requests.get`, one that starts a thread or a process,
+  and a search with `search.query@1`, which in an activity waits 2 minutes at
+  most for its turn. An import alone gives no warning. `--strict` doesn't
+  count these.
 - To see what one operation needs, run `limacharlie workflow schema cases.create@1`.
   None of these commands needs an account.
 

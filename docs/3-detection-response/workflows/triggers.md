@@ -30,6 +30,12 @@ Keep the key with the exact request and repeat it to recover a lost reply;
 a new key can start another run. A receipt is not a result: read the run to
 follow it. One caller can start 36,000 runs an hour in an organization.
 
+With `--wait SECONDS`, `run start` waits until the run has ended, at most
+that long, and prints the run with `ok`. The exit status is 0 only when the
+run completed, and 4 otherwise. When the time is up first, `wait` says why
+(`wait_timeout`, `unavailable`, `limit_reached` or `refused`), and the run goes
+on. While the run waits for a person, stderr names the command for it.
+
 ## Keyed starts
 
 A start with a `key` batches events per entity. The key space is
@@ -274,7 +280,7 @@ through the scopes that the rule's author holds; see
 Content of which a part couldn't be read for its scopes, or that has an `acl:`
 tag that isn't a valid scope name, never starts one: no `acl_scopes` can allow
 it. Every such start is refused with `acl_restricted`, in
-**Platform Logs > Errors**. See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+**Platform Logs > Errors** or `limacharlie org errors`, which need `audit.get`. See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
 
 ### When a start can't begin at once
 

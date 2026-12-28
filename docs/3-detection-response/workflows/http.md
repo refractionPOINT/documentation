@@ -59,7 +59,7 @@ token. Fields whose names look like credentials, such as `token`, are withheld
 one by one: see [Fields that hold credentials](#fields-that-hold-credentials).
 
 Each organization declares the connection and grants it. Create the Secret
-`ticketing-token` first, then write these records:
+`ticketing-token` first, which needs `secret.set`, then write these records:
 
 ```yaml
 version: 3

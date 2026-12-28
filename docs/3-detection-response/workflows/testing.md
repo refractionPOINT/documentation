@@ -10,11 +10,12 @@ once for each package and refuses to activate a package whose suite failed.
 
 Neither kind of test grants permission to change a live system. Reads,
 actions and HTTP steps get fakes or the suite's observations, never the real
-service. The Python code of an activity runs as it is, though: in a local
-test on your machine it can reach the network, for example with `requests`.
-In the region an activity has no network, so the same code fails there, when
-the suite runs at publish and in a live run. Call other services with an
-[HTTP step](http.md).
+service. The code of an activity meets the limits of the sandbox in a local
+test as on the platform: it can't open a connection, look up a host name,
+write a file, or start a thread or another program, and gets the same errors.
+When one of them fails the step, the failure says what to use instead. To call
+another service, use an [HTTP step](http.md) with a connection in the flow.
+Fakes, fixtures and the test itself can do all of this.
 
 | Test | Where it runs | What it uses |
 | --- | --- | --- |
@@ -48,8 +49,12 @@ and `--junit FILE` writes a report.
   `object_id`, the pytest test itself fails. Live, the step fails with
   `user_error`. And a test does not apply an activity's timeout or memory limit,
   or the size limits of `ctx.read`. Use a `Fault` to test those outcomes.
-  Nor does it stop an activity from writing a file: one that works in a test
-  fails live with `PermissionError` (see [Activities](language.md#activities)).
+- The packages of `pylock.toml` must be installed in your Python in the same
+  versions. With another version of one, `workflow test` stops before the first
+  test and prints the `python -m pip install ...` command that fixes it.
+- When a suite case fails, the output has a line for each difference, such as
+  `output /score: expected 5, got 2`. Values that look like a credential show
+  as `[redacted]`.
 - A test does not know the [limits in your policy](governance.md#run-limits). A
   run in a test ends after 24 hours, also when your policy sets a longer
   `run_seconds`, so let a signal or a timer fire earlier in the test.

@@ -1420,8 +1420,9 @@ with the host, the kind of credential and a reference to a
 [Secret](../../7-administration/config-hive/secrets.md). Never put the
 credential itself in the record.
 
-1. Create the Secret, then the `workflow_connection` record. Do not use the
-   Secret of the policy's `identity`.
+1. Create the Secret, which needs `secret.set`, then the
+   `workflow_connection` record. Do not use the Secret of the policy's
+   `identity`.
 2. In the profile, map the package's alias to the record:
    `connections: {directory: main}`.
 3. In the policy, grant the same pair, `shared_connections: {directory: main}`,
