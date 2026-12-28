@@ -4,7 +4,8 @@ description: Discover the exact versioned provider operations supported by a Wor
 
 # Operation catalog
 
-In **Workflows**, open **Library** and select **Catalog**. Search for an
+In **Workflows**, open **All workflows**, select **More actions** and then
+**Operation catalog**. Search for an
 operation and check its inputs, outputs, approval requirement and receipt
 support before adding it to a project.
 
