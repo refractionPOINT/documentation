@@ -343,7 +343,8 @@ check again. A failure then shows as `blocked` with the reason.
 ### Writing the same policy again changes nothing
 
 Writing the same package, profile and grants again selects the same
-release, with the same author and review state. Live controls (`paused`,
+release, with the same author and review state. Only a release whose author
+is unknown changes: whoever writes the policy becomes its author. Live controls (`paused`,
 `max_active`, `max_starts_per_hour`, `max_events_per_hour`,
 `max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
 `owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
@@ -510,10 +511,31 @@ Whoever may write the policy (`workflow_policy.set`) can also set
 `require_review: false`, or name themselves in `approvers`. Give
 `workflow_policy.set` only to those who may decide that.
 
-If Workflows cannot tell who wrote the policy, nobody can approve the
-release. `can_review` is then `false` for everyone. Have a user or an API
-key write a changed policy to give the new release a known author. Writing
-the same policy again does not help.
+### Who may approve an update
+
+- **The author can't approve.** The author is whoever last saved the content
+  of the workflow's policy. Somebody else has to approve that update.
+- **Pausing, resuming or turning a policy on again** makes nobody the author.
+- **Whoever changed a record can't approve.** An update can come from a change
+  to a connection, Secret, table or AI agent that the workflow uses. Whoever
+  made that change can't approve the update. When two people changed
+  something, neither of them can.
+- **The author may approve somebody else's change of a record.** That holds
+  when the update holds nothing else, and the same policy was approved before.
+- **When nobody knows who changed something,** nobody can approve until a user
+  or an API key saves the policy again. Whoever saves it answers for the
+  change, so they can't approve it either. The same goes for a policy whose
+  author is unknown: `can_review` is `false` for everyone until somebody
+  saves it, also unchanged.
+
+Two cases are allowed, so look at the whole update before you save on top of
+it:
+
+- Somebody who saved an earlier version that was never approved may approve,
+  once somebody else saved on top of it. Their own changes can still be in
+  what they approve.
+- Somebody who saved the policy of a child workflow may approve the update of
+  the parent.
 
 `can_review` says whether you may approve the release, and `can_deny`
 whether you may deny or revoke it. The person who last changed a

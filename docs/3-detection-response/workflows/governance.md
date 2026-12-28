@@ -107,7 +107,8 @@ as one person, an organization API key is its own person, and a release
 whose author is unknown cannot be approved. A denial or revocation sticks to
 the release, and writing the same policy again cannot clear it. While an update
 waits, the workflow goes on with the version before it, without what the update
-takes away. See [Optional review](releases.md#optional-review) and
+takes away. See [Optional review](releases.md#optional-review),
+[Who may approve an update](releases.md#who-may-approve-an-update) and
 [While an update waits for its review](releases.md#while-an-update-waits-for-its-review).
 
 Review the release, not a source label: the package and profile, the

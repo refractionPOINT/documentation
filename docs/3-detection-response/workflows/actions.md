@@ -871,6 +871,19 @@ These reads use `lc@1`.
   them at once on one engine process, and fewer while it is busy. A step
   over that waits as `ready` with reason `capacity` until its turn, and its
   own timeout starts when it reads.
+- **Searches leave room for people.** An organization can run only a few
+  searches at the same time, and workflows use at most half of those places,
+  so the people who search in the console always find one. This holds for
+  `search.query@1` and `search.query@2`.
+  - A search step that finds no place waits as `ready` with reason
+    `destination_busy` and the `detail_code` `searches_busy`. It waits for
+    as long as its run has time. The wait doesn't count against the step's
+    `timeout_s` or its retries.
+  - Steps that wait don't start strictly in the order in which they asked.
+    A later step can get a place first.
+  - Code in an activity that reads a search waits only within its own time,
+    at most 120 seconds. In an organization with many searches, search in a
+    step and pass the result to the activity.
 - `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
   host can be in several. Hashes, domains and IPs match in any case.
 - `lookup.get@1` answers `found: false` when the Lookup is there and does not
