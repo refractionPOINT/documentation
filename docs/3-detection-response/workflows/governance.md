@@ -105,8 +105,10 @@ Review is optional. With `require_review`, a frozen release is
 than the author of the policy, approves it. A user and their API keys count
 as one person, an organization API key is its own person, and a release
 whose author is unknown cannot be approved. A denial or revocation sticks to
-the release, and writing the same policy again cannot clear it. See
-[Optional review](releases.md#optional-review).
+the release, and writing the same policy again cannot clear it. While an update
+waits, the workflow goes on with the version before it, without what the update
+takes away. See [Optional review](releases.md#optional-review) and
+[While an update waits for its review](releases.md#while-an-update-waits-for-its-review).
 
 Review the release, not a source label: the package and profile, the
 resolved Secret and connection references, the operations and hosts, the
@@ -267,6 +269,10 @@ stopped workflow.
 
 None of them takes back what the runs already did.
 
+Each of them also holds the workflows that start this one as a
+[child](language.md#subflow), at any depth: a parent does not start work that
+it could not finish.
+
 ## Revocation
 
 Revoke to block a build, a set of bindings, a workflow or the whole
@@ -311,12 +317,14 @@ limacharlie --oid "$OID" workflow policy preview-revocation \
 | `items` | The releases covered, also ones that are no longer live. `via_child` names the child workflow that a release is covered through. |
 | `incomplete` | The organization has more than a preview reads, so the totals are lower bounds |
 | `denied` | Whether the scope is revoked now |
-| `generation` | What the next `revoke` or `clear` of this scope needs. `0` if it was never revoked. |
+| `generation` | What the next `clear` of this scope needs. `0` if it was never revoked. |
 
 ### Revoke and clear
 
-Send the `generation` of the preview. If someone changed the scope in the
-meantime, the request is refused: preview again.
+Send the `generation` of the preview. A revocation takes effect with an old one
+too, so it works at the first try. To clear a revocation, you need the current
+one: if someone changed the scope in the meantime, the request is refused, so
+read it again.
 
 ```bash
 limacharlie --oid "$OID" workflow policy revoke \
