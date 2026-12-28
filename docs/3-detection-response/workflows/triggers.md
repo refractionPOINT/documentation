@@ -204,7 +204,10 @@ with the reason. When Workflows refuses it, `reason` is a
 [`reason_code`](api.md#errors) such as `RULE_NOT_ALLOWED`, `NOT_ACTIVE`,
 `POLICY_PAUSED`, `INPUT_INVALID` or `LIMIT_REACHED`. A workflow in a
 [home organization](multi-org.md#send-detections-to-a-home-organization)
-gives fewer reasons. The reasons for values a rule rendered are:
+gives fewer reasons. The reasons for values a rule rendered are in the table
+below. For now, a start refused for one of these sends no event: it is only in
+the organization's error list, under **Platform Logs > Errors** in the web app
+or with `limacharlie org errors`.
 
 | Reason | Cause |
 | --- | --- |
