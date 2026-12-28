@@ -656,7 +656,10 @@ which account the workflows act as. After you change the connection's
 
 To save a connection, you must be able to read every Secret that it names,
 however you write it: in the console, with the CLI, through the API or as
-code. That holds for a new connection and for any change to one. Saving it
+code. That is `secret.get` (or `secret.get.<name>`) and membership in the
+Secret's resource ACL scope, if it has one. That holds for a new connection
+and for any change to one. Without it, the save is refused, and the message
+names the field and the Secret. Saving it
 again unchanged, or only removing its `test_secret`, needs no such access.
 Writing the same policy again, for example after a change to the connection,
 needs no access to the connection's Secrets either.
