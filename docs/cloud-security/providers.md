@@ -27,7 +27,7 @@ missing.
     The free tier also limits user accounts, resources and connections across the
     organization. See [free tier and limits](free-tier.md).
 
-## The sixteen connectors
+## The twenty connectors
 
 | `provider_type` | Surface | Scope field(s) | Credential (JSON stored in the secret) |
 |---|---|---|---|
@@ -41,6 +41,10 @@ missing.
 | [`1password`](provider-setup/onepassword.md) | Identity | `onepassword_scim_url` | `{"scim_url": "...", "scim_token": "..."}` |
 | [`auth0`](provider-setup/auth0.md) | Identity | `auth0_domain` | `{"client_id": "...", "client_secret": "..."}` (M2M) |
 | [`cloudflare`](provider-setup/cloudflare.md) | SaaS | `cloudflare_account_id` | `{"api_token": "...", "user_api_token": "..."}` |
+| [`servicenow`](provider-setup/servicenow.md) | SaaS | `servicenow_instance` | `{"client_id": "...", "client_secret": "..."}` (OAuth), or `{"username": "...", "password": "..."}` |
+| [`sap_btp`](provider-setup/sap-btp.md) | SaaS | `sap_btp_global_account` | `{"cis": {...}, "global_account": {...}, "subaccounts": [{...}]}` (what SAP issues, unchanged) |
+| [`crowdstrike`](provider-setup/crowdstrike.md) | EDR settings | `crowdstrike_cloud` + `crowdstrike_cid` | `{"client_id": "...", "client_secret": "..."}` (API client) |
+| [`sentinelone`](provider-setup/sentinelone.md) | EDR settings | `sentinelone_console` | `{"api_token": "..."}` (service user) |
 | [`github`](provider-setup/github.md) | SaaS | `github_org` + `github_app_id` + `github_installation_id` | `{"private_key": "-----BEGIN..."}` (GitHub App) |
 | [`gitlab`](provider-setup/gitlab.md) | Source control | `gitlab_namespace` (+ `gitlab_base_url` for self-managed) | `{"token": "glpat-..."}` (access token) |
 | [`bitbucket`](provider-setup/bitbucket.md) | Source control | `bitbucket_workspace` | `{"token": "ATATT3..."}` (Atlassian API token) |
@@ -202,6 +206,25 @@ token enumeration); without it those surfaces degrade to unobserved. It collects
 zones, DNS posture, R2 buckets, members, API tokens, Access applications, and
 Security Center insights.
 
+### ServiceNow (`servicenow`)
+
+**Setup guide:** [step-by-step onboarding](provider-setup/servicenow.md).
+
+Set `servicenow_instance` to the instance's own host name, for example
+`example.service-now.com`. The credential is an OAuth client that can only read
+the Table API: `{"client_id": "...", "client_secret": "..."}`. It collects the
+security settings of the instance, its administrators and its integration users.
+
+### SAP BTP (`sap_btp`)
+
+**Setup guide:** [step-by-step onboarding](provider-setup/sap-btp.md).
+
+Set `sap_btp_global_account` to the GUID of the global account. The credential
+holds the service key that lists the subaccounts, and one read-only API
+credential for each part you want assessed. A subaccount without a credential is
+listed as not assessed. It collects sign-in and token settings, identity
+providers, administrators and applications. S/4HANA and ECC are not covered.
+
 ### GitHub (`github`)
 
 **Setup guide:** [step-by-step onboarding](provider-setup/github.md).
@@ -253,6 +276,30 @@ test flags it as advisory. The token's account must be a member of the workspace
 repositories become
 repositories that a `code_scanning` policy can select for [Code Security](code-security/index.md).
 Bitbucket Data Center is not supported.
+
+## EDR settings
+
+These connectors check how the EDR console is configured. They do not read the
+protected computers, detections or alerts. To find computers that have no agent,
+use [CAASM](caasm.md).
+
+### CrowdStrike Falcon (`crowdstrike`)
+
+**Setup guide:** [step-by-step onboarding](provider-setup/crowdstrike.md).
+
+Set `crowdstrike_cloud` and `crowdstrike_cid`, the customer ID. The credential is
+an API client with only **Read** scopes: `{"client_id": "...", "client_secret": "..."}`.
+It collects prevention, sensor update, response, firewall and USB policies,
+exclusions, and console users with their roles.
+
+### SentinelOne (`sentinelone`)
+
+**Setup guide:** [step-by-step onboarding](provider-setup/sentinelone.md).
+
+Set `sentinelone_console` to the console host name, for example
+`usea1-example.sentinelone.net`. The credential is the API token of a service
+user with a view-only role: `{"api_token": "..."}`. It collects agent policies,
+exclusions, console users, service users and console settings.
 
 ## AI security (AISPM)
 

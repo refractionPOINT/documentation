@@ -360,6 +360,29 @@ Allows manual unloading of kernel component.
 
 Internal event used to update the configuration of a specific collector within the endpoint.
 
+### workflow_*
+
+[Workflows](../3-detection-response/workflows/index.md) health events, such as `workflow_run_failed`, `workflow_limit_reached`, `workflow_queue_full`, `workflow_events_dropped`, `workflow_activation_changed` and `workflow_trigger_refused`. The full list and their fields are in [Health events](../3-detection-response/workflows/operations.md#health-events).
+
+**Sample Event:**
+
+```json
+{
+  "event": {
+    "event_id": "5b0e...",
+    "workflow": "score-entity",
+    "run_id": "3f9a62c1...",
+    "state": "failed",
+    "trigger": "dr"
+  },
+  "routing": {
+    "event_time": 1767225600000,
+    "event_type": "workflow_run_failed",
+    "oid": "8cbe27f4-aaaa-cccc-bbbb-138cd51389cd"
+  }
+}
+```
+
 ### *_per_cloud_adapter
 
 Events that are emitted once per period per cloud adapter. See [Schedule Events Reference](schedule-events.md) for more details.

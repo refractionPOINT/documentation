@@ -69,6 +69,51 @@ A few types need care:
 - **Installation keys.** The name of each key in the file is its description in the organization, and how a later pull finds it again.
 - **Outputs and organization values.** An export writes them as stored. A credential typed into an output, or an API key stored as an organization value, is written to the repository in clear text. Use `hive://secret/<name>` references in outputs and leave `export_org_values` off.
 
+## Workflows
+
+[Workflows](../../../3-detection-response/workflows/index.md) are plain hive
+records, so Git Sync deploys them like any other hive. Turn on the hives you
+keep in Git: `workflow` (drafts naming a package and its profiles),
+`workflow_policy` (grants and live controls), `workflow_table`,
+`workflow_connection` and `workflow_library`. All default to off, in both
+`sync_hives` and `export_hives`.
+
+**Writing an enabled `workflow_policy` activates the workflow.** No other
+call is needed. Publish the package to each organization before the pull
+that writes its records: a policy whose package the organization does not
+hold is refused with `PACKAGE_NOT_SUBMITTED`, and the organization keeps its
+current release. A refused record ends the pull as `apply_failed` with
+`status: partial`, listing the record with its `reason_code`, `field` and
+message, and the records held back because they depend on it. See
+[Records the platform refuses](#records-the-platform-refuses).
+
+A pull writes children before parents, so one push can carry a new child
+workflow and its parent. A pause or an
+[`approvers` list](../../../3-detection-response/workflows/requests.md#choose-who-may-approve)
+set by hand with `limacharlie workflow policy update` or in the console lasts
+only until the next pull writes the policy from Git again. Without the list,
+everybody with `workflow.approve` may decide approvals again, so keep
+`approvers` in the policy file in Git. An emergency stop and a revocation are not records, so
+a pull leaves them in force. See [Stop a bad release everywhere](../../../3-detection-response/workflows/multi-org.md#stop-a-bad-release-everywhere).
+
+Give repository writers `workflow_policy` access only if they should be able
+to grant what a policy grants. For a fleet layout, rendering in CI and
+rollback, see [Multiple organizations](../../../3-detection-response/workflows/multi-org.md).
+
+An organization that subscribed to Git Sync before it carried the Workflows
+hives needs a new key once. An Owner runs
+`limacharlie extension rekey --name ext-git-sync`. Without it, the sync
+reports a missing permission, such as `workflow.get.mtd`, and applies only
+part of the records.
+
+The platform accepts a D&R rule that starts a workflow that does not exist,
+because the workflow may come later. Such a rule starts nothing. When the
+`workflow` hive is synced, Git Sync checks each rule it synced that starts a
+workflow in the same organization. It warns when that workflow does not
+exist, has no policy, or has a policy whose `dr_rules` does not list the
+rule. The warnings, at most 20, are in the reply to the sync and in its
+`apply` event, as `warnings`. They do not fail the sync.
+
 ## Repository structure
 
 A pull needs this file for each organization:
@@ -331,11 +376,11 @@ A record that uses a refused one is not written either, so the organization neve
 
 A refused record in the `secret`, `yara` or `lookup` hive still stops the pull where it is, as before: D&R rules, outputs and extensions use those records in ways Git Sync cannot see, so it does not go on without them.
 
-A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more). The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
+A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more), with each platform message cut to 256 characters. The event keeps up to 1,024 characters of each. The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
 
 | Field | What it holds |
 | --- | --- |
-| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, else a general one such as `INVALID`. |
+| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, else a general one such as `INVALID`. `error_code`, `reason_code` and `field` are there when the platform gave them. For a Workflows record, `error` says what is allowed in the field. |
 | `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>` (at most 10, then an `and N more` entry). |
 | `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
 
@@ -357,6 +402,12 @@ For example, a repository whose `notify-chat` playbook is refused, and whose `tr
   "refused_count": 1,
   "skipped_count": 1
 }
+```
+
+A refused Workflows record names the field:
+
+```json
+{"hive": "workflow_policy", "key": "triage", "operation": "update", "code": "invalid", "error_code": "invalid", "field": "queue.ttl_seconds", "error": "queue.ttl_seconds must be a whole number from 300 to 604800"}
 ```
 
 This behaviour is always on; there is nothing to configure. The event's `options` show it as `continue_past_refused_records: true`.

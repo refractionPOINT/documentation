@@ -191,7 +191,7 @@ Lookups in Replay match the same way lookups do in live D&R rules:
 - `case sensitive: false` lowercases the value from the event, never the lookup's indicators. For a case-insensitive rule, write the indicators in lowercase.
 - The [`file name`](../../8-reference/detection-logic-operators.md#file-name) and [`sub domain`](../../8-reference/detection-logic-operators.md#sub-domain) transforms are applied to the event's value before the lookup.
 - On a match, the detection's `mtd` contains the indicator's metadata under the lookup's name, for example `"mtd": {"suspicious-domains": {"category": "c2", "severity": "high"}}`.
-- `metadata_rules` are evaluated against the matched indicator's metadata.
+- `metadata_rules` are evaluated against the metadata of each indicator found, until one passes. `mtd` then has the metadata of that indicator.
 
 API-based lookups that use an `lcr://` resource, such as `lcr://api/vt`, are not supported in Replay.
 

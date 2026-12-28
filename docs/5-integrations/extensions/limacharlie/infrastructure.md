@@ -32,6 +32,47 @@ Within the Infrastructure As Code module, you can:
 
 ![infra 3.png "image(241).png"](../../../assets/images/infra-3.png "image(241).png")
 
+## Workflows
+
+[Workflows](../../../3-detection-response/workflows/index.md) are plain hive
+records. Select `workflow`, `workflow_policy`, `workflow_table`,
+`workflow_connection` and `workflow_library` individually in
+`options.sync_hives`; the permission-based editor and bulk defaults leave
+them out. Use the same `push` and `push-from-file` actions as for other
+records.
+
+```json
+{
+  "sync_hives": {
+    "workflow_table": true,
+    "workflow": true,
+    "workflow_policy": true
+  }
+}
+```
+
+Writing an enabled `workflow_policy` activates the workflow; there is no
+other apply step and no approval payload. Publish the package in each target
+region first. A policy with `require_review` waits for a reviewer with
+`workflow.approve` who did not write it. See
+[Optional review](../../../3-detection-response/workflows/releases.md#optional-review).
+Check the result with `limacharlie workflow status get NAME`.
+
+When the API refuses a record, the push fails. The error names the record,
+the reason, the field and what is allowed:
+
+```text
+push refused 1 record(s):
+workflow_policy/triage add: invalid (queue.ttl_seconds): queue.ttl_seconds must be a whole number from 300 to 604800
+```
+
+See [the reasons for policies](../../../3-detection-response/workflows/releases.md#write-the-policy).
+
+Earlier records in the same push can already be written. Fix the cause and
+push again: an equal policy selects the same release. Backups hold package
+digests and Secret names, not packages or Secret values; provision those
+separately.
+
 ## Actions via REST API
 
 The REST interface for the Infrastructure extension mimics the CLI tool. The following REST API actions can be sent to interact with the Infrastructure extension:

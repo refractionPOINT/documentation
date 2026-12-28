@@ -246,8 +246,12 @@ the world):
   finding became **reachable** (not reachable → reachable), or one of its CVEs
   entered **KEV** (not in KEV → in KEV). The payload names the `changed`
   fields, `old_severity`/`new_severity`, and carries the current `finding`.
-- `cloud_finding.closed` — the condition is gone; `{finding_id, fingerprint,
-  finding_class}`.
+- `cloud_finding.closed` — `{finding_id, fingerprint, finding_class,
+  closed_reason?}`. Without a `closed_reason`, the condition is gone. A
+  `closed_reason` names another cause, so nothing was fixed: for example
+  `below_severity_floor`, when the finding fell below the severity you get
+  [events](configuration.md#emission-the-event-feed) for, or when a
+  [Code Security policy](code-security/results.md) stopped recording it.
 - `cloud_finding.still_open` — re-asserted at most once per day for open
   findings that carry a linked ticket, the heartbeat that keeps a Case honest
   when the cloud was never actually fixed.
@@ -272,9 +276,12 @@ is removed or stops matching and releases its findings. Policy and human
 triage are therefore auditable through one stream, and the `actor` field is
 how you separate them.
 
-**Summary:** on the first-ever projection (or a rebuild) the platform emits a
-single `cloudsec.sync_completed` (`{total, by_class, by_severity}`) instead of
-a per-finding `created` flood — first-sync suppression.
+**Summary:** when an organization's inventory first lands (or its findings are
+rebuilt) and there are findings, the platform emits a single
+`cloudsec.sync_completed` (`{total, by_class, by_severity}`) instead of a
+per-finding `created` flood — first-sync suppression. An organization with no
+findings gets no summary. Once it has been synced and is clean, its next
+finding is announced as `cloud_finding.created`, like any other.
 
 !!! warning "The event feed is best-effort"
     Emission is at-most-once: events queue in a bounded buffer and the oldest
