@@ -820,6 +820,7 @@ detect:
     - workflow_limit_reached
     - workflow_monitor_alert
     - workflow_message_undelivered
+    - workflow_rebuild_required
   op: exists
   path: event/workflow
 respond:
@@ -838,13 +839,11 @@ respond:
 | `workflow_limit_reached` | A limit refuses work | `workflow`, `limit`, `value`, `threshold` |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert. `reason: silence` needs `monitor.silence_seconds`, and no channel. | `workflow`, `reason` |
 | `workflow_message_undelivered` | A message or an alert reached nobody | `workflow`, `state`, `reason`, `detail_code` |
+| `workflow_rebuild_required` | Live workflows must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
 
 The fields are under `event/`, and `routing/event_type` names the event.
 Starts that a rule could not make itself send no event; see
 [From a D&R rule](triggers.md#refused-starts).
-`workflow_rebuild_required` warns that live workflows must be rebuilt before
-new starts are refused. It names `workflows`, not `workflow`, so add a rule
-of its own with `event: workflow_rebuild_required` and `path: event/workflows`.
 
 To watch one workflow only:
 

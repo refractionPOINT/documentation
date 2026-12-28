@@ -971,7 +971,7 @@ import re
 def runs_of(ctx, inputs):
     sha256 = inputs["hash"].lower()
     if not re.fullmatch(r"[0-9a-f]{64}", sha256):
-        return {"runs": [], "complete": False}
+        return {"runs": [], "complete": False, "maybe_skipped": False}
     query = (f'plat == windows | CODE_IDENTITY | event/HASH == "{sha256}" '
              '| routing/event_time as t routing/hostname as host ORDER BY(t) LIMIT 100')
     start, seen, runs, maybe_skipped = ctx.clock - 86_400_000, set(), [], False
