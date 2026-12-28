@@ -712,6 +712,26 @@ What `LIMIT` does depends on the query:
 
 A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns any `N` of the groups, not necessarily the largest ones. Which groups you get, and their order, are not guaranteed and can change between runs or over time, so do not rely on them even if repeated runs return the same groups. The values of each returned group are still complete. To choose the groups, add an `ORDER BY`. For example, `COUNT(event) as n GROUP BY(host) ORDER BY(n desc) LIMIT 10` returns the 10 hosts with the most events.
 
+#### When a LIMIT Leaves Out Groups
+
+When the `LIMIT` of an aggregation leaves out some of its groups, the [Search API](index.md#search-api-endpoint) response has a `limit` object next to `results`:
+
+```json
+"limit": {
+  "value": 10,
+  "groupsTotal": 482,
+  "ordered": true
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `value` | The query's `LIMIT`, which is also the number of groups returned. |
+| `groupsTotal` | How many groups the aggregation has in total. If the response is also partial, the real number can be higher. |
+| `ordered` | `true` when an `ORDER BY` chose the returned groups. `false` means they are any `value` of the groups, not the largest ones. |
+
+The object is present only when groups were left out. A `LIMIT` at or above the number of groups does not add it, and neither does a `LIMIT` on a query that does not aggregate. It is not an error and does not mark the result as partial: the values of every returned group are complete.
+
 To make a query with a `LIMIT` faster or cheaper, see [Make LIMIT Queries Scan Less](query-limits-and-performance.md#make-limit-queries-scan-less).
 
 ### Top N Noisiest Destination Ports
