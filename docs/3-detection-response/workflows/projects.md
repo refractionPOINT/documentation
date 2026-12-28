@@ -463,8 +463,10 @@ When it fails, those three files stay as they were.
 - **Versions.** You can give a range, and the files get the exact version that
   was chosen. `pyproject.toml` takes only exact versions, and `lock` refuses a
   range there. To change the version of a package, name it again. The others
-  keep theirs if they still fit. `deps add --upgrade` takes the newest version
-  of every package. It does not change the generation.
+  keep their version and their exact wheel. If they don't fit with the new
+  package, `deps add` refuses: name them too, or use `deps add --upgrade`,
+  which takes the newest version of every package. It does not change the
+  generation.
 - **Extras.** `'requests[socks]'` adds the package and those of its extra, each
   as a dependency of its own.
 - **Where packages come from.** `deps` uses pip, with the index that pip is set
@@ -475,6 +477,10 @@ When it fails, those three files stay as they were.
   wheel for the sandbox. `deps add` names a package that has none. All wheels
   together can have 128 MiB, 384 MiB unpacked, and there can be at most 128
   packages.
+- **Names.** A package can't have a module that your project or another package
+  has too, or hide one: `six.py` in your project and the package `six`, for
+  example. `deps add` names both. Rename your file or folder. From generation 7
+  on, `workflow validate` checks this too.
 - **Generation.** Many packages, such as `requests`, `numpy` and `boto3`, need
   generation 7 of the toolchain. `deps add` says so when your project is on an
   older one; see [Generations](#generations).
@@ -526,13 +532,11 @@ workflows/noisy-host/ a workflow project that uses mspkit
     `--no-index` asks no index, only the folders. If your wheel needs packages
     from an index, add those first.
 
-4. After a clone, and in CI, copy your wheel to the project's `wheels` folder
-   and fetch the rest. A wheel that is there already is not looked up in an
-   index:
+4. After a clone, and in CI, name the folder of your wheel. `deps fetch` looks
+   there for the locked SHA-256 before it asks an index:
 
     ```bash
-    mkdir -p wheels && cp ../../wheels/mspkit-1.0.0-py3-none-any.whl wheels/
-    limacharlie workflow deps fetch
+    limacharlie workflow deps fetch --find-links ../../wheels
     ```
 
 5. Activities run in your own Python during tests, so install the wheel
@@ -540,15 +544,14 @@ workflows/noisy-host/ a workflow project that uses mspkit
    run `limacharlie workflow test`.
 
 !!! warning "A public package can have the same name"
-    When `deps add` asks an index, a public package with the name of yours can
-    take its place, as with pip. Pick a name that no public index has, for
-    example with your company's name in front, and use `--no-index` for it.
-    When you add other packages later, `other_wheel` and `changed` in the
-    output must not name yours. If one does, delete that wheel from the
-    project's `wheels` folder and run step 3 again.
+    When you name your package in `deps add` without `--no-index`, a public
+    package with the same name can take its place, as with pip. The command then
+    prints a line that starts with `Careful:`. Always use `--no-index` for your
+    own package. Once it is locked, a `deps add` that doesn't name it keeps your
+    wheel.
 
 For a new version, change the version of the package, build the wheel, and run
-step 3 again. It changes the digest of every project that locks the wheel.
+step 3 again. After a clone, run step 4 first. A new version changes the digest of every project that locks the wheel.
 Publish them all again, children before parents.
 
 ### Write `pylock.toml` yourself
