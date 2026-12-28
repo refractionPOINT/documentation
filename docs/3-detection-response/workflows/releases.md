@@ -350,7 +350,8 @@ which needs a new review when the policy requires one.
 | The `host`, `kind`, `header` or `secret` of a shared connection | Yes |
 | A Secret, connection, table or draft deleted and recreated under the same name | Yes |
 | A Secret, connection or table disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
-| A table's `columns` | Yes |
+| A new column in a table | No |
+| A column removed from a table | No. A workflow that uses the column is `blocked` until you [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. |
 | A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
 | Any change to an `ai_agent` record that a question names, tags and comment included, or the record deleted and recreated | Yes |
 | An `ai_agent` record disabled | No. Enable it again: until then the workflow is `blocked`. |
@@ -551,12 +552,12 @@ policy was written but its status could not be read.
 
 ### Table writes checked on save
 
-A policy write is refused with `REFERENCE_INVALID`, `field`
-`steps.<step>.ops[<i>]`, when a table write of the workflow fails in every
-run: a `put` or `merge` that names a column the table does not have, or gives
-a column a literal of the wrong type or over 8,192 bytes, and an `incr` of a
-column that is missing or does not hold numbers. The message names the step,
-the column and the table:
+A policy write is refused with `REFERENCE_INVALID` when a step of the workflow
+names a column that the table does not have. That is a table write, or a step
+that reads the column from what a table step returned, also with a default, as
+in `flags.get("shadow", False)`. It does not matter whether every run gets
+there: only a step that the profile's `config` keeps from running is left out.
+The message names the step, the column and the table:
 
 ```text
 Step `note_restart` writes the column `restarted_at_ms`, which the table
@@ -565,16 +566,23 @@ batch, write the table in an earlier request.
 ```
 
 Git Sync, `limacharlie sync push`, a dry run and a single write all show it.
-Only a write that every run reaches is checked: a step of the workflow's own
+`field` is `steps.<step>.ops[<i>]` for a write, and `steps.<step>` for a read.
+
+The policy write is also refused when a table write fails in every run for
+another reason: a `put` or `merge` that gives a column a literal of the wrong
+type or over 8,192 bytes, or an `incr` of a column that does not hold numbers.
+Here only a write that every run reaches is checked: a step of the workflow's own
 function on every way from the start to the end, with no `except Failed` of
 its own. A branch that reads only the profile's `config` follows the config.
 A value from data or an activity is left to the run, as are writes in a
-function that `w.map`, `w.spawn` or a child workflow runs. A paused policy,
-one with no triggers, a policy that is already live, and a rollback to a
-retained release whose package or profile no longer matches the draft are not
-checked. A write that the check leaves
-fails at its step with `table_invalid`, and the job's `detail` names the table
-and the column.
+function that `w.map`, `w.spawn` or a child workflow runs.
+
+A paused policy, one with no triggers, a policy that is already live, and a
+rollback to a retained release whose package or profile no longer matches the
+draft are not checked. What the check leaves fails at its step, with
+`reference_invalid` for a column that the table does not have and
+`table_invalid` for the rest, and the job's `detail` names the table and the
+column.
 
 When a name may be a credential, the message leaves it out, and `field` is
 `steps` when the step's name is hidden.
@@ -589,7 +597,7 @@ since:
 | --- | --- |
 | A Secret, connection or table it uses was deleted, or deleted and recreated | `REFERENCE_INVALID` |
 | The `host`, `kind`, `header` or `secret` of a shared connection it uses changed | `REFERENCE_INVALID` |
-| The `columns` of a table it uses changed | `REFERENCE_INVALID` |
+| A column that it uses was removed from a table | `REFERENCE_INVALID` |
 | The draft was deleted and recreated | `CANDIDATE_RECREATED` |
 
 A new value in a Secret does not block a rollback.

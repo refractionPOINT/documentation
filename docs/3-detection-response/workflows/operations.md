@@ -239,7 +239,8 @@ For the reasons `invalid_input`, `input_schema`, `invalid_output`,
 and its event also have a `detail`. It says which field or limit, never the
 value. There is none when a `map` got something that is not a list. For
 `table_invalid`, `detail` names the table, and the column when the step names
-one. For `deadline`, `detail` says so when the policy could not be checked in
+one. For `reference_invalid`, it names the table and a column that the table
+does not have. For `deadline`, `detail` says so when the policy could not be checked in
 time. Other reasons, such as `user_error` and `input_too_large`, have none.
 The run itself has only the `reason`.
 
@@ -431,7 +432,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `invalid_fanout` | A `map` got something that is not a list, or a key that is missing, repeated, or not text of 1 to 128 bytes | Read `detail`. Without one, the value is not a list. Remove duplicates in an activity first, or use another `key_pointer`. |
 | `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
-| `reference_invalid` | A table was deleted, recreated or got new `columns` | [Write the policy again](releases.md#when-to-write-the-policy-again) |
+| `reference_invalid` | A table was deleted or recreated, or it does not have a column that the workflow uses. Then `detail` names the table and the column, and the `detail_code` is `table_column_missing`. | For a deleted or recreated table, [write the policy again](releases.md#when-to-write-the-policy-again). For a column, [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. |
 | `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock` with a current CLI, publish again and write the policy |
 | `package_gone` | The run cannot go on: its package, or that of a child workflow it was about to start, is no longer in the region or no longer accepted there. Work it had under way is settled | Release the workflow again and start a new run |
 

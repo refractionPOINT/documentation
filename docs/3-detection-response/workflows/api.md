@@ -161,7 +161,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
 | `WORKFLOW_STOPPED` | An [emergency stop](governance.md#emergency-stop) holds the workflow. Starts, signals and answers are refused, and nothing is kept for later. It ends when someone lifts the stop. |
 | `NOT_SUPPORTED` | Comes with `unavailable` and 503. Nothing was done: the region cannot do this yet, such as a stop, `find` or the changes of a run. Sending the request again right away does not help; try again after the region was updated. `retryable: false` does not single it out, because a region that did not answer has it too: only `reason_code` tells them apart, so send the `Accept` header above. |
-| `STALE_REFERENCES` | A record that the release uses was recreated, a connection or a table's `columns` changed, or an `ai_agent` record changed. [Write the policy again](releases.md#when-to-write-the-policy-again). If the record is disabled, enable it instead. |
+| `STALE_REFERENCES` | A record that the release uses was recreated, or a connection or an `ai_agent` record changed. [Write the policy again](releases.md#when-to-write-the-policy-again). If the record is disabled, enable it instead. If a table lost a column that the workflow uses, [add the column again](data.md#change-the-columns-of-a-table). |
 | `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began |
 | `POLICY_DISABLED` | The policy record is disabled. You see it in the activation status. |
 

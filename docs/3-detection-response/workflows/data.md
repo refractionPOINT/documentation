@@ -213,10 +213,8 @@ starts with a lowercase letter, then has lowercase letters, digits, `-` and
 `_`, 64 characters in all. The same rule applies to the names of workflows,
 profiles, tables and aliases. A column name that says it holds a
 secret, such as `password` or `access_token`, is refused: keep credentials in
-Secrets. A TTL or `max_records` change applies on the next write. Changing
-`columns` starts a fresh, empty table, and the old records expire. Then
-[write the policy again](releases.md#when-to-write-the-policy-again) of each
-workflow that uses the table.
+Secrets. A TTL or `max_records` change applies on the next write. To change
+`columns`, see [Change the columns of a table](#change-the-columns-of-a-table).
 
 A flow uses a table through an alias: see [Tables](language.md#tables).
 Reading needs the policy grant `tables: {record-name: read}`, writing needs
@@ -328,6 +326,46 @@ each conflict's reason: `etag_mismatch`, `exists`, `absent` or
 `table_full`. A schema or type error refuses the whole request. In Python,
 `Workflows(org).change_records(ops=[...], idempotency_key=...)` sends the
 same batch.
+
+### Change the columns of a table
+
+Change `columns` in the definition while the table is in use. No records are
+lost:
+
+| Change | Records | Workflows that use the table |
+| --- | --- | --- |
+| Add a column | Stay. The new column is absent until something writes it. | Go on, and so do waiting runs. You don't write a policy again. |
+| Remove a column | Stay. The values of the column are kept out of sight, and are back when you add the column again. | One that uses the column is `blocked` with `STALE_REFERENCES`, and is ready again when the column is back. Others go on. |
+| Give a column another type | The write is refused | Use a new column name, or a new table |
+
+- **See what a write removes.** The answer of a write or a validation has the
+  warning `column_removed` for each column that goes, when you have
+  `workflow_policy.get`. Validate first to learn it before anything changes:
+
+  ```bash
+  limacharlie --oid "$OID" hive validate --hive-name workflow_table \
+    --key score-entity-scores --input-file table.json
+  ```
+
+- **A removed column is never read as empty.** A run that waits fails at the
+  step that needs the column, with `reference_invalid`, and `detail` names the
+  table and the column. Add the column again, or change the workflow and
+  release it.
+- **Whole records.** A release that was frozen after the removal and passes on
+  a whole record, for example to an activity, gets it without the column. An
+  older release fails that step instead when the record has a value in the
+  removed column.
+- **A new name** for a column is one removed and one new column: the values
+  don't move to the new name.
+- **Added again with another type,** a column shows the old values that fit the
+  type. A step that reads or changes a record with a value that does not fit
+  fails with `table_invalid`, and `detail` names the table and the column.
+- **Deleting a record** deletes the values that are out of sight too. `put`,
+  `merge` and `incr` keep them.
+- **A deleted table** does not come back. One that you create under the same
+  name is a new table and starts empty, and the old records are deleted after
+  30 days. [Write the policy again](releases.md#when-to-write-the-policy-again)
+  of each workflow that uses it.
 
 ## Flags and live configuration
 
