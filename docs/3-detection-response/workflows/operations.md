@@ -991,8 +991,8 @@ and says so.
 An approval of `http.send@1` shows the host, the method and the path
 template, and the rest of the request: `params`, `query` and `headers`, and
 the body as `json`, `text` or `form`. Nothing is cut. Each text in `params`,
-`query`, `headers` and `json` that looks like a credential is redacted by
-itself. Outside `params`, the value under a name such as `password` or
+`query`, `headers`, `json` and `form` that looks like a credential is redacted
+by itself. Outside `params`, the value under a name such as `password` or
 `access_token` is redacted whole. A value of `params` is redacted by its form
 only, because it says what the call acts on, as in `/tokens/{token}`. Only someone
 who may decide the run's approvals sees these fields. The person who started
