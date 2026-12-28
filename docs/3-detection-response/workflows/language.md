@@ -270,8 +270,8 @@ Log one summary, not one line per item: a recording keeps only
 `sensor.list@2`, `adapter.list@1` and `cases.notes@1` return one page at a
 time. A flow cannot loop, so read the pages in an activity with `ctx.read`
 and pass each page's `cursor` back until it is empty. `search.query@1` has no
-cursor: it returns at most 100 rows, and `partial: true` says that more
-matched. Narrow the query or the time window instead.
+cursor; see
+[Read more than one page of a search](actions.md#read-more-than-one-page-of-a-search).
 
 ```toml
 [reads.sensors]
