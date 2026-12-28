@@ -443,16 +443,16 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
 | `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
-| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
+| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. With the `detail_code` `search_too_large`, the answer of the search service was over 4 MiB: ask for fewer events or fields, search a shorter time, or [read it in pages](actions.md#read-a-search-in-pages) with `search.query@2`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
-| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. |
+| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
 | `not_ready` | A `w.poll` ran out of time, and no answer met its condition | Give the poll more time, or check the service |
 | `http_refused` | An outside service answered a [`http.get@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page shows what the service said. Fix the request or the account, and start again |
 | `redirect_refused` | An `http.get@1` got a redirect, which is never followed | Point the connection or the path at the final address |
 | `address_refused`, `no_ipv4_address` | The host resolves to an address that is [not public](http.md#where-it-connects), or has no IPv4 address. Nothing was sent. | Check the host and its DNS |
-| `capacity_busy` | The organization's or the host's [call limit](http.md#limits) stayed full until the step's time ran out. Nothing was sent. | Start again later, or give the step more time |
+| `capacity_busy` | The organization's or the host's [call limit](http.md#limits) stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
 | `not_applied` | A write whose outcome was unknown did not happen: a person [said so](#settle-it-as-applied-or-not-applied), or a check proved it | Start again, or catch it with [`except Failed`](failures.md) |
 | `rate_limited` | The service answered 429, and the step had no time left to [wait and send again](http.md#when-the-service-says-429) | Give the step more time, or send less often |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
@@ -975,7 +975,7 @@ and says so.
 
 An approval of `http.send@1` shows the host, the method and the path
 template, and the rest of the request: `params`, `query` and `headers`, and
-the body as `json` or `text`. Nothing is cut. Each text in `params`,
+the body as `json`, `text` or `form`. Nothing is cut. Each text in `params`,
 `query`, `headers` and `json` that looks like a credential is redacted by
 itself. Outside `params`, the value under a name such as `password` or
 `access_token` is redacted whole. A value of `params` is redacted by its form

@@ -37,7 +37,7 @@ async def main(w, event):
                             "json": {"title": event["title"], "host": event["host"]}},
                       operation_key=event["detect_id"])
     try:
-        await w.effect("open_ticket", ticket, timeout_s=60)
+        await w.effect("open_ticket", ticket, timeout_s=300)
     except Failed as failure:
         case = w.intent("describe_case", "cases.create@1", connection="cases", target=event["host"],
                         args={"severity": "high", "summary": event["title"]},
@@ -188,7 +188,7 @@ async def ask_reputation(w, alert):
     try:
         found = await w.read("reputation", "reputation",
                              args={"path": "/v1/ip/{ip}", "params": {"ip": alert["ip"]}},
-                             timeout_s=30, retry={"max_attempts": 3, "backoff_s": 5})
+                             timeout_s=120, retry={"max_attempts": 3, "backoff_s": 5})
     except Failed as failure:
         return {"known": False, "missing": failure.reason, "answer": {}}
     return {"known": True, "missing": "", "answer": found}
@@ -196,7 +196,7 @@ async def ask_reputation(w, alert):
 
 @workflow
 async def main(w, alert):
-    reputation = await w.group("ask_reputation", fn=ask_reputation, inputs=alert, timeout_s=180)
+    reputation = await w.group("ask_reputation", fn=ask_reputation, inputs=alert, timeout_s=600)
     verdict = await w.activity("decide", "decide", {"alert": alert, "reputation": reputation})
     case = w.intent("describe_case", "cases.create@1", connection="cases", target=alert["host"],
                     args={"severity": verdict["severity"], "summary": verdict["summary"]},

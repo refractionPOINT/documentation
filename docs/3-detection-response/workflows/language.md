@@ -267,11 +267,11 @@ Log one summary, not one line per item: a recording keeps only
 
 ### Page through a list
 
-`sensor.list@2`, `adapter.list@1` and `cases.notes@1` return one page at a
-time. A flow cannot loop, so read the pages in an activity with `ctx.read`
-and pass each page's `cursor` back until it is empty. `search.query@1` has no
-cursor; see
-[Read more than one page of a search](actions.md#read-more-than-one-page-of-a-search).
+`sensor.list@2`, `adapter.list@1`, `cases.notes@1` and `search.query@2`
+return one page at a time. A flow cannot loop, so read the pages in an
+activity with `ctx.read` and pass each page's `cursor` back until it is empty.
+`search.query@1` has no cursor; see
+[Read a search in pages](actions.md#read-a-search-in-pages).
 
 ```toml
 [reads.sensors]
@@ -415,7 +415,7 @@ async def main(w, event):
     submit = w.intent("submit", "http.send@1", connection="sandbox", target=event["sha256"],
                       args={"method": "POST", "path": "/v1/jobs", "json": {"sha256": event["sha256"]}},
                       operation_key=event["detect_id"])
-    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=30)
+    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=300)
     try:
         report = await w.poll("wait_for_verdict", "job",
                               args={"path": "/v1/jobs/{id}", "params": {"id": job["json"]["id"]}},
