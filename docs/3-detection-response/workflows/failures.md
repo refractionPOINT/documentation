@@ -321,8 +321,11 @@ workflow activated there tells nobody when a run fails until its policy has
 `monitor.failures` and `monitor.channel`. In the console, **Settings** >
 **Monitors** shows which workflows have alerts. A message goes out only when
 the channel, the identity and the Feedback grant are all set, and Feedback can
-deliver to the channel. Health has `failure_alert_configured` for it. That flag does not check the secret that the identity names, so keep that secret in
-place: without it, no message goes out.
+deliver to the channel. Health has `failure_alert_configured` for it. That flag checks neither the secret that the identity names nor the output
+behind the channel, so keep both in place: without them, no message goes out.
+A D&R rule on
+[`workflow_message_undelivered`](operations.md#when-a-message-to-somebody-is-lost)
+tells you when an alert reached nobody.
 
 The handler's own message has no rate limit: during an outage, it sends one
 message per run. The policy alert has one.
