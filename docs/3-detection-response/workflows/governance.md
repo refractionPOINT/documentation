@@ -413,12 +413,15 @@ organization starts over all its workflows that set no
 alone, so setting it is how to give a workflow more room. The hour is a UTC
 clock hour. Once the shared number is reached, starts by webhooks, people
 and API keys are refused with `LIMIT_REACHED` on `max_starts_per_hour`. A
-start by a D&R rule waits for the next hour instead, for at most
-[`max_start_delay_seconds`](triggers.md#when-a-start-cant-begin-at-once), and
-can begin some minutes into it. Schedules and child runs are not refused, and
-accepted keyed events wait for the next hour. The notice is
-`workflow_limit_reached` with `reason: organization`, once for each hour,
-for up to three of the workflows that started the most.
+start by a D&R rule waits for the next hour instead, and can begin some
+minutes into it. When that is later than
+[`max_start_delay_seconds`](triggers.md#when-a-start-cant-begin-at-once)
+allows, the start is refused with `START_TOO_OLD`, and the rule's
+organization gets a `workflow_trigger_refused` event. Schedules and child
+runs are not refused, and accepted keyed events wait for the next hour. The
+notice is `workflow_limit_reached` with `reason: organization`, once for each
+hour, for up to three of the workflows that started the most. It also goes to
+their `monitor.channel`, with the reason `start_limit`.
 
 A [child run](language.md#subflow) is admitted like any other run. It counts
 toward the child workflow's own `max_active` and `max_starts_per_hour`, and
@@ -448,9 +451,10 @@ floating point. Counts are usage, not invoices.
 ### When a run budget is reached
 
 Once a monthly run limit is reached, every start is refused until the UTC
-month ends or somebody raises the limit. A schedule skips its slots and does
-not make up for them, and the step that starts a child run ends `blocked`.
-Keyed events that already wait stay queued until `queue.ttl_seconds` is over.
+month ends or somebody sets the limit above the runs of the month. A schedule
+skips its slots and does not make up for them, and the step that starts a
+child run ends `blocked`. Keyed events that already wait stay queued until
+`queue.ttl_seconds` is over.
 
 - The first refused start sends a `workflow_limit_reached`
   [health event](operations.md#health-events) with `limit: run_budget`, the

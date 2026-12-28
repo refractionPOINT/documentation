@@ -597,7 +597,7 @@ current clock hour alone, so do not compare them with these numbers.
 while the region held back a burst, and are absent when there were none.
 `starts_held_last_hour` also counts, once each, the starts by D&R rules that
 wait for the next hour because the organization reached its
-[shared start limit](governance.md#live-controls). In a very large burst it
+[shared start limit](governance.md#admission). In a very large burst it
 can miss some.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
@@ -610,7 +610,7 @@ grant are all set. It does not check the secret that `identity` names: when
 that secret is missing or disabled, it still says `true`, and no message goes
 out. Nor does it check the output behind the channel: when that output was
 deleted, only [`workflow_message_undelivered`](#when-a-message-to-somebody-is-lost)
-tells you. When it is `false`, nobody is told; see
+tells you. When it is `false`, no message goes out; see
 [When nobody wrote a handler](failures.md#when-nobody-wrote-a-handler).
 
 With `workflow_policy.get`, `health get` and `health list` also have
@@ -618,7 +618,8 @@ With `workflow_policy.get`, `health get` and `health list` also have
 their channels, each with a `code`, the `field` and a `message`:
 
 - `channel_not_found`: Feedback has no channel of that name.
-- `channel_unusable`: a web channel, which delivers no messages.
+- `channel_unusable`: a web channel, which delivers no messages. A channel
+  whose output was deleted has no warning.
 - `messages_not_granted`: the policy names a channel but lacks `identity`,
   or `ext-feedback/send_notification` in `extensions`, so no message goes
   out. `field` names the one that is missing. Not when the monitor sends
@@ -847,10 +848,11 @@ is open then waits on, or a run failed, and nobody was told. The health event
   `reason` is the kind of message: `approval`, `reminder`, `escalation`,
   `question` or `unclear`, or for an alert of the policy's
   [`monitor`](governance.md#monitors-and-health-thresholds) `failure`,
-  `slow`, `silence`, `volume` or `start_limit`. A message that is tried again
-  and arrives sends no event, and neither does one that nobody needs any
-  more, because the wait was answered or the run stopped before it left. When
-  the time to answer ran out before the message left, the event comes.
+  `slow`, `silence`, `volume` or `start_limit` (the notice about the
+  [shared start limit](governance.md#admission)). A message that is tried
+  again and arrives sends no event, and neither does one that nobody needs
+  any more, because the wait was answered or the run stopped before it left.
+  When the time to answer ran out before the message left, the event comes.
 - It also comes when the policy names a channel but lacks the `identity` or
   the Feedback grant to send to it. A policy without a channel asks for no
   message, so there is no event. The notice that a workflow needs a rebuild
