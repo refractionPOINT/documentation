@@ -156,7 +156,7 @@ shows its own words:
 | `restored_no_handler` | Any step of a run from before a restore | The region was restored from a backup, and nobody can tell what the run did in between, so no handler or `timed_out` branch takes over and nothing after this step runs. Look at what was done and decide what is left to do. See [After a restore](operations.md#after-a-restore). |
 | `maker_unknown` | `cases.merge@2`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
 | `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
-| `search_too_large` | `search.query@1` | The step ended `conflict`: the search found more than one read takes. Ask for fewer events or fields, search a shorter time, or read it in pages with `search.query@2`. |
+| `search_too_large` | `search.query@1` | The step ended `conflict`: the answer of the search service was over 4 MiB. Ask for fewer events or fields, search a shorter time, or read it in pages with `search.query@2`. |
 | `searches_busy` | `search.query@1` and `@2` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
 
 Three more reasons are about timing and versions, not about the request:
@@ -866,9 +866,11 @@ These reads use `lc@1`.
   that the search service cannot run, such as one with a syntax mistake,
   fails the step at once: `search.query@1` with `conflict`, `search.query@2`
   with `query_refused`.
-- `search.query@1` returns one page. When the search found more than one read
-  takes, the step ends with `conflict` and the `detail_code`
-  `search_too_large`. To read more, use `search.query@2`; see
+- `search.query@1` returns one page. When the answer of the search service is
+  over 4 MiB, before Workflows cuts it to `limit` and 48 KiB, the step ends
+  with `conflict` and the `detail_code` `search_too_large`. A page that is only
+  cut at `limit` or 48 KiB still comes back, with `partial: true`. To read
+  more, use `search.query@2`; see
   [Read a search in pages](#read-a-search-in-pages).
 - `partial: true` on a `search.query@1` page does not by itself mean that rows
   are missing. It also comes when the page was cut at `limit` or 48 KiB, when
@@ -1018,21 +1020,21 @@ by default) and 48 KiB of them. Pass `cursor` back, with the same `query`,
 `start_ms`, `end_ms` and `stream`, for the next page. It is empty when nothing
 is left. `limit` may change between pages.
 
-A flow cannot loop, so read the pages in an activity. This one reads up to 5
-pages, with `max_calls = 5` in its `[reads.logons]`, and says whether the
+A flow cannot loop, so read the pages in an activity. This one reads up to 4
+pages, with `max_calls = 4` in its `[reads.logons]`, and says whether the
 search saw everything in its window:
 
 ```toml
 [reads.logons]
 operation = "search.query@2"
 binding = "lc"
-max_calls = 5
+max_calls = 4
 ```
 
 ```python
 def failed_logons(ctx, inputs):
     rows, cursor, missing = [], "", 0
-    for n in range(5):  # 5 pages of 48 KiB: an activity may read 256 KiB in all
+    for n in range(4):  # 4 full pages and their cursors fit in the 256 KiB of a step
         args = {"query": inputs["query"], "start_ms": inputs["start_ms"],
                 "end_ms": inputs["end_ms"], "limit": 50}
         page = ctx.read("logons", args | ({"cursor": cursor} if cursor else {}), key=f"page-{n}")
@@ -1050,7 +1052,7 @@ def failed_logons(ctx, inputs):
 | --- | --- | --- |
 | `end` | The whole window was read | Empty |
 | `limit` | The page is full | Goes on after its last row |
-| `time` | The time of this read was over, or the organization's places for searches were in use. There may be more, and the page can have few rows or none. | Goes on there |
+| `time` | The time of this read was over, or the page had rows already and found no place to search on. There may be more, and the page can have few rows or none. | Goes on there |
 | `cut` | The search service ended the search early and can't go on: too many groups, too much memory or too many rows | Empty |
 
 `missing` counts what this page passed over: `large_events` (events the search
@@ -1070,15 +1072,17 @@ and the last page says `end`, the search saw everything in its window.
   `invalid_request`. What is in it is encrypted.
 - **A retried activity** gets the pages it read already, with their cursors, and
   goes on after the last one. When that one is too old by then, the next page
-  ends with `cursor_expired`, on every further retry too. Keep the retries of
+  ends the step with `cursor_expired`, and no retry runs. Keep the retries of
   such a step close together, or search in a new step to begin again.
 - Rows come in the order in which the search service finds them. A page that
-  starts a new part of the search needs a place for searches; see
-  [Detections, events and searches](#detections-events-and-searches).
-- The rows of all pages count toward the 256 KiB that an activity may read.
-  Name the fields that the workflow needs in the query, so that the rows are
-  small. The query and the cursor count toward the 8 KiB of the arguments of a
-  read.
+  starts a new part of the search needs a place for searches. Before it has
+  any rows, it waits for one; see
+  [Detections, events and searches](#detections-events-and-searches). With
+  rows already, it ends with `stopped: time`, and its cursor goes on there.
+- The whole answer of each page, cursor included, counts toward the 256 KiB
+  that a step may read. Name the fields that the workflow needs in the query,
+  so that the rows are small. The query and the cursor count toward the 8 KiB
+  of the arguments of a read.
 
 ## Notify a person
 
