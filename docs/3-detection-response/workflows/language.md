@@ -1006,7 +1006,8 @@ if w.branch("lost_race", not res["ok"]):
   `delete` removes it.
 - Preconditions: `if_etag` or `if_absent`, never both.
 - One write holds up to 32 operations over at most 4 tables, each
-  `(table, key)` once. It is all or nothing. A failed precondition writes
+  `(table, key)` once, also when two aliases name the same table. It is all or
+  nothing. A failed precondition writes
   nothing and returns `{"ok": false, "conflicts": [{table, key, reason}]}`
   with the reason `etag_mismatch`, `exists`, `absent` or `table_full`.
   Branch on `res["ok"]`. A type error fails the step with `table_invalid`.

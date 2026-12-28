@@ -567,8 +567,9 @@ or write uses it.
 
 Some other changes stop the workflow with `STALE_REFERENCES` until each
 organization's policy is written again, for example a new `host` in a shared
-connection or new `columns` in a table. See
-[the full list](releases.md#when-to-write-the-policy-again). Git Sync writes
+connection. See
+[the full list](releases.md#when-to-write-the-policy-again). A new column in a
+table is not one of them: the workflows go on. Git Sync writes
 your change but skips the policy, because the policy did not change. Once the
 change has reached every organization, write the policies again:
 

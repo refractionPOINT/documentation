@@ -381,7 +381,9 @@ which needs a new review when the policy requires one.
 | The `host`, `kind`, `header` or `secret` of a shared connection | Yes |
 | A Secret, connection, table or draft deleted and recreated under the same name | Yes |
 | A Secret, connection or table disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
-| A table's `columns` | Yes |
+| A new column in a table | No |
+| A column removed from a table | No. A workflow that uses the column is `blocked` until you [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. If it only has the same word for something else, write the policy again. |
+| A column removed from a table and added again with another type | Yes, for each workflow that uses the column |
 | A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
 | Any change to an `ai_agent` record that a question names, tags and comment included, or the record deleted and recreated | Yes |
 | An `ai_agent` record disabled | No. Enable it again: until then the workflow is `blocked`. |
@@ -703,7 +705,7 @@ since:
 | --- | --- |
 | A Secret, connection or table it uses was deleted, or deleted and recreated | `REFERENCE_INVALID` |
 | The `host`, `kind`, `header` or `secret` of a shared connection it uses changed | `REFERENCE_INVALID` |
-| The `columns` of a table it uses changed | `REFERENCE_INVALID` |
+| A column that it uses was removed from a table, or came back with another type | `REFERENCE_INVALID` |
 | The draft was deleted and recreated | `CANDIDATE_RECREATED` |
 
 A new value in a Secret does not block a rollback.
