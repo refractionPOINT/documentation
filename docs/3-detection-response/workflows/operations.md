@@ -434,7 +434,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted or recreated, or it lost a column that the workflow uses since the release. Then `detail` names the table and the column, and the `detail_code` is `table_column_missing`. It is `table_column_retyped` when the column has another type than at the release, or the record holds an older value of another type. | For a deleted or recreated table, [write the policy again](releases.md#when-to-write-the-policy-again). For a missing column, [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. For another type, check the workflow and write the policy again; for an older value, write that column of the record again. |
-| `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock` with a current CLI, publish again and write the policy |
+| `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock --upgrade` with a current CLI, publish again and write the policy |
 | `package_gone` | The run cannot go on: its package, or that of a child workflow it was about to start, is no longer in the region or no longer accepted there. Work it had under way is settled | Release the workflow again and start a new run |
 
 ### Calls to other services
@@ -443,9 +443,9 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
 | `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
-| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
+| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. With the `detail_code` `search_too_large`, the answer of the search service was over 4 MiB: ask for fewer events or fields, search a shorter time, or [read it in pages](actions.md#read-a-search-in-pages) with `search.query@2`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
-| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. |
+| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
 | `not_ready` | A `w.poll` ran out of time, and no answer met its condition | Give the poll more time, or check the service |
@@ -699,8 +699,9 @@ it with `workflow_policy.get`, and it is absent when there is no problem:
   waits for its review.
 
 `rebuild_required: true` means that the active release was built for an older
-sandbox or compiler version. Rebuild it: run `limacharlie workflow lock` with a
-current CLI, publish the project again, children first, and write the policy.
+sandbox or compiler version. Rebuild it: run
+`limacharlie workflow lock --upgrade` with a current CLI, publish the project
+again, children first, and write the policy.
 
 - With `rebuild_by_ms`, the region still runs the older version until that
   time, and the workflow works as before until then. A workflow can run on
@@ -975,7 +976,7 @@ and says so.
 
 An approval of `http.send@1` shows the host, the method and the path
 template, and the rest of the request: `params`, `query` and `headers`, and
-the body as `json` or `text`. Nothing is cut. Each text in `params`,
+the body as `json`, `text` or `form`. Nothing is cut. Each text in `params`,
 `query`, `headers` and `json` that looks like a credential is redacted by
 itself. Outside `params`, the value under a name such as `password` or
 `access_token` is redacted whole. A value of `params` is redacted by its form

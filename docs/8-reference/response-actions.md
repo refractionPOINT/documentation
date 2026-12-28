@@ -568,7 +568,7 @@ Experimental. Starts one run of a [workflow](../3-detection-response/workflows/i
 | `key` | Batches events per entity: the event joins the run that owns this key in the source organization, or starts one. 1 to 256 bytes with no control characters, used exactly as rendered. A key that renders empty fails the action. Saving the rule fails when the key's fixed text can never be valid, such as the newline a YAML `\|` block adds. |
 | `delay` | `0s` to `168h` in whole seconds. A new keyed run waits this long while its queue fills. White space around the value is ignored. |
 | `flush` | `true`, `false`, or a template rendering `true`, `false` or nothing. The start is due now and wakes the owner of its key. |
-| `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, and the home policy must list the rule's organization in `source_orgs`. |
+| `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, so an organization API key cannot save the rule: see [Save the rule in each tenant](../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant). The home policy must list the rule's organization in `source_orgs`. |
 
 On `target: detection` the detection's fields are at the top level (`.priority`, `.routing.hostname`, `.detect_id`, `$path: priority`), and its original event is under `detect/`. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
 
