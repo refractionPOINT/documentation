@@ -341,7 +341,7 @@ The `workflow_connection` record has these fields:
 | `token_url` | With `oauth2` only, and required there: the `https` URL that gives out access tokens. List its host in the policy's `http_hosts` too. |
 | `scope` | With `oauth2` only: the scope to ask for. Separate several with spaces. |
 | `token_params` | With `oauth2` only: up to 8 more fields that the token service wants, such as `audience`, `resource` or `member_cid`. Leave it out when there are none. A name that holds a credential, such as `client_secret` or `password`, is refused. |
-| `client_auth` | With `oauth2` only: how the client's ID and secret reach the token service. `body` (the default) sends them as form fields, `basic` in the `Authorization` header. |
+| `client_auth` | With `oauth2` only: how the client's ID and secret reach the token service. `body` sends them as form fields, `basic` in the `Authorization` header. Without it, a Secret with a `refresh_token` uses `basic`, and one without uses `body`. |
 | `idempotency_header` | The header from which the service reads an idempotency key. Not the credential's header. |
 | `test_secret` | Not used. Leave it out. |
 
@@ -409,7 +409,13 @@ that signs in with a key or a certificate instead of a secret cannot be used.
   asks for a new one a minute before it ends. Runs of the same organization and
   connection share it. When the service answers 401, Workflows gets a new token
   and sends the same request once more: a 401 means that nothing was done. A
-  call without a complete answer is never repeated for this.
+  call without a complete answer is never repeated for this. Without a
+  `refresh_token` it does this every ten seconds at most, when the new token
+  gets a 401 too.
+- **When there is no new token after a 401.** If the token service is away, the
+  step waits for it. If it refuses, a call with a `refresh_token` ends
+  `not_sent` with `token_refused`, and any other call ends `http_refused` with
+  the 401.
 - **A new secret** counts from the next call. A changed connection needs a new
   release.
 - **A new permission** for the app at the service counts for new tokens only.
@@ -417,7 +423,8 @@ that signs in with a key or a certificate instead of a secret cannot be used.
   answering 403.
 - **With a `refresh_token`** in the Secret, Workflows signs in with that
   instead. When the service replaces the refresh token, the new one is not
-  stored, so use an app setting that keeps it valid.
+  stored, so use an app setting that keeps it valid. Such a Secret can have a
+  `scope` too. The connection's `scope` counts first.
 
 ### When the sign-in fails
 
@@ -433,11 +440,11 @@ service wrote:
 
 | `detail_code` | What happened | The step |
 | --- | --- | --- |
-| `credential_incomplete` | The Secret lacks something, or has a field that does not belong there | An `http.get@1` ends `conflict`, an `http.send@1` ends `not_sent` |
+| `credential_incomplete` | The Secret lacks something, or has a field that does not belong there | It ends `not_sent`. The `retry` of a read and the checks of a poll go on, as for a service that cannot be reached |
 | `token_refused` | The token service refused the client, the scope or the grant, or `token_url` is not its address | The same |
 | `token_unavailable` | The token service did not answer, or was busy | It waits and asks again until `timeout_s`, then ends `destination_busy` |
 
-Nothing was sent to the service itself in any of these cases, so the operation
+Nothing was done at the service itself in any of these cases, so the operation
 key of a send stays free: correct the Secret or the connection, and start again.
 
 ## Limits
@@ -503,13 +510,15 @@ A 429 means the service has not applied the request. So Workflows waits and
 sends the identical `http.send@1` again by itself, under the same approval and
 the same operation key.
 
-- It waits as long as `Retry-After` says, in seconds or as a date. When a
-  service sends `X-RateLimit-RetryAfter`, `X-Rate-Limit-Reset` or
-  `X-RateLimit-Reset` in its place, that counts. Without any of them, it waits
-  10 seconds, then twice as long each time, up to a minute. In a
-  step that has already waited a long time, each pause grows to a twentieth of
-  that time. A random part of up to half the pause is added, so runs that were
+- It waits as long as `Retry-After` says, in seconds or as a date. Without it,
+  it waits 10 seconds, then twice as long each time, up to a minute. In a step
+  that has already waited a long time, each pause grows to a twentieth of that
+  time. A random part of up to half the pause is added, so runs that were
   refused together do not come back together.
+- Some services say when their limit starts anew instead, in
+  `X-RateLimit-RetryAfter`, `X-Rate-Limit-Reset` or `X-RateLimit-Reset`. The
+  step shows that time in `detail` and does not wait for it: it can be an hour
+  away while the service takes the next request in a minute.
 - The step's `timeout_s` is the limit, and the wait does not renew it. When the
   next send does not fit in it, the step ends at once with `rate_limited`.
   `retry` does not apply.
