@@ -146,6 +146,10 @@ shows its own words:
 | `channel_unusable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: this Feedback channel cannot deliver it. Use a Slack, email, Telegram or Microsoft Teams channel, and check the channel's output. The step ends `invalid_request` before anything is sent. |
 | `detection_not_stored` | `detection.get@1`, `event.around@2`, `cases.link@1` | The detection is not stored yet, which is normal in the first minutes after it was made. See [Detections, events and searches](#detections-events-and-searches). |
 | `service_error` | `http.get@1`, `http.send@1` | An outside service answered the last call with an error: a 5xx, a 408 or, to a read, a 429. `call.status` is the status. It says nothing about whether an action was made. See [Outcomes](http.md#outcomes). |
+| `service_asked_to_wait` | `http.get@1`, `http.send@1` | The outside service had asked to wait, so nothing goes out through the connection until the time in `detail`. See [When the service says 429](http.md#when-the-service-says-429). |
+| `credential_incomplete` | `http.get@1`, `http.send@1` | Nothing was sent: the Secret of the connection is not what its `kind` needs. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
+| `token_refused` | `http.get@1`, `http.send@1` | Nothing was sent: the token service of an `oauth2` connection gave no access token. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
+| `token_unavailable` | `http.get@1`, `http.send@1` | Nothing was sent: the token service of an `oauth2` connection did not answer or was busy. It is asked again while the step has time, and then the step ends `destination_busy`. |
 | `handoff_slow` | Every read and action | On a step that still waits: the platform was too slow to hand the request over. It is tried again, and nothing was sent. See [Step types](language.md#step-types). |
 | `not_checked` | Every action | On a step that waits for a person: the action went out and got no answer, and Workflows no longer checks what happened, because the run, its part or the step ran out of time, or the run was cancelled or stopped. Look at the target yourself before you [settle it](operations.md#reconcile-an-unknown-write). |
 | `restored_no_handler` | Any step of a run from before a restore | The region was restored from a backup, and nobody can tell what the run did in between, so no handler or `timed_out` branch takes over and nothing after this step runs. Look at what was done and decide what is left to do. See [After a restore](operations.md#after-a-restore). |
@@ -160,7 +164,9 @@ Three more reasons are about timing and versions, not about the request:
   service, or a channel that takes no messages
   at the moment (`channel_busy`) for the `notify.` operations. The `notify.`
   operations, `cases.create@1` and `cases.note@2` also answer it when the
-  platform could not get a token for the extension at the moment. Workflows sends
+  platform could not get a token for the extension at the moment, and
+  `http.get@1` and `http.send@1` when the token service of an `oauth2`
+  connection is away (`token_unavailable`). Workflows sends
   the same change again under the same key, under the same approval while it
   is valid, and uses no `retry`. It waits as it does for a
   [429](http.md#when-the-service-says-429): 10 seconds first, then longer
@@ -1307,7 +1313,7 @@ Give `secret.set` only to people and keys that may decide this.
 
 ## Check a connection
 
-This runs one read of a release with its real connection and credentials:
+This tries a connection of a release with its real credentials:
 
 ```bash
 limacharlie --oid "$OID" workflow connection check --workflow score-entity \
@@ -1315,19 +1321,22 @@ limacharlie --oid "$OID" workflow connection check --workflow score-entity \
   --consent --idempotency-key "$KEY"
 ```
 
-The release must be live, and its package must declare that read on the
-connection. You need `workflow.get`, `workflow_policy.get`, `workflow.exec`
-and `workflow.evidence.get`. A successful check proves that the host answers
-and accepts the credential. It does not prove that a write will be accepted.
-When something is wrong, the answer has a `code` and a `message` that says what
-to correct.
+The release must be live. You need `workflow.get`, `workflow_policy.get`,
+`workflow.exec` and `workflow.evidence.get`. What the check does depends on the
+connection:
 
-For a connection to an [outside service](http.md), `--operation` is
-`http.get@1` or `http.send@1`, and the check does not call the service. With
-`kind: oauth2` it asks the token service for an access token, so it proves the
-client's ID and secret, the scope and the `token_url`. With another `kind` it
-only checks that the Secret has the right form, because nobody but the service
-knows whether a key is good.
+- **A connection to a product in the catalog**, such as Okta: the check runs one
+  read, and the package must declare that read on the connection. A successful
+  check proves that the host answers and accepts the credential. It does not
+  prove that a write will be accepted.
+- **A connection to an [outside service](http.md)**: the check does not call the
+  service. `--operation` is `http.get@1` when the package declares a read on the
+  connection, or `http.send@1` when the connection's `operations` list it. With
+  `kind: oauth2`, the check asks the token service for an access token, so it
+  proves the client's ID and secret, the scope and the `token_url`. With another
+  `kind`, it only checks that the Secret has the right form, because nobody but
+  the service knows whether a key is good. When something is wrong, the answer
+  has a `code` and a `message` that says what to correct.
 
 A check is refused while an [emergency stop](governance.md#emergency-stop)
 holds the workflow.
