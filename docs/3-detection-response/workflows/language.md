@@ -560,6 +560,9 @@ operations = ["notify.person@1"]
   that assigns a new name, such as `why = "denied"`, builds.
 - Without the matching `except`, the step ends as before: `blocked` with
   `denied`, or `timed_out`.
+- When the live policy no longer allows the run, a denial ends the run as
+  `blocked` with `denied`, and `except Denied` does not run. See
+  [When the policy changed](operations.md#when-the-policy-changed-while-the-run-waited).
 - Cancelling the run, the run's deadline and a revoked permission never go
   to a handler. They end the run as before. Keep the step's `timeout_s`
   shorter than the run's deadline, 24 hours by default, or the deadline

@@ -4,10 +4,10 @@ description: Discover the exact versioned provider operations supported by a Wor
 
 # Operation catalog
 
-In **Workflows**, open **All workflows**, then the **More actions** menu (three
-dots), and select **Operation catalog**. Search for an operation and check
-its inputs, outputs, approval requirement and receipt support before adding it
-to a project.
+In **Workflows**, open **All workflows**, select **More actions** and then
+**Operation catalog**. Search for an
+operation and check its inputs, outputs, approval requirement and receipt
+support before adding it to a project.
 
 `limacharlie workflow catalog` prints the same list, with the limits of your
 region. Without an account, or with `--offline`, it prints the catalog that

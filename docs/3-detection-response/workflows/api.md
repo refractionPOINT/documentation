@@ -147,7 +147,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `NOT_FOUND` | No such object in this organization, or its retention ended |
 | `NOT_ALLOWED` | The caller or the policy does not allow this |
 | `NOT_ACTIVE` | The workflow has no live release |
-| `POLICY_PAUSED`, `POLICY_CHANGED` | The policy pauses the workflow, or no longer allows this for the run |
+| `POLICY_PAUSED`, `POLICY_CHANGED` | The policy pauses the workflow, or no longer allows this for the run. For a decision, only an approval is refused for this, or for a lower limit (`LIMIT_REACHED`): a [denial is still accepted](operations.md#when-the-policy-changed-while-the-run-waited). |
 | `TRIGGER_NOT_ALLOWED` | The policy or the package does not allow this kind of start, such as `allow_manual` |
 | `RULE_NOT_ALLOWED`, `SOURCE_NOT_ALLOWED` | The rule is not in `dr_rules`, or its organization is not in `source_orgs` |
 | `DECIDER_NOT_ALLOWED` | Another person must decide or review |

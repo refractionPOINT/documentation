@@ -608,6 +608,43 @@ The current release can use the changed record too. Its status is then
 Rolling back changes the release for new runs. It does not cancel runs
 already in progress or undo their external effects.
 
+## Delete a workflow
+
+Delete the policy first, then the draft. Each delete needs the record's
+current `etag` and `write_version`, which `get` prints under `sys_mtd`, and
+`workflow_policy.del` or `workflow.del`:
+
+```bash
+limacharlie --oid "$OID" --output json workflow policy get my-workflow > policy.json
+limacharlie --oid "$OID" workflow policy delete my-workflow \
+  --etag "$(jq -r .sys_mtd.etag policy.json)" \
+  --expected-version "$(jq -r .sys_mtd.write_version policy.json)"
+
+limacharlie --oid "$OID" --output json workflow get my-workflow > draft.json
+limacharlie --oid "$OID" workflow delete my-workflow \
+  --etag "$(jq -r .sys_mtd.etag draft.json)" \
+  --expected-version "$(jq -r .sys_mtd.write_version draft.json)"
+```
+
+A delete is refused when somebody changed the record since you read it: read
+it again. If Git Sync or another tool writes the records, delete them there
+instead, or its next push writes them back.
+
+Once the policy is gone:
+
+- Runs in progress stop at their next step as `blocked` with
+  `authorization_revoked`. A run that waits for an approval keeps waiting
+  until somebody denies it, cancels it or it expires; see
+  [When the policy changed while the run waited](operations.md#when-the-policy-changed-while-the-run-waited).
+- The schedule starts no more runs.
+- Every other start is refused with `NOT_ACTIVE`. A D&R rule that still
+  starts the workflow sends
+  [`workflow_trigger_refused`](operations.md#health-events) to its
+  organization each time: remove the action from the rule.
+- Runs and their history stay readable for
+  [30 days after each run ended](operations.md#runs-that-failed-or-wait-for-a-person).
+  Connections, tables and secrets are records of their own and stay.
+
 ## Retry without duplicating work
 
 An idempotency key names one request. Keep it with the exact request it
