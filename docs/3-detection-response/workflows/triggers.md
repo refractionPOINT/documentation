@@ -208,6 +208,7 @@ hold control characters and is used exactly as rendered. Write it in quotes
 on one line: a YAML `|` block adds a newline to every key, so saving the rule
 fails. White space around a rendered `delay` or `flush` is ignored.
 
+<a id="refused-starts"></a>
 When Workflows refuses a start, it sends `workflow_trigger_refused` to the
 rule's organization. Its `reason` is a [`reason_code`](api.md#errors) such as
 `RULE_NOT_ALLOWED`, `NOT_ACTIVE`, `POLICY_PAUSED`, `INPUT_INVALID` or
@@ -217,7 +218,8 @@ gives fewer reasons.
 
 When the rule itself cannot make the start, nothing is sent to Workflows, and
 the rule's organization gets an error that names the rule
-(`limacharlie org errors`). The causes are:
+(**Platform Logs > Errors** in the web app, or `limacharlie org errors`). The
+causes are:
 
 - The event does not have a field that `inputs`, `key`, `delay` or `flush`
   refers to, or a template failed.

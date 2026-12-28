@@ -127,7 +127,7 @@ Any other reason ends the run as it does without a handler.
 | What happened | What happens instead |
 | --- | --- |
 | A write may have happened: a timeout, 3xx, 408 or 5xx after sending, a lost connection, a refused resend | The step waits for a person (`needs_resolution`) |
-| A person denied the change | `except Denied`, or `blocked` |
+| A person denied the change | `except Denied`, or `blocked`. Always `blocked` when the [policy no longer allows the run](operations.md#when-the-policy-changed-while-the-run-waited). |
 | A person denied the same change earlier in the run (`denied_by_person`) | The run fails |
 | A person denied, or cancelled a child, somewhere below a map, group or child | The run ends as it would without a handler. A parent cannot ask again for what a person refused in a child. |
 | Nobody answered an approval, signal or collect, or a child timed out | `except NoAnswer`, or `timed_out` |
@@ -316,12 +316,12 @@ the handler itself. `limacharlie workflow init` writes
 `deployment/grants.json`, a start for the policy with `monitor.failures`,
 `monitor.approvals` and the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
 what you don't need: `workflow render` refuses the file while it still has
-the placeholders. In the console, the activation form has **Tell this
-channel when a run fails**, filled in when the organization has exactly one
-Feedback channel. A workflow shows "nobody is told when this fails" unless
-a message would really go out: the channel, the identity and the Feedback
-grant are all set, and Feedback can deliver to the channel. Health has
-`failure_alert_configured` for it. That flag does not check the secret that the identity names, so keep that secret in
+the placeholders. The console's activation form does not set an alert: a
+workflow activated there tells nobody when a run fails until its policy has
+`monitor.failures` and `monitor.channel`. In the console, **Settings** >
+**Monitors** shows which workflows have alerts. A message goes out only when
+the channel, the identity and the Feedback grant are all set, and Feedback can
+deliver to the channel. Health has `failure_alert_configured` for it. That flag does not check the secret that the identity names, so keep that secret in
 place: without it, no message goes out.
 
 The handler's own message has no rate limit: during an outage, it sends one

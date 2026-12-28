@@ -512,8 +512,8 @@ and select **Canvas**: branches are diamonds with their `then` and `else`
 edges, `map` and `spawn` are containers, `collect`, timers, reads, tables
 and effects each have their own shape, and a reviewed operation carries a
 shield. Select a step to see its settings, then **Open code** to see its
-source. To see the canvas of an older release, select **Canvas** next to it
-in **Release history**.
+source. To see the canvas of an older release, select **View canvas** next to
+it in the **Releases** tab.
 
 The canvas never changes a workflow. In the project editor it also follows
 the [Assistant](projects.md#build-a-workflow-with-the-assistant) while it
@@ -993,10 +993,12 @@ Each person votes once. If an approval needs several votes, each must come
 from a different person. One **Deny** ends the job as `blocked` with the
 reason `denied`. A vote that was cast stays, also when its voter leaves
 `approvers` or loses `workflow.approve` later. A vote cannot be withdrawn. The
-only way to undo it is to deny, which ends the approval for everyone. If more than 64 people gave input to a run, or Workflows
-cannot tell who sent one of the inputs, nobody can decide its approvals and
-they wait until they expire. Keep people who approve out of the group that
-sends keyed events by hand.
+only way to undo it is to deny, which ends the approval for everyone.
+
+If more than 64 people gave input to a run, or Workflows cannot tell who sent
+one of the inputs, nobody can decide its approvals and they wait until they
+expire. Keep people who approve out of the group that sends keyed events by
+hand.
 
 The event of each vote and decision names who cast it in `decided_by`:
 `user:<uid>` or `apikey:<key-id>`, with `decided_by_label` for display.
@@ -1004,6 +1006,25 @@ The event of each vote and decision names who cast it in `decided_by`:
 An old approval cannot authorize a changed intent, another branch or a later
 run. A denied, expired or cancelled approval does not permit the effect to run.
 A release review and a run approval are separate decisions.
+
+#### When the policy changed while the run waited
+
+The live policy may no longer allow the run: somebody removed the policy or
+created it again, took the operation out of it, or lowered a limit. Then:
+
+- An approval is refused with `POLICY_CHANGED` or `LIMIT_REACHED`.
+- A denial by somebody who may deny is still accepted. The run ends as `blocked` with the reason
+  `denied`. The workflow's own steps for a denial
+  ([`except Denied`](language.md#continue-after-a-denial-or-no-answer)) do not run.
+- `approvers` still says who may deny. A child run whose policy has no list
+  any more uses the list of the nearest run above it that has one. Without
+  any list, everybody with `workflow.approve` may deny, except the person who
+  started the run or gave it input.
+- The request can no longer be read. The console says so and offers no
+  decision, and `run approval` is refused with the reason `POLICY_CHANGED`
+  or, for a lower limit, `LIMIT_REACHED`. Deny with the CLI:
+  save [the job](#find-one-job), and use `run decide` as above with
+  `--decision deny`. Or cancel the run.
 
 ## Send a signal
 
