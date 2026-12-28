@@ -695,13 +695,13 @@ about the version that runs until then.
 it with `workflow_policy.get`, and it is absent when there is no problem:
 
 ```json
-{"connection_problems": {"count": 1, "code": "credential_incomplete"}}
+{"connection_problems": {"count": 1, "code": "credential_incomplete.client_id"}}
 ```
 
 - `count` is the number of connections. `code` is one of their problems:
   `credential_incomplete`, the Secret is not what the connection's `kind`
-  needs, or `token_refused`, the token service of an `oauth2` connection
-  refused. More codes can come.
+  needs, or `token_refused`, its token service, AWS or Google refused it. The
+  cause follows after a dot. More codes and causes can come.
 - `health get` also names up to four of these connections in
   `monitor_warnings`, with the `field` `shared_connections.<alias>`.
 - It says what the last call showed, for about 30 days after that call. It

@@ -293,7 +293,10 @@ release can make in `http_calls`. Each entry has:
 
 - `connection`, `host`, `method` and `path`, the template.
 - `token_host`, the host that an `oauth2` connection sends its client's secret
-  to.
+  to, or the one that gives an `aws` or `google_service_account` connection its
+  temporary credential.
+- `action`, the action of AWS that the call names, and the `role_arn`, `scope`
+  and `subject` of an `aws` or `google_service_account` connection.
 - `host_readable` and `token_host_readable`, the same hosts in their own
   letters when they are international names. `host` stays the `xn--` form
   that is called: read it first, because a readable name can look like
@@ -316,7 +319,8 @@ the release calls nothing. A child workflow's calls are in the child's own
 release and its own review.
 
 An approval of an `http.send@1` shows the same `host_readable`, and for an
-`oauth2` connection `token_host` and `token_host_readable` too.
+`oauth2` connection `token_host` and `token_host_readable` too. For AWS and
+Google it shows `action`, `role_arn`, `subject` and `token_host`.
 
 The host is the one the release bound. If the connection record's host
 changes later, the release is stale, and nothing is sent until a new release
@@ -349,14 +353,18 @@ The `workflow_connection` record has these fields:
 | Field | Meaning |
 | --- | --- |
 | `host` | The host the calls go to. Required. |
-| `kind` | How the credential is sent: `bearer`, `basic`, `api_key` or `oauth2`. Required. |
+| `kind` | How the credential is used: `bearer`, `basic`, `api_key`, `oauth2`, `aws` or `google_service_account`. Required. |
 | `secret` | `hive://secret/<name>`. Required. What the Secret holds depends on `kind`. |
 | `header` | With `api_key` only, and required there: the header that carries the key. |
 | `token_url` | With `oauth2` only, and required there: the `https` URL that gives out access tokens. List its host in the policy's `http_hosts` too. |
-| `scope` | With `oauth2` only: the scope to ask for. Separate several with spaces. |
+| `scope` | With `oauth2`, and required with `google_service_account`: the scope to ask for. Separate several with spaces. |
 | `token_params` | With `oauth2` only: up to 8 more fields that the token service wants, such as `audience`, `resource` or `member_cid`. Leave it out when there are none. A name that holds a credential, such as `client_secret` or `password`, is refused. |
 | `client_auth` | With `oauth2` only: how the client's ID and secret reach the token service. `body` sends them as form fields, `basic` in the `Authorization` header. Without it, a Secret with a `refresh_token` uses `basic`, and one without uses `body`. |
-| `idempotency_header` | The header from which the service reads an idempotency key. Not the credential's header. |
+| `region`, `service` | With `aws` only, and required there: what the requests are signed for, such as `eu-west-1` and `ec2`. |
+| `role_arn` | With `aws` only: a role that the key takes. |
+| `external_id` | With `role_arn` only: the external ID that the role's trust policy asks for. |
+| `subject` | With `google_service_account` only: the Google Workspace user to act as. |
+| `idempotency_header` | The header from which the service reads an idempotency key. Not the credential's header, and not with `aws`. |
 | `test_secret` | Not used. Leave it out. |
 
 | `kind` | The Secret holds | The request gets |
@@ -365,6 +373,11 @@ The `workflow_connection` record has these fields:
 | `basic` | `user:password` | `Authorization: Basic ...` |
 | `api_key` | The key | The key alone, in `header` |
 | `oauth2` | JSON: `client_id` and `client_secret`, and a `refresh_token` only when the service wants one | `Authorization: Bearer <access token>`. See [Sign in with a client ID and secret](#sign-in-with-a-client-id-and-secret). |
+| `aws` | JSON: `access_key_id` and `secret_access_key`, and `session_token` for a temporary key | An AWS signature. See [Sign in to AWS](#sign-in-to-aws). |
+| `google_service_account` | The key file of the service account, the whole JSON as Google gave it | `Authorization: Bearer <access token>`. See [Sign in to Google Cloud and Google Workspace](#sign-in-to-google-cloud-and-google-workspace). |
+
+Only a `workflow_connection` record can have the kinds `aws` and
+`google_service_account`. A policy's inline `connections` cannot.
 
 The platform reads the
 Secret at each send, so a rotated value applies at once, and adds it after
@@ -417,7 +430,8 @@ The policy lists both hosts: `http_hosts: [graph.microsoft.com, login.microsofto
 
 Okta's own API does not take a client secret. Use an API token instead: `kind:
 api_key`, `header: Authorization` and a Secret that holds `SSWS <token>`. An app
-that signs in with a key or a certificate instead of a secret cannot be used.
+that signs in to its token service with a private key or a certificate instead
+of a secret cannot be used, except for a Google service account.
 
 - **When the token is renewed.** Workflows keeps a token in memory only, and
   asks for a new one a minute before it ends. Runs of the same organization and
@@ -440,6 +454,126 @@ that signs in with a key or a certificate instead of a secret cannot be used.
   stored, so use an app setting that keeps it valid. Such a Secret can have a
   `scope` too. The connection's `scope` counts first.
 
+### Sign in to AWS
+
+With `kind: aws`, Workflows signs each request with an access key. Store the key
+in a Secret:
+
+```json
+{"access_key_id": "<access key ID>", "secret_access_key": "<secret access key>"}
+```
+
+and write the connection. This one lets the key take a role in the account that
+the workflow works in:
+
+```yaml
+version: 3
+hives:
+  workflow_connection:
+    ec2:
+      data:
+        host: ec2.eu-west-1.amazonaws.com
+        kind: aws
+        secret: hive://secret/aws-responder
+        region: eu-west-1
+        service: ec2
+        role_arn: arn:aws:iam::<account ID>:role/<role name>
+        external_id: <external ID>
+      usr_mtd:
+        enabled: true
+```
+
+The policy lists the host, and with a `role_arn` also the host of STS in the same
+region, which gives out the keys of the role:
+`http_hosts: [ec2.eu-west-1.amazonaws.com, sts.eu-west-1.amazonaws.com]`.
+
+The workflow can do what the key or its role may do. Give it only the
+permissions that the workflow needs.
+
+This stops an instance after a person agreed:
+
+```python
+plan = w.intent("plan_stop", "http.send@1", connection="ec2", target=event["instance"],
+                args={"method": "POST", "path": "/",
+                      "form": {"Action": "StopInstances", "Version": "2016-11-15",
+                               "InstanceId.1": event["instance"]}},
+                operation_key=event["detect_id"])
+vote = await w.approval("ask_stop", plan, timeout_s=3600)
+await w.effect("stop", plan, approval=vote, timeout_s=60)
+```
+
+- **The host** is the service's own host in the region. `service` is the name
+  that AWS signs with, which is not always the one in the host. When Workflows
+  knows the host, saving a connection whose `region` or `service` does not fit it
+  is refused, and the message says what fits.
+- **The action** of most AWS services is in the request and not in its path. Write
+  it as fixed text, in one place: the field `Action` of `query` or `form`, or the
+  header `X-Amz-Target` for services that take JSON. The reviewer and the approver
+  see it. The run cannot fill it in.
+- **`http.get@1`** takes only actions whose names begin with `Describe`, `Get`,
+  `List`, `Lookup`, `Search` or `BatchGet`. Send any other one, and every call
+  with `X-Amz-Target`, with `http.send@1`.
+- **An activity's code** cannot call a service that takes an action. Read it in a
+  step of the flow, and pass the answer to the activity. The code can read
+  services whose path says what a call does, such as Amazon S3 and AWS Lambda.
+- **The signature** is made by Workflows. The headers and `query` fields that
+  belong to it, such as `X-Amz-Date`, are refused.
+- **The keys of a role** stay in memory only. They are renewed before they end,
+  and the runs of the same organization and connection share them.
+- **When AWS refuses the signature or the key**, it did nothing. The step ends
+  `http_refused` with the status and `omitted: withheld`, and `detail` says what
+  to correct. A missing permission is an answer like any other: the step has the
+  text of AWS.
+- **To send at most once**, use the field that the action has for it, such as
+  `ClientToken`. AWS has no header for this.
+
+### Sign in to Google Cloud and Google Workspace
+
+With `kind: google_service_account`, Workflows signs in with the key of a service
+account. Store the whole JSON key file in a Secret, as Google gave it to you, and
+write the connection:
+
+```yaml
+version: 3
+hives:
+  workflow_connection:
+    directory:
+      data:
+        host: admin.googleapis.com
+        kind: google_service_account
+        secret: hive://secret/google-responder
+        scope: https://www.googleapis.com/auth/admin.directory.user
+        subject: <address of an administrator>
+      usr_mtd:
+        enabled: true
+```
+
+The policy lists the host, and the one that gives out the access tokens:
+`http_hosts: [admin.googleapis.com, oauth2.googleapis.com]`.
+
+- **The host** is one below `googleapis.com`.
+- **`subject`** is for Google Workspace: the service account acts as this user. It
+  needs [domain-wide delegation](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority)
+  for each scope. Leave it out for Google Cloud, where the service account has
+  roles of its own.
+- **The access token** is kept and renewed as for a client ID and secret.
+- **A path with `$rpc`** and the `query` fields `$httpHeaders`, `$req` and `$ct`
+  are refused. Use the method and path of the REST API.
+
+### Calls that hand out a credential
+
+At `aws` and `google_service_account` connections, a call that answers with a
+credential is refused: a new access key, a session, the value of a stored secret,
+a login token of a registry. Its answer would be readable in the data of the run.
+Keep such a value in Secrets, and let a connection use it.
+
+This protects against a mistake. It is no limit for an author who looks for a way
+around it: only the permissions of the key are.
+
+A call that breaks one of the rules of these two kinds is refused when the release
+is frozen, with the reason, and checked again before it goes out. There the step
+ends `not_sent`, and its `detail_code` begins with `cloud_call_refused`.
+
 ### When the sign-in fails
 
 Workflows says what is wrong, and never shows the credential or what the token
@@ -455,8 +589,12 @@ service wrote:
 | `detail_code` | What happened | The step |
 | --- | --- | --- |
 | `credential_incomplete` | The Secret lacks something, or has a field that does not belong there | It ends `not_sent`. The `retry` of a read and the checks of a poll go on, as for a service that cannot be reached |
-| `token_refused` | The token service refused the client, the scope or the grant, or `token_url` is not its address | The same |
+| `token_refused` | The token service refused the client, the scope or the grant, `token_url` is not its address, or AWS or Google refused the key, the role or the user | The same. When AWS refuses the signature of the call itself, the step ends `http_refused` |
 | `token_unavailable` | The token service did not answer, or was busy | It waits and asks again until `timeout_s`, then ends `destination_busy` |
+
+Most codes have the cause after a dot, such as `token_refused.invalid_client` or
+`credential_incomplete.aws_secret`, and `detail` says what to correct. New causes
+can come, so a script should compare what is before the dot.
 
 Nothing was done at the service itself in any of these cases, so the operation
 key of a send stays free: correct the Secret or the connection, and start again.

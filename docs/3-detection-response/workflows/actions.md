@@ -131,7 +131,8 @@ remains, when Cases names one. A `ctx.read` that is refused ends its step with
 the reason, and the activity cannot catch it.
 
 Some results say why in `detail`, with a `detail_code` for a client that
-shows its own words:
+shows its own words. A code can have its cause after a dot, such as
+`token_refused.invalid_client`. The table has what is before it:
 
 | `detail_code` | Operations | Meaning |
 | --- | --- | --- |
@@ -153,8 +154,9 @@ shows its own words:
 | `service_error` | `http.get@1`, `http.send@1` | An outside service answered the last call with an error: a 5xx, a 408 or, to a read, a 429. `call.status` is the status. It says nothing about whether an action was made. See [Outcomes](http.md#outcomes). |
 | `service_asked_to_wait` | `http.get@1`, `http.send@1` | The outside service had asked to wait, so nothing goes out through the connection until the time in `detail`. See [When the service says 429](http.md#when-the-service-says-429). |
 | `credential_incomplete` | `http.get@1`, `http.send@1` | Nothing was sent: the Secret of the connection is not what its `kind` needs. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
-| `token_refused` | `http.get@1`, `http.send@1` | Nothing was sent: the token service of an `oauth2` connection gave no access token. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
-| `token_unavailable` | `http.get@1`, `http.send@1` | Nothing was sent: the token service of an `oauth2` connection did not answer or was busy. It is asked again while the step has time, and then the step ends `destination_busy`. |
+| `token_refused` | `http.get@1`, `http.send@1` | Nothing was done: the connection cannot sign in, because its token service, AWS or Google refused it. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
+| `token_unavailable` | `http.get@1`, `http.send@1` | Nothing was sent: the token service of the connection did not answer or was busy. It is asked again while the step has time, and then the step ends `destination_busy`. |
+| `cloud_call_refused` | `http.get@1`, `http.send@1` | Nothing was sent: this call is not made to [AWS](http.md#sign-in-to-aws) or [Google](http.md#sign-in-to-google-cloud-and-google-workspace). `detail` says why. |
 | `handoff_slow` | Every read and action | On a step that still waits: the platform was too slow to hand the request over. It is tried again, and nothing was sent. See [Step types](language.md#step-types). |
 | `not_checked` | Every action | On a step that waits for a person: the action went out and got no answer, and Workflows no longer checks what happened, because the run, its part or the step ran out of time, or the run was cancelled or stopped. Look at the target yourself before you [settle it](operations.md#reconcile-an-unknown-write). |
 | `restored_no_handler` | Any step of a run from before a restore | The region was restored from a backup, and nobody can tell what the run did in between, so no handler or `timed_out` branch takes over and nothing after this step runs. Look at what was done and decide what is left to do. See [After a restore](operations.md#after-a-restore). |
@@ -172,7 +174,7 @@ Three more reasons are about timing and versions, not about the request:
   at the moment (`channel_busy`) for the `notify.` operations. The `notify.`
   operations, `cases.create@1` and `cases.note@2` also answer it when the
   platform could not get a token for the extension at the moment, and
-  `http.get@1` and `http.send@1` when the token service of an `oauth2`
+  `http.get@1` and `http.send@1` when the token service of the
   connection is away (`token_unavailable`). Workflows sends
   the same change again under the same key, under the same approval while it
   is valid, and uses no `retry`. It waits as it does for a
@@ -1476,12 +1478,16 @@ connection:
 - **A connection to an [outside service](http.md)**: the check does not call the
   service. `--operation` is `http.get@1` when the package declares a read on the
   connection, or `http.send@1` when `operations` of the connection in
-  `workflow.toml` lists it. With
-  `kind: oauth2`, the check asks the token service for an access token, so it
-  proves the client's ID and secret, the scope and the `token_url`. With another
-  `kind`, it only checks that the Secret has the right form, because nobody but
-  the service knows whether a key is good. When something is wrong, the answer
-  has a `code` and a `message` that says what to correct.
+  `workflow.toml` lists it. When something is wrong, the answer has a `code` and
+  a `message` that says what to correct. When it is `ok`, `checked` says what
+  that stands on:
+
+    - `signed_in`: the service took the credential. With `kind: oauth2` or
+      `google_service_account`, the check gets an access token. With `aws` and a
+      `role_arn`, it takes the role. With `aws` alone, it asks AWS whose key it
+      is, if the policy's `http_hosts` has `sts.<region>.amazonaws.com`.
+    - `form_only`: the Secret has the right form, and nobody was asked whether the
+      service takes it. This is so for every other connection.
 
 A check is refused while an [emergency stop](governance.md#emergency-stop)
 holds the workflow, while the workflow is paused, and while an update
