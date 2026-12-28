@@ -219,6 +219,8 @@ these permissions:
 | New, to create Secrets | `secret.set` |
 | New, to configure Git Sync | `ext.conf.set` |
 | New, to push without Git Sync | Read and write access to each hive you push, here `dr.list`, `dr.set`, `workflow.get`, `workflow_policy.set`, and `workflow.exec` for a D&R rule that starts a workflow |
+| New, with a rule that starts a workflow in a [home organization](#send-detections-to-a-home-organization) | `dr.list`, `dr.set`, `workflow.exec`, with Git Sync too |
+| Home, for such a rule | `workflow.exec` |
 
 1. Prepare the organization. Subscribe it to `ext-infrastructure` and
    `ext-git-sync`, which uses the first one. Create every Secret that the
