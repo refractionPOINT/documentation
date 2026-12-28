@@ -445,6 +445,25 @@ Change a limit with `budget set`, the observed expected revision and a new
 idempotency key. The period is a month from 2020-01 to 2100-12. Counters are decimal strings: never round them through
 floating point. Counts are usage, not invoices.
 
+### When a run budget is reached
+
+Once a monthly run limit is reached, every start is refused until the UTC
+month ends or somebody raises the limit. A schedule skips its slots and does
+not make up for them, and the step that starts a child run ends `blocked`.
+Keyed events that already wait stay queued until `queue.ttl_seconds` is over.
+
+- The first refused start sends a `workflow_limit_reached`
+  [health event](operations.md#health-events) with `limit: run_budget`, the
+  runs of the month in `value` and the limit in `threshold`. It comes once
+  for the month and the limit, whatever asked for the start. For the
+  organization's limit, it comes once for all workflows, with
+  `reason: organization`, and names the workflow that was refused first.
+- [Health](operations.md#numbers) has the alert `run_budget` and
+  `state: alerting` for as long as the limit is reached. The organization's
+  limit is an alert of each of its workflows.
+- `workflow_limit_cleared` comes when the month ends, or as soon as somebody
+  sets the limit above the runs of the month.
+
 ### Usage by day, month and source organization {#usage-by-source-organization}
 
 ```bash

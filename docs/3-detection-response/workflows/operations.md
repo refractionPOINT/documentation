@@ -597,7 +597,8 @@ current clock hour alone, so do not compare them with these numbers.
 while the region held back a burst, and are absent when there were none.
 `starts_held_last_hour` also counts, once each, the starts by D&R rules that
 wait for the next hour because the organization reached its
-[shared start limit](governance.md#live-controls).
+[shared start limit](governance.md#live-controls). In a very large burst it
+can miss some.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With
@@ -740,7 +741,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
 | `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
-| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). |
+| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
 | `workflow_backlog`, `workflow_backlog_cleared` | The backlog reached `monitor.backlog_runs`, or went back under it |
@@ -836,7 +837,8 @@ would feed itself. Start a different workflow, or add
 ### When a message to somebody is lost
 
 A message can end without reaching anybody: the channel's login expired, the
-output behind the channel was deleted, the policy was paused, or the platform
+output behind the channel was deleted, the policy was paused or names another
+channel or identity by now, the release was revoked or denied, or the platform
 could not send it in time. An approval, a question or an action whose outcome
 is open then waits on, or a run failed, and nobody was told. The health event
 `workflow_message_undelivered` says so.
@@ -857,7 +859,10 @@ is open then waits on, or a run failed, and nobody was told. The health event
   nobody knows. `detail_code` says why, where that is known, with the
   [codes of a step](actions.md#when-a-destination-refuses), such as
   `channel_login_refused`, `channel_not_found`, or `channel_unusable` when
-  the output behind the channel was deleted.
+  the output behind the channel was deleted. A message that the policy or a
+  revocation kept back has no `detail_code`.
+- A message about a run goes out also when another release is live by then,
+  or when the policy was changed to require a review.
 - It has `run_id` and the run's workflow. It has only the workflow when the
   message was about several runs or its run is gone. For a child run, the
   workflow is the one whose policy asked for the message. It never names the
