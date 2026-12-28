@@ -26,9 +26,10 @@ score-entity/
   pyproject.toml         # static dependencies
   pylock.toml            # exact wheels and their hashes
   workflow.lock          # compiler, runtime, catalog and adapter pins
+  wheels/                # downloaded packages, if any: not in Git
 ```
 
-Commit all of it, including both lock files. The package holds only the
+Commit all of it except [`wheels`](#dependencies), including both lock files. The package holds only the
 files that `include` selects, the suite, the project files and the locks.
 Your pytest tests, `conftest.py` and documentation are not part of it, and
 can stay in the project. Keep credentials, captured run
@@ -322,7 +323,7 @@ installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
 Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
-earlier version needs `workflow lock` again.
+earlier version needs `workflow lock --upgrade`.
 
 ```bash
 pip install --upgrade 'limacharlie>=5.26.0' pytest
@@ -333,9 +334,9 @@ usually `workflow init`, downloads it, about 6 MB, and says so in one line. It c
 `https://storage.googleapis.com`, so a firewall must let the machine reach that
 host. The package
 holds the SHA-256 of the toolchain, and the CLI checks it before anything
-runs. Later commands need no network. An upgrade of `limacharlie` downloads a
-new toolchain when it needs one. If a project was then locked with another
-version, the error gives the command to lock it again.
+runs. Later commands need no network, except `deps`. An upgrade of `limacharlie` downloads a
+new toolchain when it needs one. Your projects keep the
+[generation](#generations) they are locked for.
 
 **Windows.** The project commands, `publish` and `render` included, do not run
 on Windows itself. Use WSL 2, or a Linux container such as `python:3.13`. You
@@ -370,7 +371,34 @@ limacharlie workflow tool install --binary "$BINARY" --manifest "$MANIFEST" \
 ```
 
 After an installation from files, run this command again when you upgrade
-that Python.
+that Python. The files are for one generation: run it once for each generation
+that your projects use.
+
+### Generations
+
+A generation is a runtime, a compiler and a catalog of operations that belong
+together. `workflow.lock` pins one of them. A version of `limacharlie` can have
+several generations, now 6 and 7. A new project gets the newest.
+
+**A project keeps its generation.** After an upgrade of `limacharlie`, it builds
+to the same package as before. Only `lock` with one of these options changes
+the generation, and it says so:
+
+```bash
+limacharlie workflow lock --project demo                  # keep the generation
+limacharlie workflow lock --project demo --upgrade        # move to the newest
+limacharlie workflow lock --project demo --generation 6   # move to this one, also back
+```
+
+Upgrade a project when it needs something newer, such as an operation or a
+Python package that its generation does not have. When a project of an older
+generation does not compile, the warning `older_generation` comes with the
+errors.
+
+- A parent and its children can be of different generations.
+- A lock of a generation that your `limacharlie` does not have is refused.
+  Update `limacharlie` first. If you have the latest version, the generation is
+  no longer supported: run `workflow lock --upgrade`.
 
 ## Start and build a project
 
@@ -411,12 +439,62 @@ limacharlie workflow test --project demo
 
 ## Dependencies
 
-Use static `pyproject.toml` dependencies and a single-target `pylock.toml`
-with one compatible wheel per package, each with its size and SHA-256. Pass
-`--wheels-dir DIR` to `lock`, `publish`, `render` and `package-sha256` for
-projects with wheels. There are no source builds and no dependency
-installation at activity runtime. `limacharlie workflow vendor` copies the
-verified wheel closure to a new directory.
+Add Python packages for your activities with `deps add`:
+
+```bash
+limacharlie workflow deps add pydantic 'pandas>=2' --project demo
+limacharlie workflow deps add -r requirements.txt --project demo
+limacharlie workflow deps remove pandas --project demo
+```
+
+It chooses exact versions of the packages and of everything they need, writes
+them to `pyproject.toml`, `pylock.toml` and `workflow.lock`, and puts the
+wheels in the project's `wheels` folder. Activities run on CPython 3.13 on
+Linux x86-64, and `deps add` chooses for that, also when you work on a Mac.
+When it fails, those three files stay as they were.
+
+!!! note "An activity has no network and writes no files"
+    A client library such as `requests` or `boto3` installs, but it cannot
+    connect. To call another service, use
+    [`http.get@1` or `http.send@1`](http.md) with a connection.
+
+- **Versions.** You can give a range, and the files get the exact version that
+  was chosen. `pyproject.toml` takes only exact versions, and `lock` refuses a
+  range there. To change the version of a package, name it again. The others
+  keep theirs if they still fit. `--upgrade` takes the newest version of every
+  package.
+- **Extras.** `'requests[socks]'` adds the package and those of its extra, each
+  as a dependency of its own.
+- **Where packages come from.** `deps` uses pip, with the index that pip is set
+  to on your machine. Without pip in that Python, it uses `uv`. `--index-url`,
+  `--extra-index-url`, `--find-links` and `--no-index` work as in pip. Nothing
+  goes through LimaCharlie, and no code of a package runs.
+- **Only wheels.** The region builds no source code, so each package needs a
+  wheel for the sandbox. `deps add` names a package that has none. All wheels
+  together can have 128 MiB, 384 MiB unpacked, and there can be at most 128
+  packages.
+- **Generation.** Many packages, such as `requests`, `numpy` and `boto3`, need
+  generation 7 of the toolchain. `deps add` says so when your project is on an
+  older one; see [Generations](#generations).
+
+**Git and CI.** Commit `pyproject.toml`, `pylock.toml` and `workflow.lock`, and
+leave `wheels` out. After a clone, and in a CI job, get the same wheels again:
+
+```bash
+limacharlie workflow deps fetch --project demo
+```
+
+`deps fetch` changes no lock. It takes only a wheel with the SHA-256 in
+`pylock.toml`, whatever the index sends.
+
+**Tests.** `workflow test` runs activities in your own Python, so install the
+same versions there. `deps add` prints the `pip install` command.
+
+**Another folder.** `lock`, `validate`, `test`, `render`, `publish` and
+`package-sha256` find the wheels in `wheels` by themselves. For another folder,
+pass `--wheels-dir DIR` to each of them and to `deps`.
+`limacharlie workflow vendor --project demo --out DIR` copies the locked wheels
+to a new folder.
 
 ### Shared code in a private wheel
 
@@ -432,39 +510,52 @@ workflows/noisy-host/ a workflow project that uses mspkit
 
 1. Build a pure-Python wheel: `pip wheel --no-deps -w wheels shared/mspkit`.
    It must be `py3-none-any`, or built for CPython 3.13 on Linux.
-2. In the project's `pyproject.toml`, name it with an exact version:
-   `dependencies = ["mspkit==1.0.0"]`. No `[build-system]`, extras,
-   markers or URLs.
-3. Start `pylock.toml` with `lock-version = "1.0"` and run
-   `limacharlie workflow lock --wheels-dir ../../wheels`. It refuses the
-   missing package and prints the entry to add, with the wheel's file name,
-   size and SHA-256. Paste it and lock again. The file that `pip lock` writes
-   names a local wheel with `archive`, which the service does not read. The
-   result:
+2. Commit the wheel in the shared `wheels` folder, because no index has it. A
+   wheel that you build again can have another SHA-256, and `deps fetch` then
+   refuses it.
+3. In the project's folder, lock it. This also copies the wheel to the
+   project's own `wheels` folder:
 
-    ```toml
-    lock-version = "1.0"
-
-    [[packages]]
-    name = "mspkit"
-    version = "1.0.0"
-    wheels = [{name = "mspkit-1.0.0-py3-none-any.whl", size = 1151, hashes = {sha256 = "<sha256 of the file>"}}]
+    ```bash
+    limacharlie workflow deps add mspkit --find-links ../../wheels --no-index
     ```
 
-    List each package once, sorted by name, with exactly one wheel. A package
-    that another one needs goes in its `dependencies` as
-    `[{name = "other"}]`, and must be listed too. Every listed package must be
-    needed.
+    `--no-index` asks no index, only the folders. Without it, pip takes the
+    highest version it finds anywhere, so a public package with the same name
+    could take the place of yours. If your wheel needs packages from an index,
+    add those first.
 
-4. Pass the same `--wheels-dir` to `publish`, `render` and `package-sha256`.
+4. After a clone, and in CI, run
+   `limacharlie workflow deps fetch --find-links ../../wheels`.
 5. Activities run in your own Python during tests, so install the wheel
    there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. Then
-   run `limacharlie workflow test --wheels-dir ../../wheels`: the JSON suite
-   and `project(".")` in your tests both get the wheels. In your own pytest
-   command, add `-p limacharlie.workflow.testing.plugin --workflow-wheels-dir ../../wheels`.
+   run `limacharlie workflow test`.
 
-A new version of the wheel changes the digest of every project that locks
-it. Lock and publish them all again, children before parents.
+For a new version, change the version of the package, build the wheel, and run
+step 3 again. It changes the digest of every project that locks the wheel.
+Publish them all again, children before parents.
+
+### Write `pylock.toml` yourself
+
+`deps add` writes this file for you. If another tool of yours writes it, it
+needs one entry for each package, sorted by name, with exactly one wheel:
+
+```toml
+lock-version = "1.0"
+
+[[packages]]
+name = "mspkit"
+version = "1.0.0"
+wheels = [{name = "mspkit-1.0.0-py3-none-any.whl", size = 1151, hashes = {sha256 = "<sha256 of the file>"}}]
+dependencies = [{name = "other"}]
+```
+
+`dependencies` names the packages that this one needs. Each of them has an
+entry too, and every entry must be needed. `pyproject.toml` names the direct
+ones with exact versions, such as `dependencies = ["mspkit==1.0.0"]`, without
+`[build-system]`, extras, markers or URLs. Then run
+`limacharlie workflow lock`. The service does not read the file that `pip lock`
+writes.
 
 ## The package digest
 

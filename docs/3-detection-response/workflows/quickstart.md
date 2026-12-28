@@ -32,7 +32,7 @@ a Linux container.
 ## Install the CLI
 
 Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
-earlier version needs `workflow lock` again.
+earlier version needs `workflow lock --upgrade`.
 
 ```bash
 pip install --upgrade 'limacharlie>=5.26.0' pytest

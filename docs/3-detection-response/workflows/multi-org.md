@@ -352,6 +352,11 @@ workflow, with `--oids FILE` or `--oid` and without `--group`. Those without
 it are then in `missing` and on stderr, and the exit status is 4 too.
 Otherwise stderr only says how many of those asked these are.
 
+An organization also counts as `behind` while the update to the expected
+package [waits for its review](releases.md#while-an-update-waits-for-its-review)
+and `standing` names another package, because new starts there still use that
+one. After the approval it is no longer behind.
+
 The first page says which organizations the list is about. `asked` counts the
 organizations of the selection where you hold the permission, also those that
 did not answer. 0 means that nothing was asked, so an empty list says nothing
