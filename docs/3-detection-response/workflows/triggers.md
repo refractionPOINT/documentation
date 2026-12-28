@@ -169,10 +169,9 @@ needs in `inputs`. One line passes the whole event with its JSON types:
 ```
 
 The rendered inputs must fit in 64 KiB, or 16 KiB with a `key`. A larger
-start is refused, and the rule's organization gets
-[`workflow_trigger_refused`](operations.md#health-events). For events that
-can be large, pass chosen fields instead, and cut long ones. This passes the
-first 4,000 characters of the command line and says whether it was cut:
+start is [refused](#refused-starts). For events that can be large, pass
+chosen fields instead, and cut long ones. This passes the first 4,000
+characters of the command line and says whether it was cut:
 
 ```yaml
     inputs:
@@ -199,12 +198,18 @@ hold control characters and is used exactly as rendered. Write it in quotes
 on one line: a YAML `|` block adds a newline to every key, so saving the rule
 fails. White space around a rendered `delay` or `flush` is ignored.
 
-A refused start sends `workflow_trigger_refused` to the rule's organization
-with the reason. When Workflows refuses it, `reason` is a
+<a id="refused-starts"></a>
+A start that Workflows refuses sends `workflow_trigger_refused` to the rule's
+organization. Its `reason` is a
 [`reason_code`](api.md#errors) such as `RULE_NOT_ALLOWED`, `NOT_ACTIVE`,
 `POLICY_PAUSED`, `INPUT_INVALID` or `LIMIT_REACHED`. A workflow in a
 [home organization](multi-org.md#send-detections-to-a-home-organization)
-gives fewer reasons. The reasons for values a rule rendered are:
+gives fewer reasons.
+
+A start is also refused when a value that the rule rendered can't be used, for
+one of the reasons in this table. For now, such a refusal sends no event. It is
+only in the organization's error list, under **Platform Logs > Errors** in the
+web app or with `limacharlie org errors`.
 
 | Reason | Cause |
 | --- | --- |
@@ -486,6 +491,17 @@ the schedule with
 Each slot has a stable delivery identity, and admission limits still apply.
 
 A scheduled run gets the `inputs` of `[schedule]`, the same for every slot.
+
+On the days the clocks change for daylight saving time, the hour field decides
+what happens:
+
+- **Fixed hours**, such as `30 2 * * *` or `0 8-18 * * 1-5`: one start for
+  each local time. A time that the clocks skip starts right after the jump,
+  and one that they repeat starts the first time only. Several skipped times
+  are one start.
+- **`*`, `*/n` or all 24 hours (`0-23`)**: the schedule goes on through the
+  change. Nothing starts for the skipped hour, and the repeated hour counts
+  twice. Any other range, such as `1-23/2`, is fixed hours.
 
 ### Late and missed slots
 

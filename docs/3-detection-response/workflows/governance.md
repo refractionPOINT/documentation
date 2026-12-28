@@ -339,8 +339,8 @@ Clearing does not bring a release back by itself:
 the policy requires review, approve the release again. Runs that started before
 the revocation stay stopped: start new ones.
 
-In the console, open **Tools** and select **Revoke**, or select **Revoke** on
-a workflow or a release. The page lists the active revocations, shows what a
+In the console, open **Settings** and select **Revocations**, or select
+**Revoke** on a release. The page lists the active revocations, shows what a
 new one affects, and asks for a reason before you confirm.
 
 ### Stop a connection
@@ -374,7 +374,7 @@ use the connection. A `w.read` or `w.effect` step then ends as `blocked`. An
 activity whose `ctx.read` is refused ends as `failed` with `user_error`.
 
 Enable the record to allow its use again, with no new review. In the console,
-open **Tools**, select **Connections** and open the connection: the page shows
+open **Settings**, select **Connections** and open the connection: the page shows
 what **Disable connection** affects.
 
 ## Run limits
@@ -411,12 +411,17 @@ A region can also set a shared start limit: how many runs an hour an
 organization starts over all its workflows that set no
 `max_starts_per_hour`. A workflow that sets one goes by its own number
 alone, so setting it is how to give a workflow more room. The hour is a UTC
-clock hour. Once the shared number is reached, starts by rules, webhooks,
-people and API keys are refused with `LIMIT_REACHED` on
-`max_starts_per_hour`. Schedules and child runs are not refused, and
-accepted keyed events wait for the next hour. The notice is
-`workflow_limit_reached` with `reason: organization`, once for each hour,
-for up to three of the workflows that started the most.
+clock hour. Once the shared number is reached, starts by webhooks, people
+and API keys are refused with `LIMIT_REACHED` on `max_starts_per_hour`. A
+start by a D&R rule waits for the next hour instead, and can begin some
+minutes into it. When that is later than
+[`max_start_delay_seconds`](triggers.md#when-a-start-cant-begin-at-once)
+allows, the start is refused with `START_TOO_OLD`, and the rule's
+organization gets a `workflow_trigger_refused` event. Schedules and child
+runs are not refused, and accepted keyed events wait for the next hour. The
+notice is `workflow_limit_reached` with `reason: organization`, once for each
+hour, for up to three of the workflows that started the most. It also goes to
+their `monitor.channel`, with the reason `start_limit`.
 
 A [child run](language.md#subflow) is admitted like any other run. It counts
 toward the child workflow's own `max_active` and `max_starts_per_hour`, and
@@ -442,6 +447,26 @@ usage. A configured zero limit at a nonzero revision blocks new starts.
 Change a limit with `budget set`, the observed expected revision and a new
 idempotency key. The period is a month from 2020-01 to 2100-12. Counters are decimal strings: never round them through
 floating point. Counts are usage, not invoices.
+
+### When a run budget is reached
+
+Once a monthly run limit is reached, every start is refused until the UTC
+month ends or somebody sets the limit above the runs of the month. A schedule
+skips its slots and does not make up for them, and the step that starts a
+child run ends `blocked`. Keyed events that already wait stay queued until
+`queue.ttl_seconds` is over.
+
+- The first refused start sends a `workflow_limit_reached`
+  [health event](operations.md#health-events) with `limit: run_budget`, the
+  runs of the month in `value` and the limit in `threshold`. It comes once
+  for the month and the limit, whatever asked for the start. For the
+  organization's limit, it comes once for all workflows, with
+  `reason: organization`, and names the workflow that was refused first.
+- [Health](operations.md#numbers) has the alert `run_budget` and
+  `state: alerting` for as long as the limit is reached. The organization's
+  limit is an alert of each of its workflows.
+- `workflow_limit_cleared` comes when the month ends, or as soon as somebody
+  sets the limit above the runs of the month.
 
 ### Usage by day, month and source organization {#usage-by-source-organization}
 
