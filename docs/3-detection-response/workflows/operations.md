@@ -239,9 +239,10 @@ For the reasons `invalid_input`, `input_schema`, `invalid_output`,
 and its event also have a `detail`. It says which field or limit, never the
 value. There is none when a `map` got something that is not a list. For
 `table_invalid`, `detail` names the table, and the column when the step names
-one. For `reference_invalid`, it names the table and a column that the table
-does not have, or has with another type. For `deadline`, `detail` says so when
-the policy could not be checked in time. Other reasons, such as `user_error` and `input_too_large`, have none.
+one. For `reference_invalid` because a column is missing or has another type,
+it names the table and the column. For `deadline`, `detail` says so when the
+policy could not be checked in time. Other reasons, such as `user_error` and
+`input_too_large`, have none.
 The run itself has only the `reason`.
 
 Each activity job carries its timing: `queue_ms` (waiting for a sandbox),
