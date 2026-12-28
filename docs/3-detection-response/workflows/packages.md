@@ -29,7 +29,7 @@ in for you and keeps the credential out of your code. Where an extension or
 Don't use `msal` or `msgraph-sdk`: call Graph with an HTTP step. The
 connection is an `oauth2` connection with a client ID and secret, and the
 policy lists `graph.microsoft.com` and `login.microsoftonline.com` in
-`http_hosts`. [Sign in with a client ID and secret](http.md#the-credential)
+`http_hosts`. [Sign in with a client ID and secret](http.md#sign-in-with-a-client-id-and-secret)
 has the connection to copy.
 
 Give the app **application** permissions in Microsoft Entra ID, with admin
@@ -51,7 +51,7 @@ the limits of a step.
 | google-auth | For signing and checking tokens. |
 | jinja2 | |
 | jsonschema, pydantic | |
-| matplotlib | First set `os.environ["MPLCONFIGDIR"] = "/tmp"`. |
+| matplotlib | Set `os.environ["MPLCONFIGDIR"] = "/tmp"` before the import. A step can't write files, so save a figure into an `io.BytesIO`. |
 | msgpack, orjson, ujson, protobuf, zstandard | |
 | networkx | |
 | numpy, pandas, scipy, scikit-learn | |

@@ -1290,6 +1290,7 @@ codes:
 | `invalid_project` | Fix `workflow.toml`. |
 | `unexpected_file` | The file is not part of the package. Add it to `include` only if the flow or an activity uses it. Otherwise keep it where it is. |
 | `invalid_package` | A declaration does not match its use, for example a `timeout_s` over the activity's `timeout_seconds`, or a schema is not closed. The message names the file and the field. |
+| `package_refused` | A Python package can't work in a step. The message names the package and what is wrong; see [When a build refuses a package](packages.md#when-a-build-refuses-a-package). |
 | `invalid_plan` | A reviewed effect has no `approval=`, a `map` has a fixed list of more than 256 items, or a value is out of its limits. |
 | `invalid_pylock`, `invalid_wheel` | Run `limacharlie workflow lock` again. |
 | `plan_limit` | Keep the plan within 512 steps and 8 nested scopes. |
