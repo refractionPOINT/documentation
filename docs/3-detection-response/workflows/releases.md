@@ -710,6 +710,11 @@ since:
 
 A new value in a Secret does not block a rollback.
 
+When going back to an earlier package is refused with `REFERENCE_INVALID`
+because a connection changed since, put that package back into the workflow
+record too, and save the policy again. That makes a new release of the earlier
+package with the connection as it is now.
+
 To go back to an older version anyway, write **both** records of that version,
 the draft and the policy. That freezes a new release with the records as they
 are now, and a reviewer approves it when the policy sets `require_review`. A
