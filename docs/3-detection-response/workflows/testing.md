@@ -218,6 +218,7 @@ What a `Fault` can say for each step. The first code is the default:
 | Approval | `denied`, `timed_out` |
 | Activity | `failed` (`user_error`, `infrastructure`, `lease_expired`, `oom`, `timeout`, `import_error`, `output_too_large`, `number_too_large`, `read_limit`, `conflict`, `gateway_refused`, `request_refused`, and the `refusals` of the reads it declares) |
 | Child workflow | `failed`, `timed_out`, `denied`, `unknown`, with no code |
+| `w.reference` | `failed` (`reference_in_use`) |
 | Table step | `failed` (`table_invalid`, `reference_invalid`), `denied` |
 
 A read or an effect also takes, with `failed`, each reason that its operation

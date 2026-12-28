@@ -16,7 +16,7 @@ Build custom detection logic with automated response actions.
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    You need a valid API key with `dr.list` and `dr.set` permissions. Deleting a rule also needs `dr.del`, and replaying one against historical data needs `insight.evt.get`.
+    You need a valid API key with `dr.list` and `dr.set` permissions. Deleting a rule also needs `dr.del`, and testing or replaying one through the Replay API needs `insight.evt.get`.
     See [API Keys](../7-administration/access/api-keys.md) for setup instructions.
 
 ### List D&R Rules
