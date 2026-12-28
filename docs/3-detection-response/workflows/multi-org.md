@@ -219,6 +219,8 @@ these permissions:
 | New, to create Secrets | `secret.set` |
 | New, to configure Git Sync | `ext.conf.set` |
 | New, to push without Git Sync | Read and write access to each hive you push, here `dr.list`, `dr.set`, `workflow.get`, `workflow_policy.set`, and `workflow.exec` for a D&R rule that starts a workflow |
+| New, with a rule that starts a workflow in a [home organization](#send-detections-to-a-home-organization) | `dr.list`, `dr.set`, `workflow.exec`, with Git Sync too |
+| Home, for such a rule | `workflow.exec` |
 
 1. Prepare the organization. Subscribe it to `ext-infrastructure` and
    `ext-git-sync`, which uses the first one. Create every Secret that the
@@ -269,7 +271,8 @@ If the records arrive before the package, the policy is refused with
 
 For a [home organization](#send-detections-to-a-home-organization), a new
 tenant needs only two changes: its ID in `source_orgs` of the home policy, and
-the D&R rule in the tenant.
+the D&R rule in the tenant. [Push that rule](#save-the-rule-in-each-tenant)
+before step 4: Git Sync cannot create it.
 
 When you delete an organization, take it out of `orgs-usa.txt`. A publish that
 names a deleted organization is refused as a whole.
@@ -787,8 +790,9 @@ max_active: 20000
 ```
 
 - `org` is a literal organization ID, never a template, so the save can be
-  checked. The rule's writer needs `workflow.exec` in the home organization
-  as well as in the tenant. An MSSP key that covers both passes.
+  checked. Whoever saves the rule needs `workflow.exec` in the home
+  organization as well as in the tenant. See
+  [Save the rule in each tenant](#save-the-rule-in-each-tenant).
 - `source_orgs` holds up to 10,000 organization IDs and never the home
   organization itself. It is a live control: adding a tenant is one list edit
   and creates no new release or review. Whoever adds one needs read access
@@ -826,6 +830,51 @@ For chargeback, list one tenant's runs with
 `limacharlie workflow run list --workflow score-entity --source-oid OID`, and
 read the runs and events of every tenant for a month with
 [`workflow usage --by source`](governance.md#usage-by-source-organization).
+
+### Save the rule in each tenant
+
+Save a rule that has `org` with `limacharlie` 5.27.0 or later, signed in with
+`limacharlie auth login` or with a
+[user API key](../../7-administration/access/api-keys.md#user-api-keys). The
+person needs these permissions:
+
+| Organization | Permissions |
+| --- | --- |
+| Tenant | `ext.request`, `dr.list`, `dr.set`, `workflow.exec` |
+| Home | `workflow.exec` |
+
+The check stops an administrator of a tenant from sending events to your home
+workflow by editing a rule. An organization API key works in one organization
+only, so it can never save such a rule. Neither can Git Sync, which writes with
+a key of the tenant, or the D&R rule editor in the console. The Python SDK can,
+from the same version on.
+
+Push the rule from CI, for one tenant:
+
+```bash
+limacharlie --oid "$NEW_OID" sync push --config-file "orgs/$NEW_OID/index.yaml" --hive-dr-general
+```
+
+Or for all of them, after you change the rule:
+
+```bash
+rm -f failed.txt
+while read -r oid || [ -n "$oid" ]; do
+  limacharlie --oid "$oid" sync push --config-file "orgs/$oid/index.yaml" \
+    --hive-dr-general < /dev/null || echo "$oid" >> failed.txt
+done < orgs-usa.txt
+[ ! -s failed.txt ]
+```
+
+The last line fails the job when a push failed. `failed.txt` lists those
+organizations. You can run the job again: a push skips the rules that have not
+changed.
+
+Git Sync can manage the same files, this rule included. It skips a rule that is
+already saved with the same content, and applies everything else. Push before
+Git Sync pulls the commit. If Git Sync comes first, it refuses the new or
+changed rule, sends an `apply_failed` event that names it, and applies the
+other records. After your push, the next sync succeeds.
 
 ## Limits
 

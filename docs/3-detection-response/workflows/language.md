@@ -1290,6 +1290,7 @@ codes:
 | `invalid_project` | Fix `workflow.toml`. |
 | `unexpected_file` | The file is not part of the package. Add it to `include` only if the flow or an activity uses it. Otherwise keep it where it is. |
 | `invalid_package` | A declaration does not match its use, for example a `timeout_s` over the activity's `timeout_seconds`, or a schema is not closed. The message names the file and the field. |
+| `package_refused` | A Python package can't work in a step. The message names the package and what is wrong; see [When a build refuses a package](packages.md#when-a-build-refuses-a-package). |
 | `invalid_plan` | A reviewed effect has no `approval=`, a `map` has a fixed list of more than 256 items, or a value is out of its limits. |
 | `invalid_pylock`, `invalid_wheel` | If `pylock.toml` is damaged, for example after a merge conflict, first restore a good version from Git. Then run `limacharlie workflow deps add` without a name, with `--find-links` for a [private wheel](projects.md#shared-code-in-a-private-wheel). It locks the packages of `pyproject.toml` again. If the message names two modules, rename yours. If you write `pylock.toml` yourself, correct it there and run `limacharlie workflow lock`. |
 | `older_generation` | A warning beside other errors: the project is [locked for an older toolchain](projects.md#update-a-project). If the step uses something newer, run `limacharlie workflow lock --upgrade`. |

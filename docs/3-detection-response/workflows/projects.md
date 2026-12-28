@@ -442,10 +442,16 @@ wheels in the project's `wheels` folder. Activities run on CPython 3.13 on
 Linux x86-64, and `deps add` chooses for that, also when you work on a Mac.
 When it fails, those three files stay as they were.
 
-!!! note "An activity has no network and writes no files"
-    A client library such as `requests` or `boto3` installs, but it cannot
-    connect. To call another service, use
-    [`http.get@1` or `http.send@1`](http.md) with a connection.
+!!! warning "A step has no network"
+    A package can install and import, and still not work: code in a step
+    can't connect to anything. `requests`, `boto3`, `msal` and the SDKs of
+    vendors install, but each call they make to a service fails. Call an
+    outside API with [`http.get@1` or `http.send@1`](http.md) and a
+    [connection](http.md#the-credential) that the policy grants. The
+    credential stays in the connection, out of your code. A step can't write
+    files either.
+    [Python packages in a step](packages.md) lists which packages work, which
+    can't reach a service, and which can't be used.
 
 - **Versions.** You can give a range, and the files get the exact version that
   was chosen. `pyproject.toml` takes only exact versions, and `lock` refuses a
