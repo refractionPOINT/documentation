@@ -159,6 +159,16 @@ On `target: detection` the detection's fields are at the top level: write
 `.detect.priority`. The detection's original event is under `detect/`, for
 example `$path: detect/event/COMMAND_LINE`.
 
+The rule sees the detection as the rule that raised it made it: `cat`,
+`detect`, `detect_id`, `routing`, `source` and `gen_time`, and, when that rule
+set them, `priority`, `author`, `source_rule`, `rule_tags`, `link`, `mtd`,
+`detect_mtd` and `detect_data`. A detection that you read back from search,
+the API or `detection.get@1` was stored, and storing adds fields such as
+`ts`. A rule never sees those: `$path: ts` fails the action with
+`inputs_missing`, and no run starts. For the time, use `routing/event_time`
+or `gen_time`. Test a rule with a detection as it was raised, not one read
+back from storage.
+
 `detection.get@1` does not return that event, so pass what the workflow
 needs in `inputs`. One line passes the whole event with its JSON types:
 
@@ -167,6 +177,11 @@ needs in `inputs`. One line passes the whole event with its JSON types:
       detect_id: '{{ .detect_id }}'
       event: {$path: detect/event}
 ```
+
+Command lines, mail and many log events can hold passwords, tokens and
+personal data. Whatever a rule passes in is stored with the run, and the
+people who may read the workflow's runs and their data can see it. Pass only
+the fields the workflow needs.
 
 The rendered inputs must fit in 64 KiB, or 16 KiB with a `key`. A larger
 start is [refused](#refused-starts). For events that can be large, pass
