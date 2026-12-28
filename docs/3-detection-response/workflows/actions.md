@@ -1347,7 +1347,8 @@ connection. You need `workflow.get`, `workflow_policy.get`, `workflow.exec`
 and `workflow.evidence.get`. A successful check proves that the host answers
 and accepts the credential. It does not prove that a write will be accepted.
 A check is refused while an [emergency stop](governance.md#emergency-stop)
-holds the workflow.
+holds the workflow, while the workflow is paused, and while an update
+[waits for its review](releases.md#while-an-update-waits-for-its-review).
 
 ## Restores and callbacks
 
