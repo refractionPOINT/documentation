@@ -347,26 +347,33 @@ lost:
     --key score-entity-scores --input-file table.json
   ```
 
-- **A removed column is never read as empty.** A run that waits fails at the
-  step that needs the column, with `reference_invalid`, and `detail` names the
+- **A removed column is never read as empty.** A run that waits fails at its
+  next step with that table, with `reference_invalid`, and `detail` names the
   table and the column. Add the column again, or change the workflow and
   release it. This holds for a read with a default too, when the table had the
   column at the time of the release.
+- **What counts as using a column.** A workflow uses a column when the
+  column's name is anywhere in its workflow function, as a key or a member that
+  it reads or writes. If yours has the same word for something else, it is
+  blocked too. The message names the column: check the workflow, then
+  [write the policy again](releases.md#when-to-write-the-policy-again).
 - **A column that the table never had** can be read with a default, as in
-  `flags.get("shadow", False)`. The run gets the default, and the policy write
-  has the warning `column_missing`.
-- **Whole records.** A release that was frozen after the removal and passes on
-  a whole record, for example to an activity, gets it without the column. An
-  older release fails that step instead when the record has a value in the
-  removed column.
+  `flags.get("shadow", False)`: the run gets the default until the table has
+  the column.
+- **Whole records.** When a workflow passes on a whole record, to an activity,
+  a step or its output, nobody can tell which columns matter. A release that
+  was frozen before the removal fails that step when the record has a value in
+  the removed column. One that was frozen after it gets the record without the
+  column.
 - **A new name** for a column is one removed and one new column: the values
   don't move to the new name.
 - **Added again with another type,** a column blocks the workflows that use it
   until you check them and
-  [write the policy again](releases.md#when-to-write-the-policy-again). It
-  shows the old values that fit the type. A step that reads one that does not
-  fit fails with `reference_invalid`, and `detail` names the table and the
-  column. Write the column of that record again, or delete the record.
+  [write the policy again](releases.md#when-to-write-the-policy-again). A
+  record can still hold an old value that does not fit the new type. A step
+  that gets such a record fails with `reference_invalid` when the workflow uses
+  the column, and `detail` names the table and the column. Write the column of
+  that record again, or delete the record.
 - **Removing a column does not erase its values.** `put`, `merge` and `incr`
   keep them. To erase them, delete the records. The values that are out of
   sight don't count toward the 8 KiB of a record, but a record can't have more

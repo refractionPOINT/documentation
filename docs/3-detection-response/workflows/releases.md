@@ -306,7 +306,6 @@ for the `inspect_fields` warnings.
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
 | `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. |
-| `column_missing` | `steps.<step>` | The step reads, with a default, a column that its table does not have, so it always gets the default. Add the column to the table, or correct its name. At most eight are named. |
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
 | `highlight_never_shown` | `inspect_fields` | The name has a part such as `auth`, `token`, `headers` or `body`, which could hold a credential, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. |
@@ -352,7 +351,7 @@ which needs a new review when the policy requires one.
 | A Secret, connection, table or draft deleted and recreated under the same name | Yes |
 | A Secret, connection or table disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
 | A new column in a table | No |
-| A column removed from a table | No. A workflow that uses the column is `blocked` until you [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. |
+| A column removed from a table | No. A workflow that uses the column is `blocked` until you [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. If it only has the same word for something else, write the policy again. |
 | A column removed from a table and added again with another type | Yes, for each workflow that uses the column |
 | A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
 | Any change to an `ai_agent` record that a question names, tags and comment included, or the record deleted and recreated | Yes |
@@ -554,14 +553,12 @@ policy was written but its status could not be read.
 
 ### Table writes checked on save
 
-A policy write is refused with `REFERENCE_INVALID` when a step of the workflow
-names a column that the table does not have. That is a table write, or a step
-that reads the column from what a table step returned. It does not matter
-whether every run gets there: only a step that the profile's `config` keeps
-from running is left out. A read with a default, as in
-`flags.get("shadow", False)`, is taken with the warning
-[`column_missing`](#warnings-on-a-policy-that-is-taken). The message names the
-step, the column and the table:
+A policy write is refused with `REFERENCE_INVALID`, `field`
+`steps.<step>.ops[<i>]`, when a table write of the workflow fails in every
+run: a `put` or `merge` that names a column the table does not have, or gives
+a column a literal of the wrong type or over 8,192 bytes, and an `incr` of a
+column that is missing or does not hold numbers. The message names the step,
+the column and the table:
 
 ```text
 Step `note_restart` writes the column `restarted_at_ms`, which the table
@@ -570,23 +567,16 @@ batch, write the table in an earlier request.
 ```
 
 Git Sync, `limacharlie sync push`, a dry run and a single write all show it.
-`field` is `steps.<step>.ops[<i>]` for a write, and `steps.<step>` for a read.
-
-The policy write is also refused when a table write fails in every run for
-another reason: a `put` or `merge` that gives a column a literal of the wrong
-type or over 8,192 bytes, or an `incr` of a column that does not hold numbers.
-Here only a write that every run reaches is checked: a step of the workflow's own
+Only a write that every run reaches is checked: a step of the workflow's own
 function on every way from the start to the end, with no `except Failed` of
 its own. A branch that reads only the profile's `config` follows the config.
 A value from data or an activity is left to the run, as are writes in a
-function that `w.map`, `w.spawn` or a child workflow runs.
-
-A paused policy, one with no triggers, a policy that is already live, and a
-rollback to a retained release whose package or profile no longer matches the
-draft are not checked. What the check leaves fails at its step, with
-`reference_invalid` for a column that the table does not have and
-`table_invalid` for the rest, and the job's `detail` names the table and the
-column.
+function that `w.map`, `w.spawn` or a child workflow runs. A paused policy,
+one with no triggers, a policy that is already live, and a rollback to a
+retained release whose package or profile no longer matches the draft are not
+checked. A write that the check leaves
+fails at its step with `table_invalid`, and the job's `detail` names the table
+and the column.
 
 When a name may be a credential, the message leaves it out, and `field` is
 `steps` when the step's name is hidden.
