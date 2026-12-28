@@ -971,23 +971,24 @@ import re
 def runs_of(ctx, inputs):
     sha256 = inputs["hash"].lower()
     if not re.fullmatch(r"[0-9a-f]{64}", sha256):
-        return {"runs": [], "complete": False}
+        return {"runs": [], "complete": False, "maybe_skipped": False}
     query = (f'plat == windows | CODE_IDENTITY | event/HASH == "{sha256}" '
              '| routing/event_time as t routing/hostname as host ORDER BY(t) LIMIT 100')
-    start, seen, runs = ctx.clock - 86_400_000, set(), []
+    start, seen, runs, maybe_skipped = ctx.clock - 86_400_000, set(), [], False
     for n in range(8):
         page = ctx.read("search", {"query": query, "start_ms": start,
                                    "end_ms": ctx.clock, "limit": 100}, key=f"page-{n}")
+        maybe_skipped = maybe_skipped or page["partial"]
         new = [row for row in page["rows"] if row["mtd"]["id"] not in seen]
         if not new:
-            return {"runs": runs, "complete": True}
+            return {"runs": runs, "complete": True, "maybe_skipped": maybe_skipped}
         seen.update(row["mtd"]["id"] for row in new)
         runs += [{"host": row["data"]["host"], "at": row["data"]["t"]} for row in new]
         last = page["rows"][-1]["data"]["t"]
         if last // 1000 == start // 1000:
             break
         start = last
-    return {"runs": runs, "complete": False}
+    return {"runs": runs, "complete": False, "maybe_skipped": maybe_skipped}
 ```
 
 - The window counts whole seconds, so a page starts again with the rows of
@@ -996,8 +997,10 @@ def runs_of(ctx, inputs):
   has fewer rows than `limit` and is not the last one.
 - More rows than one page in a single second stop the loop, and
   `complete` is `false`.
-- Do not judge completeness by `partial`: skipped large events and a next
-  page set it too.
+- `complete` says that the pages ended. It does not cover single events over
+  512 KB that the search service skipped. `partial` is the only sign of
+  those, and a next page sets it too, so `maybe_skipped` keeps it as a
+  warning: it is `true` when one may be missing, not that one is.
 - A sorted search reads its whole window, so keep the window as short as the
   question allows: the step waits 30 seconds for its query.
 
