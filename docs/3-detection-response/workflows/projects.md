@@ -411,6 +411,14 @@ limacharlie workflow test --project demo
 
 ## Dependencies
 
+!!! warning "A step has no network"
+    A package can install and import, and still not work: code in a step
+    can't connect to anything. `requests`, `boto3`, `msal` and the SDKs of
+    vendors install, but each call they make to a service fails. Call an
+    outside API with [`http.get@1` or `http.send@1`](http.md) and a
+    [connection](http.md#the-credential) that the policy grants. The
+    credential stays in the connection, out of your code.
+
 Use static `pyproject.toml` dependencies and a single-target `pylock.toml`
 with one compatible wheel per package, each with its size and SHA-256. Pass
 `--wheels-dir DIR` to `lock`, `publish`, `render` and `package-sha256` for
