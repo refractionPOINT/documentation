@@ -363,8 +363,13 @@ lost:
 - **Whole records.** When a workflow passes on a whole record, to an activity,
   a step or its output, nobody can tell which columns matter. A release that
   was frozen before the removal fails that step when the record has a value in
-  the removed column. One that was frozen after it gets the record without the
-  column.
+  the removed column, and `detail` names the column. To go on without it,
+  [write the policy again](releases.md#when-to-write-the-policy-again): a
+  release that is frozen after the removal gets the record without the column.
+- **Child workflows.** A child that uses a removed column does not start, so
+  none of its steps run. The step of the parent that would start it fails with
+  `reference_invalid`, and `detail` names the table, the column and the child.
+  The same goes for a child of that child.
 - **A new name** for a column is one removed and one new column: the values
   don't move to the new name.
 - **Added again with another type,** a column blocks the workflows that use it
