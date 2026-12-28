@@ -76,7 +76,10 @@ records, so Git Sync deploys them like any other hive. Turn on the hives you
 keep in Git: `workflow` (drafts naming a package and its profiles),
 `workflow_policy` (grants and live controls), `workflow_table`,
 `workflow_connection` and `workflow_library`. All default to off, in both
-`sync_hives` and `export_hives`.
+`sync_hives` and `export_hives`. To pull a new or changed
+`workflow_connection`, the Git Sync key must be able to read every Secret
+that the connection names; see
+[Shared connections](../../../3-detection-response/workflows/governance.md#shared-connections).
 
 **Writing an enabled `workflow_policy` activates the workflow.** No other
 call is needed. Publish the package to each organization before the pull

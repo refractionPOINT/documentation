@@ -548,7 +548,7 @@ For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-session
 
 ### start workflow
 
-Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md), or queues the event for the run that owns its key. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL cannot start a workflow. Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
+Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md), or queues the event for the run that owns its key. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL starts a workflow only when the rule's `acl_scopes` covers every scope on it, by name or with `*` through the scopes of the rule's author; otherwise the start is refused with `acl_restricted`. Content that couldn't be read for its scopes never starts one; see [From a D&R rule](../3-detection-response/workflows/triggers.md#from-a-dr-rule). Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
 
 ```yaml
 - action: start workflow
