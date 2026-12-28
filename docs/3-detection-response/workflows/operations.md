@@ -395,6 +395,21 @@ attempt and never has the exception's message: read it with `run io`. When the
 sandbox reports something that does not fit the package, Workflows drops the
 report and the job keeps the same reason.
 
+A `failure` can also have a `hint`: one sentence that says what to do. Read it
+first. These failures have one:
+
+- **The code ended its own process**, with `os._exit` for example, or a package
+  in C crashed. The job fails with `user_error`, and `exception_type` is
+  `ProcessEnded`. It has no `frames`: the process ended before it could report
+  a line. A package in C can also crash when it gets no more memory, so try a
+  larger `class`. The platform doesn't run the step again, because your code
+  ended it. A sandbox that the platform lost [runs again](language.md#when-the-platform-loses-a-step).
+- **The code tried something a step can't do.** For `ConnectionError`,
+  `FileNotFoundError`, `OSError`, `PermissionError` and `RuntimeError`, the
+  hint says that a step can't open a connection, start a thread or a process,
+  or write a file. These classes have other causes too, so check the line in
+  `frames`. To reach a service, use an [HTTP step](http.md).
+
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
 
@@ -409,7 +424,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 | Reason | What happened | What to do |
 | --- | --- | --- |
-| `user_error` | The activity raised, returned a value that does not fit its output schema, broke a [limit of `ctx`](language.md#what-ctx-gives-an-activity), used the reserved key `object_id`, or made a `ctx.read` that the policy refused | Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
+| `user_error` | The activity raised, returned a value that does not fit its output schema, broke a [limit of `ctx`](language.md#what-ctx-gives-an-activity), used the reserved key `object_id`, or made a `ctx.read` that the policy refused. With the `exception_type` `ProcessEnded`, the code [ended its own process](#why-a-run-failed). | Read the `hint` of `failure` when it has one. Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
 | `import_error` | The activity module could not be imported | Add the missing file to `include` or the missing package to the lock |
 | `timeout` | The activity ran past its timeout | Raise `timeout_seconds` (at most 120), or give it less work |
 | `oom` | The activity ran out of memory, or Python raised `MemoryError` | Use a bigger `class`, and allow it in `activity_classes`. `retry` does not run it again. |

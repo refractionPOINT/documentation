@@ -374,6 +374,12 @@ policy's `max_activity_attempts`. The run's history shows them as `ready` with
 the reason `platform_rerun`. If the reruns are lost too, the step fails as the
 table says, and your `retry` applies.
 
+Code that ends its own process, with `os._exit` or a crash in a package in C,
+is not lost: the step fails with `user_error` and the class `ProcessEnded`, and
+the platform doesn't run it again. See
+[Why a run failed](operations.md#why-a-run-failed). When the platform can't
+tell whether the code ended by itself, it treats the step as lost.
+
 The platform never reruns what your code did: an exception, a `MemoryError`, a
 timeout, an output that is too large, a module that did not import, or a
 `ctx.read` that failed. One exception: the platform can't tell a lost machine
