@@ -546,13 +546,15 @@ workflows/noisy-host/ a workflow project that uses mspkit
 
 !!! warning "A public package can have the same name"
     When you name your package in `deps add` without `--no-index`, a public
-    package with the same name can take its place, as with pip. The command then
-    prints a line that starts with `Careful:`. Always use `--no-index` for your
-    own package. Once it is locked, a `deps add` that doesn't name it keeps your
-    wheel.
+    package with the same name can take its place, as with pip. The same goes
+    for `deps add --upgrade`, which chooses every package again. With
+    `--find-links`, the command then prints a line that starts with `Careful:`.
+    Run step 3 again to get your wheel back. A `deps add` that doesn't name your
+    package and has no `--upgrade` keeps your wheel.
 
 For a new version, change the version of the package, build the wheel, and run
-step 3 again. After a clone, run step 4 first. A new version changes the digest of every project that locks the wheel.
+step 3 again. After a clone, run step 4 first. A new version changes the digest
+of every project that locks the wheel.
 Publish them all again, children before parents.
 
 ### Write `pylock.toml` yourself
