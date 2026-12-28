@@ -108,6 +108,12 @@ idempotency key.
   from its own time. After 12 hours it fails with `queue_expired`, and its
   message says whether it ever started: publish again with a new key.
   `timed_out` is a build that ran and did not end in its time.
+- When the source does not compile, the build names each mistake with its
+  `code`, a `message`, a `hint` and the place in the file or the suite, as
+  `limacharlie workflow validate` does; see
+  [Compile diagnostics](language.md#compile-diagnostics). The sentences are
+  fixed, so where `validate` names a value of your code, the build leaves it
+  out. Run `validate` to see it.
 - An upload ends 15 minutes after it was created, also when it was built.
   Its key is then refused with `STATE_CHANGED`: publish again with a new key.
 - The builds of one hour have an allowance. Once it is used, queued builds
@@ -286,7 +292,7 @@ activated:
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer, or a step writes a column that its table lacks; see [Table writes checked on save](#table-writes-checked-on-save). |
 | `GRANT_EXCEEDED` | 422 | The package or the profile uses something the policy does not grant, or `capture.fields` lists a field the package does not declare. The message names it. |
-| `CHILD_NOT_READY` | 422 | A child is not active with the pinned package, does not allow subflows, is paused, or waits for a review. |
+| `CHILD_NOT_READY` | 422 | New starts of a child don't use the pinned package, for example because the child's update to it still [waits for its review](#while-an-update-waits-for-its-review). Or the child does not allow subflows, or it is paused. |
 | `UNSUPPORTED_VERSION` | 422 | The record is not version 3, or the release was made in a format that is no longer supported. `review list` leaves such releases out, and a review of one is refused. Write the policy again to make a new release. |
 | `denied` | 403 | The writer lacks a permission the policy needs. |
 | `unavailable` | 503 | Workflows could not check the write. Retry. |
@@ -313,6 +319,9 @@ for the `inspect_fields` warnings.
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
 | `highlight_never_shown` | `inspect_fields` | The name has a part such as `auth`, `token`, `headers` or `body`, which could hold a credential, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. |
+| `lookup_not_found` | `operations` | A step reads a [Lookup](../../7-administration/config-hive/lookups.md) that does not exist, has expired or has an access tag. The message does not say which of these it is. The step [fails in each run](actions.md#detections-events-and-searches) until the Lookup is there. Only a name that is fixed in the flow or comes from the profile's `config` is checked, not one that a run computes or that an activity or a child workflow reads. |
+| `running_version_loses` | The field that changes, such as `operations`, `shared_connections.crm`, `identity` or `dr_rules` | The policy requires a review, and it takes away something that [the version that runs until then](#while-an-update-waits-for-its-review) uses. The message says whether that version stops, or loses a way to start. |
+| `child_update_waits` | `children.<alias>` | An update of this child workflow is not approved yet, so the policy pins the child's version that runs now. After the approval, write this policy again. |
 
 One warning names at most four fields, and counts the others. A client that
 does not know a code shows its message. No warning does not prove that a
@@ -416,7 +425,7 @@ complete it.
 | State | Meaning |
 | --- | --- |
 | `ready` | New runs start on the selected release |
-| `awaiting_review` | The policy requires review and nobody has approved this release yet |
+| `awaiting_review` | The policy requires review and nobody has approved this release yet. `standing` says what runs until then. |
 | `paused` | The policy sets `paused` |
 | `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. Hive hides an expired record and deletes it soon after, so `expired` comes from the expiry that Workflows saw last, also of a policy that was turned off, and only in the status of that one workflow: the list of all workflows leaves it out. A start is refused with `NOT_ACTIVE`, and the sentence says that the expiry passed. A policy deleted before its expiry is not found. |
 | `denied` | A reviewer denied this release |
@@ -425,6 +434,21 @@ complete it.
 
 A policy that is paused and also waits for review shows `awaiting_review`.
 The console shows `ready` as **Active**.
+
+When an update [waits for its review](#while-an-update-waits-for-its-review),
+`waiting_since_ms` says since when. While it waits, and after a denial,
+`standing` is the version that new starts use:
+
+| Field of `standing` | Meaning |
+| --- | --- |
+| `release_sha256`, `package_sha256` | That version |
+| `since_ms` | Since when new starts use it |
+| `state`, `reason` | Its own state. `ready` means that it can start. |
+| `lost_triggers` | The policy fields whose ways to start it ended with the update, such as `allow_schedule` or `dr_rules` |
+
+With `standing`, `rebuild_required` and `rebuild_by_ms` are about that version,
+because it is the one that stops at that date. When there is no `standing`,
+nothing starts until the approval.
 
 A blocked release carries `lift`, what brings it back:
 
@@ -437,6 +461,11 @@ A blocked release carries `lift`, what brings it back:
 With `blocking_child`, `lift` is about that child workflow. `lift` is absent
 when nothing blocks, while a revocation or a stop is in force (clear or lift
 it first), and when the policy is only paused or disabled.
+
+With the reason `POLICY_PAUSED`, somebody paused the child workflow in
+`blocking_child`, or a child of it. There is no `lift`: the workflow is ready
+again when the pause ends, with no write and no review. See
+[Subflow](language.md#subflow).
 
 With the reason `STALE_REFERENCES`, `stale_reference` names the record that
 changed, was removed or was disabled since the release was prepared: `kind`
@@ -456,14 +485,17 @@ Enable or restore it, or save the policy again to accept the change."
 
 Each status carries the release, intent and package digests and the
 release author. Existing runs keep the release they started with. New runs
-use the release the live policy selects.
+use the release the live policy selects, or the one in `standing` as long as
+the selected one is not approved.
 
 Schedules arm as soon as the release is ready, with no further call.
 
 ## Optional review
 
 Set `require_review: true` in the policy to hold a new release in
-`awaiting_review` until a second person approves it. Any user or API key
+`awaiting_review` until a second person approves it. Until then, the workflow
+[goes on with the version before](#while-an-update-waits-for-its-review), if
+there is one. Any user or API key
 with `workflow.approve` can review, except the author of the policy.
 `review target` and the decisions need only `workflow.approve`; `review list`
 also needs `workflow.get` and `workflow_policy.get`.
@@ -521,7 +553,64 @@ the revocation or read the activation status, and otherwise within 10
 minutes. A new package, profile or grant is a new
 release with its own review.
 
-To see who decided, read the release:
+A denial or a revocation takes effect at the first try: Workflows accepts it
+with an old `--expected-revision` too. An approval needs the current one. A
+second denial of the same release with an old revision is refused with
+`STATE_CHANGED`, so the name of the person who stopped it stays.
+
+### While an update waits for its review
+
+While an update waits for its review, or after somebody denied it, new starts
+go on with the version before it. That holds for starts by hand, by a D&R
+rule, a webhook, a schedule or a parent workflow, and for queued events. The
+approval moves new starts to the update. Runs in progress keep the version
+they started with.
+
+**What the update takes away is gone at once. What it adds waits.** The version
+before may do only what its own policy and the saved policy both allow:
+
+- Of a list, such as `operations`, it has what is in both. Of a limit, it has
+  the lower one.
+- A way to start that the update removes or replaces ends at once. A new one
+  begins with the approval. Until then, a start by it is refused with
+  `REVIEW_REQUIRED`.
+- When the update takes away or replaces something that the version before
+  needs, such as an operation, a connection, a host or the `identity`, that
+  version stops too: its starts are refused with `GRANT_EXCEEDED` and the
+  `field`. The policy write warns you with
+  [`running_version_loses`](#warnings-on-a-policy-that-is-taken). To keep the
+  workflow running, make that change in a later write, after the approval.
+- With another `identity`, the alerts of the policy's `monitor` don't go out
+  until the approval.
+- [Live controls](governance.md#live-controls) need no review and apply at
+  once, so a pause works as always.
+
+**Nothing runs until the approval** in these cases:
+
+- It is the first release of the workflow, or the policy or the draft was
+  deleted and created again.
+- The update was written while the workflow was paused or turned off, also
+  when the same write turns it on. A pause that begins and ends while an
+  update already waits changes nothing.
+- The version before was denied or revoked. An even older version never takes
+  its place.
+
+**After the approval, there is no way back by itself.** The approval ends the
+version before for good. When somebody denies or revokes the update later,
+nothing runs. To go back, [roll back](#roll-back) or write the policy of the
+version before again.
+
+Turning `require_review` on is such an update too: the version that ran
+without a review goes on until the new one is approved. An update that turns
+it off runs at once.
+
+The [activation status](#check-activation-status) shows both versions. Its
+`state` is that of the update, and `standing` is the version that new starts
+use until the approval.
+
+### See who decided
+
+The release lists its decisions:
 
 ```bash
 limacharlie --oid "$OID" workflow release get --release-sha256 "$RELEASE"
@@ -563,7 +652,10 @@ If the write fails, the error names the release it chose. Try again with
 `--back 1` would go one release further. A status of `unknown` means that the
 policy was written but its status could not be read.
 
-- The release keeps its review state. A denied release stays denied.
+- The release keeps its review state. A denied release stays denied. One whose
+  approval ended with a revocation needs a new review, and the workflow
+  [goes on with the version before](#while-an-update-waits-for-its-review)
+  until then.
 - Revocations still apply.
 - A release older than `keep_releases` is gone. Publish that commit again
   and write both of its records.

@@ -1233,13 +1233,27 @@ publish the parent. To move it to a new child configuration, write the
 parent's policy again. When the parent is cancelled or reaches its deadline,
 the child stops too. Children can nest 4 levels deep.
 
+**A paused child** holds every workflow that starts it, at any depth:
+
+- The parent is `blocked` with the reason `POLICY_PAUSED`, and `blocking_child`
+  names the child. A start of the parent is refused with `POLICY_PAUSED` and the
+  field `children.<alias>`.
+- A run of the parent that is under way ends when it comes to the step of the
+  child: `blocked`, with `authorization_revoked`. Runs of the child that had
+  begun go on.
+- The parent's schedule stays armed. The slots during the pause start nothing.
+- When the pause ends, the parent is ready again, with no write and no review.
+- Until then, a changed policy of the parent is refused with
+  `CHILD_NOT_READY`. You can still pause the parent or roll it back.
+
 Every child run is a run of its own: it counts toward the child's
 `max_starts_per_hour` and the monthly run limits. A `map` over 200 items that
 calls a child starts 200 more runs.
 
 ## Compile diagnostics
 
-Every error names the place and says what to write instead. The most common
+Every error names the place and says what to write instead, on your machine and
+in the [regional build](testing.md#the-regional-build-gate). The most common
 codes:
 
 | Code | Fix |
