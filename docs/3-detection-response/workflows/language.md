@@ -1292,7 +1292,7 @@ codes:
 | `unexpected_file` | The file is not part of the package. Add it to `include` only if the flow or an activity uses it. Otherwise keep it where it is. |
 | `invalid_package` | A declaration does not match its use, for example a `timeout_s` over the activity's `timeout_seconds`, or a schema is not closed. The message names the file and the field. |
 | `invalid_plan` | A reviewed effect has no `approval=`, a `map` has a fixed list of more than 256 items, or a value is out of its limits. |
-| `invalid_pylock`, `invalid_wheel` | Run `limacharlie workflow deps add` without a name. It locks the packages of `pyproject.toml` again; see [Dependencies](projects.md#dependencies). |
+| `invalid_pylock`, `invalid_wheel` | Run `limacharlie workflow deps add` without a name. It locks the packages of `pyproject.toml` again. With a private wheel, lock it as in [Shared code in a private wheel](projects.md#shared-code-in-a-private-wheel). If you write `pylock.toml` yourself, correct it there and run `limacharlie workflow lock`. |
 | `older_generation` | A warning beside other errors: the project is on an older [generation](projects.md#generations). If the step uses something newer, run `limacharlie workflow lock --upgrade`. |
 | `plan_limit` | Keep the plan within 512 steps and 8 nested scopes. |
 | `suite_version`, `invalid_suite` | Suites are version 3. The message names the case and the step. |

@@ -322,11 +322,11 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
-earlier version needs `workflow lock --upgrade`.
+Workflows needs the latest `limacharlie`. A project locked with a version
+before 5.26.0 needs `workflow lock --upgrade`.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.26.0' pytest
+pip install --upgrade limacharlie pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -344,7 +344,9 @@ can also write, build and test the project in the console.
 
 **CI.** `package-sha256`, `profile-sha256`, `render` and `publish` use neither
 the toolchain nor CPython 3.13, so a job that only deploys needs just
-`pip install limacharlie`. A job that runs `workflow test` needs both. In
+`pip install limacharlie`. If the project has Python packages, run
+[`deps fetch`](#dependencies) before them. It needs pip or `uv`, and any Python
+that runs the CLI. A job that runs `workflow test` needs both. In
 GitHub Actions, the CLI refuses the Python of `actions/setup-python`, because
 other users can write to its folder. Run the job in the `python:3.13`
 container, or install the Python with `uv python install 3.13`.
@@ -461,8 +463,8 @@ When it fails, those three files stay as they were.
 - **Versions.** You can give a range, and the files get the exact version that
   was chosen. `pyproject.toml` takes only exact versions, and `lock` refuses a
   range there. To change the version of a package, name it again. The others
-  keep theirs if they still fit. `--upgrade` takes the newest version of every
-  package.
+  keep theirs if they still fit. `deps add --upgrade` takes the newest version
+  of every package. It does not change the generation.
 - **Extras.** `'requests[socks]'` adds the package and those of its extra, each
   as a dependency of its own.
 - **Where packages come from.** `deps` uses pip, with the index that pip is set
@@ -512,7 +514,8 @@ workflows/noisy-host/ a workflow project that uses mspkit
    It must be `py3-none-any`, or built for CPython 3.13 on Linux.
 2. Commit the wheel in the shared `wheels` folder, because no index has it. A
    wheel that you build again can have another SHA-256, and `deps fetch` then
-   refuses it.
+   refuses it. In `.gitignore`, name only the folders of the projects:
+   `workflows/*/wheels/`.
 3. In the project's folder, lock it. This also copies the wheel to the
    project's own `wheels` folder:
 
@@ -520,16 +523,29 @@ workflows/noisy-host/ a workflow project that uses mspkit
     limacharlie workflow deps add mspkit --find-links ../../wheels --no-index
     ```
 
-    `--no-index` asks no index, only the folders. Without it, pip takes the
-    highest version it finds anywhere, so a public package with the same name
-    could take the place of yours. If your wheel needs packages from an index,
-    add those first.
+    `--no-index` asks no index, only the folders. If your wheel needs packages
+    from an index, add those first.
 
-4. After a clone, and in CI, run
-   `limacharlie workflow deps fetch --find-links ../../wheels`.
+4. After a clone, and in CI, copy your wheel to the project's `wheels` folder
+   and fetch the rest. A wheel that is there already is not looked up in an
+   index:
+
+    ```bash
+    mkdir -p wheels && cp ../../wheels/mspkit-1.0.0-py3-none-any.whl wheels/
+    limacharlie workflow deps fetch
+    ```
+
 5. Activities run in your own Python during tests, so install the wheel
    there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. Then
    run `limacharlie workflow test`.
+
+!!! warning "A public package can have the same name"
+    When `deps add` asks an index, a public package with the name of yours can
+    take its place, as with pip. Pick a name that no public index has, for
+    example with your company's name in front, and use `--no-index` for it.
+    When you add other packages later, `other_wheel` and `changed` in the
+    output must not name yours. If one does, delete that wheel from the
+    project's `wheels` folder and run step 3 again.
 
 For a new version, change the version of the package, build the wheel, and run
 step 3 again. It changes the digest of every project that locks the wheel.
