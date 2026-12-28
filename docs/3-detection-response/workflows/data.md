@@ -350,18 +350,27 @@ lost:
 - **A removed column is never read as empty.** A run that waits fails at the
   step that needs the column, with `reference_invalid`, and `detail` names the
   table and the column. Add the column again, or change the workflow and
-  release it.
+  release it. This holds for a read with a default too, when the table had the
+  column at the time of the release.
+- **A column that the table never had** can be read with a default, as in
+  `flags.get("shadow", False)`. The run gets the default, and the policy write
+  has the warning `column_missing`.
 - **Whole records.** A release that was frozen after the removal and passes on
   a whole record, for example to an activity, gets it without the column. An
   older release fails that step instead when the record has a value in the
   removed column.
 - **A new name** for a column is one removed and one new column: the values
   don't move to the new name.
-- **Added again with another type,** a column shows the old values that fit the
-  type. A step that reads or changes a record with a value that does not fit
-  fails with `table_invalid`, and `detail` names the table and the column.
-- **Deleting a record** deletes the values that are out of sight too. `put`,
-  `merge` and `incr` keep them.
+- **Added again with another type,** a column blocks the workflows that use it
+  until you check them and
+  [write the policy again](releases.md#when-to-write-the-policy-again). It
+  shows the old values that fit the type. A step that reads one that does not
+  fit fails with `reference_invalid`, and `detail` names the table and the
+  column. Write the column of that record again, or delete the record.
+- **Removing a column does not erase its values.** `put`, `merge` and `incr`
+  keep them. To erase them, delete the records. The values that are out of
+  sight don't count toward the 8 KiB of a record, but a record can't have more
+  than 64 KiB with them.
 - **A deleted table** does not come back. One that you create under the same
   name is a new table and starts empty, and the old records are deleted after
   30 days. [Write the policy again](releases.md#when-to-write-the-policy-again)

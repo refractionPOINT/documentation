@@ -306,6 +306,7 @@ for the `inspect_fields` warnings.
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
 | `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. |
+| `column_missing` | `steps.<step>` | The step reads, with a default, a column that its table does not have, so it always gets the default. Add the column to the table, or correct its name. At most eight are named. |
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
 | `highlight_never_shown` | `inspect_fields` | The name has a part such as `auth`, `token`, `headers` or `body`, which could hold a credential, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. |
@@ -352,6 +353,7 @@ which needs a new review when the policy requires one.
 | A Secret, connection or table disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
 | A new column in a table | No |
 | A column removed from a table | No. A workflow that uses the column is `blocked` until you [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. |
+| A column removed from a table and added again with another type | Yes, for each workflow that uses the column |
 | A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
 | Any change to an `ai_agent` record that a question names, tags and comment included, or the record deleted and recreated | Yes |
 | An `ai_agent` record disabled | No. Enable it again: until then the workflow is `blocked`. |
@@ -554,10 +556,12 @@ policy was written but its status could not be read.
 
 A policy write is refused with `REFERENCE_INVALID` when a step of the workflow
 names a column that the table does not have. That is a table write, or a step
-that reads the column from what a table step returned, also with a default, as
-in `flags.get("shadow", False)`. It does not matter whether every run gets
-there: only a step that the profile's `config` keeps from running is left out.
-The message names the step, the column and the table:
+that reads the column from what a table step returned. It does not matter
+whether every run gets there: only a step that the profile's `config` keeps
+from running is left out. A read with a default, as in
+`flags.get("shadow", False)`, is taken with the warning
+[`column_missing`](#warnings-on-a-policy-that-is-taken). The message names the
+step, the column and the table:
 
 ```text
 Step `note_restart` writes the column `restarted_at_ms`, which the table
@@ -597,7 +601,7 @@ since:
 | --- | --- |
 | A Secret, connection or table it uses was deleted, or deleted and recreated | `REFERENCE_INVALID` |
 | The `host`, `kind`, `header` or `secret` of a shared connection it uses changed | `REFERENCE_INVALID` |
-| A column that it uses was removed from a table | `REFERENCE_INVALID` |
+| A column that it uses was removed from a table, or came back with another type | `REFERENCE_INVALID` |
 | The draft was deleted and recreated | `CANDIDATE_RECREATED` |
 
 A new value in a Secret does not block a rollback.
