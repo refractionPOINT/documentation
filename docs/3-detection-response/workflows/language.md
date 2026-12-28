@@ -417,7 +417,7 @@ async def main(w, event):
     submit = w.intent("submit", "http.send@1", connection="sandbox", target=event["sha256"],
                       args={"method": "POST", "path": "/v1/jobs", "json": {"sha256": event["sha256"]}},
                       operation_key=event["detect_id"])
-    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=30)
+    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=300)
     try:
         report = await w.poll("wait_for_verdict", "job",
                               args={"path": "/v1/jobs/{id}", "params": {"id": job["json"]["id"]}},

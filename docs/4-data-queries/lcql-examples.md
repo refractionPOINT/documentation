@@ -225,6 +225,28 @@ Example - outbound connections to public IPs on high ports:
 -1h | plat == windows | NEW_PROCESS | event/PARENT/FILE_PATH exists
 ```
 
+### Paths inside lists
+
+Some events hold a list, such as the connections of a `NETWORK_CONNECTIONS` event. A path can reach into it in three ways:
+
+| Path | What it reads |
+|------|---------------|
+| `event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT` | The port of the first item only. Positions start at `0`. |
+| `event/NETWORK_ACTIVITY/*/DESTINATION/PORT` | Any item. It reads the same values as a path with no position. |
+| `event/NETWORK_ACTIVITY/DESTINATION/PORT` | No position: the port of every item. |
+
+In a filter, a path without a position, or with `*`, matches when any item matches. This finds the events with a connection to port 443, wherever it is in the list:
+
+```lcql
+-1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/DESTINATION/PORT == 443 | COUNT(event) as Connections
+```
+
+In the selected fields, `GROUP BY` and aggregations, a path without a position, or with `*`, returns the value of every item. An event with one item gives that value. An event with several items gives the list of their values, so in a `GROUP BY` it lands in a group of its own for that whole list. To group by one item, name its position:
+
+```lcql
+-1h | * | NETWORK_CONNECTIONS | * | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT as Port COUNT(event) as Connections GROUP BY(Port) ORDER BY(Connections desc) LIMIT 10
+```
+
 ### Boolean logic and grouping
 
 Combine terms with `and`, `or`, and `not`, and use parentheses to control precedence:
@@ -327,7 +349,7 @@ Event 7 looks like this in full:
 }
 ```
 
-Without `ORDER BY`, the rows of a `GROUP BY` result come back in no particular order, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
+Without `ORDER BY`, the order of the rows of a `GROUP BY` result is not guaranteed, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
 
 ### COUNT
 
@@ -702,7 +724,48 @@ LIMIT <N>
 -1h | * | NEW_PROCESS | event/FILE_PATH ends with ".exe" LIMIT 100
 ```
 
-`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection.
+`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection. A negative `LIMIT` is rejected; leave the `LIMIT` out to get every result.
+
+What `LIMIT` does depends on the query:
+
+| Query | What `LIMIT N` returns | Does it scan less? |
+|-------|------------------------|--------------------|
+| Filter, or a projection that only selects fields | The first `N` matching events found. | Yes. The search can stop once it has `N` events. |
+| Stateful filter, such as `with child` | Up to `N` matches. | No |
+| `ORDER BY` | The first `N` rows of the whole time range, in sorted order. | No |
+| Aggregation (`COUNT`, `SUM`, `GROUP BY`, and similar) | `N` finished groups. Every count, sum and other value covers the whole time range. | No |
+
+`LIMIT` never changes the values of an aggregation. This query returns one row, with the count of every matching event, with or without the `LIMIT`:
+
+```lcql
+-1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT == 443 | COUNT(event) as Connections LIMIT 5
+```
+
+A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns any `N` of the groups, not necessarily the largest ones. Which groups you get, and their order, are not guaranteed and can change between runs or over time, so do not rely on them even if repeated runs return the same groups. The values of each returned group are still complete. To choose the groups, add an `ORDER BY`. For example, `COUNT(event) as n GROUP BY(host) ORDER BY(n desc) LIMIT 10` returns the 10 hosts with the most events.
+
+#### When a LIMIT Leaves Out Groups
+
+When the `LIMIT` of an aggregation leaves out some of its groups, the [Search API](index.md#search-api-endpoint) response has a `limit` object next to `results`:
+
+```json
+"limit": {
+  "value": 10,
+  "groupsTotal": 482,
+  "ordered": true
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `value` | The query's `LIMIT`, which is also the number of groups returned. |
+| `groupsTotal` | How many groups the aggregation has in total. If the response also has a `partial` object (see below), the real number can be higher. |
+| `ordered` | `true` when an `ORDER BY` chose the returned groups. `false` means they are any `value` of the groups, not the largest ones. |
+
+The object is present only when groups were left out. A `LIMIT` at or above the number of groups does not add it, and neither does a `LIMIT` on a query that does not aggregate. It is not an error: the values of every returned group are complete.
+
+A result that is missing data the query asked for is marked differently, with a `partial` object in the same response, and a response can have both. A `LIMIT` that leaves out groups never adds `partial` by itself.
+
+To make a query with a `LIMIT` faster or cheaper, see [Make LIMIT Queries Scan Less](query-limits-and-performance.md#make-limit-queries-scan-less).
 
 ### Top N Noisiest Destination Ports
 
