@@ -156,16 +156,30 @@ The author fixes where a call goes. Run data only fills it in.
   `X-On-Behalf-Of`, and at some services even the operation, such as
   `SOAPAction` or `X-Amz-Target`. Write such a header as fixed text, or check
   a value from an event in the flow before you send it.
-- `http.send@1` takes `POST`, `PUT`, `PATCH` or `DELETE`, and a body in
-  either `json` or `text`, never both. `http.get@1` sends no body.
+- `http.send@1` takes `POST`, `PUT`, `PATCH` or `DELETE`, and one body:
+  `json`, `text` or `form`. `http.get@1` sends no body.
+- `form` is a dict of 1 to 256 fields, each a text or a list of texts for a
+  field sent more than once: `{"form": {"to": event.to, "tag": ["a", "b"]}}`.
+  Write a number as text. It is sent as `application/x-www-form-urlencoded`,
+  `json` as `application/json` and `text` as `text/plain`. Leave the
+  `Content-Type` header out: the body decides it.
 
 The response is `status`, `content_type`, and the body in `json`
 (`application/json` or `+json`) or `text` (`text/*`). Any other type keeps
-its status and sets `omitted: unsupported_type`. JSON nested deeper than 32
+its status and sets `omitted: unsupported_type`, and a JSON body that isn't
+valid sets `omitted: invalid_json`. JSON nested deeper than 32
 levels keeps its status and sets `omitted: too_deep`. A read keeps only the
 fields its `projection` selects. `capture_fields` can name `<step>.status`
 of an `http.get@1` read even when the projection leaves the status out: a
 refusal always has it.
+
+`http.get@1` leaves out a page mark whose name contains `token`, such as
+`nextPageToken`. A service that also takes the list request as a `POST` can be
+read with `http.send@1` without a `projection`. That is a write: list it in
+`operations` of the connection in `workflow.toml`, and the policy's approvals
+and send rules apply to it. Otherwise ask for the largest page that the service
+allows. Marks with other names, such as `next`,
+`next_cursor`, `marker` or `@odata.nextLink`, are kept.
 
 ### Large numbers and odd characters in JSON
 
@@ -178,8 +192,8 @@ larger ones, mostly as IDs. One such value does not cost you the answer:
 - Control characters in a text, such as `\u0000`, are kept. Half of a surrogate
   pair becomes `U+FFFD`. Of a name that comes twice, the last value counts.
 - A body that says it is JSON and is not one is left out, with its status kept
-  and `omitted: unsupported_type`. The call in the run history says that it is
-  not JSON.
+  and `omitted: invalid_json`. The call in the run history says that it is not
+  JSON.
 
 So the same field can be a number in one answer and text in the next. Where an
 ID can be large, compare it as text in an activity, and give the flow the
