@@ -799,7 +799,48 @@ The event body can also carry `package_sha256`, `reason`, `source_oid`,
 at least once; use `event_id` to remove duplicates. Health delivery never
 blocks or fails a run.
 
-Alert when a workflow fails:
+### Hear about failures without a channel
+
+A workflow without `monitor.channel` tells nobody when a run fails or a
+start is lost, and [health](#numbers) covers only the last hour. These events
+go to the `deployment` stream all the same. This rule raises a detection for
+every one of them, so your usual outputs carry it:
+
+```yaml
+detect:
+  target: deployment
+  events:
+    - workflow_run_failed
+    - workflow_run_unclear
+    - workflow_trigger_refused
+    - workflow_starts_late
+    - workflow_events_dropped
+    - workflow_limit_reached
+    - workflow_monitor_alert
+    - workflow_message_undelivered
+  op: exists
+  path: event/workflow
+respond:
+  - action: report
+    name: workflow-needs-attention
+```
+
+| Event | What happened | Fields to read |
+| --- | --- | --- |
+| `workflow_run_failed` | A run ended `failed`, `timed_out` or `blocked` | `workflow`, `run_id`, `state`, `reason`, `subject` |
+| `workflow_run_unclear` | A person has to settle an action | `workflow`, `run_id`, `at`, `effect_id`, `reason` |
+| `workflow_trigger_refused` | Workflows refused a start from one of your D&R rules | `workflow`, `rule`, `reason` |
+| `workflow_starts_late` | Starts began late, or were lost: `too_old` and `refused` count the lost ones | `workflow`, `count`, `too_old`, `refused`, `late_ms` |
+| `workflow_events_dropped` | Queued keyed events were dropped | `workflow`, `count`, `reason` |
+| `workflow_limit_reached` | A limit refuses work | `workflow`, `limit`, `value`, `threshold` |
+| `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert. `reason: silence` needs `monitor.silence_seconds`, and no channel. | `workflow`, `reason` |
+| `workflow_message_undelivered` | A message or an alert reached nobody | `workflow`, `state`, `reason`, `detail_code` |
+
+The fields are under `event/`, and `routing/event_type` names the event.
+Starts that a rule could not make itself send no event; see
+[From a D&R rule](triggers.md#refused-starts).
+
+To watch one workflow only:
 
 ```yaml
 detect:
