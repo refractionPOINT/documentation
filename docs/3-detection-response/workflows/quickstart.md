@@ -24,8 +24,7 @@ limacharlie extension subscribe --name ext-infrastructure --oid "$OID"
 ```
 
 A workflow that reads, opens or changes cases also needs the organization
-subscribed to Cases (`ext-cases`). Right after that subscription, its case
-steps can answer `access_denied` for up to 5 minutes: wait, and run it again.
+subscribed to Cases (`ext-cases`).
 
 You need Linux, or macOS 13 or later, with CPython 3.13 installed. On Windows, use WSL 2 or
 a Linux container.
@@ -128,7 +127,7 @@ limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
 
 The run graph shows each step with its state. Start another run with
 `{"flag": false}` and check that it takes `skip`. In the console, open the
-workflow in **Library** and select **Canvas** to see the plan. Open the run in
+workflow in **All workflows** and select **Canvas** to see the plan. Open the run in
 **Runs** to see the same plan with a state on each step.
 
 ## Next steps
