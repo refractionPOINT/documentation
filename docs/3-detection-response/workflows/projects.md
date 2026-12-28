@@ -418,6 +418,8 @@ limacharlie workflow test --project demo
     outside API with [`http.get@1` or `http.send@1`](http.md) and a
     [connection](http.md#the-credential) that the policy grants. The
     credential stays in the connection, out of your code.
+    [Python packages in a step](packages.md) lists which packages work, which
+    can't reach a service, and which can't be used.
 
 Use static `pyproject.toml` dependencies and a single-target `pylock.toml`
 with one compatible wheel per package, each with its size and SHA-256. Pass
