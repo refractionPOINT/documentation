@@ -23,15 +23,19 @@ from limacharlie.workflow import workflow
 async def main(w, event):
     ticket = await w.read("get_ticket", "ticket",
                           args={"path": "/v2/tickets/{id}", "params": {"id": event["ticket"]}},
-                          timeout_s=30)
+                          timeout_s=300)
     plan = w.intent("comment", "http.send@1", connection="tickets", target=event["ticket"],
                     args={"method": "POST", "path": "/v2/tickets/{id}/comments",
                           "params": {"id": event["ticket"]},
                           "json": {"text": "LimaCharlie isolated the host."}},
                     operation_key=event["detect_id"])
-    sent = await w.effect("add_comment", plan, timeout_s=30)
+    sent = await w.effect("add_comment", plan, timeout_s=300)
     return {"before": ticket.get("status", 0), "status": sent.get("status", 0)}
 ```
+
+The steps have five minutes, although one call takes 30 seconds at most. A
+service that limits its callers can [ask to wait](#when-the-service-says-429),
+often for a minute, and the wait counts in `timeout_s`.
 
 ```toml
 effects = ["http.send@1"]
@@ -152,16 +156,61 @@ The author fixes where a call goes. Run data only fills it in.
   `X-On-Behalf-Of`, and at some services even the operation, such as
   `SOAPAction` or `X-Amz-Target`. Write such a header as fixed text, or check
   a value from an event in the flow before you send it.
-- `http.send@1` takes `POST`, `PUT`, `PATCH` or `DELETE`, and a body in
-  either `json` or `text`, never both. `http.get@1` sends no body.
+- `http.send@1` takes `POST`, `PUT`, `PATCH` or `DELETE`, and one body:
+  `json`, `text` or `form`. `http.get@1` sends no body.
+- `form` is a dict of 1 to 256 fields, each a text or a list of texts for a
+  field sent more than once: `{"form": {"to": event.to, "tag": ["a", "b"]}}`.
+  Write a number as text. It is sent as `application/x-www-form-urlencoded`,
+  `json` as `application/json` and `text` as `text/plain`. Leave the
+  `Content-Type` header out: the body decides it.
 
 The response is `status`, `content_type`, and the body in `json`
 (`application/json` or `+json`) or `text` (`text/*`). Any other type keeps
-its status and sets `omitted: unsupported_type`. JSON nested deeper than 32
+its status and sets `omitted: unsupported_type`, and a JSON body that isn't
+valid sets `omitted: invalid_json`. JSON nested deeper than 32
 levels keeps its status and sets `omitted: too_deep`. A read keeps only the
 fields its `projection` selects. `capture_fields` can name `<step>.status`
 of an `http.get@1` read even when the projection leaves the status out: a
 refusal always has it.
+
+`http.get@1` leaves out a page mark whose name contains `token`, such as
+`nextPageToken`. A service that also takes the list request as a `POST` can be
+read with `http.send@1` without a `projection`. That is a write: list it in
+`operations` of the connection in `workflow.toml`, and the policy's approvals
+and send rules apply to it. Otherwise ask for the largest page that the service
+allows. Marks with other names, such as `next`,
+`next_cursor`, `marker` or `@odata.nextLink`, are kept.
+
+### Large numbers and odd characters in JSON
+
+A workflow computes with numbers up to 9007199254740991 (2^53-1). Services send
+larger ones, mostly as IDs. One such value does not cost you the answer:
+
+- A number that a workflow cannot hold arrives as text, with the digits the
+  service sent: `{"id": 9223372036854775807}` gives
+  `{"id": "9223372036854775807"}`.
+- Control characters in a text, such as `\u0000`, are kept. Half of a surrogate
+  pair becomes `U+FFFD`. Of a name that comes twice, the last value counts.
+- A body that says it is JSON and is not one is left out, with its status kept
+  and `omitted: invalid_json`. The call in the run history says that it is not
+  JSON.
+
+So the same field can be a number in one answer and text in the next. Where an
+ID can be large, compare it as text in an activity, and give the flow the
+result:
+
+```python
+def find_ticket(ctx, inputs):
+    wanted = str(inputs["ticket_id"])
+    for ticket in inputs["answer"]["json"]["tickets"]:
+        if str(ticket["id"]) == wanted:
+            return {"found": True, "id": wanted}
+    return {"found": False, "id": wanted}
+```
+
+Many services send a text form beside the number, such as `id_str`: read that
+one if there is one. The fakes of `limacharlie workflow test` follow the same
+rules.
 
 ### Keep only part of a send's answer
 
@@ -170,7 +219,7 @@ read, a send can select a member below `/json`. A read takes `/json` whole:
 pick its fields in an activity.
 
 ```python
-job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=30)
+job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=300)
 ```
 
 The step's value then has these members only, in a live run, in a suite and in
@@ -243,7 +292,7 @@ The [release review](releases.md#optional-review) lists every call the
 release can make in `http_calls`. Each entry has:
 
 - `connection`, `host`, `method` and `path`, the template.
-- `token_host`, the host that an `oauth2` connection sends its refresh token
+- `token_host`, the host that an `oauth2` connection sends its client's secret
   to.
 - `host_readable` and `token_host_readable`, the same hosts in their own
   letters when they are international names. `host` stays the `xn--` form
@@ -303,7 +352,10 @@ The `workflow_connection` record has these fields:
 | `kind` | How the credential is sent: `bearer`, `basic`, `api_key` or `oauth2`. Required. |
 | `secret` | `hive://secret/<name>`. Required. What the Secret holds depends on `kind`. |
 | `header` | With `api_key` only, and required there: the header that carries the key. |
-| `token_url` | With `oauth2` only, and required there: the `https` URL where the refresh token is exchanged. List its host in the policy's `http_hosts` too. |
+| `token_url` | With `oauth2` only, and required there: the `https` URL that gives out access tokens. List its host in the policy's `http_hosts` too. |
+| `scope` | With `oauth2` only: the scope to ask for. Separate several with spaces. |
+| `token_params` | With `oauth2` only: up to 8 more fields that the token service wants, such as `audience`, `resource` or `member_cid`. Leave it out when there are none. A name that holds a credential, such as `client_secret` or `password`, is refused. |
+| `client_auth` | With `oauth2` only: how the client's ID and secret reach the token service. `body` sends them as form fields, `basic` in the `Authorization` header. Without it, a Secret with a `refresh_token` uses `basic`, and one without uses `body`. |
 | `idempotency_header` | The header from which the service reads an idempotency key. Not the credential's header. |
 | `test_secret` | Not used. Leave it out. |
 
@@ -312,7 +364,7 @@ The `workflow_connection` record has these fields:
 | `bearer` | The token | `Authorization: Bearer <token>` |
 | `basic` | `user:password` | `Authorization: Basic ...` |
 | `api_key` | The key | The key alone, in `header` |
-| `oauth2` | JSON: `client_id`, `client_secret`, `refresh_token`, optional `scope` | `Authorization: Bearer <access token>`. The refresh token is exchanged at `token_url` with HTTP Basic client authentication. A rotated refresh token is not stored back, so use a provider or app setting that keeps it valid. |
+| `oauth2` | JSON: `client_id` and `client_secret`, and a `refresh_token` only when the service wants one | `Authorization: Bearer <access token>`. See [Sign in with a client ID and secret](#sign-in-with-a-client-id-and-secret). |
 
 The platform reads the
 Secret at each send, so a rotated value applies at once, and adds it after
@@ -324,6 +376,90 @@ it plain, in base64, and behind URL, HTML or JSON escapes, up to three deep.
 `idempotency_header` exists on `workflow_connection` records only, not on a
 policy's inline `connections`. Setting or changing it needs read access to
 the connection's Secrets, and a new release.
+
+### Sign in with a client ID and secret
+
+Many security and cloud services give an app a client ID and a secret, and want
+a short-lived access token with each call. With `kind: oauth2`, Workflows gets
+that token by itself. For Microsoft Graph, store this in a Secret:
+
+```json
+{"client_id": "<application ID>", "client_secret": "<client secret>"}
+```
+
+and write the connection:
+
+```yaml
+version: 3
+hives:
+  workflow_connection:
+    graph:
+      data:
+        host: graph.microsoft.com
+        kind: oauth2
+        secret: hive://secret/graph-app
+        token_url: https://login.microsoftonline.com/<tenant ID>/oauth2/v2.0/token
+        scope: https://graph.microsoft.com/.default
+      usr_mtd:
+        enabled: true
+```
+
+The policy lists both hosts: `http_hosts: [graph.microsoft.com, login.microsoftonline.com]`.
+
+| Service | `token_url` | Other fields |
+| --- | --- | --- |
+| Microsoft Graph | `https://login.microsoftonline.com/<tenant ID>/oauth2/v2.0/token` | `scope: https://graph.microsoft.com/.default` |
+| Microsoft Defender for Endpoint | The same | `scope: https://api.securitycenter.microsoft.com/.default` |
+| CrowdStrike Falcon | `https://<your API host>/oauth2/token` | For a child account: `token_params: {member_cid: <CID>}` |
+| ServiceNow | `https://<instance>.service-now.com/oauth_token.do` | Turn on the client credentials grant in the instance first. If the default is refused, try `client_auth: basic`. |
+| Zscaler OneAPI, with a client secret | `https://<vanity domain>.zslogin.net/oauth2/v1/token` | `token_params: {audience: https://api.zscaler.com}` |
+| Okta, custom authorization server | `https://<domain>/oauth2/<server ID>/v1/token` | `client_auth: basic`, and the `scope` you defined there |
+
+Okta's own API does not take a client secret. Use an API token instead: `kind:
+api_key`, `header: Authorization` and a Secret that holds `SSWS <token>`. An app
+that signs in with a key or a certificate instead of a secret cannot be used.
+
+- **When the token is renewed.** Workflows keeps a token in memory only, and
+  asks for a new one a minute before it ends. Runs of the same organization and
+  connection share it. When the service answers 401, Workflows gets a new token
+  and sends the same request once more: a 401 means that nothing was done. A
+  call without a complete answer is never repeated for this. Without a
+  `refresh_token` it does this every ten seconds at most, when the new token
+  gets a 401 too.
+- **When there is no new token after a 401.** If the token service is away, the
+  step waits for it. If it refuses, a call with a `refresh_token` ends
+  `not_sent` with `token_refused`, and any other call ends `http_refused` with
+  the 401.
+- **A new secret** counts from the next call. A changed connection needs a new
+  release.
+- **A new permission** for the app at the service counts for new tokens only.
+  Until the current one ends, often after an hour, the service can go on
+  answering 403.
+- **With a `refresh_token`** in the Secret, Workflows signs in with that
+  instead. When the service replaces the refresh token, the new one is not
+  stored, so use an app setting that keeps it valid. Such a Secret can have a
+  `scope` too. The connection's `scope` counts first.
+
+### When the sign-in fails
+
+Workflows says what is wrong, and never shows the credential or what the token
+service wrote:
+
+- When you save the policy, a warning names a connection whose Secret is not
+  what its `kind` needs. The policy is saved.
+- [`limacharlie workflow connection check`](actions.md#check-a-connection) signs
+  in and answers with a `code` and a `message`.
+- The step and the run show it as `detail_code` and `detail`, and the health of
+  the workflow as a warning, until a call gets through.
+
+| `detail_code` | What happened | The step |
+| --- | --- | --- |
+| `credential_incomplete` | The Secret lacks something, or has a field that does not belong there | It ends `not_sent`. The `retry` of a read and the checks of a poll go on, as for a service that cannot be reached |
+| `token_refused` | The token service refused the client, the scope or the grant, or `token_url` is not its address | The same |
+| `token_unavailable` | The token service did not answer, or was busy | It waits and asks again until `timeout_s`, then ends `destination_busy` |
+
+Nothing was done at the service itself in any of these cases, so the operation
+key of a send stays free: correct the Secret or the connection, and start again.
 
 ## Limits
 
@@ -338,9 +474,8 @@ the connection's Secrets, and a new release.
 
 While more than half of the places of a process or a host are taken, each
 organization gets fewer of them, and always one while a place is free. A
-call through an `oauth2` connection counts for the host of its token URL
-too. Over a limit, the step waits, then ends `capacity_busy` with nothing
-sent.
+request for an access token counts for the host of its `token_url`. Over a
+limit, the step waits, then ends `capacity_busy` with nothing sent.
 Responses are not decompressed. Each engine process parses at most four
 response bodies at a time. A read whose body gets no turn in time is lost,
 and its retries apply. It never answers without its body.
@@ -389,11 +524,15 @@ A 429 means the service has not applied the request. So Workflows waits and
 sends the identical `http.send@1` again by itself, under the same approval and
 the same operation key.
 
-- It waits as long as `Retry-After` says, in seconds or as a date. Without
-  one, it waits 10 seconds, then twice as long each time, up to a minute. In a
-  step that has already waited a long time, each pause grows to a twentieth of
-  that time. A random part of up to half the pause is added, so runs that were
+- It waits as long as `Retry-After` says, in seconds or as a date. Without it,
+  it waits 10 seconds, then twice as long each time, up to a minute. In a step
+  that has already waited a long time, each pause grows to a twentieth of that
+  time. A random part of up to half the pause is added, so runs that were
   refused together do not come back together.
+- Some services say when their limit starts anew instead, in
+  `X-RateLimit-RetryAfter`, `X-Rate-Limit-Reset` or `X-RateLimit-Reset`. The
+  step shows that time in `detail` and does not wait for it: it can be an hour
+  away while the service takes the next request in a minute.
 - The step's `timeout_s` is the limit, and the wait does not renew it. When the
   next send does not fit in it, the step ends at once with `rate_limited`.
   `retry` does not apply.
@@ -404,6 +543,12 @@ the same operation key.
   connection for up to a minute. One that comes with a 503, on a read, or on
   a request sent again after its reply was lost counts too. The outcome of
   such a request stays unknown.
+- So a run can wait for the 429 that another run got. Its step says so: the
+  `detail_code` is `service_asked_to_wait`, and `detail` has the time until
+  which no call goes out. A step whose `timeout_s` ends before that ends
+  `capacity_busy` with the same detail, and nothing was sent.
+- Give a step a `timeout_s` that is longer than the waits its service asks for:
+  300 seconds fits most, 900 a service with strict limits.
 - While it waits, the step uses no worker and takes no place among the calls
   in flight or the run's parallel jobs.
 - A 503 stays an unknown outcome: the service may have acted before it
@@ -425,13 +570,13 @@ service that supports it writes only when the object still has that version:
 ```python
 user = await w.read("get_user", "user",
                     args={"path": "/v2/users/{id}", "params": {"id": event["user_id"]}},
-                    timeout_s=30)
+                    timeout_s=300)
 plan = w.intent("deactivate", "http.send@1", connection="directory", target=event["user_id"],
                 args={"method": "PUT", "path": "/v2/users/{id}", "params": {"id": event["user_id"]},
                       "headers": {"If-Match": user["json"]["etag"]}, "json": {"active": False}},
                 operation_key=w.run_id)
 approved = await w.approval("approve_deactivate", plan, timeout_s=14400)
-await w.effect("deactivate_user", plan, approval=approved, timeout_s=30)
+await w.effect("deactivate_user", plan, approval=approved, timeout_s=300)
 ```
 
 - When somebody changed the object since, the service answers 412, and the

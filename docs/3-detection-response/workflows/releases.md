@@ -515,8 +515,9 @@ Whoever may write the policy (`workflow_policy.set`) can also set
 
 ### Who may approve an update
 
-- **The author can't approve.** The author is whoever last saved the content
-  of the workflow's policy. Somebody else has to approve that update.
+- **The author can't approve.** The author is whoever last saved a change to
+  the content of the workflow's policy, or saved it while its author was
+  unknown. Somebody else has to approve that update.
 - **Pausing, resuming or turning a policy on again** makes nobody the author.
 - **Whoever changed a record can't approve.** An update can come from a change
   to a connection, Secret, table or AI agent that the workflow uses. Whoever
