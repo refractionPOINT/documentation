@@ -127,11 +127,6 @@ Hive stores that form. A bare name still means the `general` namespace, but
 Git Sync then writes the policy again at every sync, because the stored
 record differs from your file.
 
-A newly activated workflow starts to react within about 5 seconds. Events
-that arrive before that don't start a run, also not later. The same holds for
-every new or changed D&R rule. To test a new workflow, send its first event a
-few seconds after the write.
-
 Saving the rule does not check that the workflow exists, so check the name.
 When the rule fires for a workflow that does not exist or has no live
 release, no run starts, and the rule's organization gets a
@@ -173,6 +168,12 @@ the API or `detection.get@1` was stored, and storing adds fields such as
 `inputs_missing`, and no run starts. For the time, use `routing/event_time`
 or `gen_time`. Test a rule with a detection as it was raised, not one read
 back from storage.
+
+A new or changed rule usually takes effect a few seconds after you save it.
+That holds for every D&R rule, not only for those that start workflows. An
+event that arrives before then doesn't start the workflow, and isn't caught up
+later. When you test a new rule, wait about 10 seconds before you send the
+test event, or send it again.
 
 `detection.get@1` does not return that event, so pass what the workflow
 needs in `inputs`. One line passes the whole event with its JSON types:
