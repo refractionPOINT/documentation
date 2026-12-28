@@ -340,7 +340,7 @@ The check is not the only gate. If a policy reaches Hive without it, the
 platform freezes the release when it next reads the policy, and runs every
 check again. A failure then shows as `blocked` with the reason.
 
-### Writing the same policy again changes nothing
+### Writing the same policy again selects the same release
 
 Writing the same package, profile and grants again selects the same
 release, with the same author and review state. Only a release whose author

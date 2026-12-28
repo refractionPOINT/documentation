@@ -103,8 +103,10 @@ Pausing or lowering a limit needs only `workflow_policy.set`.
 Review is optional. With `require_review`, a frozen release is
 `awaiting_review` until a user or API key with `workflow.approve`, other
 than the author of the policy, approves it. A user and their API keys count
-as one person, an organization API key is its own person, and a release
-whose author is unknown cannot be approved. A denial or revocation sticks to
+as one person, and an organization API key is its own person. Whoever changed
+a connection, Secret, table or AI agent that an update comes from can't
+approve it either. A release whose author is unknown can't be approved until
+somebody saves the policy again, also unchanged. A denial or revocation sticks to
 the release, and writing the same policy again cannot clear it. While an update
 waits, the workflow goes on with the version before it, without what the update
 takes away. See [Optional review](releases.md#optional-review),

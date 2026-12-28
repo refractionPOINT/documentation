@@ -154,6 +154,7 @@ shows its own words:
 | `restored_no_handler` | Any step of a run from before a restore | The region was restored from a backup, and nobody can tell what the run did in between, so no handler or `timed_out` branch takes over and nothing after this step runs. Look at what was done and decide what is left to do. See [After a restore](operations.md#after-a-restore). |
 | `maker_unknown` | `cases.merge@2`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
 | `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
+| `searches_busy` | `search.query@1` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
 
 Three more reasons are about timing and versions, not about the request:
 
@@ -169,7 +170,9 @@ Three more reasons are about timing and versions, not about the request:
   [429](http.md#when-the-service-says-429): 10 seconds first, then longer
   each time. Only when the step's time limit comes does the
   step end with `destination_busy`. It counts as `not_sent`, and the run
-  fails.
+  fails. A search that waits for a place is the exception: it waits as long
+  as its run has time, not its step. See
+  [Detections, events and searches](#detections-events-and-searches).
 - `gateway_refused`: the API gateway is older than the engine and does not take
   the action yet. Nothing was written.
 - `request_refused`: the extension is older than the engine and does not take
@@ -872,17 +875,18 @@ These reads use `lc@1`.
   over that waits as `ready` with reason `capacity` until its turn, and its
   own timeout starts when it reads.
 - **Searches leave room for people.** An organization can run only a few
-  searches at the same time, and workflows use at most half of those places,
-  so the people who search in the console always find one. This holds for
-  `search.query@1` and `search.query@2`.
-  - A search step that finds no place waits as `ready` with reason
+  searches at the same time. Workflows use at most half of those places, and
+  leave the other half for people.
+  - A `search.query@1` step that finds no place waits as `ready` with reason
     `destination_busy` and the `detail_code` `searches_busy`. It waits for
     as long as its run has time. The wait doesn't count against the step's
-    `timeout_s` or its retries.
+    `timeout_s` or its retries. When the run has no time left for another
+    try, the step ends with `destination_busy`.
   - Steps that wait don't start strictly in the order in which they asked.
     A later step can get a place first.
   - Code in an activity that reads a search waits only within its own time,
-    at most 120 seconds. In an organization with many searches, search in a
+    at most 120 seconds. When that time ends first, the step ends with
+    `destination_busy`. In an organization with many searches, search in a
     step and pass the result to the activity.
 - `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
   host can be in several. Hashes, domains and IPs match in any case.
