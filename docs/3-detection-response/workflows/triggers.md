@@ -127,6 +127,11 @@ Hive stores that form. A bare name still means the `general` namespace, but
 Git Sync then writes the policy again at every sync, because the stored
 record differs from your file.
 
+A newly activated workflow starts to react within about 5 seconds. Events
+that arrive before that don't start a run, also not later. The same holds for
+every new or changed D&R rule. To test a new workflow, send its first event a
+few seconds after the write.
+
 Saving the rule does not check that the workflow exists, so check the name.
 When the rule fires for a workflow that does not exist or has no live
 release, no run starts, and the rule's organization gets a
