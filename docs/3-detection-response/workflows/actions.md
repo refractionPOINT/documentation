@@ -106,7 +106,7 @@ again gets the same answer. The step fails at once with the reason, and its
 | `sensor_not_found` | A sensor write names a sensor that the organization does not have |
 | `unauthorized_acl_tag` | `sensor.tag@1`, `adapter.disable@3`, `adapter.enable@3`: the change touches an `acl:` tag the identity may not write |
 | `adapter_not_found` | The organization has no adapter with that name |
-| `adapter_changed` | `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. Nothing was changed. |
+| `adapter_changed` | `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. Nothing was changed. See [Turn adapters off or on](#turn-adapters-off-or-on). |
 | `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
 | `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
 | `search_not_free` | `search.query@1`: the search would be billed, so it never started |
@@ -186,7 +186,7 @@ same. Nothing is done then, and the step fails with the reason:
 | --- | --- | --- |
 | `cases.merge@2` | `expected_last_updated_at` of the target case and of each case in `sources`, from `cases.get@1` | `case_got_detections` when the cases only got new detections, `case_changed` for any other change or when Cases cannot tell |
 | `mail.quarantine_copies@2` | `decided_on`: the `msg_uuid` and `updated_at` of the message whose verdict was read | `message_changed` when the message in `decided_on` changed after the decision, or is gone |
-| `adapter.disable@3`, `adapter.enable@3` | `expected_version`, from `adapter.get@1` | `adapter_changed`, also when somebody else already switched the adapter |
+| `adapter.disable@3`, `adapter.enable@3` | `expected_version`, from `adapter.get@1` | `adapter_changed`, also when somebody else already switched the adapter. See [Turn adapters off or on](#turn-adapters-off-or-on) |
 
 To go on, read again and ask again. This flow merges a duplicate case. When a
 case changed during the approval, it reads both cases again and asks once
@@ -477,6 +477,10 @@ A refusal says why, and then nothing was changed: `adapter_not_found`,
 `adapter_changed` when the record changed after the workflow read it,
 `access_denied`, `unauthorized_acl_tag` or `invalid_request`. The step ends at
 once. `destination_busy` is sent again within the step's time limit.
+
+`adapter_changed` can also appear when nobody edited the adapter: the first
+error that the adapter reports after its record was saved can count as a
+change too. Nothing was switched. Run the workflow again.
 
 These operations have no destination receipt lookup. An uncertain update stays
 unresolved and is not automatically sent again. A later read showing the
