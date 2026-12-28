@@ -1482,12 +1482,12 @@ connection:
   a `message` that says what to correct. When it is `ok`, `checked` says what
   that stands on:
 
-    - `signed_in`: the service took the credential. With `kind: oauth2` or
-      `google_service_account`, the check gets an access token. With `aws` and a
-      `role_arn`, it takes the role. With `aws` alone, it asks AWS whose key it
-      is, if the policy's `http_hosts` has `sts.<region>.amazonaws.com`.
-    - `form_only`: the Secret has the right form, and nobody was asked whether the
-      service takes it. This is so for every other connection.
+  - `signed_in`: the service took the credential. With `kind: oauth2` or
+    `google_service_account`, the check gets an access token. With `aws` and a
+    `role_arn`, it takes the role. With `aws` alone, it asks AWS whose key it
+    is, if the policy's `http_hosts` has `sts.<region>.amazonaws.com`.
+  - `form_only`: the Secret has the right form, and nobody was asked whether the
+    service takes it. This is so for every other connection.
 
 A check is refused while an [emergency stop](governance.md#emergency-stop)
 holds the workflow, while the workflow is paused, and while an update
