@@ -191,7 +191,7 @@ respond:
   - action: start workflow
     workflow: my-workflow
     inputs:
-      secret: '{{ .entity.hive_record_name }}'
+      record: '{{ .entity.hive_record_name }}'
 ```
 
 Name the rule in the policy's `dr_rules`, then save any Secret, for example
@@ -230,7 +230,7 @@ A workflow can also read the events around the detection later with
 | Field | Rules |
 | --- | --- |
 | `workflow` | A literal workflow name |
-| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). `secret`, `pivot` and `pivots` are refused. |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). A template can't call the functions `secret`, `pivot` or `pivots`: saving such a rule is refused. Read a Secret in the workflow instead. |
 | `key` | Template or literal, 1 to 256 bytes. A key that renders empty fails the action; it never falls back to an unkeyed start. |
 | `delay` | A duration in whole seconds, `0s` to `168h`, literal or templated |
 | `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
