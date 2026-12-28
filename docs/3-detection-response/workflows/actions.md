@@ -1319,6 +1319,16 @@ The release must be live, and its package must declare that read on the
 connection. You need `workflow.get`, `workflow_policy.get`, `workflow.exec`
 and `workflow.evidence.get`. A successful check proves that the host answers
 and accepts the credential. It does not prove that a write will be accepted.
+When something is wrong, the answer has a `code` and a `message` that says what
+to correct.
+
+For a connection to an [outside service](http.md), `--operation` is
+`http.get@1` or `http.send@1`, and the check does not call the service. With
+`kind: oauth2` it asks the token service for an access token, so it proves the
+client's ID and secret, the scope and the `token_url`. With another `kind` it
+only checks that the Secret has the right form, because nobody but the service
+knows whether a key is good.
+
 A check is refused while an [emergency stop](governance.md#emergency-stop)
 holds the workflow.
 
