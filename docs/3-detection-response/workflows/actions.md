@@ -1039,7 +1039,7 @@ def failed_logons(ctx, inputs):
                 "end_ms": inputs["end_ms"], "limit": 50}
         page = ctx.read("logons", args | ({"cursor": cursor} if cursor else {}), key=f"page-{n}")
         count += len(page["rows"])
-        rows += page["rows"][:50 - len(rows)]  # one page at most: the output has 128 KiB
+        rows = rows or page["rows"]  # the first page with rows: 48 KiB at most, the output has 128 KiB
         missing += sum(c for name, c in page["missing"].items() if name != "other_reasons")
         cursor = page["cursor"]
         if not cursor:
@@ -1085,8 +1085,10 @@ and the last page says `end`, the search saw everything in its window.
   so that the rows are small. The query and the cursor count toward the 8 KiB
   of the arguments of a read.
 - An activity returns at most 128 KiB, less than 4 full pages hold. Return a
-  count, a summary or the fields that the flow needs, not every row. The
-  example returns the count of all rows and the rows of one page.
+  count, a summary or the fields that the flow needs, not every row. Bound
+  what you keep by whole pages or by bytes, not by a number of rows: a page
+  holds 48 KiB, however few rows that is. The example returns the count of all
+  rows and the rows of the first page that has any.
 
 ## Notify a person
 
