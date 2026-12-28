@@ -595,6 +595,10 @@ current clock hour alone, so do not compare them with these numbers.
 `starts_held_last_hour` and `starts_dropped_last_hour` count the starts that
 [waited or were dropped](triggers.md#when-an-organization-starts-very-many-runs)
 while the region held back a burst, and are absent when there were none.
+`starts_held_last_hour` also counts, once each, the starts by D&R rules that
+wait for the next hour because the organization reached its
+[shared start limit](governance.md#admission). In a very large burst it
+can miss some.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With
@@ -604,7 +608,9 @@ it sends a message when a run fails. It is `true` only when the message can
 go out: `monitor.failures`, a `channel`, an `identity` and the Feedback
 grant are all set. It does not check the secret that `identity` names: when
 that secret is missing or disabled, it still says `true`, and no message goes
-out. Otherwise nobody is told; see
+out. Nor does it check the output behind the channel: when that output was
+deleted, only [`workflow_message_undelivered`](#when-a-message-to-somebody-is-lost)
+tells you. When it is `false`, no message goes out; see
 [When nobody wrote a handler](failures.md#when-nobody-wrote-a-handler).
 
 With `workflow_policy.get`, `health get` and `health list` also have
@@ -612,7 +618,8 @@ With `workflow_policy.get`, `health get` and `health list` also have
 their channels, each with a `code`, the `field` and a `message`:
 
 - `channel_not_found`: Feedback has no channel of that name.
-- `channel_unusable`: a web channel, which delivers no messages.
+- `channel_unusable`: a web channel, which delivers no messages. A channel
+  whose output was deleted has no warning.
 - `messages_not_granted`: the policy names a channel but lacks `identity`,
   or `ext-feedback/send_notification` in `extensions`, so no message goes
   out. `field` names the one that is missing. Not when the monitor sends
@@ -735,7 +742,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
 | `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
-| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). |
+| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
 | `workflow_backlog`, `workflow_backlog_cleared` | The backlog reached `monitor.backlog_runs`, or went back under it |
@@ -744,7 +751,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
 | `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
 | `workflow_rebuild_required` | Live workflows of the organization must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
-| `workflow_message_undelivered` | A message that asks somebody to act ended without reaching anybody; see [When a message to somebody is lost](#when-a-message-to-somebody-is-lost). Once per message, with `state`, `reason` and `detail_code`. |
+| `workflow_message_undelivered` | A message that asks somebody to act, or an alert of the policy's `monitor`, ended without reaching anybody; see [When a message to somebody is lost](#when-a-message-to-somebody-is-lost). Once per message, with `state`, `reason` and `detail_code`. |
 | `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`, at most once a minute per rule and reason. For now, a start whose [rendered values can't be used](triggers.md#refused-starts) is only in the organization's error list. |
 
 Failure events cover runs you or a trigger started; a failed child shows in
@@ -830,22 +837,34 @@ would feed itself. Start a different workflow, or add
 
 ### When a message to somebody is lost
 
-A message about an approval, a question or an action whose outcome is open
-can end without reaching anybody: the channel's login expired, the policy
-was paused, or the platform could not send it in time. The approval, the
-question or the action waits on, and nobody was told. The health event
+A message can end without reaching anybody: the channel's login expired, the
+output behind the channel was deleted, the policy was paused or names another
+channel or identity by now, the release was revoked or denied, or the platform
+could not send it in time. An approval, a question or an action whose outcome
+is open then waits on, or a run failed, and nobody was told. The health event
 `workflow_message_undelivered` says so.
 
 - It comes once for each message, when the message ended for good.
   `reason` is the kind of message: `approval`, `reminder`, `escalation`,
-  `question` or `unclear`. A message that is tried again and arrives sends
-  no event, and neither does one that nobody needs any more, because the wait
-  was answered or the run stopped before it left. When the time to answer ran
-  out before the message left, the event comes.
+  `question` or `unclear`, or for an alert of the policy's
+  [`monitor`](governance.md#monitors-and-health-thresholds) `failure`,
+  `slow`, `silence`, `volume` or `start_limit` (the notice about the
+  [shared start limit](governance.md#admission)). A message that is tried
+  again and arrives sends no event, and neither does one that nobody needs
+  any more, because the wait was answered or the run stopped before it left.
+  When the time to answer ran out before the message left, the event comes.
+- It also comes when the policy names a channel but lacks the `identity` or
+  the Feedback grant to send to it. A policy without a channel asks for no
+  message, so there is no event. The notice that a workflow needs a rebuild
+  has its own event, `workflow_rebuild_required`.
 - `state` is `not_sent` when nobody got the message, and `unconfirmed` when
   nobody knows. `detail_code` says why, where that is known, with the
   [codes of a step](actions.md#when-a-destination-refuses), such as
-  `channel_login_refused` or `channel_not_found`.
+  `channel_login_refused`, `channel_not_found`, or `channel_unusable` when
+  the output behind the channel was deleted. A message that the policy or a
+  revocation kept back has no `detail_code`.
+- A message about a run goes out also when another release is live by then,
+  or when the policy was changed to require a review.
 - It has `run_id` and the run's workflow. It has only the workflow when the
   message was about several runs or its run is gone. For a child run, the
   workflow is the one whose policy asked for the message. It never names the
@@ -853,8 +872,9 @@ question or the action waits on, and nobody was told. The health event
 - What is over the cap of a workflow and minute becomes one event with
   `reason: summary`, `count` and `window_s`.
 
-To hear of it, add a D&R rule on the event. Its response must go another way
-than the channel that failed, for example a detection or another output:
+Add a D&R rule on the event, so that you notice a broken alert channel. Its
+response must go another way than the channel that failed, for example a
+detection or another output:
 
 ```yaml
 detect:

@@ -492,6 +492,17 @@ Each slot has a stable delivery identity, and admission limits still apply.
 
 A scheduled run gets the `inputs` of `[schedule]`, the same for every slot.
 
+On the days the clocks change for daylight saving time, the hour field decides
+what happens:
+
+- **Fixed hours**, such as `30 2 * * *` or `0 8-18 * * 1-5`: one start for
+  each local time. A time that the clocks skip starts right after the jump,
+  and one that they repeat starts the first time only. Several skipped times
+  are one start.
+- **`*`, `*/n` or all 24 hours (`0-23`)**: the schedule goes on through the
+  change. Nothing starts for the skipped hour, and the repeated hour counts
+  twice. Any other range, such as `1-23/2`, is fixed hours.
+
 ### Late and missed slots
 
 A slot is a time at which the schedule is due. Workflows can reach it late:
