@@ -302,7 +302,9 @@ A failure that no handler catches ends the run. Two things report it:
 - Every top-level run that ends `failed`, `timed_out` or `blocked` emits
   `workflow_run_failed` into the `deployment` stream, with no setting. A
   child's failure shows in its parent. A run whose action has an outcome that
-  nobody knows has not failed: it emits `workflow_run_unclear`.
+  nobody knows has not failed: it emits `workflow_run_unclear`. A ready D&R
+  rule on these and the other events is in
+  [Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel).
 - With `monitor.failures` and `monitor.channel` in the policy, one message
   per failed run goes to a [Feedback](../../5-integrations/extensions/limacharlie/feedback.md)
   channel. The policy also needs `identity`, and

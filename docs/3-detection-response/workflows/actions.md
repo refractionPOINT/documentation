@@ -58,7 +58,9 @@ field that the operation requires is always there: an answer without it fails
 the read.
 
 A read of something that does not exist, such as a sensor that is not in the
-organization, answers `found: false` and does not fail.
+organization, answers `found: false` and does not fail. There is one exception:
+`lookup.get@1` fails when the Lookup itself is not there, so a check against a
+list never passes because the list is gone.
 
 A write takes two or three steps:
 
@@ -95,7 +97,7 @@ again gets the same answer. The step fails at once with the reason, and its
 
 | Reason | Meaning |
 | --- | --- |
-| `access_denied` | The identity lacks a permission, or the organization is on hold. Right after an organization subscribes to Cases, its case steps can answer this for up to 5 minutes: wait, and run it again. |
+| `access_denied` | The identity lacks a permission, or the organization is on hold. |
 | `invalid_request` | The destination does not take these arguments |
 | `case_not_found` | A write names a case that the organization does not have |
 | `case_changed` | `cases.update@2`, `cases.merge@2`: a case changed after the workflow read it |
@@ -103,7 +105,7 @@ again gets the same answer. The step fails at once with the reason, and its
 | `case_merged` | The case was merged into another case. Nothing was written. |
 | `invalid_transition` | `cases.update@2`: the case cannot go to that status from the one it has |
 | `detection_not_found` | `cases.link@1`: the organization has no such detection |
-| `sensor_not_found` | A sensor write names a sensor that the organization does not have |
+| `sensor_not_found` | A sensor write names a sensor that the organization does not have, or that was [deleted](#deleted-sensors) |
 | `unauthorized_acl_tag` | `sensor.tag@1`, `adapter.disable@3`, `adapter.enable@3`: the change touches an `acl:` tag the identity may not write |
 | `adapter_not_found` | The organization has no adapter with that name |
 | `adapter_changed` | `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. Nothing was changed. See [Turn adapters off or on](#turn-adapters-off-or-on). |
@@ -135,6 +137,7 @@ shows its own words:
 | `mail_not_enabled` | Every `mail.` operation | Email Security is not enabled for the organization |
 | `service_not_configured` | `notify.person@1` and `@2`, `notify.fleet@1` | The notification service is not set up to send. Nothing is wrong with the workflow. |
 | `identity_denied` | A read that does not give `access_denied` | The workflow's identity lacks a permission that the step needs, or the organization is on hold. Grant the permission to the identity's API key. |
+| `lookup_not_found` | `lookup.get@1` | The organization has no Lookup with this name, or the workflow's identity cannot see it. The step ends `conflict`. Create the Lookup, correct the name in the workflow, or check its access tags and its expiry. |
 | `channel_login_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the channel's service refused the login. Check the login, token or webhook URL in the channel's output. |
 | `channel_sender_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the mail server does not take the sender. Set `from_email` in the channel's output to an address that it may send for. |
 | `channel_recipient_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the recipient was refused. Check the recipient in the channel's output, and that it takes messages from this sender. |
@@ -591,7 +594,9 @@ All sensor operations use `lc@1`.
   last event. `tags` are in lower case, as LimaCharlie stores them, and
   `tags_complete` is false when the sensor has more than 256 tags. If the tags
   cannot be read, the read ends with `unknown`. A sensor that is not in the
-  organization is `found: false`. It needs `sensor.get`.
+  organization, or that was [deleted](#deleted-sensors), is `found: false` and
+  has no tags. Before you decide by a tag, such as one that says "never isolate",
+  look at `found`. It needs `sensor.get`.
 - `sensor.list@2` lists one page of the sensors a `selector` matches, in
   the order of their IDs, up to `limit` (1 to 100, 100 by default), with
   `online_only` if you want. Each item has `sid`, `hostname`, `platform`,
@@ -605,6 +610,18 @@ All sensor operations use `lc@1`.
 - `sensor.count@1` counts the sensors a `selector` matches, up to `at_most`
   (at most 2,000). `more: true` means at least that many match, so the count
   is not exact. It needs `sensor.list`.
+
+### Deleted sensors
+
+A sensor that somebody deleted can be restored for some weeks, and until then
+LimaCharlie keeps its record. For a workflow it is not there: `sensor.get@2`
+answers `found: false`, `sensor.list@2` leaves it out, and `sensor.isolate@1`,
+`sensor.rejoin@1` and `sensor.tag@1` refuse it with `sensor_not_found`. So no run
+reports an isolation that reached no host.
+
+A restored sensor has the same ID, and is isolated if it was before. A rejoin
+that a run tried in between was refused and is not sent again: rejoin the host
+after the restore.
 
 ### Isolate and tag a sensor
 
@@ -624,7 +641,9 @@ of `sensor.task`.
   alone: branch on `changed` before a `sensor.rejoin@1`. LimaCharlie does not
   check who isolated a host when a workflow rejoins it.
 - Keep a list of hosts that must never be isolated in a
-  [Lookup](../../7-administration/config-hive/lookups.md), and check it with `lookup.get@1` before the step. Not in a
+  [Lookup](../../7-administration/config-hive/lookups.md), and check it with `lookup.get@1` before the step. When the list is gone, that
+  read [fails](#detections-events-and-searches), and the run does not go on to
+  the isolation. Do not keep the list in a
   [table](data.md#shared-tables): if the region is
   [restored from a backup](operations.md#after-a-restore), a table goes back
   to the time of the backup, and a Lookup does not.
@@ -807,8 +826,8 @@ These reads use `lc@1`.
 
     What the rule passes in `inputs`, such as the host name or the command
     line, is there at once and needs no read.
-- Nothing is named `.` or `..`. As a detection ID or a lookup name,
-  `detection.get@1` and `lookup.get@1` answer `found: false`, `cases.link@1`
+- Nothing is named `.` or `..`. For such a name, `detection.get@1` answers
+  `found: false`, `lookup.get@1` fails with `lookup_not_found`, `cases.link@1`
   refuses `detection_not_found`, and `cases.notes@1` refuses such a `note_id`
   with `invalid_request`.
 - `detection.get@1` does not return the detection's event. To have the event
@@ -837,6 +856,11 @@ These reads use `lc@1`.
   it. Validate a query with `limacharlie search validate` first. A query
   that the search service cannot run, such as one with a syntax mistake,
   fails the step at once with `conflict`.
+- `partial: true` on a search does not by itself mean that rows are missing.
+  It also comes when the page was cut at `limit` or 48 KiB, when the search
+  service has a next page, and when it skipped single events over 512 KB,
+  which some log sources have every hour. To read more than one page, see
+  [Read more than one page of a search](#read-more-than-one-page-of-a-search).
 - A query can count and group. Each group is then one row, and a read
   returns at most `limit` groups, up to 100. Sort the groups with
   `ORDER BY`, so the first 100 are the ones you want. With more groups,
@@ -849,6 +873,14 @@ These reads use `lc@1`.
   own timeout starts when it reads.
 - `ioc.prevalence@1` counts each window apart. Do not add the windows up: a
   host can be in several. Hashes, domains and IPs match in any case.
+- `lookup.get@1` answers `found: false` when the Lookup is there and does not
+  have the key. When there is no such Lookup, because it was deleted, renamed,
+  misspelled or expired, or an access tag hides it from the workflow's identity,
+  the step fails with `conflict` and the `detail_code` `lookup_not_found`. If you
+  catch that with [`except Failed`](failures.md), do not go on as if the key was
+  not on the list. A disabled Lookup is read like any other.
+- `lookup.get@1` compares a key exactly, with its case: `DC-1` does not find
+  `dc-1`. Write host names in the Lookup as the sensors report them.
 - `lookup.get@1` refuses a lookup or an entry that is larger than one read
   returns, with `lookup_too_large` or `lookup_value_too_large`. A key that the
   lookup holds both as a plain and as an optimized entry returns the
@@ -885,10 +917,11 @@ def hosts_that_ran(ctx, inputs):
 Each row has `mtd`, with the event's `id`, its time `ts` in milliseconds and
 its `stream`, and `data`. Without the last part of the query, `data` is the
 whole event, with `routing` and `event`. With it, `data` holds the named
-fields and `mtd.projection` is `true`:
+fields, `mtd.projection` is `true` and `mtd.ts` is `0`. Name
+`routing/event_time` in the query when you need the time:
 
 ```json
-{"rows": [{"mtd": {"id": "...", "ts": 1767225600000, "stream": "event", "projection": true},
+{"rows": [{"mtd": {"id": "...", "ts": 0, "stream": "event", "projection": true},
            "data": {"host": "ws1", "sid": "..."}}],
  "count": 1, "partial": false}
 ```
@@ -945,6 +978,58 @@ Each row is one rule on one host, such as
 `{"rule": "suspicious-script", "host": "build-04", "n": 343}` in `data`.
 An alert without a host, such as one from a cloud adapter, has an empty
 `host`. The search needs `insight.evt.get`, like any other.
+
+### Read more than one page of a search
+
+`search.query@1` returns one page and no token for the next one. The pages of
+a plain search do not follow the order of time, so moving the start of the
+window to the last row you got can skip rows, and nothing in the answer shows
+it. Sort the search on the event's time instead: a sorted search reads its
+whole window before it answers, or fails, and returns the oldest rows first.
+Then each page can start at the time of the last row of the page before.
+
+This activity lists every run of a file in the last day, with
+`max_calls = 8` in its `[reads.search]`:
+
+```python
+import re
+
+
+def runs_of(ctx, inputs):
+    sha256 = inputs["hash"].lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        return {"runs": [], "complete": False, "maybe_skipped": False}
+    query = (f'plat == windows | CODE_IDENTITY | event/HASH == "{sha256}" '
+             '| routing/event_time as t routing/hostname as host ORDER BY(t) LIMIT 100')
+    start, seen, runs, maybe_skipped = ctx.clock - 86_400_000, set(), [], False
+    for n in range(8):
+        page = ctx.read("search", {"query": query, "start_ms": start,
+                                   "end_ms": ctx.clock, "limit": 100}, key=f"page-{n}")
+        maybe_skipped = maybe_skipped or page["partial"]
+        new = [row for row in page["rows"] if row["mtd"]["id"] not in seen]
+        if not new:
+            return {"runs": runs, "complete": True, "maybe_skipped": maybe_skipped}
+        seen.update(row["mtd"]["id"] for row in new)
+        runs += [{"host": row["data"]["host"], "at": row["data"]["t"]} for row in new]
+        last = page["rows"][-1]["data"]["t"]
+        if last // 1000 == start // 1000:
+            break
+        start = last
+    return {"runs": runs, "complete": False, "maybe_skipped": maybe_skipped}
+```
+
+- The window counts whole seconds, so a page starts again with the rows of
+  the last second of the page before. `seen` drops them by `mtd.id`.
+- The list ends when a page brings no new row. A page that is cut at 48 KiB
+  has fewer rows than `limit` and is not the last one.
+- More rows than one page in a single second stop the loop, and
+  `complete` is `false`.
+- `complete` says that the pages ended. It does not cover single events over
+  512 KB that the search service skipped. `partial` is the only sign of
+  those, and a next page sets it too, so `maybe_skipped` keeps it as a
+  warning: it is `true` when one may be missing, not that one is.
+- A sorted search reads its whole window, so keep the window as short as the
+  question allows: the step waits 30 seconds for its query.
 
 ## Notify a person
 
@@ -1320,7 +1405,8 @@ connection. You need `workflow.get`, `workflow_policy.get`, `workflow.exec`
 and `workflow.evidence.get`. A successful check proves that the host answers
 and accepts the credential. It does not prove that a write will be accepted.
 A check is refused while an [emergency stop](governance.md#emergency-stop)
-holds the workflow.
+holds the workflow, while the workflow is paused, and while an update
+[waits for its review](releases.md#while-an-update-waits-for-its-review).
 
 ## Restores and callbacks
 

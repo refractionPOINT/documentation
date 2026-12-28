@@ -317,8 +317,10 @@ written in the order of the record names. If a new parent's name comes before
 its child's, the parent is refused. Write the child's policy first with
 `limacharlie hive set`, then sync again.
 
-If the child's policy requires review, the parent stays refused until someone
-approves the child's release.
+If the child's policy requires review, a parent that pins the child's new
+package stays refused until someone approves the child's release. The versions
+that ran before [go on](releases.md#while-an-update-waits-for-its-review) until
+then.
 
 To stage a rollout, keep one rendered file per ring, such as
 `global/hives/workflow-score-entity-canary.yaml` and
@@ -385,6 +387,11 @@ same. It leaves out what each organization sets for itself, such as `paused`,
 difference does not mean that an organization needs a write. When a child
 workflow keeps this one `blocked` or `revoked`, `blocking_child` names it by
 its alias. Check that child's activation next.
+
+While an update waits for its review in an organization, the row's `state` and
+package are those of the update. `waiting_since_ms` says since when it waits, and
+[`standing`](releases.md#check-activation-status) is the version that new starts
+use there until the approval. Without `standing`, nothing starts there.
 
 With `--all`, an organization whose datacenter does not answer is asked again
 up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. Such an
@@ -564,8 +571,9 @@ or write uses it.
 
 Some other changes stop the workflow with `STALE_REFERENCES` until each
 organization's policy is written again, for example a new `host` in a shared
-connection or new `columns` in a table. See
-[the full list](releases.md#when-to-write-the-policy-again). Git Sync writes
+connection. See
+[the full list](releases.md#when-to-write-the-policy-again). A new column in a
+table is not one of them: the workflows go on. Git Sync writes
 your change but skips the policy, because the policy did not change. Once the
 change has reached every organization, write the policies again:
 
@@ -579,8 +587,10 @@ asks; add `--yes` in a script. Run it once for each workflow that uses the
 record.
 
 - A policy with `require_review` waits for a review again. When a child waits
-  for its review, its parent fails with `CHILD_NOT_READY`: approve the child,
-  then send the command again.
+  for its review, its parent fails with `CHILD_NOT_READY`, or is saved with the
+  warning [`child_update_waits`](releases.md#warnings-on-a-policy-that-is-taken)
+  and still uses the child's version before. In both cases, approve the child,
+  then run the command again with a new `--results` file.
 - `--results` keeps the result of each organization in a CSV file. The same
   command with the same file goes on with those that are not `done`.
 - It exits with status 0 when all is done, 3 when the result is unknown in
@@ -705,7 +715,9 @@ limacharlie workflow fleet attention --since 7d --all --output json
   [Check the fleet](#check-the-fleet).
 
 `fleet status --health` adds to each row the workflow's last run
-(`last_run_ms`, `last_state`) and its `open_alerts`. Without
+(`last_run_ms`, `last_state`), its `open_alerts`, and `connection_problems` when
+connections to outside services
+[can't sign in](operations.md#numbers). Without
 `workflow.run.get` in an organization, the row has `health_withheld`.
 `health_unsupported` means that the region cannot tell yet, so a missing last
 run does not mean that the workflow never ran. A row with `stop` is a workflow

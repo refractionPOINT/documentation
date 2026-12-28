@@ -272,8 +272,8 @@ Log one summary, not one line per item: a recording keeps only
 `sensor.list@2`, `adapter.list@1` and `cases.notes@1` return one page at a
 time. A flow cannot loop, so read the pages in an activity with `ctx.read`
 and pass each page's `cursor` back until it is empty. `search.query@1` has no
-cursor: it returns at most 100 rows, and `partial: true` says that more
-matched. Narrow the query or the time window instead.
+cursor; see
+[Read more than one page of a search](actions.md#read-more-than-one-page-of-a-search).
 
 ```toml
 [reads.sensors]
@@ -1008,7 +1008,8 @@ if w.branch("lost_race", not res["ok"]):
   `delete` removes it.
 - Preconditions: `if_etag` or `if_absent`, never both.
 - One write holds up to 32 operations over at most 4 tables, each
-  `(table, key)` once. It is all or nothing. A failed precondition writes
+  `(table, key)` once, also when two aliases name the same table. It is all or
+  nothing. A failed precondition writes
   nothing and returns `{"ok": false, "conflicts": [{table, key, reason}]}`
   with the reason `etag_mismatch`, `exists`, `absent` or `table_full`.
   Branch on `res["ok"]`. A type error fails the step with `table_invalid`.
@@ -1234,13 +1235,27 @@ publish the parent. To move it to a new child configuration, write the
 parent's policy again. When the parent is cancelled or reaches its deadline,
 the child stops too. Children can nest 4 levels deep.
 
+**A paused child** holds every workflow that starts it, at any depth:
+
+- The parent is `blocked` with the reason `POLICY_PAUSED`, and `blocking_child`
+  names the child. A start of the parent is refused with `POLICY_PAUSED` and the
+  field `children.<alias>`.
+- A run of the parent that is under way ends when it comes to the step of the
+  child: `blocked`, with `authorization_revoked`. Runs of the child that had
+  begun go on.
+- The parent's schedule stays armed. The slots during the pause start nothing.
+- When the pause ends, the parent is ready again, with no write and no review.
+- Until then, a changed policy of the parent is refused with
+  `CHILD_NOT_READY`. You can still pause the parent or roll it back.
+
 Every child run is a run of its own: it counts toward the child's
 `max_starts_per_hour` and the monthly run limits. A `map` over 200 items that
 calls a child starts 200 more runs.
 
 ## Compile diagnostics
 
-Every error names the place and says what to write instead. The most common
+Every error names the place and says what to write instead, on your machine and
+in the [regional build](testing.md#the-regional-build-gate). The most common
 codes:
 
 | Code | Fix |
