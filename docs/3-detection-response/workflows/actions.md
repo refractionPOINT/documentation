@@ -478,10 +478,6 @@ A refusal says why, and then nothing was changed: `adapter_not_found`,
 `access_denied`, `unauthorized_acl_tag` or `invalid_request`. The step ends at
 once. `destination_busy` is sent again within the step's time limit.
 
-`adapter_changed` can also appear when nobody edited the adapter: the first
-error that the adapter reports after its record was saved can count as a
-change too. Nothing was switched. Run the workflow again.
-
 These operations have no destination receipt lookup. An uncertain update stays
 unresolved and is not automatically sent again. A later read showing the
 desired setting cannot prove which caller changed it.
