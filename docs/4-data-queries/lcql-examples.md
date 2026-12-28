@@ -231,16 +231,16 @@ Some events hold a list, such as the connections of a `NETWORK_CONNECTIONS` even
 | Path | What it reads |
 |------|---------------|
 | `event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT` | The port of the first item only. Positions start at `0`. |
-| `event/NETWORK_ACTIVITY/*/DESTINATION/PORT` | Any item. In a filter, the event matches when any item does. |
+| `event/NETWORK_ACTIVITY/*/DESTINATION/PORT` | Any item. It reads the same values as a path with no position. |
 | `event/NETWORK_ACTIVITY/DESTINATION/PORT` | No position: the port of every item. |
 
-In a filter, a path without a position matches when any item matches. This finds the events with a connection to port 443, wherever it is in the list:
+In a filter, a path without a position, or with `*`, matches when any item matches. This finds the events with a connection to port 443, wherever it is in the list:
 
 ```lcql
 -1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/DESTINATION/PORT == 443 | COUNT(event) as Connections
 ```
 
-In the selected fields, `GROUP BY` and aggregations, a path without a position returns the value of every item. An event with one item gives that value. An event with several items gives the list of their values, so in a `GROUP BY` it lands in a group of its own for that whole list. To group by one item, name its position:
+In the selected fields, `GROUP BY` and aggregations, a path without a position, or with `*`, returns the value of every item. An event with one item gives that value. An event with several items gives the list of their values, so in a `GROUP BY` it lands in a group of its own for that whole list. To group by one item, name its position:
 
 ```lcql
 -1h | * | NETWORK_CONNECTIONS | * | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT as Port COUNT(event) as Connections GROUP BY(Port) ORDER BY(Connections desc) LIMIT 10
@@ -749,12 +749,12 @@ When the `LIMIT` of an aggregation leaves out some of its groups, the [Search AP
 | Field | Meaning |
 |-------|---------|
 | `value` | The query's `LIMIT`, which is also the number of groups returned. |
-| `groupsTotal` | How many groups the aggregation has in total. If the response also has a `partial` object (see below), some groups were never built and the real number can be higher. |
+| `groupsTotal` | How many groups the aggregation has in total. If the response also has a `partial` object (see below), the real number can be higher. |
 | `ordered` | `true` when an `ORDER BY` chose the returned groups. `false` means they are any `value` of the groups, not the largest ones. |
 
 The object is present only when groups were left out. A `LIMIT` at or above the number of groups does not add it, and neither does a `LIMIT` on a query that does not aggregate. It is not an error: the values of every returned group are complete.
 
-A result that is missing data the query asked for is marked differently, with a `partial` object in the same response. For an aggregation this happens when it reaches one of the [aggregation limits](query-limits-and-performance.md#aggregation-limits): `partial.reasons` then names the limit (`aggregation_group_limit`, `aggregation_memory_limit` or `aggregation_unique_limit`), and the groups that were built are still returned. For the group and memory limits, the response's `error` also says which limit was reached. A response can have both objects. A `LIMIT` that leaves out groups never adds `partial` by itself.
+A result that is missing data the query asked for is marked differently, with a `partial` object in the same response, and a response can have both. A `LIMIT` that leaves out groups never adds `partial` by itself.
 
 To make a query with a `LIMIT` faster or cheaper, see [Make LIMIT Queries Scan Less](query-limits-and-performance.md#make-limit-queries-scan-less).
 
