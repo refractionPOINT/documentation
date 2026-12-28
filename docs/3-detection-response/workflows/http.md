@@ -47,9 +47,16 @@ operations = ["http.get@1", "http.send@1"]
 [reads.ticket]
 operation = "http.get@1"
 binding = "tickets"
-projection = ["/json", "/status"]
+projection = ["/json", "/status", "/omitted"]
 max_calls = 1
 ```
+
+Keep `/omitted` in the projection. When an answer contains the connection's
+credential, Workflows withholds the whole body and sets `omitted: withheld`.
+Without `/omitted` the read keeps only its status and nothing says why, so a
+step that reads a field of `json` fails with `invalid_output`. Test services
+that echo the request back, such as httpbin.org, do this on every call that
+carries the token. See [The credential](#the-credential).
 
 Each organization declares the connection and grants it. Create the Secret
 `ticketing-token` first, then write these records:
@@ -264,7 +271,7 @@ an activity uses lists the path templates it may ask in `paths`:
 operation = "http.get@1"
 binding = "tickets"
 paths = ["/v2/tickets/{id}"]
-projection = ["/json", "/status"]
+projection = ["/json", "/status", "/omitted"]
 max_calls = 8
 ```
 

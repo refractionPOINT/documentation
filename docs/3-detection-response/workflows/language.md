@@ -402,7 +402,7 @@ file and waits up to 30 minutes for the verdict, checking every 30 seconds:
 [reads.job]
 operation = "http.get@1"
 binding = "sandbox"
-projection = ["/json", "/status"]
+projection = ["/json", "/status", "/omitted"]
 max_calls = 1
 ```
 

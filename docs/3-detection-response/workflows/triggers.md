@@ -175,7 +175,29 @@ event that arrives before then doesn't start the workflow, and isn't caught up
 later. When you test a new rule, wait about 10 seconds before you send the
 test event, or send it again.
 
-`detection.get@1` does not return that event, so pass what the workflow
+A new organization has no sensor to raise a detection. To try a rule there,
+write it on the `audit` target, which fires on changes to the organization
+itself. This rule fires when somebody saves a Secret, also a new value of
+one, and passes the Secret's name:
+
+```yaml
+detect:
+  target: audit
+  event: hive_set
+  op: is
+  path: entity/hive_name
+  value: secret
+respond:
+  - action: start workflow
+    workflow: my-workflow
+    inputs:
+      secret: '{{ .entity.hive_record_name }}'
+```
+
+Name the rule in the policy's `dr_rules`, then save any Secret, for example
+with `limacharlie secret set`, to start a run.
+
+`detection.get@1` does not return the detection's original event, so pass what the workflow
 needs in `inputs`. One line passes the whole event with its JSON types:
 
 ```yaml
@@ -230,7 +252,7 @@ gives fewer reasons.
 A start is also refused when a value that the rule rendered can't be used, for
 one of the reasons in this table. For now, such a refusal sends no event. It is
 only in the organization's error list, under **Platform Logs > Errors** in the
-web app or with `limacharlie org errors`.
+web app or with `limacharlie org errors`, which needs `audit.get`.
 
 | Reason | Cause |
 | --- | --- |
