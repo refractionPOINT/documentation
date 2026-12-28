@@ -162,8 +162,9 @@ inspect_seconds: 86400
 
 In the console, open the workflow, select the **Settings** tab and
 **Edit policy**, and turn on **Keep step data**. **Keep step data for
-(hours)** is 24 by default and up to 168. Saving writes these two settings. A
-run page that shows **Values hidden** because step data was off links there.
+(hours)** takes 1 minute to 168 hours, 24 hours by default. Saving writes these
+two settings. A run that began with step data off says "Step data was not
+kept for this run", and links there.
 
 - Turning it on applies to the runs that begin once the new release is
   active, after its [review](releases.md#optional-review) when the policy
