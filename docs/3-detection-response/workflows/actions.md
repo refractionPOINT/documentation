@@ -97,7 +97,7 @@ again gets the same answer. The step fails at once with the reason, and its
 
 | Reason | Meaning |
 | --- | --- |
-| `access_denied` | The identity lacks a permission, or the organization is on hold. Right after an organization subscribes to Cases, its case steps can answer this for up to 5 minutes: wait, and run it again. |
+| `access_denied` | The identity lacks a permission, or the organization is on hold. |
 | `invalid_request` | The destination does not take these arguments |
 | `case_not_found` | A write names a case that the organization does not have |
 | `case_changed` | `cases.update@2`, `cases.merge@2`: a case changed after the workflow read it |
