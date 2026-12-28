@@ -169,6 +169,12 @@ the API or `detection.get@1` was stored, and storing adds fields such as
 or `gen_time`. Test a rule with a detection as it was raised, not one read
 back from storage.
 
+A new or changed rule usually takes effect a few seconds after you save it.
+That holds for every D&R rule, not only for those that start workflows. An
+event that arrives before then doesn't start the workflow, and isn't caught up
+later. When you test a new rule, wait about 10 seconds before you send the
+test event, or send it again.
+
 `detection.get@1` does not return that event, so pass what the workflow
 needs in `inputs`. One line passes the whole event with its JSON types:
 
