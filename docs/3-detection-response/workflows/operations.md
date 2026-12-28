@@ -802,15 +802,17 @@ blocks or fails a run.
 ### Hear about failures without a channel
 
 A workflow without `monitor.channel` tells nobody when a run fails or a
-start is lost, and [health](#numbers) covers only the last hour. These events
-go to the `deployment` stream all the same. This rule raises a detection for
-every one of them, so your usual outputs carry it:
+start is lost. [Health](#numbers) has to be asked and keeps counts, while
+these events go to the `deployment` stream as they happen, one for each
+occurrence, with or without a channel. This rule raises a detection for every
+one of them, so your usual outputs carry it:
 
 ```yaml
 detect:
   target: deployment
   events:
     - workflow_run_failed
+    - workflow_failures_suppressed
     - workflow_run_unclear
     - workflow_trigger_refused
     - workflow_starts_late
@@ -828,6 +830,7 @@ respond:
 | Event | What happened | Fields to read |
 | --- | --- | --- |
 | `workflow_run_failed` | A run ended `failed`, `timed_out` or `blocked` | `workflow`, `run_id`, `state`, `reason`, `subject` |
+| `workflow_failures_suppressed` | More than 60 runs of the workflow failed in a minute: the others are only counted here | `workflow`, `count`, `window_s` |
 | `workflow_run_unclear` | A person has to settle an action | `workflow`, `run_id`, `at`, `effect_id`, `reason` |
 | `workflow_trigger_refused` | Workflows refused a start from one of your D&R rules | `workflow`, `rule`, `reason` |
 | `workflow_starts_late` | Starts began late, or were lost: `too_old` and `refused` count the lost ones | `workflow`, `count`, `too_old`, `refused`, `late_ms` |
@@ -839,6 +842,9 @@ respond:
 The fields are under `event/`, and `routing/event_type` names the event.
 Starts that a rule could not make itself send no event; see
 [From a D&R rule](triggers.md#refused-starts).
+`workflow_rebuild_required` warns that live workflows must be rebuilt before
+new starts are refused. It names `workflows`, not `workflow`, so add a rule
+of its own with `event: workflow_rebuild_required` and `path: event/workflows`.
 
 To watch one workflow only:
 
