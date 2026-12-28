@@ -1033,17 +1033,18 @@ max_calls = 4
 
 ```python
 def failed_logons(ctx, inputs):
-    rows, cursor, missing = [], "", 0
+    rows, count, cursor, missing = [], 0, "", 0
     for n in range(4):  # 4 full pages and their cursors fit in the 256 KiB of a step
         args = {"query": inputs["query"], "start_ms": inputs["start_ms"],
                 "end_ms": inputs["end_ms"], "limit": 50}
         page = ctx.read("logons", args | ({"cursor": cursor} if cursor else {}), key=f"page-{n}")
-        rows += page["rows"]
-        missing += sum(count for name, count in page["missing"].items() if name != "other_reasons")
+        count += len(page["rows"])
+        rows += page["rows"][:50 - len(rows)]  # one page at most: the output has 128 KiB
+        missing += sum(c for name, c in page["missing"].items() if name != "other_reasons")
         cursor = page["cursor"]
         if not cursor:
             break
-    return {"rows": rows, "complete": page["stopped"] == "end" and not missing}
+    return {"count": count, "rows": rows, "complete": page["stopped"] == "end" and not missing}
 ```
 
 `stopped` says why the page ends:
@@ -1083,6 +1084,9 @@ and the last page says `end`, the search saw everything in its window.
   that a step may read. Name the fields that the workflow needs in the query,
   so that the rows are small. The query and the cursor count toward the 8 KiB
   of the arguments of a read.
+- An activity returns at most 128 KiB, less than 4 full pages hold. Return a
+  count, a summary or the fields that the flow needs, not every row. The
+  example returns the count of all rows and the rows of one page.
 
 ## Notify a person
 
