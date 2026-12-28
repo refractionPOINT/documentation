@@ -494,8 +494,9 @@ what happens:
   each local time. A time that the clocks skip starts right after the jump,
   and one that they repeat starts the first time only. Several skipped times
   are one start.
-- **`*` or `*/n`**: the schedule goes on through the change. Nothing starts
-  for the skipped hour, and the repeated hour counts twice.
+- **`*`, `*/n` or all 24 hours (`0-23`)**: the schedule goes on through the
+  change. Nothing starts for the skipped hour, and the repeated hour counts
+  twice. Any other range, such as `1-23/2`, is fixed hours.
 
 ### Late and missed slots
 
