@@ -563,11 +563,11 @@ lock-version = "1.0"
 name = "mspkit"
 version = "1.0.0"
 wheels = [{name = "mspkit-1.0.0-py3-none-any.whl", size = 1151, hashes = {sha256 = "<sha256 of the file>"}}]
-dependencies = [{name = "other"}]
 ```
 
-`dependencies` names the packages that this one needs. Each of them has an
-entry too, and every entry must be needed. `pyproject.toml` names the direct
+A package that needs others names them in its entry, such as
+`dependencies = [{name = "other"}]`. Each of them has an entry too, and every
+entry must be needed. `pyproject.toml` names the direct
 ones with exact versions, such as `dependencies = ["mspkit==1.0.0"]`, without
 `[build-system]`, extras, markers or URLs. Then run
 `limacharlie workflow lock`. The service does not read the file that `pip lock`

@@ -385,6 +385,6 @@ fails nothing. See [Tests and local runs](testing.md).
 
 ## Older packages
 
-To use `except Failed` in a workflow built before it existed, lock and build
-it again with a current `limacharlie` CLI. Until then, the old package keeps
-running as it is.
+To use `except Failed` in a workflow built before it existed, run
+`limacharlie workflow lock --upgrade` with a current CLI and build it again.
+Until then, the old package keeps running as it is.
