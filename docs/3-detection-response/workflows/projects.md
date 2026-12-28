@@ -346,7 +346,8 @@ can also write, build and test the project in the console.
 the toolchain nor CPython 3.13, so a job that only deploys needs just
 `pip install limacharlie`. If the project has Python packages, run
 [`deps fetch`](#dependencies) before them. It needs pip or `uv`, and any Python
-that runs the CLI. A job that runs `workflow test` needs both. In
+that runs the CLI. A job that runs `workflow test` needs the toolchain and
+CPython 3.13. In
 GitHub Actions, the CLI refuses the Python of `actions/setup-python`, because
 other users can write to its folder. Run the job in the `python:3.13`
 container, or install the Python with `uv python install 3.13`.
