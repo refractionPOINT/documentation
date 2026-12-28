@@ -96,10 +96,17 @@ For pyarrow, use pandas.
 
 ## What is left out of a package
 
-- **Hidden files**, whose name or folder starts with a dot, are left out.
-  Nothing says so when you build. A package that reads one at run time fails
-  with its own error.
-- **Commands** that a package installs (`scripts`) are left out too.
+Only the package itself is installed. A build leaves out these files and
+doesn't list them:
+
+- **Hidden files**, whose name or folder starts with a dot. A package that
+  reads one at run time fails with its own error.
+- **Commands** that a package installs (`scripts`).
+- **Files for other places of a machine**, such as data and headers that a
+  wheel puts outside the package.
+
+A wheel that has a library or a module in one of these places is refused; see
+[When a build refuses a package](#when-a-build-refuses-a-package).
 
 ## What the author sees when a package fails
 
@@ -116,11 +123,32 @@ the error.
 ## When a build refuses a package
 
 A build refuses a package that can't work in a step, with the reason
-`package_refused`. The message names the package and what is wrong, with a hint
-of what to do. For example:
+`package_refused`. The message names the package and what is wrong, and a hint
+says what to do. For example:
 
-- `The package "polars-runtime-32" has a file of more than 128 MiB, the most that a step can have.`
+- `The package "pandas" has a file whose path is longer than 256 bytes.`
 - `The package "one" has a module or file with the same name as one of the package "two".`
 
-A project locked with an older toolchain gets `invalid_package` instead, and
-the hint that the current toolchain takes more packages.
+A package is refused when:
+
+- its wheel is damaged, or doesn't follow the standard for wheels;
+- it has no wheel that runs on Linux x86-64 with glibc, or doesn't run with
+  Python 3.13;
+- a file has a name that isn't allowed, such as one with a backslash, a colon
+  or a control character, or a path of more than 256 bytes;
+- a file has more than 128 MiB;
+- all packages together have more than 384 MiB unpacked, or more than 32,768
+  files;
+- it unpacks to more than 100 times the size of its wheel;
+- it has a file that Python would run at every start (`.pth` or `.egg-link`);
+- it has a library or a module in a place of the wheel that isn't installed;
+- it has a compiled module (`.pyc`) without its source;
+- it has two modules or files with the same name, or one with the same name as
+  one of another package or of your own code;
+- `pylock.toml` lacks a package or a version that it needs;
+- the descriptions of all packages (`METADATA`) are more than the platform
+  reads.
+
+A project locked with an older toolchain gets `invalid_package` instead. Its
+message doesn't name the package, and a hint says to move the project to the
+current toolchain.
