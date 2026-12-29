@@ -413,6 +413,8 @@ Returns (`HttpResponse`):
 | `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `ioc.prevalence@1`
 
@@ -745,7 +747,7 @@ Takes (`SearchInput2`):
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `cursor` | no | text, up to 4,608 characters |
+| `cursor` | no | text, up to 6,144 characters |
 | `end_ms` | yes | time in milliseconds since 1970 |
 | `limit` | no | whole number, 1 to 100 |
 | `query` | yes | text, 1 to 8,192 characters |
@@ -757,7 +759,7 @@ Returns (`SearchResult2`):
 | Field | Always there | Value |
 | --- | --- | --- |
 | `count` | yes | whole number, 0 or more |
-| `cursor` | yes | text, up to 4,608 characters |
+| `cursor` | yes | text, up to 6,144 characters |
 | `missing` | yes | object |
 | `missing.large_events` | yes | whole number, 0 or more |
 | `missing.large_rows` | yes | whole number, 0 or more |
@@ -1147,6 +1149,8 @@ Returns (`HttpResponse`):
 | `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `jira.sync@1`
 
