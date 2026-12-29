@@ -415,8 +415,11 @@ What you see:
   entry for each limit that holds alerts now or let some expire, and the
   expired ones in `expired_last_hour`. An entry can
   exist while the limit itself is not reached, for example after an outage,
-  when old alerts wait because the room is kept for new ones. `state` stays
-  `ok` while alerts only wait, and becomes `alerting` once one expires.
+  when old alerts wait because the room is kept for new ones.
+- While the limit is reached, `state` is `alerting` from the first alert
+  that has to wait, as for every other limit. When alerts wait although the
+  limit is not reached, `state` stays `ok`, and becomes `alerting` once one
+  of them expires.
 - A waiting alert counts in `starts_held_last_hour`, never in
   `refusals_last_hour`. Each alert counts once: it waits, starts late or
   expires.

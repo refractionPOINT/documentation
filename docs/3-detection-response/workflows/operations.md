@@ -702,8 +702,11 @@ alerts now or let some expire in this clock hour or the one before:
 An alert that finds several limits reached is in the entry of the one that
 held it first. An entry does not mean that the limit is reached. After an
 outage, old alerts can wait or expire because the room is kept for new ones.
-`state` stays `ok` while alerts only wait, and becomes `alerting` once one
-expires. The field is missing when no alert waits or expired.
+While the limit itself is reached, `state` is `alerting` from the first alert
+that has to wait, with the open alert of that limit, as for every other
+limit. When alerts wait although the limit is not reached, `state` stays
+`ok`, and becomes `alerting` once one of them expires. The field is missing
+when no alert waits or expired.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With
