@@ -681,15 +681,25 @@ can read:
 limacharlie workflow fleet attention --all
 limacharlie workflow fleet attention --kind waiting --workflow contain-host --group "$GROUP"
 limacharlie workflow fleet attention --since 7d --all --output json
+limacharlie workflow fleet attention --kind waiting_for_sandbox --all
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
   since `--since`, up to 30 days. A longer `--since` is refused. `waiting` are the runs that wait for an
   approval or an answer, and `unclear` those with a change that nobody knows
   happened. These two are listed however old they are.
-- A run is in one kind at a time. While a person has to settle its outcome it
+- A run is in one of these three kinds at a time. While a person has to settle its outcome it
   is `unclear`, not `failed`. Then it goes by how it ends: a run that
   completes is in none.
+- `waiting_for_sandbox` are the runs with a Python step that has
+  [waited for a sandbox](operations.md#steps-that-wait-for-a-sandbox) for more
+  than 5 minutes. They go on by themselves, so they are listed and counted
+  only when you ask for them with `--kind waiting_for_sandbox`. Such a run can
+  also be `waiting` or `unclear`, and then has a row in both, so don't add up
+  the kinds to a number of runs. The row is the top-level run, also when the
+  step is in a child run. Its `waiting_since_ms` is since when its step that
+  has waited longest waits. An organization with more waiting steps than one
+  list reads is in `incomplete`, as for the two lists below.
 - Counts stop at 100 for each kind and organization. `at_least` says that
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
