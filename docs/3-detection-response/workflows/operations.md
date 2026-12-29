@@ -413,8 +413,8 @@ first. These failures have one:
   or write a file. These classes have other causes too, so check the line in
   `frames`. When the class is one of a failed connection, such as the
   `ConnectionError` of `requests.get`, the job's `detail` is `no_network`: a
-  step has no network. Call the service with `http.get@1` or `http.send@1`
-  and a [connection](http.md).
+  step has no network. Call the service with `http.get@1`, `http.query@1` or
+  `http.send@1` and a [connection](http.md).
 
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
@@ -472,7 +472,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
 | `not_ready` | A `w.poll` ran out of time, and no answer met its condition | Give the poll more time, or check the service |
 | `http_refused` | An outside service answered a [`http.get@1`, `http.query@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page shows what the service said. Fix the request or the account, and start again |
-| `redirect_refused` | An `http.get@1` got a redirect, which is never followed | Point the connection or the path at the final address |
+| `redirect_refused` | An `http.get@1` or `http.query@1` got a redirect, which is never followed | Point the connection or the path at the final address |
 | `address_refused`, `no_ipv4_address` | The host resolves to an address that is [not public](http.md#where-it-connects), or has no IPv4 address. Nothing was sent. | Check the host and its DNS |
 | `capacity_busy` | The organization's or the host's [call limit](http.md#limits) stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
 | `not_applied` | A write whose outcome was unknown did not happen: a person [said so](#settle-it-as-applied-or-not-applied), or a check proved it | Start again, or catch it with [`except Failed`](failures.md) |
@@ -1493,7 +1493,8 @@ the same `--decision-id`: nothing is done twice.
   must be somebody who [could have given that approval](#who-can-decide).
   Otherwise the send is refused with `DECIDER_NOT_ALLOWED`. An action whose approval has
   expired asks for it again, for exactly the same action, and goes out only
-  once it is given.
+  once it is given. A "send" about many is no approval where the policy names
+  `approvers`: such an action asks for its approval again.
 - **Drop:** the step ends `failed` with the reason `restored_unclear`
   (`cancelled` in a run that was cancelled or stopped), no handler takes over,
   and nothing after it runs. It never says "not sent": the action may have

@@ -577,7 +577,7 @@ release, so you can see whose work you approve:
   names the policy fields that the save changed, never their values, and
   `added` and `removed` count grants as `grant_changes` does. `child` names
   the child workflow when the save was to its policy, and `yours` marks your
-  own saves. It lists at most 32: `policy_saves_more` says there were more,
+  own saves. It lists at most 32: `policy_saves_more` counts the saves left out,
   and saves that only changed a live control such as a pause are left out
   first.
 - `approval_taken_back`: the last approval that somebody took back since

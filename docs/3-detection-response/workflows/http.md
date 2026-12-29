@@ -356,8 +356,9 @@ page = await w.read("read_logs", "logs", args={"entry": "log_entries",
     "json": {"filter": 'severity>=ERROR', "pageSize": 100}}, timeout_s=300)
 ```
 
-The policy lists `http.query@1` in `operations` and the host in
-`http_hosts`, as for `http.get@1`.
+The policy lists `http.query@1` in `operations`. Because this connection
+signs in to Google, `http_hosts` lists both hosts:
+`[logging.googleapis.com, oauth2.googleapis.com]`.
 
 ### An entry of `reads`
 

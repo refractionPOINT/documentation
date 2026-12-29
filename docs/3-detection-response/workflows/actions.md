@@ -1484,7 +1484,8 @@ connection:
   prove that a write will be accepted.
 - **A connection to an [outside service](http.md)**: the check does not call the
   service. `--operation` is `http.get@1` when the package declares a read on the
-  connection, or `http.send@1` when `operations` of the connection in
+  connection, `http.query@1` when it declares an `http.query@1` read, or
+  `http.send@1` when `operations` of the connection in
   `workflow.toml` lists it. When something is wrong, the answer has a `code` and
   a `message` that says what to correct. When it is `ok`, `checked` says what
   that stands on:
