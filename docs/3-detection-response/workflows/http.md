@@ -5,8 +5,8 @@ description: Call an outside HTTPS service from a workflow, with a credential ke
 # HTTP to outside services
 
 An MSSP's tenants use their own ticket systems, chat tools and in-house
-services. `http.get@1` and `http.send@1` let one workflow read from and write
-to them, with the credential of each tenant kept in that tenant's
+services. `http.get@1`, `http.query@1` and `http.send@1` let one workflow
+read from and write to them, with the credential of each tenant kept in that tenant's
 [Secrets](../../7-administration/config-hive/secrets.md). The workflow code
 names only a connection alias. Each organization maps it to its own host and
 credential, and its policy lists the hosts the workflow may reach.
@@ -352,8 +352,8 @@ max_calls = 5
 ```
 
 ```python
-page = await w.read("logs", args={"entry": "log_entries",
-    "json": {"filter": 'severity>=ERROR', "pageSize": 100}})
+page = await w.read("read_logs", "logs", args={"entry": "log_entries",
+    "json": {"filter": 'severity>=ERROR', "pageSize": 100}}, timeout_s=300)
 ```
 
 The policy lists `http.query@1` in `operations` and the host in
@@ -637,7 +637,7 @@ three operations, in `credential_fields` of the call: "The workflow reads
 
 A named credential stays between the steps and outside services. The steps
 of the run, the code of activities and child workflows get it, and it can go
-out in another `http.get@1` or `http.send@1`. Everywhere else `[redacted]`
+out in another `http.get@1`, `http.query@1` or `http.send@1`. Everywhere else `[redacted]`
 stands in its place, also inside a longer text, escaped or in base64: in
 history, step values, the run's output, activity logs, approvals, evidence
 and the run's subject. A text shorter than 6 bytes, and a number, are

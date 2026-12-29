@@ -176,7 +176,7 @@ Three more reasons are about timing and versions, not about the request:
   at the moment (`channel_busy`) for the `notify.` operations. The `notify.`
   operations, `cases.create@1` and `cases.note@2` also answer it when the
   platform could not get a token for the extension at the moment, and
-  `http.get@1` and `http.send@1` when the token service of the
+  `http.get@1`, `http.query@1` and `http.send@1` when the token service of the
   connection is away (`token_unavailable`). Workflows sends
   the same change again under the same key, under the same approval while it
   is valid, and uses no `retry`. It waits as it does for a
@@ -319,6 +319,7 @@ operation, and the error lists the codes it takes.
 | `cases.update@2` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
 | `event.around@2` | `access_denied` |
 | `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
+| `http.query@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
 | `lookup.get@1` | `lookup_too_large`, `lookup_value_too_large` |
 | `mail.copies@1` | `access_denied`, `mail_not_enabled`, `request_refused` |
