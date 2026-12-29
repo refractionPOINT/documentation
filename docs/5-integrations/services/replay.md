@@ -230,6 +230,8 @@ Requirements:
 
 - Reading Organization lookups in Replay must be enabled for your Organization. Contact LimaCharlie support to enable it. Requests that do not set `use_org_lookups` behave the same whether or not it is enabled.
 - The credentials making the request need the `lookup.get` [permission](../../8-reference/permissions.md).
+- If a lookup has `acl:` tags, the credentials must also be a member of every scope it is tagged with, see [Resource ACLs](../../7-administration/access/resource-acls.md). Otherwise the request fails: Replay does not run the rule without the lookup.
+- With a segmented API key, only the lookups that key created can be read. Any other lookup is reported as not existing.
 
 How the lookups are resolved:
 
@@ -241,7 +243,7 @@ Limits:
 
 - up to 32 lookups read from the Organization per request
 - up to 250,000 indicators per lookup
-- the lookups a rule reads, inline and from the Organization together, must be at most 2 MiB once compressed
+- the lookups a rule reads, inline and from the Organization together, must be at most 512 KiB once compressed. As a guide, 90,000 random IP addresses fit and 100,000 do not
 
 Errors fail the request before any events are processed, and the response's `error` explains why. Check `error` rather than relying on the HTTP status, which is `400` for some causes and `200` for others:
 
@@ -249,9 +251,10 @@ Errors fail the request before any events are processed, and the response's `err
 |---|---|---|
 | Not enabled for the Organization | `200` | `lookup "suspicious-domains": reading the organization's lookups in replay (use_org_lookups) is not enabled for this organization` |
 | Missing `lookup.get` | `400` | `lookup "suspicious-domains": reading the organization's lookups in replay requires the lookup.get permission` |
+| Not a member of the lookup's ACL scopes | `400` | `lookup "suspicious-domains": reading it in replay requires membership of the acl scopes it is tagged with` |
 | The lookup does not exist | `400` | `lookup "suspicious-domains" does not exist in the organization` |
 | Too many indicators in one lookup | `200` | `lookup "top-domains" has 1000000 entries, more than replay reads (max 250000)` |
-| Lookups too large once compressed | `400` | `the lookups the rule reads are about 2400000 bytes compressed, more than replay sends to workers (max 2097152)` |
+| Lookups too large once compressed | `400` | `the lookups the rule reads are about 568000 bytes compressed, more than replay sends to workers (max 524288)` |
 
 #### Example: Domain Lookup Against Sample Events
 
