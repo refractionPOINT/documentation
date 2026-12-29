@@ -162,7 +162,7 @@ first. It leaves the list when the last wait is answered or expires, or the
 run is cancelled. A signal counts as answered once it is accepted.
 `--workflow`, `--release-sha256`, `--source-oid`, `--from-ms` and
 `--until-ms` combine with it, and each run's `pending_approvals` says what you
-can approve.
+can approve, and [whether you may decide](#whether-you-may-decide) each one.
 
 `--waits-for approval` lists only the runs that wait for an approval. `signal`
 and `outcome` (a write to settle) work the same, and the option can be
@@ -175,7 +175,33 @@ and `run get` show each run's kinds in
 `waits_for`. With these options a page can be short, or empty, and still have
 a `cursor`: read on while there is one. The counts look at the newest 20,000
 waits. With more, they have `incomplete: true` and say "at least". They
-follow the other filters, but not `--waits-for`.
+follow the other filters, but not `--waits-for` or `--waits-on`.
+
+`--waits-on` tells your approvals from those of others:
+
+- `--waits-on caller` leaves out the approvals that you may not decide now. An
+  approval of which the platform cannot tell stays in.
+- `--waits-on others` lists the runs that wait for an approval, and for none
+  that you may decide. With a `--waits-for` that leaves out `approval` it is
+  refused.
+- It narrows the approvals alone: a signal or an outcome is listed as
+  `--waits-for` says. So with `--waits-for approval` no run is in both lists.
+  Without it, a run that waits for the approval of somebody else and also for
+  a signal or an outcome is in both.
+
+`wait_counts` splits the approvals the same way: `on_caller` counts what
+`--waits-on caller` lists for approvals, `on_others` what `--waits-on others`
+lists, and `on_caller_or_outcome` what `--waits-on caller` lists for approvals
+and outcomes together. `on_caller` and `on_others` add up to `approval` when
+the counts are not `incomplete`. A run moves from one to the other when an
+approval is [escalated](requests.md#remind-and-escalate) to you. Without
+`workflow.approve` all approvals are those of others. `--waits-on` sets
+`--state needs_person` and `--top-level` too. In the API it is `waits_on`, with
+`state: "needs_person"` and `top_level: true`.
+
+```bash
+limacharlie --oid "$OID" workflow run list --waits-for approval --waits-on caller --wait-counts
+```
 
 A run that waits for a person has `waiting_since_ms` in `run get`, and in
 `run list` in its default order: when the oldest of its waits that still
@@ -1116,6 +1142,39 @@ in quotes, so a value cannot pass for the author's words. A value comes from
 the run and can hold text that someone outside wrote. The reason is part of
 what you approve. See [Say why the run asks](requests.md#say-why-the-run-asks).
 
+### A note with a decision
+
+Say why you deny with `--note`, one line of plain text of 1 to 512
+characters:
+
+```bash
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" \
+  --approval-id "$(jq -r .approval_id job.json)" \
+  --intent-sha256 "$(jq -r .intent_sha256 job.json)" \
+  --decision deny --note "Not during the change freeze" --idempotency-key "$KEY"
+```
+
+- `run events` shows it as `decision_note` beside `decided_by`, and so does
+  `run jobs` until the workflow goes on after the denial.
+- An approval takes no note, and is refused with `REQUEST_INVALID` and the
+  field `note`. A note on an approval would read like a condition that nobody
+  checks.
+- It is for people. No workflow can read it: it is in no output of the
+  approval step, in no input of a handler or a child, and no `ai.ask` step,
+  message or health event gets it.
+- A note is content of the run. A run that a
+  [rule match on restricted content](triggers.md#from-a-dr-rule) started
+  shows it only to those who may see the rest of the run.
+- The same idempotency key with another note is another request, and is
+  refused with `KEY_REUSED`.
+
+The answer of a decision has what a record of it elsewhere needs, such as an
+audit log: `workflow`, and `operation`, such as `sensor.isolate@1`. Both come
+from the workflow, not from the data of the run. `operation` is absent for an
+approval that covers no single operation. `content_restricted: true` says that
+the run had access scopes when the decision was recorded: leave the note out
+of such a record then. The same request once more gets the same answer.
+
 ### Who can decide
 
 A user or an API key with `workflow.run.get` and `workflow.approve` can
@@ -1133,8 +1192,8 @@ The policy can narrow this to named people with
 [`approvers`](requests.md#choose-who-may-approve). Somebody who is not on the
 list is refused with `DECIDER_NOT_ALLOWED` and the field `approvers`. The
 approval's `deciders` shows who may decide, who is added at an escalation
-(`escalation_entries`, at `escalates_at_ms`), and whether you may decide now
-(`may_decide`).
+(`escalation_entries`, at `escalates_at_ms`), and
+[whether you may decide now](#whether-you-may-decide).
 
 Each person votes once. If an approval needs several votes, each must come
 from a different person, and whoever started the run may be one of them. A
@@ -1151,6 +1210,31 @@ The event of each vote and decision names who cast it in `decided_by`:
 An old approval cannot authorize a changed intent, another branch or a later
 run. A denied, expired or cancelled approval does not permit the effect to run.
 A release review and a run approval are separate decisions.
+
+#### Whether you may decide
+
+Each of a run's `pending_approvals` (`run list`, `run get`) and the
+`deciders` of `run approval` have `may_decide`. When it is `false`,
+`cannot_decide` says why. A decision that is refused with
+`DECIDER_NOT_ALLOWED` has the same word in `cannot_decide`:
+
+| `cannot_decide` | You |
+| --- | --- |
+| `not_listed` | are not one of the policy's `approvers`, and no escalation adds you |
+| `not_yet` | may decide once the approval is escalated to you: at `may_decide_from_ms` of the pending approval, or `escalates_at_ms` of `deciders` |
+| `already_voted` | voted on this approval already, with any of your keys |
+| `unnamed` | are somebody of whom the platform cannot tell who they are |
+
+- No `may_decide` means that the platform does not know, never that you may
+  not. That happens when your address could not be looked up, when a policy
+  could not be read, or when a list reads the policies of more than 64
+  workflows or takes more than 2 seconds. Show such an approval like one that
+  you may decide, without saying that you may: the vote checks it again.
+- An approval that you may not decide stays in `pending_approvals`. Show it
+  with the reason.
+- It is about who decides. An approval can still be refused for another
+  reason, such as a policy that no longer allows the run.
+- Without `workflow.approve` you see no `pending_approvals`.
 
 #### When the policy changed while the run waited
 
@@ -1524,7 +1608,8 @@ the same `--decision-id`: nothing is done twice.
 - **Who may decide:** a user or an API key with `workflow.run.get` and
   `workflow.approve`. To send an action whose approval is still valid, you
   must be somebody who [could have given that approval](#who-can-decide).
-  Otherwise the send is refused with `DECIDER_NOT_ALLOWED`. An action whose approval has
+  Otherwise the send is refused with `DECIDER_NOT_ALLOWED`, and
+  [`cannot_decide`](#whether-you-may-decide) says why. An action whose approval has
   expired asks for it again, for exactly the same action, and goes out only
   once it is given. A "send" about many is no approval where the policy names
   `approvers`: such an action asks for its approval again.
@@ -1551,6 +1636,10 @@ the same `--decision-id`: nothing is done twice.
 - **Without a decision**, a held step waits 7 days. The time limits of the
   step and its run move by as much. Then it ends as if it were dropped. When
   the run ends or is stopped first, the step ends the same way.
+- **Receipt and note:** the answer of a send or a drop of one action names
+  the `workflow` and the `operation`, as the answer of an approval does. In the
+  API, a send or a drop can say why in `note`, which shows as `decision_note`
+  like [a note with a decision](#a-note-with-a-decision).
 - **Settle it yourself:** when you find at the target that the action was
   done, [settle the step](#settle-it-as-applied-or-not-applied) as `applied`.
   Nothing sends or drops it after that.

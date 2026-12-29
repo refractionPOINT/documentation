@@ -106,9 +106,11 @@ named people:
   child's list can let in people whom the parent's list does not name.
 - When the list has fewer entries than the approval needs votes, the step ends
   with `too_few_approvers`, and nobody is asked.
-- Somebody not on the list is refused with `DECIDER_NOT_ALLOWED`. The
-  approval's `deciders` lists who may decide, and says whether you may now
-  (`may_decide`).
+- Somebody not on the list is refused with `DECIDER_NOT_ALLOWED` and the
+  `cannot_decide` reason `not_listed`. The approval's `deciders` lists who may
+  decide, and says
+  [whether you may now, and if not, why](operations.md#whether-you-may-decide).
+  `run list --waits-on caller` leaves out the approvals that are not yours.
 
 ```bash
 limacharlie --oid "$OID" workflow policy update contain-host \
