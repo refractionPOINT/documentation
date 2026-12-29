@@ -1240,7 +1240,8 @@ Writing the parent's policy pins the child release that is active at that
 moment. To move the parent to a new child package, repeat steps 2 to 5 and
 publish the parent. To move it to a new child configuration, write the
 parent's policy again. A changed connection, Secret or AI agent of the child
-needs no write: the next start makes new releases of the child and the parent. When the parent is cancelled or reaches its deadline,
+needs no write: the next start makes new releases of the child and the parent,
+which wait for their approval where a policy requires review. When the parent is cancelled or reaches its deadline,
 the child stops too. Children can nest 4 levels deep.
 
 **A paused child** holds every workflow that starts it, at any depth:

@@ -400,7 +400,8 @@ now.
   `agent_changed`.
 - With `require_review`, the new release waits for an approval
   (`awaiting_review`), and the workflow starts nothing until then: the version
-  before uses a record that is no longer as it was approved. An approval is
+  before uses a record that is no longer as it was approved. This is one of the
+  cases where [nothing runs until the approval](#while-an-update-waits-for-its-review). An approval is
   always for exactly the records that the release uses. If a record changes all
   the time, the workflow keeps waiting, so use records that rarely change.
 - If you put a record back as it was, the earlier release comes back. Its
@@ -421,9 +422,9 @@ now.
 | --- | --- |
 | A new value in any Secret, including the Secret of a shared connection | No. The next read or write uses the new value, also in runs that already started. |
 | Tags or the comment of a shared connection | No |
-| The `host`, `kind`, `header` or `secret` of a shared connection | No. The next start makes a new release. |
-| A Secret, connection or `ai_agent` record deleted and recreated under the same name | No. The next start makes a new release. |
-| Any change to an `ai_agent` record that a question names, tags and comment included | No. The next start makes a new release. |
+| The `host`, `kind`, `header` or `secret` of a shared connection | No. The next start makes a new release; with `require_review`, approve it. |
+| A Secret, connection or `ai_agent` record deleted and recreated under the same name | No. The next start makes a new release; with `require_review`, approve it. |
+| Any change to an `ai_agent` record that a question names, tags and comment included | No. The next start makes a new release; with `require_review`, approve it. |
 | A Secret, connection, table or `ai_agent` record disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
 | A table deleted and recreated under the same name | Yes. The new table is empty. |
 | The draft deleted and recreated under the same name | Yes |
@@ -460,8 +461,9 @@ limacharlie --oid "$OID" workflow status get score-entity
 limacharlie --oid "$OID" workflow status list --limit 50
 ```
 
-Status needs `workflow_policy.get`. Read it to observe activation, never to
-complete it.
+Status needs `workflow_policy.get`. A read changes nothing, with one
+exception: when a connection, Secret or AI agent changed, it makes the
+[new release](#when-to-write-the-policy-again) that the next start would make.
 
 | State | Meaning |
 | --- | --- |
@@ -671,6 +673,8 @@ before may do only what its own policy and the saved policy both allow:
   update already waits changes nothing.
 - The version before was denied or revoked. An even older version never takes
   its place.
+- A connection, Secret or AI agent that the version before uses
+  [changed](#when-to-write-the-policy-again) since it was approved.
 
 **After the approval, there is no way back by itself.** The approval ends the
 version before for good. When somebody denies or revokes the update later,
@@ -812,9 +816,11 @@ Git revert of both records does the same. If the organization no longer holds
 the package, publish it again first.
 
 The current release can use the changed record too. Runs in progress that use
-the record stop with `authorization_revoked`, and the next start makes a
-[new release of the current version](#when-to-write-the-policy-again) with the
-record as it is now.
+the record stop with `authorization_revoked`. When the current version is the
+one the draft names, the next start makes a
+[new release of it](#when-to-write-the-policy-again) with the record as it is
+now. When it is a version you rolled back to, the workflow is `blocked` until
+you publish that version again or save the policy with the published one.
 
 Rolling back changes the release for new runs. It does not cancel runs
 already in progress or undo their external effects.

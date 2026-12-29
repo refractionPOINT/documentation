@@ -446,8 +446,8 @@ Declare a connection with the adapter `cases@1` in the package. It needs no
 entry in the profile. The case is created in the workflow's own organization
 with the policy's `identity`. If you delete and recreate the Secret of that
 identity, the next start makes a
-[new release](releases.md#when-to-write-the-policy-again). A new value in it
-needs nothing.
+[new release](releases.md#when-to-write-the-policy-again), which waits for its
+approval when the policy requires review. A new value in it needs nothing.
 
 A receipt proves that the case was created. It does not say whether the case
 is still open: an analyst may have changed it since.
@@ -1258,7 +1258,8 @@ in `shared_connections` in the policy. Include the hostname in `http_hosts`.
 Grant `okta.user@1` and `okta.suspend@1` on that alias and in policy.
 You can rotate the token at any time: put the new value in the same Secret.
 After you change the connection's hostname or recreate it, the next start
-makes a [new release](releases.md#when-to-write-the-policy-again).
+makes a [new release](releases.md#when-to-write-the-policy-again), which waits
+for its approval when the policy requires review.
 
 1. Read the user with `okta.user@1`. Check the directory ID, operator ID,
    account ID, status and revision. Only an active account other than the
@@ -1443,7 +1444,8 @@ write uses it, also in runs that already started, and there is nothing else to
 do. After you change the
 connection's `host`, `kind`, `header` or `secret`, or recreate the connection
 or its Secret, the next start makes a
-[new release](releases.md#when-to-write-the-policy-again). You then
+[new release](releases.md#when-to-write-the-policy-again), which waits for its
+approval when the policy requires review. You then
 [cannot roll back](releases.md#when-a-rollback-is-refused) to a release made
 before the change.
 
