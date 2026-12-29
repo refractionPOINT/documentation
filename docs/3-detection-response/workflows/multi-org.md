@@ -844,7 +844,9 @@ the tenant organization receives a `workflow_trigger_refused` event in its
 `deployment` stream with `home_oid`, `workflow`, `rule` and `reason`, at most
 once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,
 `RULE_NOT_ALLOWED`, `ORG_NOT_IN_REGION` or `QUEUE_FULL` when it is about the
-rule, its organization or the queue. Anything else, such as a paused
+rule, its organization or the queue, and `START_TOO_OLD` for an alert that
+expired while it waited. Expired alerts come in one event per workflow, rule
+and reason, with `count`. Anything else, such as a paused
 workflow, shows only the error code, for example `denied` or
 `budget_exceeded`: the tenant does not see the home organization's policy.
 Limit refusals also produce a `workflow_limit_reached` event in the home

@@ -385,17 +385,20 @@ people, webhooks and API keys are still refused at once with
 [Admission](governance.md#admission).
 
 - An alert waits at most `max_start_delay_seconds` (2 hours by default).
-  Then it expires and never runs: the rule's organization gets a
-  [`workflow_trigger_refused`](operations.md#health-events) event with
-  `START_TOO_OLD`. With `max_start_delay_seconds: 0`, an alert above the
+  Then it expires and never runs. The rule's organization, also a tenant,
+  gets a [`workflow_trigger_refused`](operations.md#health-events) event
+  with `START_TOO_OLD`: one per workflow, rule and reason, with `count`, not
+  one per alert. With `max_start_delay_seconds: 0`, an alert above the
   limit is refused at once.
 - New alerts go first. An alert that matched in the current hour may use the
   whole limit. Waiting alerts start when the limit leaves room that new
   alerts are not expected to need, judged by how many alerts matched in each
-  of the last three hours.
+  of the last three hours. For `max_events_per_source_hour`, the last hours
+  don't count: waiting alerts get only the share described next.
 - After an outage or a burst, waiting alerts start only as fast as the limit
   leaves room. After one large burst, their share of the limit grows evenly
-  through the hour: a quarter of it at 2:15, half at 2:30. That goes on for
+  through each UTC hour. For a burst in the 1:00 hour, waiting alerts may
+  use a quarter of the limit at 2:15 and half of it at 2:30. That goes on for
   up to three hours, also when no new alert comes. Raise the limit for a
   while to let them in sooner.
 - A new burst that follows a quiet hour can find the room taken by older
@@ -409,7 +412,8 @@ people, webhooks and API keys are still refused at once with
 What you see:
 
 - [Health](operations.md#numbers) has `starts_waiting_for_limit`, with one
-  entry for each limit that holds alerts now or let some expire. An entry can
+  entry for each limit that holds alerts now or let some expire, and the
+  expired ones in `expired_last_hour`. An entry can
   exist while the limit itself is not reached, for example after an outage,
   when old alerts wait because the room is kept for new ones. `state` stays
   `ok` while alerts only wait, and becomes `alerting` once one expires.
@@ -420,7 +424,8 @@ What you see:
   `starts_wait: true`. `workflow_limit_cleared` comes when the clock hour
   ends, or within about 5 minutes after somebody raises the limit.
 - [`workflow_starts_late`](operations.md#health-events) has
-  `reason: start_limit`, with the same fields as for other late starts.
+  `reason: start_limit`, with the same fields as for other late starts:
+  `count` for the alerts that began late, `too_old` for those that expired.
 
 ### Fields that can be missing
 
