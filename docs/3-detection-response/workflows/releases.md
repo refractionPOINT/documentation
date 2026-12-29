@@ -663,9 +663,15 @@ once more, and approve the release that this makes. Show the message and read
 the review again. When everybody who could approve changed something, it
 takes one more person: the refusal says who is out, and for which record.
 
-When a record changes twice between two looks, or while the workflow is
-paused, turned off or revoked, only the last person who changed it is known.
-When it holds again what it held at the look before, nobody is.
+Workflows notes who changed a record at each status read and save, when a
+start finds a record changed, and otherwise about every 10 minutes, also
+while the workflow is `blocked`. When two people change the same record in
+between, only the last one is known, and nobody is when the record holds
+again what it held at the look before. It doesn't look while the policy is
+paused, turned off, expired or revoked, while a cleared revocation waits for
+its new approval, while no release of the policy can be made for another
+reason, such as a child that isn't ready, or while the policy uses another
+record.
 
 ```bash
 limacharlie --oid "$OID" workflow review list
