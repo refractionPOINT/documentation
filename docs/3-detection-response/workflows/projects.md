@@ -380,7 +380,8 @@ that Python.
 
 `workflow.lock` names the runtime, the compiler and the operations that a
 project is built with. An update of `limacharlie` changes none of them: the
-project builds to the same package. To move it to the newest ones, run:
+project builds to the same package. A newer Python environment doesn't change
+a workflow that is built either: it keeps running as it was built. To move it to the newest ones, run:
 
 ```bash
 limacharlie workflow lock --project demo --upgrade
