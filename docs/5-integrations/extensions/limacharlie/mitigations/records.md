@@ -32,6 +32,7 @@ status: draft
 | `title` | Yes | A short name, shown everywhere the mitigation is. |
 | `description` | No | What the mitigation does and why it is safe enough. |
 | `cves` | Yes | The CVE ids it mitigates (`CVE-YYYY-NNNN`). A host is exposed when [Vulnerability Reporting](../vulnerability-reporting.md) lists one of them on it. |
+| `partners` | No | The ids of 1 to 8 other mitigations that a host needs too, because this one alone does not close its CVEs. See [Mitigations that need each other](#mitigations-that-need-each-other). |
 | `references` | No | The `https` pages the author read: the vendor's advisory or workaround. |
 | `platforms` | Yes | Exactly one platform: `linux`, `macos` or `windows`. Two or more is refused (`platforms_invalid`): a record's paths, names and protected lists are one platform's. |
 | `action` | Yes | `type`, one of the [action types](#action-types), and `args`, its arguments. |
@@ -60,6 +61,23 @@ limacharlie mitigation record set --key copy-fail-algif-aead --input-file record
 ```
 
 `mitigation record` is in the CLI from version 5.20.0. With an older CLI, write the record with `limacharlie hive set --hive-name mitigation`.
+
+## Mitigations that need each other
+
+Some flaws have more than one way in, and one mitigation closes one of them. An application that listens on two ports, for example, needs a port block for each. Name the other mitigation in `partners`:
+
+```yaml
+cves: [CVE-2023-27351]
+partners: [papercut-9192-allow-from]
+```
+
+- **Each one is proposed.** Without `partners`, automatic proposals choose [one record per CVE per host](auto-propose.md#one-record-per-cve-per-host). A record never takes the place of one it names, so both are proposed. Each keeps its own approval, canaries and removal.
+- **A host is mitigated only when all are in place.** Until the mitigation and every partner are applied and confirmed there, the host is **partly protected**: the finding is not marked mitigated, and the host's row names what is missing. If a partner is removed later, the host is partly protected again.
+- **A partner with nothing to act on is not needed.** When the sensor answers that the partner's target is not on the host (the program is not installed, for example), the host does not need it. The sensor's answer stands until that partner is sent to the host again, so a program installed later is not noticed by itself.
+- **A partner that is not active counts as missing.** That includes a draft, a mitigation you have not installed, and one for another platform. Install and activate the partners too.
+- **It works one way.** Two mitigations that need each other each name the other one. Do not name an alternative that does the same job.
+
+`validate` checks that `partners` holds valid ids, with none twice and not the record's own. It does not check that those mitigations exist. If you do not use what a partner protects, take it out of your copy of the record. That makes a new version.
 
 ## When the target is in use
 
@@ -116,6 +134,7 @@ Every argument's own rules (protected units, paths and keys, allowed values, siz
 | Record size | 16 KiB |
 | `expires_after` | at most 365 days |
 | `monitor_for` | 10 minutes to 30 days, and at most `expires_after` |
+| `partners` | 1 to 8 mitigation ids |
 | `net_port_deny` `allow_from` | 32 prefixes |
 | `web_path_deny` rules, `app_ports` | 16 rules, 8 ports |
 | `registry_set` `also` | 7 |

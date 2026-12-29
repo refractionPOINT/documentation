@@ -131,7 +131,7 @@ When you subscribe later, the patch check starts on its own. A host that was pro
 4. **Hosts can be audited first.** An audit asks each sensor what an apply would do without changing anything: whether the change would stay until a reboot even after removal, whether the thing it blocks is in use right now, and whether the host can run it at all. The proposal shows what the audit found.
 5. **The proposal is decided.** Your organization's mode decides who decides. See [Modes](#modes).
 6. **Canaries go first.** The hosts tagged as canaries, or a 5% sample, get the change. In an enforce rollout the rest follow after every canary has applied and verified, and the rollout wait has passed. A monitor rollout does not wait: the rest follow as soon as every canary is confirmed monitoring. A proposal whose hosts are all canaries has no rest wave: it applies right away. See [Canaries](#canaries).
-7. **Each host is verified.** The sensor reads the change back. A host counts as protected only once that read confirms it.
+7. **Each host is verified.** The sensor reads the change back. A host counts as protected only once that read confirms it. When the record names [other mitigations it needs](mitigations/records.md#mitigations-that-need-each-other), the host is partly protected until those are confirmed too.
 8. **The mitigation is removed.** When the host is patched (this needs Vulnerability Reporting), when `expires_after` passes, or when a person removes it. The sensor also removes it on its own at expiry, including while offline.
 
 A proposal that nobody decides within 7 days expires.
