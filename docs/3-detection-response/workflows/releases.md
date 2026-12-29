@@ -458,8 +458,8 @@ When an update [waits for its review](#while-an-update-waits-for-its-review),
 | `state`, `reason` | Its own state. `ready` means that it can start. |
 | `lost_triggers` | The policy fields whose ways to start it ended with the update, such as `allow_schedule` or `dr_rules` |
 
-With `standing`, `rebuild_required` and `rebuild_by_ms` are about that version,
-because it is the one that stops at that date. When there is no `standing`,
+With `standing`, [`rebuild_required` and `rebuild_by_ms`](operations.md#numbers)
+are about that version, because it is the one that would stop at that date. When there is no `standing`,
 nothing starts until the approval.
 
 A blocked release carries `lift`, what brings it back:

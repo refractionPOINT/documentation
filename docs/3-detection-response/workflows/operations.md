@@ -453,7 +453,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted or recreated, or it lost a column that the workflow uses since the release. Then `detail` names the table and the column, and the `detail_code` is `table_column_missing`. It is `table_column_retyped` when the column has another type than at the release, or the record holds an older value of another type. | For a deleted or recreated table, [write the policy again](releases.md#when-to-write-the-policy-again). For a missing column, [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. For another type, check the workflow and write the policy again; for an older value, write that column of the record again. |
-| `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock --upgrade` with a current CLI, publish again and write the policy |
+| `unsupported_package` | The environment of this package can no longer be run safely, and the date that [`rebuild_required`](#numbers) announced has passed | Run `limacharlie workflow lock --upgrade` with a current CLI, publish again and write the policy |
 | `package_gone` | The run cannot go on: its package, or that of a child workflow it was about to start, is no longer in the region or no longer accepted there. Work it had under way is settled | Release the workflow again and start a new run |
 
 ### Calls to other services
@@ -717,44 +717,36 @@ it with `workflow_policy.get`, and it is absent when there is no problem:
 - A connection check is refused while the workflow is paused or an update
   waits for its review.
 
-`rebuild_required: true` means that the active release was built for an older
-sandbox or compiler version. Rebuild it: run
-`limacharlie workflow lock --upgrade` with a current CLI, publish the project
-again, children first, and write the policy.
+An engine update or a newer Python environment never asks you to rebuild a
+workflow. `rebuild_required: true` is for the exception: the environment that
+the release was built for can no longer be run safely, for example because
+its Python version gets no security fixes any more. `rebuild_by_ms` is the
+date the region stops running it. Before then the workflow works as before.
+Rebuild it: run `limacharlie workflow lock --upgrade` with a current CLI,
+publish the project again, children first, and write the policy. With many
+organizations, rebuild once in Git and
+[release it to the fleet](multi-org.md#release-a-new-version), then check
+that no organization is left with `fleet status --expect`.
 
-- With `rebuild_by_ms`, the region still runs the older version until that
-  time, and the workflow works as before until then. With many
-  organizations, rebuild once in Git and
-  [release it to the fleet](multi-org.md#release-a-new-version) well before
-  the date. Then check that no organization is left with
-  `fleet status --expect`.
-- Without it, or after that time, the region no longer runs it. New starts are
-  refused with `unprocessable` and `UNSUPPORTED_VERSION` (field
-  `package_sha256`), and a step of a run in flight fails with
-  `unsupported_package` as soon as the engine reaches it. A schedule of such
-  a release ends at its next slot, and only another release arms it again.
+After that date, new starts are refused with `unprocessable` and
+`UNSUPPORTED_VERSION` (field `package_sha256`), and a step of a run in flight
+fails with `unsupported_package` as soon as the engine reaches it. A schedule
+of such a release ends at its next slot, and only another release arms it
+again.
 
-Before `rebuild_by_ms`, the organization is told without any setting, by one
-`workflow_rebuild_required` event for all its workflows:
+The organization is told ahead without any setting, by one
+`workflow_rebuild_required` event for all its live workflows:
 
-- `state` is `first` when the first live workflow needs a rebuild, then
-  `14_days` and `3_days` before the date. `added` names workflows that came
-  to need one since the last event, such as when a pause ended, at most once
-  a day.
-- `workflows` names them, at most 100, and `workflow` is the first of them.
-  `count` is how many there are, and stops at 1,000. `rebuild_by_ms` is when
-  they stop.
-- Only workflows that run are named, also when only a child that they pin is
-  old. Paused, disabled, stopped, blocked and rebuilt ones are not.
-- When the date moves, no step comes again, and the next event has the new
-  date.
+- `state` is `first` when the first one needs a rebuild, then `14_days` and
+  `3_days` before the date. `added` names workflows that came to need one
+  since the last event, such as when a pause ended, at most once a day.
+- `workflows` names them, at most 100, and `workflow` is the first. `count`
+  is how many there are, and stops at 1,000. `rebuild_by_ms` is the date.
 - A policy with a `monitor.channel`, an `identity` and the grant
-  `ext-feedback/send_notification` also gets one message in that channel for
-  all its workflows. `list_monitors` shows it with `reason: rebuild`. When the
-  Feedback extension does not take this message yet, the entry says
-  `message: not_sent`.
+  `ext-feedback/send_notification` also gets one message in that channel.
+  `list_monitors` shows it with `reason: rebuild`.
 
-Do what `rebuild_required` asks for each workflow named. To be alerted:
+To be alerted:
 
 ```yaml
 detect:
@@ -799,7 +791,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy. With `standing: true`, the event is about the version that runs [while an update waits for its review](releases.md#while-an-update-waits-for-its-review). |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
 | `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
-| `workflow_rebuild_required` | Live workflows of the organization must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
+| `workflow_rebuild_required` | The environment of live workflows can no longer be run safely, and they must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
 | `workflow_message_undelivered` | A message that asks somebody to act, or an alert of the policy's `monitor`, ended without reaching anybody; see [When a message to somebody is lost](#when-a-message-to-somebody-is-lost). Once per message, with `state`, `reason` and `detail_code`. |
 | `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`, at most once a minute per rule and reason. For now, a start whose [rendered values can't be used](triggers.md#refused-starts) is only in the organization's error list. |
 
@@ -888,7 +880,7 @@ respond:
 | `workflow_limit_reached` | A limit refuses work | `workflow`, `limit`, `value`, `threshold` |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert. `reason: silence` needs `monitor.silence_seconds`, and no channel. | `workflow`, `reason` |
 | `workflow_message_undelivered` | A message or an alert reached nobody | `workflow`, `state`, `reason`, `detail_code` |
-| `workflow_rebuild_required` | Live workflows must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
+| `workflow_rebuild_required` | The environment of live workflows can no longer be run safely: they must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
 
 The fields are under `event/`, and `routing/event_type` names the event.
 Starts that a rule could not make itself send no event; see
