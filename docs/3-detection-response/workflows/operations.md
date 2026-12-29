@@ -1002,10 +1002,11 @@ the body as `json`, `text` or `form`. Nothing is cut. Each text in `params`,
 `query`, `headers`, `json` and `form` that looks like a credential is redacted
 by itself. Outside `params`, the value under a name such as `password` or
 `access_token` is redacted whole. A value of `params` is redacted by its form
-only, because it says what the call acts on, as in `/tokens/{token}`. Only someone
-who may decide the run's approvals sees these fields. The person who started
-the run or sent it input, and their API keys, do not, and the approval then
-says `fields_withheld: true`. The credential and the headers the platform
+only, because it says what the call acts on, as in `/tokens/{token}`.
+Reading an approval takes `workflow.run.get` and `workflow.approve`.
+Everybody who can read it sees these fields, also whoever started the run and
+people who are not in `approvers`. A call that the platform can't tie to a
+user or an organization API key gets `fields_withheld: true`. The credential and the headers the platform
 adds, such as `Idempotency-Key`, are never shown. When the platform cannot
 show the whole request, reading the approval answers `unavailable`, so
 nobody approves a request they could not read. A request whose shown text
@@ -1085,23 +1086,15 @@ what you approve. See [Say why the run asks](requests.md#say-why-the-run-asks).
 ### Who can decide
 
 A user or an API key with `workflow.run.get` and `workflow.approve` can
-decide, with one exception: nobody approves a run they started or gave
-input to. Workflows compares people, not credentials:
+decide, also whoever started the run or gave it input. Only the permission
+decides.
 
-- A user and all of that user's API keys are one person. Starting a run
-  with your API key and approving it in the console is refused.
-- An organization API key is its own person, separate from every user and
-  from every other organization API key. An automation can start a run with
-  one key, and a person or a different organization key can approve it.
-- Giving input means that the run used a queued event you sent with a `key`,
-  a signal you sent or a callback you delivered. It also covers the inputs
-  a child or parent workflow used. It applies to the whole run, even when
-  the input did not lead to this approval.
-- D&R rules, webhooks and schedules are not people, so they rule nobody out.
-  The author of a rule may approve a run that the rule started.
-
-For a strict separation between who starts a run and who approves it, name
-the people in [`approvers`](requests.md#choose-who-may-approve).
+A person in `approvers` can still approve a run they started themselves. For
+a second person to look at each action, name in the policy's
+[`approvers`](requests.md#choose-who-may-approve) only people who don't start
+runs, or give `workflow.approve` only to such people. That is configuration
+that somebody writes, and it is the only way to separate who starts a run
+from who approves it.
 
 The policy can narrow this to named people with
 [`approvers`](requests.md#choose-who-may-approve). Somebody who is not on the
@@ -1111,15 +1104,13 @@ approval's `deciders` shows who may decide, who is added at an escalation
 (`may_decide`).
 
 Each person votes once. If an approval needs several votes, each must come
-from a different person. One **Deny** ends the job as `blocked` with the
+from a different person, and whoever started the run may be one of them. A
+user and all of that user's API keys are one person. An organization API key
+is its own person, separate from every user and every other organization
+key. One **Deny** ends the job as `blocked` with the
 reason `denied`. A vote that was cast stays, also when its voter leaves
 `approvers` or loses `workflow.approve` later. A vote cannot be withdrawn. The
 only way to undo it is to deny, which ends the approval for everyone.
-
-If more than 64 people gave input to a run, or Workflows cannot tell who sent
-one of the inputs, nobody can decide its approvals and they wait until they
-expire. Keep people who approve out of the group that sends keyed events by
-hand.
 
 The event of each vote and decision names who cast it in `decided_by`:
 `user:<uid>` or `apikey:<key-id>`, with `decided_by_label` for display.
@@ -1139,8 +1130,7 @@ created it again, took the operation out of it, or lowered a limit. Then:
   ([`except Denied`](language.md#continue-after-a-denial-or-no-answer)) do not run.
 - `approvers` still says who may deny. A child run whose policy has no list
   any more uses the list of the nearest run above it that has one. Without
-  any list, everybody with `workflow.approve` may deny, except the person who
-  started the run or gave it input.
+  any list, everybody with `workflow.approve` may deny.
 - The request can no longer be read. The console says so and offers no
   decision, and `run approval` is refused with the reason `POLICY_CHANGED`
   or, for a lower limit, `LIMIT_REACHED`. Deny with the CLI:
@@ -1164,9 +1154,8 @@ item of a map, give `--job-id` instead. The CLI prints the idempotency key on
 stderr before it sends: send the same command with `--idempotency-key` and that
 key if you lose the answer. The
 value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
-`workflow.exec`. Once the run uses your signal, you
-[cannot approve its writes](#who-can-decide). A signal does not replace an
-approval and does not settle an unknown write.
+`workflow.exec`. A signal does not replace an approval and does not settle an
+unknown write.
 
 The run's history says who answered: `decided_by` on the `completed` event of
 the `w.signal` step, and `run events` shows "answered by" there. It names
@@ -1207,8 +1196,8 @@ curl -s -X POST "https://api.limacharlie.io/v1/workflows/$OID/runs/$RUN_ID/signa
   The wait may end a little after that time, while the sender is checked
   once more. An answer whose sender may no longer signal the run is dropped,
   and the wait takes the next one.
-- Permissions and the [deciding person](#who-can-decide) are checked when
-  the signal arrives, and again when a wait takes it.
+- Permissions are checked when the signal arrives, and again when a wait
+  takes it.
 - Early signals the run never used go when it ends.
 - An [answer by reference](requests.md#answer-from-another-system) that
   arrives after `w.reference` ran, but before its wait opens, is kept the
@@ -1315,8 +1304,7 @@ The job and its event then have `finding`: `outcome`, `by`, `by_label`,
 entered. The values are with the step's output, never in the history. The
 run has `findings`, with `count` and `contradicted`.
 
-- The permissions are those of `run reconcile`. If you entered fields, you
-  gave the run input, so you cannot approve a later step of it.
+- The permissions are those of `run reconcile`.
 - While the request, a lookup or a resend of it may still bring the answer,
   from any run, you cannot settle the action: the answer is `STATE_CHANGED`,
   and the message says until when. Try again then.
@@ -1502,9 +1490,8 @@ the same `--decision-id`: nothing is done twice.
 
 - **Who may decide:** a user or an API key with `workflow.run.get` and
   `workflow.approve`. To send an action whose approval is still valid, you
-  must be somebody who could have given that approval: not the one who started
-  the run, and one of the policy's `approvers` when it names any. Otherwise
-  the send is refused with `DECIDER_NOT_ALLOWED`. An action whose approval has
+  must be somebody who [could have given that approval](#who-can-decide).
+  Otherwise the send is refused with `DECIDER_NOT_ALLOWED`. An action whose approval has
   expired asks for it again, for exactly the same action, and goes out only
   once it is given.
 - **Drop:** the step ends `failed` with the reason `restored_unclear`

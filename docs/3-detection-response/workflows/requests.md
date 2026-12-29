@@ -79,8 +79,9 @@ ok = await w.approval("ask", change, timeout_s=86400,
 
 ### Choose who may approve
 
-By default everybody with `workflow.approve` may decide, except the person who
-started the run or gave it input. `approvers` in the policy narrows that to
+By default everybody with `workflow.approve` may decide; see
+[Who can decide](operations.md#who-can-decide), which also says how to have a
+second person look at each action. `approvers` in the policy narrows that to
 named people:
 
 ```json
@@ -90,8 +91,7 @@ named people:
 - An entry is a user's email address, or `key:<id>` for an API key of the
   organization, up to 32. Addresses match in any case. A user's address also
   covers the API keys of that user.
-- The list only narrows. Each person still needs `workflow.approve`, and the
-  person who started the run is still refused.
+- The list only narrows. Each person still needs `workflow.approve`.
 - Nothing checks the entries. A misspelled address, or a person without
   `workflow.approve`, cannot decide, and the approval runs out.
 - It is a live control: a change needs no new release or review, and holds for
@@ -392,9 +392,7 @@ observation. A `reference` observation with
 another run holds.
 
 **What it cannot do.** An answer never decides an approval: that needs a
-person with their own account. An answer is a signal, so once the run uses
-an answer sent with your key, [you cannot approve](operations.md#who-can-decide)
-the run's changes.
+person with their own account.
 
 ## Ask someone to look at a run
 

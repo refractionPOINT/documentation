@@ -143,7 +143,7 @@ permissions decide what a caller can do.
 | Read runs, jobs, history, key queues and health | `workflow.run.get` |
 | Read step input and output values | `workflow.run.get`, `workflow.evidence.get` |
 | Read or change table records and flags | `workflow_policy.get`, `workflow.evidence.get`, plus `workflow_policy.set` to change them |
-| Decide a run approval. [Not for a run you started or gave input to](operations.md#who-can-decide). An organization API key counts as its own person and can give one of the votes of a `quorum`: give keys `workflow.approve` only when automation should approve. | `workflow.approve`, `workflow.run.get` |
+| Decide a run approval, also of a run you started. For a second person, [name `approvers`](operations.md#who-can-decide) who don't start runs. An organization API key counts as its own person and can give one of the votes of a `quorum`: give keys `workflow.approve` only when automation should approve. | `workflow.approve`, `workflow.run.get` |
 | Reconcile a write, release a hold or recover a job | `workflow.run.get`, `workflow.approve`, `workflow.exec` |
 | Cancel a run | `workflow.cancel`, `workflow.run.get` |
 | Inspect selected fields | `workflow.evidence.get`, `workflow.run.get`, `workflow_policy.get` |

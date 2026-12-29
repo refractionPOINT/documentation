@@ -148,7 +148,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `POLICY_PAUSED`, `POLICY_CHANGED` | The policy pauses the workflow, or no longer allows this for the run. With `field` `children.<alias>`, that [child workflow](language.md#subflow) is paused. For a decision, only an approval is refused for this, or for a lower limit (`LIMIT_REACHED`): a [denial is still accepted](operations.md#when-the-policy-changed-while-the-run-waited). |
 | `TRIGGER_NOT_ALLOWED` | The policy or the package does not allow this kind of start, such as `allow_manual` |
 | `RULE_NOT_ALLOWED`, `SOURCE_NOT_ALLOWED` | The rule is not in `dr_rules`, or its organization is not in `source_orgs` |
-| `DECIDER_NOT_ALLOWED` | You may not decide this approval step of a run: you started the run or gave it input, or you aren't in the policy's `approvers`. Another person must decide. See [Who can decide](operations.md#who-can-decide). |
+| `DECIDER_NOT_ALLOWED` | You may not decide this approval of a run, review this release, or send this held action: you aren't one of the `approvers` that the policy names, you voted already, or the platform can't tie the call to a user or an organization API key. See [Who can decide](operations.md#who-can-decide) and [Who may approve an update](releases.md#who-may-approve-an-update). |
 | `LIMIT_REACHED`, `QUEUE_FULL` | A limit or a queue is full. `field` names the limit and `message` has its value. |
 | `CAPACITY_BUSY` | The service was too busy and did nothing. Send the same request again with the same idempotency key after `retry_after_ms`. |
 | `REGION_PAUSED` | New work is paused in the region |

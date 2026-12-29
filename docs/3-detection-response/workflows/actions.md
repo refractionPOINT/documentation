@@ -1265,8 +1265,8 @@ After you change the connection's hostname or recreate it,
 2. Create a suspension intent. Use the user ID as the target and the event
    ID as the operation key. Pass `org_id`, `principal_id`, `user_id`,
    `expected_status` set to `ACTIVE`, `expected_revision` exactly as read
-   and `event_id`. Have someone who did not start the run or give it input
-   review the intent; see [Who can decide](operations.md#who-can-decide).
+   and `event_id`. To have another person review the intent, name them in
+   the policy's `approvers`; see [Who can decide](operations.md#who-can-decide).
 3. After approval, the adapter checks those identities and the account
    version again. A change at the provider can still occur between this
    check and the suspension request.
