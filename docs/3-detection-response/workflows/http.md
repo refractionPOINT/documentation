@@ -309,6 +309,12 @@ entry leaves free.
     the service may bill it twice. Give the connection's key read permissions
     only, so that a wrong entry fails at the service.
 
+    When an entry runs a query or another program, Workflows refuses a text
+    that begins with a word that writes, such as `INSERT` or `DROP`. That is
+    only a safety net: a query that begins with `CALL` or `WITH` passes, and
+    it can still change something. Whoever writes the entry is responsible
+    for it being a read.
+
 The connection record declares the call:
 
 ```yaml
