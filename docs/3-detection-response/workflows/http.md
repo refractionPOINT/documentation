@@ -595,9 +595,9 @@ the connection's Secrets, and a new release.
 ### Fields that hold credentials
 
 An outside service can answer with credentials of its own, such as a new
-token. Workflows withholds such fields from the answers of `http.get@1` and
-`http.send@1`, also from the `response` of an `http_refused`, with and without
-a `projection`. LimaCharlie's own data, such as events, detections, searches,
+token. Workflows withholds such fields from the answers of `http.get@1`,
+[`http.query@1`](#reads-sent-by-post) and `http.send@1`, also from the
+`response` of an `http_refused`, with and without a `projection`. LimaCharlie's own data, such as events, detections, searches,
 lookups and tables, arrives whole.
 
 A field is withheld when its name ends with `password`, `passwd`,
@@ -631,8 +631,9 @@ Both count toward the 64 KiB kept of an answer.
 **To use one, name it in the `projection`**, such as
 `["/json/id", "/json/token"]`. An item of a list has no name, so a field
 inside a list of objects can't be named, and the build refuses a flow that
-reads one. A reviewer of the release sees each named field: "The workflow
-reads `/json/token`, a field that looks like a credential."
+reads one. A reviewer of the release sees each named field, for each of the
+three operations, in `credential_fields` of the call: "The workflow reads
+`/json/token`, a field that looks like a credential."
 
 A named credential stays between the steps and outside services. The steps
 of the run, the code of activities and child workflows get it, and it can go
