@@ -151,7 +151,10 @@ these rules, [update the project](projects.md#update-a-project) with
 `timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
 effects, flags and table steps default to 10 seconds. `w.ask` defaults to 60,
 its most. An activity defaults to
-its `timeout_seconds` in `workflow.toml` and cannot be given more. Every other
+its `timeout_seconds` in `workflow.toml` and cannot be given more. How fast an
+activity computes depends on what else runs on the same machine, so set its
+`timeout_seconds` to at least three times what it takes when it runs alone,
+such as in a test. Every other
 step that waits needs one. The run's own deadline still applies, 24 hours unless
 the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
 what you see in run history, the canvas, `run io`, test failures and suite
@@ -1239,7 +1242,9 @@ To set one up:
 Writing the parent's policy pins the child release that is active at that
 moment. To move the parent to a new child package, repeat steps 2 to 5 and
 publish the parent. To move it to a new child configuration, write the
-parent's policy again. When the parent is cancelled or reaches its deadline,
+parent's policy again. A changed connection, Secret or AI agent of the child
+needs no write: the next start makes new releases of the child and the parent,
+which wait for their approval where a policy requires review. When the parent is cancelled or reaches its deadline,
 the child stops too. Children can nest 4 levels deep.
 
 **A paused child** holds every workflow that starts it, at any depth:

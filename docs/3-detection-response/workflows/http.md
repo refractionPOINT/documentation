@@ -469,7 +469,8 @@ sends `fixed` alone, or `{}`. There is no `text`, `path` or `method`.
   the arguments. Freezing the release checks the entry: one that the record
   doesn't have, or that is refused, gives `REFERENCE_INVALID` on the field
   `connections.<alias>`.
-- Changing an entry that a release calls needs a new release. A run under way
+- Changing an entry that a release calls needs a new release, which the next
+  start makes; a new entry changes no release. A run under way
   of the old one ends `blocked` with `authorization_revoked` at its next call
   through that connection.
 - `limacharlie workflow connection check` takes `--operation http.query@1`. It
@@ -527,7 +528,8 @@ Google it shows `action`, `role_arn`, `subject` and `token_host`.
 
 The host is the one the release bound. If the connection record's host
 changes later, the release is stale, and nothing is sent until a new release
-is frozen and, when the policy requires review, reviewed.
+is made and, when the policy requires review, approved. The next start makes
+it; see [When to write the policy again](releases.md#when-to-write-the-policy-again).
 
 ## Where it connects
 
