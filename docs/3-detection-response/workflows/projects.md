@@ -289,9 +289,10 @@ max_calls = 1
 `effects` lists every operation a `w.intent` names, and `approvals` the step
 ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
 `projection` holds the only fields the code sees, sorted and without
-duplicates. A field can be a whole list or object, such as `/items`. At any
-depth, Workflows leaves out of it a member whose name holds a secret word,
-such as `token` or `password`. `max_calls` (1 to 8) is how
+duplicates. A field can be a whole list or object, such as `/items`.
+LimaCharlie's own data arrives whole. In the answer of an outside service,
+fields whose names look like credentials are withheld: see
+[Fields that hold credentials](http.md#fields-that-hold-credentials). `max_calls` (1 to 8) is how
 many different keys one step can use with `ctx.read`. Some effects also
 need a read operation on the same connection, such as `okta.user@1` for
 `okta.suspend@1`: the error names it. See the
@@ -322,10 +323,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.27.0 or later.
+Workflows needs `limacharlie` 5.28.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.27.0' pytest
+pip install --upgrade 'limacharlie>=5.28.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -379,7 +380,8 @@ that Python.
 
 `workflow.lock` names the runtime, the compiler and the operations that a
 project is built with. An update of `limacharlie` changes none of them: the
-project builds to the same package. To move it to the newest ones, run:
+project builds to the same package. A newer Python environment doesn't change
+a workflow that is built either: it keeps running as it was built. To move it to the newest ones, run:
 
 ```bash
 limacharlie workflow lock --project demo --upgrade
@@ -446,7 +448,7 @@ When it fails, those three files stay as they were.
     A package can install and import, and still not work: code in a step
     can't connect to anything. `requests`, `boto3`, `msal` and the SDKs of
     vendors install, but each call they make to a service fails. Call an
-    outside API with [`http.get@1` or `http.send@1`](http.md) and a
+    outside API with [`http.get@1`, `http.query@1` or `http.send@1`](http.md) and a
     [connection](http.md#the-credential) that the policy grants. The
     credential stays in the connection, out of your code. A step can't write
     files either.

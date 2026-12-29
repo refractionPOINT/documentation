@@ -69,10 +69,12 @@ an operation.
 | `notify.fleet@1` | Write | Send a notice that a workflow needs attention, with a link to the page of all organizations |
 | `ai.ask@1` | Read | [Ask an AI agent](requests.md#ask-an-ai-agent) of the organization one question, with `w.ask` |
 | `http.get@1` | Read | [Read from an outside HTTPS service](http.md) with a shared connection's credential |
+| `http.query@1` | Read | [Send a search or another read by `POST`](http.md#reads-sent-by-post) that the connection lists as an entry |
 | `http.send@1` | Write | [Send to an outside HTTPS service](http.md): `POST`, `PUT`, `PATCH` or `DELETE` |
 
 These are all the operations there are today. A credential for another service
-does not add one: reach other services with `http.get@1` and `http.send@1`. The
+does not add one: reach other services with `http.get@1`, `http.query@1` and
+`http.send@1`. The
 [operation reference](operation-reference.md) lists the arguments, results,
 limits, permissions and refusals of each one.
 
@@ -121,8 +123,8 @@ Each entry in the catalog has:
 ## Use another service
 
 An activity has no network access, and a policy cannot add an operation.
-To reach another HTTPS service, use [`http.get@1` and `http.send@1`](http.md)
-with a connection the policy grants. You can also involve another system
+To reach another HTTPS service, use [`http.get@1`, `http.query@1` and
+`http.send@1`](http.md) with a connection the policy grants. You can also involve another system
 without calling it:
 
 - **It starts the workflow.** Send a [signed webhook](triggers.md#signed-webhooks)

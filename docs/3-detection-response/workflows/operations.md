@@ -398,6 +398,24 @@ it. `run io` shows the input that the step got, when the policy allows
 sandbox reports something that does not fit the package, Workflows drops the
 report and the job keeps the same reason.
 
+A `failure` can also have a `hint`: one sentence that says what to do. Read it
+first. These failures have one:
+
+- **The code ended its own process**, with `os._exit` for example, or a package
+  in C crashed. The job fails with `user_error`, and `exception_type` is
+  `ProcessEnded`. It has no `frames`: the process ended before it could report
+  a line. A package in C can also crash when it gets no more memory, so try a
+  larger `class`. The platform doesn't run the step again, because your code
+  ended it. A sandbox that the platform lost [runs again](language.md#when-the-platform-loses-a-step).
+- **The code tried something a step can't do.** For `ConnectionError`,
+  `FileNotFoundError`, `OSError`, `PermissionError` and `RuntimeError`, the
+  hint says that a step can't open a connection, start a thread or a process,
+  or write a file. These classes have other causes too, so check the line in
+  `frames`. When the class is one of a failed connection, such as the
+  `ConnectionError` of `requests.get`, the job's `detail` is `no_network`: a
+  step has no network. Call the service with `http.get@1`, `http.query@1` or
+  `http.send@1` and a [connection](http.md).
+
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
 
@@ -412,10 +430,10 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 | Reason | What happened | What to do |
 | --- | --- | --- |
-| `user_error` | The activity raised, returned a value that does not fit its output schema, broke a [limit of `ctx`](language.md#what-ctx-gives-an-activity), used the reserved key `object_id`, or made a `ctx.read` that the policy refused | Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
+| `user_error` | The activity raised, returned a value that does not fit its output schema, broke a [limit of `ctx`](language.md#what-ctx-gives-an-activity), used the reserved key `object_id`, or made a `ctx.read` that the policy refused. With the `exception_type` `ProcessEnded`, the code [ended its own process](#why-a-run-failed). | Read the `hint` of `failure` when it has one. Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
 | `import_error` | The activity module could not be imported | Add the missing file to `include` or the missing package to the lock |
 | `timeout` | The activity ran past its timeout | Raise `timeout_seconds` (at most 120), or give it less work |
-| `oom` | The activity ran out of memory, or Python raised `MemoryError` | Use a bigger `class`, and allow it in `activity_classes`. `retry` does not run it again. |
+| `oom` | The activity used more memory than its class has: Python raised `MemoryError`, or the sandbox was stopped for it. The sentence names the class and its size, such as "The code of activity `score` used more memory in step `rate` than its class `small` has (1024 MiB)." A stopped sandbox can take up to 30 seconds to show it, and a step whose time limit ends first fails with `timeout` instead. | Use a bigger `class`, and allow it in `activity_classes`, or hold less data in memory at once. The platform doesn't run it again, and neither does `retry`. A [handler](failures.md) gets it with the reason `oom`. |
 | `output_too_large` | The activity returned more than 128 KiB | Return less |
 | `number_too_large` | The activity passed `ctx.read` a number past 2^53-1 (9007199254740991), which JSON cannot carry exactly. Nothing was read. | Send such a number, an ID for example, as text. `retry` does not run it again. |
 | `lease_expired` | The sandbox was lost while the code ran, and the platform's [reruns](language.md#when-the-platform-loses-a-step) were lost too | Start again. `retry` covers this. |
@@ -431,13 +449,14 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `decision_outdated` | The message in `decided_on` of `mail.quarantine_copies@2` is not among the listed copies at that version: it changed since its verdict was read, or it is not in the list. Nobody was asked and nothing was sent. | Read the message and decide again. See [Quarantine every copy of an email](actions.md#quarantine-every-copy-of-an-email). |
 | `input_too_large` | The input of a step is over 512 KiB, or its expressions measure and compare more than 64 MiB of values, such as hundreds of `==` between values of 100 KiB | Pass less, or compare a smaller value |
 | `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
-| `result_limit` | The output of the workflow is over 128 KiB, or the results of one `map` are over 512 KiB together | Read `detail`. Return less, or save the values in a table. |
+| `result_limit` | The output of the workflow is over 128 KiB, the results of one `map` are over 512 KiB together, or the results of a map, a join or a child run bring the run over 256 [values that look like credentials](http.md#fields-that-hold-credentials), or 128 KiB of them | Read `detail`. Return less, or save the values in a table. |
+| `credential_in_data` | A step would store or work with a value that looks like a credential, which the workflow [named in a `projection`](http.md#fields-that-hold-credentials): in a table row, a tag, a lookup key, a query, an `operation_key`, the key of a map item or of a claim. A `w.claim` also when the run's input holds one. The step is `blocked`, and nothing was sent or written. A `ctx.read` with one ends its step `failed`. | Read `detail`, which names the argument. Pass something else, such as an ID. |
 | `too_many_items` | A `map` got more than 256 items | Read `detail`, which has the count. [Split the list](language.md#items-of-a-map). |
 | `invalid_fanout` | A `map` got something that is not a list, or a key that is missing, repeated, or not text of 1 to 128 bytes | Read `detail`. Without one, the value is not a list. Remove duplicates in an activity first, or use another `key_pointer`. |
 | `invalid_timer` | The time given to `sleep_until` is not a whole number of milliseconds | Convert it in an activity |
 | `table_invalid` | A table step has a wrong key, operation or type, or uses more than 4 tables | Compare the step with the table's `columns` |
 | `reference_invalid` | A table was deleted or recreated, or it lost a column that the workflow uses since the release. Then `detail` names the table and the column, and the `detail_code` is `table_column_missing`. It is `table_column_retyped` when the column has another type than at the release, or the record holds an older value of another type. | For a deleted or recreated table, [write the policy again](releases.md#when-to-write-the-policy-again). For a missing column, [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. For another type, check the workflow and write the policy again; for an older value, write that column of the record again. |
-| `unsupported_package` | The region can no longer open this package. Health shows [`rebuild_required`](#numbers). | Run `limacharlie workflow lock --upgrade` with a current CLI, publish again and write the policy |
+| `unsupported_package` | The environment of this package can no longer be run safely, and the date that [`rebuild_required`](#numbers) announced has passed | Run `limacharlie workflow lock --upgrade` with a current CLI, publish again and write the policy |
 | `package_gone` | The run cannot go on: its package, or that of a child workflow it was about to start, is no longer in the region or no longer accepted there. Work it had under way is settled | Release the workflow again and start a new run |
 
 ### Calls to other services
@@ -448,12 +467,12 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. With the `detail_code` `search_too_large`, the answer of the search service was over 4 MiB: ask for fewer events or fields, search a shorter time, or [read it in pages](actions.md#read-a-search-in-pages) with `search.query@2`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
-| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
+| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. With `search_service_busy`, the search service had no room for any organization. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
 | `not_ready` | A `w.poll` ran out of time, and no answer met its condition | Give the poll more time, or check the service |
-| `http_refused` | An outside service answered a [`http.get@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page shows what the service said. Fix the request or the account, and start again |
-| `redirect_refused` | An `http.get@1` got a redirect, which is never followed | Point the connection or the path at the final address |
+| `http_refused` | An outside service answered a [`http.get@1`, `http.query@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page shows what the service said. Fix the request or the account, and start again |
+| `redirect_refused` | An `http.get@1` or `http.query@1` got a redirect, which is never followed | Point the connection or the path at the final address |
 | `address_refused`, `no_ipv4_address` | The host resolves to an address that is [not public](http.md#where-it-connects), or has no IPv4 address. Nothing was sent. | Check the host and its DNS |
 | `capacity_busy` | The organization's or the host's [call limit](http.md#limits) stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
 | `not_applied` | A write whose outcome was unknown did not happen: a person [said so](#settle-it-as-applied-or-not-applied), or a check proved it | Start again, or catch it with [`except Failed`](failures.md) |
@@ -662,7 +681,13 @@ starts to keep a full day of counts, that time is later, and the numbers cover
 the shorter window it states.
 
 `recent_runs` lists up to 20 of the workflow's latest runs, newest first, each
-with `run_id`, `state` and `created_ms`. `health get` has it whenever the
+with `run_id`, `state` and `created_ms`. A run that ended without
+succeeding also has `reason`, the same code as the run's own
+[reason](#why-a-run-failed), never a sentence. A run whose content is under
+an access scope you don't hold, from a
+[rule match on restricted content](triggers.md#from-a-dr-rule), has no
+`reason` here, nor in the fleet lists.
+`health get` has it whenever the
 workflow has a run. `health list` has it only with `--recent-runs N`, N from 1
 to 20 runs per workflow.
 
@@ -683,15 +708,16 @@ about the version that runs until then.
 it with `workflow_policy.get`, and it is absent when there is no problem:
 
 ```json
-{"connection_problems": {"count": 1, "code": "credential_incomplete"}}
+{"connection_problems": {"count": 1, "code": "credential_incomplete.client_id"}}
 ```
 
 - `count` is the number of connections. `code` is one of their problems:
   `credential_incomplete`, the Secret is not what the connection's `kind`
-  needs, or `token_refused`, the token service of an `oauth2` connection
-  refused. More codes can come.
+  needs, or `token_refused`, its token service, AWS or Google refused it. The
+  cause follows after a dot. More codes and causes can come.
 - `health get` also names up to four of these connections in
   `monitor_warnings`, with the `field` `shared_connections.<alias>`.
+  `since_ms` is when the first call failed.
 - It says what the last call showed, for about 30 days after that call. It
   changes neither `state` nor the alerts.
 - It ends when a call gets through, or a
@@ -701,45 +727,36 @@ it with `workflow_policy.get`, and it is absent when there is no problem:
 - A connection check is refused while the workflow is paused or an update
   waits for its review.
 
-`rebuild_required: true` means that the active release was built for an older
-sandbox or compiler version. Rebuild it: run
-`limacharlie workflow lock --upgrade` with a current CLI, publish the project
-again, children first, and write the policy.
+An engine update or a newer Python environment never asks you to rebuild a
+workflow. `rebuild_required: true` is for the exception: the environment that
+the release was built for can no longer be run safely, for example because
+its Python version gets no security fixes any more. `rebuild_by_ms` is the
+date the region stops running it. Before then the workflow works as before.
+Rebuild it: run `limacharlie workflow lock --upgrade` with a current CLI,
+publish the project again, children first, and write the policy. With many
+organizations, rebuild once in Git and
+[release it to the fleet](multi-org.md#release-a-new-version), then check
+that no organization is left with `fleet status --expect`.
 
-- With `rebuild_by_ms`, the region still runs the older version until that
-  time, and the workflow works as before until then. A workflow can run on
-  an older version for 90 days before it must be rebuilt, and a region keeps
-  up to 4 older versions. With many organizations, rebuild once in Git and
-  [release it to the fleet](multi-org.md#release-a-new-version) well before
-  the date. Then check that no organization is left with
-  `fleet status --expect`.
-- Without it, or after that time, the region no longer runs it. New starts are
-  refused with `unprocessable` and `UNSUPPORTED_VERSION` (field
-  `package_sha256`), and a step of a run in flight fails with
-  `unsupported_package` as soon as the engine reaches it. A schedule of such
-  a release ends at its next slot, and only another release arms it again.
+After that date, new starts are refused with `unprocessable` and
+`UNSUPPORTED_VERSION` (field `package_sha256`), and a step of a run in flight
+fails with `unsupported_package` as soon as the engine reaches it. A schedule
+of such a release ends at its next slot, and only another release arms it
+again.
 
-Before `rebuild_by_ms`, the organization is told without any setting, by one
-`workflow_rebuild_required` event for all its workflows:
+The organization is told ahead without any setting, by one
+`workflow_rebuild_required` event for all its live workflows:
 
-- `state` is `first` when the first live workflow needs a rebuild, then
-  `14_days` and `3_days` before the date. `added` names workflows that came
-  to need one since the last event, such as when a pause ended, at most once
-  a day.
-- `workflows` names them, at most 100, and `workflow` is the first of them.
-  `count` is how many there are, and stops at 1,000. `rebuild_by_ms` is when
-  they stop.
-- Only workflows that run are named, also when only a child that they pin is
-  old. Paused, disabled, stopped, blocked and rebuilt ones are not.
-- When the date moves, no step comes again, and the next event has the new
-  date.
+- `state` is `first` when the first one needs a rebuild, then `14_days` and
+  `3_days` before the date. `added` names workflows that came to need one
+  since the last event, such as when a pause ended, at most once a day.
+- `workflows` names them, at most 100, and `workflow` is the first. `count`
+  is how many there are, and stops at 1,000. `rebuild_by_ms` is the date.
 - A policy with a `monitor.channel`, an `identity` and the grant
-  `ext-feedback/send_notification` also gets one message in that channel for
-  all its workflows. `list_monitors` shows it with `reason: rebuild`. When the
-  Feedback extension does not take this message yet, the entry says
-  `message: not_sent`.
+  `ext-feedback/send_notification` also gets one message in that channel.
+  `list_monitors` shows it with `reason: rebuild`.
 
-Do what `rebuild_required` asks for each workflow named. To be alerted:
+To be alerted:
 
 ```yaml
 detect:
@@ -781,10 +798,11 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
 | `workflow_backlog`, `workflow_backlog_cleared` | The backlog reached `monitor.backlog_runs`, or went back under it |
 | `workflow_lag`, `workflow_lag_cleared` | The [lag](governance.md#health-checks) reached `monitor.lag_seconds`, or went back under it |
-| `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy. With `standing: true`, the event is about the version that runs [while an update waits for its review](releases.md#while-an-update-waits-for-its-review). |
+| `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy. `state_before` is the state it had. With state `disabled`, `disabled_because` says why, and `expired_at_ms` when the policy expired. It also comes when only the expiry of the policy moved, with the new `expires_at_ms`, or without it when the policy no longer expires. With `standing: true`, the event is about the version that runs [while an update waits for its review](releases.md#while-an-update-waits-for-its-review). |
+| `workflow_policy_expiring` | The policy of a workflow that is on expires in 7 days, with `expires_at_ms` and `state`. It comes once per expiry, at once when you save a policy with less time left, and again 7 days before a new expiry if you move it. At the expiry, `workflow_activation_changed` comes with state `disabled` and `disabled_because: expired`. Neither event comes for a policy with an access tag that hides it from Workflows. |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
 | `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
-| `workflow_rebuild_required` | Live workflows of the organization must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
+| `workflow_rebuild_required` | The environment of live workflows can no longer be run safely, and they must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
 | `workflow_message_undelivered` | A message that asks somebody to act, or an alert of the policy's `monitor`, ended without reaching anybody; see [When a message to somebody is lost](#when-a-message-to-somebody-is-lost). Once per message, with `state`, `reason` and `detail_code`. |
 | `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`, at most once a minute per rule and reason. For now, a start whose [rendered values can't be used](triggers.md#refused-starts) is only in the organization's error list. |
 
@@ -871,9 +889,10 @@ respond:
 | `workflow_starts_late` | Starts began late, or were lost: `too_old` and `refused` count the lost ones | `workflow`, `count`, `too_old`, `refused`, `late_ms` |
 | `workflow_events_dropped` | Queued keyed events were dropped | `workflow`, `count`, `reason` |
 | `workflow_limit_reached` | A limit refuses work | `workflow`, `limit`, `value`, `threshold` |
+| `workflow_policy_expiring` | The policy expires in 7 days. Renew its expiry, or let it end. | `workflow`, `expires_at_ms`, `state` |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert. `reason: silence` needs `monitor.silence_seconds`, and no channel. | `workflow`, `reason` |
 | `workflow_message_undelivered` | A message or an alert reached nobody | `workflow`, `state`, `reason`, `detail_code` |
-| `workflow_rebuild_required` | Live workflows must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
+| `workflow_rebuild_required` | The environment of live workflows can no longer be run safely: they must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
 
 The fields are under `event/`, and `routing/event_type` names the event.
 Starts that a rule could not make itself send no event; see
@@ -918,7 +937,7 @@ would feed itself. Start a different workflow, or add
 ### When a message to somebody is lost
 
 A message can end without reaching anybody: the channel's login expired, the
-output behind the channel was deleted, the policy was paused, switched the alert
+output behind the channel was deleted, the policy switched the alert
 off or names another channel or identity by now, the release was revoked or denied, or the platform
 could not send it in time. An approval, a question or an action whose outcome
 is open then waits on, or a run failed, and nobody was told. The health event
@@ -980,13 +999,14 @@ and says so.
 An approval of `http.send@1` shows the host, the method and the path
 template, and the rest of the request: `params`, `query` and `headers`, and
 the body as `json`, `text` or `form`. Nothing is cut. Each text in `params`,
-`query`, `headers` and `json` that looks like a credential is redacted by
-itself. Outside `params`, the value under a name such as `password` or
+`query`, `headers`, `json` and `form` that looks like a credential is redacted
+by itself. Outside `params`, the value under a name such as `password` or
 `access_token` is redacted whole. A value of `params` is redacted by its form
-only, because it says what the call acts on, as in `/tokens/{token}`. Only someone
-who may decide the run's approvals sees these fields. The person who started
-the run or sent it input, and their API keys, do not, and the approval then
-says `fields_withheld: true`. The credential and the headers the platform
+only, because it says what the call acts on, as in `/tokens/{token}`.
+Reading an approval takes `workflow.run.get` and `workflow.approve`.
+Everybody who can read it sees these fields, also whoever started the run and
+people who are not in `approvers`. A call that the platform can't tie to a
+user or an organization API key gets `fields_withheld: true`. The credential and the headers the platform
 adds, such as `Idempotency-Key`, are never shown. When the platform cannot
 show the whole request, reading the approval answers `unavailable`, so
 nobody approves a request they could not read. A request whose shown text
@@ -1066,23 +1086,15 @@ what you approve. See [Say why the run asks](requests.md#say-why-the-run-asks).
 ### Who can decide
 
 A user or an API key with `workflow.run.get` and `workflow.approve` can
-decide, with one exception: nobody approves a run they started or gave
-input to. Workflows compares people, not credentials:
+decide, also whoever started the run or gave it input. Only the permission
+decides.
 
-- A user and all of that user's API keys are one person. Starting a run
-  with your API key and approving it in the console is refused.
-- An organization API key is its own person, separate from every user and
-  from every other organization API key. An automation can start a run with
-  one key, and a person or a different organization key can approve it.
-- Giving input means that the run used a queued event you sent with a `key`,
-  a signal you sent or a callback you delivered. It also covers the inputs
-  a child or parent workflow used. It applies to the whole run, even when
-  the input did not lead to this approval.
-- D&R rules, webhooks and schedules are not people, so they rule nobody out.
-  The author of a rule may approve a run that the rule started.
-
-For a strict separation between who starts a run and who approves it, name
-the people in [`approvers`](requests.md#choose-who-may-approve).
+A person in `approvers` can still approve a run they started themselves. For
+a second person to look at each action, name in the policy's
+[`approvers`](requests.md#choose-who-may-approve) only people who don't start
+runs, or give `workflow.approve` only to such people. That is configuration
+that somebody writes, and it is the only way to separate who starts a run
+from who approves it.
 
 The policy can narrow this to named people with
 [`approvers`](requests.md#choose-who-may-approve). Somebody who is not on the
@@ -1092,15 +1104,13 @@ approval's `deciders` shows who may decide, who is added at an escalation
 (`may_decide`).
 
 Each person votes once. If an approval needs several votes, each must come
-from a different person. One **Deny** ends the job as `blocked` with the
+from a different person, and whoever started the run may be one of them. A
+user and all of that user's API keys are one person. An organization API key
+is its own person, separate from every user and every other organization
+key. One **Deny** ends the job as `blocked` with the
 reason `denied`. A vote that was cast stays, also when its voter leaves
 `approvers` or loses `workflow.approve` later. A vote cannot be withdrawn. The
 only way to undo it is to deny, which ends the approval for everyone.
-
-If more than 64 people gave input to a run, or Workflows cannot tell who sent
-one of the inputs, nobody can decide its approvals and they wait until they
-expire. Keep people who approve out of the group that sends keyed events by
-hand.
 
 The event of each vote and decision names who cast it in `decided_by`:
 `user:<uid>` or `apikey:<key-id>`, with `decided_by_label` for display.
@@ -1120,8 +1130,7 @@ created it again, took the operation out of it, or lowered a limit. Then:
   ([`except Denied`](language.md#continue-after-a-denial-or-no-answer)) do not run.
 - `approvers` still says who may deny. A child run whose policy has no list
   any more uses the list of the nearest run above it that has one. Without
-  any list, everybody with `workflow.approve` may deny, except the person who
-  started the run or gave it input.
+  any list, everybody with `workflow.approve` may deny.
 - The request can no longer be read. The console says so and offers no
   decision, and `run approval` is refused with the reason `POLICY_CHANGED`
   or, for a lower limit, `LIMIT_REACHED`. Deny with the CLI:
@@ -1145,9 +1154,8 @@ item of a map, give `--job-id` instead. The CLI prints the idempotency key on
 stderr before it sends: send the same command with `--idempotency-key` and that
 key if you lose the answer. The
 value is any JSON value up to 64 KiB. It needs `workflow.run.get` and
-`workflow.exec`. Once the run uses your signal, you
-[cannot approve its writes](#who-can-decide). A signal does not replace an
-approval and does not settle an unknown write.
+`workflow.exec`. A signal does not replace an approval and does not settle an
+unknown write.
 
 The run's history says who answered: `decided_by` on the `completed` event of
 the `w.signal` step, and `run events` shows "answered by" there. It names
@@ -1188,8 +1196,8 @@ curl -s -X POST "https://api.limacharlie.io/v1/workflows/$OID/runs/$RUN_ID/signa
   The wait may end a little after that time, while the sender is checked
   once more. An answer whose sender may no longer signal the run is dropped,
   and the wait takes the next one.
-- Permissions and the [deciding person](#who-can-decide) are checked when
-  the signal arrives, and again when a wait takes it.
+- Permissions are checked when the signal arrives, and again when a wait
+  takes it.
 - Early signals the run never used go when it ends.
 - An [answer by reference](requests.md#answer-from-another-system) that
   arrives after `w.reference` ran, but before its wait opens, is kept the
@@ -1296,8 +1304,7 @@ The job and its event then have `finding`: `outcome`, `by`, `by_label`,
 entered. The values are with the step's output, never in the history. The
 run has `findings`, with `count` and `contradicted`.
 
-- The permissions are those of `run reconcile`. If you entered fields, you
-  gave the run input, so you cannot approve a later step of it.
+- The permissions are those of `run reconcile`.
 - While the request, a lookup or a resend of it may still bring the answer,
   from any run, you cannot settle the action: the answer is `STATE_CHANGED`,
   and the message says until when. Try again then.
@@ -1483,11 +1490,11 @@ the same `--decision-id`: nothing is done twice.
 
 - **Who may decide:** a user or an API key with `workflow.run.get` and
   `workflow.approve`. To send an action whose approval is still valid, you
-  must be somebody who could have given that approval: not the one who started
-  the run, and one of the policy's `approvers` when it names any. Otherwise
-  the send is refused with `DECIDER_NOT_ALLOWED`. An action whose approval has
+  must be somebody who [could have given that approval](#who-can-decide).
+  Otherwise the send is refused with `DECIDER_NOT_ALLOWED`. An action whose approval has
   expired asks for it again, for exactly the same action, and goes out only
-  once it is given.
+  once it is given. A "send" about many is no approval where the policy names
+  `approvers`: such an action asks for its approval again.
 - **Drop:** the step ends `failed` with the reason `restored_unclear`
   (`cancelled` in a run that was cancelled or stopped), no handler takes over,
   and nothing after it runs. It never says "not sent": the action may have

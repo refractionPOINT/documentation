@@ -79,8 +79,9 @@ ok = await w.approval("ask", change, timeout_s=86400,
 
 ### Choose who may approve
 
-By default everybody with `workflow.approve` may decide, except the person who
-started the run or gave it input. `approvers` in the policy narrows that to
+By default everybody with `workflow.approve` may decide; see
+[Who can decide](operations.md#who-can-decide), which also says how to have a
+second person look at each action. `approvers` in the policy narrows that to
 named people:
 
 ```json
@@ -90,8 +91,7 @@ named people:
 - An entry is a user's email address, or `key:<id>` for an API key of the
   organization, up to 32. Addresses match in any case. A user's address also
   covers the API keys of that user.
-- The list only narrows. Each person still needs `workflow.approve`, and the
-  person who started the run is still refused.
+- The list only narrows. Each person still needs `workflow.approve`.
 - Nothing checks the entries. A misspelled address, or a person without
   `workflow.approve`, cannot decide, and the approval runs out.
 - It is a live control: a change needs no new release or review, and holds for
@@ -170,7 +170,8 @@ LimaCharlie user, so nobody can decide from the chat.
   for a valid `monitor`. `approval_channel` sends these messages to another
   channel.
 - It is a live setting: changing it in the policy needs no new release, and
-  applies to runs already under way. A paused policy sends no message.
+  applies to runs already under way. A pause changes nothing here: the run
+  waits all the same, and the message goes out.
 - Without a `channel`, there is no message. Workflows still records a
   `workflow_monitor_alert` event and a monitor entry with the reason
   `approval`.
@@ -237,8 +238,8 @@ LimaCharlie user, so nobody can decide from the chat.
   `questions`. Set them in the policy file, or pass the whole `monitor` with
   `policy update --file`.
 - Each message goes out at most once, and only while the approval waits. While
-  the policy is paused nothing goes out, and what falls due then is skipped.
-  Disabling the policy, or turning `approvals` off, ends the reminders and the
+  the policy is paused the run still waits, so reminders and the escalation
+  go out. Disabling the policy, or turning `approvals` off, ends the reminders and the
   escalation of what waits.
 - Reminders that fall due together, for example after an outage, are one
   message. An escalation replaces a reminder due at the same time in the same
@@ -391,9 +392,7 @@ observation. A `reference` observation with
 another run holds.
 
 **What it cannot do.** An answer never decides an approval: that needs a
-person with their own account. An answer is a signal, so once the run uses
-an answer sent with your key, [you cannot approve](operations.md#who-can-decide)
-the run's changes.
+person with their own account.
 
 ## Ask someone to look at a run
 

@@ -5,8 +5,8 @@ description: Call an outside HTTPS service from a workflow, with a credential ke
 # HTTP to outside services
 
 An MSSP's tenants use their own ticket systems, chat tools and in-house
-services. `http.get@1` and `http.send@1` let one workflow read from and write
-to them, with the credential of each tenant kept in that tenant's
+services. `http.get@1`, `http.query@1` and `http.send@1` let one workflow
+read from and write to them, with the credential of each tenant kept in that tenant's
 [Secrets](../../7-administration/config-hive/secrets.md). The workflow code
 names only a connection alias. Each organization maps it to its own host and
 credential, and its policy lists the hosts the workflow may reach.
@@ -47,19 +47,19 @@ operations = ["http.get@1", "http.send@1"]
 [reads.ticket]
 operation = "http.get@1"
 binding = "tickets"
-projection = ["/json", "/status", "/omitted"]
+projection = ["/json", "/status"]
 max_calls = 1
 ```
 
-Keep `/omitted` in the projection. When an answer contains the connection's
-credential, Workflows withholds the whole body and sets `omitted: withheld`.
-Without `/omitted` the read keeps only its status and nothing says why, so a
-step that reads a field of `json` fails with `invalid_output`. Test services
-that echo the request back, such as httpbin.org, do this on every call that
-carries the token. See [The credential](#the-credential).
+When an answer contains the connection's credential, Workflows withholds the
+whole body and sets `omitted: withheld`. A step of the flow that reads a field
+of `json` then fails, and its `detail` says why. Test services that echo the
+request back, such as httpbin.org, do this on every call that carries the
+token. Fields whose names look like credentials, such as `token`, are withheld
+one by one: see [Fields that hold credentials](#fields-that-hold-credentials).
 
 Each organization declares the connection and grants it. Create the Secret
-`ticketing-token` first, then write these records:
+`ticketing-token` first, which needs `secret.set`, then write these records:
 
 ```yaml
 version: 3
@@ -175,18 +175,11 @@ The response is `status`, `content_type`, and the body in `json`
 (`application/json` or `+json`) or `text` (`text/*`). Any other type keeps
 its status and sets `omitted: unsupported_type`, and a JSON body that isn't
 valid sets `omitted: invalid_json`. JSON nested deeper than 32
-levels keeps its status and sets `omitted: too_deep`. A read keeps only the
-fields its `projection` selects. `capture_fields` can name `<step>.status`
+levels keeps its status and sets `omitted: too_deep`. `omitted` is there
+whenever the body was left out, whatever the `projection` names. A read keeps
+only the fields its `projection` selects. `capture_fields` can name `<step>.status`
 of an `http.get@1` read even when the projection leaves the status out: a
 refusal always has it.
-
-`http.get@1` leaves out a page mark whose name contains `token`, such as
-`nextPageToken`. A service that also takes the list request as a `POST` can be
-read with `http.send@1` without a `projection`. That is a write: list it in
-`operations` of the connection in `workflow.toml`, and the policy's approvals
-and send rules apply to it. Otherwise ask for the largest page that the service
-allows. Marks with other names, such as `next`,
-`next_cursor`, `marker` or `@odata.nextLink`, are kept.
 
 ### Large numbers and odd characters in JSON
 
@@ -235,8 +228,8 @@ a replay.
 - The list is fixed text with 1 to 32 members: `/status`, `/content_type`,
   `/text`, `/omitted`, `/json` or a member below it. An item of a list has no
   name, so select the whole list.
-- A protected name, such as one with `token` or `secret`, is refused. Protected
-  members inside a selected object are left out.
+- A field whose name looks like a credential is there only when the list
+  names it. See [Fields that hold credentials](#fields-that-hold-credentials).
 - A member that this answer lacks is left out. The write was made, so that is
   no failure. Read a member that may be missing with `.get()`.
 - The build refuses a flow that reads a member its projection does not name.
@@ -271,18 +264,25 @@ an activity uses lists the path templates it may ask in `paths`:
 operation = "http.get@1"
 binding = "tickets"
 paths = ["/v2/tickets/{id}"]
-projection = ["/json", "/status", "/omitted"]
+projection = ["/json", "/status"]
 max_calls = 8
 ```
 
 ```python
 def ticket_states(ctx, inputs):
-    states = []
+    states, missing = [], []
     for n, ticket in enumerate(inputs["tickets"]):
         page = ctx.read("ticket", {"path": "/v2/tickets/{id}", "params": {"id": ticket}}, key=f"t-{n}")
-        states.append(page["status"])
-    return {"states": states}
+        if "json" not in page:
+            # No body: omitted says why, such as "withheld" or "too_large".
+            missing.append({"ticket": ticket, "why": page.get("omitted", "")})
+            continue
+        states.append(page["json"]["state"])
+    return {"states": states, "missing": missing}
 ```
+
+The code of an activity gets no hint when the body is missing:
+`page["json"]` raises a plain `KeyError`. Check for it first, as above.
 
 - List up to 16 paths, in sorted order.
 - `ctx.read` passes one of them as `path`, with its `params`. Any other path
@@ -293,6 +293,190 @@ def ticket_states(ctx, inputs):
 - In a local test, an unlisted path stops the test with a message that names
   the path to add.
 
+## Reads sent by POST
+
+Some services take a search as a `POST`: Cloud Logging, CloudTrail's
+`LookupEvents`, GraphQL APIs and many search endpoints. `http.query@1` sends
+such a call as a read, with no approval and no operation key. The connection
+record declares each call in `reads`, and a step can give only what that
+entry leaves free.
+
+!!! warning "A write declared as a read runs without approval"
+    Workflows refuses entries that look like writes, but it can't be sure. A
+    call declared in `reads` runs without approval, and can be sent more than
+    once: like a read of `http.get@1`, it is sent again with the same bytes
+    after a 408, a 429, a 5xx or no answer. A search can then run twice, and
+    the service may bill it twice. Give the connection's key read permissions
+    only, so that a wrong entry fails at the service.
+
+    When an entry runs a query or another program, Workflows refuses a text
+    that begins with a word that writes, such as `INSERT` or `DROP`. That is
+    only a safety net: a query that begins with `CALL` or `WITH` passes, and
+    it can still change something. Whoever writes the entry is responsible
+    for it being a read.
+
+The connection record declares the call:
+
+```yaml
+version: 3
+hives:
+  workflow_connection:
+    gcp-logs:
+      data:
+        host: logging.googleapis.com
+        kind: google_service_account
+        secret: hive://secret/gcp-logs
+        scope: https://www.googleapis.com/auth/logging.read
+        reads:
+          - name: log_entries
+            path: /v2/entries:list
+            fixed:
+              resourceNames: [projects/acme-prod]
+            free: [filter, orderBy, pageSize, pageToken]
+      usr_mtd:
+        enabled: true
+```
+
+The project reads through it:
+
+```toml
+[connections.logs]
+adapter = "http@1"
+operations = ["http.query@1"]
+
+[reads.logs]
+operation = "http.query@1"
+binding = "logs"
+projection = ["/json/entries", "/json/nextPageToken"]
+max_calls = 5
+```
+
+```python
+page = await w.read("read_logs", "logs", args={"entry": "log_entries",
+    "json": {"filter": 'severity>=ERROR', "pageSize": 100}}, timeout_s=300)
+```
+
+The policy lists `http.query@1` in `operations`. Because this connection
+signs in to Google, `http_hosts` lists both hosts:
+`[logging.googleapis.com, oauth2.googleapis.com]`.
+
+### An entry of `reads`
+
+Only a `workflow_connection` record has `reads`, not a policy's inline
+`connections`. It holds 1 to 64 entries, each at most 16 KB as JSON, and
+64 KB together.
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required. Lowercase letters, digits, `_` and `-`, starting with a letter, at most 64. Once per connection. |
+| `path` | Required. As the `path` of `http.get@1`, with `{name}` for each value. No `?`, `#`, `.` or `..`. |
+| `body` | `json` or `form`. Without it `json`, or `form` when `action` is the name of an `Action`. |
+| `query`, `headers` | The query parameters (at most 32) and headers (at most 8) that a call has, each `{value: "..."}`, sent every time, or `{free: true}`, sent when the step gives it. Without them, none. |
+| `action` | With `kind: aws` only, and required there on the path `/`. With a `.` in it, it is sent as `X-Amz-Target`; without one, as the field `Action` of the form. Leave it out for services whose method and path say what the call does. |
+| `fixed` | 1 to 64 top-level members of the body, or fields of the form, that Workflows always sends |
+| `free` | 1 to 64 names of top-level members of the body, or fields of the form, that a step may give. Without it, a step gives none. |
+
+```yaml
+reads:
+  - name: lookup_events
+    path: /
+    action: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.LookupEvents
+    free: [LookupAttributes, StartTime, EndTime, MaxResults, NextToken]
+  - name: search_devices
+    path: /v1/{tenant}/devices/search
+    query:
+      api-version: {value: "2026-06-01"}
+      cursor: {free: true}
+    headers:
+      X-Region: {value: eu}
+    free: [filter, limit]
+```
+
+- A fixed `value` is text. In YAML, write it in quotes, such as
+  `{value: "010"}`.
+- `fixed` and `free` are about the top level of the body. Where a service puts
+  everything below one member, that member is fixed whole or free whole.
+- `SOAPAction` and `X-Amz-Target` can't be free. For AWS, the action goes in
+  `action`, never in `query`, `headers`, `fixed` or `free`. Older AWS services
+  also need `Version`, such as `fixed: {Version: "2016-11-15"}` for EC2.
+- Two names count as the same when their letters and digits are the same,
+  whatever the case: `resource_names` and `resourceNames`, or `$filter` and
+  `filter`. An entry can't have both.
+- A connection record can hold up to 96 KB.
+
+### Entries that are refused
+
+Saving the record refuses an entry that isn't surely a read, with the field
+and the rule, such as `reads[2].path: the last part is only a place, so the
+value would choose the operation`. The engine checks the same again when it
+freezes a release. Make such a call with `http.send@1`. Among the entries
+refused:
+
+- A path whose last part is a value, such as `/api/{what}`, or ends in a word
+  that writes, such as `/v1/items:batchUpdate` or `_delete_by_query`. A path
+  that ends in `start`, `run`, `execute` or `submit`, unless it also says
+  search, query, report or hunt.
+- At Google, a path whose last part doesn't say that it reads. At AWS, an
+  `action` whose first word doesn't read, such as `PutObject`, any `POST` of
+  Amazon S3, and a path that AWS doesn't list as a read.
+- `$batch`, `composite`, `batch` and `bulk` calls.
+- GraphQL, unless `fixed.query` is a whole document of queries only, `free`
+  has only `variables`, and `fixed` only `query`, `operationName` and
+  `variables`. A `mutation` or `subscription` in `fixed.query` is refused on
+  any path.
+- JSON-RPC without a fixed `method` that reads, and a call that runs a
+  program, such as a SQL statement, unless its text is fixed.
+- A free name that chooses the operation or the method, such as `action`,
+  `operation`, `command`, `method`, `op`, `verb` or `_method`.
+- A call that answers with a credential, such as `GetSecretValue`, and an
+  entry that holds a credential. Put it in the Secret.
+
+### The step
+
+| Argument | Meaning |
+| --- | --- |
+| `entry` | Required. The name of the entry. In a step of the flow, text in quotes. |
+| `params` | Exactly the places of the entry's path |
+| `query`, `headers` | Only names that the entry has as `{free: true}` |
+| `json` | An object, never a list, with only members in `free` |
+| `form` | As in `http.send@1`, with only fields in `free` |
+
+Give `json` or `form` as the entry's `body` says, or neither: then Workflows
+sends `fixed` alone, or `{}`. There is no `text`, `path` or `method`.
+
+- The answer, the `projection` and the [outcomes](#outcomes) are those of
+  `http.get@1`. A 404 is an answer.
+- An activity's code lists the entries it calls in `entries` of the read, 1 to
+  16, sorted, as `paths` for `http.get@1`:
+  `ctx.read("logs", {"entry": "log_entries", "json": {"filter": text}}, key="errors")`.
+- A call that doesn't fit its entry sends nothing and ends with
+  `invalid_request`, and `detail` says why. The `detail_code` is
+  `query_call_refused` with a cause after the dot:
+
+  | Cause | Meaning |
+  | --- | --- |
+  | `entry_missing` | The connection has no entry of that name |
+  | `entry_refused` | The entry isn't allowed any more |
+  | `places` | `params` doesn't have exactly the places of the entry's path |
+  | `fixed_name` | The step gives a field that the connection fixes |
+  | `not_free` | The step gives a field, query parameter or header that isn't free in the entry |
+  | `body_json`, `body_form` | The body isn't written as the entry's `body` says |
+  | `graphql_writes` | The text in `query` has a mutation or a subscription |
+  | `path_action`, `path_writes`, `path_value` | A value of `params` adds an action to the path, makes it end in a word that writes, or has a `;` |
+  | `too_large` | With what the connection fixes, the body is over 64 KiB |
+
+- A suite doesn't know the connection record, so it checks only the form of
+  the arguments. Freezing the release checks the entry: one that the record
+  doesn't have, or that is refused, gives `REFERENCE_INVALID` on the field
+  `connections.<alias>`.
+- Changing an entry that a release calls needs a new release. A run under way
+  of the old one ends `blocked` with `authorization_revoked` at its next call
+  through that connection.
+- `limacharlie workflow connection check` takes `--operation http.query@1`. It
+  signs in and sends none of the reads. **Try this read** really sends the
+  `POST`, once, with the entry from the saved record, and waits up to 20
+  seconds for the answer, like any [preview](data.md#preview-one-read).
+
 ## What a reviewer sees
 
 The [release review](releases.md#optional-review) lists every call the
@@ -300,7 +484,10 @@ release can make in `http_calls`. Each entry has:
 
 - `connection`, `host`, `method` and `path`, the template.
 - `token_host`, the host that an `oauth2` connection sends its client's secret
-  to.
+  to, or the one that gives an `aws` or `google_service_account` connection its
+  temporary credential.
+- `action`, the action of AWS that the call names, and the `role_arn`, `scope`
+  and `subject` of an `aws` or `google_service_account` connection.
 - `host_readable` and `token_host_readable`, the same hosts in their own
   letters when they are international names. `host` stays the `xn--` form
   that is called: read it first, because a readable name can look like
@@ -313,6 +500,18 @@ release can make in `http_calls`. Each entry has:
 - `activity` when an activity's code asks. That code chooses its headers and
   query itself, so the entry has none, and says
   `code_chooses: ["headers", "query"]`.
+- For [`http.query@1`](#reads-sent-by-post): `declared_read: true`, `entry`,
+  `body`, `fixed`, and `sets`, the complete list of names in the body that
+  the step sets. `changed_by` and `changed_by_label` name who last changed the
+  connection record, when that is known. `path_unclear: true` says that
+  neither the path nor the action says that the call reads. For an activity's
+  code, `code_chooses` also has `body`.
+
+The console shows beside such a call: "Sent as POST, declared as a read by
+the connection `gcp-logs`, last changed by `ann@example.com`. It runs without
+approval and may be sent more than once." With `path_unclear`, it adds: "The
+path doesn't say that this reads. A POST to such a path often creates
+something."
 
 Header and query values that look like a credential show as `[redacted]`.
 Hidden characters are escaped, and nothing is cut. Workflows computes the
@@ -323,7 +522,8 @@ the release calls nothing. A child workflow's calls are in the child's own
 release and its own review.
 
 An approval of an `http.send@1` shows the same `host_readable`, and for an
-`oauth2` connection `token_host` and `token_host_readable` too.
+`oauth2` connection `token_host` and `token_host_readable` too. For AWS and
+Google it shows `action`, `role_arn`, `subject` and `token_host`.
 
 The host is the one the release bound. If the connection record's host
 changes later, the release is stale, and nothing is sent until a new release
@@ -356,14 +556,18 @@ The `workflow_connection` record has these fields:
 | Field | Meaning |
 | --- | --- |
 | `host` | The host the calls go to. Required. |
-| `kind` | How the credential is sent: `bearer`, `basic`, `api_key` or `oauth2`. Required. |
+| `kind` | How the credential is used: `bearer`, `basic`, `api_key`, `oauth2`, `aws` or `google_service_account`. Required. |
 | `secret` | `hive://secret/<name>`. Required. What the Secret holds depends on `kind`. |
 | `header` | With `api_key` only, and required there: the header that carries the key. |
 | `token_url` | With `oauth2` only, and required there: the `https` URL that gives out access tokens. List its host in the policy's `http_hosts` too. |
-| `scope` | With `oauth2` only: the scope to ask for. Separate several with spaces. |
+| `scope` | With `oauth2`, and required with `google_service_account`: the scope to ask for. Separate several with spaces. |
 | `token_params` | With `oauth2` only: up to 8 more fields that the token service wants, such as `audience`, `resource` or `member_cid`. Leave it out when there are none. A name that holds a credential, such as `client_secret` or `password`, is refused. |
 | `client_auth` | With `oauth2` only: how the client's ID and secret reach the token service. `body` sends them as form fields, `basic` in the `Authorization` header. Without it, a Secret with a `refresh_token` uses `basic`, and one without uses `body`. |
-| `idempotency_header` | The header from which the service reads an idempotency key. Not the credential's header. |
+| `region`, `service` | With `aws` only, and required there: what the requests are signed for, such as `eu-west-1` and `ec2`. |
+| `role_arn` | With `aws` only: a role that the key takes. |
+| `external_id` | With `role_arn` only: the external ID that the role's trust policy asks for. |
+| `subject` | With `google_service_account` only: the Google Workspace user to act as. |
+| `idempotency_header` | The header from which the service reads an idempotency key. Not the credential's header, and not with `aws`. |
 | `test_secret` | Not used. Leave it out. |
 
 | `kind` | The Secret holds | The request gets |
@@ -372,6 +576,11 @@ The `workflow_connection` record has these fields:
 | `basic` | `user:password` | `Authorization: Basic ...` |
 | `api_key` | The key | The key alone, in `header` |
 | `oauth2` | JSON: `client_id` and `client_secret`, and a `refresh_token` only when the service wants one | `Authorization: Bearer <access token>`. See [Sign in with a client ID and secret](#sign-in-with-a-client-id-and-secret). |
+| `aws` | JSON: `access_key_id` and `secret_access_key`, and `session_token` for a temporary key | An AWS signature. See [Sign in to AWS](#sign-in-to-aws). |
+| `google_service_account` | The key file of the service account, the whole JSON as Google gave it | `Authorization: Bearer <access token>`. See [Sign in to Google Cloud and Google Workspace](#sign-in-to-google-cloud-and-google-workspace). |
+
+Only a `workflow_connection` record can have the kinds `aws` and
+`google_service_account`. A policy's inline `connections` cannot.
 
 The platform reads the
 Secret at each send, so a rotated value applies at once, and adds it after
@@ -383,6 +592,80 @@ it plain, in base64, and behind URL, HTML or JSON escapes, up to three deep.
 `idempotency_header` exists on `workflow_connection` records only, not on a
 policy's inline `connections`. Setting or changing it needs read access to
 the connection's Secrets, and a new release.
+
+### Fields that hold credentials
+
+An outside service can answer with credentials of its own, such as a new
+token. Workflows withholds such fields from the answers of `http.get@1`,
+[`http.query@1`](#reads-sent-by-post) and `http.send@1`, also from the
+`response` of an `http_refused`, with and without a `projection`. LimaCharlie's own data, such as events, detections, searches,
+lookups and tables, arrives whole.
+
+A field is withheld when its name ends with `password`, `passwd`,
+`passphrase`, `secret`, `authorization`, `token`, `jwt`, `api_key`,
+`access_key`, `private_key` or `secret_key`, in any spelling and also in the
+plural, such as `clientSecret`, `X-Api-Key` or `accesstoken`. What it
+withholds is a text that isn't empty, a number, or a list that holds one of
+them, as a whole. These stay:
+
+- A page or version mark: a name that ends with `token` after `next`, `page`,
+  `pagination`, `continuation`, `sync`, `skip`, `delta`, `resume`, `start`,
+  `change`, `forward`, `backward`, `lock` or `update`, such as
+  `nextPageToken`, `NextToken` or `$skipToken`.
+- A number under a plural name, which is a count, such as `total_tokens`.
+- `true`, `false` and `null`.
+- Other names, such as `signature`, `headers`, `cookie`, `session_id`,
+  `author`, `password_hash` and `token_type`.
+
+An object under such a name is read by the same rule, member by member:
+`{"token": {"id": "t1", "token": "..."}}` keeps `id`.
+
+When something was withheld, the answer has two more members:
+
+- `withheld_fields`: where, as 1 to 32 sorted JSON pointers, with `*` for each
+  item of a list: `["/json/items/*/secret", "/json/token"]`. With a
+  `projection`, only what is missing from the selected members.
+- `withheld_more: true`: there were more, or a place too long to list.
+
+Both count toward the 64 KiB kept of an answer.
+
+**To use one, name it in the `projection`**, such as
+`["/json/id", "/json/token"]`. An item of a list has no name, so a field
+inside a list of objects can't be named, and the build refuses a flow that
+reads one. A reviewer of the release sees each named field, for each of the
+three operations, in `credential_fields` of the call: "The workflow reads
+`/json/token`, a field that looks like a credential."
+
+A named credential stays between the steps and outside services. The steps
+of the run, the code of activities and child workflows get it, and it can go
+out in another `http.get@1`, `http.query@1` or `http.send@1`. Everywhere else `[redacted]`
+stands in its place, also inside a longer text, escaped or in base64: in
+history, step values, the run's output, activity logs, approvals, evidence
+and the run's subject. A text shorter than 6 bytes, and a number, are
+redacted only under their own name.
+
+- In a text for people, such as the `text` of `notify.person@2` or a case
+  note, `[redacted]` stands in its place.
+- Where LimaCharlie would store it or work with it, such as a table row, a
+  tag, the key of a lookup, a query, an `operation_key`, or the key of a map
+  item or of a claim, the step ends `blocked` with `credential_in_data`.
+  Nothing is sent or written, and `detail` names the argument. A `ctx.read`
+  with one ends its step `failed`, with the same reason.
+- A `w.claim` also ends `blocked` with `credential_in_data` when the run's
+  input holds one, as in a child run that got one from its parent.
+- A run holds at most 256 such values, 128 KiB together. What is over that is
+  withheld from the step. A map, a join or a child run whose results bring
+  the run over it fails with `result_limit`.
+- A replay of the run is `incomplete`, with the reason `withheld` in
+  `missing` for that step.
+
+Such a name can't be used in `capture_fields`, `inspect_fields`, `[about]`,
+a fact of an approval, or the answer of `w.ask`. Only the last name of a place
+counts: `create.json.token.id` is allowed, and `input.tokens.0` isn't, because
+an item of a list has the name of its list.
+
+A suite gives the whole answer, credentials too, and the step gets what it
+would get live. Write invented values.
 
 ### Sign in with a client ID and secret
 
@@ -424,7 +707,8 @@ The policy lists both hosts: `http_hosts: [graph.microsoft.com, login.microsofto
 
 Okta's own API does not take a client secret. Use an API token instead: `kind:
 api_key`, `header: Authorization` and a Secret that holds `SSWS <token>`. An app
-that signs in with a key or a certificate instead of a secret cannot be used.
+that signs in to its token service with a private key or a certificate instead
+of a secret cannot be used, except for a Google service account.
 
 - **When the token is renewed.** Workflows keeps a token in memory only, and
   asks for a new one a minute before it ends. Runs of the same organization and
@@ -447,6 +731,128 @@ that signs in with a key or a certificate instead of a secret cannot be used.
   stored, so use an app setting that keeps it valid. Such a Secret can have a
   `scope` too. The connection's `scope` counts first.
 
+### Sign in to AWS
+
+With `kind: aws`, Workflows signs each request with an access key. Store the key
+in a Secret:
+
+```json
+{"access_key_id": "<access key ID>", "secret_access_key": "<secret access key>"}
+```
+
+and write the connection. This one lets the key take a role in the account that
+the workflow works in:
+
+```yaml
+version: 3
+hives:
+  workflow_connection:
+    ec2:
+      data:
+        host: ec2.eu-west-1.amazonaws.com
+        kind: aws
+        secret: hive://secret/aws-responder
+        region: eu-west-1
+        service: ec2
+        role_arn: arn:aws:iam::<account ID>:role/<role name>
+        external_id: <external ID>
+      usr_mtd:
+        enabled: true
+```
+
+The policy lists the host, and with a `role_arn` also the host of STS in the same
+region, which gives out the keys of the role:
+`http_hosts: [ec2.eu-west-1.amazonaws.com, sts.eu-west-1.amazonaws.com]`.
+
+The workflow can do what the key or its role may do. Give it only the
+permissions that the workflow needs.
+
+This stops an instance after a person agreed:
+
+```python
+plan = w.intent("plan_stop", "http.send@1", connection="ec2", target=event["instance"],
+                args={"method": "POST", "path": "/",
+                      "form": {"Action": "StopInstances", "Version": "2016-11-15",
+                               "InstanceId.1": event["instance"]}},
+                operation_key=event["detect_id"])
+vote = await w.approval("ask_stop", plan, timeout_s=3600)
+await w.effect("stop", plan, approval=vote, timeout_s=60)
+```
+
+- **The host** is the service's own host in the region. `service` is the name
+  that AWS signs with, which is not always the one in the host. When Workflows
+  knows the host, saving a connection whose `region` or `service` does not fit it
+  is refused, and the message says what fits.
+- **The action** of most AWS services is in the request and not in its path. Write
+  it as fixed text, in one place: the field `Action` of `query` or `form`, or the
+  header `X-Amz-Target` for services that take JSON. The reviewer and the approver
+  see it. The run cannot fill it in.
+- **`http.get@1`** takes only actions whose names begin with `Describe`, `Get`,
+  `List`, `Lookup`, `Search` or `BatchGet`. Declare another read, and any read
+  with `X-Amz-Target`, such as CloudTrail's `LookupEvents`, as an entry of
+  [`http.query@1`](#reads-sent-by-post). Send a write with `http.send@1`.
+- **An activity's code** cannot choose an action of AWS, because a reviewer
+  would not see it. Read such a service in a step of the flow, and pass the
+  answer to the activity. The code can read services whose path says what a
+  call does, such as Amazon S3 and AWS Lambda.
+- **The signature** is made by Workflows. The headers and `query` fields that
+  belong to it, such as `X-Amz-Date`, are refused.
+- **The keys of a role** stay in memory only. They are renewed before they end,
+  and the runs of the same organization and connection share them.
+- **When AWS refuses the signature or the key**, it did nothing. The step ends
+  `http_refused` with the status and `omitted: withheld`, and `detail` says what
+  to correct. A missing permission is an answer like any other: the step has the
+  text of AWS.
+- **To send at most once**, use the field that the action has for it, such as
+  `ClientToken`. AWS has no header for this.
+
+### Sign in to Google Cloud and Google Workspace
+
+With `kind: google_service_account`, Workflows signs in with the key of a service
+account. Store the whole JSON key file in a Secret, as Google gave it to you, and
+write the connection:
+
+```yaml
+version: 3
+hives:
+  workflow_connection:
+    directory:
+      data:
+        host: admin.googleapis.com
+        kind: google_service_account
+        secret: hive://secret/google-responder
+        scope: https://www.googleapis.com/auth/admin.directory.user
+        subject: <address of an administrator>
+      usr_mtd:
+        enabled: true
+```
+
+The policy lists the host, and the one that gives out the access tokens:
+`http_hosts: [admin.googleapis.com, oauth2.googleapis.com]`.
+
+- **The host** is one below `googleapis.com`.
+- **`subject`** is for Google Workspace: the service account acts as this user. It
+  needs [domain-wide delegation](https://developers.google.com/identity/protocols/oauth2/service-account#delegatingauthority)
+  for each scope. Leave it out for Google Cloud, where the service account has
+  roles of its own.
+- **The access token** is kept and renewed as for a client ID and secret.
+- **A path with `$rpc`** and the `query` fields `$httpHeaders`, `$req` and `$ct`
+  are refused. Use the method and path of the REST API.
+
+### Calls that hand out a credential
+
+At `aws` and `google_service_account` connections, a call that answers with a
+credential is refused: a new access key, a session, the value of a stored secret,
+a login token of a registry. Its answer would be readable in the data of the run.
+Keep such a value in Secrets, and let a connection use it.
+
+This protects against a mistake. It is no limit for an author who looks for a way
+around it: only the permissions of the key are.
+
+A call that breaks one of the rules of these two kinds is refused when the release
+is frozen, with the reason, and checked again before it goes out. There the step
+ends `not_sent`, and its `detail_code` begins with `cloud_call_refused`.
+
 ### When the sign-in fails
 
 Workflows says what is wrong, and never shows the credential or what the token
@@ -462,8 +868,12 @@ service wrote:
 | `detail_code` | What happened | The step |
 | --- | --- | --- |
 | `credential_incomplete` | The Secret lacks something, or has a field that does not belong there | It ends `not_sent`. The `retry` of a read and the checks of a poll go on, as for a service that cannot be reached |
-| `token_refused` | The token service refused the client, the scope or the grant, or `token_url` is not its address | The same |
+| `token_refused` | The token service refused the client, the scope or the grant, `token_url` is not its address, or AWS or Google refused the key, the role or the user | The same. When AWS refuses the signature of the call itself, the step ends `http_refused` |
 | `token_unavailable` | The token service did not answer, or was busy | It waits and asks again until `timeout_s`, then ends `destination_busy` |
+
+Most codes have the cause after a dot, such as `token_refused.invalid_client` or
+`credential_incomplete.aws_secret`, and `detail` says what to correct. New causes
+can come, so a script should compare what is before the dot.
 
 Nothing was done at the service itself in any of these cases, so the operation
 key of a send stays free: correct the Secret or the connection, and start again.
@@ -679,6 +1089,9 @@ https://example.com/v2/users/{id} through tracker: status 201, 23 bytes sent,
  "path": "/v2/users/{id}", "status": 201, "sent_bytes": 23,
  "received_bytes": 11, "duration_ms": 5, "operation_id": "<64 hex>"}
 ```
+
+A call of `http.query@1` also has `entry`, the name of the connection's
+entry, and its method is `POST`.
 
 - `connection` is the connection record the release binds, not its alias in
   the package. `path` is the template, without the query, in at most 512

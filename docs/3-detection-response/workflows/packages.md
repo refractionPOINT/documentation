@@ -12,10 +12,11 @@ which packages work once they are there.
 
 Code in a step can't connect to anything. A package that talks to a service
 installs and imports, but each of its calls fails. `requests.get(...)` ends
-the step with `ConnectionError`.
+the step with `ConnectionError`, in `workflow test` as in a run, and
+`workflow validate` warns about the call.
 
 To call a service, use an HTTP step,
-[`http.get@1` or `http.send@1`](http.md), with a
+[`http.get@1`, `http.query@1` or `http.send@1`](http.md), with a
 [connection](http.md#the-credential) that the policy grants. Workflows signs
 in for you and keeps the credential out of your code. Where an extension or
 [`w.ask`](requests.md#ask-an-ai-agent) does what you need, use that instead.
@@ -47,7 +48,7 @@ the limits of a step.
 | google-auth | For signing and checking tokens. |
 | jinja2 | |
 | jsonschema, pydantic | |
-| matplotlib | Set `os.environ["MPLCONFIGDIR"] = "/tmp"` before the import. A step can't write files, so save a figure into an `io.BytesIO`. |
+| matplotlib | 3.11 or later: older versions start a thread at the import, which a step can't do. A step can't write files, so save a figure into an `io.BytesIO`. |
 | msgpack, orjson, ujson, protobuf, zstandard | |
 | networkx | |
 | numpy, pandas, scipy, scikit-learn | |

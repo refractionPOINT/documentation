@@ -131,7 +131,8 @@ remains, when Cases names one. A `ctx.read` that is refused ends its step with
 the reason, and the activity cannot catch it.
 
 Some results say why in `detail`, with a `detail_code` for a client that
-shows its own words:
+shows its own words. A code can have its cause after a dot, such as
+`token_refused.invalid_client`. The table has what is before it:
 
 | `detail_code` | Operations | Meaning |
 | --- | --- | --- |
@@ -150,11 +151,13 @@ shows its own words:
 | `channel_not_found` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: Feedback has no channel with this name in the organization. Correct the name, or add the channel to Feedback. The step ends `invalid_request` before anything is sent. |
 | `channel_unusable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: this Feedback channel cannot deliver it. Use a Slack, email, Telegram or Microsoft Teams channel, and check the channel's output. The step ends `invalid_request` before anything is sent. |
 | `detection_not_stored` | `detection.get@1`, `event.around@2`, `cases.link@1` | The detection is not stored yet, which is normal in the first minutes after it was made. See [Detections, events and searches](#detections-events-and-searches). |
-| `service_error` | `http.get@1`, `http.send@1` | An outside service answered the last call with an error: a 5xx, a 408 or, to a read, a 429. `call.status` is the status. It says nothing about whether an action was made. See [Outcomes](http.md#outcomes). |
-| `service_asked_to_wait` | `http.get@1`, `http.send@1` | The outside service had asked to wait, so nothing goes out through the connection until the time in `detail`. See [When the service says 429](http.md#when-the-service-says-429). |
-| `credential_incomplete` | `http.get@1`, `http.send@1` | Nothing was sent: the Secret of the connection is not what its `kind` needs. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
-| `token_refused` | `http.get@1`, `http.send@1` | Nothing was sent: the token service of an `oauth2` connection gave no access token. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
-| `token_unavailable` | `http.get@1`, `http.send@1` | Nothing was sent: the token service of an `oauth2` connection did not answer or was busy. It is asked again while the step has time, and then the step ends `destination_busy`. |
+| `service_error` | `http.get@1`, `http.query@1`, `http.send@1` | An outside service answered the last call with an error: a 5xx, a 408 or, to a read, a 429. `call.status` is the status. It says nothing about whether an action was made. See [Outcomes](http.md#outcomes). |
+| `service_asked_to_wait` | `http.get@1`, `http.query@1`, `http.send@1` | The outside service had asked to wait, so nothing goes out through the connection until the time in `detail`. See [When the service says 429](http.md#when-the-service-says-429). |
+| `credential_incomplete` | `http.get@1`, `http.query@1`, `http.send@1` | Nothing was sent: the Secret of the connection is not what its `kind` needs. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
+| `token_refused` | `http.get@1`, `http.query@1`, `http.send@1` | Nothing was done: the connection cannot sign in, because its token service, AWS or Google refused it. See [When the sign-in fails](http.md#when-the-sign-in-fails). |
+| `token_unavailable` | `http.get@1`, `http.query@1`, `http.send@1` | Nothing was sent: the token service of the connection did not answer or was busy. It is asked again while the step has time, and then the step ends `destination_busy`. |
+| `cloud_call_refused` | `http.get@1`, `http.query@1`, `http.send@1` | Nothing was sent: this call is not made to [AWS](http.md#sign-in-to-aws) or [Google](http.md#sign-in-to-google-cloud-and-google-workspace). `detail` says why. |
+| `query_call_refused` | `http.query@1` | Nothing was sent: the call doesn't fit the connection's entry. The cause after the dot says why. See [Reads sent by POST](http.md#the-step). |
 | `handoff_slow` | Every read and action | On a step that still waits: the platform was too slow to hand the request over. It is tried again, and nothing was sent. See [Step types](language.md#step-types). |
 | `not_checked` | Every action | On a step that waits for a person: the action went out and got no answer, and Workflows no longer checks what happened, because the run, its part or the step ran out of time, or the run was cancelled or stopped. Look at the target yourself before you [settle it](operations.md#reconcile-an-unknown-write). |
 | `restored_no_handler` | Any step of a run from before a restore | The region was restored from a backup, and nobody can tell what the run did in between, so no handler or `timed_out` branch takes over and nothing after this step runs. Look at what was done and decide what is left to do. See [After a restore](operations.md#after-a-restore). |
@@ -162,6 +165,7 @@ shows its own words:
 | `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
 | `search_too_large` | `search.query@1` | The step ended `conflict`: the answer of the search service was over 4 MiB. Ask for fewer events or fields, search a shorter time, or read it in pages with `search.query@2`. |
 | `searches_busy` | `search.query@1` and `@2` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
+| `search_service_busy` | `search.query@1` and `@2` | The same, but the search service had no room for any organization. The step tries again after a pause that grows each time. |
 
 Three more reasons are about timing and versions, not about the request:
 
@@ -172,7 +176,7 @@ Three more reasons are about timing and versions, not about the request:
   at the moment (`channel_busy`) for the `notify.` operations. The `notify.`
   operations, `cases.create@1` and `cases.note@2` also answer it when the
   platform could not get a token for the extension at the moment, and
-  `http.get@1` and `http.send@1` when the token service of an `oauth2`
+  `http.get@1`, `http.query@1` and `http.send@1` when the token service of the
   connection is away (`token_unavailable`). Workflows sends
   the same change again under the same key, under the same approval while it
   is valid, and uses no `retry`. It waits as it does for a
@@ -315,6 +319,7 @@ operation, and the error lists the codes it takes.
 | `cases.update@2` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
 | `event.around@2` | `access_denied` |
 | `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
+| `http.query@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
 | `lookup.get@1` | `lookup_too_large`, `lookup_value_too_large` |
 | `mail.copies@1` | `access_denied`, `mail_not_enabled`, `request_refused` |
@@ -903,6 +908,9 @@ These reads use `lc@1`.
     step ends with `destination_busy`, and nothing was searched.
   - Steps that wait don't start strictly in the order in which they asked.
     A later step can get a place first.
+  - When the search service itself has no room, for any organization, the
+    `detail_code` is `search_service_busy`. The step waits the same way, but
+    the pause between tries grows, up to about a minute.
   - Code in an activity that reads a search waits only within its own time,
     at most 120 seconds. When that time ends first, the step ends with
     `destination_busy` too. A `w.poll` that searches waits within its own
@@ -1257,8 +1265,8 @@ After you change the connection's hostname or recreate it,
 2. Create a suspension intent. Use the user ID as the target and the event
    ID as the operation key. Pass `org_id`, `principal_id`, `user_id`,
    `expected_status` set to `ACTIVE`, `expected_revision` exactly as read
-   and `event_id`. Have someone who did not start the run or give it input
-   review the intent; see [Who can decide](operations.md#who-can-decide).
+   and `event_id`. To have another person review the intent, name them in
+   the policy's `approvers`; see [Who can decide](operations.md#who-can-decide).
 3. After approval, the adapter checks those identities and the account
    version again. A change at the provider can still occur between this
    check and the suspension request.
@@ -1418,8 +1426,9 @@ with the host, the kind of credential and a reference to a
 [Secret](../../7-administration/config-hive/secrets.md). Never put the
 credential itself in the record.
 
-1. Create the Secret, then the `workflow_connection` record. Do not use the
-   Secret of the policy's `identity`.
+1. Create the Secret, which needs `secret.set`, then the
+   `workflow_connection` record. Do not use the Secret of the policy's
+   `identity`.
 2. In the profile, map the package's alias to the record:
    `connections: {directory: main}`.
 3. In the policy, grant the same pair, `shared_connections: {directory: main}`,
@@ -1475,13 +1484,18 @@ connection:
   prove that a write will be accepted.
 - **A connection to an [outside service](http.md)**: the check does not call the
   service. `--operation` is `http.get@1` when the package declares a read on the
-  connection, or `http.send@1` when `operations` of the connection in
-  `workflow.toml` lists it. With
-  `kind: oauth2`, the check asks the token service for an access token, so it
-  proves the client's ID and secret, the scope and the `token_url`. With another
-  `kind`, it only checks that the Secret has the right form, because nobody but
-  the service knows whether a key is good. When something is wrong, the answer
-  has a `code` and a `message` that says what to correct.
+  connection, `http.query@1` when it declares an `http.query@1` read, or
+  `http.send@1` when `operations` of the connection in
+  `workflow.toml` lists it. When something is wrong, the answer has a `code` and
+  a `message` that says what to correct. When it is `ok`, `checked` says what
+  that stands on:
+
+  - `signed_in`: the service took the credential. With `kind: oauth2` or
+    `google_service_account`, the check gets an access token. With `aws` and a
+    `role_arn`, it takes the role. With `aws` alone, it asks AWS whose key it
+    is, if the policy's `http_hosts` has `sts.<region>.amazonaws.com`.
+  - `form_only`: the Secret has the right form, and nobody was asked whether the
+    service takes it. This is so for every other connection.
 
 A check is refused while an [emergency stop](governance.md#emergency-stop)
 holds the workflow, while the workflow is paused, and while an update

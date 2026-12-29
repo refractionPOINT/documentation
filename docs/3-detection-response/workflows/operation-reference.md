@@ -389,7 +389,7 @@ Returns (`EventWindow2`):
 
 ### `http.get@1`
 
-GET a path of a host the policy lists, with the credential of a shared connection. A 404 is an answer, with its status.
+GET a path of a host the policy lists, with the credential of a shared connection. A 404 is an answer, with its status. A redirect is refused.
 
 - Kind: Read
 - Adapter: `http@1`
@@ -413,6 +413,39 @@ Returns (`HttpResponse`):
 | `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
+
+### `http.query@1`
+
+POST a search or another read that a shared connection lists under reads. The step gives only what the entry leaves free. Sent again when no answer comes. A 404 is an answer, with its status.
+
+- Kind: Read
+- Adapter: `http@1`
+- Refusals: `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused`
+
+Takes (`HttpQueryInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `entry` | yes | text |
+| `form` | no | object of value, up to 256 entries |
+| `headers` | no | object of text, up to 1,024 characters, up to 8 entries |
+| `json` | no | object |
+| `params` | no | object of text, up to 1,024 characters, up to 16 entries |
+| `query` | no | object of text, up to 1,024 characters, up to 32 entries |
+
+Returns (`HttpResponse`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `content_type` | optional | text, up to 256 characters |
+| `json` | optional | any JSON value |
+| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
+| `status` | yes | whole number, 100 to 599 |
+| `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `ioc.prevalence@1`
 
@@ -745,7 +778,7 @@ Takes (`SearchInput2`):
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `cursor` | no | text, up to 4,608 characters |
+| `cursor` | no | text, up to 6,144 characters |
 | `end_ms` | yes | time in milliseconds since 1970 |
 | `limit` | no | whole number, 1 to 100 |
 | `query` | yes | text, 1 to 8,192 characters |
@@ -757,7 +790,7 @@ Returns (`SearchResult2`):
 | Field | Always there | Value |
 | --- | --- | --- |
 | `count` | yes | whole number, 0 or more |
-| `cursor` | yes | text, up to 4,608 characters |
+| `cursor` | yes | text, up to 6,144 characters |
 | `missing` | yes | object |
 | `missing.large_events` | yes | whole number, 0 or more |
 | `missing.large_rows` | yes | whole number, 0 or more |
@@ -1147,6 +1180,8 @@ Returns (`HttpResponse`):
 | `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `jira.sync@1`
 

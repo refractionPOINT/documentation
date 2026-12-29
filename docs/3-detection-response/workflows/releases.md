@@ -214,7 +214,12 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
   operations, extensions, activity classes and tables it declares. On stderr
   it lists what only you know, such as the secret for `identity`. It never
   writes over a file. `render` and `validate` refuse its `change-me`
-  placeholders until you fill them in.
+  placeholders until you fill them in. It doesn't turn on
+  [step values](data.md#step-values): add `inspect_step_values: true` and
+  `inspect_seconds` yourself.
+- `validate` prints `ok` and the `diagnostics`, and on stderr the rules in the
+  project or in `--rules` that start the workflow, or that none does. The plan
+  is in [`workflow graph`](testing.md#render-the-plan).
 - `validate` exits with code 4 when the policy does not grant an operation,
   extension, activity class, table, connection or target that the package
   uses (`grant_exceeded`), when the profile's config does not fit the config
@@ -231,6 +236,12 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
   A template such as `"{{ .detect_id }}"` always gives a text. The value of
   `{$path: priority}` is known only when an event comes, so it is not
   compared.
+- `validate` warns about code of your activities that a sandbox stops
+  (`sandbox_limit`), with the file and the line: a call that opens a
+  connection, such as `requests.get`, one that starts a thread or a process,
+  and a search with `search.query@1`, which in an activity waits 2 minutes at
+  most for its turn. An import alone gives no warning. `--strict` doesn't
+  count these.
 - To see what one operation needs, run `limacharlie workflow schema cases.create@1`.
   None of these commands needs an account.
 
@@ -307,18 +318,20 @@ client, see [Errors](api.md#errors).
 
 A policy write can be taken and still come with `warnings`. Each has a
 `code`, a `field` and a `message`, a sentence that starts with the field. A
-paused policy gets none, and neither does a policy with `inspect_seconds: 0`
-for the `inspect_fields` warnings.
+paused policy gets only the warnings about its `monitor` messages, which the
+runs under way still send. A policy with `inspect_seconds: 0` gets no
+`inspect_fields` warnings.
 
 | Code | Field | Meaning and fix |
 | --- | --- | --- |
+| `update_waits` | `require_review` | An update that somebody else wrote still waits for its review. This write replaces it, and the approval then covers both. |
 | `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
 | `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. |
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
-| `highlight_never_shown` | `inspect_fields` | The name has a part such as `auth`, `token`, `headers` or `body`, which could hold a credential, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. |
+| `highlight_never_shown` | `inspect_fields` | The name is a [credential's](http.md#fields-that-hold-credentials), such as `token` or `client_secret`, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. Return the value under another name if it isn't a credential, or remove the field. |
 | `lookup_not_found` | `operations` | A step reads a [Lookup](../../7-administration/config-hive/lookups.md) that does not exist, has expired or has an access tag. The message does not say which of these it is. The step [fails in each run](actions.md#detections-events-and-searches) until the Lookup is there. Only a name that is fixed in the flow or comes from the profile's `config` is checked, not one that a run computes or that an activity or a child workflow reads. |
 | `running_version_loses` | The field that changes, such as `operations`, `shared_connections.crm`, `identity` or `dr_rules` | The policy requires a review, and it takes away something that [the version that runs until then](#while-an-update-waits-for-its-review) uses. The message says whether that version stops, or loses a way to start. |
 | `child_update_waits` | `children.<alias>` | An update of this child workflow is not approved yet, so the policy pins the child's version that runs now. After the approval, write this policy again. |
@@ -343,8 +356,9 @@ check again. A failure then shows as `blocked` with the reason.
 ### Writing the same policy again selects the same release
 
 Writing the same package, profile and grants again selects the same
-release, with the same author and review state. Only a release whose author
-is unknown changes: whoever writes the policy becomes its author. Live controls (`paused`,
+release, with the same author and review state. When nobody knows who wrote
+the policy, the author reads `unknown`, and anybody with `workflow.approve`
+can still approve the release. Live controls (`paused`,
 `max_active`, `max_starts_per_hour`, `max_events_per_hour`,
 `max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
 `owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
@@ -436,6 +450,22 @@ complete it.
 A policy that is paused and also waits for review shows `awaiting_review`.
 The console shows `ready` as **Active**.
 
+`expires_at_ms` says when the policy expires, while the policy is on and has
+an expiry. The status, `fleet status`, health and the release it runs have it.
+From that time on, the workflow starts nothing. Workflows sends
+[`workflow_policy_expiring`](operations.md#health-events) 7 days before.
+
+A workflow that is turned off or expired keeps its last release in the status:
+`release_sha256`, `package_sha256`, `author` and `revision` are those of the
+release it ran last, although nothing runs it now. `history` still lists its
+releases, also once Hive has deleted the expired record. Only the current
+release is gone: asking for it answers `POLICY_DISABLED`.
+
+When the workflow or its policy record is missing, `status get` answers
+`NOT_FOUND`, and names the missing record in `record`, with its `kind`
+(`workflow` or `workflow_policy`) and `name`. Only a caller who may read
+records of that kind sees `record`.
+
 When an update [waits for its review](#while-an-update-waits-for-its-review),
 `waiting_since_ms` says since when. While it waits, and after a denial,
 `standing` is the version that new starts use:
@@ -447,15 +477,15 @@ When an update [waits for its review](#while-an-update-waits-for-its-review),
 | `state`, `reason` | Its own state. `ready` means that it can start. |
 | `lost_triggers` | The policy fields whose ways to start it ended with the update, such as `allow_schedule` or `dr_rules` |
 
-With `standing`, `rebuild_required` and `rebuild_by_ms` are about that version,
-because it is the one that stops at that date. When there is no `standing`,
+With `standing`, [`rebuild_required` and `rebuild_by_ms`](operations.md#numbers)
+are about that version, because it is the one that would stop at that date. When there is no `standing`,
 nothing starts until the approval.
 
 A blocked release carries `lift`, what brings it back:
 
 | `lift` | Do this |
 | --- | --- |
-| `approve` | Another person approves the release |
+| `approve` | Somebody with the permission approves the release |
 | `save` | Write the policy again, which authorizes it again |
 | `release` | A record that it uses changed, or the region no longer runs its package. For `STALE_REFERENCES`, enable the record if it is disabled, or [write the policy again](#when-to-write-the-policy-again), which makes a new release; [`fleet save-policies`](multi-org.md#after-you-change-a-shared-record) does it in many organizations. A package that the region no longer runs needs a new build: publish and release a new version. |
 
@@ -494,20 +524,11 @@ Schedules arm as soon as the release is ready, with no further call.
 ## Optional review
 
 Set `require_review: true` in the policy to hold a new release in
-`awaiting_review` until a second person approves it. Until then, the workflow
+`awaiting_review` until somebody approves it. Until then, the workflow
 [goes on with the version before](#while-an-update-waits-for-its-review), if
-there is one. Any user or API key
-with `workflow.approve` can review, except the author of the policy and those
-named in [Who may approve an update](#who-may-approve-an-update).
-`review target` and the decisions need only `workflow.approve`; `review list`
-also needs `workflow.get` and `workflow_policy.get`.
-
-As with [run approvals](operations.md#who-can-decide), Workflows compares
-people. The author cannot review the release with any of their API keys. An
-organization API key is its own person, so when CI writes the policy with an
-organization key, any person or another organization key with
-`workflow.approve` can review it, unless
-[Who may approve an update](#who-may-approve-an-update) rules them out.
+there is one. `review target` and the decisions need only
+`workflow.approve`; `review list` also needs `workflow.get` and
+`workflow_policy.get`.
 
 Whoever may write the policy (`workflow_policy.set`) can also set
 `require_review: false`, or name themselves in `approvers`. Give
@@ -515,27 +536,18 @@ Whoever may write the policy (`workflow_policy.set`) can also set
 
 ### Who may approve an update
 
-- **The author can't approve.** The author is whoever last saved a change to
-  the content of the workflow's policy, or saved it while its author was
-  unknown. Somebody else has to approve that update.
-- **Pausing, resuming or turning a policy on again** makes nobody the author.
-- **When nobody knows who wrote the policy,** `can_review` is `false` for
-  everyone until a user or an API key saves it again, also unchanged. Whoever
-  saves it becomes the author, so they can't approve it.
+Anybody with the permission `workflow.approve` can approve a version, also
+the person who made the change. The history shows who made it and who
+approved it.
 
-Two cases are allowed, so look at the whole update before you save on top of
-it:
-
-- Somebody who saved an earlier version that was never approved may approve,
-  once somebody else saved on top of it. Their own changes can still be in
-  what they approve.
-- Somebody who saved the policy of a child workflow may approve the update of
-  the parent.
+If two people have to look at each change, give `workflow.approve` only to
+people who don't edit workflows.
 
 `can_review` says whether you may approve the release, and `can_deny`
-whether you may deny or revoke it. The person who last changed a
-[revocation](governance.md#revocation) that covers the release may not
-approve it, but may still deny it.
+whether you may deny or revoke it. Both are true for every user and API key.
+A call that the platform can't tie to a user or an organization API key is
+refused with `DECIDER_NOT_ALLOWED`, because nobody could tell later who
+approved.
 
 ```bash
 limacharlie --oid "$OID" workflow review list
@@ -555,7 +567,27 @@ and `dynamic_tags: true` says that a step computes its tags. `http_calls`
 lists each [call to an outside service](http.md#what-a-reviewer-sees) the
 release can make. Use `review deny` or
 `review revoke` with the same flags and a different key for another
-decision. In the console, the queue is **Releases to review** under
+decision.
+
+`review target` also says who changed the policy since the last approved
+release, so you can see whose work you approve:
+
+- `policy_saves`: each save of the policy, newest first, with who saved it
+  (`by`, `by_label`), when (`at_ms`) and the release it selected. `fields`
+  names the policy fields that the save changed, never their values, and
+  `added` and `removed` count grants as `grant_changes` does. `child` names
+  the child workflow when the save was to its policy, and `yours` marks your
+  own saves. It lists at most 32: `policy_saves_more` counts the saves left out,
+  and saves that only changed a live control such as a pause are left out
+  first.
+- `approval_taken_back`: the last approval that somebody took back since
+  then, with its release, who took it back and when.
+- `expires_at_ms`: when the policy expires, if it does.
+
+When you save the policy while somebody else's update waits for its review,
+the write warns with [`update_waits`](#warnings-on-a-policy-that-is-taken):
+your save replaces that update, and the approval then covers both. A
+validation of the policy shows the warning before you save. In the console, the queue is **Releases to review** under
 **Approvals**.
 
 Approval activates the release and arms its schedules; no second write is

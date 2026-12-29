@@ -689,7 +689,8 @@ limacharlie workflow fleet attention --since 7d --all --output json
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
   `subject`, or else its host. A run whose child failed or waits is listed
-  too. For a `waiting` run, `expires_at_ms` is when the first of its waits
+  too. A `failed` row has `reason`, the code of why the run ended. For a
+  `waiting` run, `expires_at_ms` is when the first of its waits
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.
 - With the counts, `waiting_for` says what the `waiting` runs wait for:
@@ -719,7 +720,8 @@ limacharlie workflow fleet attention --since 7d --all --output json
   [Check the fleet](#check-the-fleet).
 
 `fleet status --health` adds to each row the workflow's last run
-(`last_run_ms`, `last_state`), its `open_alerts`, and `connection_problems` when
+(`last_run_ms`, `last_state`, and `last_reason` when it ended without
+succeeding), its `open_alerts`, and `connection_problems` when
 connections to outside services
 [can't sign in](operations.md#numbers). Without
 `workflow.run.get` in an organization, the row has `health_withheld`.

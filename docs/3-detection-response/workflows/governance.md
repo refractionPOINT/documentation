@@ -26,7 +26,7 @@ hold it.
 | `package_sha256` | The package to run. It must match the `workflow` draft, or a [retained release](releases.md#roll-back). |
 | `profile` | The draft's profile to use |
 | `profile_sha256` | The digest of that profile; see [Compute the digests offline](releases.md#compute-the-digests-offline) |
-| `require_review` | `true` holds each new release until a second identity with `workflow.approve` approves it. Default `false`. |
+| `require_review` | `true` holds each new release until a user or API key with `workflow.approve` approves it, also the one who made the change. Default `false`. |
 
 ### Grants
 
@@ -101,11 +101,10 @@ Pausing or lowering a limit needs only `workflow_policy.set`.
 ## Review
 
 Review is optional. With `require_review`, a frozen release is
-`awaiting_review` until a user or API key with `workflow.approve`, other
-than the author of the policy, approves it. A user and their API keys count
-as one person, and an organization API key is its own person. A release
-whose author is unknown can't be approved until
-somebody saves the policy again, also unchanged. A denial or revocation sticks to
+`awaiting_review` until a user or API key with `workflow.approve` approves
+it, also the person who made the change. The history shows who made it and
+who approved it. If two people have to look at each change, give
+`workflow.approve` only to people who don't edit workflows. A denial or revocation sticks to
 the release, and writing the same policy again cannot clear it. While an update
 waits, the workflow goes on with the version before it, without what the update
 takes away. See [Optional review](releases.md#optional-review),
@@ -227,7 +226,7 @@ stop would leave behind now.
 
 | `result` | Meaning |
 | --- | --- |
-| `stopped` | The stop holds now |
+| `stopped` | The stop holds now. `runs` says how many runs were open when it came. The count never holds up the stop, so `runs` is missing when the count took longer than the stop, or failed. |
 | `already_stopped` | A stop of the same target holds already, this one or an earlier one. `stop` says which, and only its ID lifts it. |
 | `lifted` | After `fleet stop`: this stop was lifted before, so nothing was stopped. Use a new stop ID. |
 | `not_stopped` | After `fleet lift`: there was no such stop |
@@ -270,6 +269,11 @@ stopped workflow.
 | Kept in Git | Yes, it is a policy field | No | No |
 
 None of them takes back what the runs already did.
+
+A pause holds back new starts only. The runs under way still send their
+messages: approvals and questions, with their reminders and escalations,
+failed and slow runs, actions that somebody has to settle, and the
+[alerts](#monitors-and-health-thresholds) of `backlog_runs` and `lag_seconds`.
 
 Each of them also holds the workflows that start this one as a
 [child](language.md#subflow), at any depth: a parent does not start work that
@@ -561,8 +565,8 @@ message:
   one message. An action settled meanwhile is not in it.
 - It names neither the target nor the subject.
 - It also goes out when the workflow is stopped or another release is live.
-  For a policy that is paused, disabled, expired or deleted, no message goes
-  out, but the alert is still there.
+  For a policy that is turned off, expired or deleted, no message goes out,
+  but the alert is still there. A pause doesn't stop it.
 
 The alert has `reason: unclear` and `state: needs_resolution`, and becomes
 `settled` with the last of its actions. `workflow_monitor_alert` has the same
@@ -637,12 +641,12 @@ holds their key are not lag, and neither are runs that wait for an approval,
 a signal or a timer. Watch those events with `queue_depth` and those runs
 with `backlog_runs`.
 
-A paused policy has no thresholds, so a pause clears the open alerts of all
-three: `workflow_backlog_cleared`, `workflow_lag_cleared`, and
-`workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`,
-like any clear of a threshold. Such a cleared alert does
-not mean that the work is done: runs can still be open, and events can still
-wait.
+A pause holds back new starts, not the alerts about the runs under way:
+`backlog_runs` and `lag_seconds` still alert during a pause. Held back is only
+what the pause itself causes: `silence_seconds`, since nothing starts, and
+`queue_depth`, since events wait until the pause ends. A pause clears an open
+`queue_depth` alert (`workflow_limit_cleared` with `limit: queue_full`), although
+events still wait. A policy that is turned off sends no message.
 
 ## Shared connections
 

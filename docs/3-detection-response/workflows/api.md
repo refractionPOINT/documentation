@@ -142,19 +142,19 @@ The CLI, both SDKs and the MCP server send it for you.
 | `INPUT_INVALID` | The inputs do not match the package's input schema |
 | `KEY_REUSED` | The idempotency key was used with a different request |
 | `REVISION_CHANGED`, `STATE_CHANGED` | The object changed, or its state does not allow this. What only stops something never gets `REVISION_CHANGED`: a cancel, a denial, a revocation and the drop of a held action take effect whatever revision you name. An approval, a clear and a send need the current one. |
-| `NOT_FOUND` | No such object in this organization, or its retention ended |
+| `NOT_FOUND` | No such object in this organization, or its retention ended. For the activation status of a workflow, `record` names the missing workflow or policy record, if you may read records of that kind. |
 | `NOT_ALLOWED` | The caller or the policy does not allow this |
 | `NOT_ACTIVE` | The workflow has no live release |
 | `POLICY_PAUSED`, `POLICY_CHANGED` | The policy pauses the workflow, or no longer allows this for the run. With `field` `children.<alias>`, that [child workflow](language.md#subflow) is paused. For a decision, only an approval is refused for this, or for a lower limit (`LIMIT_REACHED`): a [denial is still accepted](operations.md#when-the-policy-changed-while-the-run-waited). |
 | `TRIGGER_NOT_ALLOWED` | The policy or the package does not allow this kind of start, such as `allow_manual` |
 | `RULE_NOT_ALLOWED`, `SOURCE_NOT_ALLOWED` | The rule is not in `dr_rules`, or its organization is not in `source_orgs` |
-| `DECIDER_NOT_ALLOWED` | Another person must decide or review |
+| `DECIDER_NOT_ALLOWED` | You may not decide this approval of a run, review this release, or send this held action: you aren't one of the `approvers` that the policy names, you voted already, or the platform can't tie the call to a user or an organization API key. See [Who can decide](operations.md#who-can-decide) and [Who may approve an update](releases.md#who-may-approve-an-update). |
 | `LIMIT_REACHED`, `QUEUE_FULL` | A limit or a queue is full. `field` names the limit and `message` has its value. |
 | `CAPACITY_BUSY` | The service was too busy and did nothing. Send the same request again with the same idempotency key after `retry_after_ms`. |
 | `REGION_PAUSED` | New work is paused in the region |
 | `ENGINE_UNAVAILABLE` | Workflows did not answer: send the same request again. A start by a caller without `workflow_policy.get` also gets it in place of the real reason, and `message` names that permission: sending again does not help, so ask for the permission. A signed webhook start gets it without the name: a sender sends it again as for any [failed delivery](triggers.md#when-a-webhook-gets-no-success), and stops after a few tries. |
 | `GRANT_EXCEEDED` | The live policy no longer grants something the release needs, such as an extension action in `extensions`. Write the policy with the grant. While an update [waits for its review](releases.md#while-an-update-waits-for-its-review), it can mean that the update takes away something that the version before needs: approve the update, or roll back. |
-| `UNSUPPORTED_VERSION` | The region no longer runs the sandbox or compiler that built the live release, and refuses its starts. Health shows [`rebuild_required`](operations.md#numbers). Rebuild the workflow and release it again. |
+| `UNSUPPORTED_VERSION` | The environment that the live release was built for can no longer be run safely, and the region stopped running it on the date it [announced](operations.md#numbers). Rebuild the workflow and release it again. |
 | `ENGINE_OLDER_THAN_PACKAGE` | The region runs an older engine than the one that built the package, such as after a rollback. Retry later: nothing needs a rebuild, and runs in progress wait. |
 | `NEWER_ENGINE` | A newer engine than the region runs now wrote the run's state, such as before a rollback. A signal, an answer, a cancel or a settle of that run is refused, and nothing was done. Retry once the region runs that engine again. |
 | `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review), and no version before it can run. Or the start uses something that only the waiting update allows, which `field` names. |
@@ -163,7 +163,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `NOT_SUPPORTED` | Comes with `unavailable` and 503. Nothing was done: the region cannot do this yet, such as a stop, `find` or the changes of a run. Sending the request again right away does not help; try again after the region was updated. `retryable: false` does not single it out, because a region that did not answer has it too: only `reason_code` tells them apart, so send the `Accept` header above. |
 | `STALE_REFERENCES` | A record that the release uses was recreated, or a connection or an `ai_agent` record changed. [Write the policy again](releases.md#when-to-write-the-policy-again). If the record is disabled, enable it instead. If a table lost a column that the workflow uses, [add the column again](data.md#change-the-columns-of-a-table). |
 | `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began |
-| `POLICY_DISABLED` | The policy record is disabled. You see it in the activation status. |
+| `POLICY_DISABLED` | The policy is turned off or has expired, so there is no current release. The activation status still shows the last one, and the release history still answers. |
 
 A refused policy write has the [reasons for policies](releases.md#write-the-policy).
 A refused read of run fields has [its own reasons](data.md#when-run-fields-are-unavailable).
