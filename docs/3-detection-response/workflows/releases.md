@@ -521,6 +521,32 @@ With `blocking_child`, `lift` is about that child workflow. `lift` is absent
 when nothing blocks, while a revocation or a stop is in force (clear or lift
 it first), and when the policy is only paused or disabled.
 
+`lift` says what kind of event ends the block. `remedy`, beside it, says what
+a person has to do when that is not a review:
+
+| `remedy` | What makes the workflow run again |
+| --- | --- |
+| `restore_record` | The record of `stale_reference` was removed, disabled or can't be read: restore it, or enable it |
+| `correct_record` | That record is there, but can't be used as it is: correct it |
+| `save_policy` | Save the policy again, which accepts the change, or change what the policy allows |
+| `publish_version` | The policy names another package than the published one, after a [rollback](#roll-back): publish that version again, or save the policy with the published one |
+| `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
+
+- Except for `fix_child`, `remedy` is about the workflow of the status, also
+  when it has a `blocking_child`: a parent whose child somebody changed has
+  `save_policy`.
+- It comes from the platform's own try to make the next release, so it names
+  what stopped that. It is at most a minute old: a repair shows within a
+  minute.
+- It is absent when the platform can't tell, when another reason than a
+  changed record blocks the release, and while a stop holds. Go by `lift` and
+  `reason` then.
+- A workflow that never had a release, because its policy was saved but the
+  release could not be made, has it too, with the record in
+  `stale_reference`.
+- `status get`, `status list`, `release get` and `fleet status` have it, and
+  say it on stderr in words.
+
 With the reason `POLICY_PAUSED`, somebody paused the child workflow in
 `blocking_child`, or a child of it. There is no `lift`: the workflow is ready
 again when the pause ends, with no write and no review. See
@@ -533,16 +559,27 @@ name. A run under way that asks a changed AI agent ends at the question with
 `agent_changed`. A
 target's API key is a Secret, so a target reports `secret`. Only the policy's
 own records are named. When a child's record went stale, the parent names the
-child in `blocking_child`, and the child's status names the record.
+child in `blocking_child`, and the child's status names the record. When
+several records changed, it is the one that `remedy` is about.
 `status get`, `status list`, `fleet status` and `release get` have the field.
 A connection, Secret or AI agent that changed but is still there is not named:
-reading the status already makes the new release.
+reading the status or the live release already makes the new release.
 
 A start of such a release is refused with `STALE_REFERENCES`, `field`
-`<kind>s.<name>`, such as `tables.notes`, and a message such as "The table
-`notes` changed, was removed or was disabled since this release was prepared.
-Enable or restore it, or save the policy again to accept the change."
-`field` and the message need `workflow_policy.get`.
+`<kind>s.<name>`, such as `tables.notes`, the same `remedy`, and a message
+that says what helps:
+
+| `remedy` | Message, for example |
+| --- | --- |
+| `restore_record` | "The Secret `crm-key` was removed, was disabled or cannot be read. Restore it or enable it." |
+| `correct_record` | "The connection `crm` changed and cannot be used as it is. Correct it." |
+| `save_policy` | "The table `notes` changed since this release was prepared. Save the policy again to accept the change." For a child workflow the field is `children.<name>`. |
+| `publish_version` | "The connection `crm` changed since this release was prepared, and the policy selects another package than the published one. Publish that version again, or save the policy with the published one." |
+| `fix_child` | "The child workflow `lookup` cannot be started from this one now. Its own status says why, or its policy does not allow it (allow_subflow)." The field is `children.<name>`. |
+| none | "The table `notes` changed, was removed or was disabled since this release was prepared. Enable or restore it, or save the policy again to accept the change." |
+
+`field`, the message and `remedy` need `workflow_policy.get`. A refused save
+of a policy has no `remedy`: its message says what to change.
 
 Each status carries the release, intent and package digests and the
 release author. Existing runs keep the release they started with. New runs
@@ -598,6 +635,21 @@ lists each [call to an outside service](http.md#what-a-reviewer-sees) the
 release can make. Use `review deny` or
 `review revoke` with the same flags and a different key for another
 decision.
+
+`review deny` and `review revoke` take `--note`, one line of plain text of 1
+to 512 characters that says why:
+
+```bash
+limacharlie --oid "$OID" workflow review deny --release-sha256 "$RELEASE" \
+  --proof-sha256 "$PROOF" --expected-revision "$REVISION" --idempotency-key "$DENY_KEY" \
+  --note "Adds sensor.isolate@1 without an approval"
+```
+
+The note shows as `review_note` beside `reviewer` in every view of the
+release: `review target`, `review list` and `release get`. `status get` has it
+while the release is `denied` or `revoked` by that decision. It shows until
+the next decision about the release, and `reviews` of `release get` keeps the
+earlier ones. An approval takes no note. No workflow can read a note.
 
 `review target` also says who changed the policy since the last approved
 release, so you can see whose work you approve:
@@ -709,8 +761,8 @@ limacharlie --oid "$OID" workflow release get --release-sha256 "$RELEASE"
 ```
 
 Its `reviews` lists the newest 20 decisions, newest first, each with
-`decision` (`approve`, `deny` or `revoke`), `reviewer`, `revision` and
-`decided_ms`. For a user, `reviewer_label` is the user's email. An API key has
+`decision` (`approve`, `deny` or `revoke`), `reviewer`, `revision`,
+`decided_ms` and the `note` that the reviewer gave. For a user, `reviewer_label` is the user's email. An API key has
 no label. `submitted_ms` is when the release was frozen and, if it needs a
 review, sent for one. `connections` lists each connection alias of the
 package, with its adapter and the operations the package calls through it. In `history`, each release has `review`, its review state

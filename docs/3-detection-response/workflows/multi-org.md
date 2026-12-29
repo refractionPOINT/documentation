@@ -390,7 +390,11 @@ same. It leaves out what each organization sets for itself, such as `paused`,
 `max_active`, `queue`, `owner` and `monitor`. Use it only to compare: a
 difference does not mean that an organization needs a write. When a child
 workflow keeps this one `blocked` or `revoked`, `blocking_child` names it by
-its alias. Check that child's activation next.
+its alias. Check that child's activation next. A blocked row has
+[`remedy`](releases.md#check-activation-status) when the platform can tell
+what a person has to do, such as restore a Secret, correct a connection or
+save the policy. stderr says it in words, once for each workflow and repair,
+with the number of organizations.
 
 While an update waits for its review in an organization, the row's `state` and
 package are those of the update. `waiting_since_ms` says since when it waits, and
