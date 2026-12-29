@@ -366,7 +366,6 @@ Grant [workflow and policy permissions](../3-detection-response/workflows/index.
 | Permission | Description |
 | --- | --- |
 | audit.get | Access audit logs and error messages |
-| audit.set | Create audit logs entries |
 
 ## Operations Management
 

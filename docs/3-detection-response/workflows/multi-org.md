@@ -203,8 +203,8 @@ part of the records.
 
 Give repository writers policy access only if they should be able to grant
 what the policy grants. A policy that sets `require_review` waits, in each
-organization, for a reviewer with `workflow.approve` who did not write it;
-see [Optional review](releases.md#optional-review).
+organization, until somebody with `workflow.approve` approves it, which can be
+the person who wrote it; see [Optional review](releases.md#optional-review).
 
 ### Add a tenant
 
@@ -412,7 +412,7 @@ state `unknown` with one of these reasons:
 
 | Reason | Meaning | Send again? | Exit status of the lists | Exit status of `fleet stop`, `fleet lift` |
 | --- | --- | --- | --- | --- |
-| `SITE_UNAVAILABLE` | Its region did not answer | Yes, the same request | 3 | 3 |
+| `SITE_UNAVAILABLE` | Its region did not answer, or gave no usable answer | Yes, the same request | 3 | 3 |
 | `NOT_SUPPORTED` | Workflows is open there, but its region cannot answer this call yet. It may have workflows that nobody read, so never take it as all clear. After a stop, what runs there goes on. | Not right away: after the region was updated | 3 | 4 |
 | `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began | No | 3 | 4 |
 | `NOT_OPEN` | Workflows is not open in its region, so nothing is missing and there is nothing to stop | No | 0 | 0 |
