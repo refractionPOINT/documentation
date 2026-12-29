@@ -573,13 +573,15 @@ A lift needs no policy write.
 A new value in a Secret needs nothing else, in any organization. The next read
 or write uses it.
 
-Some other changes stop the workflow with `STALE_REFERENCES` until each
-organization's policy is written again, for example a new `host` in a shared
-connection. See
-[the full list](releases.md#when-to-write-the-policy-again). A new column in a
-table is not one of them: the workflows go on. Git Sync writes
-your change but skips the policy, because the policy did not change. Once the
-change has reached every organization, write the policies again:
+Most other changes, such as a new `host` in a shared connection, make a new
+release in each organization by themselves. Where the policy requires review,
+or for the changes in
+[the full list](releases.md#when-to-write-the-policy-again) that always need
+a write, the workflow stops with `STALE_REFERENCES` until each
+organization's policy is written again, and approved where it requires review.
+Git Sync writes your change but skips the policy, because the policy did not
+change. Once the change has reached every organization, write the policies
+again:
 
 ```bash
 limacharlie workflow fleet save-policies --workflow score-entity --group "$GROUP" --results saved.csv

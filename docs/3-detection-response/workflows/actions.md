@@ -444,7 +444,9 @@ the answer is `found: false`.
 Declare a connection with the adapter `cases@1` in the package. It needs no
 entry in the profile. The case is created in the workflow's own organization
 with the policy's `identity`. If you delete and recreate the Secret of that
-identity, [write the policy again](releases.md#when-to-write-the-policy-again).
+identity, the workflow takes it over in a new release, or waits for a write
+and an approval when the policy requires review; see
+[When to write the policy again](releases.md#when-to-write-the-policy-again).
 A new value in it needs nothing.
 
 A receipt proves that the case was created. It does not say whether the case
@@ -1255,8 +1257,10 @@ Map the package alias to the connection name in the binding profile and
 in `shared_connections` in the policy. Include the hostname in `http_hosts`.
 Grant `okta.user@1` and `okta.suspend@1` on that alias and in policy.
 You can rotate the token at any time: put the new value in the same Secret.
-After you change the connection's hostname or recreate it,
-[write the policy again](releases.md#when-to-write-the-policy-again).
+After you change the connection's hostname or recreate it, a workflow whose
+policy requires review waits until somebody
+[writes the policy again](releases.md#when-to-write-the-policy-again) and
+another person approves. Other workflows take the change over by themselves.
 
 1. Read the user with `okta.user@1`. Check the directory ID, operator ID,
    account ID, status and revision. Only an active account other than the
@@ -1440,8 +1444,10 @@ To rotate the credential, put the new value in the same Secret. The next read or
 write uses it, also in runs that already started, and there is nothing else to
 do. After you change the
 connection's `host`, `kind`, `header` or `secret`, or recreate the connection
-or its Secret,
-[write the policy again](releases.md#when-to-write-the-policy-again). You then
+or its Secret, Workflows makes a new release by itself, or, when the policy
+requires review, waits until somebody
+[writes the policy again](releases.md#when-to-write-the-policy-again) and
+another person approves. You then
 [cannot roll back](releases.md#when-a-rollback-is-refused) to a release made
 before the change.
 

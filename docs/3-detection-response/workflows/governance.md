@@ -355,6 +355,13 @@ Clearing does not bring a release back by itself:
 the policy requires review, approve the release again. Runs that started before
 the revocation stay stopped: start new ones.
 
+If you clear a revocation while an
+[update waits for its review](releases.md#while-an-update-waits-for-its-review),
+nothing runs until you choose: approve the update, or go back to the earlier
+version ([roll back](releases.md#roll-back) or save its policy again). If the
+earlier version's policy requires a review, it must be approved again. If not,
+it runs as soon as you save it.
+
 In the console, open **Settings** and select **Revocations**, or select
 **Revoke** on a release. The page lists the active revocations, shows what a
 new one affects, and asks for a reason before you confirm.
@@ -658,7 +665,10 @@ at any time: the next read or write uses it.
 [Whoever can change that Secret](actions.md#who-the-workflow-acts-as) decides
 which account the workflows act as. After you change the connection's
 `host`, `kind`, `header` or `secret`, or recreate the connection or its Secret,
-[write the policy again](releases.md#when-to-write-the-policy-again).
+a workflow takes it over by itself. One whose policy requires review is
+`blocked` until somebody
+[writes the policy again](releases.md#when-to-write-the-policy-again) and
+another person approves, and whoever changed the connection can't approve it.
 
 To save a connection, you must be able to read every Secret that it names,
 however you write it: in the console, with the CLI, through the API or as

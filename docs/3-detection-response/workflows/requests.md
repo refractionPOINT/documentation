@@ -566,12 +566,17 @@ The policy allows the question:
 - `limacharlie workflow policy draft` writes these fields, with a limit that
   is enough to ask each question once. `limacharlie workflow validate` says
   what is missing.
-- The release pins the record as it is then. When somebody changes the record
-  in any way, tags and comment included, or recreates it, the release is
-  `blocked` with `STALE_REFERENCES` until the policy is written again, so a
-  reviewed workflow never runs on another model without a new release. A
-  disabled record blocks it until somebody enables it again. A run under way
-  ends at the question with `agent_changed` or `agent_disabled`.
+- The release pins the record as it is then. When somebody changes its
+  prompt, model, limits or most other fields, or recreates it, Workflows makes
+  a new release by itself. With `require_review` the release is `blocked` with
+  `STALE_REFERENCES` until somebody writes the policy again and another person
+  approves, so a reviewed workflow never runs on another model without a
+  review. A change of where the questions go or who pays (`provider`,
+  `credentials`, `anthropic_secret`, `bedrock`, `vertex`, or a model in another
+  region) always blocks it until the policy is written again. A tag or a
+  comment changes nothing. A disabled record blocks it until somebody enables
+  it again. A run under way ends at the question with `agent_changed` or
+  `agent_disabled`.
 
 **The answer is data**, like the answer of an HTTP call. Your code decides
 what to do with it. `data` can hold text that someone outside wrote, such as a

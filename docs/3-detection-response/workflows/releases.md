@@ -383,29 +383,83 @@ again: run both again. To go back to an earlier release, use
 
 ### When to write the policy again
 
-A release is bound to the exact records it was checked against. After some
-changes to those records, the status is `blocked` with `STALE_REFERENCES`
-until you write the unchanged policy again. That freezes a new release,
-which needs a new review when the policy requires one.
+A release is bound to the exact records it was checked against: the
+connections, Secrets, AI agents and tables it uses. When one of them changes,
+Workflows does by itself what a write of the unchanged policy does. It runs
+the same checks and makes a new release with the record as it is now. Runs
+that start from then on use it.
 
-| Change | Write the policy again |
+**With `require_review`, it doesn't.** The workflow is `blocked` with
+`STALE_REFERENCES` until somebody writes the policy again, unchanged, and
+another person approves the release that this makes. Or change the record
+back: the earlier release then runs again, with its approval. So nothing
+that a reviewer didn't see runs. The status (`change_refusal`) and a refused
+start name the record and say what to do.
+
+| Change | Without `require_review` |
 | --- | --- |
-| A new value in any Secret, including the Secret of a shared connection | No. The next read or write uses the new value, also in runs that already started. |
-| Tags or the comment of a shared connection | No |
-| The `host`, `kind`, `header` or `secret` of a shared connection | Yes |
-| A Secret, connection, table or draft deleted and recreated under the same name | Yes |
-| A Secret, connection or table disabled or expired | No. Enable it again or renew its expiry: until then the workflow is `blocked`. |
-| A new column in a table | No |
-| A column removed from a table | No. A workflow that uses the column is `blocked` until you [add it again](data.md#change-the-columns-of-a-table), or change the workflow and release it. If it only has the same word for something else, write the policy again. |
-| A column removed from a table and added again with another type | Yes, for each workflow that uses the column |
-| A table's `ttl_seconds`, `ttl_from` or `max_records` | No |
-| Any change to an `ai_agent` record that a question names, tags and comment included, or the record deleted and recreated | Yes |
-| An `ai_agent` record disabled | No. Enable it again: until then the workflow is `blocked`. |
+| A connection's `host`, `kind`, `header`, Secret, token settings or idempotency header, and for AWS and Google Cloud its region, service, role, external ID, scope and the user it acts for | New release |
+| A connection or Secret deleted and made again | New release |
+| An AI agent's prompt, model, limits and most other fields | New release |
+| Where an AI agent's questions go and who pays: `provider`, `credentials`, `anthropic_secret`, `bedrock`, `vertex`, or a model in another region | `blocked` until somebody writes the policy, also without `require_review` |
+| A tag or the comment of any of them, or a new value in a Secret | Nothing. The next read or write uses the new value, also in runs that already started. |
+| A new column in a table, or a change to a column that the workflow doesn't use | Nothing |
+| A column that the workflow uses is removed, or has another type | `blocked` until the column is [back](data.md#change-the-columns-of-a-table), or somebody writes the policy |
+| A table deleted and made again | `blocked` until somebody writes the policy, because the new table is empty |
+| A record turned off, expired or deleted | `blocked` until the record is back |
 
-A parent is also blocked when a child workflow uses the changed record. Write
-the child's policy first, then the policy of each parent. With nested children,
-start at the deepest one. If a child's policy requires review, approve its new
-release before you write the parent's policy.
+With `require_review`, every "New release" row is `blocked` instead, until the
+policy is written and the release approved.
+
+- **When.** A start checks the records first, then begins, so no start is
+  lost. A status read, a schedule and a look at each live workflow about
+  every 10 minutes check them too. When a check takes too long, the start is
+  refused with `CAPACITY_BUSY`, and a D&R rule's start is sent again.
+- **Only the same workflow.** The new release has the package, profile and
+  policy that were saved. When the policy doesn't allow what the record is
+  now, such as a host outside `http_hosts`, the workflow is `blocked`, and
+  `change_refusal` says why.
+- **Children first.** A parent takes the new release of a child only when the
+  child still has the package, profile and policy that the parent pinned.
+  When the child was updated too, write the parent's policy, as after any
+  update of a child. A parent with `require_review` needs a write and an
+  approval for a changed record of its child too.
+- **Two workflows that call each other**, each an earlier version of the
+  other, can't take over a change of a record that the earlier version uses.
+  Both are `blocked`, and `change_refusal` names both and what to do.
+- **Put back.** A record that is again what it was brings the earlier release
+  back, with its approval, also after the release in between was denied.
+- **At most 60 new releases of a workflow an hour.** Past that, the workflow
+  and those that call it are `blocked` until the next hour or a write of its
+  policy, and [`workflow_limit_reached`](operations.md#health-events) has
+  `limit: record_changes_per_hour`. Starts are refused with `CAPACITY_BUSY`.
+- **A revoked release stays revoked.** No new release replaces it by itself.
+
+When a record is blocked until somebody writes the policy, and a child
+workflow uses it, the parent is blocked too. Write the child's policy first,
+then the policy of each parent. With nested children, start at the deepest
+one. If a child's policy requires review, approve its new release before you
+write the parent's policy.
+
+#### Runs that began before the change
+
+A run goes on for as long as it needs none of the changed records.
+
+- **The step that uses the record ends**: `blocked` with
+  `authorization_revoked`, a question to an AI agent with `agent_changed`, and
+  a table step with `reference_invalid`. `detail` names the record. What the
+  run did before stays done. A new start uses the record as it is now and runs
+  every step again. The same goes for a record that is turned off or deleted.
+- **A child run needs only its own records.** When a record of a run above it
+  changes, the child goes on, and the step above it that uses the record ends
+  when the run gets there.
+- **An open approval is closed** when the connection or Secret that its action
+  goes through is another one now, or is deleted: no approval would send the
+  action any more. Whoever was asked in a channel is told there. While the
+  record is only turned off, the approval stays open: approving is refused,
+  and denying works.
+
+#### Write the unchanged policy
 
 Git Sync, the Infrastructure extension and `sync push` skip a record that has
 not changed, so they do not write the policy again. Changing only a live
@@ -486,7 +540,7 @@ A blocked release carries `lift`, what brings it back:
 | --- | --- |
 | `approve` | Another person approves the release |
 | `save` | Write the policy again, which authorizes it again |
-| `release` | A record that it uses changed, or the region no longer runs its package. For `STALE_REFERENCES`, enable the record if it is disabled, or [write the policy again](#when-to-write-the-policy-again), which makes a new release; [`fleet save-policies`](multi-org.md#after-you-change-a-shared-record) does it in many organizations. A package that the region no longer runs needs a new build: publish and release a new version. |
+| `release` | A record that it uses changed, or the region no longer runs its package. For `STALE_REFERENCES`, enable the record if it is disabled, or [write the policy again](#when-to-write-the-policy-again), which makes a new release that another person approves when the policy requires review; [`fleet save-policies`](multi-org.md#after-you-change-a-shared-record) does it in many organizations. A package that the region no longer runs needs a new build: publish and release a new version. |
 
 With `blocking_child`, `lift` is about that child workflow. `lift` is absent
 when nothing blocks, while a revocation or a stop is in force (clear or lift
@@ -498,7 +552,9 @@ again when the pause ends, with no write and no review. See
 [Subflow](language.md#subflow).
 
 With the reason `STALE_REFERENCES`, `stale_reference` names the record that
-changed, was removed or was disabled since the release was prepared: `kind`
+changed in a way that needs a write of the policy, was removed or was
+disabled since the release was prepared, and `change_refusal` says why
+Workflows didn't take over the change: `kind`
 is `connection`, `table`, `secret` or `ai_agent`, and `name` is the record's
 name. A run under way that asks a changed AI agent ends at the question with
 `agent_changed`. A
@@ -548,12 +604,32 @@ Whoever may write the policy (`workflow_policy.set`) can also set
   the content of the workflow's policy, or saved it while its author was
   unknown. Somebody else has to approve that update.
 - **Pausing, resuming or turning a policy on again** makes nobody the author.
-- **Whoever changed a record can't approve.** An update can come from a change
-  to a connection, Secret, table or AI agent that the workflow uses. Whoever
-  made that change can't approve the update. When two people changed
-  something, neither of them can.
+- **Whoever changed a record can't approve.** Nobody may approve a release
+  that uses a connection, Secret, table or AI agent that they changed, until
+  somebody else has approved that change. An API key of theirs can't either.
+  They may still deny it. When two people changed a record one after the
+  other, neither of them can.
+  - For a connection or a table, that is whoever changed it, whatever part of
+    it they changed. For a Secret or an AI agent, only who wrote it last is
+    known, even if only a tag, and `last_writer` says it may have been
+    somebody else.
+  - **The change is approved** once somebody approves a release that uses the
+    record as it is after the change: a release that a write made after it,
+    one that the policy went back to, or one of another version of the
+    package. Whoever changed the record back counts too. When that release is
+    revoked or denied later, the change is open again.
+  - **A change that ran while no review was required** isn't approved by
+    that. Whoever made it is out too, and the reviewer sees who it was and who
+    turned the review off and on (`unreviewed`).
+  - **A record that the workflow never used before** excludes nobody: whoever
+    names it in the policy is the author. The reviewer sees who made it and who
+    changed it last (`new_records`). From then on, each change counts.
+  - **A cleared revocation** needs a new approval, but doesn't open the
+    changes that were approved before it. The reviewer sees why it was made and
+    who cleared it (`cleared_stops`).
 - **The author may approve somebody else's change of a record.** That holds
-  when the update holds nothing else, and the same policy was approved before.
+  when the update holds nothing else, and the same package, profile and policy,
+  and those of each child, were approved before and that approval still counts.
 - **When nobody knows who changed something,** nobody can approve until a user
   or an API key saves the policy again. Whoever saves it answers for the
   change, so they can't approve it either. The same goes for a policy whose
@@ -573,6 +649,19 @@ it:
 whether you may deny or revoke it. The person who last changed a
 [revocation](governance.md#revocation) that covers the release may not
 approve it, but may still deny it.
+
+`can_review` goes by what Workflows saw at its last look at the records. An
+approval looks again first, so it can be refused although `can_review` was
+`true`: with `DECIDER_NOT_ALLOWED` when you changed a record, with
+`REVIEW_REQUIRED` when nobody knows who did, or with `STATE_CHANGED` when a
+record changed again since the policy was written. Then write the policy
+once more, and approve the release that this makes. Show the message and read
+the review again. When everybody who could approve changed something, it
+takes one more person: the refusal says who is out, and for which record.
+
+When a record changes twice between two looks, or while the workflow is
+paused, turned off or revoked, only the last person who changed it is known.
+When it holds again what it held at the look before, nobody is.
 
 ```bash
 limacharlie --oid "$OID" workflow review list
@@ -594,6 +683,18 @@ release can make. Use `review deny` or
 `review revoke` with the same flags and a different key for another
 decision.
 
+When a changed record made the release, `cause` says what changed since the
+last approved release (`since_sha256`). `records` lists each changed record
+with its fields before and after, who changed it (`by`) and when (`at_ms`,
+its last write, which may have been a tag). No Secret value is ever shown.
+Of an AI agent only `provider`, `model`, `location` and `prompt_bytes` have
+values, and of other fields only the name (`hidden`); the same goes for a
+connection's `external_id`. `notes` are sentences to read, such as that the
+place of the questions changed. `editors` lists everybody who may not approve
+because of a record. `review target` and `release get` have all of it. The
+inbox, the status, the history and `workflow_activation_changed` have a short
+form, without `editors`.
+
 `review target` also says who changed the policy since the last approved
 release, so you can see whose work you approve:
 
@@ -607,6 +708,12 @@ release, so you can see whose work you approve:
   first.
 - `approval_taken_back`: the last approval that somebody took back since
   then, with its release, who took it back and when.
+- `new_records`: records that no approved release of the workflow used
+  before, with who made each (`made_by`, `made_ms`) and who changed it last.
+- `unreviewed`: who changed a record while the policy asked for no review,
+  and who turned the review off and on.
+- `cleared_stops`: revocations that cover the release and were cleared since
+  the last approval, with their scope, reason, and who made and cleared them.
 - `expires_at_ms`: when the policy expires, if it does.
 
 When you save the policy while somebody else's update waits for its review,
@@ -806,10 +913,9 @@ are now, and a reviewer approves it when the policy sets `require_review`. A
 Git revert of both records does the same. If the organization no longer holds
 the package, publish it again first.
 
-The current release can use the changed record too. Its status is then
-`blocked`, and runs in progress that use the record stop with
-`authorization_revoked`. To keep the current version,
-[write its policy again](#when-to-write-the-policy-again).
+The current release takes over the changed record by itself, or is `blocked`
+until somebody writes its policy again and another person approves; see
+[When to write the policy again](#when-to-write-the-policy-again).
 
 Rolling back changes the release for new runs. It does not cancel runs
 already in progress or undo their external effects.
