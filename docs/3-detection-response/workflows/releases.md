@@ -394,7 +394,11 @@ that start from then on use it.
 another person approves the release that this makes. Or change the record
 back: the earlier release then runs again, with its approval. So nothing
 that a reviewer didn't see runs. The status (`change_refusal`) and a refused
-start name the record and say what to do.
+start name the record and say what to do. The organization also gets
+[`workflow_activation_changed`](operations.md#health-events) with state
+`blocked`, reason `STALE_REFERENCES` and a `message` that names the record,
+who changed it last and what to do. It comes at the next look at the
+records, usually within about 10 minutes.
 
 | Change | Without `require_review` |
 | --- | --- |
