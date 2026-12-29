@@ -344,7 +344,7 @@ What an activity step reports, and when it is retried:
 | The destination refused a `ctx.read` | `failed`, the [refusal's reason](actions.md#when-a-destination-refuses) | never |
 | The sandbox was lost while the code ran, and again on the platform's reruns | `failed`, `lease_expired` | `lost` |
 | Three sandboxes in a row failed to start, and again on the platform's reruns | `failed`, `infrastructure` | `lost` |
-| The code ran out of memory (`MemoryError`) | `failed`, `oom` | never |
+| The code used more memory than its class has: Python raised `MemoryError`, or the sandbox was stopped for it | `failed`, `oom` | never |
 | The code ran past its timeout | `failed`, `timeout` | never |
 | The run reached its deadline first | `timed_out`, `deadline` | never |
 
