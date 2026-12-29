@@ -1148,10 +1148,11 @@ Say why you deny with `--note`, one line of plain text of 1 to 512
 characters:
 
 ```bash
-limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" \
-  --approval-id "$(jq -r .approval_id job.json)" \
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.json \
+  --job-id "$(jq -r .job_id job.json)" --approval-id "$(jq -r .approval_id job.json)" \
   --intent-sha256 "$(jq -r .intent_sha256 job.json)" \
-  --decision deny --note "Not during the change freeze" --idempotency-key "$KEY"
+  --expected-revision "$(jq -r .revision job.json)" \
+  --decision deny --note "Not during the change freeze" --idempotency-key "$DENY_KEY"
 ```
 
 - `run events` shows it as `decision_note` beside `decided_by`, and so does
