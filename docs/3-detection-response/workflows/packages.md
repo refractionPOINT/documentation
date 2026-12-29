@@ -104,6 +104,31 @@ doesn't list them:
 A wheel that has a library or a module in one of these places is refused; see
 [When a build refuses a package](#when-a-build-refuses-a-package).
 
+A build also leaves out the folders named `tests` of the packages in
+`pylock.toml`. In some packages they are more than half of the files, and each
+file makes every step start later. A `tests` folder stays when another file of
+the same package imports from it, as in astropy, and the folders of your own
+code always stay. The build completes with the warning `tests_left_out`, whose
+message gives the number of files, in all and for the 8 packages with the most.
+
+Code that imports from a left-out folder, or opens a file in it, fails. The
+job's `detail_code` is `not_in_package`, and its sentence says so. If your own
+code needs it, copy what you need into your files. If a package needs it, try
+another version of that package.
+
+### Compiled files
+
+The build compiles each Python file of up to 3 MiB once, so that a step doesn't
+compile what it imports. The compiled files don't count toward the 384 MiB of a
+project. When the package would get too large with them, the build leaves out
+the compiled files of whole packages, the largest first and your own code
+last, and warns with `not_compiled`, whose message names those packages.
+Everything still works; a step that imports from them starts later.
+
+`limacharlie workflow publish` and `workflow builds get` show both warnings in
+the build's `diagnostics`. A build of the same project again gives the same
+warnings.
+
 ## What the author sees when a package fails
 
 A step shows the type of the error and the line of your code, never the text of

@@ -16,8 +16,8 @@ API paths below are relative to `/v1/workflows/{oid}`.
 | State | Interpretation |
 | --- | --- |
 | `accepted` | Admission acknowledged; execution is not yet complete |
-| `active` | Work can advance |
-| `waiting` | Waiting for a delay, a `collect`, a decision, a signal or a time. Also while the code of a step runs in its sandbox, or waits for one: the reason is then `offered`, `claimed` or `redeemed`. |
+| `active` | Work can advance. Also while a step waits for a sandbox or its code runs in one. |
+| `waiting` | Waiting for something other than its own work: a delay, a `collect`, a decision, a signal, a time or a child run |
 | `completed` | The run completed successfully. `handled_failures` says when a [handler](failures.md) took over from a failed step. |
 | `partial` | The run has a partial outcome; inspect jobs and effects |
 | `failed`, `blocked`, `timed_out` | Execution failed, authority or another requirement blocked it, or a deadline ended |
@@ -258,6 +258,24 @@ Each activity runs in its own sandbox. When none is free, the step waits. The
 console shows it as **Waiting for a slot**, the run graph counts it in
 `queued`, and its `queue_ms` grows.
 
+The job has the state `runner`, and its `reason` says how far the step is:
+
+| `reason` | Meaning |
+| --- | --- |
+| `waiting_for_sandbox` | It has no sandbox yet, or a sandbox gave it back before its code began |
+| `starting` | A sandbox took it, and its code has not begun |
+| `running` | Its code runs |
+
+`sandbox_wait_since_ms` of the job says since when it waits. The run has the
+same field in `get_run` and `list_runs`, for its step that has waited longest,
+also one in a child run. A new attempt starts the wait again. In an
+organization with thousands of waiting steps the field of the run can be
+missing, or say a later time.
+
+After more than 5 minutes a wait counts as long. `sandbox_waits` in the
+[health](#health) of the workflow then says how many of its runs wait that
+long and since when.
+
 - Waiting does not use up the step's timeout or a retry attempt. The timeout
   starts when the sandbox has the code and its input.
 - Only the end of the run, or of the `map`, `group` or child workflow around
@@ -415,6 +433,11 @@ first. These failures have one:
   `ConnectionError` of `requests.get`, the job's `detail` is `no_network`: a
   step has no network. Call the service with `http.get@1`, `http.query@1` or
   `http.send@1` and a [connection](http.md).
+- **The code needs a file that the build left out.** An import from, or a file
+  in, a folder named `tests` of a package fails, and the job's `detail_code` is
+  `not_in_package`. Copy what your code needs into your files, or try another
+  version of the package. See
+  [What is left out of a package](packages.md#what-is-left-out-of-a-package).
 
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
@@ -430,8 +453,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 | Reason | What happened | What to do |
 | --- | --- | --- |
-| `user_error` | The activity raised, returned a value that does not fit its output schema, broke a [limit of `ctx`](language.md#what-ctx-gives-an-activity), used the reserved key `object_id`, or made a `ctx.read` that the policy refused. With the `exception_type` `ProcessEnded`, the code [ended its own process](#why-a-run-failed). | Read the `hint` of `failure` when it has one. Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. |
-| `import_error` | The activity module could not be imported | Add the missing file to `include` or the missing package to the lock |
+| `user_error` | The activity raised, returned a value that does not fit its output schema, broke a [limit of `ctx`](language.md#what-ctx-gives-an-activity), used the reserved key `object_id`, or made a `ctx.read` that the policy refused. With the `exception_type` `ProcessEnded`, the code [ended its own process](#why-a-run-failed). | Read the `hint` of `failure` when it has one. Reproduce it with a [pytest test](testing.md#write-a-pytest-test) and the same input. Add `"exception"` to `retry` only if a second try can work. With the `detail_code` `not_in_package`, see [What is left out of a package](packages.md#what-is-left-out-of-a-package). |
+| `import_error` | The activity module could not be imported | Add the missing file to `include` or the missing package to the lock. With the `detail_code` `not_in_package`, the build left the file out: see [What is left out of a package](packages.md#what-is-left-out-of-a-package). |
 | `timeout` | The activity ran past its timeout | Raise `timeout_seconds` (at most 120), or give it less work |
 | `oom` | The activity used more memory than its class has: Python raised `MemoryError`, or the sandbox was stopped for it. The sentence names the class and its size, such as "The code of activity `score` used more memory in step `rate` than its class `small` has (1024 MiB)." A stopped sandbox can take up to 30 seconds to show it, and a step whose time limit ends first fails with `timeout` instead. | Use a bigger `class`, and allow it in `activity_classes`, or hold less data in memory at once. The platform doesn't run it again, and neither does `retry`. A [handler](failures.md) gets it with the reason `oom`. |
 | `output_too_large` | The activity returned more than 128 KiB | Return less |
@@ -604,10 +627,12 @@ limacharlie --oid "$OID" workflow queue list score-entity
 ```
 
 `health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
-`active`, `waiting`, `pending_keys`, `queued_events`, `oldest_pending_ms`,
-`lag_ms`, `starts_last_hour`, `events_last_hour`, `failures_last_hour`,
-`refusals_last_hour` per limit, the configured thresholds, a `state` of `ok`
-or `alerting`, and the open alerts. `health list` pages every workflow of
+`active`, `waiting`, `sandbox_waits` (runs with a step that has waited for a
+sandbox for more than 5 minutes), `pending_keys`, `queued_events`,
+`oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
+`failures_last_hour`, `refusals_last_hour` per limit, the configured
+thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
+code is running now counts in `active`. `health list` pages every workflow of
 the organization. The numbers are cheap to poll every minute for
 dashboards.
 

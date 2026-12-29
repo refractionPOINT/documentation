@@ -110,9 +110,15 @@ schema: an activity's outputs, and a workflow's inputs, outputs and config.
 
 | Resource class | Memory | CPU |
 | --- | --- | --- |
-| `small` | 1 GiB | 0.5 |
+| `small` | 1 GiB | 0.5, up to 1 while there is room |
 | `standard` | 2 GiB | 1 |
 | `large` | 4 GiB | 2 |
+
+A `small` step always has at least half a core. It may use up to one core while
+there is room, so the same code can take twice as long in one run as in
+another. Set `timeout_seconds` for half a core. `cpu_ms` counts half a core for
+each millisecond that the step runs, whatever it used. `standard` and `large`
+always have their cores.
 
 ### What a run is about
 
