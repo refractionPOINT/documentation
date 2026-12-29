@@ -329,10 +329,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.30.0 or later.
+Workflows needs `limacharlie` 5.31.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.30.0' pytest
+pip install --upgrade 'limacharlie>=5.31.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -497,8 +497,9 @@ limacharlie workflow deps fetch --project demo
 `deps fetch` changes no lock. It takes only a wheel with the SHA-256 in
 `pylock.toml`, whatever the index sends.
 
-**Tests.** `workflow test` runs activities in your own Python, so install the
-same versions there. `deps add` prints the `pip install` command.
+**Tests.** `workflow test` runs activities in your own Python, with the locked
+versions. It installs them for the tests only, so you have nothing to install.
+See [Packages in tests](testing.md#packages-in-tests).
 
 **Another folder.** `lock`, `validate`, `test`, `render`, `publish` and
 `package-sha256` find the wheels in `wheels` by themselves. For another folder,
@@ -541,9 +542,10 @@ workflows/noisy-host/ a workflow project that uses mspkit
     limacharlie workflow deps fetch --find-links ../../wheels
     ```
 
-5. Activities run in your own Python during tests, so install the wheel
-   there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. Then
-   run `limacharlie workflow test`.
+5. Run `limacharlie workflow test`. It takes the wheel from the project's
+   `wheels` folder. If the wheel is built for CPython 3.13 on Linux and your
+   Python or computer is another one, first build a wheel for that and install
+   it in the Python of the CLI.
 
 !!! warning "A public package can have the same name"
     When you name your package in `deps add` without `--no-index`, a public

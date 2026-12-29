@@ -49,13 +49,8 @@ and `--junit FILE` writes a report.
   `object_id`, the pytest test itself fails. Live, the step fails with
   `user_error`. And a test does not apply an activity's timeout or memory limit,
   or the size limits of `ctx.read`. Use a `Fault` to test those outcomes.
-- The packages of `pylock.toml` must be installed in your Python in the same
-  versions. With another version of one, `workflow test` stops before the first
-  test and prints the `python -m pip install ...` command that fixes it. When
-  the project uses `requests` in another version than the CLI's own, pip warns
-  about it, and the tests still run. To avoid the warning, lock the version
-  that `pip show requests` prints in the Python where the CLI is installed.
-  For CLI 5.30.0 that is `limacharlie workflow deps add requests==2.33.0`.
+- The activities get the packages of `pylock.toml`, in the locked versions. See
+  [Packages in tests](#packages-in-tests).
 - When a suite case fails, the output has a line for each difference, such as
   `output /score: expected 5, got 2`. Values that look like a credential show
   as `[redacted]`.
@@ -89,6 +84,39 @@ It needs `pytest` and a machine that is [set up](projects.md#set-up).
 `workflow test --package FILE` runs only the JSON suite of a built package,
 without pytest. It cannot run Python steps: a case with one ends with
 `isolated_runtime_unavailable`. Test Python steps with `--project`.
+
+## Packages in tests
+
+When your Python does not have exactly the versions of `pylock.toml`,
+`workflow test` installs them the first time you test after the lock changed.
+They go into a folder of their own under
+`~/.limacharlie.d/workflow-packages`. Only the tests see it, and the packages
+of the CLI stay as they are. Don't install the locked versions in the Python of
+the CLI: another version of `requests` or `pyyaml` can break it.
+
+- The wheels come from the project's `wheels` folder, or from the index by their
+  SHA-256. Nothing is built from source.
+- On a Mac, or with another Python than 3.13, some packages need another wheel
+  of the same version. The command names them, because the lock has no SHA-256
+  for those wheels. It takes one only from an index that has the locked wheel
+  too.
+- A folder that no test used for 30 days is removed.
+- `--no-install` tests with the packages your Python has. It stops when one
+  has another version than the lock.
+- `pytest` itself comes from your Python. If the project locks `pytest`,
+  `pluggy` or `iniconfig` in another version, the command stops and says what
+  to install.
+
+If you start `pytest` yourself, or from an editor, it does not see that folder.
+`workflow test` prints the folder as `packages_dir`. It is another one after each
+change of the lock:
+
+```bash
+pytest -p limacharlie.workflow.testing.plugin --workflow-packages PACKAGES_DIR
+```
+
+For completion and type checks in an editor, add the same folder to the places
+it searches for modules. In VS Code that is `python.analysis.extraPaths`.
 
 ## Write a pytest test
 
