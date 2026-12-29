@@ -26,7 +26,7 @@ hold it.
 | `package_sha256` | The package to run. It must match the `workflow` draft, or a [retained release](releases.md#roll-back). |
 | `profile` | The draft's profile to use |
 | `profile_sha256` | The digest of that profile; see [Compute the digests offline](releases.md#compute-the-digests-offline) |
-| `require_review` | `true` holds each new release until a second identity with `workflow.approve` approves it. Default `false`. |
+| `require_review` | `true` holds each new release until a user or API key with `workflow.approve` approves it, also the one who made the change. Default `false`. |
 
 ### Grants
 
@@ -101,12 +101,10 @@ Pausing or lowering a limit needs only `workflow_policy.set`.
 ## Review
 
 Review is optional. With `require_review`, a frozen release is
-`awaiting_review` until a user or API key with `workflow.approve`, other
-than the author of the policy, approves it. A user and their API keys count
-as one person, and an organization API key is its own person. Whoever changed
-a connection, Secret, table or AI agent that an update comes from can't
-approve it either. A release whose author is unknown can't be approved until
-somebody saves the policy again, also unchanged. A denial or revocation sticks to
+`awaiting_review` until a user or API key with `workflow.approve` approves
+it, also the person who made the change. The history shows who made it and
+who approved it. If two people have to look at each change, give
+`workflow.approve` only to people who don't edit workflows. A denial or revocation sticks to
 the release, and writing the same policy again cannot clear it. While an update
 waits, the workflow goes on with the version before it, without what the update
 takes away. See [Optional review](releases.md#optional-review),

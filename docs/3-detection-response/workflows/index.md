@@ -137,7 +137,7 @@ permissions decide what a caller can do.
 | Publish to other organizations | A user API key or a login with `workflow.set` in every target organization |
 | Write a policy (activate, pause, roll back). An admin right: whoever holds it can turn off `require_review` or name themselves in `approvers`, so give it only to those who may decide that. | `workflow_policy.get`, `workflow_policy.set`, plus `secret.get` for the Secrets it names (such as `identity`), and access to the connections and tables it grants |
 | Read activation status, release history and fleet status | `workflow_policy.get` |
-| Approve, deny or revoke a release (only when the policy sets `require_review`). [Not your own](releases.md#optional-review). | `workflow.approve` |
+| Approve, deny or revoke a release (only when the policy sets `require_review`), also your own change. For a second person, give `workflow.approve` only to people who don't edit workflows; see [Who may approve an update](releases.md#who-may-approve-an-update). | `workflow.approve` |
 | Start a run | `workflow.exec` |
 | Save a D&R rule that starts a workflow | `workflow.exec` in the rule's organization, and in the home organization when the rule sets `org` |
 | Read runs, jobs, history, key queues and health | `workflow.run.get` |

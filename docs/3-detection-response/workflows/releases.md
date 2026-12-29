@@ -356,8 +356,9 @@ check again. A failure then shows as `blocked` with the reason.
 ### Writing the same policy again selects the same release
 
 Writing the same package, profile and grants again selects the same
-release, with the same author and review state. Only a release whose author
-is unknown changes: whoever writes the policy becomes its author. Live controls (`paused`,
+release, with the same author and review state. When nobody knows who wrote
+the policy, the author reads `unknown`, and anybody with `workflow.approve`
+can still approve the release. Live controls (`paused`,
 `max_active`, `max_starts_per_hour`, `max_events_per_hour`,
 `max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
 `owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
@@ -484,7 +485,7 @@ A blocked release carries `lift`, what brings it back:
 
 | `lift` | Do this |
 | --- | --- |
-| `approve` | Another person approves the release |
+| `approve` | Somebody with the permission approves the release |
 | `save` | Write the policy again, which authorizes it again |
 | `release` | A record that it uses changed, or the region no longer runs its package. For `STALE_REFERENCES`, enable the record if it is disabled, or [write the policy again](#when-to-write-the-policy-again), which makes a new release; [`fleet save-policies`](multi-org.md#after-you-change-a-shared-record) does it in many organizations. A package that the region no longer runs needs a new build: publish and release a new version. |
 
@@ -523,20 +524,11 @@ Schedules arm as soon as the release is ready, with no further call.
 ## Optional review
 
 Set `require_review: true` in the policy to hold a new release in
-`awaiting_review` until a second person approves it. Until then, the workflow
+`awaiting_review` until somebody approves it. Until then, the workflow
 [goes on with the version before](#while-an-update-waits-for-its-review), if
-there is one. Any user or API key
-with `workflow.approve` can review, except the author of the policy and those
-named in [Who may approve an update](#who-may-approve-an-update).
-`review target` and the decisions need only `workflow.approve`; `review list`
-also needs `workflow.get` and `workflow_policy.get`.
-
-As with [run approvals](operations.md#who-can-decide), Workflows compares
-people. The author cannot review the release with any of their API keys. An
-organization API key is its own person, so when CI writes the policy with an
-organization key, any person or another organization key with
-`workflow.approve` can review it, unless
-[Who may approve an update](#who-may-approve-an-update) rules them out.
+there is one. `review target` and the decisions need only
+`workflow.approve`; `review list` also needs `workflow.get` and
+`workflow_policy.get`.
 
 Whoever may write the policy (`workflow_policy.set`) can also set
 `require_review: false`, or name themselves in `approvers`. Give
@@ -544,35 +536,18 @@ Whoever may write the policy (`workflow_policy.set`) can also set
 
 ### Who may approve an update
 
-- **The author can't approve.** The author is whoever last saved a change to
-  the content of the workflow's policy, or saved it while its author was
-  unknown. Somebody else has to approve that update.
-- **Pausing, resuming or turning a policy on again** makes nobody the author.
-- **Whoever changed a record can't approve.** An update can come from a change
-  to a connection, Secret, table or AI agent that the workflow uses. Whoever
-  made that change can't approve the update. When two people changed
-  something, neither of them can.
-- **The author may approve somebody else's change of a record.** That holds
-  when the update holds nothing else, and the same policy was approved before.
-- **When nobody knows who changed something,** nobody can approve until a user
-  or an API key saves the policy again. Whoever saves it answers for the
-  change, so they can't approve it either. The same goes for a policy whose
-  author is unknown: `can_review` is `false` for everyone until somebody
-  saves it, also unchanged.
+Anybody with the permission `workflow.approve` can approve a version, also
+the person who made the change. The history shows who made it and who
+approved it.
 
-Two cases are allowed, so look at the whole update before you save on top of
-it:
-
-- Somebody who saved an earlier version that was never approved may approve,
-  once somebody else saved on top of it. Their own changes can still be in
-  what they approve.
-- Somebody who saved the policy of a child workflow may approve the update of
-  the parent.
+If two people have to look at each change, give `workflow.approve` only to
+people who don't edit workflows.
 
 `can_review` says whether you may approve the release, and `can_deny`
-whether you may deny or revoke it. The person who last changed a
-[revocation](governance.md#revocation) that covers the release may not
-approve it, but may still deny it.
+whether you may deny or revoke it. Both are true for every user and API key.
+A call that the platform can't tie to a user or an organization API key is
+refused with `DECIDER_NOT_ALLOWED`, because nobody could tell later who
+approved.
 
 ```bash
 limacharlie --oid "$OID" workflow review list
