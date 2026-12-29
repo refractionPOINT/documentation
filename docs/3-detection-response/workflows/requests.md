@@ -85,12 +85,20 @@ second person look at each action. `approvers` in the policy narrows that to
 named people:
 
 ```json
-{"approvers": ["lead@example.com", "oncall@example.com", "key:3f2a9c"]}
+{"approvers": ["lead@example.com", "oncall@example.com",
+  "key:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"]}
 ```
 
 - An entry is a user's email address, or `key:<id>` for an API key of the
   organization, up to 32. Addresses match in any case. A user's address also
-  covers the API keys of that user.
+  covers the API keys of that user, so name a user's own key by the address.
+- For `key:<id>`, run `limacharlie auth whoami` with that API key and use its
+  `key_id`: `key:<key_id>`. `GET /v1/who` gives the same. `key_hash` from the
+  list of API keys is another value: the policy takes it without a word, and
+  that key can then never decide.
+- To check an entry, open a waiting approval with that key or as that person:
+  [`may_decide`](operations.md#whether-you-may-decide) says whether they may,
+  and why not.
 - The list only narrows. Each person still needs `workflow.approve`.
 - Nothing checks the entries. A misspelled address, or a person without
   `workflow.approve`, cannot decide, and the approval runs out.
