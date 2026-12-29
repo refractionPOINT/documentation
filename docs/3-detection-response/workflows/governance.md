@@ -87,7 +87,7 @@ These bounds apply when you write the record:
 | `keep_releases` | 1 to 100 | 10 |
 | `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). 0 refuses every late start. | 7,200 |
 | `owner` | who is responsible, shown with monitor alerts: 1 to 128 bytes, with no control characters or outer spaces | none |
-| `approvers` | up to 32 email addresses or `key:<id>`: who may [decide approvals](requests.md#choose-who-may-approve) | everybody with `workflow.approve` |
+| `approvers` | up to 32 email addresses or `key:<key_id>`, with the `key_id` that `limacharlie auth whoami` prints for that API key (not its `key_hash`): who may [decide approvals](requests.md#choose-who-may-approve) | everybody with `workflow.approve` |
 | `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
 
 "None" means the policy sets no bound of its own. The regional ceilings and
