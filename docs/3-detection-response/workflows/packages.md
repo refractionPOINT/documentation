@@ -48,7 +48,7 @@ the limits of a step.
 | google-auth | For signing and checking tokens. |
 | jinja2 | |
 | jsonschema, pydantic | |
-| matplotlib | 3.11 or later: older versions start a thread at the import, which a step can't do. Set `os.environ["MPLCONFIGDIR"] = "/tmp"` before the import. A step can't write files, so save a figure into an `io.BytesIO`. |
+| matplotlib | 3.11 or later: older versions start a thread at the import, which a step can't do. A step can't write files, so save a figure into an `io.BytesIO`. |
 | msgpack, orjson, ujson, protobuf, zstandard | |
 | networkx | |
 | numpy, pandas, scipy, scikit-learn | |
