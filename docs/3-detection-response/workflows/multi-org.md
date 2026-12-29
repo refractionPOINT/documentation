@@ -573,11 +573,15 @@ A lift needs no policy write.
 A new value in a Secret needs nothing else, in any organization. The next read
 or write uses it.
 
-Some other changes stop the workflow with `STALE_REFERENCES` until each
-organization's policy is written again, for example a new `host` in a shared
-connection. See
-[the full list](releases.md#when-to-write-the-policy-again). A new column in a
-table is not one of them: the workflows go on. Git Sync writes
+A changed connection, Secret or AI agent needs no policy write either, for
+example a new `host` in a shared connection. In each organization, the next
+start or status read makes a new release with the record as it is now. With
+`require_review`, approve that release in each organization.
+
+A few changes still stop the workflow with `STALE_REFERENCES` until each
+organization's policy is written again, such as a table that was deleted and
+made again. See [the full list](releases.md#when-to-write-the-policy-again). A
+new column in a table is not one of them: the workflows go on. Git Sync writes
 your change but skips the policy, because the policy did not change. Once the
 change has reached every organization, write the policies again:
 
@@ -641,7 +645,8 @@ done:
    credential at the service.
 
 Recreating the Secret or the connection record, rather than writing a new
-value, needs a policy write; see
+value, makes a new release in each organization at the next start, which waits
+for its approval where the policy requires review; see
 [After you change a shared record](#after-you-change-a-shared-record).
 
 ### Infrastructure extension

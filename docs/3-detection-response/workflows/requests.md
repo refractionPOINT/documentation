@@ -565,10 +565,11 @@ The policy allows the question:
   is enough to ask each question once. `limacharlie workflow validate` says
   what is missing.
 - The release pins the record as it is then. When somebody changes the record
-  in any way, tags and comment included, or recreates it, the release is
-  `blocked` with `STALE_REFERENCES` until the policy is written again, so a
-  reviewed workflow never runs on another model without a new release. A
-  disabled record blocks it until somebody enables it again. A run under way
+  in any way, tags and comment included, or recreates it, the next start makes
+  a [new release](releases.md#when-to-write-the-policy-again). With
+  `require_review` that release waits for its approval, so a reviewed workflow
+  never runs on another model without a new review. A disabled record blocks
+  the workflow until somebody enables it again. A run under way
   ends at the question with `agent_changed` or `agent_disabled`.
 
 **The answer is data**, like the answer of an HTTP call. Your code decides
