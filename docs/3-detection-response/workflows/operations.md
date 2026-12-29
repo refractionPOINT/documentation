@@ -415,6 +415,11 @@ first. These failures have one:
   `ConnectionError` of `requests.get`, the job's `detail` is `no_network`: a
   step has no network. Call the service with `http.get@1`, `http.query@1` or
   `http.send@1` and a [connection](http.md).
+- **The code needs a file that the build left out.** An import from, or a file
+  in, a folder named `tests` of a package fails, and the job's `detail_code` is
+  `not_in_package`. Copy what your code needs into your files, or try another
+  version of the package. See
+  [What is left out of a package](packages.md#what-is-left-out-of-a-package).
 
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
