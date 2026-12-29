@@ -329,10 +329,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.30.0 or later.
+Workflows needs `limacharlie` 5.31.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.30.0' pytest
+pip install --upgrade 'limacharlie>=5.31.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -340,7 +340,8 @@ usually `workflow init`, downloads it, about 6 MB, and says so in one line. It c
 `https://storage.googleapis.com`, so a firewall must let the machine reach that
 host. The package
 holds the SHA-256 of the toolchain, and the CLI checks it before anything
-runs. Later commands need no network, except `deps`. An upgrade of `limacharlie` downloads a
+runs. Later commands need no network, except `deps`, and `workflow test` when
+a locked wheel is not in the folder `wheels`. An upgrade of `limacharlie` downloads a
 new toolchain when it needs one. Your projects
 [build as before](#update-a-project).
 
@@ -353,7 +354,8 @@ the toolchain nor CPython 3.13, so a job that only deploys needs just
 `pip install limacharlie`. If the project has Python packages, run
 [`deps fetch`](#dependencies) before them. It needs pip or `uv`, and any Python
 that runs the CLI. A job that runs `workflow test` needs the toolchain and
-CPython 3.13. In
+CPython 3.13, and installs nothing else: after `deps fetch`, the test takes
+the locked packages from `wheels`. In
 GitHub Actions, the CLI refuses the Python of `actions/setup-python`, because
 other users can write to its folder. Run the job in the `python:3.13`
 container, or install the Python with `uv python install 3.13`.
@@ -497,8 +499,10 @@ limacharlie workflow deps fetch --project demo
 `deps fetch` changes no lock. It takes only a wheel with the SHA-256 in
 `pylock.toml`, whatever the index sends.
 
-**Tests.** `workflow test` runs activities in your own Python, so install the
-same versions there. `deps add` prints the `pip install` command.
+**Tests.** `workflow test` runs activities in your own Python with the
+versions of the lock, and installs them by itself into a folder that only the
+tests see. There is nothing to install; see
+[Run the tests](testing.md#run-the-tests).
 
 **Another folder.** `lock`, `validate`, `test`, `render`, `publish` and
 `package-sha256` find the wheels in `wheels` by themselves. For another folder,
@@ -541,9 +545,9 @@ workflows/noisy-host/ a workflow project that uses mspkit
     limacharlie workflow deps fetch --find-links ../../wheels
     ```
 
-5. Activities run in your own Python during tests, so install the wheel
-   there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. Then
-   run `limacharlie workflow test`.
+5. Run `limacharlie workflow test`. `deps add` and `deps fetch` put your wheel
+   into the folder `wheels`, and the test installs it from there with the
+   other locked packages.
 
 !!! warning "A public package can have the same name"
     When you name your package in `deps add` without `--no-index`, a public
