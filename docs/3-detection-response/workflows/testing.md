@@ -55,7 +55,7 @@ and `--junit FILE` writes a report.
   the project uses `requests` in another version than the CLI's own, pip warns
   about it, and the tests still run. To avoid the warning, lock the version
   that `pip show requests` prints in the Python where the CLI is installed.
-  For CLI 5.28.0 that is `limacharlie workflow deps add requests==2.33.0`.
+  For CLI 5.29.0 that is `limacharlie workflow deps add requests==2.33.0`.
 - When a suite case fails, the output has a line for each difference, such as
   `output /score: expected 5, got 2`. Values that look like a credential show
   as `[redacted]`.

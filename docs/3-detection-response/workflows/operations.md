@@ -267,14 +267,16 @@ The job has the state `runner`, and its `reason` says how far the step is:
 | `running` | Its code runs |
 
 `sandbox_wait_since_ms` of the job says since when it waits. The run has the
-same field in `get_run` and `list_runs`, for its step that has waited longest,
+same field in `run get` and `run list`, for its step that has waited longest,
 also one in a child run. A new attempt starts the wait again. In an
 organization with thousands of waiting steps the field of the run can be
 missing, or say a later time.
 
 After more than 5 minutes a wait counts as long. `sandbox_waits` in the
 [health](#health) of the workflow then says how many of its runs wait that
-long and since when.
+long and since when. `fleet attention --kind waiting_for_sandbox`
+[lists these runs](multi-org.md#a-view-over-all-organizations) in all your
+organizations.
 
 - Waiting does not use up the step's timeout or a retry attempt. The timeout
   starts when the sandbox has the code and its input.
@@ -627,13 +629,19 @@ limacharlie --oid "$OID" workflow queue list score-entity
 ```
 
 `health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
-`active`, `waiting`, `sandbox_waits` (runs with a step that has waited for a
-sandbox for more than 5 minutes), `pending_keys`, `queued_events`,
+`active`, `waiting`, `sandbox_waits`, `pending_keys`, `queued_events`,
 `oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
 `failures_last_hour`, `refusals_last_hour` per limit, the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
 code is running now counts in `active`. `health list` pages every workflow of
-the organization. The numbers are cheap to poll every minute for
+the organization.
+
+`sandbox_waits` is about the runs with a step that has
+[waited for a sandbox](#steps-that-wait-for-a-sandbox) for more than 5
+minutes. `runs` counts them, `since_ms` is since when the oldest of these
+waits goes on, and `at_least` says that the organization had more waiting
+steps than one read covers, so there may be more. The field is missing when
+no run waits that long. The numbers are cheap to poll every minute for
 dashboards.
 
 The `*_last_hour` numbers count the previous UTC clock hour and the
