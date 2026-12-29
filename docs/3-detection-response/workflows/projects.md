@@ -341,7 +341,8 @@ usually `workflow init`, downloads it, about 6 MB, and says so in one line. It c
 host. The package
 holds the SHA-256 of the toolchain, and the CLI checks it before anything
 runs. Later commands need no network, except `deps`, and `workflow test` when
-a locked wheel is not in the folder `wheels`. An upgrade of `limacharlie` downloads a
+a locked wheel is not in the folder `wheels` or your computer needs a wheel
+of another platform (a Mac, or another Python than 3.13). An upgrade of `limacharlie` downloads a
 new toolchain when it needs one. Your projects
 [build as before](#update-a-project).
 
@@ -353,9 +354,10 @@ can also write, build and test the project in the console.
 the toolchain nor CPython 3.13, so a job that only deploys needs just
 `pip install limacharlie`. If the project has Python packages, run
 [`deps fetch`](#dependencies) before them. It needs pip or `uv`, and any Python
-that runs the CLI. A job that runs `workflow test` needs the toolchain and
-CPython 3.13, and installs nothing else: after `deps fetch`, the test takes
-the locked packages from `wheels`. In
+that runs the CLI. A job that runs `workflow test` needs the toolchain,
+CPython 3.13 and `pytest` in the Python of the CLI
+(`pip install limacharlie pytest`). It installs none of the workflow's
+packages: after `deps fetch`, the test takes them from `wheels`. In
 GitHub Actions, the CLI refuses the Python of `actions/setup-python`, because
 other users can write to its folder. Run the job in the `python:3.13`
 container, or install the Python with `uv python install 3.13`.
