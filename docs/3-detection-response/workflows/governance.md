@@ -85,7 +85,7 @@ These bounds apply when you write the record:
 | `queue.max_total` | 1 to 1,000,000 | 100,000 |
 | `queue.ttl_seconds` | 300 to 604,800 | 86,400 |
 | `keep_releases` | 1 to 100 | 10 |
-| `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). 0 refuses every late start. | 7,200 |
+| `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). 0 refuses every late start, also an alert above an [hourly limit](triggers.md#alerts-above-an-hourly-limit). | 7,200 |
 | `owner` | who is responsible, shown with monitor alerts: 1 to 128 bytes, with no control characters or outer spaces | none |
 | `approvers` | up to 32 email addresses or `key:<key_id>`, with the `key_id` that `limacharlie auth whoami` prints for that API key (not its `key_hash`): who may [decide approvals](requests.md#choose-who-may-approve) | everybody with `workflow.approve` |
 | `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
@@ -419,7 +419,11 @@ available yet.
 per-run limits and from monthly budgets. A start over a limit is refused
 with `budget_exceeded` (HTTP 429), and a `workflow_limit_reached`
 [health event](operations.md#health-events) names the limit;
-a keyed event at `max_active` waits as a pending key instead.
+a keyed event at `max_active` waits as a pending key instead. An alert from
+a D&R rule above `max_starts_per_hour`, `max_events_per_hour` or
+`max_events_per_source_hour` is not refused: it waits for room, up to
+`max_start_delay_seconds`. See
+[Alerts above an hourly limit](triggers.md#alerts-above-an-hourly-limit).
 
 A region can also set a shared start limit: how many runs an hour an
 organization starts over all its workflows that set no

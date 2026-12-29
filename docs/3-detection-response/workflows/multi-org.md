@@ -825,7 +825,9 @@ max_active: 20000
   two batches.
 - `max_events_per_source_hour` caps the events of each source organization
   per hour, so one tenant cannot use up the workflow's whole
-  `max_events_per_hour`.
+  `max_events_per_hour`. A tenant's alerts above it wait for room, up to
+  `max_start_delay_seconds`, and the other tenants go on; see
+  [Alerts above an hourly limit](triggers.md#alerts-above-an-hourly-limit).
 
 **Same region only.** Home and tenant must be in the same region. The home
 organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, so the
@@ -836,7 +838,8 @@ organization per region. A separate staging home organization keeps staging
 runs out of the limits, queues and history of production.
 
 When the home side refuses a start (the tenant is not in `source_orgs`, the
-rule is not in `dr_rules`, the wrong region, a paused workflow or a limit),
+rule is not in `dr_rules`, the wrong region, a paused workflow, a limit that
+refuses, or an alert that waited above an hourly limit until it expired),
 the tenant organization receives a `workflow_trigger_refused` event in its
 `deployment` stream with `home_oid`, `workflow`, `rule` and `reason`, at most
 once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,

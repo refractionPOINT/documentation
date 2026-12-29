@@ -106,7 +106,10 @@ A start over a limit is refused, never dropped silently. The API answers
 `budget_exceeded` (HTTP 429) with the reason `QUEUE_FULL` or
 `LIMIT_REACHED`, the policy field and its value, for example
 `queue.max_total is reached: 100000 events may wait for the workflow`. A
-[health event](operations.md#health-events) names the limit too. A paused workflow refuses keyed events at the gate, so it
+[health event](operations.md#health-events) names the limit too. An alert
+from a D&R rule above `max_events_per_hour` or `max_events_per_source_hour`
+waits instead; see [Alerts above an hourly limit](#alerts-above-an-hourly-limit).
+A paused workflow refuses keyed events at the gate, so it
 does not build a queue. When the owner run fails or is cancelled, its
 ownership ends and leftover events start a successor run with
 `trigger.kind = "key"`.
@@ -286,7 +289,8 @@ it. Every such start is refused with `acl_restricted`, in
 
 An alert whose workflow can't start right away is not lost. When the
 workflow engine does not answer, Workflows keeps the start and runs it later,
-once the engine is back.
+once the engine is back. An alert above an hourly limit of the workflow waits
+the same way; see [Alerts above an hourly limit](#alerts-above-an-hourly-limit).
 
 The policy's `max_start_delay_seconds` says how late a start may still begin:
 0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. With 0, a start
@@ -371,6 +375,52 @@ wait in the last hour, in `starts_held_last_hour`, and the
 not change the health `state`, which stays `ok`. `starts_dropped_last_hour`
 counts the starts that were dropped. No number says how many starts wait
 right now.
+
+### Alerts above an hourly limit
+
+When a workflow reaches `max_starts_per_hour`, `max_events_per_hour` or
+`max_events_per_source_hour`, further alerts from D&R rules wait. Starts by
+people, webhooks and API keys are still refused at once with
+`LIMIT_REACHED`. `max_active` is not an hourly limit: see
+[Admission](governance.md#admission).
+
+- An alert waits at most `max_start_delay_seconds` (2 hours by default).
+  Then it expires and never runs: the rule's organization gets a
+  [`workflow_trigger_refused`](operations.md#health-events) event with
+  `START_TOO_OLD`. With `max_start_delay_seconds: 0`, an alert above the
+  limit is refused at once.
+- New alerts go first. An alert that matched in the current hour may use the
+  whole limit. Waiting alerts start when the limit leaves room that new
+  alerts are not expected to need, judged by how many alerts matched in each
+  of the last three hours.
+- After an outage or a burst, waiting alerts start only as fast as the limit
+  leaves room. After one large burst, their share of the limit grows evenly
+  through the hour: a quarter of it at 2:15, half at 2:30. That goes on for
+  up to three hours, also when no new alert comes. Raise the limit for a
+  while to let them in sooner.
+- A new burst that follows a quiet hour can find the room taken by older
+  alerts. An alert that finds none waits for the next hour.
+- The hours are UTC clock hours. A start counts in the hour in which its run
+  begins, in `starts_last_hour`, in the limits and in
+  `monitor.volume_per_hour`.
+- An alert with a key that a run already has joins that run, also when
+  `max_starts_per_hour` is reached.
+
+What you see:
+
+- [Health](operations.md#numbers) has `starts_waiting_for_limit`, with one
+  entry for each limit that holds alerts now or let some expire. An entry can
+  exist while the limit itself is not reached, for example after an outage,
+  when old alerts wait because the room is kept for new ones. `state` stays
+  `ok` while alerts only wait, and becomes `alerting` once one expires.
+- A waiting alert counts in `starts_held_last_hour`, never in
+  `refusals_last_hour`. Each alert counts once: it waits, starts late or
+  expires.
+- [`workflow_limit_reached`](operations.md#health-events) comes with
+  `starts_wait: true`. `workflow_limit_cleared` comes when the clock hour
+  ends, or within about 5 minutes after somebody raises the limit.
+- [`workflow_starts_late`](operations.md#health-events) has
+  `reason: start_limit`, with the same fields as for other late starts.
 
 ### Fields that can be missing
 
