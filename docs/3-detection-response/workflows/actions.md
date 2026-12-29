@@ -696,7 +696,7 @@ async def contain(w, host):
 @workflow
 async def main(w, event):
     results = await w.map("hosts", fn=contain, items=event["hosts"], key_pointer="/sid",
-                          concurrency=4, mode="settled", timeout_s=86400)
+                          concurrency=4, mode="settled", timeout_s=28800)
     return {"hosts": results}
 ```
 

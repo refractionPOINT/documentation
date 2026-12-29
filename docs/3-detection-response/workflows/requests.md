@@ -25,9 +25,14 @@ Use an approval for one change to another service:
 change = w.intent("suspend", "okta.suspend@1", connection="okta",
                   target=event["user_id"], args=event["request"],
                   operation_key=event["event_id"])
-ok = await w.approval("ask", change, timeout_s=86400)
+ok = await w.approval("ask", change, timeout_s=28800)
 done = await w.effect("apply", change, approval=ok, timeout_s=10)
 ```
+
+Let a wait end before the run does. A run ends after
+[24 hours by default](governance.md#run-limits), whatever the `timeout_s` of its
+steps, and then nothing in the flow handles that nobody answered. For a longer
+wait, raise `run_seconds` in the policy.
 
 The person sees the operation, the target, the arguments and the business key.
 The approval is valid for this change in this run only. If they deny it, the
@@ -58,7 +63,7 @@ The person must use the console, the CLI or the API with their own account.
 The person sees what the change is. `reason` tells them why the run wants it:
 
 ```python
-ok = await w.approval("ask", change, timeout_s=86400,
+ok = await w.approval("ask", change, timeout_s=28800,
                       reason="Suspend {user}: {count} sign-ins from new countries in an hour.",
                       facts={"user": event["login"], "count": judged["count"]})
 ```
@@ -276,7 +281,7 @@ the flow waits for (`question_unknown`).
 Use a signal when the workflow needs a value and not a permission:
 
 ```python
-answer = await w.signal("ask_owner", "owner_answer", timeout_s=86400)
+answer = await w.signal("ask_owner", "owner_answer", timeout_s=28800)
 ```
 
 The step returns the JSON value that was sent. The sender can send any value,

@@ -390,7 +390,9 @@ pytest test passes.
   effects, approvals, signals and [child workflows](#child-workflows) are
   observations too, identified by step ID, branch or iteration path, and
   attempt. A `w.ask` is a `read` with `op` `ai.ask@1`, `request`
-  `{"data": {...}}` and the answer as `value`.
+  `{"data": {...}}` and the answer as the `value` in `result`. An approval
+  has `op` and `request` as its effect, and
+  `"result": {"status": "ok", "value": true}`, or `false` for a denial.
 - `kind: table_change` stands for a change that something else makes to a
   table record while the run goes on: `offset_ms`, `op` (the table's alias),
   `key`, and `value` `{value, expires_at_ms?}` to write the record. Leave out
@@ -402,6 +404,17 @@ pytest test passes.
   `op`: the operation, the name of the signal or the alias of the child. A
   signal also needs `key`, with the same name. A `ctx.read` needs the `key` of
   the call. A read, an effect and an approval need the exact `request`.
+- A signal has no `request`, and its answer is in `result`, as for a read.
+  When nobody answers, `result` is `{"status": "timed_out", "code": "deadline"}`.
+  `workflow validate --strict` and `workflow test` show this form when a case
+  has another one:
+
+    ```json
+    {"kind": "signal", "at": {"step_id": "wait_human", "path": [], "attempt": 1},
+     "offset_ms": 0, "op": "answer", "key": "answer",
+     "result": {"status": "ok", "value": {"reason": "Known host"}}}
+    ```
+
 - Every effect also needs an `intent` assertion with the whole request.
 - `run.to_case` writes the observations and the `intent` assertions for you.
 - An activity runs its real code. When it raises, its step fails with
