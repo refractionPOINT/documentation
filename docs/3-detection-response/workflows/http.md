@@ -293,6 +293,182 @@ The code of an activity gets no hint when the body is missing:
 - In a local test, an unlisted path stops the test with a message that names
   the path to add.
 
+## Reads sent by POST
+
+Some services take a search as a `POST`: Cloud Logging, CloudTrail's
+`LookupEvents`, GraphQL APIs and many search endpoints. `http.query@1` sends
+such a call as a read, with no approval and no operation key. The connection
+record declares each call in `reads`, and a step can give only what that
+entry leaves free.
+
+!!! warning "A write declared as a read runs without approval"
+    Workflows refuses entries that look like writes, but it can't be sure. A
+    call declared in `reads` runs without approval, and can be sent more than
+    once: like a read of `http.get@1`, it is sent again with the same bytes
+    after a 408, a 429, a 5xx or no answer. A search can then run twice, and
+    the service may bill it twice. Give the connection's key read permissions
+    only, so that a wrong entry fails at the service.
+
+The connection record declares the call:
+
+```yaml
+version: 3
+hives:
+  workflow_connection:
+    gcp-logs:
+      data:
+        host: logging.googleapis.com
+        kind: google_service_account
+        secret: hive://secret/gcp-logs
+        scope: https://www.googleapis.com/auth/logging.read
+        reads:
+          - name: log_entries
+            path: /v2/entries:list
+            fixed:
+              resourceNames: [projects/acme-prod]
+            free: [filter, orderBy, pageSize, pageToken]
+      usr_mtd:
+        enabled: true
+```
+
+The project reads through it:
+
+```toml
+[connections.logs]
+adapter = "http@1"
+operations = ["http.query@1"]
+
+[reads.logs]
+operation = "http.query@1"
+binding = "logs"
+projection = ["/json/entries", "/json/nextPageToken"]
+max_calls = 5
+```
+
+```python
+page = await w.read("logs", args={"entry": "log_entries",
+    "json": {"filter": 'severity>=ERROR', "pageSize": 100}})
+```
+
+The policy lists `http.query@1` in `operations` and the host in
+`http_hosts`, as for `http.get@1`.
+
+### An entry of `reads`
+
+Only a `workflow_connection` record has `reads`, not a policy's inline
+`connections`. It holds 1 to 64 entries, each at most 16 KB as JSON, and
+64 KB together.
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Required. Lowercase letters, digits, `_` and `-`, starting with a letter, at most 64. Once per connection. |
+| `path` | Required. As the `path` of `http.get@1`, with `{name}` for each value. No `?`, `#`, `.` or `..`. |
+| `body` | `json` or `form`. Without it `json`, or `form` when `action` is the name of an `Action`. |
+| `query`, `headers` | The query parameters (at most 32) and headers (at most 8) that a call has, each `{value: "..."}`, sent every time, or `{free: true}`, sent when the step gives it. Without them, none. |
+| `action` | With `kind: aws` only, and required there on the path `/`. With a `.` in it, it is sent as `X-Amz-Target`; without one, as the field `Action` of the form. Leave it out for services whose method and path say what the call does. |
+| `fixed` | 1 to 64 top-level members of the body, or fields of the form, that Workflows always sends |
+| `free` | 1 to 64 names of top-level members of the body, or fields of the form, that a step may give. Without it, a step gives none. |
+
+```yaml
+reads:
+  - name: lookup_events
+    path: /
+    action: com.amazonaws.cloudtrail.v20131101.CloudTrail_20131101.LookupEvents
+    free: [LookupAttributes, StartTime, EndTime, MaxResults, NextToken]
+  - name: search_devices
+    path: /v1/{tenant}/devices/search
+    query:
+      api-version: {value: "2026-06-01"}
+      cursor: {free: true}
+    headers:
+      X-Region: {value: eu}
+    free: [filter, limit]
+```
+
+- A fixed `value` is text. In YAML, write it in quotes, such as
+  `{value: "010"}`.
+- `fixed` and `free` are about the top level of the body. Where a service puts
+  everything below one member, that member is fixed whole or free whole.
+- `SOAPAction` and `X-Amz-Target` can't be free. For AWS, the action goes in
+  `action`, never in `query`, `headers`, `fixed` or `free`. Older AWS services
+  also need `Version`, such as `fixed: {Version: "2016-11-15"}` for EC2.
+- Two names count as the same when their letters and digits are the same,
+  whatever the case: `resource_names` and `resourceNames`, or `$filter` and
+  `filter`. An entry can't have both.
+- A connection record can hold up to 96 KB.
+
+### Entries that are refused
+
+Saving the record refuses an entry that isn't surely a read, with the field
+and the rule, such as `reads[2].path: the last part is only a place, so the
+value would choose the operation`. The engine checks the same again when it
+freezes a release. Make such a call with `http.send@1`. Among the entries
+refused:
+
+- A path whose last part is a value, such as `/api/{what}`, or ends in a word
+  that writes, such as `/v1/items:batchUpdate` or `_delete_by_query`. A path
+  that ends in `start`, `run`, `execute` or `submit`, unless it also says
+  search, query, report or hunt.
+- At Google, a path whose last part doesn't say that it reads. At AWS, an
+  `action` whose first word doesn't read, such as `PutObject`, any `POST` of
+  Amazon S3, and a path that AWS doesn't list as a read.
+- `$batch`, `composite`, `batch` and `bulk` calls.
+- GraphQL, unless `fixed.query` is a whole document of queries only, `free`
+  has only `variables`, and `fixed` only `query`, `operationName` and
+  `variables`. A `mutation` or `subscription` in `fixed.query` is refused on
+  any path.
+- JSON-RPC without a fixed `method` that reads, and a call that runs a
+  program, such as a SQL statement, unless its text is fixed.
+- A free name that chooses the operation or the method, such as `action`,
+  `operation`, `command`, `method`, `op`, `verb` or `_method`.
+- A call that answers with a credential, such as `GetSecretValue`, and an
+  entry that holds a credential. Put it in the Secret.
+
+### The step
+
+| Argument | Meaning |
+| --- | --- |
+| `entry` | Required. The name of the entry. In a step of the flow, text in quotes. |
+| `params` | Exactly the places of the entry's path |
+| `query`, `headers` | Only names that the entry has as `{free: true}` |
+| `json` | An object, never a list, with only members in `free` |
+| `form` | As in `http.send@1`, with only fields in `free` |
+
+Give `json` or `form` as the entry's `body` says, or neither: then Workflows
+sends `fixed` alone, or `{}`. There is no `text`, `path` or `method`.
+
+- The answer, the `projection` and the [outcomes](#outcomes) are those of
+  `http.get@1`. A 404 is an answer.
+- An activity's code lists the entries it calls in `entries` of the read, 1 to
+  16, sorted, as `paths` for `http.get@1`:
+  `ctx.read("logs", {"entry": "log_entries", "json": {"filter": text}}, key="errors")`.
+- A call that doesn't fit its entry sends nothing and ends with
+  `invalid_request`, and `detail` says why. The `detail_code` is
+  `query_call_refused` with a cause after the dot:
+
+  | Cause | Meaning |
+  | --- | --- |
+  | `entry_missing` | The connection has no entry of that name |
+  | `entry_refused` | The entry isn't allowed any more |
+  | `places` | `params` doesn't have exactly the places of the entry's path |
+  | `fixed_name` | The step gives a field that the connection fixes |
+  | `not_free` | The step gives a field, query parameter or header that isn't free in the entry |
+  | `body_json`, `body_form` | The body isn't written as the entry's `body` says |
+  | `graphql_writes` | The text in `query` has a mutation or a subscription |
+  | `path_action`, `path_writes`, `path_value` | A value of `params` adds an action to the path, makes it end in a word that writes, or has a `;` |
+  | `too_large` | With what the connection fixes, the body is over 64 KiB |
+
+- A suite doesn't know the connection record, so it checks only the form of
+  the arguments. Freezing the release checks the entry: one that the record
+  doesn't have, or that is refused, gives `REFERENCE_INVALID` on the field
+  `connections.<alias>`.
+- Changing an entry that a release calls needs a new release. A run under way
+  of the old one ends `blocked` with `authorization_revoked` at its next call
+  through that connection.
+- `limacharlie workflow connection check` takes `--operation http.query@1`. It
+  signs in and sends none of the reads. **Try this read** really sends the
+  `POST`, once, with the entry from the saved record.
+
 ## What a reviewer sees
 
 The [release review](releases.md#optional-review) lists every call the
@@ -316,6 +492,18 @@ release can make in `http_calls`. Each entry has:
 - `activity` when an activity's code asks. That code chooses its headers and
   query itself, so the entry has none, and says
   `code_chooses: ["headers", "query"]`.
+- For [`http.query@1`](#reads-sent-by-post): `declared_read: true`, `entry`,
+  `body`, `fixed`, and `sets`, the complete list of names in the body that
+  the step sets. `changed_by` and `changed_by_label` name who last changed the
+  connection record, when that is known. `path_unclear: true` says that
+  neither the path nor the action says that the call reads. For an activity's
+  code, `code_chooses` also has `body`.
+
+The console shows beside such a call: "Sent as POST, declared as a read by
+the connection `gcp-logs`, last changed by `ann@example.com`. It runs without
+approval and may be sent more than once." With `path_unclear`, it adds: "The
+path doesn't say that this reads. A POST to such a path often creates
+something."
 
 Header and query values that look like a credential show as `[redacted]`.
 Hidden characters are escaped, and nothing is cut. Workflows computes the
@@ -591,11 +779,13 @@ await w.effect("stop", plan, approval=vote, timeout_s=60)
   header `X-Amz-Target` for services that take JSON. The reviewer and the approver
   see it. The run cannot fill it in.
 - **`http.get@1`** takes only actions whose names begin with `Describe`, `Get`,
-  `List`, `Lookup`, `Search` or `BatchGet`. Send any other one, and every call
-  with `X-Amz-Target`, with `http.send@1`.
-- **An activity's code** cannot call a service that takes an action. Read it in a
-  step of the flow, and pass the answer to the activity. The code can read
-  services whose path says what a call does, such as Amazon S3 and AWS Lambda.
+  `List`, `Lookup`, `Search` or `BatchGet`. Declare another read, and any read
+  with `X-Amz-Target`, such as CloudTrail's `LookupEvents`, as an entry of
+  [`http.query@1`](#reads-sent-by-post). Send a write with `http.send@1`.
+- **An activity's code** cannot choose an action of AWS, because a reviewer
+  would not see it. Read such a service in a step of the flow, and pass the
+  answer to the activity. The code can read services whose path says what a
+  call does, such as Amazon S3 and AWS Lambda.
 - **The signature** is made by Workflows. The headers and `query` fields that
   belong to it, such as `X-Amz-Date`, are refused.
 - **The keys of a role** stay in memory only. They are renewed before they end,
@@ -890,6 +1080,9 @@ https://example.com/v2/users/{id} through tracker: status 201, 23 bytes sent,
  "path": "/v2/users/{id}", "status": 201, "sent_bytes": 23,
  "received_bytes": 11, "duration_ms": 5, "operation_id": "<64 hex>"}
 ```
+
+A call of `http.query@1` also has `entry`, the name of the connection's
+entry, and its method is `POST`.
 
 - `connection` is the connection record the release binds, not its alias in
   the package. `path` is the template, without the query, in at most 512

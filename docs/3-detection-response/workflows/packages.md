@@ -16,7 +16,7 @@ the step with `ConnectionError`, in `workflow test` as in a run, and
 `workflow validate` warns about the call.
 
 To call a service, use an HTTP step,
-[`http.get@1` or `http.send@1`](http.md), with a
+[`http.get@1`, `http.query@1` or `http.send@1`](http.md), with a
 [connection](http.md#the-credential) that the policy grants. Workflows signs
 in for you and keeps the credential out of your code. Where an extension or
 [`w.ask`](requests.md#ask-an-ai-agent) does what you need, use that instead.
