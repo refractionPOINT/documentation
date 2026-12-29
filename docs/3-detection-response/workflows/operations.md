@@ -16,8 +16,8 @@ API paths below are relative to `/v1/workflows/{oid}`.
 | State | Interpretation |
 | --- | --- |
 | `accepted` | Admission acknowledged; execution is not yet complete |
-| `active` | Work can advance |
-| `waiting` | Waiting for a delay, a `collect`, a decision, a signal or a time. Also while the code of a step runs in its sandbox, or waits for one: the reason is then `offered`, `claimed` or `redeemed`. |
+| `active` | Work can advance. Also while a step waits for a sandbox or its code runs in one. |
+| `waiting` | Waiting for something other than its own work: a delay, a `collect`, a decision, a signal, a time or a child run |
 | `completed` | The run completed successfully. `handled_failures` says when a [handler](failures.md) took over from a failed step. |
 | `partial` | The run has a partial outcome; inspect jobs and effects |
 | `failed`, `blocked`, `timed_out` | Execution failed, authority or another requirement blocked it, or a deadline ended |
@@ -257,6 +257,24 @@ again, until it ends again.
 Each activity runs in its own sandbox. When none is free, the step waits. The
 console shows it as **Waiting for a slot**, the run graph counts it in
 `queued`, and its `queue_ms` grows.
+
+The job has the state `runner`, and its `reason` says how far the step is:
+
+| `reason` | Meaning |
+| --- | --- |
+| `waiting_for_sandbox` | It has no sandbox yet, or a sandbox gave it back before its code began |
+| `starting` | A sandbox took it, and its code has not begun |
+| `running` | Its code runs |
+
+`sandbox_wait_since_ms` of the job says since when it waits. The run has the
+same field in `get_run` and `list_runs`, for its step that has waited longest,
+also one in a child run. A new attempt starts the wait again. In an
+organization with thousands of waiting steps the field of the run can be
+missing, or say a later time.
+
+After more than 5 minutes a wait counts as long. `sandbox_waits` in the
+[health](#health) of the workflow then says how many of its runs wait that
+long and since when.
 
 - Waiting does not use up the step's timeout or a retry attempt. The timeout
   starts when the sandbox has the code and its input.
@@ -609,10 +627,12 @@ limacharlie --oid "$OID" workflow queue list score-entity
 ```
 
 `health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
-`active`, `waiting`, `pending_keys`, `queued_events`, `oldest_pending_ms`,
-`lag_ms`, `starts_last_hour`, `events_last_hour`, `failures_last_hour`,
-`refusals_last_hour` per limit, the configured thresholds, a `state` of `ok`
-or `alerting`, and the open alerts. `health list` pages every workflow of
+`active`, `waiting`, `sandbox_waits` (runs with a step that has waited for a
+sandbox for more than 5 minutes), `pending_keys`, `queued_events`,
+`oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
+`failures_last_hour`, `refusals_last_hour` per limit, the configured
+thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
+code is running now counts in `active`. `health list` pages every workflow of
 the organization. The numbers are cheap to poll every minute for
 dashboards.
 
