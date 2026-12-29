@@ -12,7 +12,9 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 2. In the policy, grant the operation in `operations`.
 3. For `lc@1`, `cases@1` and `feedback@1`, set `identity` in the policy to the
     Secret that holds the API key. Do not list the alias in the profile. For
-    `okta@1` and `jira@1`, set up a [shared connection](#connections).
+    `okta@1` and `jira@1`, set up a [shared connection](#connections). `jira@1`
+    needs `identity` too, because its operations read and write the
+    LimaCharlie case with that key.
 
     One command makes the key and stores it as an enabled Secret. It needs
     `apikey.ctrl` and `secret.set`. The [operation reference](operation-reference.md)
@@ -365,8 +367,8 @@ workflow.
 - After a refusal with `conflict`, which gives no reason, the key cannot be
   used again. Use a new key for the next proposal.
 - The connection is part of the request. If you changed its `host`, `kind`,
-  `header` or `secret`, or recreated it or its Secret, and wrote the policy
-  again, a key used before that also ends with `operation_conflict`, even for
+  `header` or `secret`, or recreated it or its Secret, a key used with the
+  release before that also ends with `operation_conflict`, even for
   the same change. The same goes for the policy's `identity`, when you name
   another Secret or recreate it. Workflows does not send the change again. Check
   the destination. If the change is still needed, use a new key.
@@ -445,8 +447,9 @@ the answer is `found: false`.
 Declare a connection with the adapter `cases@1` in the package. It needs no
 entry in the profile. The case is created in the workflow's own organization
 with the policy's `identity`. If you delete and recreate the Secret of that
-identity, [write the policy again](releases.md#when-to-write-the-policy-again).
-A new value in it needs nothing.
+identity, the next start makes a
+[new release](releases.md#when-to-write-the-policy-again), which waits for its
+approval when the policy requires review. A new value in it needs nothing.
 
 A receipt proves that the case was created. It does not say whether the case
 is still open: an analyst may have changed it since.
@@ -1181,8 +1184,10 @@ You choose the trigger, direction and status mapping.
 Bind `jira@1` to a shared connection using `basic` authentication and your
 tenant's exact hostname under `atlassian.net`. Store the email address and API
 token together in a Secret, separated by a colon. Grant the connection,
-hostname and operations in policy. The policy's LimaCharlie identity also
-needs access to the case. Keep credentials and comment bodies out of the event.
+hostname and operations in policy. The policy must also set `identity` to a
+Secret with a LimaCharlie API key that has access to the case: `jira.inspect@1`
+and `jira.sync@1` read and write the case with it. Without `identity`, the
+policy is refused with `REFERENCE_INVALID` on `identity`. Keep credentials and comment bodies out of the event.
 
 1. Call `jira.inspect@1` with the case number, case UUID, Jira project ID and
    issue ID. Set `origin` to `cases` or `jira`.
@@ -1256,8 +1261,9 @@ Map the package alias to the connection name in the binding profile and
 in `shared_connections` in the policy. Include the hostname in `http_hosts`.
 Grant `okta.user@1` and `okta.suspend@1` on that alias and in policy.
 You can rotate the token at any time: put the new value in the same Secret.
-After you change the connection's hostname or recreate it,
-[write the policy again](releases.md#when-to-write-the-policy-again).
+After you change the connection's hostname or recreate it, the next start
+makes a [new release](releases.md#when-to-write-the-policy-again), which waits
+for its approval when the policy requires review.
 
 1. Read the user with `okta.user@1`. Check the directory ID, operator ID,
    account ID, status and revision. Only an active account other than the
@@ -1441,8 +1447,9 @@ To rotate the credential, put the new value in the same Secret. The next read or
 write uses it, also in runs that already started, and there is nothing else to
 do. After you change the
 connection's `host`, `kind`, `header` or `secret`, or recreate the connection
-or its Secret,
-[write the policy again](releases.md#when-to-write-the-policy-again). You then
+or its Secret, the next start makes a
+[new release](releases.md#when-to-write-the-policy-again), which waits for its
+approval when the policy requires review. You then
 [cannot roll back](releases.md#when-a-rollback-is-refused) to a release made
 before the change.
 
