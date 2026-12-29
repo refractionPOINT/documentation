@@ -18,7 +18,8 @@ names in parentheses are those that `limacharlie workflow schema TYPE` prints, a
   *optional* may be absent, never `null`: read it with `.get()`.
 - **Permissions** are those the policy's `identity` needs. Operations of
   `http@1`, `okta@1` and `jira@1` use the credential of a
-  [connection](actions.md#connections) instead.
+  [connection](actions.md#connections) instead. `jira@1` also uses the
+  policy's `identity`, for the LimaCharlie case.
 - **Refusals** are the reasons the destination may give when it refuses for
   good. The step fails at once, and its retry does not apply. A
   `Fault("failed", code)` in a test takes only these codes. See

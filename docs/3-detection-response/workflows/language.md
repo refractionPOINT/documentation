@@ -151,7 +151,10 @@ these rules, [update the project](projects.md#update-a-project) with
 `timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
 effects, flags and table steps default to 10 seconds. `w.ask` defaults to 60,
 its most. An activity defaults to
-its `timeout_seconds` in `workflow.toml` and cannot be given more. Every other
+its `timeout_seconds` in `workflow.toml` and cannot be given more. How fast an
+activity computes depends on what else runs on the same machine, so set its
+`timeout_seconds` to at least three times what it takes when it runs alone,
+such as in a test. Every other
 step that waits needs one. The run's own deadline still applies, 24 hours unless
 the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
 what you see in run history, the canvas, `run io`, test failures and suite
