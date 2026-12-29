@@ -686,6 +686,7 @@ limacharlie workflow fleet attention --all
 limacharlie workflow fleet attention --kind waiting --workflow contain-host --group "$GROUP"
 limacharlie workflow fleet attention --since 7d --all --output json
 limacharlie workflow fleet attention --kind waiting_for_sandbox --all
+limacharlie workflow fleet attention --kind start_limit --all
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
@@ -704,6 +705,13 @@ limacharlie workflow fleet attention --kind waiting_for_sandbox --all
   step is in a child run. Its `waiting_since_ms` is since when its step that
   has waited longest waits. An organization with more waiting steps than one
   list reads is in `incomplete`, as for the two lists below.
+- `start_limit` lists workflows, not runs: their alerts wait for room in an
+  [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the policy, or
+  expired while they waited, in this clock hour or the one before. Such a row
+  has `limits`, with the same entries as `starts_waiting_for_limit` in
+  [health](operations.md#numbers), and no `run_id`, `release_sha256` or
+  `state`. The limit itself need not be reached. These rows too are listed
+  and counted only when you ask for them with `--kind start_limit`.
 - Counts stop at 100 for each kind and organization. `at_least` says that
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its

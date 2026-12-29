@@ -429,6 +429,9 @@ What you see:
 - [`workflow_starts_late`](operations.md#health-events) has
   `reason: start_limit`, with the same fields as for other late starts:
   `count` for the alerts that began late, `too_old` for those that expired.
+- `limacharlie workflow fleet attention --kind start_limit --all` lists the
+  workflows with such alerts in all your organizations; see
+  [A view over all organizations](multi-org.md#a-view-over-all-organizations).
 
 ### Fields that can be missing
 
