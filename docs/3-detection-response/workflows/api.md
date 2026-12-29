@@ -142,7 +142,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `INPUT_INVALID` | The inputs do not match the package's input schema |
 | `KEY_REUSED` | The idempotency key was used with a different request |
 | `REVISION_CHANGED`, `STATE_CHANGED` | The object changed, or its state does not allow this. What only stops something never gets `REVISION_CHANGED`: a cancel, a denial, a revocation and the drop of a held action take effect whatever revision you name. An approval, a clear and a send need the current one. |
-| `NOT_FOUND` | No such object in this organization, or its retention ended |
+| `NOT_FOUND` | No such object in this organization, or its retention ended. For the activation status of a workflow, `record` names the missing workflow or policy record, if you may read records of that kind. |
 | `NOT_ALLOWED` | The caller or the policy does not allow this |
 | `NOT_ACTIVE` | The workflow has no live release |
 | `POLICY_PAUSED`, `POLICY_CHANGED` | The policy pauses the workflow, or no longer allows this for the run. With `field` `children.<alias>`, that [child workflow](language.md#subflow) is paused. For a decision, only an approval is refused for this, or for a lower limit (`LIMIT_REACHED`): a [denial is still accepted](operations.md#when-the-policy-changed-while-the-run-waited). |
@@ -163,7 +163,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `NOT_SUPPORTED` | Comes with `unavailable` and 503. Nothing was done: the region cannot do this yet, such as a stop, `find` or the changes of a run. Sending the request again right away does not help; try again after the region was updated. `retryable: false` does not single it out, because a region that did not answer has it too: only `reason_code` tells them apart, so send the `Accept` header above. |
 | `STALE_REFERENCES` | A record that the release uses was recreated, or a connection or an `ai_agent` record changed. [Write the policy again](releases.md#when-to-write-the-policy-again). If the record is disabled, enable it instead. If a table lost a column that the workflow uses, [add the column again](data.md#change-the-columns-of-a-table). |
 | `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began |
-| `POLICY_DISABLED` | The policy record is disabled. You see it in the activation status. |
+| `POLICY_DISABLED` | The policy is turned off or has expired, so there is no current release. The activation status still shows the last one, and the release history still answers. |
 
 A refused policy write has the [reasons for policies](releases.md#write-the-policy).
 A refused read of run fields has [its own reasons](data.md#when-run-fields-are-unavailable).

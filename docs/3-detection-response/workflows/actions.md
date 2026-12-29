@@ -165,6 +165,7 @@ shows its own words. A code can have its cause after a dot, such as
 | `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
 | `search_too_large` | `search.query@1` | The step ended `conflict`: the answer of the search service was over 4 MiB. Ask for fewer events or fields, search a shorter time, or read it in pages with `search.query@2`. |
 | `searches_busy` | `search.query@1` and `@2` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
+| `search_service_busy` | `search.query@1` and `@2` | The same, but the search service had no room for any organization. The step tries again after a pause that grows each time. |
 
 Three more reasons are about timing and versions, not about the request:
 
@@ -906,6 +907,9 @@ These reads use `lc@1`.
     step ends with `destination_busy`, and nothing was searched.
   - Steps that wait don't start strictly in the order in which they asked.
     A later step can get a place first.
+  - When the search service itself has no room, for any organization, the
+    `detail_code` is `search_service_busy`. The step waits the same way, but
+    the pause between tries grows, up to about a minute.
   - Code in an activity that reads a search waits only within its own time,
     at most 120 seconds. When that time ends first, the step ends with
     `destination_busy` too. A `w.poll` that searches waits within its own

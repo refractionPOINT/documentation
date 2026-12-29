@@ -367,9 +367,9 @@ with the same attempt number, the same inputs, the same `ctx.clock` and
 random numbers, and the answers to the reads that the lost attempt already
 made. A read that was still under way can be sent again. Only a step whose
 code had not delivered its result yet runs again: a delivered result counts
-once. It does this at most twice per step,
-after 1 minute and then after 2 more, and only when that still fits before the step's and the
-run's deadlines. These reruns don't count against `max_attempts` or the
+once. It does this at most twice per step: the first time at once, the
+second after 1 minute, and only when that still fits before the step's and
+the run's deadlines. These reruns don't count against `max_attempts` or the
 policy's `max_activity_attempts`. The run's history shows them as `ready` with
 the reason `platform_rerun`. If the reruns are lost too, the step fails as the
 table says, and your `retry` applies.

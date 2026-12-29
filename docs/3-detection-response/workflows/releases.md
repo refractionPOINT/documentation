@@ -449,6 +449,22 @@ complete it.
 A policy that is paused and also waits for review shows `awaiting_review`.
 The console shows `ready` as **Active**.
 
+`expires_at_ms` says when the policy expires, while the policy is on and has
+an expiry. The status, `fleet status`, health and the release it runs have it.
+From that time on, the workflow starts nothing. Workflows sends
+[`workflow_policy_expiring`](operations.md#health-events) 7 days before.
+
+A workflow that is turned off or expired keeps its last release in the status:
+`release_sha256`, `package_sha256`, `author` and `revision` are those of the
+release it ran last, although nothing runs it now. `history` still lists its
+releases, also once Hive has deleted the expired record. Only the current
+release is gone: asking for it answers `POLICY_DISABLED`.
+
+When the workflow or its policy record is missing, `status get` answers
+`NOT_FOUND`, and names the missing record in `record`, with its `kind`
+(`workflow` or `workflow_policy`) and `name`. Only a caller who may read
+records of that kind sees `record`.
+
 When an update [waits for its review](#while-an-update-waits-for-its-review),
 `waiting_since_ms` says since when. While it waits, and after a denial,
 `standing` is the version that new starts use:
@@ -576,7 +592,27 @@ and `dynamic_tags: true` says that a step computes its tags. `http_calls`
 lists each [call to an outside service](http.md#what-a-reviewer-sees) the
 release can make. Use `review deny` or
 `review revoke` with the same flags and a different key for another
-decision. In the console, the queue is **Releases to review** under
+decision.
+
+`review target` also says who changed the policy since the last approved
+release, so you can see whose work you approve:
+
+- `policy_saves`: each save of the policy, newest first, with who saved it
+  (`by`, `by_label`), when (`at_ms`) and the release it selected. `fields`
+  names the policy fields that the save changed, never their values, and
+  `added` and `removed` count grants as `grant_changes` does. `child` names
+  the child workflow when the save was to its policy, and `yours` marks your
+  own saves. It lists at most 32: `policy_saves_more` says there were more,
+  and saves that only changed a live control such as a pause are left out
+  first.
+- `approval_taken_back`: the last approval that somebody took back since
+  then, with its release, who took it back and when.
+- `expires_at_ms`: when the policy expires, if it does.
+
+When you save the policy while somebody else's update waits for its review,
+the write warns with [`update_waits`](#warnings-on-a-policy-that-is-taken):
+your save replaces that update, and the approval then covers both. A
+validation of the policy shows the warning before you save. In the console, the queue is **Releases to review** under
 **Approvals**.
 
 Approval activates the release and arms its schedules; no second write is

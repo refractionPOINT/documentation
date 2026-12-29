@@ -228,7 +228,7 @@ stop would leave behind now.
 
 | `result` | Meaning |
 | --- | --- |
-| `stopped` | The stop holds now |
+| `stopped` | The stop holds now. `runs` says how many runs were open when it came. The count never holds up the stop, so `runs` is missing when the count took longer than the stop, or failed. |
 | `already_stopped` | A stop of the same target holds already, this one or an earlier one. `stop` says which, and only its ID lifts it. |
 | `lifted` | After `fleet stop`: this stop was lifted before, so nothing was stopped. Use a new stop ID. |
 | `not_stopped` | After `fleet lift`: there was no such stop |

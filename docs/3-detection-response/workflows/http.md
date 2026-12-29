@@ -473,7 +473,8 @@ sends `fixed` alone, or `{}`. There is no `text`, `path` or `method`.
   through that connection.
 - `limacharlie workflow connection check` takes `--operation http.query@1`. It
   signs in and sends none of the reads. **Try this read** really sends the
-  `POST`, once, with the entry from the saved record.
+  `POST`, once, with the entry from the saved record, and waits up to 20
+  seconds for the answer, like any [preview](data.md#preview-one-read).
 
 ## What a reviewer sees
 

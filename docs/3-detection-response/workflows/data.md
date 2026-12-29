@@ -145,6 +145,13 @@ holds the workflow. A preview holds at most 16 KiB of the answer. A list read wh
 is refused with `REQUEST_INVALID`: run the workflow and inspect the step to
 see it.
 
+A preview waits up to 20 seconds for a search or a call to an outside
+service, and up to 10 seconds for other reads. A read that takes longer is
+refused as `unavailable`, and the message says that it was too slow: preview
+a shorter time range of a search, or run the workflow, where a read has the
+time limit of its step. A search that finds no room to start is refused with
+`CAPACITY_BUSY`: try again with a new idempotency key.
+
 ## Step values
 
 `run io` and the run canvas can show each step's input and output. Three

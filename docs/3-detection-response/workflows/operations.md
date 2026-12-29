@@ -411,7 +411,10 @@ first. These failures have one:
   `FileNotFoundError`, `OSError`, `PermissionError` and `RuntimeError`, the
   hint says that a step can't open a connection, start a thread or a process,
   or write a file. These classes have other causes too, so check the line in
-  `frames`. To reach a service, use an [HTTP step](http.md).
+  `frames`. When the class is one of a failed connection, such as the
+  `ConnectionError` of `requests.get`, the job's `detail` is `no_network`: a
+  step has no network. Call the service with `http.get@1` or `http.send@1`
+  and a [connection](http.md).
 
 If a job has a `child_run_id`, repeat this with that run ID. If all four lists
 are empty, look at two more states:
@@ -464,7 +467,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
 | `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. With the `detail_code` `search_too_large`, the answer of the search service was over 4 MiB: ask for fewer events or fields, search a shorter time, or [read it in pages](actions.md#read-a-search-in-pages) with `search.query@2`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
-| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
+| `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. With `search_service_busy`, the search service had no room for any organization. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
 | `not_ready` | A `w.poll` ran out of time, and no answer met its condition | Give the poll more time, or check the service |
@@ -678,7 +681,13 @@ starts to keep a full day of counts, that time is later, and the numbers cover
 the shorter window it states.
 
 `recent_runs` lists up to 20 of the workflow's latest runs, newest first, each
-with `run_id`, `state` and `created_ms`. `health get` has it whenever the
+with `run_id`, `state` and `created_ms`. A run that ended without
+succeeding also has `reason`, the same code as the run's own
+[reason](#why-a-run-failed), never a sentence. A run whose content is under
+an access scope you don't hold, from a
+[rule match on restricted content](triggers.md#from-a-dr-rule), has no
+`reason` here, nor in the fleet lists.
+`health get` has it whenever the
 workflow has a run. `health list` has it only with `--recent-runs N`, N from 1
 to 20 runs per workflow.
 
@@ -708,6 +717,7 @@ it with `workflow_policy.get`, and it is absent when there is no problem:
   cause follows after a dot. More codes and causes can come.
 - `health get` also names up to four of these connections in
   `monitor_warnings`, with the `field` `shared_connections.<alias>`.
+  `since_ms` is when the first call failed.
 - It says what the last call showed, for about 30 days after that call. It
   changes neither `state` nor the alerts.
 - It ends when a call gets through, or a
@@ -788,7 +798,8 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
 | `workflow_backlog`, `workflow_backlog_cleared` | The backlog reached `monitor.backlog_runs`, or went back under it |
 | `workflow_lag`, `workflow_lag_cleared` | The [lag](governance.md#health-checks) reached `monitor.lag_seconds`, or went back under it |
-| `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy. With `standing: true`, the event is about the version that runs [while an update waits for its review](releases.md#while-an-update-waits-for-its-review). |
+| `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy. `state_before` is the state it had. With state `disabled`, `disabled_because` says why, and `expired_at_ms` when the policy expired. It also comes when only the expiry of the policy moved, with the new `expires_at_ms`, or without it when the policy no longer expires. With `standing: true`, the event is about the version that runs [while an update waits for its review](releases.md#while-an-update-waits-for-its-review). |
+| `workflow_policy_expiring` | The policy of a workflow that is on expires in 7 days, with `expires_at_ms` and `state`. It comes once per expiry, at once when you save a policy with less time left, and again 7 days before a new expiry if you move it. At the expiry, `workflow_activation_changed` comes with state `disabled` and `disabled_because: expired`. Neither event comes for a policy with an access tag that hides it from Workflows. |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
 | `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
 | `workflow_rebuild_required` | The environment of live workflows can no longer be run safely, and they must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
@@ -878,6 +889,7 @@ respond:
 | `workflow_starts_late` | Starts began late, or were lost: `too_old` and `refused` count the lost ones | `workflow`, `count`, `too_old`, `refused`, `late_ms` |
 | `workflow_events_dropped` | Queued keyed events were dropped | `workflow`, `count`, `reason` |
 | `workflow_limit_reached` | A limit refuses work | `workflow`, `limit`, `value`, `threshold` |
+| `workflow_policy_expiring` | The policy expires in 7 days. Renew its expiry, or let it end. | `workflow`, `expires_at_ms`, `state` |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert. `reason: silence` needs `monitor.silence_seconds`, and no channel. | `workflow`, `reason` |
 | `workflow_message_undelivered` | A message or an alert reached nobody | `workflow`, `state`, `reason`, `detail_code` |
 | `workflow_rebuild_required` | The environment of live workflows can no longer be run safely: they must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
