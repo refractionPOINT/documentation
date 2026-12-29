@@ -12,7 +12,9 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 2. In the policy, grant the operation in `operations`.
 3. For `lc@1`, `cases@1` and `feedback@1`, set `identity` in the policy to the
     Secret that holds the API key. Do not list the alias in the profile. For
-    `okta@1` and `jira@1`, set up a [shared connection](#connections).
+    `okta@1` and `jira@1`, set up a [shared connection](#connections). `jira@1`
+    needs `identity` too, because its operations read and write the
+    LimaCharlie case with that key.
 
     One command makes the key and stores it as an enabled Secret. It needs
     `apikey.ctrl` and `secret.set`. The [operation reference](operation-reference.md)
@@ -1182,8 +1184,10 @@ You choose the trigger, direction and status mapping.
 Bind `jira@1` to a shared connection using `basic` authentication and your
 tenant's exact hostname under `atlassian.net`. Store the email address and API
 token together in a Secret, separated by a colon. Grant the connection,
-hostname and operations in policy. The policy's LimaCharlie identity also
-needs access to the case. Keep credentials and comment bodies out of the event.
+hostname and operations in policy. The policy must also set `identity` to a
+Secret with a LimaCharlie API key that has access to the case: `jira.inspect@1`
+and `jira.sync@1` read and write the case with it. Without `identity`, the
+policy is refused with `REFERENCE_INVALID` on `identity`. Keep credentials and comment bodies out of the event.
 
 1. Call `jira.inspect@1` with the case number, case UUID, Jira project ID and
    issue ID. Set `origin` to `cases` or `jira`.
