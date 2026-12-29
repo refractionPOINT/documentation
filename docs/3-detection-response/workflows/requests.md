@@ -170,7 +170,8 @@ LimaCharlie user, so nobody can decide from the chat.
   for a valid `monitor`. `approval_channel` sends these messages to another
   channel.
 - It is a live setting: changing it in the policy needs no new release, and
-  applies to runs already under way. A paused policy sends no message.
+  applies to runs already under way. A pause changes nothing here: the run
+  waits all the same, and the message goes out.
 - Without a `channel`, there is no message. Workflows still records a
   `workflow_monitor_alert` event and a monitor entry with the reason
   `approval`.
@@ -237,8 +238,8 @@ LimaCharlie user, so nobody can decide from the chat.
   `questions`. Set them in the policy file, or pass the whole `monitor` with
   `policy update --file`.
 - Each message goes out at most once, and only while the approval waits. While
-  the policy is paused nothing goes out, and what falls due then is skipped.
-  Disabling the policy, or turning `approvals` off, ends the reminders and the
+  the policy is paused the run still waits, so reminders and the escalation
+  go out. Disabling the policy, or turning `approvals` off, ends the reminders and the
   escalation of what waits.
 - Reminders that fall due together, for example after an outage, are one
   message. An escalation replaces a reminder due at the same time in the same

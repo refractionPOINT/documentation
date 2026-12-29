@@ -925,7 +925,7 @@ would feed itself. Start a different workflow, or add
 ### When a message to somebody is lost
 
 A message can end without reaching anybody: the channel's login expired, the
-output behind the channel was deleted, the policy was paused, switched the alert
+output behind the channel was deleted, the policy switched the alert
 off or names another channel or identity by now, the release was revoked or denied, or the platform
 could not send it in time. An approval, a question or an action whose outcome
 is open then waits on, or a run failed, and nobody was told. The health event

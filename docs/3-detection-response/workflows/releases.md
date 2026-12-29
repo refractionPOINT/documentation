@@ -318,11 +318,13 @@ client, see [Errors](api.md#errors).
 
 A policy write can be taken and still come with `warnings`. Each has a
 `code`, a `field` and a `message`, a sentence that starts with the field. A
-paused policy gets none, and neither does a policy with `inspect_seconds: 0`
-for the `inspect_fields` warnings.
+paused policy gets only the warnings about its `monitor` messages, which the
+runs under way still send. A policy with `inspect_seconds: 0` gets no
+`inspect_fields` warnings.
 
 | Code | Field | Meaning and fix |
 | --- | --- | --- |
+| `update_waits` | `require_review` | An update that somebody else wrote still waits for its review. This write replaces it, and the approval then covers both. |
 | `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |

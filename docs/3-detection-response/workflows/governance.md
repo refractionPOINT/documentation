@@ -272,6 +272,11 @@ stopped workflow.
 
 None of them takes back what the runs already did.
 
+A pause holds back new starts only. The runs under way still send their
+messages: approvals and questions, with their reminders and escalations,
+failed and slow runs, actions that somebody has to settle, and the
+[alerts](#monitors-and-health-thresholds) of `backlog_runs` and `lag_seconds`.
+
 Each of them also holds the workflows that start this one as a
 [child](language.md#subflow), at any depth: a parent does not start work that
 it could not finish.
@@ -562,8 +567,8 @@ message:
   one message. An action settled meanwhile is not in it.
 - It names neither the target nor the subject.
 - It also goes out when the workflow is stopped or another release is live.
-  For a policy that is paused, disabled, expired or deleted, no message goes
-  out, but the alert is still there.
+  For a policy that is turned off, expired or deleted, no message goes out,
+  but the alert is still there. A pause doesn't stop it.
 
 The alert has `reason: unclear` and `state: needs_resolution`, and becomes
 `settled` with the last of its actions. `workflow_monitor_alert` has the same
@@ -638,12 +643,12 @@ holds their key are not lag, and neither are runs that wait for an approval,
 a signal or a timer. Watch those events with `queue_depth` and those runs
 with `backlog_runs`.
 
-A paused policy has no thresholds, so a pause clears the open alerts of all
-three: `workflow_backlog_cleared`, `workflow_lag_cleared`, and
-`workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`,
-like any clear of a threshold. Such a cleared alert does
-not mean that the work is done: runs can still be open, and events can still
-wait.
+A pause holds back new starts, not the alerts about the runs under way:
+`backlog_runs` and `lag_seconds` still alert during a pause. Held back is only
+what the pause itself causes: `silence_seconds`, since nothing starts, and
+`queue_depth`, since events wait until the pause ends. A pause clears an open
+`queue_depth` alert (`workflow_limit_cleared` with `limit: queue_full`), although
+events still wait. A policy that is turned off sends no message.
 
 ## Shared connections
 
