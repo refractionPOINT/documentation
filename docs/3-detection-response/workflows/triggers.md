@@ -106,7 +106,10 @@ A start over a limit is refused, never dropped silently. The API answers
 `budget_exceeded` (HTTP 429) with the reason `QUEUE_FULL` or
 `LIMIT_REACHED`, the policy field and its value, for example
 `queue.max_total is reached: 100000 events may wait for the workflow`. A
-[health event](operations.md#health-events) names the limit too. A paused workflow refuses keyed events at the gate, so it
+[health event](operations.md#health-events) names the limit too. An alert
+from a D&R rule above `max_events_per_hour` or `max_events_per_source_hour`
+waits instead; see [Alerts above an hourly limit](#alerts-above-an-hourly-limit).
+A paused workflow refuses keyed events at the gate, so it
 does not build a queue. When the owner run fails or is cancelled, its
 ownership ends and leftover events start a successor run with
 `trigger.kind = "key"`.
@@ -286,7 +289,8 @@ it. Every such start is refused with `acl_restricted`, in
 
 An alert whose workflow can't start right away is not lost. When the
 workflow engine does not answer, Workflows keeps the start and runs it later,
-once the engine is back.
+once the engine is back. An alert above an hourly limit of the workflow waits
+the same way; see [Alerts above an hourly limit](#alerts-above-an-hourly-limit).
 
 The policy's `max_start_delay_seconds` says how late a start may still begin:
 0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. With 0, a start
@@ -369,8 +373,68 @@ wait in the last hour, in `starts_held_last_hour`, and the
 [`workflow_starts_late`](operations.md#health-events) event has
 `reason: start_pace`, with `count`, `late_ms` and `too_old`. Waiting does
 not change the health `state`, which stays `ok`. `starts_dropped_last_hour`
-counts the starts that were dropped. No number says how many starts wait
-right now.
+counts the rule starts that were dropped. Each of them also counts in
+`lost_starts_last_hour` and makes `state` `alerting`, for as long as it is
+counted: this clock hour and the one before. A webhook or API start refused
+with `CAPACITY_BUSY` is in neither number. No number says how many starts
+wait right now.
+
+### Alerts above an hourly limit
+
+When a workflow reaches `max_starts_per_hour`, `max_events_per_hour` or
+`max_events_per_source_hour`, further alerts from D&R rules wait. Starts by
+people, webhooks and API keys are still refused at once with
+`LIMIT_REACHED`. `max_active` is not an hourly limit: see
+[Admission](governance.md#admission).
+
+- An alert waits at most `max_start_delay_seconds` (2 hours by default).
+  Then it expires and never runs. The rule's organization, also a tenant,
+  gets a [`workflow_trigger_refused`](operations.md#health-events) event
+  with `START_TOO_OLD`: one per workflow, rule and reason, with `count`, not
+  one per alert. With `max_start_delay_seconds: 0`, an alert above the
+  limit is refused at once.
+- New alerts go first. An alert that matched in the current hour may use the
+  whole limit. Waiting alerts start when the limit leaves room that new
+  alerts are not expected to need, judged by how many alerts matched in each
+  of the last three hours. For `max_events_per_source_hour`, the last hours
+  don't count: waiting alerts get only the share described next.
+- After an outage or a burst, waiting alerts start only as fast as the limit
+  leaves room. After one large burst, their share of the limit grows evenly
+  through each UTC hour. For a burst in the 1:00 hour, waiting alerts may
+  use a quarter of the limit at 2:15 and half of it at 2:30. That goes on for
+  up to three hours, also when no new alert comes. Raise the limit for a
+  while to let them in sooner.
+- A new burst that follows a quiet hour can find the room taken by older
+  alerts. An alert that finds none waits for the next hour.
+- The hours are UTC clock hours. A start counts in the hour in which its run
+  begins, in `starts_last_hour`, in the limits and in
+  `monitor.volume_per_hour`.
+- An alert with a key that a run already has joins that run, also when
+  `max_starts_per_hour` is reached.
+
+What you see:
+
+- [Health](operations.md#numbers) has `starts_waiting_for_limit`, with one
+  entry for each limit that holds alerts now or let some expire, and the
+  expired ones in `expired_last_hour`. An entry can
+  exist while the limit itself is not reached, for example after an outage,
+  when old alerts wait because the room is kept for new ones.
+- While the limit is reached, `state` is `alerting` from the first alert
+  that has to wait, as for every other limit. When alerts wait although the
+  limit is not reached, `state` stays `ok`, and becomes `alerting` once one
+  of them expires.
+- A waiting alert counts in `starts_held_last_hour`, never in
+  `refusals_last_hour`. Each alert counts once: it waits, starts late or
+  expires.
+- [`workflow_limit_reached`](operations.md#health-events) comes with
+  `starts_wait: true`. `workflow_limit_cleared` comes when the clock hour
+  ends, or within about 5 minutes after somebody raises the limit.
+- [`workflow_starts_late`](operations.md#health-events) has
+  `reason: start_limit`, with the same fields as for other late starts:
+  `count` for the alerts that began late, `too_old` for those that expired.
+- `limacharlie workflow fleet attention --kind start_limit --all` lists the
+  workflows with such alerts in all your organizations; see
+  [A view over all organizations](multi-org.md#a-view-over-all-organizations).
 
 ### Fields that can be missing
 

@@ -329,10 +329,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.31.0 or later.
+Workflows needs `limacharlie` 5.32.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.31.0' pytest
+pip install --upgrade 'limacharlie>=5.32.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),

@@ -686,6 +686,7 @@ limacharlie workflow fleet attention --all
 limacharlie workflow fleet attention --kind waiting --workflow contain-host --group "$GROUP"
 limacharlie workflow fleet attention --since 7d --all --output json
 limacharlie workflow fleet attention --kind waiting_for_sandbox --all
+limacharlie workflow fleet attention --kind start_limit --all
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
@@ -704,6 +705,13 @@ limacharlie workflow fleet attention --kind waiting_for_sandbox --all
   step is in a child run. Its `waiting_since_ms` is since when its step that
   has waited longest waits. An organization with more waiting steps than one
   list reads is in `incomplete`, as for the two lists below.
+- `start_limit` lists workflows, not runs: their alerts wait for room in an
+  [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the policy, or
+  expired while they waited, in this clock hour or the one before. Such a row
+  has `limits`, with the same entries as `starts_waiting_for_limit` in
+  [health](operations.md#numbers), and no `run_id`, `release_sha256` or
+  `state`. The limit itself need not be reached. These rows too are listed
+  and counted only when you ask for them with `--kind start_limit`.
 - Counts stop at 100 for each kind and organization. `at_least` says that
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
@@ -825,7 +833,9 @@ max_active: 20000
   two batches.
 - `max_events_per_source_hour` caps the events of each source organization
   per hour, so one tenant cannot use up the workflow's whole
-  `max_events_per_hour`.
+  `max_events_per_hour`. A tenant's alerts above it wait for room, up to
+  `max_start_delay_seconds`, and the other tenants go on; see
+  [Alerts above an hourly limit](triggers.md#alerts-above-an-hourly-limit).
 
 **Same region only.** Home and tenant must be in the same region. The home
 organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, so the
@@ -836,12 +846,15 @@ organization per region. A separate staging home organization keeps staging
 runs out of the limits, queues and history of production.
 
 When the home side refuses a start (the tenant is not in `source_orgs`, the
-rule is not in `dr_rules`, the wrong region, a paused workflow or a limit),
+rule is not in `dr_rules`, the wrong region, a paused workflow, a limit that
+refuses, or an alert that waited above an hourly limit until it expired),
 the tenant organization receives a `workflow_trigger_refused` event in its
 `deployment` stream with `home_oid`, `workflow`, `rule` and `reason`, at most
 once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,
 `RULE_NOT_ALLOWED`, `ORG_NOT_IN_REGION` or `QUEUE_FULL` when it is about the
-rule, its organization or the queue. Anything else, such as a paused
+rule, its organization or the queue, and `START_TOO_OLD` for an alert that
+expired while it waited. Expired alerts come in one event per workflow, rule
+and reason, with `count`. Anything else, such as a paused
 workflow, shows only the error code, for example `denied` or
 `budget_exceeded`: the tenant does not see the home organization's policy.
 Limit refusals also produce a `workflow_limit_reached` event in the home

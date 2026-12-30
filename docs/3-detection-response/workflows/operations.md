@@ -657,7 +657,8 @@ limacharlie --oid "$OID" workflow queue list score-entity
 `health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
 `active`, `waiting`, `sandbox_waits`, `pending_keys`, `queued_events`,
 `oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
-`failures_last_hour`, `refusals_last_hour` per limit, the configured
+`failures_last_hour`, `refusals_last_hour` per limit,
+`starts_waiting_for_limit`, the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
 code is running now counts in `active`. `health list` pages every workflow of
 the organization.
@@ -681,7 +682,45 @@ while the region held back a burst, and are absent when there were none.
 `starts_held_last_hour` also counts, once each, the starts by D&R rules that
 wait for the next hour because the organization reached its
 [shared start limit](governance.md#admission). In a very large burst it
-can miss some.
+can miss some. It also counts the alerts that wait above an
+[hourly limit](triggers.md#alerts-above-an-hourly-limit) of the workflow.
+They are never in `refusals_last_hour`.
+
+Four numbers are about starts by D&R rules that
+[could not begin at once](triggers.md#when-a-start-cant-begin-at-once) and
+went through the queue for late starts. Each is missing when there is none.
+
+- `late_starts_last_hour`: the starts that ran after they came through the
+  queue, however short the wait.
+- `last_late_start_ms`: when the last of them was taken.
+- `lost_starts_last_hour`: the starts that never ran, because they waited
+  longer than `max_start_delay_seconds` allows, came to their last try, or
+  could not be queued. With one, `state` is `alerting`, also when `alerts`
+  is empty. A start that the policy refuses is not in it. Every start in
+  `starts_dropped_last_hour` is in it too, but not the other way round.
+- `last_lost_start_ms`: when the last one was lost.
+
+`starts_waiting_for_limit` has one entry for each hourly limit that holds
+alerts now or let some expire in this clock hour or the one before:
+
+- `limit`: `max_starts_per_hour`, `max_events_per_hour` or
+  `max_events_per_source_hour`.
+- `waiting`: how many alerts wait now. It can be a little off for a few hours
+  after a restart in the region.
+- `since_ms`: when the first of the waiting alerts matched.
+- `expired_last_hour`: how many waited longer than
+  `max_start_delay_seconds` allows and never ran.
+- `sources`, for `max_events_per_source_hour` only: how many source
+  organizations are over the limit now, 1,000 at most.
+
+An alert that finds several limits reached is in the entry of the one that
+held it first. An entry does not mean that the limit is reached. After an
+outage, old alerts can wait or expire because the room is kept for new ones.
+While the limit itself is reached, `state` is `alerting` from the first alert
+that has to wait, with the open alert of that limit, as for every other
+limit. When alerts wait although the limit is not reached, `state` stays
+`ok`, and becomes `alerting` once one of them expires. The field is missing
+when no alert waits or expired.
 
 `health get` and `health list` also have `alert_details`: for each open alert,
 the `value` and `threshold` when it was raised, and `since_ms`. With
@@ -852,7 +891,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
 | `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
-| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). |
+| `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. An hourly limit stays reached until its clock hour ends or it has room again, for example because somebody raised it. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). With `starts_wait: true`, alerts from D&R rules [wait for the limit](triggers.md#alerts-above-an-hourly-limit) and are not refused. Then `workflow_limit_cleared` comes when the clock hour ends, or within about 5 minutes after somebody raises the limit. |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
 | `workflow_backlog`, `workflow_backlog_cleared` | The backlog reached `monitor.backlog_runs`, or went back under it |
@@ -860,10 +899,10 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_activation_changed` | The state, reason or release in the [activation status](releases.md#check-activation-status) changed, also after a pause, a resume, a disable or a delete of the policy. `state_before` is the state it had. With state `disabled`, `disabled_because` says why, and `expired_at_ms` when the policy expired. It also comes when only the expiry of the policy moved, with the new `expires_at_ms`, or without it when the policy no longer expires. With `standing: true`, the event is about the version that runs [while an update waits for its review](releases.md#while-an-update-waits-for-its-review). |
 | `workflow_policy_expiring` | The policy of a workflow that is on expires in 7 days, with `expires_at_ms` and `state`. It comes once per expiry, at once when you save a policy with less time left, and again 7 days before a new expiry if you move it. At the expiry, `workflow_activation_changed` comes with state `disabled` and `disabled_because: expired`. Neither event comes for a policy with an access tag that hides it from Workflows. |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert, with its `reason` |
-| `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
+| `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization, and `reason: start_limit` when alerts waited for an [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the workflow. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
 | `workflow_rebuild_required` | The environment of live workflows can no longer be run safely, and they must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
 | `workflow_message_undelivered` | A message that asks somebody to act, or an alert of the policy's `monitor`, ended without reaching anybody; see [When a message to somebody is lost](#when-a-message-to-somebody-is-lost). Once per message, with `state`, `reason` and `detail_code`. |
-| `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`, at most once a minute per rule and reason. For now, a start whose [rendered values can't be used](triggers.md#refused-starts) is only in the organization's error list. |
+| `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`, at most once a minute per rule and reason. A start that waited too long ([`START_TOO_OLD`](triggers.md#when-a-start-cant-begin-at-once)) is reported with the others of its workflow, rule and reason in one event, with `count` and `window_s`, once no late start has arrived for 2 minutes, or after an hour. For now, a start whose [rendered values can't be used](triggers.md#refused-starts) is only in the organization's error list. |
 
 Failure events cover runs you or a trigger started; a failed child shows in
 its parent. Failures and limit events need no configuration. Threshold
@@ -947,7 +986,7 @@ respond:
 | `workflow_trigger_refused` | Workflows refused a start from one of your D&R rules | `workflow`, `rule`, `reason` |
 | `workflow_starts_late` | Starts began late, or were lost: `too_old` and `refused` count the lost ones | `workflow`, `count`, `too_old`, `refused`, `late_ms` |
 | `workflow_events_dropped` | Queued keyed events were dropped | `workflow`, `count`, `reason` |
-| `workflow_limit_reached` | A limit refuses work | `workflow`, `limit`, `value`, `threshold` |
+| `workflow_limit_reached` | A limit refuses work, or makes alerts wait when it has `starts_wait: true` | `workflow`, `limit`, `value`, `threshold`, `starts_wait` |
 | `workflow_policy_expiring` | The policy expires in 7 days. Renew its expiry, or let it end. | `workflow`, `expires_at_ms`, `state` |
 | `workflow_monitor_alert` | A [monitor](governance.md#monitors-and-health-thresholds) alert. `reason: silence` needs `monitor.silence_seconds`, and no channel. | `workflow`, `reason` |
 | `workflow_message_undelivered` | A message or an alert reached nobody | `workflow`, `state`, `reason`, `detail_code` |
