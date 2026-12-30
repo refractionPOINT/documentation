@@ -1214,9 +1214,14 @@ is larger.
 | --- | --- |
 | `country_code` and `asn` | 1,000 |
 | `ip`, `scope`, `country_code` and `asn` | 560 |
+| `country_code` and `as_org` | 440 |
 | `country_code`, `asn` and `as_org` | 380 |
 | `scope`, `country_code`, `city`, `latitude` and `longitude` | 280 |
 | All, or no `fields` | 100 |
+
+For other fields, the `limits` of the operation in the catalog give the
+count: `results_bytes` divided by the sum of the `<field>_bytes` of the fields,
+rounded down to a ten, and at most `addresses` (1,000).
 
 A read with more addresses is refused with `too_many_addresses`, in a test
 and in a run alike, and nothing is looked up. Ask only for the fields you
@@ -1242,7 +1247,7 @@ address has no country, so the flow checks `scope` first:
 [reads.where]
 operation = "ip.locate@1"
 binding = "lc"
-projection = ["/results", "/attribution"]
+projection = ["/attribution", "/results"]
 max_calls = 1
 ```
 
@@ -1267,7 +1272,7 @@ before its output nears the 128 KiB that an activity may return:
 [reads.owners]
 operation = "ip.locate@1"
 binding = "lc"
-projection = ["/results", "/attribution"]
+projection = ["/attribution", "/results"]
 max_calls = 2
 ```
 
