@@ -2,6 +2,9 @@
 
 This tutorial walks through building an end-to-end workflow that detects a credential dumping tool, asks a SOC analyst for approval before isolating the host, and executes the response via a Python playbook. It demonstrates how D&R rules, the [Feedback extension](../extensions/limacharlie/feedback.md), and [Playbooks](../extensions/limacharlie/playbook.md) work together to implement human-in-the-loop security automation.
 
+!!! warning "Current limitation: the playbook cannot isolate or tag the host yet"
+    Feedback starts a playbook without `credentials`, so the playbook gets no `sdk`. Today this workflow asks for approval and delivers the decision to the playbook, which then stops with `credentials required`. The isolation and tagging shown below run only when the playbook is started by a request that has `credentials`. See the [note in Step 3](#infrastructure-as-code).
+
 ## What You Will Build
 
 ```text
@@ -151,7 +154,7 @@ The response has two actions: report the detection, and request approval via ext
 **Key design decisions:**
 
 - **Suppression** prevents the same host from flooding the Slack channel. Keyed on hostname, it ensures at most one approval request per host per hour. Without this, a noisy process restarting repeatedly would generate dozens of Slack messages.
-- **Timeout** auto-denies after 10 minutes. The playbook still runs on timeout (with `responder: "timeout"`), so the host gets tagged for monitoring even if no one is watching Slack.
+- **Timeout** auto-denies after 10 minutes. The playbook still runs on timeout (with `responder: "timeout"`), so it receives a decision even if no one is watching Slack.
 - **`approved_content` / `denied_content`** carry the sensor ID and hostname through the human decision point, so the playbook has everything it needs to act without additional API calls to look up the sensor.
 
 ## Step 3: Create the Playbook
@@ -316,8 +319,8 @@ limacharlie feedback request-approval \
 Replace `YOUR_SENSOR_SID` with a real sensor ID from your organization. After running this command:
 
 1. A message appears in your Slack channel with **Approve** and **Deny** buttons
-2. Click **Approve** -- the `handle-isolation-decision` playbook runs and isolates the sensor
-3. Click **Deny** -- the playbook tags the sensor with `cred-tool-monitor` for 24 hours
+2. Click **Approve** or **Deny** -- the `handle-isolation-decision` playbook runs with your decision
+3. The playbook reports `credentials required`, because of the limitation described at the top of this page
 
 If you want to test without affecting a real sensor, use the `web` channel instead to get a URL you can open in a browser:
 
@@ -343,7 +346,7 @@ The CLI returns a `url` you can open in your browser to respond.
 5. A SOC analyst clicks **Approve** (or the 10-minute timeout fires and auto-denies)
 6. ext-feedback routes the response through the webhook adapter and D&R pipeline
 7. The `handle-isolation-decision` playbook runs with the analyst's choice and the event context
-8. The playbook isolates the host (if approved) or tags it for monitoring (if denied/timed out)
+8. With an `sdk`, the playbook isolates the host (if approved) or tags it for monitoring (if denied/timed out). Without one, it stops with `credentials required`
 
 ## Extending the Pattern
 
