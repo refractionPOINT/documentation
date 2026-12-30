@@ -85,7 +85,7 @@ These bounds apply when you write the record:
 | `queue.max_total` | 1 to 1,000,000 | 100,000 |
 | `queue.ttl_seconds` | 300 to 604,800 | 86,400 |
 | `keep_releases` | 1 to 100 | 10 |
-| `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once), at least one minute for every value above 0. `0` means that a start doesn't wait: one that a limit, such as an [hourly limit](triggers.md#alerts-above-an-hourly-limit), holds is refused at once. | 7,200 |
+| `max_start_delay_seconds` | 0 to 21,600: how late a D&R start may still [begin](triggers.md#when-a-start-cant-begin-at-once). A start less than a minute late always counts as on time, so 1 to 59 act like 60. `0` means that a start doesn't wait: one that a limit, such as an [hourly limit](triggers.md#alerts-above-an-hourly-limit), holds is refused at once. | 7,200 |
 | `owner` | who is responsible, shown with monitor alerts: 1 to 128 bytes, with no control characters or outer spaces | none |
 | `approvers` | up to 32 email addresses or `key:<key_id>`, with the `key_id` that `limacharlie auth whoami` prints for that API key (not its `key_hash`): who may [decide approvals](requests.md#choose-who-may-approve) | everybody with `workflow.approve` |
 | `monitor` | see [Monitors and health thresholds](#monitors-and-health-thresholds) | off |
