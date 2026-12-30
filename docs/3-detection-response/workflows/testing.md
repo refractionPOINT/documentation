@@ -567,7 +567,7 @@ release** before **Replay**, or add `--candidate-sha256` with the
 | State | Result |
 | --- | --- |
 | `matched`, `different`, `incomplete`, `nondeterministic` | A completed comparison with that outcome |
-| `failed`, `timed_out` | Execution did not produce a comparison |
+| `failed`, `timed_out` | Execution did not produce a comparison. A `timed_out` replay with the reason `no_sandbox` found no free sandbox in time: replay it again. |
 | `evaluating` | Python work is still running. Read the same replay with `replays get --replay-id ID`. |
 
 A comparison with another version is `matched` when the candidate does what
@@ -638,7 +638,9 @@ limacharlie --oid "$OID" workflow replays list --workflow score-entity
 limacharlie --oid "$OID" workflow replays list --run-id "$RUN_ID"
 ```
 
-The newest comes first, with its `state`. `replays get` has the comparison.
+The newest comes first, with its `state`, and with the `reason` `no_sandbox`
+for a replay that timed out because no sandbox was free. `replays get` has
+the comparison.
 A finished replay stays readable after you release a new version or change the
 policy. Its `output` then leaves out what the live policy no longer selects
 (`not_selected`).
