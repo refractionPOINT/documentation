@@ -111,6 +111,10 @@ again gets the same answer. The step fails at once with the reason, and its
 | `unauthorized_acl_tag` | `sensor.tag@1`, `adapter.disable@3`, `adapter.enable@3`: the change touches an `acl:` tag the identity may not write |
 | `adapter_not_found` | The organization has no adapter with that name |
 | `adapter_changed` | `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. Nothing was changed. See [Turn adapters off or on](#turn-adapters-off-or-on). |
+| `cloud_security_not_enabled` | `entity.resolve@2`, `entity.get@1`, `entity.activity@1`: the organization does not have Cloud Security. See [People and machines](#people-and-machines). |
+| `too_many_candidates` | `entity.resolve@2`: more than 2,000 people and machines fit the value. Ask for something more specific. |
+| `time_needs_permission` | `entity.resolve@2` with `at_ms`: the identity lacks `insight.evt.get`. Without `at_ms`, the read says who has the address now. |
+| `entity_too_large` | `entity.get@1`, `entity.activity@1`: Cloud Security knows more of this entity than one read takes |
 | `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
 | `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
 | `search_not_free` | `search.query@2`: the search would be billed, so it never started |
@@ -320,6 +324,9 @@ operation, and the error lists the codes it takes.
 | `cases.notes@1` | `access_denied`, `invalid_request` |
 | `cases.receipt@2` | `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive` |
 | `cases.update@2` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
+| `entity.activity@1` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `entity_too_large`, `invalid_request` |
+| `entity.get@1` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `entity_too_large`, `invalid_request` |
+| `entity.resolve@2` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `invalid_request`, `time_needs_permission`, `too_many_candidates` |
 | `event.around@2` | `access_denied` |
 | `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.query@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
@@ -762,6 +769,155 @@ async def main(w, event):
 
 Build each `key` from the event and the host, so a second run for the same
 detection does not ask again.
+
+## People and machines
+
+Cloud Security knows which email addresses, accounts, sensors and cloud
+records belong to the same person or machine, and calls each of them an
+[entity](../../cloud-security/entity-pivot.md). Three reads of `lc@1` give
+that to a workflow:
+
+- `entity.resolve@2`: who is behind this email address, hostname, IP address,
+  sensor ID, account or cloud ID?
+- `entity.get@1`: what belongs to them? Addresses, sensors, logons, cloud
+  records, and the directory's MFA and admin roles.
+- `entity.activity@1`: what happened around them? Flagged email, detections,
+  sensors and open findings.
+
+The organization needs Cloud Security, and the workflow's identity needs
+`cloudsec.get`. More permissions are optional. Without one of them the read
+doesn't fail, it says what it could not look at:
+
+| Optional permission | Without it |
+| --- | --- |
+| `insight.evt.get` | `logons_status` is `no_permission`: there are no logons, an IP address matches only what the inventory says of it now, `at_ms` is refused, and sensors known only from logons are left out |
+| `insight.det.get`, `mailsec.get`, `sensor.get` | In `entity.activity@1`, `detections`, `email` or `sensors` has the status `no_permission` |
+
+This flow finds the person behind an email address, and then reads what
+belongs to them and what happened since the email:
+
+```toml
+[reads.person]
+operation = "entity.resolve@2"
+binding = "lc"
+projection = ["/entity_id", "/outcome"]
+max_calls = 1
+
+[reads.card]
+operation = "entity.get@1"
+binding = "lc"
+projection = ["/logons", "/logons_status", "/outcome", "/sensor_ids"]
+max_calls = 1
+
+[reads.activity]
+operation = "entity.activity@1"
+binding = "lc"
+projection = ["/complete", "/detections", "/outcome"]
+max_calls = 1
+```
+
+```python
+who = await w.read("who", "person", args={"type": "email", "value": event["email"]}, timeout_s=60)
+if w.branch("is_known", who["outcome"] == "matched"):
+    card = await w.read("card", "card", args={"entity_id": who.get("entity_id", "")}, timeout_s=60)
+    seen = await w.read("seen", "activity", timeout_s=60,
+                        args={"entity_id": who.get("entity_id", ""), "since_ms": event["at_ms"],
+                              "sources": ["detections"]})
+    return {"known": True, "sensors": card.get("sensor_ids", []), "all_looked_at": seen["complete"]}
+return {"known": False, "sensors": [], "all_looked_at": False}
+```
+
+### Find a person or a machine
+
+`entity.resolve@2` takes one `value`. Give its `type` when you know it, such as
+`email`, `hostname`, `ip`, `sensor_id` or `ad_account`; the
+[reference](operation-reference.md#entityresolve2) lists all of them. Without
+`type`, Cloud Security finds out what the value can be. `outcome` says how sure
+the answer is:
+
+| `outcome` | Meaning |
+| --- | --- |
+| `matched` | Exactly one confirmed entity. Only then the answer has `entity_id`, `kind` (`user` or `host`), `confidence` and `approximate`. |
+| `ambiguous` | Several confirmed ones. The read never picks one of them. |
+| `possible` | Only entities that it may be |
+| `none` | Nobody |
+| `not_ready` | Cloud Security is still building the first list of this organization |
+
+- Branch on `outcome`, and read `entity_id` with a default as above. The build refuses
+  `who["entity_id"]`, also inside the branch.
+- `candidates` has up to 20 entities, the confirmed ones first.
+  `confirmed_count` and `possible_count` count all of them.
+- `approximate: true` says that the entity had the IP address at some time in
+  the last 30 days, and not that it surely has it now.
+- `at_ms` asks who had an IP address at that time. It looks at the 2 hours before
+  it, and needs `insight.evt.get`. The data has one span for each sensor, address
+  and day, so a match may have had the address at another time of that day. Check
+  it before you act on the machine.
+- A value that cannot be of its type is refused with `invalid_request`, and so is
+  `at_ms` with anything but an IP address. Take the address out of
+  `Ann <ann@example.com>` first. `CORP\ann` is an `ad_account` or an
+  `ad_account_short`, not a `username`. Values that many machines share, such as the
+  hostname `localhost`, are refused too. A flow handles it with `except Failed`.
+
+### What belongs to them
+
+`entity.get@1` takes an `entity_id`, and `logon_days` for logons further back than
+30 days (up to 365).
+
+- `emails` and `sensor_ids` hold confirmed ones only. `identifiers` has all of
+  them, each with its `confidence`.
+- `logons` are the machines where an account was in use, or the accounts that a
+  machine saw, the latest first. `rel` is `active_on` when a sensor saw programs run
+  as the account, and `logged_on` when it saw somebody log on. The second one needs
+  `USER_LOGIN` or `SSH_LOGIN` events, so take both.
+- `logons_status` is `ok`, `incomplete` or `no_permission`.
+- `directory` has the MFA state (`on`, `off` or `unknown`), the admin roles, the job
+  title and the manager. It is missing when the directory could not be read, and
+  empty when it has no record.
+- `related` has the people and machines that are linked to the entity, such as the owner
+  of a machine. `cloud` has the linked cloud records. `open_findings` is missing for a record that
+  was never checked.
+- Each list has a limit. `left_out` counts what is not in the answer.
+- `merged: true` says that the entity became part of another one. The answer is
+  about that one, and has its `entity_id`.
+
+### What happened around them
+
+`entity.activity@1` takes an `entity_id`, the `sources` to look at (`email`,
+`detections`, `sensors`, `findings`; all four by default) and a window from
+`since_ms` to `until_ms` of at most 30 days. Without them, it is the last 30 days.
+`since_ms` alone means until now, so a start more than 30 days ago is refused with
+`invalid_request`: give `until_ms` too. `sensors` and `findings` are always of now.
+
+Each source has a `status`:
+
+| `status` | Meaning | `items` |
+| --- | --- | --- |
+| `ok` | It was looked at. `more: true` when there is more than the answer holds. | A list, which can be empty |
+| `partial` | A part failed, but these were found | A list, never empty |
+| `nothing_to_search` | The entity has nothing to look for there, such as a machine that has no email address | Missing |
+| `no_permission` | The identity lacks the permission for this source | Missing |
+| `not_enabled` | The organization does not have the product | Missing |
+| `timed_out`, `unavailable` | No answer | Missing |
+
+So an empty list means "looked, and found nothing", and nothing else does.
+`complete` is true when that holds for the whole answer: all sources are `ok` or
+`nothing_to_search`, and nothing was cut or hidden. It does not say that the entity
+is clean. For example, a cloud record that was never checked has no findings either,
+and sensors that the person only may have used are not searched.
+
+`email` has flagged mail only, without sender and subject. Read those with
+`mail.message@3`.
+
+For all three reads:
+
+- `hidden_by_scope: true` says that an `acl:` tag may hide something from the
+  workflow's identity.
+- `freshness` of the first two says when each source was last read, and `stale`
+  whether that is too long ago.
+- People outside the organization can choose names, accounts and hostnames. Use
+  `ctx.printable` before you show them to a person, and don't let them decide
+  alone.
 
 ## Cases
 
