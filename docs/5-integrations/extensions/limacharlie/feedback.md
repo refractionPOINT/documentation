@@ -73,7 +73,7 @@ To set it up:
 2. Store it as a secret.
 3. Name the secret in `playbook_credentials`. It works only when `feedback_destination` is `playbook`.
 
-**Who can use a key.** The secret is resolved for whoever sends the feedback request. Without restrictions, anyone who can make extension requests can name any secret. Tag the secret with a [Resource ACL](../../../7-administration/access/resource-acls.md) to limit it: for anyone outside its scopes, the request is refused with `ACL_CONTENT_RESTRICTED`.
+**Who can use a key.** The secret is resolved for whoever sends the feedback request. Without restrictions, anyone who can make extension requests can name any secret. Tag the secret with a [Resource ACL](../../../7-administration/access/resource-acls.md) to limit it: for anyone outside its scopes, the request is refused with `ACL_CONTENT_RESTRICTED`. A D&R rule that sends the request must then list the secret's scopes in its [`acl_scopes`](playbook.md#restricting-who-can-run-a-playbook).
 
 **Who can answer.** The answer decides what the key is used for, so these requests are stricter than others:
 
@@ -140,7 +140,7 @@ Channels are managed through the extension config, not via extension actions. Yo
 
 === "Hive (bulk)"
     ```bash
-    echo '{"data":{"channels":[{"name":"ops","channel_type":"web"},{"name":"slack-ops","channel_type":"slack","output_name":"my-slack-output"},{"name":"tg-ops","channel_type":"telegram","output_name":"my-telegram-output"},{"name":"teams-ops","channel_type":"ms_teams","output_name":"my-teams-output"},{"name":"email-ops","channel_type":"email","output_name":"my-smtp-output"}]},"usr_mtd":{"enabled":true}}' | \
+    echo '{"data":{"channels":[{"name":"ops","channel_type":"web"},{"name":"slack-ops","channel_type":"slack","output_name":"my-slack-output","slack_signing_secret":"hive://secret/slack-signing-secret"},{"name":"tg-ops","channel_type":"telegram","output_name":"my-telegram-output"},{"name":"teams-ops","channel_type":"ms_teams","output_name":"my-teams-output"},{"name":"email-ops","channel_type":"email","output_name":"my-smtp-output"}]},"usr_mtd":{"enabled":true}}' | \
       limacharlie hive set --hive-name extension_config --key ext-feedback
     ```
 
@@ -154,6 +154,7 @@ Channels are managed through the extension config, not via extension actions. Yo
       - name: slack-ops
         channel_type: slack
         output_name: my-slack-output
+        slack_signing_secret: hive://secret/slack-signing-secret
       - name: tg-ops
         channel_type: telegram
         output_name: my-telegram-output
@@ -331,7 +332,7 @@ value: /usr/bin/suspicious-tool
   extension name: ext-feedback
   extension action: request_simple_approval
   extension request:
-    channel: '{{ "ops-slack" }}'
+    channel: '{{ "slack-ops" }}'
     question: '{{ "Suspicious process detected on " }}{{ .routing.hostname }}{{ ". Isolate host?" }}'
     feedback_destination: '{{ "playbook" }}'
     playbook_name: '{{ "isolate-host" }}'
@@ -348,7 +349,7 @@ value: /usr/bin/suspicious-tool
 
 In an `extension request`, a plain string such as `routing.sid` is read as an event path, so fixed values need the `'{{ "value" }}'` form. See [extension request](../../../8-reference/response-actions.md#writing-the-request-values).
 
-`playbook_credentials` names the API key that the playbook isolates the host with. Since `ops-slack` is a Slack channel, it needs a [`slack_signing_secret`](#verifying-slack-clicks). See [Playbook Credentials](#playbook-credentials).
+`playbook_credentials` names the API key that the playbook isolates the host with. Since `slack-ops` is a Slack channel, it needs a [`slack_signing_secret`](#verifying-slack-clicks). See [Playbook Credentials](#playbook-credentials).
 
 The `timeout_seconds: 300` and `timeout_choice: "denied"` ensure the rule auto-denies if no one responds within 5 minutes, preventing the workflow from hanging indefinitely.
 

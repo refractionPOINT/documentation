@@ -53,7 +53,7 @@ limacharlie api-key create \
 ```
 
 !!! tip "Limit who can use the key"
-    Anyone who can make extension requests can name this secret in a feedback request. Tag it with a [Resource ACL](../../7-administration/access/resource-acls.md) to limit that.
+    Anyone who can make extension requests can name this secret in a feedback request. Tag it with a [Resource ACL](../../7-administration/access/resource-acls.md) to limit that. If you do, list the same scope in the [`acl_scopes`](../extensions/limacharlie/playbook.md#restricting-who-can-run-a-playbook) of the Step 2 rule, and run the Step 4 test as a member of that scope. Otherwise the feedback request is refused with `ACL_CONTENT_RESTRICTED` and nothing is posted to Slack.
 
 !!! tip "No Slack?"
     You can use any channel type ([Telegram](../extensions/limacharlie/feedback.md#telegram-setup), [Microsoft Teams](../extensions/limacharlie/feedback.md#microsoft-teams-setup), [email](../extensions/limacharlie/feedback.md#email-setup), or `web`). Replace the channel type in Step 1 accordingly and leave out the signing secret. The D&R rule, playbook, and response flow are identical regardless of channel. With Microsoft Teams, email and `web`, anyone who has the link can approve, so share it only with people who may decide.
@@ -367,7 +367,7 @@ The CLI returns a `url` you can open in your browser to respond. The playbook ru
 
 ## Extending the Pattern
 
-**Escalation chain:** If the timeout fires, have the playbook send a second feedback request to a different channel (e.g., `management-approvals`) with a shorter timeout before auto-isolating.
+**Escalation chain:** If the timeout fires, have the playbook send a second feedback request to a different channel (e.g., `management-approvals`) with a shorter timeout before auto-isolating. For this, the playbook's API key also needs the `ext.request` permission, and the second request needs its own `playbook_credentials`.
 
 **Multi-step workflow:** Chain multiple feedback requests. For example, after isolation approval, ask "Run memory forensics on this host?" with the response going to a second playbook that triggers [Velociraptor](../extensions/third-party/velociraptor.md) or a [Dumper](../extensions/limacharlie/dumper.md) collection.
 
