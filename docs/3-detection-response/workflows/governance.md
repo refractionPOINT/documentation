@@ -541,7 +541,7 @@ extension, which runs in the United States: see
 
 | Field | Alert when |
 | --- | --- |
-| `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing. Also when a person has to settle an action whose outcome nobody knows; see below. |
+| `failures` | A run fails. A failure that a [handler](failures.md) caught sends nothing, and neither does a run that a person [denied](operations.md#a-run-that-a-person-denied). Also when a person has to settle an action whose outcome nobody knows; see below. |
 | `approvals` | A run starts to wait for an approval. Live: changing it needs no new release. See [Tell people an approval waits](requests.md#tell-people-an-approval-waits). |
 | `questions` | A run starts to wait for one of these signals, up to 16 names |
 | `approval_channel` | Send the messages about approvals and questions to this channel instead of `channel` |
