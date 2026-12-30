@@ -2519,17 +2519,38 @@ Response from an `os_suspend` request.
 
 ### OS\_USERS\_REP
 
-Response from an `os_users` request.
+Response from an `os_users` request. `USERS` has one entry for each account, of two kinds:
 
-**Platforms:**
+- **The host's own accounts.** Their entries have the `USER_NAME`, the `SECURITY_ID` (the SID) and what Windows records about the account, such as `FULL_NAME`, `HOME_DIR`, `PASSWORD_AGE` (in seconds), `USER_FLAGS` and `LAST_LOGON`. On a domain controller, these are the accounts of the domain.
+- **Domain and Entra ID accounts that have a user profile on the host.** Windows creates the profile when the person first logs on, so an account that never logged on to the host is not listed. Their entries have the `SECURITY_ID`, the profile's folder in `DIRECTORY_PATH`, and the `USER_NAME` and `DOMAIN_NAME`. They have no last logon time or other account details, because Windows does not keep those on the host.
 
-**Sample Event:**
+`USER_FLAGS` tells the two kinds apart: every one of the host's own accounts has it, and no other entry does. `DOMAIN_NAME` says where an account comes from: for one of the host's own accounts it is the name of the host, or on a domain controller the name of the domain.
+
+The low 32 bits of `USER_FLAGS` are the [flags Windows keeps for the account](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/ns-lmaccess-user_info_3) (`UF_...`). The sensor adds the account's privilege level above them: `0x100000000` for a guest, `0x200000000` for a user and `0x400000000` for an administrator.
+
+When the name of a domain account cannot be looked up, for example because the host cannot reach its domain controller, the entry has no `USER_NAME`. It still has a `DOMAIN_NAME` when the account belongs to the domain the host is joined to. Its `SECURITY_ID` and `DIRECTORY_PATH` still identify it.
+
+> **Note:** Older sensor versions list only the host's own accounts, without a `DOMAIN_NAME`. Update the sensor to see domain and Entra ID accounts.
+
+**Platforms:** Windows (64-bit)
+
+**Sample Event:** (some fields are omitted)
 
 ```json
 {
   "USERS": [
     {
-      "USER_NAME": "Administrator"
+      "USER_NAME": "Administrator",
+      "DOMAIN_NAME": "WORKSTATION-7",
+      "SECURITY_ID": "S-1-5-21-1111111111-2222222222-3333333333-500",
+      "USER_FLAGS": 17179935233,
+      "LAST_LOGON": 1766000000
+    },
+    {
+      "USER_NAME": "alice",
+      "DOMAIN_NAME": "EXAMPLE",
+      "SECURITY_ID": "S-1-5-21-4111111111-1222222222-2333333333-1104",
+      "DIRECTORY_PATH": "C:\\Users\\alice"
     }
   ]
 }
