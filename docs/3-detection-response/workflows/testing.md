@@ -677,7 +677,9 @@ limacharlie --oid "$OID" workflow replays list --workflow score-entity
 limacharlie --oid "$OID" workflow replays list --run-id "$RUN_ID"
 ```
 
-The newest comes first, with its `state`. `replays get` has the comparison.
+The newest comes first, with its `state`, and with the `reason` `no_sandbox`
+for a replay that timed out because no sandbox was free. `replays get` has
+the comparison.
 A finished replay stays readable after you release a new version or change the
 policy. Its `output` then leaves out what the live policy no longer selects
 (`not_selected`).
