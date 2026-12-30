@@ -624,7 +624,7 @@ a person has to do when that is not a review:
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
   when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
   child workflow that somebody changed, and the message names it; see the
-  [message table](#check-activation-status) below. The child itself may
+  message table below. The child itself may
   be able to start. Of several children it is the one that needs the save,
   and `lift` is `release`. There is no `stale_reference` then, also when a
   record of the workflow itself changed: the same save accepts that.
