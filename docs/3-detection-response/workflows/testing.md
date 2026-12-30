@@ -570,7 +570,7 @@ release** before **Replay**, or add `--candidate-sha256` with the
 | State | Result |
 | --- | --- |
 | `matched`, `different`, `incomplete`, `nondeterministic` | A completed comparison with that outcome |
-| `failed`, `timed_out` | Execution did not produce a comparison |
+| `failed`, `timed_out` | Execution did not produce a comparison. A `timed_out` replay with the reason `no_sandbox` found no free sandbox in time: replay it again with a new idempotency key. |
 | `evaluating` | Python work is still running. Read the same replay with `replays get --replay-id ID`. |
 
 A comparison with another version is `matched` when the candidate does what
