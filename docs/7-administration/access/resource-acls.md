@@ -170,7 +170,8 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 - A record reaches the output only if every `acl:` tag on its sensor is listed.
 - To set `acl_scopes`, the caller needs `acl.set` or membership in every listed scope. The check runs when the output is saved. Later membership changes do not affect an existing output.
 - Reading samples of an opted-in output requires membership in all of its scopes.
-- Records with no sensor, such as billing or some deployment events, are not affected.
+- Every deployment event about a sensor (such as `enrollment`, `sensor_clone` or `sensor_crash`), artifact events and artifact detections follow the sensor's `acl:` tags like its other events. A `deleted_sensor` event can arrive without them, because the sensor's tags may already be gone.
+- Records with no sensor, such as billing events, are not affected.
 - Live streams, which the web app and `limacharlie stream` open, carry only the scopes the viewer holds. `acl.set` is not a bypass there, since opening a stream is reading content.
 - Exporting query or Replay results to an output drops **every** restricted record, whatever scopes you hold and whatever the output names. An export is a shared org-level archive, so it is built the same way for everyone.
 - Long-term retention outputs keep everything, including restricted records, so that later searches still enforce correctly. Their samples are not readable through the sample view.
@@ -179,7 +180,7 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 
 D&R rules cannot add or remove `acl:` tags. The `add tag`, `remove tag`, `add hive tag` and `remove hive tag` actions reject them, because rules run without a user identity to check `acl.set` against.
 
-Three response actions send event content outside the platform and are refused on events from restricted sensors: `service request`, `extension request` and `start ai agent`. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
+Three response actions send event content outside the platform and are refused on events from restricted sensors: `service request`, `extension request` and `start ai agent`. [`start workflow`](../../3-detection-response/workflows/triggers.md#from-a-dr-rule) follows the same `acl_scopes` rules, and is also refused on content of which a part couldn't be read for its scopes, whatever the rule lists. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
 
 ```yaml
 detect:
@@ -199,6 +200,8 @@ acl_scopes:
 ```
 
 - The action is allowed only when every `acl:` scope on the event's sensor is in `acl_scopes`.
+- This also applies to rules on a sensor's deployment events, its artifacts, detections made from its artifacts, and [scheduled events](../../8-reference/schedule-events.md) that run per sensor. If the tags of a restricted sensor cannot be read for a moment, the action is refused for that event, whatever the rule lists.
+- Rules that an extension installs, for example to turn detections into cases, act on detections from a restricted sensor only when the extension's key is a member of the scope. See [Extensions](#extensions).
 - Changing `acl_scopes` requires `acl.set` or membership in every scope in the new list. Removing all scopes requires `acl.set`.
 - Editing other parts of the rule does not require membership, as long as `acl_scopes` is unchanged. Include `acl_scopes` whenever you rewrite the whole rule. `limacharlie dr set --detect ... --respond ...` writes only `detect` and `respond`, which counts as removing every scope.
 - The rule's scopes are forwarded to the extension, which uses them to decide what the request may reach.

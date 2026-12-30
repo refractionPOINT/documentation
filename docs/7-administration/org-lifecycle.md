@@ -96,6 +96,7 @@ Organization API keys cannot delete an organization. Use a user session or a use
 - The subscription is cancelled immediately.
 - Deletion removes the organization's configuration: Hive records, D&R rules, outputs, extension subscriptions, installation keys, API keys, and user and group memberships.
 - Deleting the organization starts cleanup of its stored telemetry. Backups become eligible for purge after about 2 days. Cleanup can take longer.
+- [Workflows](../3-detection-response/workflows/operations.md#delete-an-organization-with-workflows) stop for good, and their runs and data are removed in the background. Deletion does not wait for a run to finish and cannot recall a request already sent to another service.
 - Every connected sensor is told to disconnect. The agent is **not** uninstalled from the endpoint, so uninstall it first if you want it gone.
 
 ### How to delete

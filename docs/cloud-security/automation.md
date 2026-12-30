@@ -247,7 +247,8 @@ than the JSON report (see [Compliance](compliance.md#auditor-export)).
 Cloud findings emit lifecycle events into the organization's own event
 stream (see the [`emission` policy](configuration.md#emission-the-event-feed)):
 `cloud_finding.created` (carries the full finding under `finding`),
-`cloud_finding.closed` (`{finding_id, fingerprint, finding_class}`), and
+`cloud_finding.closed` (`{finding_id, fingerprint, finding_class,
+closed_reason?}`), and
 `cloud_finding.still_open` (re-asserted at most once per day for open
 findings with a linked ticket). D&R rules match these like any event; the
 Cases extension actions close the loop.
@@ -302,6 +303,30 @@ respond:
       status: '{{ "resolved" }}'
       note: '{{ "Finding closed: condition no longer detected by sweep" }}'
 ```
+
+This rule resolves the case on every `cloud_finding.closed`, whatever its
+`closed_reason`. One reason, `below_severity_floor`, can mean that a container
+image finding fell to a severity you get no
+[events](configuration.md#emission-the-event-feed) for, while it is still open in
+the console. To leave its case open, use this `detect` block instead:
+
+```yaml
+detect:
+  event: cloud_finding.closed
+  op: and
+  rules:
+    - op: exists
+      path: event/fingerprint
+    - op: is
+      path: event/closed_reason
+      value: below_severity_floor
+      not: true
+```
+
+The same reason is sent when you raise the
+[Code Security severity floor](code-security/policy.md#severity-floor), and those
+findings really are closed. The event does not tell the two apart, so with this
+variant you close the cases of those code findings by hand.
 
 **Reopen a case that was closed while the cloud wasn't actually fixed:**
 

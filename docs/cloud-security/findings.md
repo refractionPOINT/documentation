@@ -246,8 +246,12 @@ the world):
   finding became **reachable** (not reachable → reachable), or one of its CVEs
   entered **KEV** (not in KEV → in KEV). The payload names the `changed`
   fields, `old_severity`/`new_severity`, and carries the current `finding`.
-- `cloud_finding.closed` — the condition is gone; `{finding_id, fingerprint,
-  finding_class}`.
+- `cloud_finding.closed` — `{finding_id, fingerprint, finding_class,
+  closed_reason?}`. Without a `closed_reason`, the condition is gone. A
+  `closed_reason` names another cause, so nothing was fixed: for example
+  `below_severity_floor`, when the finding fell below the severity you get
+  [events](configuration.md#emission-the-event-feed) for, or when a
+  [Code Security policy](code-security/results.md) stopped recording it.
 - `cloud_finding.still_open` — re-asserted at most once per day for open
   findings that carry a linked ticket, the heartbeat that keeps a Case honest
   when the cloud was never actually fixed.
