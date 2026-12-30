@@ -936,6 +936,8 @@ Generated when a driver is changed.
 
 This event is similar to the NEW\_PROCESS event.  It gets emitted when a process existed prior to the LimaCharlie sensor loading.
 
+On Linux and macOS, endpoint agents later than 5.6.1 also send it for a process that was only forked and never ran a program of its own, such as a web server's worker or a shell's subshell, once that process does something the agent reports, such as starting a program. The programs it starts then link to it through `routing/parent`. A forked process that does nothing the agent reports gets no event.
+
 **Platforms:**
 
 ### FILE\_CREATE
@@ -2244,7 +2246,7 @@ On Linux, the event of a process that runs in a container carries `IS_CONTAINER`
 
 The event names the user the process runs as: `USER_NAME` on Windows, and `USER_ID` plus, when the sensor can resolve it, `USER_NAME` on macOS and Linux. On macOS and Linux, `IS_SETUID_EXEC` is `1` when the program started is owned by root and has the setuid bit set. Only the eBPF component on Linux and the system extension on macOS report it, so an event from another source does not carry it.
 
-On macOS, the event can also carry `RESPONSIBLE`, the process macOS holds responsible for the launch, with its `PROCESS_ID`, `USER_ID`, `USER_NAME` and `GROUP_ID` when known. When it names a process, `routing/parent` links to that responsible process, and `PARENT` describes the direct parent as the sensor found it when the process started.
+On macOS, the event can also carry `RESPONSIBLE`, the process macOS holds responsible for the launch, with its `PROCESS_ID`, `USER_ID`, `USER_NAME` and `GROUP_ID` when known. When it names a process, `routing/parent` links to that responsible process, and `PARENT` describes the direct parent as the sensor found it when the process started. Many processes, such as `launchd` jobs and apps, are their own responsible process. For these, and when the agent does not know the responsible process, endpoint agents later than 5.6.1 link `routing/parent` to the direct parent instead. Earlier agents leave it out.
 
 **Platforms:**
 
