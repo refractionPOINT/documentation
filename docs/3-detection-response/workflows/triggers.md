@@ -259,9 +259,38 @@ organization. Its `reason` is a
 gives fewer reasons.
 
 A start is also refused when a value that the rule rendered can't be used, for
-one of the reasons in this table. For now, such a refusal sends no event. It is
-only in the organization's error list, under **Platform Logs > Errors** in the
-web app or with `limacharlie org errors`, which needs `audit.get`.
+one of the reasons in this table. Then the workflow never starts for that
+alert. The rule's organization gets a `workflow_trigger_refused` event with
+that `reason`, at most once a minute per rule and reason, and the refusal is
+in the organization's error list, under **Platform Logs > Errors** in the web
+app or with `limacharlie org errors`, which needs `audit.get`. A rule that
+starts a workflow from a `workflow_trigger_refused` event, and whose own
+start is refused this way, gets only the line in the error list, so a refusal
+never leads to another event.
+
+The event is not yet sent in every region: it reaches the remaining ones with
+the next update of the rule engine. Until then, the error list has these
+refusals in every region.
+
+To hear about these, add a rule on the `deployment` stream. This one raises a
+detection for every refused start of a rule, so your usual outputs carry it:
+
+```yaml
+detect:
+  target: deployment
+  event: workflow_trigger_refused
+  op: exists
+  path: event/rule
+respond:
+  - action: report
+    name: workflow-start-refused
+```
+
+The event has `rule`, `workflow`, `reason` and `home_oid`. To hear only about
+a field that a rule needs and an alert lacks, match `event/reason` against
+`inputs_missing` and `field_missing`. See
+[Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel)
+for one rule that covers every Workflows event.
 
 | Reason | Cause |
 | --- | --- |
