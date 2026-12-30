@@ -60,6 +60,7 @@ the limits of a step.
 | pyyaml, ruamel.yaml | |
 | rapidfuzz, regex | |
 | tiktoken | Bring your own encoding file: it can't download one. |
+| tldextract | Use `tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)`, which takes the list of suffixes that comes with the package and downloads nothing. |
 | xlsxwriter | Open the workbook with `{"in_memory": True}`. |
 | yara-python | |
 
@@ -84,8 +85,7 @@ parsing. Each call they make to a service fails.
 | Package | Why | Use instead |
 | --- | --- | --- |
 | msgraph-sdk | It has paths longer than 256 bytes | An HTTP step; see [Microsoft Graph](#microsoft-graph) |
-| polars | It has a file of 155 MiB; the most is 128 MiB | pandas |
-| tldextract | It installs, but its list of suffixes is a hidden file, which is left out | publicsuffixlist |
+| polars | It starts a thread, which a step can't | pandas |
 | shodan | It has no wheel on PyPI, and it needs the network | An HTTP step |
 
 For pyarrow, use pandas.
@@ -95,14 +95,13 @@ For pyarrow, use pandas.
 Only the package itself is installed. A build leaves out these files and
 doesn't list them:
 
-- **Hidden files**, whose name or folder starts with a dot. A package that
-  reads one at run time fails with its own error.
 - **Commands** that a package installs (`scripts`).
 - **Files for other places of a machine**, such as data and headers that a
   wheel puts outside the package.
 
 A wheel that has a library or a module in one of these places is refused; see
-[When a build refuses a package](#when-a-build-refuses-a-package).
+[When a build refuses a package](#when-a-build-refuses-a-package). Hidden
+files and folders, whose name starts with a dot, are installed like the rest.
 
 A build also leaves out the folders named `tests` of the packages in
 `pylock.toml`. In some packages they are more than half of the files, and each

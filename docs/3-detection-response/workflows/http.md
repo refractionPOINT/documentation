@@ -885,7 +885,7 @@ key of a send stays free: correct the Secret or the connection, and start again.
 | Limit | Value |
 | --- | --- |
 | Request body | 64 KiB |
-| Response | Read up to 256 KiB, kept up to 64 KiB. A larger one keeps its status with `omitted: too_large`. |
+| Response | Read up to 256 KiB, kept up to 64 KiB. A larger one keeps its status with `omitted: too_large`. For `http.get@1` and `http.query@1`, only the members of `json` that the `projection` names count for the 64 KiB: `["/json/next", "/json/total"]` gets both from a body of 200 KiB, and `/json` names all of it. |
 | Response headers | 32 KiB |
 | Whole call | 30 seconds |
 | Calls per organization | 50 a second, and 10 a second to one host |

@@ -39,7 +39,7 @@ async def main(w, event):
     try:
         await w.effect("open_ticket", ticket, timeout_s=300)
     except Failed as failure:
-        case = w.intent("describe_case", "cases.create@1", connection="cases", target=event["host"],
+        case = w.intent("describe_case", "cases.create@2", connection="cases", target=event["host"],
                         args={"severity": "high", "summary": event["title"]},
                         operation_key=w.run_id)
         opened = await w.effect("open_case", case, timeout_s=30)
@@ -198,7 +198,7 @@ async def ask_reputation(w, alert):
 async def main(w, alert):
     reputation = await w.group("ask_reputation", fn=ask_reputation, inputs=alert, timeout_s=600)
     verdict = await w.activity("decide", "decide", {"alert": alert, "reputation": reputation})
-    case = w.intent("describe_case", "cases.create@1", connection="cases", target=alert["host"],
+    case = w.intent("describe_case", "cases.create@2", connection="cases", target=alert["host"],
                     args={"severity": verdict["severity"], "summary": verdict["summary"]},
                     operation_key=w.run_id)
     opened = await w.effect("open_case", case, timeout_s=30)

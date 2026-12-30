@@ -5,7 +5,7 @@ description: Make external reads and writes explicit, with reviewed intents, sta
 # Actions and connectors
 
 A workflow reads from and writes to other services through **operations**,
-such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
+such as `cases.create@2`. The [catalog](connectors.md) lists them. To use one:
 
 1. Declare the operation and its connection in
    [`workflow.toml`](projects.md#connections-reads-and-effects).
@@ -35,7 +35,7 @@ such as `cases.create@1`. The [catalog](connectors.md) lists them. To use one:
 
     | Operation | Extension action |
     | --- | --- |
-    | `cases.create@1` | `ext-cases/create_case` |
+    | `cases.create@2` | `ext-cases/create_case` |
     | `cases.receipt@2` | `ext-cases/get_create_case_receipt` |
     | `cases.note@2` | `ext-cases/add_case_note` |
     | `cases.note_receipt@2` | `ext-cases/get_case_note_receipt` |
@@ -113,10 +113,11 @@ again gets the same answer. The step fails at once with the reason, and its
 | `adapter_changed` | `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. Nothing was changed. See [Turn adapters off or on](#turn-adapters-off-or-on). |
 | `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
 | `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
-| `search_not_free` | `search.query@1` and `@2`: the search would be billed, so it never started |
+| `search_not_free` | `search.query@2`: the search would be billed, so it never started |
 | `query_refused` | `search.query@2`: the search service cannot run the query, for example because of a mistake in its syntax |
 | `cursor_expired` | `search.query@2`: the page that the cursor names is no longer there. Read the search again from its beginning. |
-| `tenant_inactive` | `cases.note@2`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
+| `tenant_inactive` | `cases.create@2`, `cases.note@2`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
+| `ambiguous_detection` | `cases.create@2`: several cases hold the detection already, because people can link a detection to more than one case. Nothing was created, and the step fails without naming the cases. A flow handles it with `except Failed`. |
 | `case_closed` | `cases.merge@2`: one of the cases is closed. Nothing was merged. |
 | `merge_too_large` | `cases.merge@2`: the source cases hold more than 3,000 detections together. Nothing was merged. |
 | `mail_not_enabled` | `mail.copies@1`, `mail.copies_action@1`, `mail.quarantine@2`, `mail.quarantine_copies@2`: Email Security is not set up in the organization |
@@ -149,7 +150,7 @@ shows its own words. A code can have its cause after a dot, such as
 | `channel_message_refused` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service does not take it. Check its length, and the sender and recipient in the channel's output. |
 | `channel_unreachable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service could not be reached. Check the address and the port in the channel's output, or try again later. |
 | `channel_busy` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: the service takes no messages at the moment. Workflows [sends it again](#when-a-message-reaches-nobody). |
-| `extension_not_subscribed` | `notify.person@1` and `@2`, `notify.fleet@1`, `cases.create@1`, `cases.note@2` | Nothing was sent: the organization is not subscribed to the extension that this needs. Subscribe it to Feedback for messages, or to Cases for cases. The step ends `not_sent`. On a read of `cases.receipt@2` or `cases.note_receipt@2`, the answer is `unknown`. |
+| `extension_not_subscribed` | `notify.person@1` and `@2`, `notify.fleet@1`, `cases.create@2`, `cases.note@2` | Nothing was sent: the organization is not subscribed to the extension that this needs. Subscribe it to Feedback for messages, or to Cases for cases. The step ends `not_sent`. On a read of `cases.receipt@2` or `cases.note_receipt@2`, the answer is `unknown`. |
 | `channel_not_found` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: Feedback has no channel with this name in the organization. Correct the name, or add the channel to Feedback. The step ends `invalid_request` before anything is sent. |
 | `channel_unusable` | `notify.person@1` and `@2`, `notify.fleet@1` | Nobody got the message: this Feedback channel cannot deliver it. Use a Slack, email, Telegram or Microsoft Teams channel, and check the channel's output. The step ends `invalid_request` before anything is sent. |
 | `detection_not_stored` | `detection.get@1`, `event.around@2`, `cases.link@1` | The detection is not stored yet, which is normal in the first minutes after it was made. See [Detections, events and searches](#detections-events-and-searches). |
@@ -164,19 +165,18 @@ shows its own words. A code can have its cause after a dot, such as
 | `not_checked` | Every action | On a step that waits for a person: the action went out and got no answer, and Workflows no longer checks what happened, because the run, its part or the step ran out of time, or the run was cancelled or stopped. Look at the target yourself before you [settle it](operations.md#reconcile-an-unknown-write). |
 | `restored_no_handler` | Any step of a run from before a restore | The region was restored from a backup, and nobody can tell what the run did in between, so no handler or `timed_out` branch takes over and nothing after this step runs. Look at what was done and decide what is left to do. See [After a restore](operations.md#after-a-restore). |
 | `maker_unknown` | `cases.merge@2`, `cases.add_entity@1` | On a step that succeeded: the reply was lost, and the case is as asked, but who made the change is not known |
-| `case_existed` | `cases.create@1` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
-| `search_too_large` | `search.query@1` | The step ended `conflict`: the answer of the search service was over 4 MiB. Ask for fewer events or fields, search a shorter time, or read it in pages with `search.query@2`. |
-| `searches_busy` | `search.query@1` and `@2` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
-| `search_service_busy` | `search.query@1` and `@2` | The same, but the search service had no room for any organization. The step tries again after a pause that grows each time. |
+| `case_existed` | `cases.create@2` | On a step that succeeded: the detection had a case already, which was not changed. The summary and the severity of the step were not used. |
+| `searches_busy` | `search.query@2` | On a step that waits, or one that ended `destination_busy`: the places of the organization for searches were taken. See [Detections, events and searches](#detections-events-and-searches). |
+| `search_service_busy` | `search.query@2` | The same, but the search service had no room for any organization. The step tries again after a pause that grows each time. |
 
 Three more reasons are about timing and versions, not about the request:
 
 - `destination_busy`: the destination asked to be tried later, before it
   wrote anything, such as the per-organization rate limit of
-  `cases.create@1` and `cases.note@2`, a busy adapter or mail
+  `cases.create@2` and `cases.note@2`, a busy adapter or mail
   service, or a channel that takes no messages
   at the moment (`channel_busy`) for the `notify.` operations. The `notify.`
-  operations, `cases.create@1` and `cases.note@2` also answer it when the
+  operations, `cases.create@2` and `cases.note@2` also answer it when the
   platform could not get a token for the extension at the moment, and
   `http.get@1`, `http.query@1` and `http.send@1` when the token service of the
   connection is away (`token_unavailable`). Workflows sends
@@ -309,6 +309,7 @@ operation, and the error lists the codes it takes.
 | `adapter.restart@1` | `access_denied`, `adapter_changing`, `adapter_disabled`, `adapter_not_found`, `adapter_runs_once`, `destination_busy`, `gateway_refused`, `just_started`, `not_applied` |
 | `ai.ask@1` | `access_denied`, `agent_changed`, `agent_disabled`, `agent_not_found`, `ai_answer_cut`, `ai_answer_invalid`, `ai_key_rejected`, `ai_limit_reached`, `ai_refused`, `ai_request_refused`, `ai_unavailable`, `rate_limited` |
 | `cases.add_entity@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `request_refused` |
+| `cases.create@2` | `ambiguous_detection`, `destination_busy`, `gateway_refused`, `operation_conflict`, `request_refused`, `tenant_inactive` |
 | `cases.find_by_entity@1` | `access_denied`, `invalid_request`, `request_refused` |
 | `cases.get@1` | `access_denied` |
 | `cases.link@1` | `access_denied`, `case_merged`, `case_not_found`, `destination_busy`, `detection_not_found`, `invalid_request` |
@@ -333,7 +334,6 @@ operation, and the error lists the codes it takes.
 | `notify.fleet@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
 | `notify.person@1` | `access_denied`, `destination_busy`, `invalid_request`, `request_refused` |
 | `notify.person@2` | `access_denied`, `channel_refuses_text`, `destination_busy`, `invalid_request`, `request_refused` |
-| `search.query@1` | `search_not_free` |
 | `search.query@2` | `access_denied`, `cursor_expired`, `destination_busy`, `invalid_request`, `query_refused`, `search_not_free` |
 | `sensor.isolate@1` | `access_denied`, `destination_busy`, `invalid_request`, `sensor_not_found` |
 | `sensor.list@2` | `invalid_request` |
@@ -373,13 +373,13 @@ workflow.
   another Secret or recreate it. Workflows does not send the change again. Check
   the destination. If the change is still needed, use a new key.
 - After a lost reply, the write may or may not have happened. Workflows never
-  sends it again by itself, except `cases.create@1` and `cases.note` (see
+  sends it again by itself, except `cases.create@2` and `cases.note` (see
   below), and an `http.send@1` whose connection names an
   [`idempotency_header`](http.md#when-the-outcome-is-unknown). The run, and
   any parent run, waits as `needs_resolution`: you have to
   [reconcile it](operations.md#reconcile-an-unknown-write).
 
-`cases.create@1` and `cases.note@2` settle a lost reply on their own. The
+`cases.create@2` and `cases.note@2` settle a lost reply on their own. The
 Cases extension creates one case, or adds one note, per operation key, so
 Workflows looks the key up about 35 seconds later, and again after 1, 2 and
 4 minutes. A receipt is the original result,
@@ -431,14 +431,14 @@ an organization of another region that uses one of these operations sends
 that step's data to the United States. See
 [Where data runs](index.md#where-data-runs).
 
-`cases.create@1` creates a case using a stable operation key. Grant it and the
+`cases.create@2` creates a case using a stable operation key. Grant it and the
 extension action `ext-cases/create_case`. Reading the receipt of the run's own
 operation key needs no separate grant. Grant `cases.receipt@2` and
 `ext-cases/get_create_case_receipt` only for a workflow that looks up receipts
 itself. The identity must have the underlying Cases authority.
 
 A workflow that reads `cases.receipt@2` or `cases.note_receipt@2` itself
-passes the `operation_key` as the code wrote it for `cases.create@1` or
+passes the `operation_key` as the code wrote it for `cases.create@2` or
 `cases.note`, in this workflow or another one of the organization. The
 answer is whatever was written under that key: compare `request_sha256` or
 the case when it matters which. When nothing is stored under the key now,
@@ -458,22 +458,82 @@ is still open: an analyst may have changed it since.
 [ingestion mode](../../5-integrations/extensions/limacharlie/cases.md#ingestion-mode),
 Cases already opens a case for every detection of the organization. A case
 that the workflow opens is then a second one. Only when the request passes
-that `detection` and Cases already holds it does `cases.create@1` return the
-existing case, with `created: 0`, the outcome `existing_detection` and the
+that `detection` and one case already holds it, also a closed one, does
+`cases.create@2` return that case, with `created: 0`, the outcome `existing_detection` and the
 `detail_code` `case_existed`. It does not change that case: the summary and
 the severity of the request are not applied. Cases can be faster than the workflow, so this happens
 when Cases opens cases by itself. To set them, read the case with
 `cases.get@1` and change it with `cases.update@2`, or add your text with
-`cases.note@2`.
-`detection` is the detection as LimaCharlie writes it, and needs `detect_id`,
-1 to 128 bytes.
-Pass `cat`, `source`, `routing` (with `sid` and `hostname`) and `detect_mtd`
-too: the new case shows them. `severity` is `critical`, `high`, `medium`,
-`low` or `info`. Without it, the case takes the detection's priority, else
-`detect_mtd.level`, else `low`. `workflow validate` and a local test refuse
-a fixed `severity` or `detection` that Cases would refuse. To let
-the workflow decide which detections become cases, set `ingestion_mode` to
-`tailored`: Cases then opens cases only for what is sent to it.
+`cases.note@2`. When several cases hold the detection, no case is made and
+the step fails with `ambiguous_detection`, which doesn't name them: handle it
+with `except Failed`.
+To let the workflow decide which detections become cases, set
+`ingestion_mode` to `tailored`: Cases then opens cases only for what is sent
+to it.
+
+`detection` is what the workflow knows of the detection, from its trigger or
+from [`detection.get@1`](#detections-events-and-searches). Build it with
+these fields only:
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `detection_id` | yes | The detection's ID |
+| `cat` | yes | The detection's category, 1 to 512 characters |
+| `source` | no | Up to 256 characters |
+| `priority` | no | A whole number from 0 |
+| `sid` | no | The sensor ID, up to 128 characters |
+| `hostname` | no | Up to 512 characters |
+
+Any other field fails the step, so don't pass the whole result of
+`detection.get@1`, which also has `detect`, `detect_mtd`, `routing` and
+`found`. Check `found` first: a detection that doesn't exist has no `cat`
+that a case can take. Then take `detection_id`, `cat`, `source`, `priority`
+and `sid` from it, and `hostname` from its `routing`. In an activity whose
+read `detection` is `detection.get@1`:
+
+```python
+det = ctx.read("detection", {"detection_id": inputs["detection_id"]}, key="det")
+if not det["found"]:
+    return {"detection": None}
+detection = {k: det[k] for k in ("detection_id", "cat", "source", "priority", "sid")}
+detection["hostname"] = det["routing"].get("hostname", "")
+```
+
+The new case shows these values as the workflow gave them: Cases does not
+compare them with the stored detection. An empty text counts as none.
+
+`severity` is `critical`, `high`, `medium`, `low` or `info`. Without it,
+the case takes its severity from the detection's `priority`, else `low`. A
+rule's `detect_mtd.level` can hold any word, and a `severity` outside the
+list fails the step. So a workflow that wants the severity from the level
+maps it itself, with a fallback for any other word. `workflow validate` and a
+local test refuse a fixed `severity` or `detection` that Cases would refuse.
+
+To take the severity from the level, pass the level in the rule's `inputs`
+with a `default`, because not every rule sets one:
+
+```yaml
+inputs:
+  detection_id: "{{ .detect_id }}"
+  level: '{{ default "" .detect_mtd.level }}'
+```
+
+Declare `level` in the input schema as optional text,
+`"level": {"type": "string"}`. The template turns a number into text, while
+a `$path` would keep it a number, which a text input refuses. Then map it in
+an activity, with a severity for every other word:
+
+```python
+SEVERITIES = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "informational": "low"}
+UNKNOWN_LEVEL = "high"
+
+severity = SEVERITIES.get(inputs.get("level", "").strip().lower(), UNKNOWN_LEVEL)
+```
+
+Here an empty or unknown level gives `high`, so that a detection without a
+level still gets looked at. This example gives `informational` the severity
+`low`. To keep informational detections apart, map `info` and
+`informational` to `info` instead. Choose what suits you.
 
 ## Turn adapters off or on
 
@@ -736,7 +796,7 @@ the intent's `target` must be that same number.
   are refused. It needs `investigation.get` and `investigation.set`.
 - `cases.note@2` adds a note once per operation key, with `content` (up to
   8 KiB), `note_type` and `public`. A public note needs an approval. It goes
-  through the Cases extension, like `cases.create@1`, and needs `ext.request`.
+  through the Cases extension, like `cases.create@2`, and needs `ext.request`.
   It refuses a merged case: the step ends with `case_merged` and
   `merged_into`, the case that is left, and nothing is written. To keep the
   note, send it to that case under a key of its own. It has a receipt:
@@ -819,10 +879,9 @@ These reads use `lc@1`.
 
 | Operation | Takes | Returns | Needs |
 | --- | --- | --- | --- |
-| `detection.get@1` | `detection_id` | `cat`, `sid`, `source`, `priority`, `ts_ms`, `detect_mtd`, `routing` and `found` | `insight.det.get` |
+| `detection.get@1` | `detection_id` | `detection_id`, `cat`, `sid`, `source`, `priority`, `ts_ms`, `detect_mtd`, `routing`, `found`, and `detect`, the event that the rule matched | `insight.det.get` |
 | `event.around@2` | `detection_id`, `before_s` and `after_s` (0 to 600), `limit` (1 to 200), and `event_types` (up to 4) | The sensor's events (`rows`) closest to the detection, with `sid`, `start_ms`, `end_ms`, `partial`, `complete_from_ms` and `complete_until_ms` | `insight.det.get`, `insight.evt.get` |
-| `search.query@1` | `query`, `start_ms`, `end_ms`, `stream` (`event`, `detect` or `audit`) and `limit` (1 to 100) | `rows`, `count` and `partial` | `insight.evt.get` |
-| `search.query@2` | The same, `limit` 1 to 100 (10 by default), and `cursor` for the next page | One page of `rows`, `count`, `cursor`, `stopped` and `missing`; see [Read a search in pages](#read-a-search-in-pages) | `insight.evt.get` |
+| `search.query@2` | `query`, `start_ms`, `end_ms`, `stream` (`event`, `detect` or `audit`), `limit` (1 to 100, 10 by default) and `cursor` for the next page | One page of `rows`, `count`, `cursor`, `stopped` and `missing`; see [Read a search in pages](#read-a-search-in-pages) | `insight.evt.get` |
 | `ioc.prevalence@1` | `type` and `name` of an indicator | Hosts that saw it 0-1, 1-7, 7-30 and 30-365 days ago, and `seen` | `insight.evt.get` |
 | `lookup.get@1` | `lookup` and `key` | `found` and the entry's `value` | `lookup.get`, `lookup.get.mtd` |
 
@@ -852,8 +911,14 @@ These reads use `lc@1`.
   `found: false`, `lookup.get@1` fails with `lookup_not_found`, `cases.link@1`
   refuses `detection_not_found`, and `cases.notes@1` refuses such a `note_id`
   with `invalid_request`.
-- `detection.get@1` does not return the detection's event. To have the event
-  in the run, let the rule pass it in `inputs` with
+- `detection.get@1` returns the event that the rule matched in `detect`, as
+  the detection holds it: `{"event": {...}, "routing": {...}}`. An event over
+  48 KiB, or one that would make the answer pass 64 KiB, is left out whole,
+  and `detect_omitted: "too_large"` says so. A read whose `projection` names
+  `/detect` must name `/detect_omitted` too, or the build refuses the
+  package. A
+  detection without an event, or one that is not found, has neither field.
+  For a larger event, let the rule pass what you need in `inputs`, such as
   `event: {$path: detect/event}`, within the size limits of a start; see
   [From a D&R rule](triggers.md#from-a-dr-rule). Or read the sensor's events
   around the detection with `event.around@2`.
@@ -870,39 +935,28 @@ These reads use `lc@1`.
   ends now: read again later for the rest. `found: false` has the `reason`
   `detection_not_found` or `detection_has_no_sensor`. A detection ID is
   checked as for `detection.get@1`.
-- `search.query@1` and `search.query@2` run only a search that costs nothing,
-  `@2` on its later pages too. A search is free
+- `search.query@2` runs only a search that costs nothing, on its later pages
+  too. A search is free
   when its window starts within the last 31 days less one hour, and the
   search service prices it at zero when Workflows asks before it runs it. A
   search that would be billed is refused with `search_not_free` before it
   starts. `query` is LCQL without the time range: `start_ms` and `end_ms` give
   it. Validate a query with `limacharlie search validate` first. A query
   that the search service cannot run, such as one with a syntax mistake,
-  fails the step at once: `search.query@1` with `conflict`, `search.query@2`
-  with `query_refused`.
-- `search.query@1` returns one page. When the answer of the search service is
-  over 4 MiB, before Workflows cuts it to `limit` and 48 KiB, the step ends
-  with `conflict` and the `detail_code` `search_too_large`. A page that is only
-  cut at `limit` or 48 KiB still comes back, with `partial: true`. To read
-  more, use `search.query@2`; see
-  [Read a search in pages](#read-a-search-in-pages).
-- `partial: true` on a `search.query@1` page does not by itself mean that rows
-  are missing. It also comes when the page was cut at `limit` or 48 KiB, when
-  the search service has a next page, and when it skipped single events over
-  512 KB, which some log sources have every hour.
-- A query can count and group. Each group is then one row, and a read
-  returns at most `limit` groups, up to 100. Sort the groups with
-  `ORDER BY`, so the first 100 are the ones you want. With more groups,
-  `partial` is `true`. See the [counting examples](#count-events-with-a-search) below.
+  fails the step at once with `query_refused`.
+- A query can count and group. Each group is then one row, and a page
+  holds at most `limit` groups, up to 100. Sort the groups with
+  `ORDER BY`, so the first ones are those you want. See the
+  [counting examples](#count-events-with-a-search) below.
 
-- `search.query@1` and `@2`, `event.around@2` and `sensor.list@2` wait up to 30
+- `search.query@2`, `event.around@2` and `sensor.list@2` wait up to 30
   seconds for their query; other platform reads have 10. An organization runs at most 8 of
   them at once on one engine process, and fewer while it is busy. A step
   over that waits as `ready` with reason `capacity` until its turn, and its
   own timeout starts when it reads.
 - **Searches leave room for people.** An organization can run only a few
   searches at the same time. Workflows use at most half of those places, and
-  leave the other half for people. This holds for `search.query@1` and `@2`.
+  leave the other half for people. This holds for `search.query@2`.
   - A read step that finds no place waits as `ready` with reason
     `destination_busy` and the `detail_code` `searches_busy`. It holds
     nothing meanwhile, and waits for as long as its run has time, or the
@@ -943,14 +997,20 @@ the hash before it puts it there:
 
 ```toml
 [reads.search]
-operation = "search.query@1"
+operation = "search.query@2"
 binding = "lc"
-projection = ["/partial", "/rows"]
+projection = ["/rows", "/stopped", "/missing"]
 max_calls = 1
 ```
 
 ```python
 import re
+
+
+def complete(page):
+    """True when this one page saw everything in its window"""
+    missed = sum(c for name, c in page["missing"].items() if name != "other_reasons")
+    return page["stopped"] == "end" and not missed
 
 
 def hosts_that_ran(ctx, inputs):
@@ -962,8 +1022,12 @@ def hosts_that_ran(ctx, inputs):
     found = ctx.read("search", {"query": query, "start_ms": ctx.clock - 86_400_000,
                                "end_ms": ctx.clock, "limit": 100}, key="hosts")
     hosts = sorted({(row["data"]["host"], row["data"]["sid"]) for row in found["rows"]})
-    return {"hosts": [{"host": h, "sid": s} for h, s in hosts], "complete": not found["partial"]}
+    return {"hosts": [{"host": h, "sid": s} for h, s in hosts], "complete": complete(found)}
 ```
+
+The activity reads one page: its read has `max_calls = 1` and no `/cursor` in
+the `projection`. When it is not `complete`, there may be more hosts. To get
+them, set up the read as in [Read a search in pages](#read-a-search-in-pages).
 
 Each row has `mtd`, with the event's `id`, its time `ts` in milliseconds and
 its `stream`, and `data`. Without the last part of the query, `data` is the
@@ -974,14 +1038,16 @@ fields, `mtd.projection` is `true` and `mtd.ts` is `0`. Name
 ```json
 {"rows": [{"mtd": {"id": "...", "ts": 0, "stream": "event", "projection": true},
            "data": {"host": "ws1", "sid": "..."}}],
- "count": 1, "partial": false}
+ "stopped": "end",
+ "missing": {"large_events": 0, "large_rows": 0, "read_errors": 0, "unreadable": 0,
+             "too_slow": 0, "other": 0, "other_reasons": []}}
 ```
 
 ### Count events with a search
 
 A query that counts and groups returns one row per group. This activity
-lists the 100 programs that started most often in the last day, with the
-same `[reads.search]` as above:
+lists the programs that started most often in the last day, with the same
+`[reads.search]` and `complete` as above:
 
 ```python
 def top_programs(ctx, inputs):
@@ -990,22 +1056,20 @@ def top_programs(ctx, inputs):
     found = ctx.read("search", {"query": query, "start_ms": ctx.clock - 86_400_000,
                                "end_ms": ctx.clock, "limit": 100}, key="top")
     top = [{"path": row["data"]["path"], "count": row["data"]["n"]} for row in found["rows"]]
-    return {"top": top, "complete": not found["partial"]}
+    return {"top": top, "complete": complete(found)}
 ```
 
-```json
-{"rows": [{"mtd": {"id": "...", "ts": 0, "stream": "event", "projection": true},
-           "data": {"n": 17267, "path": "/usr/bin/getconf"}}],
- "count": 1, "partial": false}
-```
+Each row is one group, such as
+`{"n": 17267, "path": "/usr/bin/getconf"}` in `data`.
 
 - `data` holds the group's fields and its count. `mtd.ts` is `0`, because a
   group has no single time.
-- The read keeps the first `limit` groups in the order of `ORDER BY`.
-  Without it, the order is not defined, and neither is which groups you get.
-- `partial` is `true` when there were more groups than `limit` or the rows
-  were over 48 KiB, so some groups are missing. It is also `true` when the
-  search service skipped some events, so a count can be low.
+- The page keeps the first groups in the order of `ORDER BY`, up to `limit`
+  and 48 KiB. Without it, the order is not defined, and neither is which
+  groups you get.
+- With more groups than one page holds, `stopped` is `limit` and the
+  `cursor` reads the next ones. When `missing` counts something, the search
+  passed over some events, so a count can be low.
 - A count reads every event of the window, while a plain search stops at its
   first rows. Keep the window as short as the question allows: the step's
   wait for its query, above, applies to counts too.
@@ -1022,7 +1086,7 @@ def alerts_by_rule_and_host(ctx, inputs):
                                "end_ms": ctx.clock, "limit": 100}, key="alerts")
     groups = [{"rule": row["data"]["rule"], "host": row["data"]["host"], "alerts": row["data"]["n"]}
               for row in found["rows"]]
-    return {"groups": groups, "complete": not found["partial"]}
+    return {"groups": groups, "complete": complete(found)}
 ```
 
 Each row is one rule on one host, such as

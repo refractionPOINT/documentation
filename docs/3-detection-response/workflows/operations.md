@@ -516,7 +516,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | --- | --- | --- |
 | `not_sent` | Nothing was sent | Start again. It is safe. |
 | `send_window_passed` | The platform couldn't hand the request over within about a minute, or the step's `timeout_s` when that is longer, or within the time of its permission to send, and nothing was sent. Until then the step waited and tried again, under the same approval and without using a retry. The approval was not used up. | It counts as `not_sent`. The step's `retry` or `except Failed` applies. Starting again is safe. |
-| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `search.query@1`, the search service could not run the query: fix it, and check it with `limacharlie search validate`. With the `detail_code` `search_too_large`, the answer of the search service was over 4 MiB: ask for fewer events or fields, search a shorter time, or [read it in pages](actions.md#read-a-search-in-pages) with `search.query@2`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
+| `conflict` | The service refused the read or the change without a reason the operation declares | Read the object, then propose a new change with a new `operation_key`. For `lookup.get@1` with the `detail_code` `lookup_not_found`, the Lookup is not there: create it, correct its name in the workflow, or check its access tags and its expiry. |
 | `access_denied`, `case_changed`, `case_merged`, `sensor_not_found` and the other [refusals](actions.md#when-a-destination-refuses) | The destination refused the read or the change for good. Nothing was written. | The `reason` names the refusal, and `merged_into` names the remaining case for `case_merged`. Fix the identity's permissions, or read the object again and decide again. A retry gets the same answer. |
 | `destination_busy` | The destination asked to be tried later, and kept asking until the step's time limit. Nothing was written. With the `detail_code` `searches_busy`, a search found no free place for as long as its run had time, or an activity's search for as long as the activity had. With `search_service_busy`, the search service had no room for any organization. | It counts as `not_sent`, and the step fails. Start again later, or give the step more time. For `searches_busy`, give the run more time, or search in a step instead of an activity; see [Detections, events and searches](actions.md#detections-events-and-searches). |
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
@@ -1395,7 +1395,7 @@ The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `loo
 for a late reply saved by Workflows, or to ask the destination. It never
 repeats the original write. `lookup` can confirm:
 
-- `cases.create@1` and `cases.note@2`, by their receipt for the operation
+- `cases.create@2` and `cases.note@2`, by their receipt for the operation
   key
 - `sensor.isolate@1`, `sensor.rejoin@1`, `sensor.tag@1`, `cases.update@2`,
   `cases.link@1`, `cases.merge@2`, `cases.add_entity@1`,
@@ -1592,7 +1592,7 @@ when the region opened again. Each held action also sends its own
 
 These are not held:
 
-- `cases.create@1` and `cases.note@2`: Cases refuses the same case or note
+- `cases.create@2` and `cases.note@2`: Cases refuses the same case or note
   twice.
 - Reads and waits.
 - An action whose approval was given after the region opened. The approval

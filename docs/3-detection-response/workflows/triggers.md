@@ -211,8 +211,10 @@ respond:
 Name the rule in the policy's `dr_rules`, then save any Secret, for example
 with `limacharlie secret set`, to start a run.
 
-`detection.get@1` does not return the detection's original event, so pass what the workflow
-needs in `inputs`. One line passes the whole event with its JSON types:
+`detection.get@1` returns the event that the rule matched, unless it is too
+large (`detect_omitted`). Passing what the workflow needs in `inputs` saves
+that read, and nothing is left out for size within the limits of a start. One
+line passes the whole event with its JSON types:
 
 ```yaml
     inputs:
@@ -315,6 +317,10 @@ a field that a rule needs and an alert lacks, match `event/reason` against
 [Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel)
 covers every Workflows event, with one detection for each event. When you use
 both, take `workflow_trigger_refused` out of that rule's `events`.
+
+`limacharlie workflow validate --rules` finds many of these rules before they
+run: it warns with `field_may_be_missing` when a rule needs a field that an
+alert may not have.
 
 | Reason | Cause |
 | --- | --- |
@@ -498,15 +504,28 @@ What you see:
 
 ### Fields that can be missing
 
-Not every detection has a hostname. A template that names a field the event
-does not have fails the action, and no run starts. Give it a fallback with
-`default`:
+Not every detection has a hostname, and not every rule sets
+`detect_mtd.level`. A plain template such as `'{{ .detect_mtd.level }}'`, or
+a `$path`, that names a field the detection does not have fails the action:
+the workflow never starts for that alert. The start is refused with
+`inputs_missing`, as a line under **Platform Logs > Errors**, and as a
+`workflow_trigger_refused` event where the region sends it; see
+[refused starts](#refused-starts). Give every
+field that can be missing a fallback with `default`:
 
 | Where | Write | Result when the field is missing |
 | --- | --- | --- |
+| `inputs` | `'{{ default "" .detect_mtd.level }}'` | Empty text |
 | `inputs` | `'{{ default "" .detect.event.USER_NAME }}'` | Empty text |
 | `key` | `'{{ default .cat .routing.hostname }}'` | Batches by detection name |
 | `key` | `'{{ default "no-host" .routing.hostname }}'` | One shared batch for every event without a host |
+
+`{{ default "" .detect_mtd.level }}` also works when the detection has no
+`detect_mtd` at all. An empty or unknown level still needs a fallback in the
+workflow before it becomes the `severity` of
+[`cases.create@2`](actions.md#native-cases-creation): a word outside that
+list fails the step. The case page shows
+[the mapping](actions.md#native-cases-creation).
 
 `default ""` does not work in `key`: an empty key fails the action. A `$path`
 has no fallback, so use a template for a field that can be missing.

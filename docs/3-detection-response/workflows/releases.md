@@ -302,10 +302,10 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
 - `validate` warns about code of your activities that a sandbox stops
   (`sandbox_limit`), with the file and the line: a call that opens a
   connection, such as `requests.get`, one that starts a thread or a process,
-  and a search with `search.query@1`, which in an activity waits 2 minutes at
+  and a search with `search.query@2`, which in an activity waits 2 minutes at
   most for its turn. An import alone gives no warning. `--strict` doesn't
   count these.
-- To see what one operation needs, run `limacharlie workflow schema cases.create@1`.
+- To see what one operation needs, run `limacharlie workflow schema cases.create@2`.
   None of these commands needs an account.
 
 ## Write the policy
@@ -789,10 +789,13 @@ release, so you can see whose work you approve:
   control character. After several changes in a row, `more` may be a few
   short, so a long list can lack a record that changed. A connection made
   again with the same settings, together
-  with its Secret, shows as the Secret alone. `status get` and `status
-  list` have `renewed` too, while the release waits for its first decision.
-  The CLI also says it in words on stderr, for example "made again because
-  the Secret crm-key changed".
+  with its Secret, shows as the Secret alone. `status get`, `status list`
+  and `fleet status` have `renewed` too, while the release waits for its
+  first decision. In `fleet status`, an item names at most 8 records and
+  counts the others in `more`. `review list` and `history` keep `renewed`
+  after the decision, and `history` has it also for a workflow without
+  `require_review`. The CLI also says it in words on stderr, for example
+  "made again because the Secret crm-key changed".
 - `expires_at_ms`: when the policy expires, if it does.
 
 When you save the policy while somebody else's update waits for its review,
@@ -924,7 +927,10 @@ limacharlie --oid "$OID" workflow rollback score-entity --to "$RELEASE"
 `history` lists the retained releases, newest first, with the author, the
 package, the profile, when each was selected and its policy fields. Of the
 releases that differ only in their records, it keeps only the newest, so
-records that change often push no earlier version out. `rollback`
+records that change often push no earlier version out. A release that
+Workflows made because records changed has
+[`renewed`](#who-may-approve-an-update), and stderr names those records.
+`rollback`
 writes the policy conditionally on the live record and prints the activation
 status. In the console, open the workflow's **Releases** tab and
 select **Roll back to this**.
