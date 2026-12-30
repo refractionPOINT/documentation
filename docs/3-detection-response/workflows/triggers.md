@@ -506,8 +506,9 @@ Not every detection has a hostname, and not every rule sets
 `detect_mtd.level`. A plain template such as `'{{ .detect_mtd.level }}'`, or
 a `$path`, that names a field the detection does not have fails the action:
 the workflow never starts for that alert. The start is refused with
-`inputs_missing`, as a `workflow_trigger_refused` event and a line under
-**Platform Logs > Errors**; see [refused starts](#refused-starts). Give every
+`inputs_missing`, as a line under **Platform Logs > Errors**, and as a
+`workflow_trigger_refused` event where the region sends it; see
+[refused starts](#refused-starts). Give every
 field that can be missing a fallback with `default`:
 
 | Where | Write | Result when the field is missing |
