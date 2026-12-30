@@ -116,6 +116,8 @@ again gets the same answer. The step fails at once with the reason, and its
 | `search_not_free` | `search.query@2`: the search would be billed, so it never started |
 | `query_refused` | `search.query@2`: the search service cannot run the query, for example because of a mistake in its syntax |
 | `cursor_expired` | `search.query@2`: the page that the cursor names is no longer there. Read the search again from its beginning. |
+| `too_many_addresses` | `ip.locate@1`: the read has more addresses than one read takes with the fields that it asks for. Nothing was looked up. See [Where IP addresses are](#where-ip-addresses-are). |
+| `ip_data_not_loaded` | `ip.locate@1`: the location data was still not there when the step stopped waiting for it. A fault of the platform, not of the workflow. |
 | `tenant_inactive` | `cases.create@2`, `cases.note@2`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
 | `ambiguous_detection` | `cases.create@2`: several cases hold the detection already, because people can link a detection to more than one case. Nothing was created, and the step fails without naming the cases. A flow handles it with `except Failed`. |
 | `case_closed` | `cases.merge@2`: one of the cases is closed. Nothing was merged. |
@@ -324,6 +326,7 @@ operation, and the error lists the codes it takes.
 | `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.query@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
+| `ip.locate@1` | `ip_data_not_loaded`, `too_many_addresses` |
 | `lookup.get@1` | `lookup_too_large`, `lookup_value_too_large` |
 | `mail.copies@1` | `access_denied`, `mail_not_enabled`, `request_refused` |
 | `mail.copies_action@1` | `access_denied`, `mail_not_enabled` |
@@ -1170,6 +1173,112 @@ and the last page says `end`, the search saw everything in its window.
   what you keep by whole pages or by bytes, not by a number of rows: a page
   holds 48 KiB, however few rows that is. The example returns the count of all
   rows and the rows of the first page that has any.
+
+## Where IP addresses are
+
+`ip.locate@1` tells where public IP addresses are and whose network they
+belong to. It uses `lc@1` and needs `org.get`, with no approval, no extension
+and no key of another service. The data is the same as in the
+[IP geolocation API](../../5-integrations/api-integrations/ip-geolocation.md#through-the-rest-api):
+the free monthly city and network data of DB-IP. No address is sent to
+another service.
+
+- `ips` takes up to 1,000 IPv4 and IPv6 addresses as text. `fields` names
+  what each entry may have: `ip`, `scope`, `country_code`, `country`,
+  `continent_code`, `is_eu`, `region`, `city`, `latitude`, `longitude`, `asn`
+  and `as_org`. Without `fields`, an entry may have all of them.
+- `results` has exactly one entry for each address, in the same order, also
+  for an address that is in the list twice. Text that is not an address
+  doesn't fail the read: its entry has `scope: invalid` and nothing else, so
+  find its text by its place in the list.
+- `scope` is `public`, `private`, `reserved` (loopback, multicast,
+  documentation and the like) or `invalid`. Only a public address has a
+  location.
+- **What is not known is left out**, never `null` or empty. Read each field
+  with a default, such as `place.get("city", "")`. The build refuses
+  `results[0]["city"]`.
+- A location says about where a network is used, not where a person is. The
+  country is the most reliable part. A city is an estimate that can be missing
+  or wrong, so don't block anything on a city.
+- `data_version` is the month of the data, such as `2026-12`. `attribution`
+  holds `text` and `url`, the credit that the license of the data
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) asks for: "IP
+  Geolocation by DB-IP", with a link to <https://db-ip.com>. Show it, as a link,
+  in any page or message where a person sees a location.
+
+**How many addresses one read takes depends only on `fields`**, never on the
+addresses. So a list that passes a test doesn't fail later because its answer
+is larger.
+
+| `fields` | Addresses in one read |
+| --- | --- |
+| `country_code` and `asn` | 1,000 |
+| `ip`, `scope`, `country_code` and `asn` | 560 |
+| `country_code`, `asn` and `as_org` | 380 |
+| `scope`, `country_code`, `city`, `latitude` and `longitude` | 280 |
+| All, or no `fields` | 100 |
+
+A read with more addresses is refused with `too_many_addresses`, in a test
+and in a run alike, and nothing is looked up. Ask only for the fields you
+need. For a longer list, split it in an activity and read each part with
+`ctx.read`. The arguments of this read can have 64 KiB, which 1,000 addresses
+always fit. The other [limits of a read](language.md#what-ctx-gives-an-activity)
+still apply, such as 256 KiB of answers for all the reads of a step.
+
+When the data is not loaded yet, the step waits for it with the reason
+`ip_data_not_loaded`, for up to 2 minutes and never past the step's time
+limit. That uses none of the step's retries. A read in an activity waits the
+same way. If the data is still not there, the step fails with
+`ip_data_not_loaded`. That doesn't happen in normal operation.
+
+This flow of a login workflow asks for an alert when a sign-in comes from
+outside the United States and Canada, and skips it otherwise. A private address has no country, so the flow
+checks `scope` first:
+
+```toml
+[reads.where]
+operation = "ip.locate@1"
+binding = "lc"
+projection = ["/results"]
+max_calls = 1
+```
+
+```python
+where = await w.read("where", "where", args={"ips": [event["src_ip"]], "fields": ["scope", "country_code"]},
+                     timeout_s=30)
+place = where["results"][0]
+if w.branch("abroad", place.get("scope", "") == "public"
+            and place.get("country_code", "") not in ["US", "CA"]):
+    return {"alert": True, "country": place.get("country_code", "")}
+return {"alert": False}
+```
+
+This activity adds the country and the network owner of a list of addresses
+to a ticket, up to 760 of them in 2 reads of 380:
+
+```toml
+[reads.owners]
+operation = "ip.locate@1"
+binding = "lc"
+projection = ["/results", "/attribution"]
+max_calls = 2
+```
+
+```python
+def owners(ctx, inputs):
+    ips, lines, credit = inputs["ips"][:760], [], {}
+    for n, start in enumerate(range(0, len(ips), 380)):
+        part = ips[start:start + 380]
+        found = ctx.read("owners", {"ips": part, "fields": ["country_code", "asn", "as_org"]},
+                         key=f"part-{n}")
+        credit = found["attribution"]
+        lines += [f'{ip}: {one.get("country_code", "?")} {one.get("as_org", "")}'
+                  for ip, one in zip(part, found["results"])]
+    return {"lines": lines, "credit": credit, "complete": len(inputs["ips"]) <= 760}
+```
+
+Pass `lines` and `credit` to the step that writes the ticket, within the
+size that its write takes, and show `credit` as a link below the lines.
 
 ## Notify a person
 

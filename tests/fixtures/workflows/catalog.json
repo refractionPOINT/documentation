@@ -786,6 +786,40 @@
       "receipt": "none",
       "version": "1"
     },
+    "ip.locate@1": {
+      "adapter": "lc",
+      "approval": false,
+      "description": "Tell where IP addresses are and their network, one result per address in order; what is not known is left out. Up to 1,000 per read with few fields, 100 with all.",
+      "inputs": "IpLocateInput",
+      "kind": "read",
+      "limits": {
+        "addresses": 1000,
+        "as_org_bytes": 120,
+        "asn_bytes": 20,
+        "city_bytes": 100,
+        "continent_code_bytes": 25,
+        "country_bytes": 80,
+        "country_code_bytes": 20,
+        "ip_bytes": 50,
+        "is_eu_bytes": 15,
+        "latitude_bytes": 40,
+        "longitude_bytes": 40,
+        "region_bytes": 90,
+        "request_bytes": 65536,
+        "results_bytes": 62000,
+        "scope_bytes": 20
+      },
+      "outputs": "IpLocateResult",
+      "permissions": [
+        "org.get"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "ip_data_not_loaded",
+        "too_many_addresses"
+      ],
+      "version": "1"
+    },
     "jira.inspect@1": {
       "adapter": "jira",
       "approval": false,

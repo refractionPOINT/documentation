@@ -271,6 +271,12 @@
             "effect"
           ]
         },
+        "limits": {
+          "additionalProperties": {
+            "$ref": "#/$defs/u"
+          },
+          "type": "object"
+        },
         "lookup": {
           "$ref": "#/$defs/s"
         },
@@ -4418,6 +4424,9 @@
         "remedy": {
           "$ref": "#/$defs/remedy"
         },
+        "renewed": {
+          "$ref": "#/$defs/Renewed"
+        },
         "revision": {
           "$ref": "#/$defs/dec"
         },
@@ -5338,6 +5347,12 @@
         },
         "day_counted_since_ms": {
           "$ref": "#/$defs/u"
+        },
+        "denied_last_day": {
+          "$ref": "#/$defs/dec"
+        },
+        "denied_last_hour": {
+          "$ref": "#/$defs/dec"
         },
         "events_last_hour": {
           "$ref": "#/$defs/dec"
@@ -6541,6 +6556,131 @@
         "hosts_7_30d",
         "hosts_30_365d"
       ],
+      "type": "object"
+    },
+    "IpCredit": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/ip_name"
+        },
+        "url": {
+          "$ref": "#/$defs/ip_name"
+        }
+      },
+      "required": [
+        "text",
+        "url"
+      ],
+      "type": "object"
+    },
+    "IpLocateInput": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "enum": [
+              "ip",
+              "scope",
+              "country_code",
+              "country",
+              "continent_code",
+              "is_eu",
+              "region",
+              "city",
+              "latitude",
+              "longitude",
+              "asn",
+              "as_org"
+            ]
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "ips": {
+          "items": {
+            "$ref": "#/$defs/ip_text"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ips"
+      ],
+      "type": "object"
+    },
+    "IpLocateResult": {
+      "additionalProperties": false,
+      "properties": {
+        "attribution": {
+          "$ref": "#/$defs/IpCredit"
+        },
+        "data_version": {
+          "$ref": "#/$defs/ip_month"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/IpLocation"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "results",
+        "data_version",
+        "attribution"
+      ],
+      "type": "object"
+    },
+    "IpLocation": {
+      "additionalProperties": false,
+      "properties": {
+        "as_org": {
+          "$ref": "#/$defs/ip_name"
+        },
+        "asn": {
+          "$ref": "#/$defs/u"
+        },
+        "city": {
+          "$ref": "#/$defs/ip_name"
+        },
+        "continent_code": {
+          "$ref": "#/$defs/ip_name"
+        },
+        "country": {
+          "$ref": "#/$defs/ip_name"
+        },
+        "country_code": {
+          "$ref": "#/$defs/ip_name"
+        },
+        "ip": {
+          "$ref": "#/$defs/ip_name"
+        },
+        "is_eu": {
+          "$ref": "#/$defs/b"
+        },
+        "latitude": {
+          "$ref": "#/$defs/number"
+        },
+        "longitude": {
+          "$ref": "#/$defs/number"
+        },
+        "region": {
+          "$ref": "#/$defs/ip_name"
+        },
+        "scope": {
+          "enum": [
+            "public",
+            "private",
+            "reserved",
+            "invalid"
+          ]
+        }
+      },
+      "required": [],
       "type": "object"
     },
     "Issue": {
@@ -11346,6 +11486,9 @@
         "release_sha256": {
           "$ref": "#/$defs/hash"
         },
+        "renewed": {
+          "$ref": "#/$defs/Renewed"
+        },
         "review": {
           "enum": [
             "awaiting_review",
@@ -11479,6 +11622,9 @@
         },
         "release_sha256": {
           "$ref": "#/$defs/hash"
+        },
+        "renewed": {
+          "$ref": "#/$defs/Renewed"
         },
         "review": {
           "enum": [
@@ -15126,7 +15272,8 @@
         "client_auth": {
           "enum": [
             "body",
-            "basic"
+            "basic",
+            "private_key_jwt"
           ]
         },
         "external_id": {
@@ -15853,6 +16000,20 @@
         "service_name",
         "package_name"
       ],
+      "type": "string"
+    },
+    "ip_month": {
+      "pattern": "^[0-9]{4}-[0-9]{2}$",
+      "type": "string"
+    },
+    "ip_name": {
+      "maxLength": 120,
+      "minLength": 1,
+      "type": "string",
+      "x-maxBytes": 120
+    },
+    "ip_text": {
+      "maxLength": 256,
       "type": "string"
     },
     "json": {},

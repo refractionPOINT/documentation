@@ -475,6 +475,44 @@ Returns (`IocPrevalence`):
 | `hosts_7_30d` | yes | whole number, 0 or more |
 | `seen` | yes | true or false |
 
+### `ip.locate@1`
+
+Tell where IP addresses are and their network, one result per address in order; what is not known is left out. Up to 1,000 per read with few fields, 100 with all.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `org.get`
+- Refusals: `ip_data_not_loaded`, `too_many_addresses`
+
+Takes (`IpLocateInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `fields` | no | list of one of `ip`, `scope`, `country_code`, `country`, `continent_code`, `is_eu`, `region`, `city`, `latitude`, `longitude`, `asn`, `as_org` (at least 1, up to 12) |
+| `ips` | yes | list of text, up to 256 characters |
+
+Returns (`IpLocateResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `attribution` | yes | object |
+| `attribution.text` | yes | text, 1 to 120 characters |
+| `attribution.url` | yes | text, 1 to 120 characters |
+| `data_version` | yes | text |
+| `results` | yes | list of objects (up to 1000) |
+| `results[].as_org` | optional | text, 1 to 120 characters |
+| `results[].asn` | optional | whole number, 0 or more |
+| `results[].city` | optional | text, 1 to 120 characters |
+| `results[].continent_code` | optional | text, 1 to 120 characters |
+| `results[].country` | optional | text, 1 to 120 characters |
+| `results[].country_code` | optional | text, 1 to 120 characters |
+| `results[].ip` | optional | text, 1 to 120 characters |
+| `results[].is_eu` | optional | true or false |
+| `results[].latitude` | optional | number |
+| `results[].longitude` | optional | number |
+| `results[].region` | optional | text, 1 to 120 characters |
+| `results[].scope` | optional | one of `public`, `private`, `reserved`, `invalid` |
+
 ### `jira.inspect@1`
 
 Compare a case with its linked Jira issue and plan the next sync step.
