@@ -179,13 +179,11 @@ The lookups in a request are intentionally immutable: they are fixed when the re
 !!! tip "Prefer inline lookups for testing, replaying and reproducibility"
     Supply lookups inline in the `lookups` field whenever you test or validate a rule, replay it to compare results across runs, or need a result someone else can reproduce later. Inline lookups are static: the request itself records exactly which indicators the rule saw. Organization lookups are read when the request runs, so the same request can give different results tomorrow if the lookup changed in between.
 
-If the request has no `lookups` field, or the field does not contain a lookup the rule names, and the request does not set `use_org_lookups`, the rule fails to compile and the response's `error` contains:
+If the request has no `lookups` field, or the field does not contain a lookup the rule names, and the request does not set `use_org_lookups`, the rule fails to compile. The response has HTTP status `400` and its `error` contains:
 
 ```text
-lookup "suspicious-domains" is not available in replay: supply it in the request's "lookups" field
+lookup "suspicious-domains" is not available in replay: supply it in the request's "lookups" field, or set "use_org_lookups" to read the organization's own
 ```
-
-If [reading Organization lookups](#reading-your-organizations-lookups) is enabled for your Organization, the error also ends with `, or set "use_org_lookups" to read the organization's own`.
 
 An empty lookup, `{"suspicious-domains": {}}`, is valid. It lets a rule that names the lookup compile, which is useful to validate a rule's syntax, and it matches nothing.
 
@@ -228,7 +226,6 @@ To replay a rule over historical data with the lookups it uses in production, se
 
 Requirements:
 
-- Reading Organization lookups in Replay must be enabled for your Organization. Contact LimaCharlie support to enable it. Requests that do not set `use_org_lookups` behave the same whether or not it is enabled.
 - The credentials making the request need the `lookup.get` [permission](../../8-reference/permissions.md).
 - If a lookup has `acl:` tags, the credentials must also be a member of every scope it is tagged with, see [Resource ACLs](../../7-administration/access/resource-acls.md). Otherwise the request fails: Replay does not run the rule without the lookup.
 - With a segmented API key, only the lookups that key created can be read. Any other lookup is reported as not existing.
@@ -249,7 +246,7 @@ Errors fail the request before any events are processed, and the response's `err
 
 | Cause | HTTP status | `error` |
 |---|---|---|
-| Not enabled for the Organization | `200` | `lookup "suspicious-domains": reading the organization's lookups in replay (use_org_lookups) is not enabled for this organization` |
+| Not supplied inline and `use_org_lookups` not set | `400` | `lookup "suspicious-domains" is not available in replay: supply it in the request's "lookups" field, or set "use_org_lookups" to read the organization's own` |
 | Missing `lookup.get` | `400` | `lookup "suspicious-domains": reading the organization's lookups in replay requires the lookup.get permission` |
 | Not a member of the lookup's ACL scopes | `400` | `lookup "suspicious-domains": reading it in replay requires membership of the acl scopes it is tagged with` |
 | The lookup does not exist | `400` | `lookup "suspicious-domains" does not exist in the organization` |
