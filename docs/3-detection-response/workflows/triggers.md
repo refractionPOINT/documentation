@@ -293,9 +293,12 @@ once the engine is back. An alert above an hourly limit of the workflow waits
 the same way; see [Alerts above an hourly limit](#alerts-above-an-hourly-limit).
 
 The policy's `max_start_delay_seconds` says how late a start may still begin:
-0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. With 0, a start
-that could not begin on time is refused. No start ever begins more than 6
-hours late. Change it like any [live control](governance.md#live-controls).
+0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. No start ever
+begins more than 6 hours late. A start that is less than a minute late
+counts as on time, so `max_start_delay_seconds` from 1 to 59 does the same as
+60. With `0` the start still runs, but it never waits: when an hourly limit,
+`max_active`, a full queue or the start pace holds it, it is refused at once
+with `START_TOO_OLD`. Change it like any [live control](governance.md#live-controls).
 
 - A late start is checked when it arrives, against the policy, release,
   limits and budgets in force then. A paused or inactive workflow, or a rule
@@ -359,7 +362,7 @@ starts then begin later. Nothing is refused for good, except as below.
   paused, is refused as always and does not wait. A pause also ends the
   starts that already wait: they do not run after it.
 - No start waits longer than `max_start_delay_seconds` (2 hours by
-  default). A rule's start that would wait longer is dropped: the rule's
+  default, and at least a minute unless it is 0). A rule's start that would wait longer is dropped: the rule's
   organization gets a [`workflow_trigger_refused`](operations.md#health-events)
   event with `START_TOO_OLD`, and the start counts in `too_old`. A webhook or
   API start that would wait longer is refused with `CAPACITY_BUSY`: nothing

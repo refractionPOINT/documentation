@@ -583,10 +583,10 @@ release is gone: asking for it answers `POLICY_DISABLED`.
 
 `status list` leaves out the workflows whose policy expired. `status list
 --expired` lists only those, the last one that expired first, each as
-`status get` shows it. It takes no `--workflow`. A workflow shows up there
-about a minute after its policy expired, and `status get` says `expired` at
-once. It stays in the list until it has a policy again, so a policy that you
-meant to expire stays there too.
+`status get` shows it. It takes no `--workflow`. A workflow is in it from the
+moment its policy expires until it has a policy again, so a policy that you
+meant to expire stays there too. A page can hold fewer workflows than its
+limit, even none, and still have a cursor: go on until the cursor is empty.
 
 When the workflow or its policy record is missing, `status get` answers
 `NOT_FOUND`, and names the missing record in `record`, with its `kind`
