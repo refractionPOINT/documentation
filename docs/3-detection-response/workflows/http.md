@@ -731,8 +731,9 @@ too: `kind: api_key`, `header: Authorization` and a Secret that holds
 - **With a `refresh_token`** in the Secret, Workflows signs in with that
   instead. When the service replaces the refresh token, the new one is not
   stored, so use an app setting that keeps it valid.
-- **The Secret** takes only the fields above, with lower-case names. A `scope`
-  in it is refused: write it in the connection.
+- **The Secret** takes only the fields that its `client_auth` needs (see the
+  `oauth2` row of the [Secret table](#the-credential)), with lower-case names. A
+  `scope` in it is refused: write it in the connection.
 
 ### Sign in with a private key
 
@@ -766,13 +767,16 @@ The commands below write the Secret without a file of its own. Delete
    **Applications**, select **Create App Integration**, and choose
    **API Services**.
 2. In the app's **General** tab, select **Edit** under **Client
-   Credentials** and choose **Public key/Private key**. Under **Public
-   Keys**, select **Add key**, then **Generate new key**. Select **PEM**,
-   copy the private key into `key.pem`, and note the key's ID (`kid`).
-   Select **Done** and **Save**.
+   Credentials** and choose **Public key/Private key**. Make sure **Require
+   Demonstrating Proof of Possession (DPoP) header in token requests** is
+   off: Workflows can't send DPoP.
+   Select **Add key**, then **Generate new key**. Select **PEM** and copy
+   the private key into `key.pem`: Okta shows it only once. Select **Done**
+   and **Save**. The key's ID (`kid`) is in the **Public Keys** table.
 3. In the **Okta API Scopes** tab, select **Grant** for each scope the
    workflow needs, such as `okta.users.read`. In the **Admin Roles** tab,
-   assign a role that allows what the workflow does.
+   assign the smallest role that covers the workflow's calls: without a
+   role, Okta refuses them.
 4. Store the Secret, with `key_id` always. Without it, the sign-in fails as
    soon as the app has a second key:
 
@@ -802,9 +806,12 @@ The commands below write the Secret without a file of its own. Delete
 
     The policy lists the host: `http_hosts: [example.okta.com]`.
 
-An app that requires DPoP (proof of possession for each token) can't be
-used. Turn DPoP off in the app's settings. A connection check names it with
-`token_refused.dpop`.
+Okta says a key generated in its console is for testing only. For
+production, use a key of your own: add its public half under **Add key** as
+a JWK with a `kid` that you choose, and store that `kid` as `key_id`.
+
+An app that requires DPoP can't be used. A connection check names it with
+`token_refused.dpop`: turn DPoP off in the app's settings.
 
 #### Microsoft Entra ID
 
@@ -848,6 +855,9 @@ used. Turn DPoP off in the app's settings. A connection check names it with
           usr_mtd:
             enabled: true
     ```
+
+    The policy lists both hosts:
+    `http_hosts: [graph.microsoft.com, login.microsoftonline.com]`.
 
 Upload a new certificate before the old one expires. An expired certificate
 in the Secret is refused with `credential_incomplete.certificate_dates`.
