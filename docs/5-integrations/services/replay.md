@@ -215,7 +215,7 @@ A request over any of these limits, or whose `lookups` field is not an object of
 }
 ```
 
-These limits apply to the inline `lookups` field only. Lookups read from the Organization have their own limits, described below.
+The inline `lookups` field is always held to these limits. When the request also reads lookups from the Organization, the [combined limits](#reading-your-organizations-lookups) apply as well.
 
 #### Reading Your Organization's Lookups
 
@@ -242,7 +242,7 @@ Limits:
 - up to 250,000 indicators per lookup, and 500,000 across all the lookups of the request
 - the lookups of the request, inline and from the Organization together, must be at most 512 KiB once compressed. As a guide, 90,000 random IP addresses fit and 100,000 do not
 
-These limits apply when the request reads at least one lookup from the Organization. A request whose lookups are all supplied inline keeps the [inline limits](#lookups-in-replay), even if it sets `use_org_lookups`.
+These limits apply when the request reads at least one lookup from the Organization, in addition to the [inline limits](#lookups-in-replay) on the `lookups` field. A request whose lookups are all supplied inline is held to the inline limits only, even if it sets `use_org_lookups`.
 
 Errors fail the request before any events are processed, and the response's `error` explains why. Check `error` rather than relying on the HTTP status, which is `400` for some causes and `200` for others:
 
