@@ -404,9 +404,20 @@ now.
   cases where [nothing runs until the approval](#while-an-update-waits-for-its-review). An approval is
   always for exactly the records that the release uses. If a record changes all
   the time, the workflow keeps waiting, so use records that rarely change.
-- If you put a record back as it was, the earlier release comes back. Its
-  approval still counts for at least a day; after that you may have to approve
-  it again. A denial or a revocation always stays.
+  [`renewed`](#who-may-approve-an-update) in the review and in the status names the
+  records that changed.
+- When another record changes while that release waits, the next start or
+  status read makes a new release with the records as they are then, and it
+  waits in its place. One approval is enough, and `renewed` names every
+  record that changed since the last approval or save. The release it
+  replaced leaves the queue of releases to review. It can still be denied,
+  but an approval of it is refused with `STATE_CHANGED`. An update of the
+  policy that waits while the version before it still runs is made again
+  only once a record of that version changes.
+- If you put a record back as it was, the earlier release comes back, and
+  nobody has to review the change that is gone. Its approval still counts for
+  at least a day; after that you may have to approve it again. A denial or a
+  revocation always stays, also one of the release that waited meanwhile.
 - A release that somebody denied or revoked is not replaced, and neither is one
   whose revocation was cleared without a new approval. A changed record never
   starts a workflow that somebody stopped.
@@ -517,7 +528,8 @@ A blocked release carries `lift`, what brings it back:
 | `save` | Write the policy again, which authorizes it again |
 | `release` | A record that it uses changed, or the region no longer runs its package. For `STALE_REFERENCES`, restore or enable the record if it was deleted or disabled. For a table or another change that [still needs a save](#when-to-write-the-policy-again), write the policy again, which makes a new release; [`fleet save-policies`](multi-org.md#after-you-change-a-shared-record) does it in many organizations. A package that the region no longer runs needs a new build: publish and release a new version. |
 
-With `blocking_child`, `lift` is about that child workflow. `lift` is absent
+With `blocking_child`, `lift` is about that child workflow, except with the
+`remedy` `save_policy`. `lift` is absent
 when nothing blocks, while a revocation or a stop is in force (clear or lift
 it first), and when the policy is only paused or disabled.
 
@@ -533,8 +545,12 @@ a person has to do when that is not a review:
 | `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
-  when it has a `blocking_child`: a parent whose child somebody changed has
-  `save_policy`.
+  when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
+  child workflow that somebody changed, and the message says "`lookup`
+  changed. Save the policy again to accept the change." The child itself may
+  be able to start. Of several children it is the one that needs the save,
+  and `lift` is `release`. There is no `stale_reference` then, also when a
+  record of the workflow itself changed: the same save accepts that.
 - It comes from the platform's own try to make the next release, so it names
   what stopped that. It is at most a minute old: a repair shows within a
   minute.
@@ -560,7 +576,8 @@ name. A run under way that asks a changed AI agent ends at the question with
 target's API key is a Secret, so a target reports `secret`. Only the policy's
 own records are named. When a child's record went stale, the parent names the
 child in `blocking_child`, and the child's status names the record. When
-several records changed, it is the one that `remedy` is about.
+several records changed, it is the one that `remedy` is about, and none when
+`remedy` is about a child workflow.
 `status get`, `status list`, `fleet status` and `release get` have the field.
 A connection, Secret or AI agent that changed but is still there is not named:
 reading the status or the live release already makes the new release.
@@ -664,6 +681,20 @@ release, so you can see whose work you approve:
   first.
 - `approval_taken_back`: the last approval that somebody took back since
   then, with its release, who took it back and when.
+- `renewed`: nobody saved the policy for this release. Workflows made it
+  because records changed that the release before it used; see
+  [When to write the policy again](#when-to-write-the-policy-again).
+  `records`, at most 32, names them, each with its `kind` (`connection`,
+  `table`, `secret` or `ai_agent`), the `name` of the Hive record, and
+  `child`, the child workflow whose policy names it, at any level. Without
+  `child` it is a record of this workflow. When the release before it waited
+  for a review too, `records` also has what changed for that one. So it may
+  name a record that was put back since, and it never lacks one that changed.
+  `more` counts the records left out, also one whose name is longer than 256
+  bytes or holds a control character. After several changes in a row it may
+  count one twice. A connection made again with the same settings, together
+  with its Secret, shows as the Secret alone. `status get` has `renewed`
+  too, while the release waits for its first decision.
 - `expires_at_ms`: when the policy expires, if it does.
 
 When you save the policy while somebody else's update waits for its review,
