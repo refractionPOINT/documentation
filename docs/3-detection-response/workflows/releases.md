@@ -478,16 +478,19 @@ now.
 - An approval looks at the records first. When one changed that the waiting
   release uses, the approval is refused with `STATE_CHANGED`, and a new
   release waits in its place: approve that one. `renewed` lists what changed.
-  When the records can't be read within 5 seconds, the approval counts. Once
-  a changed record is found, the answer can take longer, because it waits for
-  the new release. A denial never waits for this.
-- An [update that waits](#while-an-update-waits-for-its-review) while the
-  version before it runs is made again in the same way, when a record changed
-  that only the update uses: at the next status read, at a look at the update,
-  or at the approval, not at a start. The version before goes on meanwhile,
-  and one approval is enough. When a record changed that the version before
-  uses too, see
-  [Nothing runs until the approval](#while-an-update-waits-for-its-review).
+  When the records can't be read within 5 seconds, the approval counts. If
+  one had changed after all, the approved release starts nothing, and a new
+  one waits for its own review. That also ends the version before an update,
+  so nothing runs until the second approval. Once a changed record is found,
+  the answer can take longer, because it waits for the new release. A denial
+  never waits for this.
+- An update that waits while the version before it runs is made again in the
+  same way, when a record changed that only the update uses: at the next
+  status read, at a look at the update, or at the approval. A start doesn't
+  do it, because starts use the version before, which goes on meanwhile. One
+  approval is enough. When a record changed that the version before uses
+  too, nothing runs until the approval: see the cases in
+  [While an update waits for its review](#while-an-update-waits-for-its-review).
 - If you put a record back as it was, the earlier release comes back, and
   nobody has to review the change that is gone. Its approval still counts for
   at least a day; after that you may have to approve it again. A denial or a
@@ -658,7 +661,10 @@ reading the status or the live release already makes the new release.
 
 A start of such a release is refused with `STALE_REFERENCES`, `field`
 `<kind>s.<name>`, such as `tables.notes`, the same `remedy`, and a message
-that says what helps:
+that says what helps, as in the table below. The exception is a start that
+uses the version before an update while the update waits for its first
+decision: it is refused with `REVIEW_REQUIRED`; see
+[While an update waits for its review](#while-an-update-waits-for-its-review).
 
 | `remedy` | Message, for example |
 | --- | --- |
@@ -833,9 +839,13 @@ before may do only what its own policy and the saved policy both allow:
   its place.
 - A connection, Secret or AI agent that the version before uses
   [changed](#when-to-write-the-policy-again) since it was approved. Then
-  `standing` is `blocked` with `STALE_REFERENCES`, and starts are refused
-  with `REVIEW_REQUIRED`. When the record is put back as it was, the version
-  before runs again by itself.
+  `standing` is `blocked` with `STALE_REFERENCES`. The status of the workflow
+  is about the update: `awaiting_review` with `lift: approve`, and `renewed`
+  names the record. A start is refused with `REVIEW_REQUIRED`, without
+  `field` or `remedy`. Approve the update, or put the record back as it was:
+  then the version before runs again by itself. If somebody denies the
+  update, the status is `denied` with `lift: approve`, and a start is refused
+  with `STALE_REFERENCES`, with `field` and a message that name the record.
 
 **After the approval, there is no way back by itself.** The approval ends the
 version before for good. When somebody denies or revokes the update later,
