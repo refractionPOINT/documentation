@@ -181,6 +181,59 @@ every field.
 Both records use `version: 3`. Older versions are refused with
 `UNSUPPORTED_VERSION`.
 
+### Describe and tag your workflows
+
+The description of a workflow is the comment of its `workflow` record
+(`usr_mtd.comment`), and its tags are that record's `usr_mtd.tags`. Use the
+tags to group workflows, for example by team or by the kind of alert they
+handle. Neither is part of a release: changing them makes no new release and
+needs no review.
+
+In Git Sync or another tool that writes Hive records, put both in the
+record's `usr_mtd`:
+
+```yaml
+version: 3
+hives:
+  workflow:
+    score-entity:
+      data:
+        version: 3
+        package_sha256: <package_sha256 from publish>
+        profiles:
+          default:
+            tables:
+              runtime_config: score-entity-flags
+              entity_scores: score-entity-scores
+      usr_mtd:
+        enabled: true
+        comment: Scores entities from detections and raises a case above 80
+        tags: [triage, tier-1]
+```
+
+A `usr_mtd` that you write replaces all of it: tags it does not list are
+removed, and so is a comment it leaves out. Keep the description and the tags
+in Git with the record, so that the next pull writes them again instead of
+removing them.
+
+With the CLI, `hive set` changes only what its flags name, and keeps the
+rest. Pass the record's data with them, as read with `hive get`:
+
+```bash
+limacharlie --oid "$OID" hive get --hive-name workflow --key score-entity --output json > workflow.json
+limacharlie --oid "$OID" hive set --hive-name workflow --key score-entity --input-file workflow.json \
+  --comment "Scores entities from detections and raises a case above 80" \
+  --tag-add triage --tag-add tier-1
+limacharlie --oid "$OID" hive set --hive-name workflow --key score-entity --input-file workflow.json \
+  --tag-rm tier-1
+```
+
+`--tag-add` and `--tag-rm` can be repeated and keep the other tags. The file
+from `hive get` also holds the record's etag: if somebody changed the record
+after you read it, the write is refused, so read it again and repeat. An
+input file with its own `usr_mtd` replaces all of it, as in Git; a file from
+`hive get` has the current comment and tags, so writing it back keeps them.
+
 ### Compute the digests offline
 
 `profile_sha256` is a SHA-256 over the profile, after removing top-level
@@ -411,7 +464,8 @@ now.
   waits in its place. One approval is enough, and `renewed` names every
   record that changed since the last approval or save. The release it
   replaced leaves the queue of releases to review. It can still be denied,
-  but an approval of it is refused with `STATE_CHANGED`. An update of the
+  but an approval of it is refused with `STATE_CHANGED`: its review target
+  has `can_review: false`, and `can_deny` stays as it was. An update of the
   policy that waits while the version before it still runs is made again
   only once a record of that version changes.
 - If you put a record back as it was, the earlier release comes back, and
@@ -546,8 +600,8 @@ a person has to do when that is not a review:
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
   when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
-  child workflow that somebody changed, and the message says "`lookup`
-  changed. Save the policy again to accept the change." The child itself may
+  child workflow that somebody changed, and the message names it; see the
+  [message table](#check-activation-status) below. The child itself may
   be able to start. Of several children it is the one that needs the save,
   and `lift` is `release`. There is no `stale_reference` then, also when a
   record of the workflow itself changed: the same save accepts that.
@@ -590,7 +644,7 @@ that says what helps:
 | --- | --- |
 | `restore_record` | "The Secret `crm-key` was removed, was disabled or cannot be read. Restore it or enable it." |
 | `correct_record` | "The connection `crm` changed and cannot be used as it is. Correct it." |
-| `save_policy` | "The table `notes` changed since this release was prepared. Save the policy again to accept the change." For a child workflow the field is `children.<name>`. |
+| `save_policy` | "The table `notes` changed since this release was prepared. Save the policy again to accept the change." When somebody changed a child workflow, for example one named `lookup`: "`lookup` changed. Save the policy again to accept the change.", with the field `children.lookup`. |
 | `publish_version` | "The connection `crm` changed since this release was prepared, and the policy selects another package than the published one. Publish that version again, or save the policy with the published one." |
 | `fix_child` | "The child workflow `lookup` cannot be started from this one now. Its own status says why, or its policy does not allow it (allow_subflow)." The field is `children.<name>`. |
 | none | "The table `notes` changed, was removed or was disabled since this release was prepared. Enable or restore it, or save the policy again to accept the change." |
@@ -691,8 +745,8 @@ release, so you can see whose work you approve:
   for a review too, `records` also has what changed for that one. So it may
   name a record that was put back since, and it never lacks one that changed.
   `more` counts the records left out, also one whose name is longer than 256
-  bytes or holds a control character. After several changes in a row it may
-  count one twice. A connection made again with the same settings, together
+  bytes or holds a control character. After several changes in a row there
+  may be a few more than it says. A connection made again with the same settings, together
   with its Secret, shows as the Secret alone. `status get` has `renewed`
   too, while the release waits for its first decision.
 - `expires_at_ms`: when the policy expires, if it does.
