@@ -564,7 +564,7 @@ The `workflow_connection` record has these fields:
 | `token_url` | With `oauth2` only, and required there: the `https` URL that gives out access tokens. List its host in the policy's `http_hosts` too. |
 | `scope` | With `oauth2`, and required with `google_service_account`: the scope to ask for. Separate several with spaces. |
 | `token_params` | With `oauth2` only: up to 8 more fields that the token service wants, such as `audience`, `resource` or `member_cid`. Leave it out when there are none. A name that holds a credential, such as `client_secret` or `password`, is refused. |
-| `client_auth` | With `oauth2` only: how the client proves who it is. `body` sends its ID and secret as form fields, `basic` in the `Authorization` header. `private_key_jwt` sends no secret, but a short text signed with the client's private key; see [Sign in with a private key](#sign-in-with-a-private-key). Without the field, a Secret with a `refresh_token` uses `basic`, and one without uses `body`. |
+| `client_auth` | With `oauth2` only: how the client proves who it is. `body` sends its ID and secret as form fields, `basic` in the `Authorization` header. `private_key_jwt` sends no secret, but a short text signed with the client's private key; see [Sign in with a private key](#sign-in-with-a-private-key). Without the field, a Secret with a `refresh_token` uses `basic`, and one without uses `body`. A Secret with a `private_key` needs `client_auth: private_key_jwt`, or it is refused with `credential_incomplete.key_unused`. |
 | `region`, `service` | With `aws` only, and required there: what the requests are signed for, such as `eu-west-1` and `ec2`. |
 | `role_arn` | With `aws` only: a role that the key takes. |
 | `external_id` | With `role_arn` only: the external ID that the role's trust policy asks for. |
@@ -751,12 +751,12 @@ secret.
   that the service gave the public key, as Okta does) or `certificate` (as
   Microsoft Entra ID wants), never both. The key is never in the connection.
 - **The check** of the key's type and size, and of the certificate, happens
-  when you save a policy that uses the connection, and in a
+  when you save a policy that uses the connection, as a warning, and in a
   [connection check](actions.md#check-a-connection). Saving the Secret
   doesn't check it.
 - **To replace a key** without a stop, add the new public key or certificate
-  at the service, store the new Secret, and remove the old key at the service
-  an hour later. No new release is needed.
+  at the service, store the new Secret, and run a connection check. Remove
+  the old key at the service an hour later. No new release is needed.
 
 The commands below write the Secret without a file of its own. Delete
 `key.pem` once the Secret is stored.
@@ -859,8 +859,9 @@ An app that requires DPoP can't be used. A connection check names it with
     The policy lists both hosts:
     `http_hosts: [graph.microsoft.com, login.microsoftonline.com]`.
 
-Upload a new certificate before the old one expires. An expired certificate
-in the Secret is refused with `credential_incomplete.certificate_dates`.
+Upload a new certificate before the old one expires. A certificate in the
+Secret that has expired, or isn't valid yet, is refused with
+`credential_incomplete.certificate_dates`.
 
 ### Sign in to AWS
 
@@ -998,7 +999,7 @@ service wrote:
 
 | `detail_code` | What happened | The step |
 | --- | --- | --- |
-| `credential_incomplete` | The Secret lacks something, or has a field that does not belong there | It ends `not_sent`. The `retry` of a read and the checks of a poll go on, as for a service that cannot be reached |
+| `credential_incomplete` | The Secret lacks something, has a field that does not belong there, or holds a key or certificate that can't be used | It ends `not_sent`. The `retry` of a read and the checks of a poll go on, as for a service that cannot be reached |
 | `token_refused` | The token service refused the client, the scope or the grant, `token_url` is not its address, or AWS or Google refused the key, the role or the user | The same. When AWS refuses the signature of the call itself, the step ends `http_refused` |
 | `token_unavailable` | The token service did not answer, or was busy | It waits and asks again until `timeout_s`, then ends `destination_busy` |
 
