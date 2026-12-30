@@ -1164,7 +1164,9 @@ A failed item does not stop the others in any mode. These stop or hold a map
 whatever its mode:
 
 - An item that is `blocked`, for example by a denied approval, ends the run as
-  `blocked`.
+  `blocked`. When a person denied an approval in it, the reason is `denied`,
+  unless another item ended without success for another reason: then it is
+  `child_outcome`.
 - When the map's `timeout_s` passes, the run ends `timed_out` with `deadline`,
   and the results of the finished items are lost. For a map inside an item of
   another map, only that item ends this way. Give the map more time than its
@@ -1245,7 +1247,8 @@ not complete:
 | The child | The parent |
 | --- | --- |
 | Failed, was cancelled, completed only in part, or timed out in one of its own steps | The step fails with `child_outcome` |
-| Ended `blocked` | Ends `blocked` with `child_outcome` |
+| Ended `blocked` because a person denied an approval | Ends `blocked` with `denied`, which is [no failure](operations.md#a-run-that-a-person-denied) |
+| Ended `blocked` for another reason | Ends `blocked` with `child_outcome` |
 | Is `needs_resolution` | Waits as `needs_resolution`. [Resolve the write in the child](operations.md#when-a-child-run-needs-a-resolution). When the child continues and ends, the parent goes on by itself. |
 | Has not ended when its time is up: the step's `timeout_s`, or `limits.run_seconds` in the child's policy (24 hours by default) if that is shorter | Ends `timed_out` with `child_timeout`, and stops the child |
 

@@ -137,7 +137,7 @@ limacharlie --oid "$OID" workflow run list --workflow score-entity --state faile
 ```
 
 A top-level run is in this list once it reached `failed`, `timed_out` or
-`blocked`. It stays there with the state it has now. A run in
+`blocked`, unless [a person denied it](#a-run-that-a-person-denied). It stays there with the state it has now. A run in
 `needs_resolution` has not failed: a person has to say whether an action
 happened, and `--state needs_person` lists it. It joins `failed_any` only if it
 fails after somebody settled the action. The list is newest first by
@@ -539,8 +539,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 | Reason | What happened | What to do |
 | --- | --- | --- |
-| `denied` | A person denied the approval, or the policy does not allow the operation | Read the approval job, then the policy |
-| `authorization_revoked` | The release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, the [child workflow](language.md#subflow) that the step starts is paused, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time; see `deadline` when none does. | Run `workflow status get`. `STALE_REFERENCES`: restore or enable the record if it was deleted or disabled. A changed connection, Secret or AI agent needs no write: the new run gets a new release; with `require_review`, approve it first. For a change that [still needs a save](releases.md#when-to-write-the-policy-again), such as a recreated table, write the policy again. Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. `POLICY_PAUSED` with a `blocking_child`: end the pause of that child. Then start a new run. |
+| `denied` | A person denied the approval. This is [no failure](#a-run-that-a-person-denied). A denial in an item of a map, a joined line or a child run ends the step above it, and its run, with `denied` too, unless another item ended without success for another reason (`child_outcome`). | Read the approval job |
+| `authorization_revoked` | The policy does not allow what the step asked for, the release was revoked, the draft or the policy was disabled or deleted, the policy no longer grants what the run uses, the [child workflow](language.md#subflow) that the step starts is paused, or a record that the run uses was [recreated or changed](releases.md#when-to-write-the-policy-again). A check of the policy that answered too late is made again and is never this reason. Nothing runs or is sent until a check answers in time; see `deadline` when none does. | Run `workflow status get`. `STALE_REFERENCES`: restore or enable the record if it was deleted or disabled. A changed connection, Secret or AI agent needs no write: the new run gets a new release; with `require_review`, approve it first. For a change that [still needs a save](releases.md#when-to-write-the-policy-again), such as a recreated table, write the policy again. Revoked: [clear the revocation](governance.md#revocation) first. Disabled, or a grant is missing: correct the policy. `POLICY_PAUSED` with a `blocking_child`: end the pause of that child. Then start a new run. |
 | `denied_by_person` | A person denied the same action earlier, in this run or a run above it. Nothing was asked or sent. | Read the earlier denial. Propose a different change, or start a new run once the reason is gone. |
 | `approval_mismatch` | The approval is for another change, already used or expired | Ask for a new approval |
 | `budget_exceeded` | The run, or a parent run, reached a value of the policy's [`limits`](governance.md#run-limits) or the platform cap. What a child uses counts for its parents too. | Raise the limit if it is below the cap, or do less in one run |
@@ -555,7 +555,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `cancelled` | Someone cancelled the run | See [what stays behind](#what-stays-behind) |
 | `stopped` | An [emergency stop](governance.md#emergency-stop) ended the run | See [what stays behind](#what-stays-behind). Start new runs once the stop is lifted. |
 | `ancestor_stopped` | The `map`, `group` or parent run around this step ended first | Look at the step that ended it |
-| `child_outcome` | A child workflow did not complete, or an item of a fan-out was blocked or too few of them completed | For a child, open the run in the job's `child_run_id` and read its reason. For an item, read the reason of its own job. |
+| `child_outcome` | A child workflow did not complete, or an item of a fan-out was blocked or too few of them completed, and not only because a person denied it (that is `denied`) | For a child, open the run in the job's `child_run_id` and read its reason. For an item, read the reason of its own job. |
 | `child_needs_resolution` | A child run has a write whose outcome nobody knows | [Resolve it in the child](#when-a-child-run-needs-a-resolution). This run then continues. |
 | `child_timeout` | The step's `timeout_s`, or `limits.run_seconds` in the child's policy, passed before the child ended | Raise the lower of the two, or make the child faster |
 | `discarded_completion` | A result arrived after the step had ended, and was not used | If it was a write, check the destination |
@@ -657,7 +657,7 @@ limacharlie --oid "$OID" workflow queue list score-entity
 `health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
 `active`, `waiting`, `sandbox_waits`, `pending_keys`, `queued_events`,
 `oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
-`failures_last_hour`, `refusals_last_hour` per limit,
+`failures_last_hour`, `denied_last_hour`, `refusals_last_hour` per limit,
 `starts_waiting_for_limit`, the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
 code is running now counts in `active`. `health list` pages every workflow of
@@ -759,14 +759,20 @@ needs a rebuild goes there. `failure_alert_configured` is `false` when
 is said about them.
 
 Child runs are not in the failure counts. A run counts once, when it ends
-`failed`, `timed_out` or `blocked`. A run in `needs_resolution` waits for a
-person and has not failed: it counts by how it ends, at that time. To list those
-runs, see [Find and inspect runs](#find-and-inspect-runs).
+`failed`, `timed_out` or `blocked`, unless
+[a person denied it](#a-run-that-a-person-denied). A run in
+`needs_resolution` waits for a person and has not failed: it counts by how it
+ends, at that time. To list those runs, see
+[Find and inspect runs](#find-and-inspect-runs).
 
 `handled_failures_last_hour` and `handled_failures_last_day` count top-level
 runs that ended without failing and that a [handler](failures.md) kept going
 after a failed step. `failures_last_hour` and `failures_last_day` do not
 include them.
+
+`denied_last_hour` and `denied_last_day` count the top-level runs that
+[a person denied](#a-run-that-a-person-denied), over the same two windows as
+the failure counts.
 
 `slow_handoffs_last_hour` counts the reads and actions of the workflow that
 waited because the platform was too slow to hand their request over, each
@@ -879,6 +885,32 @@ back on the newer engine.
 In the console, open a workflow and select **Health**. The labels show the
 time the numbers start from, such as **Starts since 9:00 AM**.
 
+### A run that a person denied
+
+A run that ends because a person denied its approval is `blocked` with the
+reason `denied`. The approval did its job, so this is no failure:
+
+- It sends no `workflow_run_failed` event and no `monitor.failures` message.
+  It is not in `failures_last_hour` or `failures_last_day`, in
+  `--state failed_any`, or in the `failed` runs of
+  [`fleet attention`](multi-org.md#a-view-over-all-organizations).
+  `denied_last_hour` and `denied_last_day` count it instead.
+- Every other list of runs has it, also `--state blocked`, and so do the run
+  history and `recent_runs`, each with its reason. `monitor.slow_seconds`
+  counts the time it waited, as for any run.
+- `workflow run list` and `run events` show it as `denied (blocked)`.
+  `workflow run get` says that a person denied it and exits with 0. In JSON,
+  `state` stays `blocked` and `reason` is `denied`. `run start --wait` exits
+  with 0 only for a run that completed, so not for a denied one.
+- These stay failures: a step that the policy does not allow
+  (`authorization_revoked`), an approval that nobody answered in time
+  (`timed_out`), and a run that asks again for an action that a person denied
+  in it (`failed` with `denied_by_person`). The workflow has to handle the
+  denial.
+- A run that failed, was [recovered](#recover-a-failed-run) and was then
+  denied stays a failure of the time when it failed, and counts as denied
+  too. `fleet attention` no longer lists it.
+
 ### Health events
 
 Workflows writes health events into the organization's `deployment`
@@ -888,7 +920,7 @@ receive them. Each event has the type `workflow_<kind>`:
 
 | Event | When |
 | --- | --- |
-| `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`. At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
+| `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`, unless [a person denied it](#a-run-that-a-person-denied). At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
 | `workflow_run_unclear` | Nobody knows whether an action happened, and a person has to [settle it](#reconcile-an-unknown-write). Once for each action, also after a stop or a cancel, with `run_id`, `workflow`, `at` (the step), `effect_id`, `state: needs_resolution` and `reason`. For a child run, `top_run_id` names the run that it belongs to. With `obligation_id`, it is about the undo of that action. A rule on `workflow_run_failed` alone does not see these runs: add this event. |
 | `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
@@ -983,7 +1015,7 @@ respond:
 
 | Event | What happened | Fields to read |
 | --- | --- | --- |
-| `workflow_run_failed` | A run ended `failed`, `timed_out` or `blocked` | `workflow`, `run_id`, `state`, `reason`, `subject` |
+| `workflow_run_failed` | A run ended `failed`, `timed_out` or `blocked`, and no person denied it | `workflow`, `run_id`, `state`, `reason`, `subject` |
 | `workflow_failures_suppressed` | More than 60 runs of the workflow failed in a minute: the others are only counted here | `workflow`, `count`, `window_s` |
 | `workflow_run_unclear` | A person has to settle an action | `workflow`, `run_id`, `at`, `effect_id`, `reason` |
 | `workflow_trigger_refused` | Workflows refused a start from one of your D&R rules | `workflow`, `rule`, `reason` |

@@ -516,7 +516,10 @@ the ordinary list above, where QR destinations already come early.
 
 The URLs come from the message's own link list, **after** a mail gateway's
 rewrite has been unwrapped. Detonating the wrapper would describe your mail
-plumbing rather than the attacker's infrastructure.
+plumbing rather than the attacker's infrastructure. The exception is a gateway
+whose link names only the destination's host (Mimecast): there the gateway's own
+link is opened, because it is the only one that leads to the real page. A visit
+that ends on the gateway's block page does not count as a finished check.
 
 Two other things reach the same machinery: an analyst or a rule dispatching
 [`crawl_link`](policy.md#the-two-asking-actions), and an

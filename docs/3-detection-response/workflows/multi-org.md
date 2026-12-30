@@ -694,9 +694,16 @@ limacharlie workflow fleet attention --kind start_limit --all
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
-  since `--since`, up to 30 days. A longer `--since` is refused. `waiting` are the runs that wait for an
+  since `--since`, up to 30 days. A longer `--since` is refused. A run that a
+  person denied is [no failure](operations.md#a-run-that-a-person-denied) and
+  is not listed. `waiting` are the runs that wait for an
   approval or an answer, and `unclear` those with a change that nobody knows
   happened. These two are listed however old they are.
+- A workflow whose policy was deleted or has expired is in no row and no
+  count, and neither are its runs. They stay in `workflow run list`. The
+  exception is `unclear`: a person must still settle such an action, and can
+  without the policy. A workflow that is only turned off stays in the list.
+  With a new policy of the same name, everything of the old one is back.
 - A run is in one of these three kinds at a time. While a person has to settle its outcome it
   is `unclear`, not `failed`. Then it goes by how it ends: a run that
   completes is in none.
