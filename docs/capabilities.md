@@ -441,7 +441,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Threat intelligence and enrichment {#threat-intel}
 
-- What it does: Adds context to rules: lookup lists of known-bad indicators kept up to date by Lookup Manager, and API integrations such as VirusTotal, GreyNoise and IP geolocation.
+- What it does: Adds context to rules: lookup lists of known-bad indicators kept up to date by Lookup Manager, and API integrations such as VirusTotal, GreyNoise and IP geolocation. The location of IP addresses is also available [through the REST API](5-integrations/api-integrations/ip-geolocation.md#through-the-rest-api), for your own tools.
 - Good fit for: Teams that use threat feeds or want reputation checks in rules.
 - Requires: none
 - You provide: An API key for each third-party intelligence service you use.
