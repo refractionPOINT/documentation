@@ -315,8 +315,10 @@ A failure that no handler catches ends the run. Two things report it:
   See [Monitors](governance.md#monitors-and-health-thresholds).
 
 Set both the handler and the alert. The alert reports what no handler can
-catch: a denial, a revoked permission, an unknown outcome, and a failure in
-the handler itself. `limacharlie workflow init` writes
+catch: a revoked permission, an unknown outcome, and a failure in the
+handler itself. A denial by a person is
+[no failure](operations.md#a-run-that-a-person-denied) and sends nothing:
+handle it with `except Denied`. `limacharlie workflow init` writes
 `deployment/grants.json`, a start for the policy with `monitor.failures`,
 `monitor.approvals` and the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
 what you don't need: `workflow render` refuses the file while it still has
