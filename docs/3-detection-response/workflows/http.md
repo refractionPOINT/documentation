@@ -148,9 +148,10 @@ The author fixes where a call goes. Run data only fills it in.
   `Referer`, `Proxy*`, `Forwarded`, `X-Forwarded*`, `X-Real-Ip`, `Sec-*`,
   `X-Lc-*`, method overrides and URL rewrites), headers that say who calls
   (`Remote-User`, `X-Remote-*`, `Impersonate-*`), or authentication headers
-  (`Authorization`, `Cookie`, and names with `auth`, `password`, `passphrase`,
-  `secret`, `token`, `apikey`, `api-key`, `cookie`, `credential`,
-  `private-key`, `signature`, `session` or `jwt`).
+  (`Authorization`, `Cookie`, `DPoP`, and names with `auth`, `password`,
+  `passwd`, `passphrase`, `secret`, `token`, `apikey`, `api-key`, `cookie`,
+  `credential`, `privatekey`, `private-key`, `signature`, `session`, `jwt` or
+  `dpop`).
   `_` counts as `-` in these names.
 - A header value is printable ASCII, at most 1024 bytes. Anything else is
   refused `invalid_request`, and nothing is sent. A value from the run is part
