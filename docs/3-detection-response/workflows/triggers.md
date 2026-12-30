@@ -316,6 +316,10 @@ a field that a rule needs and an alert lacks, match `event/reason` against
 covers every Workflows event, with one detection for each event. When you use
 both, take `workflow_trigger_refused` out of that rule's `events`.
 
+`limacharlie workflow validate --rules` finds many of these rules before they
+run: it warns with `field_may_be_missing` when a rule needs a field that an
+alert may not have.
+
 | Reason | Cause |
 | --- | --- |
 | `inputs_missing`, `field_missing` | The event does not have a field that `inputs`, or that `key`, `delay` or `flush`, refers to |
@@ -491,15 +495,24 @@ What you see:
 
 ### Fields that can be missing
 
-Not every detection has a hostname. A template that names a field the event
-does not have fails the action, and no run starts. Give it a fallback with
-`default`:
+Not every detection has a hostname, and not every rule sets
+`detect_mtd.level`. A plain template such as `'{{ .detect_mtd.level }}'`, or
+a `$path`, that names a field the detection does not have fails the action:
+the workflow never starts for that alert. The start is refused with
+`inputs_missing`, as a `workflow_trigger_refused` event and a line under
+**Platform Logs > Errors**; see [refused starts](#refused-starts). Give every
+field that can be missing a fallback with `default`:
 
 | Where | Write | Result when the field is missing |
 | --- | --- | --- |
+| `inputs` | `'{{ default "" .detect_mtd.level }}'` | Empty text |
 | `inputs` | `'{{ default "" .detect.event.USER_NAME }}'` | Empty text |
 | `key` | `'{{ default .cat .routing.hostname }}'` | Batches by detection name |
 | `key` | `'{{ default "no-host" .routing.hostname }}'` | One shared batch for every event without a host |
+
+An empty or unknown level still needs a fallback in the workflow before it
+becomes the `severity` of [`cases.create@2`](actions.md#native-cases-creation):
+a word outside that list fails the step.
 
 `default ""` does not work in `key`: an empty key fails the action. A `$path`
 has no fallback, so use a template for a field that can be missing.

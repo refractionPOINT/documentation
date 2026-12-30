@@ -229,6 +229,8 @@ the files of the package works.
 | `ctx.log(level, message, fields)` | Write a log line. It is kept only when the policy captures `activity.log`. |
 | `ctx.clock` | The time at which the step was scheduled, in milliseconds since 1970 |
 | `ctx.random` | A Python `random.Random` with its own seed for each run, step and `map` item |
+| `ctx.utc(ms=None)` | `ctx.clock`, or another time in milliseconds, as text such as `2026-12-30T05:40:12Z` |
+| `ctx.printable(text, max_bytes=None, *, quote=False)` | Text that others wrote, made safe for people to read |
 
 **Time and random numbers.** Use `ctx.clock` and `ctx.random` instead of `time`,
 `datetime.now` and `random`. A test and a replay then get the same values again.
@@ -238,11 +240,38 @@ the files of the package works.
   when that item started. Waiting for a sandbox does not change it.
 - A retry gets a new `ctx.clock`, but the same random numbers. An ID that you
   make with `ctx.random` stays the same when the step runs again.
+- `ctx.utc()` writes `ctx.clock` as UTC text, and `ctx.utc(ms)` writes another
+  time. Fractions of a second are dropped. A time outside the years 1 to 9999,
+  such as microseconds passed by mistake, a bool or a text raises
+  `ValueError`.
 - The sandbox runs in UTC and has no system time zone data. For
   `zoneinfo.ZoneInfo("Europe/Paris")`, add the `tzdata` package to the
   project's [dependencies](projects.md#dependencies): `zoneinfo` reads it
   when the system has none. A local test uses your machine's data, so it
   passes without `tzdata` and the release then fails.
+
+**Text that others wrote.** A command line, a file name or an email subject
+can hide characters that turn the text around or that nobody sees.
+`ctx.printable(text)` makes such text safe to put in a message or a case:
+
+- Each character that nobody sees, or that changes the direction of the text,
+  becomes a space. Letters of every language and emoji stay.
+- The result is one line. With `quote=True` it keeps its lines and starts each
+  with `>` and a space, so the text reads as a quote in Markdown.
+- `max_bytes`, at least 16, is the most UTF-8 bytes of the whole result. A
+  longer one ends in `(cut)`, and no character is cut in half.
+- It removes characters, nothing more: Markdown and links in the text still
+  work where you show it.
+
+```python
+note = "Command line:\n" + ctx.printable(cmd, 2000, quote=True)
+```
+
+Only an activity has `ctx`, so a flow can't call `ctx.utc` or
+`ctx.printable`. They call nothing and count toward no limit. They
+give the same result in a replay and in a test. The one exception: a local
+test on another Python version can treat a very new Unicode character
+differently from the sandbox.
 
 **Reads.** `key` names a read within the step, so a retry of the step reuses the
 result it already has. Always use a key with the same `args`. The result of one
@@ -273,8 +302,7 @@ Log one summary, not one line per item: a recording keeps only
 `sensor.list@2`, `adapter.list@1`, `cases.notes@1` and `search.query@2`
 return one page at a time. A flow cannot loop, so read the pages in an
 activity with `ctx.read` and pass each page's `cursor` back until it is empty.
-`search.query@1` has no cursor; see
-[Read a search in pages](actions.md#read-a-search-in-pages).
+See [Read a search in pages](actions.md#read-a-search-in-pages).
 
 ```toml
 [reads.sensors]
@@ -557,6 +585,11 @@ operations = ["notify.person@1"]
   its retries, also when the last try got an error answer and the step is
   `failed`. A destination that refuses the read fails the step. Catch
   that with [`except Failed`](failures.md).
+- `except Denied as denial:` gives the handler the denial: `denial["denied_by"]`
+  is who denied, and `denial["approved_by"]` the list of those who had
+  approved before, often empty, each as `user:<user ID>` or `apikey:<key ID>`. Only
+  `Denied` and [`Failed`](failures.md) take a name: `except NoAnswer as x`
+  fails the build.
 - A handler may `return`. Inside a handler, the step's name has no value.
   Using `ok` there fails the build: "`ok` has no value here: the step `ask`
   did not answer." After the `try`, the name has a value only when every
@@ -597,7 +630,7 @@ of a quarantine and the `ai_client` of a new case. Any other changed value
 makes another action, and a different change, such as tagging the sensor
 instead, can still be asked for.
 
-The target of `cases.create@1` and `http.send@1` is only a label. A workflow
+The target of `cases.create@2` and `http.send@1` is only a label. A workflow
 that opens a case for each host must name the host in the case's summary or
 detection. Otherwise denying the case of one host refuses those of the
 other hosts that were not sent yet. In a test, two connections of an outside
@@ -731,7 +764,7 @@ async def main(w, alert):
     await w.sleep("gather", seconds=5)
     first = await w.collect("take_first", max_items=256, release=False, timeout_s=60)
     text = await w.activity("summary", "describe", {"alert": alert, "more": first})
-    case = w.intent("open", "cases.create@1", connection="cases", target=alert["user_key"],
+    case = w.intent("open", "cases.create@2", connection="cases", target=alert["user_key"],
                     args={"severity": "high", "summary": text["text"]}, operation_key=w.run_id)
     filed = await w.effect("open_case", case, timeout_s=30)
     answer = await w.group("respond", fn=respond, inputs=alert, timeout_s=7200)
@@ -754,7 +787,7 @@ def describe(ctx, inputs):
 ```
 
 ```toml
-effects = ["cases.create@1", "cases.note@2", "sensor.isolate@1"]
+effects = ["cases.create@2", "cases.note@2", "sensor.isolate@1"]
 approvals = ["ask"]
 
 [connections.lc]
@@ -763,7 +796,7 @@ operations = ["sensor.isolate@1"]
 
 [connections.cases]
 adapter = "cases@1"
-operations = ["cases.create@1", "cases.note@2"]
+operations = ["cases.create@2", "cases.note@2"]
 
 [activities.describe]
 entry = "activities.alerts:describe"
@@ -948,7 +981,7 @@ async def main(w, alert):
         await w.table_write("keep_open", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
                                                "value": {"case_number": number}}])
         return {"case_number": number, "new_case": False}
-    case = w.intent("open", "cases.create@1", connection="cases", target=alert["hostname"],
+    case = w.intent("open", "cases.create@2", connection="cases", target=alert["hostname"],
                     args={"severity": "medium", "summary": text["text"]}, operation_key=w.run_id)
     filed = await w.effect("open_case", case, timeout_s=30)
     await w.table_write("remember", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
@@ -958,11 +991,11 @@ async def main(w, alert):
 
 ```toml
 triggers = ["dr"]
-effects = ["cases.create@1", "cases.note@2"]
+effects = ["cases.create@2", "cases.note@2"]
 
 [connections.cases]
 adapter = "cases@1"
-operations = ["cases.create@1", "cases.note@2"]
+operations = ["cases.create@2", "cases.note@2"]
 
 [tables]
 open_cases = "write"

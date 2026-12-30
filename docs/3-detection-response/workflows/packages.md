@@ -84,8 +84,7 @@ parsing. Each call they make to a service fails.
 | Package | Why | Use instead |
 | --- | --- | --- |
 | msgraph-sdk | It has paths longer than 256 bytes | An HTTP step; see [Microsoft Graph](#microsoft-graph) |
-| polars | It has a file of 155 MiB; the most is 128 MiB | pandas |
-| tldextract | It installs, but its list of suffixes is a hidden file, which is left out | publicsuffixlist |
+| polars | It starts a thread, which a step can't | pandas |
 | shodan | It has no wheel on PyPI, and it needs the network | An HTTP step |
 
 For pyarrow, use pandas.

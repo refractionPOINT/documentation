@@ -29,6 +29,16 @@ ok = await w.approval("ask", change, timeout_s=28800)
 done = await w.effect("apply", change, approval=ok, timeout_s=10)
 ```
 
+The step returns the approval, which the effect takes as `approval=`.
+`ok["approved_by"]` lists all who approved, in the order of their votes,
+each as `user:<user ID>` or `apikey:<key ID>`, never an email address. They
+are the people that the run's history names for that decision, and whoever
+may read the run's data may read them. A flow that reads a field the approval
+doesn't have fails the build. Pass `ok` itself to `approval=`: an object that
+the flow builds, a copy or one of its members fails the build too. Who denied
+an approval is in the denial: see
+[Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer).
+
 Let a wait end before the run does. A run ends after
 [24 hours by default](governance.md#run-limits), whatever the `timeout_s` of its
 steps, and then nothing in the flow handles that nobody answered. For a longer
@@ -284,8 +294,17 @@ Use a signal when the workflow needs a value and not a permission:
 answer = await w.signal("ask_owner", "owner_answer", timeout_s=28800)
 ```
 
-The step returns the JSON value that was sent. The sender can send any value,
-so pass it to an activity, where the input schema checks it. A signal does not
+The step returns an object with two fields:
+
+- `value`: the JSON value that was sent, such as `answer["value"]["owner"]`.
+- `answered_by`: who sent it, as `user:<user ID>` or `apikey:<key ID>`, or
+  `None` when it came through the policy's
+  [webhook secret](#answer-from-another-system), which proves only that the
+  sender knows the secret. An answer of `null` has `value` `None` and still
+  names who sent it.
+
+A flow that reads any other field of `answer` fails the build. The sender can
+send any value, so pass it to an activity, where the input schema checks it. A signal does not
 replace an approval. See [Send a signal](operations.md#send-a-signal).
 
 ## Answer from another system
@@ -307,7 +326,7 @@ async def main(w, event):
         update = await w.signal("wait_ticket", "ticket_update", timeout_s=14400)
     except NoAnswer:
         return {"state": "no update"}
-    return {"state": update.get("state", "")}
+    return {"state": update["value"].get("state", "")}
 ```
 
 `await w.reference(id, kind, value)`, or with `kind=` and `value=`, binds

@@ -139,13 +139,13 @@ def test_shadow_mode_scores_without_saving():
 | `Fakes(clock_ms=...)` | Holds `reads`, `asks`, `effects`, `approvals`, `activities`, `children`, `signals`, `events`, `tables` and `table_faults` |
 | `fakes.reads["alias"] = fn_or_value` | Answer a read. A function receives the arguments. |
 | `fakes.asks["alias"] = fn_or_value` | Answer a [`w.ask`](requests.md#ask-an-ai-agent). A function receives `data`. The answer must fit the question's schema. Test a wrong answer too, and a `Fault("failed", "ai_answer_invalid")`. |
-| `fakes.effects["cases.create@1"] = value` | Answer an effect by operation |
-| `fakes.ok("cases.create@1", case_number=7)` | Answer a write as the platform does when it worked. It returns the fakes, so calls chain. `help(Fakes.ok)` lists the fields a test can choose for each write. |
-| `fakes.approvals["step_id"] = value` | Answer an approval by step ID |
+| `fakes.effects["cases.create@2"] = value` | Answer an effect by operation |
+| `fakes.ok("cases.create@2", case_number=7)` | Answer a write as the platform does when it worked. It returns the fakes, so calls chain. `help(Fakes.ok)` lists the fields a test can choose for each write. |
+| `fakes.approvals["step_id"] = value` | Answer an approval by step ID: `True`, `False`, or `Answered(...)` to say who decided |
 | `fakes.activities["alias"] = fn_or_value` | Replace an activity instead of running its code |
 | `fakes.children["alias"] = fn_or_value` | Answer a [child workflow](#child-workflows). A function receives the child's inputs. |
 | `fakes.events.at(offset_ms, value, flush=False)` | Queue a keyed event at a virtual time |
-| `fakes.signals[name] = value`, `fakes.signals.at(offset_ms, name, value)` | Answer `w.signal` |
+| `fakes.signals[name] = value`, `fakes.signals.at(offset_ms, name, value, by=None)` | Answer `w.signal`. `by` names who answered. |
 | `fakes.tables.define(alias, definition)`, `fakes.tables[alias][key] = value` | Define, seed and read tables |
 | `Fault(status, code)` | Raise from a fake to fail that step, for example `Fault("failed", "not_sent")`. An `http_refused` also takes `response={"status": 422, "json": {...}}`, what the service answered. |
 | `fakes.table_faults["step_id"] = Fault(...)` | Fail a table step |
@@ -175,12 +175,34 @@ fields in the `projection`. For a write that worked, `fakes.ok` builds that
 result from the request, receipt included, so it always fits:
 
 ```python
-fakes = Fakes().ok("cases.create@1", case_number=7).ok("http.send@1", json={"id": "7"})
+fakes = Fakes().ok("cases.create@2", case_number=7).ok("http.send@1", json={"id": "7"})
 ```
+
+**Who decided.** `Answered` from `limacharlie.workflow.testing` says who
+approved, denied or answered, so the flow can read
+[`approved_by`, `denied_by` and `answered_by`](requests.md):
+
+```python
+from limacharlie.workflow.testing import Answered, Fakes
+
+fakes.approvals["ask"] = Answered(True, by=["user:ana", "user:bo"])   # all who approved, as many as the quorum
+fakes.approvals["ask"] = Answered(False, by=["user:ana", "user:bo"])  # bo denied after ana approved
+fakes.signals["go"] = Answered({"decision": "go"}, by="user:ana")
+fakes.signals.at(5000, "go", {"decision": "go"}, by="user:ana")
+```
+
+- A name is `user:<user ID>` or `apikey:<key ID>`. An email address is
+  refused. A signal takes one name.
+- `True` without `Answered` is approved by `user:approver-1`, and with a
+  quorum of 2 also by `user:approver-2`, and so on. `False` is denied by
+  `user:approver-1`, with `approved_by` empty.
+- A signal answered with a plain value has `answered_by: None`, as an answer
+  through the workflow's webhook.
+- `Fault("timed_out")` still means that nobody answered.
 
 Every write has a ready answer except one with a callback: set
 `fakes.effects[operation]` to what the service calls back with. To see the
-shape of any result, run `limacharlie workflow schema cases.create@1`, which
+shape of any result, run `limacharlie workflow schema cases.create@2`, which
 needs no account. A fake that the platform could not give fails at once and
 names the field, for example "`CaseCreateResult: replayed is required`". So
 does a fake that is not JSON, or an activity output that does not fit its
@@ -195,7 +217,7 @@ gone then. For the [quiet-hour recipe](language.md#one-case-until-an-hour-of-qui
 
 ```python
 def fakes():
-    f = Fakes().ok("cases.create@1", case_number=7).ok("cases.note@2")
+    f = Fakes().ok("cases.create@2", case_number=7).ok("cases.note@2")
     f.tables.define("open_cases", {"columns": {"case_number": "number"}, "ttl_seconds": 3600, "ttl_from": "write"})
     return f
 
@@ -232,7 +254,7 @@ def not_sent(intent):
     raise Fault("failed", "not_sent")
 
 
-fakes.effects["cases.create@1"] = not_sent
+fakes.effects["cases.create@2"] = not_sent
 fakes.table_faults["save"] = Fault("failed", "table_invalid")
 ```
 
@@ -392,7 +414,10 @@ pytest test passes.
   attempt. A `w.ask` is a `read` with `op` `ai.ask@1`, `request`
   `{"data": {...}}` and the answer as the `value` in `result`. An approval
   has `op` and `request` as its effect, and
-  `"result": {"status": "ok", "value": true}`, or `false` for a denial.
+  `"result": {"status": "ok", "value": true, "by": ["user:<user ID>"]}`, or
+  `false` for a denial. `by` names everyone who decided, as many as the
+  step's quorum, each once, as `user:<user ID>` or `apikey:<key ID>`. For a
+  denial, the last one in `by` denied it.
 - `kind: table_change` stands for a change that something else makes to a
   table record while the run goes on: `offset_ms`, `op` (the table's alias),
   `key`, and `value` `{value, expires_at_ms?}` to write the record. Leave out
@@ -405,13 +430,15 @@ pytest test passes.
   signal also needs `key`, with the same name. A `ctx.read` needs the `key` of
   the call. A read, an effect and an approval need the exact `request`.
 - A signal has no `request`, and its answer is in `result`, as for a read.
-  When nobody answers, `result` is `{"status": "timed_out", "code": "deadline"}`.
-  This is the form for a signal:
+  `result.by` names who sent it, one name; leave it out for an answer that
+  came through the webhook. When nobody answers, `result` is
+  `{"status": "timed_out", "code": "deadline"}`. This is the form for a
+  signal:
 
     ```json
     {"kind": "signal", "at": {"step_id": "wait_human", "path": [], "attempt": 1},
      "offset_ms": 0, "op": "answer", "key": "answer",
-     "result": {"status": "ok", "value": {"reason": "Known host"}}}
+     "result": {"status": "ok", "value": {"reason": "Known host"}, "by": ["user:<user ID>"]}}
     ```
 
 - When an observation of any kind has a wrong or missing field,

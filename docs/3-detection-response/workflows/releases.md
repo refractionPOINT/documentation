@@ -299,10 +299,10 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
 - `validate` warns about code of your activities that a sandbox stops
   (`sandbox_limit`), with the file and the line: a call that opens a
   connection, such as `requests.get`, one that starts a thread or a process,
-  and a search with `search.query@1`, which in an activity waits 2 minutes at
+  and a search with `search.query@2`, which in an activity waits 2 minutes at
   most for its turn. An import alone gives no warning. `--strict` doesn't
   count these.
-- To see what one operation needs, run `limacharlie workflow schema cases.create@1`.
+- To see what one operation needs, run `limacharlie workflow schema cases.create@2`.
   None of these commands needs an account.
 
 ## Write the policy
