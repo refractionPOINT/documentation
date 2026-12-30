@@ -261,19 +261,27 @@ gives fewer reasons.
 A start is also refused when a value that the rule rendered can't be used, for
 one of the reasons in this table. Then the workflow never starts for that
 alert. The rule's organization gets a `workflow_trigger_refused` event with
-that `reason`, at most once a minute per rule and reason, and the refusal is
-in the organization's error list, under **Platform Logs > Errors** in the web
-app or with `limacharlie org errors`, which needs `audit.get`. A rule that
-starts a workflow from a `workflow_trigger_refused` event, and whose own
-start is refused this way, gets only the line in the error list, so a refusal
-never leads to another event.
+that `reason`, and the refusal is in the organization's error list, under
+**Platform Logs > Errors** in the web app or with `limacharlie org errors`,
+which needs `audit.get`. A rule that starts a workflow from a
+`workflow_trigger_refused` event, or from a detection made from one, and
+whose own start is refused this way, gets only the line in the error list, so
+a refusal never leads to another event.
+
+Each of our servers sends `workflow_trigger_refused` at most once a minute
+for a rule and reason. An organization whose sensors are spread over several
+servers can therefore get several in the same minute. Only a start given up because Workflows didn't
+answer is reported at most once in 10 minutes for a rule and reason in the
+whole region. A rule that sends a message or opens a ticket for each event
+needs its own `suppression`, as in the example below.
 
 The event is not yet sent in every region: it reaches the remaining ones with
 the next update of the rule engine. Until then, the error list has these
 refusals in every region.
 
-To hear about these, add a rule on the `deployment` stream. This one raises a
-detection for every refused start of a rule, so your usual outputs carry it:
+To hear about these, add a rule on the `deployment` stream. This one raises
+at most one detection every 10 minutes for each rule and reason, so your usual
+outputs carry it without a flood:
 
 ```yaml
 detect:
@@ -284,6 +292,14 @@ detect:
 respond:
   - action: report
     name: workflow-start-refused
+    suppression:
+      max_count: 1
+      period: 10m
+      is_global: true
+      keys:
+        - workflow-start-refused
+        - '{{ .event.rule }}'
+        - '{{ .event.reason }}'
 ```
 
 The event has `rule`, `workflow`, `reason` and `home_oid`. To hear only about
@@ -311,8 +327,8 @@ through the scopes that the rule's author holds; see
 [Resource ACLs: D&R rules](../../7-administration/access/resource-acls.md#dr-rules).
 Content of which a part couldn't be read for its scopes, or that has an `acl:`
 tag that isn't a valid scope name, never starts one: no `acl_scopes` can allow
-it. Every such start is refused with `acl_restricted`, in
-**Platform Logs > Errors** or `limacharlie org errors`, which need `audit.get`. See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+it. Every such start is refused with `acl_restricted`, which sends the event
+and the error-list line of the other [refused starts](#refused-starts). See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
 
 ### When a start can't begin at once
 
