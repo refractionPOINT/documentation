@@ -786,11 +786,11 @@ that to a workflow:
 
 The organization needs Cloud Security, and the workflow's identity needs
 `cloudsec.get`. More permissions are optional. Without one of them the read
-doesn't fail, it says what it could not look at:
+still answers, and says what it could not look at. Only `at_ms` is refused:
 
 | Optional permission | Without it |
 | --- | --- |
-| `insight.evt.get` | `logons_status` is `no_permission`: there are no logons, an IP address matches only what the inventory says of it now, `at_ms` is refused, and sensors known only from logons are left out |
+| `insight.evt.get` | `logons_status` is `no_permission`: there are no logons, an IP address matches only what the inventory says of it now, short account names match less, `at_ms` is refused with `time_needs_permission`, and sensors known only from logons are left out |
 | `insight.det.get`, `mailsec.get`, `sensor.get` | In `entity.activity@1`, `detections`, `email` or `sensors` has the status `no_permission` |
 
 This flow finds the person behind an email address, and then reads what
@@ -817,14 +817,20 @@ max_calls = 1
 ```
 
 ```python
-who = await w.read("who", "person", args={"type": "email", "value": event["email"]}, timeout_s=60)
-if w.branch("is_known", who["outcome"] == "matched"):
-    card = await w.read("card", "card", args={"entity_id": who.get("entity_id", "")}, timeout_s=60)
+try:
+    who = await w.read("who", "person", args={"type": "email", "value": event["email"]}, timeout_s=60)
+except Failed:  # such as text that is no email address
+    return {"known": False, "sensors": [], "all_looked_at": False}
+if w.branch("is_nobody", who["outcome"] != "matched"):
+    return {"known": False, "sensors": [], "all_looked_at": False}
+card = await w.read("card", "card", args={"entity_id": who.get("entity_id", "")}, timeout_s=60)
+try:
     seen = await w.read("seen", "activity", timeout_s=60,
                         args={"entity_id": who.get("entity_id", ""), "since_ms": event["at_ms"],
                               "sources": ["detections"]})
-    return {"known": True, "sensors": card.get("sensor_ids", []), "all_looked_at": seen["complete"]}
-return {"known": False, "sensors": [], "all_looked_at": False}
+except Failed:  # such as an email of more than 30 days ago
+    return {"known": True, "sensors": card.get("sensor_ids", []), "all_looked_at": False}
+return {"known": True, "sensors": card.get("sensor_ids", []), "all_looked_at": seen["complete"]}
 ```
 
 ### Find a person or a machine
