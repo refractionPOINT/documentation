@@ -564,7 +564,7 @@ The `workflow_connection` record has these fields:
 | `token_url` | With `oauth2` only, and required there: the `https` URL that gives out access tokens. List its host in the policy's `http_hosts` too. |
 | `scope` | With `oauth2`, and required with `google_service_account`: the scope to ask for. Separate several with spaces. |
 | `token_params` | With `oauth2` only: up to 8 more fields that the token service wants, such as `audience`, `resource` or `member_cid`. Leave it out when there are none. A name that holds a credential, such as `client_secret` or `password`, is refused. |
-| `client_auth` | With `oauth2` only: how the client's ID and secret reach the token service. `body` sends them as form fields, `basic` in the `Authorization` header. Without it, a Secret with a `refresh_token` uses `basic`, and one without uses `body`. |
+| `client_auth` | With `oauth2` only: how the client proves who it is. `body` sends its ID and secret as form fields, `basic` in the `Authorization` header. `private_key_jwt` sends no secret, but a short text signed with the client's private key; see [Sign in with a private key](#sign-in-with-a-private-key). Without the field, a Secret with a `refresh_token` uses `basic`, and one without uses `body`. |
 | `region`, `service` | With `aws` only, and required there: what the requests are signed for, such as `eu-west-1` and `ec2`. |
 | `role_arn` | With `aws` only: a role that the key takes. |
 | `external_id` | With `role_arn` only: the external ID that the role's trust policy asks for. |
@@ -577,7 +577,7 @@ The `workflow_connection` record has these fields:
 | `bearer` | The token | `Authorization: Bearer <token>` |
 | `basic` | `user:password` | `Authorization: Basic ...` |
 | `api_key` | The key | The key alone, in `header` |
-| `oauth2` | JSON: `client_id` and `client_secret`, and a `refresh_token` only when the service wants one | `Authorization: Bearer <access token>`. See [Sign in with a client ID and secret](#sign-in-with-a-client-id-and-secret). |
+| `oauth2` | JSON: `client_id` and `client_secret`, and a `refresh_token` only when the service wants one. With `client_auth: private_key_jwt`: `client_id`, `private_key`, and `key_id` or `certificate`. Never a `scope`: it belongs in the connection. | `Authorization: Bearer <access token>`. See [Sign in with a client ID and secret](#sign-in-with-a-client-id-and-secret) and [Sign in with a private key](#sign-in-with-a-private-key). |
 | `aws` | JSON: `access_key_id` and `secret_access_key`, and `session_token` for a temporary key | An AWS signature. See [Sign in to AWS](#sign-in-to-aws). |
 | `google_service_account` | The key file of the service account, the whole JSON as Google gave it | `Authorization: Bearer <access token>`. See [Sign in to Google Cloud and Google Workspace](#sign-in-to-google-cloud-and-google-workspace). |
 
@@ -707,10 +707,10 @@ The policy lists both hosts: `http_hosts: [graph.microsoft.com, login.microsofto
 | Zscaler OneAPI, with a client secret | `https://<vanity domain>.zslogin.net/oauth2/v1/token` | `token_params: {audience: https://api.zscaler.com}` |
 | Okta, custom authorization server | `https://<domain>/oauth2/<server ID>/v1/token` | `client_auth: basic`, and the `scope` you defined there |
 
-Okta's own API does not take a client secret. Use an API token instead: `kind:
-api_key`, `header: Authorization` and a Secret that holds `SSWS <token>`. An app
-that signs in to its token service with a private key or a certificate instead
-of a secret cannot be used, except for a Google service account.
+Okta's own API does not take a client secret from a service app: sign in
+[with a private key](#sign-in-with-a-private-key) instead. An API token works
+too: `kind: api_key`, `header: Authorization` and a Secret that holds
+`SSWS <token>`.
 
 - **When the token is renewed.** Workflows keeps a token in memory only, and
   asks for a new one a minute before it ends. Runs of the same organization and
@@ -730,8 +730,127 @@ of a secret cannot be used, except for a Google service account.
   answering 403.
 - **With a `refresh_token`** in the Secret, Workflows signs in with that
   instead. When the service replaces the refresh token, the new one is not
-  stored, so use an app setting that keeps it valid. Such a Secret can have a
-  `scope` too. The connection's `scope` counts first.
+  stored, so use an app setting that keeps it valid.
+- **The Secret** takes only the fields above, with lower-case names. A `scope`
+  in it is refused: write it in the connection.
+
+### Sign in with a private key
+
+With `client_auth: private_key_jwt`, an `oauth2` connection signs in with a
+private key instead of a client secret. Workflows signs a short text with the
+key for each token request and sends no secret. Okta's own API takes nothing
+else from a service app, and Microsoft recommends a certificate over a client
+secret.
+
+- **The key** is PEM text without a passphrase: RSA with 2048 to 4096 bits, or
+  EC with the curve P-256. Nobody chooses the algorithm: Workflows signs with
+  `RS256` or `ES256`, and with `PS256` when the Secret has a certificate, which
+  needs an RSA key.
+- **The Secret** takes `client_id`, `private_key`, and either `key_id` (the ID
+  that the service gave the public key, as Okta does) or `certificate` (as
+  Microsoft Entra ID wants), never both. The key is never in the connection.
+- **The check** of the key's type and size, and of the certificate, happens
+  when you save a policy that uses the connection, and in a
+  [connection check](actions.md#check-a-connection). Saving the Secret
+  doesn't check it.
+- **To replace a key** without a stop, add the new public key or certificate
+  at the service, store the new Secret, and remove the old key at the service
+  an hour later. No new release is needed.
+
+The commands below write the Secret without a file of its own. Delete
+`key.pem` once the Secret is stored.
+
+#### Okta
+
+1. In the Admin Console, go to **Applications and Resources** >
+   **Applications**, select **Create App Integration**, and choose
+   **API Services**.
+2. In the app's **General** tab, select **Edit** under **Client
+   Credentials** and choose **Public key/Private key**. Under **Public
+   Keys**, select **Add key**, then **Generate new key**. Select **PEM**,
+   copy the private key into `key.pem`, and note the key's ID (`kid`).
+   Select **Done** and **Save**.
+3. In the **Okta API Scopes** tab, select **Grant** for each scope the
+   workflow needs, such as `okta.users.read`. In the **Admin Roles** tab,
+   assign a role that allows what the workflow does.
+4. Store the Secret, with `key_id` always. Without it, the sign-in fails as
+   soon as the app has a second key:
+
+    ```bash
+    jq -n --arg id "<client ID>" --arg kid "<key ID>" --rawfile key key.pem \
+      '{secret: ({client_id: $id, key_id: $kid, private_key: $key} | tojson)}' \
+      | limacharlie --oid "$OID" secret set --key okta-app --enabled
+    ```
+
+5. Write the connection:
+
+    ```yaml
+    version: 3
+    hives:
+      workflow_connection:
+        okta:
+          data:
+            host: example.okta.com
+            kind: oauth2
+            secret: hive://secret/okta-app
+            token_url: https://example.okta.com/oauth2/v1/token
+            scope: okta.users.read
+            client_auth: private_key_jwt
+          usr_mtd:
+            enabled: true
+    ```
+
+    The policy lists the host: `http_hosts: [example.okta.com]`.
+
+An app that requires DPoP (proof of possession for each token) can't be
+used. Turn DPoP off in the app's settings. A connection check names it with
+`token_refused.dpop`.
+
+#### Microsoft Entra ID
+
+1. Make a key and a certificate for it:
+
+    ```bash
+    openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem \
+      -days 365 -subj /CN=limacharlie-workflows
+    ```
+
+2. In the Microsoft Entra admin center, open the app under **App
+   registrations**. Under **Certificates & secrets** > **Certificates**,
+   select **Upload certificate**, choose `cert.pem`, and select **Add**.
+3. Under **API permissions**, select **Add a permission** > **Microsoft
+   Graph** > **Application permissions**, add what the workflow needs, and
+   select **Grant admin consent**.
+4. Store the Secret, with the certificate and without `key_id`:
+
+    ```bash
+    jq -n --arg id "<application ID>" --rawfile key key.pem --rawfile cert cert.pem \
+      '{secret: ({client_id: $id, private_key: $key, certificate: $cert} | tojson)}' \
+      | limacharlie --oid "$OID" secret set --key graph-app --enabled
+    ```
+
+5. Write the connection as in [Sign in with a client ID and
+   secret](#sign-in-with-a-client-id-and-secret), with
+   `client_auth: private_key_jwt`:
+
+    ```yaml
+    version: 3
+    hives:
+      workflow_connection:
+        graph:
+          data:
+            host: graph.microsoft.com
+            kind: oauth2
+            secret: hive://secret/graph-app
+            token_url: https://login.microsoftonline.com/<tenant ID>/oauth2/v2.0/token
+            scope: https://graph.microsoft.com/.default
+            client_auth: private_key_jwt
+          usr_mtd:
+            enabled: true
+    ```
+
+Upload a new certificate before the old one expires. An expired certificate
+in the Secret is refused with `credential_incomplete.certificate_dates`.
 
 ### Sign in to AWS
 
