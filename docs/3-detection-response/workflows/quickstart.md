@@ -31,10 +31,10 @@ a Linux container.
 
 ## Install the CLI
 
-Workflows needs `limacharlie` 5.32.0 or later.
+Workflows needs `limacharlie` 5.33.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.32.0' pytest
+pip install --upgrade 'limacharlie>=5.33.0' pytest
 ```
 
 The first command below, `workflow init`, downloads the compiler, about 6 MB,
