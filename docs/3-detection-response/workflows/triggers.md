@@ -295,10 +295,14 @@ the same way; see [Alerts above an hourly limit](#alerts-above-an-hourly-limit).
 The policy's `max_start_delay_seconds` says how late a start may still begin:
 0 to 21,600 seconds (6 hours), 7,200 (2 hours) by default. No start ever
 begins more than 6 hours late. A start that is less than a minute late
-counts as on time, so `max_start_delay_seconds` from 1 to 59 does the same as
-60. With `0` the start still runs, but it never waits: when an hourly limit,
-`max_active`, a full queue or the start pace holds it, it is refused at once
-with `START_TOO_OLD`. Change it like any [live control](governance.md#live-controls).
+counts as on time, whatever the setting, so `max_start_delay_seconds` from 1
+to 59 does the same as 60. With `0`, such a start still runs, and one that
+arrives later, for example after an outage, is refused with `START_TOO_OLD`.
+`0` also means that a start never waits: when an hourly limit, `max_active`,
+a full queue or the start pace holds a D&R start, it is refused at once with
+`START_TOO_OLD`. A webhook or API start that the start pace holds is refused
+with `CAPACITY_BUSY`; see
+[When an organization starts very many runs](#when-an-organization-starts-very-many-runs). Change it like any [live control](governance.md#live-controls).
 
 - A late start is checked when it arrives, against the policy, release,
   limits and budgets in force then. A paused or inactive workflow, or a rule
