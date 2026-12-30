@@ -686,6 +686,19 @@ can miss some. It also counts the alerts that wait above an
 [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the workflow.
 They are never in `refusals_last_hour`.
 
+Four numbers are about starts by D&R rules that
+[could not begin at once](triggers.md#when-a-start-cant-begin-at-once) and
+went through the queue for late starts. Each is missing when there is none.
+
+- `late_starts_last_hour`: the starts that ran after they came through the
+  queue, however short the wait.
+- `last_late_start_ms`: when the last of them was taken.
+- `lost_starts_last_hour`: the starts that never ran, because they waited
+  longer than `max_start_delay_seconds` allows, came to their last try, or
+  could not be queued. With one, `state` is `alerting`, also when `alerts`
+  is empty. A start that the policy refuses is not in it.
+- `last_lost_start_ms`: when the last one was lost.
+
 `starts_waiting_for_limit` has one entry for each hourly limit that holds
 alerts now or let some expire in this clock hour or the one before:
 
