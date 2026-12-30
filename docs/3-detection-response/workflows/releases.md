@@ -184,6 +184,66 @@ every field.
 Both records use `version: 3`. Older versions are refused with
 `UNSUPPORTED_VERSION`.
 
+### Describe and tag your workflows
+
+The description of a workflow is the comment of its `workflow` record
+(`usr_mtd.comment`), and its tags are that record's `usr_mtd.tags`. Use the
+tags to group workflows, for example by team or by the kind of alert they
+handle. Neither is part of a release: changing them makes no new release and
+needs no review.
+
+In Git Sync or another tool that writes Hive records, put both in the
+record's `usr_mtd`:
+
+```yaml
+version: 3
+hives:
+  workflow:
+    score-entity:
+      data:
+        version: 3
+        package_sha256: <package_sha256 from publish>
+        profiles:
+          default:
+            tables:
+              runtime_config: score-entity-flags
+              entity_scores: score-entity-scores
+      usr_mtd:
+        enabled: true
+        comment: Scores entities from detections and raises a case above 80
+        tags: [triage, tier-1]
+```
+
+A `usr_mtd` that you write replaces all of it: tags it does not list are
+removed, and so is a comment it leaves out. Keep the description and the tags
+in Git with the record, so that the next pull writes them again instead of
+removing them.
+
+With the CLI, read the record with `hive get` right before each write, and
+pass that file to `hive set` with the flags for what you change:
+
+```bash
+limacharlie --oid "$OID" hive get --hive-name workflow --key score-entity --output json > workflow.json
+limacharlie --oid "$OID" hive set --hive-name workflow --key score-entity --input-file workflow.json \
+  --comment "Scores entities from detections and raises a case above 80" \
+  --tag-add triage --tag-add tier-1
+```
+
+The file has the current comment and tags, and the flags change only what
+they name. `--tag-add` and `--tag-rm` can be repeated and keep the other
+tags. To remove a tag later, read the record again first:
+
+```bash
+limacharlie --oid "$OID" hive get --hive-name workflow --key score-entity --output json > workflow.json
+limacharlie --oid "$OID" hive set --hive-name workflow --key score-entity --input-file workflow.json \
+  --tag-rm tier-1
+```
+
+The file also holds the record's etag. If the record changed after you read
+it, also by your own last write, `hive set` refuses the file: read the record
+again and repeat. Don't edit `usr_mtd` in the file by hand: like a Git file,
+it would replace all of the comment and the tags.
+
 ### Compute the digests offline
 
 `profile_sha256` is a SHA-256 over the profile, after removing top-level
@@ -338,6 +398,7 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `lookup_not_found` | `operations` | A step reads a [Lookup](../../7-administration/config-hive/lookups.md) that does not exist, has expired or has an access tag. The message does not say which of these it is. The step [fails in each run](actions.md#detections-events-and-searches) until the Lookup is there. Only a name that is fixed in the flow or comes from the profile's `config` is checked, not one that a run computes or that an activity or a child workflow reads. |
 | `running_version_loses` | The field that changes, such as `operations`, `shared_connections.crm`, `identity` or `dr_rules` | The policy requires a review, and it takes away something that [the version that runs until then](#while-an-update-waits-for-its-review) uses. The message says whether that version stops, or loses a way to start. |
 | `child_update_waits` | `children.<alias>` | An update of this child workflow is not approved yet, so the policy pins the child's version that runs now. After the approval, write this policy again. |
+| `wait_outlives_run` | `limits.run_seconds` | An approval, a signal, a sleep, a `collect`, a child or a poll may wait as long as a run may take, or longer: `run_seconds`, or 24 hours when it is not set. The run then ends first, without the steps that follow, and an `except NoAnswer` does not run. The message names the longest waits first. The time of `w.sleep` is checked when it is fixed in the code or comes from the profile's `config`. Give the wait a shorter timeout, or [raise `run_seconds`](requests.md). |
 
 One warning names at most four fields, and counts the others. A client that
 does not know a code shows its message. No warning does not prove that a
@@ -407,9 +468,36 @@ now.
   cases where [nothing runs until the approval](#while-an-update-waits-for-its-review). An approval is
   always for exactly the records that the release uses. If a record changes all
   the time, the workflow keeps waiting, so use records that rarely change.
-- If you put a record back as it was, the earlier release comes back. Its
-  approval still counts for at least a day; after that you may have to approve
-  it again. A denial or a revocation always stays.
+  [`renewed`](#who-may-approve-an-update) in the review and in the status names the
+  records that changed.
+- When another record changes while that release waits, the next start or
+  status read makes a new release with the records as they are then, and it
+  waits in its place. One approval is enough, and `renewed` lists the
+  records that changed since the last approval or save, within
+  [its limits](#who-may-approve-an-update). The release it
+  replaced leaves the queue of releases to review. It can still be denied,
+  but an approval of it is refused with `STATE_CHANGED`: its review target
+  has `can_review: false`, and `can_deny` stays as it was.
+- An approval looks at the records first. When one changed that the waiting
+  release uses, the approval is refused with `STATE_CHANGED`, and a new
+  release waits in its place: approve that one. `renewed` lists what changed.
+  When the records can't be read within 5 seconds, the approval counts. If
+  one had changed after all, the approved release starts nothing, and a new
+  one waits for its own review. That also ends the version before an update,
+  so nothing runs until the second approval. Once a changed record is found,
+  the answer can take longer, because it waits for the new release. A denial
+  never waits for this.
+- An update that waits while the version before it runs is made again in the
+  same way, when a record changed that only the update uses: at the next
+  status read, at a look at the update, or at the approval. A start doesn't
+  do it, because starts use the version before, which goes on meanwhile. One
+  approval is enough. When a record changed that the version before uses
+  too, nothing runs until the approval: see the cases in
+  [While an update waits for its review](#while-an-update-waits-for-its-review).
+- If you put a record back as it was, the earlier release comes back, and
+  nobody has to review the change that is gone. Its approval still counts for
+  at least a day; after that you may have to approve it again. A denial or a
+  revocation always stays, also one of the release that waited meanwhile.
 - A release that somebody denied or revoked is not replaced, and neither is one
   whose revocation was cleared without a new approval. A changed record never
   starts a workflow that somebody stopped.
@@ -462,6 +550,7 @@ If the connection or its Secret is what changed, an
 ```bash
 limacharlie --oid "$OID" workflow status get score-entity
 limacharlie --oid "$OID" workflow status list --limit 50
+limacharlie --oid "$OID" workflow status list --expired
 ```
 
 Status needs `workflow_policy.get`. A read changes nothing, with one
@@ -473,7 +562,7 @@ exception: when a connection, Secret or AI agent changed, it makes the
 | `ready` | New runs start on the selected release |
 | `awaiting_review` | The policy requires review and nobody has approved this release yet. `standing` says what runs until then. |
 | `paused` | The policy sets `paused` |
-| `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. Hive hides an expired record and deletes it soon after, so `expired` comes from the expiry that Workflows saw last, also of a policy that was turned off, and only in the status of that one workflow: the list of all workflows leaves it out. A start is refused with `NOT_ACTIVE`, and the sentence says that the expiry passed. A policy deleted before its expiry is not found. |
+| `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. Hive hides an expired record and deletes it soon after, so `expired` comes from the expiry that Workflows saw last, also of a policy that was turned off, and only in the status of that one workflow: the list of all workflows leaves it out, and `status list --expired` has it. A start is refused with `NOT_ACTIVE`, and the sentence says that the expiry passed. A policy deleted before its expiry is not found. |
 | `denied` | A reviewer denied this release |
 | `revoked` | The release was revoked, a [revocation](governance.md#revocation) covers it, or an [emergency stop](governance.md#emergency-stop) holds it. A stop also adds `stop`: read it first. |
 | `blocked` | A check failed after the write; read `reason` |
@@ -491,6 +580,13 @@ A workflow that is turned off or expired keeps its last release in the status:
 release it ran last, although nothing runs it now. `history` still lists its
 releases, also once Hive has deleted the expired record. Only the current
 release is gone: asking for it answers `POLICY_DISABLED`.
+
+`status list` leaves out the workflows whose policy expired. `status list
+--expired` lists only those, the last one that expired first, each as
+`status get` shows it. It takes no `--workflow`. A workflow shows up there
+about a minute after its policy expired, and `status get` says `expired` at
+once. It stays in the list until it has a policy again, so a policy that you
+meant to expire stays there too.
 
 When the workflow or its policy record is missing, `status get` answers
 `NOT_FOUND`, and names the missing record in `record`, with its `kind`
@@ -520,7 +616,8 @@ A blocked release carries `lift`, what brings it back:
 | `save` | Write the policy again, which authorizes it again |
 | `release` | A record that it uses changed, or the region no longer runs its package. For `STALE_REFERENCES`, restore or enable the record if it was deleted or disabled. For a table or another change that [still needs a save](#when-to-write-the-policy-again), write the policy again, which makes a new release; [`fleet save-policies`](multi-org.md#after-you-change-a-shared-record) does it in many organizations. A package that the region no longer runs needs a new build: publish and release a new version. |
 
-With `blocking_child`, `lift` is about that child workflow. `lift` is absent
+With `blocking_child`, `lift` is about that child workflow, except with the
+`remedy` `save_policy`. `lift` is absent
 when nothing blocks, while a revocation or a stop is in force (clear or lift
 it first), and when the policy is only paused or disabled.
 
@@ -536,8 +633,12 @@ a person has to do when that is not a review:
 | `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
-  when it has a `blocking_child`: a parent whose child somebody changed has
-  `save_policy`.
+  when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
+  child workflow that somebody changed, and the message names it; see the
+  message table below. The child itself may
+  be able to start. Of several children it is the one that needs the save,
+  and `lift` is `release`. There is no `stale_reference` then, also when a
+  record of the workflow itself changed: the same save accepts that.
 - It comes from the platform's own try to make the next release, so it names
   what stopped that. It is at most a minute old: a repair shows within a
   minute.
@@ -563,20 +664,24 @@ name. A run under way that asks a changed AI agent ends at the question with
 target's API key is a Secret, so a target reports `secret`. Only the policy's
 own records are named. When a child's record went stale, the parent names the
 child in `blocking_child`, and the child's status names the record. When
-several records changed, it is the one that `remedy` is about.
+several records changed, it is the one that `remedy` is about, and none when
+`remedy` is about a child workflow.
 `status get`, `status list`, `fleet status` and `release get` have the field.
 A connection, Secret or AI agent that changed but is still there is not named:
 reading the status or the live release already makes the new release.
 
 A start of such a release is refused with `STALE_REFERENCES`, `field`
 `<kind>s.<name>`, such as `tables.notes`, the same `remedy`, and a message
-that says what helps:
+that says what helps, as in the table below. The exception is a start that
+uses the version before an update while the update waits for its first
+decision: it is refused with `REVIEW_REQUIRED`; see
+[While an update waits for its review](#while-an-update-waits-for-its-review).
 
 | `remedy` | Message, for example |
 | --- | --- |
 | `restore_record` | "The Secret `crm-key` was removed, was disabled or cannot be read. Restore it or enable it." |
 | `correct_record` | "The connection `crm` changed and cannot be used as it is. Correct it." |
-| `save_policy` | "The table `notes` changed since this release was prepared. Save the policy again to accept the change." For a child workflow the field is `children.<name>`. |
+| `save_policy` | "The table `notes` changed since this release was prepared. Save the policy again to accept the change." When somebody changed a child workflow, for example one named `lookup`: "`lookup` changed. Save the policy again to accept the change.", with the field `children.lookup`. |
 | `publish_version` | "The connection `crm` changed since this release was prepared, and the policy selects another package than the published one. Publish that version again, or save the policy with the published one." |
 | `fix_child` | "The child workflow `lookup` cannot be started from this one now. Its own status says why, or its policy does not allow it (allow_subflow)." The field is `children.<name>`. |
 | none | "The table `notes` changed, was removed or was disabled since this release was prepared. Enable or restore it, or save the policy again to accept the change." |
@@ -614,7 +719,11 @@ If two people have to look at each change, give `workflow.approve` only to
 people who don't edit workflows.
 
 `can_review` says whether you may approve the release, and `can_deny`
-whether you may deny or revoke it. Both are true for every user and API key.
+whether you may deny or revoke it. Both are true for every user and API key,
+except that nobody can approve a release that
+[another one replaced](#when-to-write-the-policy-again). When `can_review` is
+false, `review target` says so on stderr: run `workflow status get` to find
+the release that waits now.
 A call that the platform can't tie to a user or an organization API key is
 refused with `DECIDER_NOT_ALLOWED`, because nobody could tell later who
 approved.
@@ -667,6 +776,23 @@ release, so you can see whose work you approve:
   first.
 - `approval_taken_back`: the last approval that somebody took back since
   then, with its release, who took it back and when.
+- `renewed`: nobody saved the policy for this release. Workflows made it
+  because records changed that the release before it used; see
+  [When to write the policy again](#when-to-write-the-policy-again).
+  `records`, at most 32, names them, each with its `kind` (`connection`,
+  `table`, `secret` or `ai_agent`), the `name` of the Hive record, and
+  `child`, the child workflow whose policy names it, at any level. Without
+  `child` it is a record of this workflow. When the release before it waited
+  for a review too, `records` also has what changed for that one, so it may
+  name a record that was put back since. `more` counts the records left out
+  of `records`, also one whose name is longer than 256 bytes or holds a
+  control character. After several changes in a row, `more` may be a few
+  short, so a long list can lack a record that changed. A connection made
+  again with the same settings, together
+  with its Secret, shows as the Secret alone. `status get` and `status
+  list` have `renewed` too, while the release waits for its first decision.
+  The CLI also says it in words on stderr, for example "made again because
+  the Secret crm-key changed".
 - `expires_at_ms`: when the policy expires, if it does.
 
 When you save the policy while somebody else's update waits for its review,
@@ -729,7 +855,14 @@ before may do only what its own policy and the saved policy both allow:
 - The version before was denied or revoked. An even older version never takes
   its place.
 - A connection, Secret or AI agent that the version before uses
-  [changed](#when-to-write-the-policy-again) since it was approved.
+  [changed](#when-to-write-the-policy-again) since it was approved. Then
+  `standing` is `blocked` with `STALE_REFERENCES`. The status of the workflow
+  is about the update: `awaiting_review` with `lift: approve`, and `renewed`
+  names the record. A start is refused with `REVIEW_REQUIRED`, without
+  `field` or `remedy`. Approve the update, or put the record back as it was:
+  then the version before runs again by itself. If somebody denies the
+  update, the status is `denied` with `lift: approve`, and a start is refused
+  with `STALE_REFERENCES`, with `field` and a message that name the record.
 
 **After the approval, there is no way back by itself.** The approval ends the
 version before for good. When somebody denies or revokes the update later,
