@@ -486,12 +486,17 @@ these fields only:
 
 Any other field fails the step, so don't pass the whole result of
 `detection.get@1`, which also has `detect`, `detect_mtd`, `routing` and
-`found`. Take `detection_id`, `cat`, `source`, `priority` and `sid` from it,
-and `hostname` from its `routing`:
+`found`. Check `found` first: a detection that doesn't exist has no `cat`
+that a case can take. Then take `detection_id`, `cat`, `source`, `priority`
+and `sid` from it, and `hostname` from its `routing`. In an activity whose
+read `detection` is `detection.get@1`:
 
 ```python
-detection = {k: found[k] for k in ("detection_id", "cat", "source", "priority", "sid")}
-detection["hostname"] = found["routing"].get("hostname", "")
+det = ctx.read("detection", {"detection_id": inputs["detection_id"]}, key="det")
+if not det["found"]:
+    return {"detection": None}
+detection = {k: det[k] for k in ("detection_id", "cat", "source", "priority", "sid")}
+detection["hostname"] = det["routing"].get("hostname", "")
 ```
 
 The new case shows these values as the workflow gave them: Cases does not
@@ -848,7 +853,7 @@ These reads use `lc@1`.
 
 | Operation | Takes | Returns | Needs |
 | --- | --- | --- | --- |
-| `detection.get@1` | `detection_id` | `cat`, `sid`, `source`, `priority`, `ts_ms`, `detect_mtd`, `routing`, `found`, and `detect`, the event that the rule matched | `insight.det.get` |
+| `detection.get@1` | `detection_id` | `detection_id`, `cat`, `sid`, `source`, `priority`, `ts_ms`, `detect_mtd`, `routing`, `found`, and `detect`, the event that the rule matched | `insight.det.get` |
 | `event.around@2` | `detection_id`, `before_s` and `after_s` (0 to 600), `limit` (1 to 200), and `event_types` (up to 4) | The sensor's events (`rows`) closest to the detection, with `sid`, `start_ms`, `end_ms`, `partial`, `complete_from_ms` and `complete_until_ms` | `insight.det.get`, `insight.evt.get` |
 | `search.query@2` | `query`, `start_ms`, `end_ms`, `stream` (`event`, `detect` or `audit`), `limit` (1 to 100, 10 by default) and `cursor` for the next page | One page of `rows`, `count`, `cursor`, `stopped` and `missing`; see [Read a search in pages](#read-a-search-in-pages) | `insight.evt.get` |
 | `ioc.prevalence@1` | `type` and `name` of an indicator | Hosts that saw it 0-1, 1-7, 7-30 and 30-365 days ago, and `seen` | `insight.evt.get` |
