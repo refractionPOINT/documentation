@@ -472,8 +472,8 @@ To let the workflow decide which detections become cases, set
 to it.
 
 `detection` is what the workflow knows of the detection, from its trigger or
-from [`detection.get@1`](#detections-events-and-searches), with the names
-that `detection.get@1` uses:
+from [`detection.get@1`](#detections-events-and-searches). Build it with
+these fields only:
 
 | Field | Required | Value |
 | --- | --- | --- |
@@ -484,9 +484,18 @@ that `detection.get@1` uses:
 | `sid` | no | The sensor ID, up to 128 characters |
 | `hostname` | no | Up to 512 characters |
 
-No other field is taken. The new case shows these values as the workflow
-gave them: Cases does not compare them with the stored detection. An empty
-text counts as none.
+Any other field fails the step, so don't pass the whole result of
+`detection.get@1`, which also has `detect`, `detect_mtd`, `routing` and
+`found`. Take `detection_id`, `cat`, `source`, `priority` and `sid` from it,
+and `hostname` from its `routing`:
+
+```python
+detection = {k: found[k] for k in ("detection_id", "cat", "source", "priority", "sid")}
+detection["hostname"] = found["routing"].get("hostname", "")
+```
+
+The new case shows these values as the workflow gave them: Cases does not
+compare them with the stored detection. An empty text counts as none.
 
 `severity` is `critical`, `high`, `medium`, `low` or `info`. Without it,
 the case takes its severity from the detection's `priority`, else `low`. A
@@ -873,7 +882,8 @@ These reads use `lc@1`.
   with `invalid_request`.
 - `detection.get@1` returns the event that the rule matched in `detect`, as
   the detection holds it: `{"event": {...}, "routing": {...}}`. An event over
-  48 KiB is left out whole, and `detect_omitted: "too_large"` says so. A
+  48 KiB, or one that would make the answer pass 64 KiB, is left out whole,
+  and `detect_omitted: "too_large"` says so. A
   detection without an event, or one that is not found, has neither field.
   For a larger event, let the rule pass what you need in `inputs`, such as
   `event: {$path: detect/event}`, within the size limits of a start; see
@@ -982,8 +992,9 @@ def hosts_that_ran(ctx, inputs):
     return {"hosts": [{"host": h, "sid": s} for h, s in hosts], "complete": complete(found)}
 ```
 
-The activity reads one page. When it is not `complete`, there may be more
-hosts: [read the next pages](#read-a-search-in-pages) with the `cursor`.
+The activity reads one page: its read has `max_calls = 1` and no `/cursor` in
+the `projection`. When it is not `complete`, there may be more hosts. To get
+them, set up the read as in [Read a search in pages](#read-a-search-in-pages).
 
 Each row has `mtd`, with the event's `id`, its time `ts` in milliseconds and
 its `stream`, and `data`. Without the last part of the query, `data` is the
