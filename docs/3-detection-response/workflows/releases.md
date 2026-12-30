@@ -110,7 +110,7 @@ idempotency key.
   `timed_out` is a build that ran and did not end in its time.
 - A build whose time ended because no sandbox was free, for the build or for
   one of its hosted tests, fails with `no_sandbox`. That says nothing about
-  the source: publish it again.
+  the source: publish again with a new key.
 - When the source does not compile, the build names each mistake with its
   `code`, a `message`, a `hint` and the place in the file or the suite, as
   `limacharlie workflow validate` does; see
