@@ -59,7 +59,7 @@ Each feedback request can include optional JSON data per choice. When the respon
 
 ### Response Data
 
-The response is delivered to a playbook as its `data`, to an `ai_agent` session as a JSON block appended to the agent's prompt, and to a `case` as a note. These fields describe it:
+The response is delivered to a playbook in its `data["data"]`, to an `ai_agent` session as a JSON block appended to the agent's prompt, and to a `case` as a note. These fields describe it:
 
 | Field | Present | Meaning |
 |-------|---------|---------|
@@ -318,6 +318,12 @@ A playbook can request approval during execution. This example uses the [Python 
 from limacharlie.sdk.extensions import Extensions
 
 def playbook(sdk, data):
+    if not sdk:
+        return {"error": "LC API key required"}
+
+    # The values passed by whoever started the playbook.
+    context = data.get("data") or {}
+
     # Request human approval with a 5-minute timeout.
     # On SDK v5, sdk is a limacharlie.sdk.organization.Organization instance.
     response = Extensions(sdk).request(
@@ -325,10 +331,10 @@ def playbook(sdk, data):
         "request_simple_approval",
         {
             "channel": "ops",
-            "question": f"Isolate host {data.get('hostname', 'unknown')}?",
+            "question": f"Isolate host {context.get('hostname', 'unknown')}?",
             "feedback_destination": "playbook",
             "playbook_name": "handle-isolation-response",
-            "approved_content": {"action": "isolate", "sid": data.get("sid")},
+            "approved_content": {"action": "isolate", "sid": context.get("sid")},
             "denied_content": {"action": "skip"},
             "timeout_seconds": 300,
             "timeout_choice": "denied",
@@ -338,7 +344,7 @@ def playbook(sdk, data):
     # The response will trigger the handle-isolation-response playbook
     # when the human responds (or after 5 minutes with choice="denied"
     # and responder="timeout").
-    return {"request_id": response.get("request_id")}
+    return {"data": {"request_id": response["data"]["request_id"]}}
 ```
 
 ## Response Flow
