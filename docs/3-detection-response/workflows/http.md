@@ -577,7 +577,7 @@ The `workflow_connection` record has these fields:
 | `bearer` | The token | `Authorization: Bearer <token>` |
 | `basic` | `user:password` | `Authorization: Basic ...` |
 | `api_key` | The key | The key alone, in `header` |
-| `oauth2` | JSON: `client_id` and `client_secret`, and a `refresh_token` only when the service wants one. With `client_auth: private_key_jwt`: `client_id`, `private_key`, and `key_id` or `certificate`. Never a `scope`: it belongs in the connection. | `Authorization: Bearer <access token>`. See [Sign in with a client ID and secret](#sign-in-with-a-client-id-and-secret) and [Sign in with a private key](#sign-in-with-a-private-key). |
+| `oauth2` | JSON: `client_id` and `client_secret`, and a `refresh_token` only when the service wants one. With `client_auth: private_key_jwt`: `client_id`, `private_key`, and `key_id` or `certificate`. Never a `scope`: it belongs in the connection. | `Authorization: Bearer <access token>`, or `Authorization: DPoP <access token>` with a `DPoP` header when the service asks for [DPoP](#sign-in-with-a-client-id-and-secret). See [Sign in with a client ID and secret](#sign-in-with-a-client-id-and-secret) and [Sign in with a private key](#sign-in-with-a-private-key). |
 | `aws` | JSON: `access_key_id` and `secret_access_key`, and `session_token` for a temporary key | An AWS signature. See [Sign in to AWS](#sign-in-to-aws). |
 | `google_service_account` | The key file of the service account, the whole JSON as Google gave it | `Authorization: Bearer <access token>`. See [Sign in to Google Cloud and Google Workspace](#sign-in-to-google-cloud-and-google-workspace). |
 
@@ -737,7 +737,9 @@ too: `kind: api_key`, `header: Authorization` and a Secret that holds
 - **DPoP** (Demonstrating Proof of Possession) needs nothing from you. When
   the service asks for it, Workflows sends the proof with the token request
   and with each call. There is no field for it in the connection or the
-  Secret.
+  Secret. When DPoP is turned on or off at the service later, the connection
+  needs no change either: a call can fail once or twice, and calls work again
+  about ten seconds later.
 
 ### Sign in with a private key
 
@@ -1006,6 +1008,11 @@ service wrote:
 Most codes have the cause after a dot, such as `token_refused.invalid_client` or
 `credential_incomplete.aws_secret`, and `detail` says what to correct. New causes
 can come, so a script should compare what is before the dot.
+
+`token_refused.dpop` is the one cause with nothing to correct: the token
+service doesn't accept the proof of possession (DPoP) that LimaCharlie made for
+the token. Nothing in the connection or its Secret is wrong. Try again, and
+contact support when it stays.
 
 Nothing was done at the service itself in any of these cases, so the operation
 key of a send stays free: correct the Secret or the connection, and start again.
