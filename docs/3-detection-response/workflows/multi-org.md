@@ -341,6 +341,10 @@ or up to 10,000 explicit `--oid` values. You can combine a group and explicit
 IDs, and without either you get every organization you can read. Filtering
 happens on the server, and a policy write shows up on the next call. Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
+A release that waits for its review because a connection, Secret or AI agent
+changed has [`renewed`](releases.md#who-may-approve-an-update). Stderr names
+the records, with one line for all organizations where the same records
+changed.
 
 To check a rollout, add `--expect` with the package you released:
 
