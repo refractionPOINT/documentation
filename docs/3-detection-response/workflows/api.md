@@ -95,9 +95,9 @@ A refused request says why, what it is about and what is allowed:
 }
 ```
 
-Send `Accept: application/json; errors=detailed` to get `message` and every
-reason. Without it, the answer has no `message` and leaves out most reasons.
-The CLI, both SDKs and the MCP server send it for you.
+Every refusal on a Workflows route has `reason_code` and `message`, with no
+header needed. A route that a signature protects, such as a webhook, refuses
+a wrong request in the same form.
 
 - Use `error_code`, `reason_code` and `field` in code, and show `message` to
   people. Accept reasons you do not know: new ones can be added.
@@ -162,7 +162,7 @@ The CLI, both SDKs and the MCP server send it for you.
 | `REVIEW_REQUIRED` | The release waits for a [review](releases.md#optional-review), and no version before it can run. Or the start uses something that only the waiting update allows, which `field` names. |
 | `RELEASE_DENIED`, `RELEASE_REVOKED` | A reviewer denied the release, or it was revoked. Writing the same policy again does not help. |
 | `WORKFLOW_STOPPED` | An [emergency stop](governance.md#emergency-stop) holds the workflow. Starts, signals and answers are refused, and nothing is kept for later. It ends when someone lifts the stop. |
-| `NOT_SUPPORTED` | Comes with `unavailable` and 503. Nothing was done: the region cannot do this yet, such as a stop, `find` or the changes of a run. Sending the request again right away does not help; try again after the region was updated. `retryable: false` does not single it out, because a region that did not answer has it too: only `reason_code` tells them apart, so send the `Accept` header above. |
+| `NOT_SUPPORTED` | Comes with `unavailable` and 503. Nothing was done: the region cannot do this yet, such as a stop, `find` or the changes of a run. Sending the request again right away does not help; try again after the region was updated. `retryable: false` does not single it out, because a region that did not answer has it too: only `reason_code` tells them apart. |
 | `STALE_REFERENCES` | A record that the release uses was deleted or disabled, or it changed in a way that [still needs a policy write](releases.md#when-to-write-the-policy-again), such as a recreated table. `remedy` says what helps, as in [the status](releases.md#check-activation-status): restore or enable the record, correct it, write the policy again, or publish the version again. If a table lost a column that the workflow uses, [add the column again](data.md#change-the-columns-of-a-table). A changed connection, Secret or `ai_agent` record needs no write: the next start makes a new release; with `require_review`, approve it. |
 | `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began |
 | `POLICY_DISABLED` | The policy is turned off or has expired, so there is no current release. The activation status still shows the last one, and the release history still answers. A run's recording and its evidence can't be read either until the policy is on again; only someone who could read them otherwise gets this reason. |
