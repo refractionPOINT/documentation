@@ -147,7 +147,7 @@ warns about such a rule when it syncs it.
 detect:
   target: detection
   op: exists
-  path: cat
+  path: priority
 respond:
   - action: start workflow
     workflow: score-entity
@@ -162,6 +162,11 @@ respond:
 Critical detections start scoring at once. A low-priority detection starts
 a run that waits 15 minutes while more detections for the same host queue
 up. A later critical detection for that host wakes it.
+
+The rule matches only detections that have a `priority`, because a
+detection has one only when the rule that raised it set it. A `$path` has no
+default: on a detection without `priority`, this start would be refused with
+`inputs_missing`. See [Fields that can be missing](#fields-that-can-be-missing).
 
 On `target: detection` the detection's fields are at the top level: write
 `.priority`, `.routing.hostname`, `.detect_id` and `$path: priority`, not
@@ -270,18 +275,19 @@ a refusal never leads to another event.
 
 Each of our servers sends `workflow_trigger_refused` at most once a minute
 for a rule and reason. An organization whose sensors are spread over several
-servers can therefore get several in the same minute. Only a start given up because Workflows didn't
-answer is reported at most once in 10 minutes for a rule and reason in the
-whole region. A rule that sends a message or opens a ticket for each event
-needs its own `suppression`, as in the example below.
+servers can therefore get several in the same minute. Only a start given up
+because Workflows didn't take it after several tries, with `ENGINE_UNAVAILABLE`,
+`REGION_PAUSED` or `CAPACITY_BUSY`, is reported at most once in 10 minutes for
+a rule and reason in the whole region. A rule that sends a message or opens a
+ticket for each event needs its own `suppression`, as in the example below.
 
 The event is not yet sent in every region: it reaches the remaining ones with
 the next update of the rule engine. Until then, the error list has these
 refusals in every region.
 
 To hear about these, add a rule on the `deployment` stream. This one raises
-at most one detection every 10 minutes for each rule and reason, so your usual
-outputs carry it without a flood:
+at most one detection every 10 minutes for each rule, workflow and reason, so
+your usual outputs carry it without a flood:
 
 ```yaml
 detect:
@@ -299,14 +305,16 @@ respond:
       keys:
         - workflow-start-refused
         - '{{ .event.rule }}'
+        - '{{ .event.workflow }}'
         - '{{ .event.reason }}'
 ```
 
 The event has `rule`, `workflow`, `reason` and `home_oid`. To hear only about
 a field that a rule needs and an alert lacks, match `event/reason` against
-`inputs_missing` and `field_missing`. See
+`inputs_missing` and `field_missing`. The rule in
 [Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel)
-for one rule that covers every Workflows event.
+covers every Workflows event, with one detection for each event. When you use
+both, take `workflow_trigger_refused` out of that rule's `events`.
 
 | Reason | Cause |
 | --- | --- |

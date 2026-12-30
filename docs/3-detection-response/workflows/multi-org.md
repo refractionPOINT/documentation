@@ -785,7 +785,7 @@ In each tenant organization, add `org` to the action:
 detect:
   target: detection
   op: exists
-  path: cat
+  path: priority
 respond:
   - action: start workflow
     workflow: score-entity
@@ -798,8 +798,9 @@ respond:
       priority: {$path: priority}
 ```
 
-A detection without a hostname fails this action, because `key` has nothing
-to use. See [Fields that can be missing](triggers.md#fields-that-can-be-missing).
+The rule matches only detections with a `priority`, which the action reads.
+A detection without a hostname still fails this action, because `key` has
+nothing to use. See [Fields that can be missing](triggers.md#fields-that-can-be-missing).
 
 In the home organization, list the tenants and the rule name in the policy:
 

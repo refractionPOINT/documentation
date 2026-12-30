@@ -570,7 +570,7 @@ Experimental. Starts one run of a [workflow](../3-detection-response/workflows/i
 | `flush` | `true`, `false`, or a template rendering `true`, `false` or nothing. The start is due now and wakes the owner of its key. |
 | `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, so an organization API key cannot save the rule: see [Save the rule in each tenant](../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant). The home policy must list the rule's organization in `source_orgs`. |
 
-On `target: detection` the detection's fields are at the top level (`.priority`, `.routing.hostname`, `.detect_id`, `$path: priority`), and its original event is under `detect/`. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
+On `target: detection` the detection's fields are at the top level (`.priority`, `.routing.hostname`, `.detect_id`, `$path: priority`), and its original event is under `detect/`. A detection has `priority` only when its rule set it, and a `$path` has no default. So put this example in a rule that matches only such detections, with `op: exists` and `path: priority`. Otherwise the start is refused with `inputs_missing`. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
 
 ---
 
