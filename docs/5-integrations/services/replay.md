@@ -238,9 +238,11 @@ How the lookups are resolved:
 
 Limits:
 
-- up to 32 lookups read from the Organization per request
-- up to 250,000 indicators per lookup
-- the lookups a rule reads, inline and from the Organization together, must be at most 512 KiB once compressed. As a guide, 90,000 random IP addresses fit and 100,000 do not
+- up to 32 lookups in total per request, inline and from the Organization together
+- up to 250,000 indicators per lookup, and 500,000 across all the lookups of the request
+- the lookups of the request, inline and from the Organization together, must be at most 512 KiB once compressed. As a guide, 90,000 random IP addresses fit and 100,000 do not
+
+These limits apply when the request reads at least one lookup from the Organization. A request whose lookups are all supplied inline keeps the [inline limits](#lookups-in-replay), even if it sets `use_org_lookups`.
 
 Errors fail the request before any events are processed, and the response's `error` explains why. Check `error` rather than relying on the HTTP status, which is `400` for some causes and `200` for others:
 
@@ -444,8 +446,9 @@ This rule checks the destination IPs of `NETWORK_CONNECTIONS` events against two
   },
   "event_source": {
     "sensor_events": {
+      "sid": "YOUR_SENSOR_ID",
       "start_time": 1700000000,
-      "end_time": 1700086400
+      "end_time": 1700003600
     }
   },
   "lookups": {
