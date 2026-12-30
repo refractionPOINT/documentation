@@ -300,7 +300,9 @@ A run that handled a failure ends `completed`, not plain green:
 A failure that no handler catches ends the run. Two things report it:
 
 - Every top-level run that ends `failed`, `timed_out` or `blocked` emits
-  `workflow_run_failed` into the `deployment` stream, with no setting. A
+  `workflow_run_failed` into the `deployment` stream, with no setting. A run
+  that a person denied is [no failure](operations.md#a-run-that-a-person-denied)
+  and emits nothing. A
   child's failure shows in its parent. A run whose action has an outcome that
   nobody knows has not failed: it emits `workflow_run_unclear`. A ready D&R
   rule on these and the other events is in
