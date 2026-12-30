@@ -373,8 +373,11 @@ wait in the last hour, in `starts_held_last_hour`, and the
 [`workflow_starts_late`](operations.md#health-events) event has
 `reason: start_pace`, with `count`, `late_ms` and `too_old`. Waiting does
 not change the health `state`, which stays `ok`. `starts_dropped_last_hour`
-counts the starts that were dropped. No number says how many starts wait
-right now.
+counts the rule starts that were dropped. Each of them also counts in
+`lost_starts_last_hour` and makes `state` `alerting`, for as long as it is
+counted: this clock hour and the one before. A webhook or API start refused
+with `CAPACITY_BUSY` is in neither number. No number says how many starts
+wait right now.
 
 ### Alerts above an hourly limit
 

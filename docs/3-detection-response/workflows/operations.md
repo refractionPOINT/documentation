@@ -696,7 +696,8 @@ went through the queue for late starts. Each is missing when there is none.
 - `lost_starts_last_hour`: the starts that never ran, because they waited
   longer than `max_start_delay_seconds` allows, came to their last try, or
   could not be queued. With one, `state` is `alerting`, also when `alerts`
-  is empty. A start that the policy refuses is not in it.
+  is empty. A start that the policy refuses is not in it. Every start in
+  `starts_dropped_last_hour` is in it too, but not the other way round.
 - `last_lost_start_ms`: when the last one was lost.
 
 `starts_waiting_for_limit` has one entry for each hourly limit that holds
