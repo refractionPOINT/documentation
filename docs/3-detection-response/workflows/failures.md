@@ -318,7 +318,10 @@ Set both the handler and the alert. The alert reports what no handler can
 catch: a revoked permission, an unknown outcome, and a failure in the
 handler itself. A denial by a person is
 [no failure](operations.md#a-run-that-a-person-denied) and sends nothing:
-handle it with `except Denied`. `limacharlie workflow init` writes
+handle it with `except Denied` where a handler can catch it. A denial below
+a map, group or child, or one made after the policy changed, ends the run
+`blocked` with `denied`, and no handler sees it. Find such runs with
+`workflow run list --state blocked`. `limacharlie workflow init` writes
 `deployment/grants.json`, a start for the policy with `monitor.failures`,
 `monitor.approvals` and the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
 what you don't need: `workflow render` refuses the file while it still has
