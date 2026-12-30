@@ -158,12 +158,12 @@ The response has two actions: report the detection, and request approval via ext
 
 Create a playbook named `handle-isolation-decision` in the Playbooks section (Automation > Playbooks in the web UI), or via Infrastructure as Code.
 
-This playbook receives the feedback response and either isolates the host or tags it for monitoring.
+This playbook receives the feedback response and either isolates the host or tags it for monitoring. It uses the [Python SDK v5](../extensions/limacharlie/playbook.md#python-sdk-version), so keep the **Python SDK** selector on v5.
 
 ### Playbook Code
 
 ```python
-from limacharlie.Sensor import Sensor
+from limacharlie.sdk.sensor import Sensor
 
 def playbook(sdk, data):
     if not sdk:
@@ -184,7 +184,7 @@ def playbook(sdk, data):
 
     if action == "isolate":
         # Isolate the host from the network.
-        sensor.isolateNetwork()
+        sensor.isolate()
 
         # Generate a detection so this shows up in the Detections view.
         return {
@@ -203,7 +203,7 @@ def playbook(sdk, data):
         }
     else:
         # Tag the host for enhanced monitoring instead of isolating.
-        sensor.tag("cred-tool-monitor", ttl=86400)
+        sensor.add_tag("cred-tool-monitor", ttl=86400)
 
         return {
             "data": {
@@ -238,8 +238,9 @@ hives:
   playbook:
     handle-isolation-decision:
       data:
+        sdk_version: "5"
         python: |-
-          from limacharlie.Sensor import Sensor
+          from limacharlie.sdk.sensor import Sensor
 
           def playbook(sdk, data):
               if not sdk:
@@ -259,7 +260,7 @@ hives:
               sensor = Sensor(sdk, sid)
 
               if action == "isolate":
-                  sensor.isolateNetwork()
+                  sensor.isolate()
                   return {
                       "data": {
                           "action": "isolated",
@@ -275,7 +276,7 @@ hives:
                       "cat": "Credential-Tool-Host-Isolated",
                   }
               else:
-                  sensor.tag("cred-tool-monitor", ttl=86400)
+                  sensor.add_tag("cred-tool-monitor", ttl=86400)
                   return {
                       "data": {
                           "action": "monitoring",

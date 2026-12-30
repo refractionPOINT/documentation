@@ -3,9 +3,10 @@
 > LimaCharlie LABS
 
 !!! note "Choosing the Python SDK version"
-    Each playbook runs on either the LimaCharlie [Python SDK v4](../../../6-developer-guide/sdks/python-sdk-v4.md)
-    (the default) or the [Python SDK v5](../../../6-developer-guide/sdks/python-sdk.md).
-    Existing playbooks keep running on v4. See [Python SDK version](#python-sdk-version) below to opt a playbook into v5.
+    Each playbook runs on either the LimaCharlie [Python SDK v5](../../../6-developer-guide/sdks/python-sdk.md)
+    or the older [Python SDK v4](../../../6-developer-guide/sdks/python-sdk-v4.md).
+    The web app creates new playbooks on v5. A playbook without a stored version runs on v4, so set `sdk_version: "5"`
+    when you create one through the API, CLI or Infrastructure as Code. See [Python SDK version](#python-sdk-version) below.
 
 The Playbook Extension allows you to execute Python playbooks within the context of your Organization in order to automate tasks and customize more complex detections.
 
@@ -137,7 +138,7 @@ These checks start as soon as the organization has at least one sensor or Hive r
 
 A playbook is a normal python script. The only required component is a top level function called `playbook` which takes 2 arguments:
 
-- `sdk`: an instance of the LC Python SDK, pre-authenticated to the relevant Organization based on the credentials provided, if any, `None` otherwise. With SDK v4 (the default) it is a `limacharlie.Manager`; with SDK v5 it is a `limacharlie.sdk.organization.Organization`. See [Python SDK version](#python-sdk-version).
+- `sdk`: an instance of the LC Python SDK, pre-authenticated to the relevant Organization based on the credentials provided, if any, `None` otherwise. With SDK v5 it is a `limacharlie.sdk.organization.Organization`; with SDK v4 it is a `limacharlie.Manager`. See [Python SDK version](#python-sdk-version).
 - `data`: the extension request that started the playbook. The optional JSON dictionary provided as context is in `data["data"]`; the other keys, such as `name` and `credentials`, come from the request itself. When the request has `credentials`, `data["credentials"]` holds the short-lived token exchanged from that API key (the same one `sdk` uses), so a playbook can call the LimaCharlie API directly with it as a `Bearer` token.
 
 The token is never published by the run: wherever it appears in what the playbook returns, raises or prints, it is replaced with `[REDACTED]`. That covers the `run_success`, `run_error` and `playbook_detection` events, the response to the caller, error messages and the playbook's output. Only the exact token is replaced, and only in what the Playbook extension publishes: anything the playbook itself sends elsewhere, such as a webhook, is sent as written.
@@ -176,7 +177,7 @@ The optional `sdk_version` field of the playbook record selects the Python SDK t
 | absent, `""` or `"4"` | [Python SDK v4](../../../6-developer-guide/sdks/python-sdk-v4.md) | `limacharlie.Manager` |
 | `"5"` | [Python SDK v5](../../../6-developer-guide/sdks/python-sdk.md) | `limacharlie.sdk.organization.Organization` |
 
-Any other value is rejected when the playbook is saved. In the web app, choose the version with the **Python SDK** selector in the playbook editor. Through the API, CLI or Infrastructure as Code, set `sdk_version` next to `python` in the record's data (see [Infrastructure as Code](#infrastructure-as-code)).
+Any other value is rejected when the playbook is saved. In the web app, the **Python SDK** selector in the playbook editor starts on v5 for a new playbook and shows the stored version for an existing one (v4 when none is stored). Through the API, CLI or Infrastructure as Code, nothing is filled in for you: set `sdk_version` next to `python` in the record's data (see [Infrastructure as Code](#infrastructure-as-code)).
 
 Things to know about SDK v5 playbooks:
 
@@ -207,7 +208,7 @@ def playbook(sdk, data):
   }
 ```
 
-The examples below use SDK v4.
+The examples below use SDK v5.
 
 ### Example playbook
 
@@ -216,11 +217,15 @@ The following is a sample playbook that sends a webhook to an external product w
 ```python
 import json
 import urllib.request
-import limacharlie
+
+from limacharlie.sdk.hive import Hive
 
 def playbook(sdk, data):
+  if not sdk:
+    return {"error": "LC API key required"}
+
   # Get the secret we need from LimaCharlie.
-  mySecret = limacharlie.Hive(sdk, "secret").get("my-secret-name").data["secret"]
+  mySecret = Hive(sdk, "secret").get("my-secret-name").data["secret"]
 
   # Send the Webhook with the context passed to the playbook (data["data"]),
   # not the whole request, which also holds the credentials.
@@ -264,14 +269,13 @@ def playbook(sdk, data):
   threshold = 3600  # 1 hour in seconds
 
   missing_sensors = []
-  # Manager.sensors() is a v4 generator yielding Sensor objects.
-  for sensor in sdk.sensors():
-    info = sensor.getInfo()
+  # Organization.list_sensors() is a v5 generator yielding sensor dicts.
+  for info in sdk.list_sensors():
     # "alive" is the last time the sensor was seen online, in UTC.
     last_seen = datetime.strptime(info["alive"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
     if (current_time - last_seen) > threshold:
       missing_sensors.append({
-        "sid": sensor.sid,
+        "sid": info["sid"],
         "hostname": info.get('hostname', 'unknown')
       })
 
@@ -341,29 +345,6 @@ hives:
     playbook:
         my-playbook:
             data:
-                python: |-
-                    def playbook(sdk, data):
-                        if not sdk:
-                            return {"error": "LC API key required to list sensors"}
-                        return {
-                            "data": {
-                                "sensors": [s.getInfo() for s in sdk.sensors()]
-                            }
-                        }
-            usr_mtd:
-                enabled: true
-                expiry: 0
-                tags: []
-                comment: ""
-```
-
-To run a playbook on the Python SDK v5, add `sdk_version: "5"` to its data:
-
-```yaml
-hives:
-    playbook:
-        my-v5-playbook:
-            data:
                 sdk_version: "5"
                 python: |-
                     def playbook(sdk, data):
@@ -380,6 +361,8 @@ hives:
                 tags: []
                 comment: ""
 ```
+
+Without `sdk_version`, the playbook runs on the Python SDK v4.
 
 ## Billing
 

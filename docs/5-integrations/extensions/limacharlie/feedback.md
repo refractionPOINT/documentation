@@ -312,13 +312,15 @@ The `timeout_seconds: 300` and `timeout_choice: "denied"` ensure the rule auto-d
 
 ### Playbook Example
 
-A playbook can request approval during execution:
+A playbook can request approval during execution. This example uses the [Python SDK v5](playbook.md#python-sdk-version):
 
 ```python
+from limacharlie.sdk.extensions import Extensions
+
 def playbook(sdk, data):
     # Request human approval with a 5-minute timeout.
-    # sdk is a limacharlie.Manager instance.
-    response = sdk.extensionRequest(
+    # On SDK v5, sdk is a limacharlie.sdk.organization.Organization instance.
+    response = Extensions(sdk).request(
         "ext-feedback",
         "request_simple_approval",
         {
