@@ -547,6 +547,7 @@ If the connection or its Secret is what changed, an
 ```bash
 limacharlie --oid "$OID" workflow status get score-entity
 limacharlie --oid "$OID" workflow status list --limit 50
+limacharlie --oid "$OID" workflow status list --expired
 ```
 
 Status needs `workflow_policy.get`. A read changes nothing, with one
@@ -558,7 +559,7 @@ exception: when a connection, Secret or AI agent changed, it makes the
 | `ready` | New runs start on the selected release |
 | `awaiting_review` | The policy requires review and nobody has approved this release yet. `standing` says what runs until then. |
 | `paused` | The policy sets `paused` |
-| `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. Hive hides an expired record and deletes it soon after, so `expired` comes from the expiry that Workflows saw last, also of a policy that was turned off, and only in the status of that one workflow: the list of all workflows leaves it out. A start is refused with `NOT_ACTIVE`, and the sentence says that the expiry passed. A policy deleted before its expiry is not found. |
+| `disabled` | The policy record is disabled, or its expiry passed. `disabled_because` says which: `turned_off`, or `expired` with the time in `expired_at_ms`. When both hold, it is `turned_off`. Hive hides an expired record and deletes it soon after, so `expired` comes from the expiry that Workflows saw last, also of a policy that was turned off, and only in the status of that one workflow: the list of all workflows leaves it out, and `status list --expired` has it. A start is refused with `NOT_ACTIVE`, and the sentence says that the expiry passed. A policy deleted before its expiry is not found. |
 | `denied` | A reviewer denied this release |
 | `revoked` | The release was revoked, a [revocation](governance.md#revocation) covers it, or an [emergency stop](governance.md#emergency-stop) holds it. A stop also adds `stop`: read it first. |
 | `blocked` | A check failed after the write; read `reason` |
@@ -576,6 +577,13 @@ A workflow that is turned off or expired keeps its last release in the status:
 release it ran last, although nothing runs it now. `history` still lists its
 releases, also once Hive has deleted the expired record. Only the current
 release is gone: asking for it answers `POLICY_DISABLED`.
+
+`status list` leaves out the workflows whose policy expired. `status list
+--expired` lists only those, the last one that expired first, each as
+`status get` shows it. It takes no `--workflow`. A workflow shows up there
+about a minute after its policy expired, and `status get` says `expired` at
+once. It stays in the list until it has a policy again, so a policy that you
+meant to expire stays there too.
 
 When the workflow or its policy record is missing, `status get` answers
 `NOT_FOUND`, and names the missing record in `record`, with its `kind`
@@ -708,7 +716,11 @@ If two people have to look at each change, give `workflow.approve` only to
 people who don't edit workflows.
 
 `can_review` says whether you may approve the release, and `can_deny`
-whether you may deny or revoke it. Both are true for every user and API key.
+whether you may deny or revoke it. Both are true for every user and API key,
+except that nobody can approve a release that
+[another one replaced](#when-to-write-the-policy-again). When `can_review` is
+false, `review target` says so on stderr: run `workflow status get` to find
+the release that waits now.
 A call that the platform can't tie to a user or an organization API key is
 refused with `DECIDER_NOT_ALLOWED`, because nobody could tell later who
 approved.
@@ -774,8 +786,10 @@ release, so you can see whose work you approve:
   control character. After several changes in a row, `more` may be a few
   short, so a long list can lack a record that changed. A connection made
   again with the same settings, together
-  with its Secret, shows as the Secret alone. `status get` has `renewed`
-  too, while the release waits for its first decision.
+  with its Secret, shows as the Secret alone. `status get` and `status
+  list` have `renewed` too, while the release waits for its first decision.
+  The CLI also says it in words on stderr, for example "made again because
+  the Secret crm-key changed".
 - `expires_at_ms`: when the policy expires, if it does.
 
 When you save the policy while somebody else's update waits for its review,
