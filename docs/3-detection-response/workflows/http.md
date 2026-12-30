@@ -734,6 +734,10 @@ too: `kind: api_key`, `header: Authorization` and a Secret that holds
 - **The Secret** takes only the fields that its `client_auth` needs (see the
   `oauth2` row of the [Secret table](#the-credential)), with lower-case names. A
   `scope` in it is refused: write it in the connection.
+- **DPoP** (Demonstrating Proof of Possession) needs nothing from you. When
+  the service asks for it, Workflows sends the proof with the token request
+  and with each call. There is no field for it in the connection or the
+  Secret.
 
 ### Sign in with a private key
 
@@ -767,10 +771,9 @@ The commands below write the Secret without a file of its own. Delete
    **Applications**, select **Create App Integration**, and choose
    **API Services**.
 2. In the app's **General** tab, select **Edit** under **Client
-   Credentials** and choose **Public key/Private key**. Make sure **Require
-   Demonstrating Proof of Possession (DPoP) header in token requests** is
-   off: Workflows can't send DPoP.
-   Select **Add key**, then **Generate new key**. Select **PEM** and copy
+   Credentials** and choose **Public key/Private key**. Leave the DPoP
+   setting as it is: Workflows [sends DPoP](#sign-in-with-a-client-id-and-secret)
+   when the app asks for it. Select **Add key**, then **Generate new key**. Select **PEM** and copy
    the private key into `key.pem`: Okta shows it only once. Select **Done**
    and **Save**. The key's ID (`kid`) is in the **Public Keys** table.
 3. In the **Okta API Scopes** tab, select **Grant** for each scope the
@@ -809,9 +812,6 @@ The commands below write the Secret without a file of its own. Delete
 Okta says a key generated in its console is for testing only. For
 production, use a key of your own: add its public half under **Add key** as
 a JWK with a `kid` that you choose, and store that `kid` as `key_id`.
-
-An app that requires DPoP can't be used. A connection check names it with
-`token_refused.dpop`: turn DPoP off in the app's settings.
 
 #### Microsoft Entra ID
 
