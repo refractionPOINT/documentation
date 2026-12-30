@@ -406,8 +406,7 @@ pytest test passes.
   the call. A read, an effect and an approval need the exact `request`.
 - A signal has no `request`, and its answer is in `result`, as for a read.
   When nobody answers, `result` is `{"status": "timed_out", "code": "deadline"}`.
-  `workflow validate --strict` and `workflow test` show this form when a case
-  has another one:
+  This is the form for a signal:
 
     ```json
     {"kind": "signal", "at": {"step_id": "wait_human", "path": [], "attempt": 1},
@@ -415,6 +414,10 @@ pytest test passes.
      "result": {"status": "ok", "value": {"reason": "Known host"}}}
     ```
 
+- When an observation of any kind has a wrong or missing field,
+  `workflow validate --strict` and `workflow test` refuse the case with
+  `invalid_suite`. The message names each wrong field, such as "has no `at`"
+  or "it belongs in `result.value`", and the hint shows the correct form.
 - Every effect also needs an `intent` assertion with the whole request.
 - `run.to_case` writes the observations and the `intent` assertions for you.
 - An activity runs its real code. When it raises, its step fails with
