@@ -216,23 +216,30 @@ removed, and so is a comment it leaves out. Keep the description and the tags
 in Git with the record, so that the next pull writes them again instead of
 removing them.
 
-With the CLI, `hive set` changes only what its flags name, and keeps the
-rest. Pass the record's data with them, as read with `hive get`:
+With the CLI, read the record with `hive get` right before each write, and
+pass that file to `hive set` with the flags for what you change:
 
 ```bash
 limacharlie --oid "$OID" hive get --hive-name workflow --key score-entity --output json > workflow.json
 limacharlie --oid "$OID" hive set --hive-name workflow --key score-entity --input-file workflow.json \
   --comment "Scores entities from detections and raises a case above 80" \
   --tag-add triage --tag-add tier-1
+```
+
+The file has the current comment and tags, and the flags change only what
+they name. `--tag-add` and `--tag-rm` can be repeated and keep the other
+tags. To remove a tag later, read the record again first:
+
+```bash
+limacharlie --oid "$OID" hive get --hive-name workflow --key score-entity --output json > workflow.json
 limacharlie --oid "$OID" hive set --hive-name workflow --key score-entity --input-file workflow.json \
   --tag-rm tier-1
 ```
 
-`--tag-add` and `--tag-rm` can be repeated and keep the other tags. The file
-from `hive get` also holds the record's etag: if somebody changed the record
-after you read it, the write is refused, so read it again and repeat. An
-input file with its own `usr_mtd` replaces all of it, as in Git; a file from
-`hive get` has the current comment and tags, so writing it back keeps them.
+The file also holds the record's etag. If the record changed after you read
+it, also by your own last write, `hive set` refuses the file: read the record
+again and repeat. Don't edit `usr_mtd` in the file by hand: like a Git file,
+it would replace all of the comment and the tags.
 
 ### Compute the digests offline
 
@@ -742,11 +749,12 @@ release, so you can see whose work you approve:
   `table`, `secret` or `ai_agent`), the `name` of the Hive record, and
   `child`, the child workflow whose policy names it, at any level. Without
   `child` it is a record of this workflow. When the release before it waited
-  for a review too, `records` also has what changed for that one. So it may
-  name a record that was put back since, and it never lacks one that changed.
-  `more` counts the records left out, also one whose name is longer than 256
-  bytes or holds a control character. After several changes in a row there
-  may be a few more than it says. A connection made again with the same settings, together
+  for a review too, `records` also has what changed for that one, so it may
+  name a record that was put back since. `more` counts the records left out
+  of `records`, also one whose name is longer than 256 bytes or holds a
+  control character. After several changes in a row, `more` may be a few
+  short, so a long list can lack a record that changed. A connection made
+  again with the same settings, together
   with its Secret, shows as the Secret alone. `status get` has `renewed`
   too, while the release waits for its first decision.
 - `expires_at_ms`: when the policy expires, if it does.
