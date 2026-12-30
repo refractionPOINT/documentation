@@ -2524,7 +2524,7 @@ Response from an `os_users` request. `USERS` has one entry for each account, of 
 - **The host's own accounts.** Their entries have the `USER_NAME`, the `SECURITY_ID` (the SID) and what Windows records about the account, such as `FULL_NAME`, `HOME_DIR`, `PASSWORD_AGE` (in seconds), `USER_FLAGS` and `LAST_LOGON`. On a domain controller, these are the accounts of the domain.
 - **Domain and Entra ID accounts that have a user profile on the host.** Windows creates the profile when the person first logs on, so an account that never logged on to the host is not listed. Their entries have the `SECURITY_ID`, the profile's folder in `DIRECTORY_PATH`, and the `USER_NAME` and `DOMAIN_NAME`. They have no last logon time or other account details, because Windows does not keep those on the host.
 
-`DOMAIN_NAME` tells the two apart: for one of the host's own accounts it is the name of the host.
+`USER_FLAGS` tells the two kinds apart: every one of the host's own accounts has it, and no other entry does. `DOMAIN_NAME` says where an account comes from: for one of the host's own accounts it is the name of the host, or on a domain controller the name of the domain.
 
 When the name of a domain account cannot be looked up, for example because the host cannot reach its domain controller, the entry has no `USER_NAME`, and it may have no `DOMAIN_NAME`. Its `SECURITY_ID` and `DIRECTORY_PATH` still identify it.
 
