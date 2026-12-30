@@ -5,8 +5,8 @@
 !!! note "Choosing the Python SDK version"
     Each playbook runs on either the LimaCharlie [Python SDK v5](../../../6-developer-guide/sdks/python-sdk.md)
     or the older [Python SDK v4](../../../6-developer-guide/sdks/python-sdk-v4.md).
-    The web app creates new playbooks on v5. A playbook without a stored version runs on v4, so set `sdk_version: "5"`
-    when you create one through the API, CLI or Infrastructure as Code. See [Python SDK version](#python-sdk-version) below.
+    Choose it with the **Python SDK** selector in the web app. A playbook without a stored version runs on v4, so set
+    `sdk_version: "5"` when you create one through the API, CLI or Infrastructure as Code. See [Python SDK version](#python-sdk-version) below.
 
 The Playbook Extension allows you to execute Python playbooks within the context of your Organization in order to automate tasks and customize more complex detections.
 
@@ -111,7 +111,7 @@ The SDK used to *call* a playbook is independent of the SDK the playbook itself 
 Without restrictions, anyone allowed to make extension requests can run every playbook in the organization, with any secret as `credentials`. Use [Resource ACLs](../../../7-administration/access/resource-acls.md) to limit both.
 
 - **Tag a playbook** `acl:<scope>` to limit who can run it. A run is refused unless the user, API key or D&R rule that requested it is a member of every scope on the playbook: `access denied: you are not a member of the ACL scope(s) of playbook "<name>"`. Untagged playbooks run as before.
-- **Tag a secret** `acl:<scope>` to limit who can use it as `credentials`. A `hive://secret/<name>` reference is resolved only for a caller that is a member of every scope on the secret. For anyone else the request is refused with `ACL_CONTENT_RESTRICTED`, and the secret never reaches the playbook. An API key passed directly as `credentials`, rather than as a `hive://secret/` reference, is not checked: the caller already holds it.
+- **Tag a secret** `acl:<scope>` to limit who can use it as `credentials`. A `hive://secret/<name>` reference is resolved only for a caller that is a member of every scope on the secret. For anyone else the request is refused with `ACL_CONTENT_RESTRICTED`, and the secret never reaches the playbook. An API key passed directly as `credentials`, rather than as a `hive://secret/` reference, is not checked: the caller already holds it. The same check applies to the `playbook_credentials` of a [feedback request](feedback.md#playbook-credentials).
 - **Add the Playbook extension's key to the scope.** The extension reads playbooks with its own org API key, named `_ext-playbook-<uuid>`. Membership matches the key's exact name, so copy it from the organization's API keys list: some keys carry a suffix such as `[bulk]`. Until that key is a member of a tagged playbook's scopes, the playbook cannot run for anyone, and the error says to add the key.
 - **D&R rules** can run a tagged playbook, or use a tagged secret, only when the rule lists its scopes in `acl_scopes`. A rule written by an API key can list `*` to use that key's scopes. When the event comes from a restricted sensor, `acl_scopes` must also cover every scope on that sensor, as for any `extension request`. See [D&R rules](../../../7-administration/access/resource-acls.md#dr-rules).
 
@@ -177,7 +177,7 @@ The optional `sdk_version` field of the playbook record selects the Python SDK t
 | absent, `""` or `"4"` | [Python SDK v4](../../../6-developer-guide/sdks/python-sdk-v4.md) | `limacharlie.Manager` |
 | `"5"` | [Python SDK v5](../../../6-developer-guide/sdks/python-sdk.md) | `limacharlie.sdk.organization.Organization` |
 
-Any other value is rejected when the playbook is saved. In the web app, the **Python SDK** selector in the playbook editor starts on v5 for a new playbook and shows the stored version for an existing one (v4 when none is stored). Through the API, CLI or Infrastructure as Code, nothing is filled in for you: set `sdk_version` next to `python` in the record's data (see [Infrastructure as Code](#infrastructure-as-code)).
+Any other value is rejected when the playbook is saved. In the web app, choose the version with the **Python SDK** selector in the playbook editor. For an existing playbook it shows the stored version (v4 when none is stored). Through the API, CLI or Infrastructure as Code, nothing is filled in for you: set `sdk_version` next to `python` in the record's data (see [Infrastructure as Code](#infrastructure-as-code)).
 
 Things to know about SDK v5 playbooks:
 

@@ -2,9 +2,6 @@
 
 This tutorial walks through building an end-to-end workflow that detects a credential dumping tool, asks a SOC analyst for approval before isolating the host, and executes the response via a Python playbook. It demonstrates how D&R rules, the [Feedback extension](../extensions/limacharlie/feedback.md), and [Playbooks](../extensions/limacharlie/playbook.md) work together to implement human-in-the-loop security automation.
 
-!!! warning "Current limitation: the playbook cannot isolate or tag the host yet"
-    Feedback starts a playbook without `credentials`, so the playbook gets no `sdk`. Today this workflow asks for approval and delivers the decision to the playbook, which then stops with `credentials required`. The isolation and tagging shown below run only when the playbook is started by a request that has `credentials`. See the [note in Step 3](#infrastructure-as-code).
-
 ## What You Will Build
 
 ```text
@@ -42,10 +39,24 @@ Subscribe to the following extensions in the [LimaCharlie marketplace](https://a
 - **Feedback** (`ext-feedback`) -- delivers approval requests and collects responses
 - **Playbook** (`ext-playbook`) -- executes Python playbooks
 
-You also need a [Slack Tailored Output](../outputs/destinations/slack.md) configured with a `slack_api_token` and `slack_channel`. See [Feedback Slack Setup](../extensions/limacharlie/feedback.md#slack-setup) for details on creating a Slack App with interactivity enabled.
+You also need:
+
+- A [Slack Tailored Output](../outputs/destinations/slack.md) configured with a `slack_api_token` and `slack_channel`. See [Feedback Slack Setup](../extensions/limacharlie/feedback.md#slack-setup) for details on creating a Slack App with interactivity enabled.
+- The Slack App's **Signing Secret**, stored as a [secret](../../7-administration/config-hive/secrets.md) named `slack-signing-secret`. It proves that a click comes from Slack. Feedback requires it before an answer in Slack can start a playbook with an API key.
+- An API key for the playbook with the `sensor.task` (to isolate) and `sensor.tag` (to tag) permissions, stored as a secret named `isolation-playbook-key`. The CLI does both in one step:
+
+```bash
+limacharlie api-key create \
+  --name isolation-playbook \
+  --permissions sensor.task,sensor.tag \
+  --store-secret isolation-playbook-key
+```
+
+!!! tip "Limit who can use the key"
+    Anyone who can make extension requests can name this secret in a feedback request. Tag it with a [Resource ACL](../../7-administration/access/resource-acls.md) to limit that.
 
 !!! tip "No Slack?"
-    You can use any channel type ([Telegram](../extensions/limacharlie/feedback.md#telegram-setup), [Microsoft Teams](../extensions/limacharlie/feedback.md#microsoft-teams-setup), [email](../extensions/limacharlie/feedback.md#email-setup), or `web`). Replace the channel type in Step 1 accordingly. The D&R rule, playbook, and response flow are identical regardless of channel.
+    You can use any channel type ([Telegram](../extensions/limacharlie/feedback.md#telegram-setup), [Microsoft Teams](../extensions/limacharlie/feedback.md#microsoft-teams-setup), [email](../extensions/limacharlie/feedback.md#email-setup), or `web`). Replace the channel type in Step 1 accordingly and leave out the signing secret. The D&R rule, playbook, and response flow are identical regardless of channel. With Microsoft Teams, email and `web`, anyone who has the link can approve, so share it only with people who may decide.
 
 ## Step 1: Create a Feedback Channel
 
@@ -56,7 +67,8 @@ Add a Slack channel to the Feedback extension config. This tells ext-feedback wh
     limacharlie feedback channel add \
       --name soc-approvals \
       --type slack \
-      --output-name my-slack-output
+      --output-name my-slack-output \
+      --slack-signing-secret hive://secret/slack-signing-secret
     ```
 
 === "Infrastructure as Code"
@@ -70,6 +82,7 @@ Add a Slack channel to the Feedback extension config. This tells ext-feedback wh
               - name: soc-approvals
                 channel_type: slack
                 output_name: my-slack-output
+                slack_signing_secret: hive://secret/slack-signing-secret
           usr_mtd:
             enabled: true
             expiry: 0
@@ -130,6 +143,7 @@ The response has two actions: report the detection, and request approval via ext
     question: '{{ "Credential dumping tool detected on " }}{{ .routing.hostname }}{{ " (process: " }}{{ base .event.FILE_PATH }}{{ "). Isolate this host?" }}'
     feedback_destination: '{{ "playbook" }}'
     playbook_name: '{{ "handle-isolation-decision" }}'
+    playbook_credentials: '{{ "hive://secret/isolation-playbook-key" }}'
     approved_content:
       sid: routing.sid
       hostname: routing.hostname
@@ -154,14 +168,15 @@ The response has two actions: report the detection, and request approval via ext
 **Key design decisions:**
 
 - **Suppression** prevents the same host from flooding the Slack channel. Keyed on hostname, it ensures at most one approval request per host per hour. Without this, a noisy process restarting repeatedly would generate dozens of Slack messages.
-- **Timeout** auto-denies after 10 minutes. The playbook still runs on timeout (with `responder: "timeout"`), so it receives a decision even if no one is watching Slack.
+- **Timeout** auto-denies after 10 minutes. The playbook still runs on timeout (with `responder: "timeout"`), so the host is tagged for monitoring even if no one is watching Slack.
+- **`playbook_credentials`** names the API key the playbook acts with. The key itself never appears in the rule, the Slack message or the response event.
 - **`approved_content` / `denied_content`** carry the sensor ID and hostname through the human decision point, so the playbook has everything it needs to act without additional API calls to look up the sensor.
 
 ## Step 3: Create the Playbook
 
 Create a playbook named `handle-isolation-decision` in the Playbooks section (Automation > Playbooks in the web UI), or via Infrastructure as Code.
 
-This playbook receives the feedback response and either isolates the host or tags it for monitoring. It uses the [Python SDK v5](../extensions/limacharlie/playbook.md#python-sdk-version), so keep the **Python SDK** selector on v5.
+This playbook receives the feedback response and either isolates the host or tags it for monitoring. It uses the [Python SDK v5](../extensions/limacharlie/playbook.md#python-sdk-version), so set the **Python SDK** selector to v5.
 
 ### Playbook Code
 
@@ -299,8 +314,8 @@ hives:
         comment: "Handles isolation decisions from ext-feedback approval requests"
 ```
 
-!!! warning
-    The playbook needs an API key with the `sensor.task` (for isolation) and `sensor.tag` (for tagging) permissions. A playbook gets an `sdk` only when the request that starts it has a `credentials` field. Feedback does not send `credentials`, and the Playbook extension has no default API key, so when Feedback starts this playbook, `sdk` is `None` and the playbook stops with `credentials required`. To act on sensors, the playbook must be started by a request that has `credentials`, such as an [`extension request` in a D&R rule](../extensions/limacharlie/playbook.md).
+!!! note
+    The playbook acts on the sensor with the API key named by `playbook_credentials` in the feedback request. If the request has no `playbook_credentials`, `sdk` is `None` and the playbook stops with `credentials required`.
 
 ## Step 4: Test the Workflow
 
@@ -311,6 +326,7 @@ limacharlie feedback request-approval \
   --channel soc-approvals \
   --question "TEST: Credential dumping tool detected on workstation-42. Isolate this host?" \
   --destination playbook --playbook handle-isolation-decision \
+  --playbook-credentials hive://secret/isolation-playbook-key \
   --approved-content '{"sid": "YOUR_SENSOR_SID", "hostname": "workstation-42", "file_path": "C:\\tools\\mimikatz.exe", "action": "isolate"}' \
   --denied-content '{"sid": "YOUR_SENSOR_SID", "hostname": "workstation-42", "file_path": "C:\\tools\\mimikatz.exe", "action": "monitor"}' \
   --timeout 120 --timeout-choice denied
@@ -320,7 +336,7 @@ Replace `YOUR_SENSOR_SID` with a real sensor ID from your organization. After ru
 
 1. A message appears in your Slack channel with **Approve** and **Deny** buttons
 2. Click **Approve** or **Deny** -- the `handle-isolation-decision` playbook runs with your decision
-3. The playbook reports `credentials required`, because of the limitation described at the top of this page
+3. The sensor is isolated if you approved, or gets the `cred-tool-monitor` tag if you denied or let the request time out. To end the isolation, run `limacharlie endpoint-policy rejoin --sid YOUR_SENSOR_SID`
 
 If you want to test without affecting a real sensor, use the `web` channel instead to get a URL you can open in a browser:
 
@@ -331,11 +347,12 @@ limacharlie feedback request-approval \
   --channel test-web \
   --question "TEST: Isolate workstation-42?" \
   --destination playbook --playbook handle-isolation-decision \
+  --playbook-credentials hive://secret/isolation-playbook-key \
   --approved-content '{"sid": "test-sid", "hostname": "workstation-42", "file_path": "mimikatz.exe", "action": "isolate"}' \
   --denied-content '{"sid": "test-sid", "hostname": "workstation-42", "file_path": "mimikatz.exe", "action": "monitor"}'
 ```
 
-The CLI returns a `url` you can open in your browser to respond.
+The CLI returns a `url` you can open in your browser to respond. The playbook runs with your decision and then reports an error, because `test-sid` is not a real sensor.
 
 ## How It All Fits Together
 
@@ -346,7 +363,7 @@ The CLI returns a `url` you can open in your browser to respond.
 5. A SOC analyst clicks **Approve** (or the 10-minute timeout fires and auto-denies)
 6. ext-feedback routes the response through the webhook adapter and D&R pipeline
 7. The `handle-isolation-decision` playbook runs with the analyst's choice and the event context
-8. With an `sdk`, the playbook isolates the host (if approved) or tags it for monitoring (if denied/timed out). Without one, it stops with `credentials required`
+8. With the API key from `playbook_credentials`, the playbook isolates the host (if approved) or tags it for monitoring (if denied/timed out)
 
 ## Extending the Pattern
 
