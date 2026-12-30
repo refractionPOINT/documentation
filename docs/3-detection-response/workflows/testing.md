@@ -269,7 +269,12 @@ What a `Fault` can say for each step. The first code is the default:
 | Approval | `denied`, `timed_out` |
 | Activity | `failed` (`user_error`, `infrastructure`, `lease_expired`, `oom`, `timeout`, `import_error`, `output_too_large`, `read_limit`, `conflict`, and the `refusals` of the reads it declares) |
 | Child workflow | `failed`, `timed_out`, `denied`, `unknown`, with no code |
-| Table step | `failed` (`table_invalid`, `reference_invalid`), `denied` |
+| Table step | `failed` (`table_invalid`, `reference_invalid`), `denied` (`authorization_revoked`) |
+
+The service refuses a read, an effect or a table step that the policy does
+not allow with `authorization_revoked`, which is a failure. To test that
+case, pass the code: `Fault("denied", "authorization_revoked")`. In the
+service, the reason `denied` means only that a person denied an approval.
 
 A read or an effect also takes, with `failed`, each reason that its operation
 lists under `refusals` in the [catalog](connectors.md). Use it to test what
@@ -356,7 +361,7 @@ and a `Fault` in pytest does the same:
 | --- | --- |
 | `failed` | The step fails, with the reason `child_outcome`. This stands for any child that failed, timed out, was cancelled or completed in part. |
 | `timed_out` | The child ran out of time: the step's `timeout_s`, or the child's own `run_seconds`. The step and the run end `timed_out`, with the reason `child_timeout`. |
-| `denied` | The step and the run end `blocked` |
+| `denied` | A person denied something in the child. The step and the run end `blocked` with the reason `denied`, as in the service, which is [no failure](operations.md#a-run-that-a-person-denied). |
 | `unknown` | The child [needs a resolution](operations.md#when-a-child-run-needs-a-resolution). The test ends with the run in `needs_resolution`, with the reason `child_needs_resolution`. |
 
 - When a case has this observation, it is used everywhere, also in the

@@ -657,7 +657,7 @@ limacharlie --oid "$OID" workflow queue list score-entity
 `health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
 `active`, `waiting`, `sandbox_waits`, `pending_keys`, `queued_events`,
 `oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
-`failures_last_hour`, `refusals_last_hour` per limit,
+`failures_last_hour`, `denied_last_hour`, `refusals_last_hour` per limit,
 `starts_waiting_for_limit`, the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
 code is running now counts in `active`. `health list` pages every workflow of
@@ -770,26 +770,9 @@ runs that ended without failing and that a [handler](failures.md) kept going
 after a failed step. `failures_last_hour` and `failures_last_day` do not
 include them.
 
-#### A run that a person denied
-
-A run that ends because a person denied its approval is `blocked` with the
-reason `denied`. The approval did its job, so this is no failure:
-
-- It sends no `workflow_run_failed` event and no `monitor.failures` message.
-  It is not in `failures_last_hour` or `failures_last_day`, in
-  `--state failed_any`, or in the `failed` runs of
-  [`fleet attention`](multi-org.md#a-view-over-all-organizations).
-- Every other list of runs has it, also `--state blocked`, and so do the run
-  history and `recent_runs`, each with its reason. `monitor.slow_seconds`
-  counts the time it waited, as for any run.
-- These stay failures: a step that the policy does not allow
-  (`authorization_revoked`), an approval that nobody answered in time
-  (`timed_out`), and a run that asks again for an action that a person denied
-  in it (`failed` with `denied_by_person`). The workflow has to handle the
-  denial.
-- A run that failed, was [recovered](#recover-a-failed-run) and was then
-  denied stays a failure of the time when it failed. `fleet attention` no
-  longer lists it.
+`denied_last_hour` and `denied_last_day` count the top-level runs that
+[a person denied](#a-run-that-a-person-denied), over the same two windows as
+the failure counts.
 
 `slow_handoffs_last_hour` counts the reads and actions of the workflow that
 waited because the platform was too slow to hand their request over, each
@@ -901,6 +884,32 @@ back on the newer engine.
 
 In the console, open a workflow and select **Health**. The labels show the
 time the numbers start from, such as **Starts since 9:00 AM**.
+
+### A run that a person denied
+
+A run that ends because a person denied its approval is `blocked` with the
+reason `denied`. The approval did its job, so this is no failure:
+
+- It sends no `workflow_run_failed` event and no `monitor.failures` message.
+  It is not in `failures_last_hour` or `failures_last_day`, in
+  `--state failed_any`, or in the `failed` runs of
+  [`fleet attention`](multi-org.md#a-view-over-all-organizations).
+  `denied_last_hour` and `denied_last_day` count it instead.
+- Every other list of runs has it, also `--state blocked`, and so do the run
+  history and `recent_runs`, each with its reason. `monitor.slow_seconds`
+  counts the time it waited, as for any run.
+- `workflow run list` and `run events` show it as `denied (blocked)`.
+  `workflow run get` says that a person denied it and exits with 0. In JSON,
+  `state` stays `blocked` and `reason` is `denied`. `run start --wait` exits
+  with 0 only for a run that completed, so not for a denied one.
+- These stay failures: a step that the policy does not allow
+  (`authorization_revoked`), an approval that nobody answered in time
+  (`timed_out`), and a run that asks again for an action that a person denied
+  in it (`failed` with `denied_by_person`). The workflow has to handle the
+  denial.
+- A run that failed, was [recovered](#recover-a-failed-run) and was then
+  denied stays a failure of the time when it failed, and counts as denied
+  too. `fleet attention` no longer lists it.
 
 ### Health events
 
