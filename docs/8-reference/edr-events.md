@@ -2526,6 +2526,8 @@ Response from an `os_users` request. `USERS` has one entry for each account, of 
 
 `USER_FLAGS` tells the two kinds apart: every one of the host's own accounts has it, and no other entry does. `DOMAIN_NAME` says where an account comes from: for one of the host's own accounts it is the name of the host, or on a domain controller the name of the domain.
 
+The low 32 bits of `USER_FLAGS` are the [flags Windows keeps for the account](https://learn.microsoft.com/en-us/windows/win32/api/lmaccess/ns-lmaccess-user_info_3) (`UF_...`). The sensor adds the account's privilege level above them: `0x100000000` for a guest, `0x200000000` for a user and `0x400000000` for an administrator.
+
 When the name of a domain account cannot be looked up, for example because the host cannot reach its domain controller, the entry has no `USER_NAME`. It still has a `DOMAIN_NAME` when the account belongs to the domain the host is joined to. Its `SECURITY_ID` and `DIRECTORY_PATH` still identify it.
 
 > **Note:** Older sensor versions list only the host's own accounts, without a `DOMAIN_NAME`. Update the sensor to see domain and Entra ID accounts.
