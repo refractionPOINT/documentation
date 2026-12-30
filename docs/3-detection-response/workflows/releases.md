@@ -395,6 +395,7 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `lookup_not_found` | `operations` | A step reads a [Lookup](../../7-administration/config-hive/lookups.md) that does not exist, has expired or has an access tag. The message does not say which of these it is. The step [fails in each run](actions.md#detections-events-and-searches) until the Lookup is there. Only a name that is fixed in the flow or comes from the profile's `config` is checked, not one that a run computes or that an activity or a child workflow reads. |
 | `running_version_loses` | The field that changes, such as `operations`, `shared_connections.crm`, `identity` or `dr_rules` | The policy requires a review, and it takes away something that [the version that runs until then](#while-an-update-waits-for-its-review) uses. The message says whether that version stops, or loses a way to start. |
 | `child_update_waits` | `children.<alias>` | An update of this child workflow is not approved yet, so the policy pins the child's version that runs now. After the approval, write this policy again. |
+| `wait_outlives_run` | `limits.run_seconds` | An approval, a signal, a sleep, a `collect`, a child or a poll may wait as long as a run may take, or longer: `run_seconds`, or 24 hours when it is not set. The run then ends first, without the steps that follow, and an `except NoAnswer` does not run. The message names the longest waits first. The time of `w.sleep` is checked when it is fixed in the code or comes from the profile's `config`. Give the wait a shorter timeout, or [raise `run_seconds`](requests.md). |
 
 One warning names at most four fields, and counts the others. A client that
 does not know a code shows its message. No warning does not prove that a
@@ -468,8 +469,9 @@ now.
   records that changed.
 - When another record changes while that release waits, the next start or
   status read makes a new release with the records as they are then, and it
-  waits in its place. One approval is enough, and `renewed` names every
-  record that changed since the last approval or save. The release it
+  waits in its place. One approval is enough, and `renewed` lists the
+  records that changed since the last approval or save, within
+  [its limits](#who-may-approve-an-update). The release it
   replaced leaves the queue of releases to review. It can still be denied,
   but an approval of it is refused with `STATE_CHANGED`: its review target
   has `can_review: false`, and `can_deny` stays as it was. An update of the
