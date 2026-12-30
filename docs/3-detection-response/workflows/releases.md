@@ -474,9 +474,20 @@ now.
   [its limits](#who-may-approve-an-update). The release it
   replaced leaves the queue of releases to review. It can still be denied,
   but an approval of it is refused with `STATE_CHANGED`: its review target
-  has `can_review: false`, and `can_deny` stays as it was. An update of the
-  policy that waits while the version before it still runs is made again
-  only once a record of that version changes.
+  has `can_review: false`, and `can_deny` stays as it was.
+- An approval looks at the records first. When one changed that the waiting
+  release uses, the approval is refused with `STATE_CHANGED`, and a new
+  release waits in its place: approve that one. `renewed` lists what changed.
+  When the records can't be read within 5 seconds, the approval counts. Once
+  a changed record is found, the answer can take longer, because it waits for
+  the new release. A denial never waits for this.
+- An [update that waits](#while-an-update-waits-for-its-review) while the
+  version before it runs is made again in the same way, when a record changed
+  that only the update uses: at the next status read, at a look at the update,
+  or at the approval, not at a start. The version before goes on meanwhile,
+  and one approval is enough. When a record changed that the version before
+  uses too, see
+  [Nothing runs until the approval](#while-an-update-waits-for-its-review).
 - If you put a record back as it was, the earlier release comes back, and
   nobody has to review the change that is gone. Its approval still counts for
   at least a day; after that you may have to approve it again. A denial or a
@@ -821,7 +832,10 @@ before may do only what its own policy and the saved policy both allow:
 - The version before was denied or revoked. An even older version never takes
   its place.
 - A connection, Secret or AI agent that the version before uses
-  [changed](#when-to-write-the-policy-again) since it was approved.
+  [changed](#when-to-write-the-policy-again) since it was approved. Then
+  `standing` is `blocked` with `STALE_REFERENCES`, and starts are refused
+  with `REVIEW_REQUIRED`. When the record is put back as it was, the version
+  before runs again by itself.
 
 **After the approval, there is no way back by itself.** The approval ends the
 version before for good. When somebody denies or revokes the update later,
