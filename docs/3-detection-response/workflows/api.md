@@ -99,11 +99,6 @@ Send `Accept: application/json; errors=detailed` to get `message` and every
 reason. Without it, the answer has no `message` and leaves out most reasons.
 The CLI, both SDKs and the MCP server send it for you.
 
-A call without a login, or without the permission of its route, is refused
-before it reaches Workflows: `401` with
-`{"error": "unauthorized: missing permission <name>"}`, and no `error_code` or
-`reason_code`.
-
 - Use `error_code`, `reason_code` and `field` in code, and show `message` to
   people. Accept reasons you do not know: new ones can be added.
 - Many fields of a reply, such as a `state` or a `kind`, have a fixed list of
@@ -126,8 +121,10 @@ before it reaches Workflows: `401` with
 - A release whose policy or bindings have a field your version does not know,
   and a package manifest with one, are still refused with `invalid_response`,
   because a person approves exactly what a release grants.
-- A caller without the permission for the route gets HTTP 401 and an `error`
-  that names it, such as `unauthorized: missing permission workflow.exec`.
+- A call without a login, or without the permission for the route, is
+  refused before it reaches Workflows: HTTP 401 and an `error` that names
+  the permission, such as `unauthorized: missing permission workflow.exec`,
+  with no `error_code` or `reason_code`.
 
 | `error_code` | HTTP | What to do |
 | --- | --- | --- |
