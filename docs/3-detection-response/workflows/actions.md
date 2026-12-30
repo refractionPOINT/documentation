@@ -117,7 +117,7 @@ again gets the same answer. The step fails at once with the reason, and its
 | `query_refused` | `search.query@2`: the search service cannot run the query, for example because of a mistake in its syntax |
 | `cursor_expired` | `search.query@2`: the page that the cursor names is no longer there. Read the search again from its beginning. |
 | `too_many_addresses` | `ip.locate@1`: the read has more addresses than one read takes with the fields that it asks for. Nothing was looked up. See [Where IP addresses are](#where-ip-addresses-are). |
-| `ip_data_not_loaded` | `ip.locate@1`: the location data was still not there when the step stopped waiting for it. A fault of the platform, not of the workflow. |
+| `ip_data_not_loaded` | `ip.locate@1`: the location data was still not there when the step stopped waiting for it. A fault of the platform, not of the workflow. Unlike the other reasons, it doesn't last: a later run can read again. |
 | `tenant_inactive` | `cases.create@2`, `cases.note@2`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
 | `ambiguous_detection` | `cases.create@2`: several cases hold the detection already, because people can link a detection to more than one case. Nothing was created, and the step fails without naming the cases. A flow handles it with `except Failed`. |
 | `case_closed` | `cases.merge@2`: one of the cases is closed. Nothing was merged. |
@@ -1221,9 +1221,12 @@ is larger.
 A read with more addresses is refused with `too_many_addresses`, in a test
 and in a run alike, and nothing is looked up. Ask only for the fields you
 need. For a longer list, split it in an activity and read each part with
-`ctx.read`. The arguments of this read can have 64 KiB, which 1,000 addresses
-always fit. The other [limits of a read](language.md#what-ctx-gives-an-activity)
-still apply, such as 256 KiB of answers for all the reads of a step.
+`ctx.read`. The arguments of this read can have 64 KiB, which 1,000 valid
+addresses always fit. Longer text that is no address can pass that, and the
+step then fails with `user_error`. The other [limits of a read](language.md#what-ctx-gives-an-activity)
+still apply, such as 256 KiB of answers for all the reads of a step. With
+`country_code` and `asn`, that is 6,000 addresses in one step: 6 reads of
+1,000.
 
 When the data is not loaded yet, the step waits for it with the reason
 `ip_data_not_loaded`, for up to 2 minutes and never past the step's time
@@ -1232,14 +1235,14 @@ same way. If the data is still not there, the step fails with
 `ip_data_not_loaded`. That doesn't happen in normal operation.
 
 This flow of a login workflow asks for an alert when a sign-in comes from
-outside the United States and Canada, and skips it otherwise. A private address has no country, so the flow
-checks `scope` first:
+outside the United States and Canada, and skips it otherwise. A private
+address has no country, so the flow checks `scope` first:
 
 ```toml
 [reads.where]
 operation = "ip.locate@1"
 binding = "lc"
-projection = ["/results"]
+projection = ["/results", "/attribution"]
 max_calls = 1
 ```
 
@@ -1249,12 +1252,16 @@ where = await w.read("where", "where", args={"ips": [event["src_ip"]], "fields":
 place = where["results"][0]
 if w.branch("abroad", place.get("scope", "") == "public"
             and place.get("country_code", "") not in ["US", "CA"]):
-    return {"alert": True, "country": place.get("country_code", "")}
+    return {"alert": True, "country": place.get("country_code", ""), "credit": where["attribution"]}
 return {"alert": False}
 ```
 
+Whatever shows `country` to a person shows `credit` with it.
+
 This activity adds the country and the network owner of a list of addresses
-to a ticket, up to 760 of them in 2 reads of 380:
+to a ticket, up to 880 of them in 2 reads of 440. It skips text longer than
+an address can be, so the arguments of a read stay within 64 KiB, and stops
+before its output nears the 128 KiB that an activity may return:
 
 ```toml
 [reads.owners]
@@ -1266,15 +1273,19 @@ max_calls = 2
 
 ```python
 def owners(ctx, inputs):
-    ips, lines, credit = inputs["ips"][:760], [], {}
-    for n, start in enumerate(range(0, len(ips), 380)):
-        part = ips[start:start + 380]
-        found = ctx.read("owners", {"ips": part, "fields": ["country_code", "asn", "as_org"]},
-                         key=f"part-{n}")
+    ips = [ip for ip in inputs["ips"] if len(ip) <= 45][:880]
+    lines, size, credit = [], 0, {}
+    for n, start in enumerate(range(0, len(ips), 440)):
+        part = ips[start:start + 440]
+        found = ctx.read("owners", {"ips": part, "fields": ["country_code", "as_org"]}, key=f"part-{n}")
         credit = found["attribution"]
-        lines += [f'{ip}: {one.get("country_code", "?")} {one.get("as_org", "")}'
-                  for ip, one in zip(part, found["results"])]
-    return {"lines": lines, "credit": credit, "complete": len(inputs["ips"]) <= 760}
+        for ip, one in zip(part, found["results"]):
+            line = ctx.printable(f'{ip}: {one.get("country_code", "?")} {one.get("as_org", "")}', 200)
+            size += len(line.encode()) + 4
+            if size > 96 * 1024:
+                return {"lines": lines, "credit": credit, "complete": False}
+            lines.append(line)
+    return {"lines": lines, "credit": credit, "complete": len(ips) == len(inputs["ips"])}
 ```
 
 Pass `lines` and `credit` to the step that writes the ticket, within the
