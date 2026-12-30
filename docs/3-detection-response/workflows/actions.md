@@ -509,6 +509,30 @@ list fails the step. So a workflow that wants the severity from the level
 maps it itself, with a fallback for any other word. `workflow validate` and a
 local test refuse a fixed `severity` or `detection` that Cases would refuse.
 
+To take the severity from the level, pass the level in the rule's `inputs`
+with a `default`, because not every rule sets one:
+
+```yaml
+inputs:
+  detection_id: "{{ .detect_id }}"
+  level: '{{ default "" .detect_mtd.level }}'
+```
+
+Declare `level` in the input schema as optional text,
+`"level": {"type": "string"}`. The template turns a number into text, while
+a `$path` would keep it a number, which a text input refuses. Then map it in
+an activity, with a severity for every other word:
+
+```python
+SEVERITIES = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "informational": "low"}
+UNKNOWN_LEVEL = "high"
+
+severity = SEVERITIES.get(inputs.get("level", "").strip().lower(), UNKNOWN_LEVEL)
+```
+
+Here an empty or unknown level gives `high`, so that a detection without a
+level still gets looked at. Choose the fallback that suits you.
+
 ## Turn adapters off or on
 
 `adapter.disable@3` and `adapter.enable@3` change the enabled setting of one

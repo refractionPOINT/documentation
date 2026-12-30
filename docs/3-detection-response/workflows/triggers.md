@@ -510,9 +510,12 @@ field that can be missing a fallback with `default`:
 | `key` | `'{{ default .cat .routing.hostname }}'` | Batches by detection name |
 | `key` | `'{{ default "no-host" .routing.hostname }}'` | One shared batch for every event without a host |
 
-An empty or unknown level still needs a fallback in the workflow before it
-becomes the `severity` of [`cases.create@2`](actions.md#native-cases-creation):
-a word outside that list fails the step.
+`{{ default "" .detect_mtd.level }}` also works when the detection has no
+`detect_mtd` at all. An empty or unknown level still needs a fallback in the
+workflow before it becomes the `severity` of
+[`cases.create@2`](actions.md#native-cases-creation): a word outside that
+list fails the step. The case page shows
+[the mapping](actions.md#native-cases-creation).
 
 `default ""` does not work in `key`: an empty key fails the action. A `$path`
 has no fallback, so use a template for a field that can be missing.
