@@ -455,6 +455,8 @@ Spawns a Claude AI session to perform automated investigation, analysis, or resp
 
 This action supports two modes: **inline mode** (all parameters in the rule) and **definition mode** (referencing a pre-configured AI agent from the Hive via `definition: hive://ai_agent/<name>`).
 
+Creating a rule with this action, or changing the `detect` or `respond` of one, needs the [`ai_agent.exec`](permissions.md#ai_agentexec-launch-a-configured-agent) permission as well as the permission to write the rule.
+
 #### Inline Mode
 
 ```yaml

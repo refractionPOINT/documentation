@@ -17,7 +17,8 @@ not grant additional LimaCharlie API permissions.
 
 The credentials used by an agent need `ai_agent.operate` on each organization it
 works with, plus the usual permissions for its tasks. Separately,
-`ai_agent.exec` authorizes a caller to launch an existing agent through a UI action.
+`ai_agent.exec` authorizes a caller to launch an existing agent through a UI
+action, and to save a D&R rule that starts AI sessions.
 The caller and the agent can use different credentials. See
 [AI agent permissions](../8-reference/permissions.md#ai_agentexec-launch-a-configured-agent)
 for the distinction, example permission sets, and troubleshooting.
