@@ -95,9 +95,11 @@ A refused request says why, what it is about and what is allowed:
 }
 ```
 
-Every refusal on a Workflows route has `reason_code` and `message`, with no
-header needed. A route that a signature protects, such as a webhook, refuses
-a wrong request in the same form.
+Every refusal from Workflows has `reason_code` and `message`, with no header
+needed. A route that a signature protects, such as a webhook, refuses a wrong
+request in the same form. A call without a login or permission is the
+exception: it is refused before it reaches Workflows (see the last point
+below).
 
 - Use `error_code`, `reason_code` and `field` in code, and show `message` to
   people. Accept reasons you do not know: new ones can be added.
