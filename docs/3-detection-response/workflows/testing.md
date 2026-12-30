@@ -415,8 +415,9 @@ pytest test passes.
   `{"data": {...}}` and the answer as the `value` in `result`. An approval
   has `op` and `request` as its effect, and
   `"result": {"status": "ok", "value": true, "by": ["user:<user ID>"]}`, or
-  `false` for a denial. `by` names everyone who decided, as many as the
-  step's quorum, each once, as `user:<user ID>` or `apikey:<key ID>`. For a
+  `false` for a denial. `by` names everyone who voted, in the order of their
+  votes, as many as the step's quorum, each once, as `user:<user ID>` or
+  `apikey:<key ID>`. For a
   denial, the last one in `by` denied it.
 - `kind: table_change` stands for a change that something else makes to a
   table record while the run goes on: `offset_ms`, `op` (the table's alias),
@@ -430,8 +431,8 @@ pytest test passes.
   signal also needs `key`, with the same name. A `ctx.read` needs the `key` of
   the call. A read, an effect and an approval need the exact `request`.
 - A signal has no `request`, and its answer is in `result`, as for a read.
-  `result.by` names who sent it, one name; leave it out for an answer that
-  came through the webhook. When nobody answers, `result` is
+  `result.by` is a list with one name, who sent it; leave it out for an
+  answer that came through the webhook. When nobody answers, `result` is
   `{"status": "timed_out", "code": "deadline"}`. This is the form for a
   signal:
 
