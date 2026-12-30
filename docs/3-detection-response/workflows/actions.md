@@ -531,7 +531,9 @@ severity = SEVERITIES.get(inputs.get("level", "").strip().lower(), UNKNOWN_LEVEL
 ```
 
 Here an empty or unknown level gives `high`, so that a detection without a
-level still gets looked at. Choose the fallback that suits you.
+level still gets looked at, and `informational` gives `low`, so that such a
+case still shows in the usual views. To keep informational detections apart,
+map `info` and `informational` to `info` instead. Choose what suits you.
 
 ## Turn adapters off or on
 

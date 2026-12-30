@@ -303,6 +303,16 @@ The step returns an object with two fields:
   sender knows the secret. An answer of `null` has `value` `None` and still
   names who sent it.
 
+A field of an output schema has one type, so a flow can't return
+`answered_by` as it is when it may be `None`. Branch on it instead:
+
+```python
+if w.branch("nobody_named", answer["answered_by"] is None):
+    who = "webhook"
+else:
+    who = answer["answered_by"]
+```
+
 A flow that reads any other field of `answer` fails the build. The sender can
 send any value, so pass it to an activity, where the input schema checks it. A signal does not
 replace an approval. See [Send a signal](operations.md#send-a-signal).
