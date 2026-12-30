@@ -211,8 +211,10 @@ respond:
 Name the rule in the policy's `dr_rules`, then save any Secret, for example
 with `limacharlie secret set`, to start a run.
 
-`detection.get@1` does not return the detection's original event, so pass what the workflow
-needs in `inputs`. One line passes the whole event with its JSON types:
+`detection.get@1` returns the event that the rule matched, unless it is too
+large (`detect_omitted`). Passing what the workflow needs in `inputs` saves
+that read, and nothing is left out for size within the limits of a start. One
+line passes the whole event with its JSON types:
 
 ```yaml
     inputs:
