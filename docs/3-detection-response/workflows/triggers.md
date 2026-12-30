@@ -147,7 +147,7 @@ warns about such a rule when it syncs it.
 detect:
   target: detection
   op: exists
-  path: cat
+  path: priority
 respond:
   - action: start workflow
     workflow: score-entity
@@ -162,6 +162,11 @@ respond:
 Critical detections start scoring at once. A low-priority detection starts
 a run that waits 15 minutes while more detections for the same host queue
 up. A later critical detection for that host wakes it.
+
+The rule matches only detections that have a `priority`, because a
+detection has one only when the rule that raised it set it. A `$path` has no
+default: on a detection without `priority`, this start would be refused with
+`inputs_missing`. See [Fields that can be missing](#fields-that-can-be-missing).
 
 On `target: detection` the detection's fields are at the top level: write
 `.priority`, `.routing.hostname`, `.detect_id` and `$path: priority`, not
@@ -259,9 +264,57 @@ organization. Its `reason` is a
 gives fewer reasons.
 
 A start is also refused when a value that the rule rendered can't be used, for
-one of the reasons in this table. For now, such a refusal sends no event. It is
-only in the organization's error list, under **Platform Logs > Errors** in the
-web app or with `limacharlie org errors`, which needs `audit.get`.
+one of the reasons in this table. Then the workflow never starts for that
+alert. The rule's organization gets a `workflow_trigger_refused` event with
+that `reason`, and the refusal is in the organization's error list, under
+**Platform Logs > Errors** in the web app or with `limacharlie org errors`,
+which needs `audit.get`. A rule that starts a workflow from a
+`workflow_trigger_refused` event, or from a detection made from one, and
+whose own start is refused this way, gets only the line in the error list, so
+a refusal never leads to another event.
+
+Each of our servers sends `workflow_trigger_refused` at most once a minute
+for a rule and reason. An organization whose sensors are spread over several
+servers can therefore get several in the same minute. Only a start given up
+because Workflows didn't take it after several tries, with `ENGINE_UNAVAILABLE`,
+`REGION_PAUSED` or `CAPACITY_BUSY`, is reported at most once in 10 minutes for
+a rule and reason in the whole region. A rule that sends a message or opens a
+ticket for each event needs its own `suppression`, as in the example below.
+
+The event is not yet sent in every region: it reaches the remaining ones with
+the next update of the rule engine. Until then, the error list has these
+refusals in every region.
+
+To hear about these, add a rule on the `deployment` stream. This one raises
+at most one detection every 10 minutes for each rule, workflow and reason, so
+your usual outputs carry it without a flood:
+
+```yaml
+detect:
+  target: deployment
+  event: workflow_trigger_refused
+  op: exists
+  path: event/rule
+respond:
+  - action: report
+    name: workflow-start-refused
+    suppression:
+      max_count: 1
+      period: 10m
+      is_global: true
+      keys:
+        - workflow-start-refused
+        - '{{ .event.rule }}'
+        - '{{ .event.workflow }}'
+        - '{{ .event.reason }}'
+```
+
+The event has `rule`, `workflow`, `reason` and `home_oid`. To hear only about
+a field that a rule needs and an alert lacks, match `event/reason` against
+`inputs_missing` and `field_missing`. The rule in
+[Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel)
+covers every Workflows event, with one detection for each event. When you use
+both, take `workflow_trigger_refused` out of that rule's `events`.
 
 | Reason | Cause |
 | --- | --- |
@@ -282,8 +335,8 @@ through the scopes that the rule's author holds; see
 [Resource ACLs: D&R rules](../../7-administration/access/resource-acls.md#dr-rules).
 Content of which a part couldn't be read for its scopes, or that has an `acl:`
 tag that isn't a valid scope name, never starts one: no `acl_scopes` can allow
-it. Every such start is refused with `acl_restricted`, in
-**Platform Logs > Errors** or `limacharlie org errors`, which need `audit.get`. See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
+it. Every such start is refused with `acl_restricted`, which sends the event
+and the error-list line of the other [refused starts](#refused-starts). See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
 
 ### When a start can't begin at once
 
