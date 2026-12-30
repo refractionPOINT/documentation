@@ -295,7 +295,7 @@ Returns (`CaseReceiptRecord`):
 
 ### `detection.get@1`
 
-Read a detection by its ID, with the event that the rule matched (detect). detect_omitted: too_large says that the event was left out, because it has over 48 KiB or the answer would pass 64.
+Read a detection by its ID, with the event that the rule matched (detect). detect_omitted: too_large says that the event was left out: it has over 48 KiB, or the answer would pass 64 KiB.
 
 - Kind: Read
 - Adapter: `lc@1`
@@ -982,8 +982,8 @@ Takes (`CaseInput`):
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `ai_client` | no | text |
-| `ai_session_id` | no | text |
+| `ai_client` | no | text, up to 256 characters |
+| `ai_session_id` | no | text, up to 256 characters and 1,024 bytes |
 | `detection` | no | object |
 | `detection.cat` | yes | text, 1 to 512 characters and 2,048 bytes |
 | `detection.detection_id` | yes | text, 1 to 128 characters |

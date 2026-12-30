@@ -258,8 +258,9 @@ can hide characters that turn the text around or that nobody sees.
   becomes a space. Letters of every language and emoji stay.
 - The result is one line. With `quote=True` it keeps its lines and starts each
   with `>` and a space, so the text reads as a quote in Markdown.
-- `max_bytes`, at least 16, is the most UTF-8 bytes of the whole result. A
-  longer one ends in `(cut)`, and no character is cut in half.
+- `max_bytes`, a whole number of at least 16, is the most UTF-8 bytes of the
+  whole result. Any other value raises `ValueError`. A longer result ends in
+  `(cut)`, and no character is cut in half.
 - It removes characters, nothing more: Markdown and links in the text still
   work where you show it.
 

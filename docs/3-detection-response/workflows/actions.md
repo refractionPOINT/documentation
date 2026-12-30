@@ -888,7 +888,9 @@ These reads use `lc@1`.
 - `detection.get@1` returns the event that the rule matched in `detect`, as
   the detection holds it: `{"event": {...}, "routing": {...}}`. An event over
   48 KiB, or one that would make the answer pass 64 KiB, is left out whole,
-  and `detect_omitted: "too_large"` says so. A
+  and `detect_omitted: "too_large"` says so. A read whose `projection` names
+  `/detect` must name `/detect_omitted` too, or the build refuses the
+  package. A
   detection without an event, or one that is not found, has neither field.
   For a larger event, let the rule pass what you need in `inputs`, such as
   `event: {$path: detect/event}`, within the size limits of a start; see

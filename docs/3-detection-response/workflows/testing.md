@@ -199,6 +199,8 @@ fakes.signals.at(5000, "go", {"decision": "go"}, by="user:ana")
 - A signal answered with a plain value has `answered_by: None`, as an answer
   through the workflow's webhook.
 - `Fault("timed_out")` still means that nobody answered.
+- A denial that the flow doesn't catch with `except Denied` ends the run
+  without an output, as it does live, so `run.output` is `None`.
 
 Every write has a ready answer except one with a callback: set
 `fakes.effects[operation]` to what the service calls back with. To see the
@@ -314,6 +316,12 @@ change of the lock, and use the new `packages_dir`.
 `write_case` cannot save a run that replaced an activity with a value,
 because the build runs the real code. A fake that only raises a `Fault` is
 fine.
+
+When your tests change the JSON suite with `write_case`, `workflow test` runs
+once more and reports that second run. One `workflow test`, for example after
+`workflow lock --upgrade`, brings such a suite up to date. When the suite is
+out of date, `workflow validate` and `workflow build` say to run
+`workflow test`.
 
 ## Child workflows
 
