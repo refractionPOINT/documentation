@@ -256,8 +256,9 @@ path: routing/oid
 - action: report
   name: cloud-adapter-error
   suppression:
-    is_global: false
+    is_global: true
     keys:
+      - 'cloud-adapter-error'
       - '{{ .event.adapter_name }}'
     max_count: 1
     period: 6h

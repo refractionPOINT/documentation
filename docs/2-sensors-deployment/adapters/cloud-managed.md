@@ -153,7 +153,7 @@ Edit the record in the web app, or run `limacharlie external-adapter set` again 
 
 Keep `client_options.sensor_seed_key` and `client_options.hostname` the same when you edit, so events keep going to the same sensor. Changing the seed key creates a new sensor. See [Sensor IDs](usage.md#sensor-ids).
 
-This includes a change of `sensor_type` and options you remove from the record. In adapter versions before 1.32.70, those two apply only after you restart the adapter process.
+The adapter also applies a change of `sensor_type`, and options you remove from the record, without a restart. In adapter versions before 1.32.70, those two apply only after you restart the adapter process.
 
 ## Move an existing adapter to cloud management
 
