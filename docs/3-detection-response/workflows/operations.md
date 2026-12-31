@@ -89,9 +89,12 @@ service, has `next_try_ms`: when the first of those steps is tried. A child
 run whose parent waits for its end has `ends_with_parent: true`: it is
 cancelled when the parent run ends. `run get` also has `step_data`, which
 says whether the inputs and outputs of the steps are kept for
-[`run io`](#find-one-job), by the policy the run began with: `kept` is `all`,
-`failed` (only if the run fails) or `none`, and `kept_until_ms` is when the
-oldest of them is deleted.
+[`run io`](#find-one-job), by the policy the run began with: `kept` is `all`
+when that policy grants [`inspect_step_values`](data.md#step-values), whether
+the run fails or not, and else `none`. `kept_until_ms` is the end of
+`inspect_seconds`, when all of them go together. `run get`
+says when a step will be tried again; the other fields are in the JSON
+output.
 
 ## Find and inspect runs
 
@@ -1586,6 +1589,9 @@ run. When the outcome of several actions is unknown, add `--step` with the
 step ID, or `--job-id` for one item of a map. It prints the idempotency key
 it made on stderr: pass it with `--idempotency-key` to send the same request
 again.
+A job that can be looked up this way has `can_check_again: true`, also an
+action that is held after a restore. It is absent for an action that has no
+lookup, such as `http.send@1`, and when the package of the run is gone.
 The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `lookup` to check
 for a late reply saved by Workflows, or to ask the destination. It never
 repeats the original write. `lookup` can confirm:

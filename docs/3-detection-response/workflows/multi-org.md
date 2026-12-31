@@ -343,11 +343,15 @@ Fleet status lists, for each organization you can read with
 when it was selected. Filter by workflow, package, [organization group](../../7-administration/access/user-access.md)
 or up to 10,000 explicit `--oid` values. You can combine a group and explicit
 IDs, and without either you get every organization you can read. `--tag`
-keeps the workflows whose record has that tag. Filtering
-happens on the server, and a policy write shows up on the next call. Each row
-also has the `description` and `tags` of the workflow record, as the platform
-last read them: up to 16 tags, and `tags_more: true` when the record has more.
-`--tag` looks at all of them. Look for `blocked`,
+keeps the workflows whose record has that one tag, in upper or lower case,
+and doesn't go with `--expect`. It needs `workflow.get` too, and leaves out
+the organizations where you lack it. Filtering
+happens on the server, and a policy write shows up on the next call. In the
+JSON and YAML output, a row of an organization where you hold `workflow.get`
+also has the `description` and `tags` of the workflow record: up to 16 tags,
+and `tags_more: true` when the record has more. `--tag` looks at all of them.
+They are absent for a record that an access tag hides.
+Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
 A release that waits for its review because a connection, Secret or AI agent
 changed has [`renewed`](releases.md#who-may-approve-an-update). Stderr names

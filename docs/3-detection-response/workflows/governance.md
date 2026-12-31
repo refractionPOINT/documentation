@@ -374,7 +374,7 @@ the record:
 ```bash
 CONNECTION_GUID=$(limacharlie --oid "$OID" --output json \
   api 'hive/workflow_connection/{oid}/okta/mtd' | jq -r .sys_mtd.guid)
-limacharlie --oid "$OID" workflow policy record-uses \
+limacharlie --oid "$OID" workflow records uses \
   --selector connection --value "$CONNECTION_GUID"
 limacharlie --oid "$OID" hive disable --hive-name workflow_connection --key okta
 ```
