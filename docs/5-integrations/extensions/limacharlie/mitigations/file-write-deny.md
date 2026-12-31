@@ -105,8 +105,8 @@ An absolute path `directories[].path` follows the platform's path rules: on Wind
 
 A directory is refused when it is:
 
-- under the sensor's own files (`self_protected`);
-- too broad (`prefix_too_broad`): on Windows a drive root, `%ProgramFiles%\`, `%SystemRoot%\`, `Users\` and similar; on Linux and macOS a directory with fewer than two components, a shared or temporary directory, or exactly one of `/usr/bin/`, `/usr/sbin/`, `/usr/lib/`, `/usr/share/`, `/usr/local/`, `/var/lib/`, `/var/log/`, `/var/tmp/`, `/var/cache/` or `/home/`. A directory *below* one of those is fine: `/var/lib/magicinfo/webapps/` is the use case.
+- under the sensor's own files, or on Linux and macOS exactly one of the directories that hold them: `/usr/bin/`, `/usr/local/`, `/usr/local/bin/`, `/Library/LaunchDaemons/`, `/Library/Application Support/` or `/Applications/` (`self_protected`);
+- too broad (`prefix_too_broad`): on Windows a drive root, `%ProgramFiles%\`, `%SystemRoot%\`, `Users\` and similar; on Linux and macOS a directory with fewer than two components, a shared or temporary directory, or exactly one of `/usr/sbin/`, `/usr/lib/`, `/usr/share/`, `/var/lib/`, `/var/log/`, `/var/tmp/`, `/var/cache/` or `/home/`. A directory *below* one of those is fine: `/var/lib/magicinfo/webapps/` is the use case.
 
 At the host, an absolute path with a symbolic link or reparse point in any component is refused (`symlink_in_path`). A directory that does not exist is `not_applicable` (`directory_missing`): a rule over nothing would look like protection. A class member reached through a symbolic link (`/lib/systemd/` on a host where `/lib` is a link to `/usr/lib`) is resolved to its real path when the sensor registers it, and duplicates fold into one. A member that cannot be resolved is skipped and picked up on a later check, like an absent one. Writes are judged on where they really land.
 
@@ -162,15 +162,15 @@ Endpoint Security asks the sensor's system extension about each operation inside
 
 | Platform | Needs |
 | --- | --- |
-| Windows | A sensor whose Windows driver includes this action, with the driver loaded, and **performance mode off**. The driver that shipped before this action does not serve it: the sensor must be one that carries the newer driver<!-- MIN_SENSOR_VERSION: Windows sensor version that ships the file-write driver; add "(sensor X.Y.Z or later)" here -->. See [Windows driver](#windows-driver) and [Performance mode](#windows-performance-mode). |
-| Linux | A sensor with this action<!-- MIN_SENSOR_VERSION: first sensor version with file_write_deny, Linux -->, and a kernel where either the BPF LSM or `fmod_ret` programs on the file hooks can be attached, with BTF. The sensor tests this on the host instead of going by the kernel version, and the answer's detail names what it found ("neither the bpf LSM nor fmod_ret on security_inode_* could be attached", "no BTF"). A 5.4 kernel, for example, cannot serve it. The sensor tests the host, so an older kernel with the hooks backported, such as RHEL 8's, can. |
-| macOS | A sensor with this action<!-- MIN_SENSOR_VERSION: first sensor version with file_write_deny, macOS -->, on macOS 13 or later, with the sensor's system extension approved and given Full Disk Access. |
+| Windows | A sensor whose Windows driver includes this action, with the driver loaded, and **performance mode off**. The driver that shipped before this action does not serve it: the sensor must be one that carries the newer driver (sensor 5.6.0 or later, with Windows driver 5.6.0). See [Windows driver](#windows-driver) and [Performance mode](#windows-performance-mode). |
+| Linux | A sensor with this action (5.6.0 or later), and a kernel where either the BPF LSM or `fmod_ret` programs on the file hooks can be attached, with BTF. The sensor tests this on the host instead of going by the kernel version, and the answer's detail names what it found ("neither the bpf LSM nor fmod_ret on security_inode_* could be attached", "no BTF"). A 5.4 kernel, for example, cannot serve it. The sensor tests the host, so an older kernel with the hooks backported, such as RHEL 8's, can. |
+| macOS | A sensor with this action (5.6.0 or later), on macOS 13 or later, with the sensor's system extension approved and given Full Disk Access. |
 
 A sensor that is too old to know the action answers `unsupported` with `action_type_unknown`. A host that cannot serve it answers `unsupported` with `write_enforcer_unavailable`, and the console shows the reason. These answers, and `file_filter_disabled` below, are not final: the engine asks the host again on a later proposal once 7 days have passed, so a host that has since been upgraded or left performance mode is not left out of the WinRAR record for good. Nothing is applied to a host that answers `unsupported`.
 
 ### Windows driver
 
-This action needs a newer Windows driver than the one that older Windows sensors carry<!-- MIN_SENSOR_VERSION: Windows sensor version that ships the newer driver (sensor X.Y.Z or later) -->. A Windows sensor with the older driver does not fail and changes nothing. It answers the request as `unsupported` with `write_enforcer_unavailable`, and the detail says the driver does not serve it. What you see:
+This action needs a newer Windows driver than the one that older Windows sensors carry. The newer driver is 5.6.0, and it ships with sensor 5.6.0. A Windows sensor with the older driver does not fail and changes nothing. It answers the request as `unsupported` with `write_enforcer_unavailable`, and the detail says the driver does not serve it. What you see:
 
 - The host shows as **unsupported** for the mitigation, with that reason, in the console and in the host's status. Nothing is applied, in enforce or monitor.
 - The other hosts of the same record are not affected: a Linux or macOS host, or a Windows host with the newer driver, takes the rule as usual.
@@ -187,7 +187,7 @@ Performance mode unloads the file system filter, which would end every write rul
 
 ## Monitor mode
 
-`file_write_deny` can be monitored on all three platforms. On macOS it is the **only** type with monitor mode: the other macOS types, including macOS `exec_deny`, answer a monitor request with `monitor_unavailable` or `monitor_unsupported` and must be enforced. A record that does not set `enforcement` monitors, as every monitorable type does. See [Monitor mode](monitor.md) for how to read the result.
+`file_write_deny` can be monitored on all three platforms. On macOS it and [`file_read_deny`](file-read-deny.md) are the **only** types with monitor mode: the other macOS types, including macOS `exec_deny`, answer a monitor request with `monitor_unavailable` or `monitor_unsupported` and must be enforced. A record that does not set `enforcement` monitors, as every monitorable type does. See [Monitor mode](monitor.md) for how to read the result.
 
 In monitor mode the operation goes ahead and the sensor reports a **would-block** for each operation that an enforced rule would have refused. A Mac reports it like the other platforms: the same `mitigation.would_block` event and the same monitor window and result. The kind is `file_write`. The culprit of a would-block is the program that wrote, with its user, and the target is the file.
 
@@ -225,7 +225,7 @@ Write these into a record's `breaks` or description when they matter:
 - **Windows:** an open by file id with write intent is let through and counted, because its name is not known at that point. A directory reached through a loopback UNC path or an administrative share (`\\localhost\C$\...`, `\\127.0.0.1\C$\...`) is not matched by an absolute path: a write through an administrative share to the host itself is judged on its share name, not on the path behind it. The `startup` class does match it. A running copy of the subject that finds no room in the driver's table of marked processes (3,072 entries) is not judged until it is marked; the host shows "applied, not confirmed" meanwhile (see [Verification](#verification)). A redirected Startup folder is read from the user hives that are loaded at the check, so an account that has not logged on since the sensor started is covered by the `startup` class's name match, not by its redirect, until it logs on.
 - **Linux:** a call that the kernel preempts under `fmod_ret` can be skipped, and is counted. A directory another program renames onto an absent member's name is guarded from the next check, not at once. Paths are the host's paths: a program or a directory that exists only inside a container is not covered. A subject whose path is a container's binary reports `target_missing`.
 - **macOS:** needs macOS 13 or later. Homes come from the local user records, so an account that exists only in a directory service is not covered until it has a local record.
-- **Counts and sizes:** at most 64 `file_write_deny` rules per sensor, 32 file keys per rule (a subject with more links or images is `refused` with `subject_too_many_keys`), 8 directory entries per record, and after a class is expanded 64 directories per rule on Windows and macOS. On Linux the sensor has room for 1,024 registered directories and files plus 256 name guards (member files and absent directories), per sensor. Per-home members cover up to 4,096 homes per host. A rule past a limit covers the first members in the order of the class table and reports `members_truncated`.
+- **Counts and sizes:** at most 64 `file_write_deny` and [`file_read_deny`](file-read-deny.md) rules per sensor, counted together (a rule past that is `failed` with `host_write_failed`, and the detail says the limit was reached), 32 file keys per rule (a subject with more links or images is `refused` with `subject_too_many_keys`), 8 directory entries per record, and after a class is expanded 64 directories per rule on Windows and macOS. On Linux the sensor has room for 1,024 registered directories and files plus 4,096 name guards (member files and absent directories), per sensor. Per-home members cover up to 4,096 homes per host. A rule past a limit covers the first members in the order of the class table and reports `members_truncated`.
 
 ### Writes let through unjudged
 
@@ -259,10 +259,10 @@ When the [AI agent](ai-drafting.md#how-the-ai-chooses-a-mitigation) drafts a rec
 | `subject` | `{path}`, `{path, sha256}` (1 to 16 values), or on macOS `{team_id, signing_id}`. |
 | `directories` | 1 to 8 entries, each `{class}` or `{path}`. |
 | Classes | `startup` (Windows), `autostart` (Linux), `launch_agents` (macOS). |
-| Monitorable | Yes, on Windows, Linux and macOS (on macOS, the only type that is). |
+| Monitorable | Yes, on Windows, Linux and macOS (on macOS, only this type and `file_read_deny` are). |
 | Run a test | No. |
 | In-use check | None: `when_in_use: skip` never skips a host where the subject runs, which is the host that needs the rule. |
-| Host reasons | `target_missing`, `target_not_vulnerable`, `target_not_regular`, `target_too_large`, `target_hardlinked`, `symlink_in_path`, `directory_missing`, `subject_too_many_keys`, `platform_binary_protected`, `sip_protected`, `self_protected`, `write_enforcer_unavailable`, `file_filter_disabled`, `platform_unsupported`, `host_write_failed` (Windows, `subject_unmarked`). |
+| Host reasons | `target_missing`, `target_not_vulnerable`, `target_not_regular`, `target_too_large`, `target_hardlinked`, `symlink_in_path`, `directory_missing`, `subject_too_many_keys`, `platform_binary_protected`, `sip_protected`, `self_protected`, `write_enforcer_unavailable`, `file_filter_disabled`, `platform_unsupported`, `host_write_failed` (Windows, `subject_unmarked`; on every platform, a rule past the 64-rule limit). |
 | Host row coverage | `fail_open` (writes let through unjudged), `members_truncated`, `links_not_followed`. |
 | Request refusals | `action_args_invalid`, `path_not_absolute`, `path_traversal`, `prefix_too_broad`, `self_protected`. |
 | Incomplete reasons | `file_filter_unregistered`, `write_enforcer_lost`, `judge_fail_open`, `members_truncated`. |

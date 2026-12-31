@@ -2,7 +2,7 @@
 
 The `rpc_interface_deny` action makes a Windows host refuse calls to one RPC interface. The host's other RPC keeps working, and callers you name are still served. Use it for a flaw that is reached through one RPC interface: an authentication coercion such as PetitPotam, or a remote call into a service. It is narrower than turning the service off.
 
-It works on Windows only. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Windows only. It needs sensor version 5.6.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 

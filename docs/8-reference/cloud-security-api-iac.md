@@ -41,8 +41,12 @@ route list and response shapes.
 
 Add `?format=csv` to `findings`, `inventory`, `compliance`, or `query` to stream the
 result as a CSV attachment instead of JSON. The server walks the full filtered set
-itself (your filter query parameters apply; paging parameters are ignored), capped
-at 100,000 rows with a trailing `#`-comment row as the truncation notice.
+itself (your filter query parameters apply; paging parameters are ignored unless you
+set `max_rows`), capped at 100,000 rows with a trailing `#`-comment row as the
+truncation notice. To export a larger `findings` or `inventory` set, add `max_rows`
+(1 to 100,000): the export stops after about that many rows and ends with a row that
+starts with `# next_cursor=<token>`. Repeat the request with the same filters,
+`max_rows` and `cursor=<token>` until no such row comes back.
 
 ```bash
 curl -H "Authorization: Bearer $JWT" \
@@ -61,8 +65,8 @@ multi-tenant policy management a script, not a UI workflow.
 
 | Hive | Record | Purpose |
 |---|---|---|
-| `cloudsec_provider` | one per connection | what to collect — one of sixteen connectors spanning cloud infra, identity/IdP, SaaS, AI, and LimaCharlie self-inventory (see [Providers](../cloud-security/providers.md) for the full list) |
-| `cloudsec_policy` | many, typed by `policy_type` | `classification` (crown jewels), `coverage` (EDR expectation — accepted but not yet evaluated; see the [Configuration reference](../cloud-security/configuration.md)), `emission` (event feed), `exclusions` (resource escape hatch), `suppression` (finding disposition rules), `compliance` (scoped framework assignment), [`rules`](../cloud-security/custom-rules.md) (your own posture detections, plus overrides of the built-in ones), [`sla`](../cloud-security/remediation-sla.md) (remediation due dates) |
+| `cloudsec_provider` | one per connection | what to collect — one of twenty connectors spanning cloud infra, identity/IdP, SaaS, EDR settings, AI, and LimaCharlie self-inventory (see [Providers](../cloud-security/providers.md) for the full list) |
+| `cloudsec_policy` | many, typed by `policy_type` | `classification` (crown jewels), `coverage` (EDR expectation — accepted but not yet evaluated; see the [Configuration reference](../cloud-security/configuration.md)), `emission` (event feed), `exclusions` (resource escape hatch), `suppression` (finding disposition rules), `compliance` (scoped framework assignment), [`rules`](../cloud-security/custom-rules.md) (your own posture detections, plus overrides of the built-in ones), [`sla`](../cloud-security/remediation-sla.md) (remediation due dates), [`code_scanning`](../cloud-security/code-security/policy.md) (what Code Security scans), [`registry_credential`](../cloud-security/code-security/container-registries.md) (pull credentials for private images), [`provenance_trust`](../cloud-security/code-security/containment-setup.md#build-provenance) (image builders you trust), [`response`](../cloud-security/code-security/containment-setup.md#response-playbooks) (response playbooks), `agent_vulnerabilities` (vulnerability findings from the packages your endpoint sensors report), `vex` (vulnerability exceptions as OpenVEX documents) |
 | `cloudsec_query` | one per saved query | org-shared saved graph queries (the Query Console library) |
 | `cloudsec_code_rule` | one per rule file | the Semgrep/Opengrep static-analysis rules [Code Security](../cloud-security/code-security/code-rules.md) runs. LimaCharlie's defaults are seeded here at subscription and are yours to edit, disable or delete |
 
@@ -244,7 +248,7 @@ promote-to-detection phase, but nothing consumes it yet.
 Cloud findings emit lifecycle events into the organization's own event stream via
 the internally-provisioned `cloudsec` webhook adapter: `cloud_finding.created`
 (carries the full finding under `finding`), `cloud_finding.closed`
-(`{finding_id, fingerprint, finding_class}`), and `cloud_finding.still_open`
+(`{finding_id, fingerprint, finding_class, closed_reason?}`), and `cloud_finding.still_open`
 (re-asserted at most once per day for open findings with a linked ticket, carrying
 that `ticket` in the payload). D&R rules match these like any event; the Cases
 extension actions close the loop.
@@ -304,6 +308,10 @@ respond:
       status: '{{ "resolved" }}'
       note: '{{ "Finding closed: condition no longer detected by sweep" }}'
 ```
+
+This also resolves the case of an image finding that only fell below the severity
+you get events for. To leave that case open, see
+[the variant](../cloud-security/automation.md#findings-cases-automation).
 
 **Reopen a case that was closed while the cloud wasn't actually fixed:**
 

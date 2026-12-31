@@ -8,6 +8,7 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 - [Cloud-Managed Adapters](cloud-managed.md) - Run adapters on-prem with their configuration managed in LimaCharlie
 - [Adapters as a Service](as-a-service.md) - Install the adapter as a Windows or systemd service
 - [Usage & Configuration](usage.md) - Configuration options and best practices
+- [Use With an Existing EDR](bring-your-own-edr.md) - Keep CrowdStrike, SentinelOne or Microsoft Defender and bring their data in
 - [Troubleshooting](../../8-reference/faq/adapter-troubleshooting.md) - Diagnose adapters that fail to start, connect or send data
 
 ## Adapter Types
@@ -18,7 +19,9 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 - [AWS GuardDuty](types/aws-guardduty.md)
 - [AWS S3](types/s3.md)
 - [AWS SQS](types/sqs.md)
+- [AWS SQS Files](types/sqs-files.md)
 - [Azure Event Hub](types/azure-event-hub.md)
+- [GCP BigQuery](types/bigquery.md)
 - [GCP Pub/Sub](types/google-cloud-pubsub.md)
 - [GCP Storage](types/google-cloud-storage.md)
 
@@ -56,6 +59,7 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 ### IT & Business Platforms
 
 - [Microsoft 365](types/microsoft-365.md)
+- [Microsoft Graph](types/ms-graph.md)
 - [Slack Audit](types/slack-audit-logs.md)
 - [Google Workspace](types/google-workspace.md)
 - [Gmail](types/gmail.md)
@@ -93,6 +97,8 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 ## Tutorials
 
 - [Creating a Webhook Adapter](tutorials/webhook-adapter.md)
+- [Webhook Adapter Presets](tutorials/webhook-adapter-presets.md)
+- [Ingesting OpenTelemetry Data via Webhook](tutorials/otel-webhook.md)
 - [Ingesting Google Cloud Logs](tutorials/google-cloud-logs.md)
 
 ---

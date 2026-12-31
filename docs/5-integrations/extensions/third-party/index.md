@@ -9,6 +9,7 @@ Extensions built by third-party developers that integrate external tools and ser
 - [Govee](govee.md) - Govee device integration
 - [HaloPSA](halopsa.md) - PSA ticketing and asset management
 - [Hayabusa](hayabusa.md) - Windows event log analysis
+- [LOLDrivers](loldrivers.md) - Lookup of vulnerable and malicious Windows drivers
 - [Microsoft Response](microsoft-response.md) - Entra ID, Intune, Defender XDR, and Defender for Endpoint investigation and response actions
 - [NIMS](nims.md) - NIMS integration
 - [Okta](okta.md) - Okta identity investigation and response (suspend, MFA/password reset, session & token revocation)
@@ -21,7 +22,7 @@ Extensions built by third-party developers that integrate external tools and ser
 - [ServiceNow](servicenow.md) - ITSM ticketing, CMDB and bidirectional Case mirroring
 - [Strelka](strelka.md) - File analysis with Strelka
 - [ThreatLocker](threatlocker.md) - ThreatLocker Application Control approval workflow
-- [Twilio](twilio.md) - SMS and voice notifications
+- [Twilio](twilio.md) - SMS notifications
 - [Velociraptor](velociraptor.md) - DFIR artifact collection
 - [YARA](yara.md) - YARA rule scanning
 - [Zeek](zeek.md) - Network traffic analysis

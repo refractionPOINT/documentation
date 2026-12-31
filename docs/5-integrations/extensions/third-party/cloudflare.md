@@ -87,7 +87,7 @@ Cloudflare resources are either **account-scoped** or **zone-scoped**. Set defau
 
 Every action that targets an entity requires an explicit selector (an `ip` / `asn` / `country`, a `rule_id`, an `email`, a `list_id` + `values`, a `registration_id`, a `service_token_id`, a `dns_record_id`, a `member_id`, …) — the extension refuses to run without one, preventing an accidental account-wide response. `purge_cache` additionally refuses unless exactly one purge mode is chosen.
 
-Typed list actions return `{data: [...], pagination: {...}}`, where `pagination` carries Cloudflare's `result_info` verbatim — offset fields (`page`, `per_page`, `total_pages`, …) or a `cursor`. Page by incrementing `page` until `page == total_pages`, or by passing the `cursor` back. `per_page` is clamped to 100.
+Typed list actions return `{data: [...], pagination: {...}}`, where `pagination` carries Cloudflare's `result_info` verbatim — offset fields (`page`, `per_page`, `total_pages`, …) or a `cursor`. Page by incrementing `page` until `page == total_pages`, or by passing the `cursor` back. `per_page` is clamped to 100, except for the Email Security actions, which accept up to 1000 and refuse a larger value.
 
 Most list actions take `extra_query` for filters the API offers that have no typed field. It sends one value per key (a list is comma-joined into that one value) and is applied last, replacing anything a typed field set for the same key.
 
@@ -125,7 +125,7 @@ Returns the whole response body verbatim — the `{success, errors, result, resu
 | `list_gateway_lists` | `account_id`, `page`, `per_page` | List Zero Trust Gateway lists — find a `list_id`. |
 | `list_members` | `account_id`, `status`, `page`, `per_page` | List account members — use a returned membership id (`result[].id`, **not** `user.id`) with `remove_member`. |
 | `get_audit_logs` | `account_id`, `since`, `before`, `action_type`, `actor_email`, `limit`, `cursor`, `direction`, the filters below, `exclude`, `extra_query` | Query the account audit log (v2, cursor-paginated). The v2 API requires a `since`+`before` window; if omitted it defaults to the last 7 days. Pass the same explicit window across pages for stable pagination. |
-| `search_firewall_events` | `zone_id`, `since`, `until`, `client_ip`, `action`, `limit`, the filters below, `before`, `order`, `include_limits` | Search a zone's WAF/firewall events via the GraphQL Analytics API (`firewallEventsAdaptive`). Counts are sampled; the window is plan-dependent (~31 days). |
+| `search_firewall_events` | `zone_id`, `since`, `until`, `client_ip`, `action`, `limit`, the filters below, `before`, `order`, `include_limits` | Search a zone's WAF/firewall events via the GraphQL Analytics API (`firewallEventsAdaptive`). Without `since`, only the last 24 hours are searched. `limit` defaults to 100 (maximum 1000). Counts are sampled; the window is plan-dependent (~31 days). |
 | `get_waf_custom_ruleset` | `account_id`/`zone_id` | Fetch the `http_request_firewall_custom` phase ruleset — its id is the `ruleset_id` for `add_waf_custom_rule`. |
 | `list_devices` | `account_id`, `search`, `last_seen_user_email`, `active_registrations`, `seen_after`, `seen_before`, `per_page`, `cursor`, `extra_query` | List physical WARP devices (cursor-paginated). |
 | `list_device_registrations` | `account_id`, `status`, `user_id`, `device_id`, `seen_after`, `seen_before`, `search`, `per_page`, `cursor`, `extra_query` | List WARP device registrations (cursor-paginated); find ids for `delete_device_registration`. `status` defaults to `active`; revoked registrations are listed only with `status=revoked` or `status=all`. |
@@ -160,7 +160,7 @@ The GraphQL Analytics API has no cursor. `limit` is capped at 1000 and `datetime
 
 `mode` on the block actions defaults to `block`; override with `challenge`, `managed_challenge`, `js_challenge`, or `whitelist` (an allow-list entry). An account-scoped rule applies across *all* the account's zones.
 
-`add_waf_custom_rule` and `add_rate_limit_rule` take `dry_run: true` to have Cloudflare validate the rule without saving it (the response is `{success: true}`).
+`add_waf_custom_rule` and `add_rate_limit_rule` take `dry_run: true` to have Cloudflare validate the rule without saving it (the response is `{success: true}`). A zone with no custom ruleset yet gets one created by `add_waf_custom_rule` with the rule inside it (Cloudflare answers the entrypoint lookup with `404`/`10003`); a `dry_run` validates that too without saving anything. At account scope the entrypoint only deploys custom rulesets, so pass the custom ruleset's `ruleset_id` there.
 
 ### Rate limiting
 
@@ -313,6 +313,7 @@ To stream Cloudflare logs into LimaCharlie, create a [webhook adapter](../../../
 ```
 
 - Cloudflare validates an HTTP destination at creation by POSTing a gzipped test file; the endpoint must accept it or the create fails with `error validating destination`. HTTP destinations need no `ownership_challenge`.
+- When `destination_conf` is an HTTPS URL on your LimaCharlie hooks domain, the extension first replays that validation request itself, for up to 15 seconds, until the adapter answers: a newly created webhook adapter takes a few seconds to become reachable, while Cloudflare validates synchronously. A create Cloudflare still rejects with `1002 error validating destination` is reported as retriable (the destination may just not be ready yet), with what the probe saw appended to the error.
 - `destination_conf` is **stored by Cloudflare**. `list_logpush_jobs` and the `create_logpush_job` result return it masked, failing closed: every query value except a short allowlist of known non-secret keys (`region`, `format`, `ddsource`, `service`, `host`, `ddtags`, `sourcetype`, `channel`, `insecure-skip-verify`, `sse`, `endpoint`, `account-id`, `access-key-id`, `sts-assume-role-arn`, `tags`) is masked as `[redacted]`, as is a userinfo password. The scheme, host and path stay visible, so a token carried in the path (Sumo Logic) cannot be masked. Treat the output as sensitive.
 - `list_logpush_jobs` returns `id` as a JSON number; pass it to `delete_logpush_job` as a decimal string.
 - `enabled` defaults to `true` here (Cloudflare's own default is `false`). Pair the dataset with the scope: `dns_logs`, `nel_reports`, `page_shield_events`, `spectrum_events` and `zaraz_events` are zone-only; `access_requests`, `audit_logs_v2`, the `gateway_*` and other Zero Trust datasets are account-only; `http_requests`, `firewall_events`, `websocket_analytics` and `account_abuse_protection_events` exist at both scopes.
@@ -488,7 +489,7 @@ Example response action that blocks the source IP named in a detection at the Cl
   extension action: block_ip
   extension name: ext-cloudflare
   extension request:
-    ip: '{{ .event/SOURCE_IP }}'
+    ip: '{{ .event.SOURCE_IP }}'
     zone_id: '{{ "<your-zone-id>" }}'
     notes: '{{ "Blocked by LimaCharlie D&R rule" }}'
 ```
@@ -529,6 +530,7 @@ Add the domain a DNS detection fired on to a Gateway list that a block rule refe
 - **`verify_token` is API-token only.** It is not meaningful under legacy Global API Key auth. Account-owned tokens are verified through the account endpoint when an account id is known.
 - **Some endpoints are API-token only.** WARP device, Cloudforce One and CASB actions refuse to run under a Global API Key config; `lookup_whois` needs a user-owned token or the Global API Key.
 - **Some output is sensitive.** Logpush `destination_conf` and Notification webhook URLs can carry credentials. The typed actions mask them; `api_call` does not.
-- **Deterministic Cloudflare `4xx` errors are not retried.** Any Cloudflare `4xx` other than `408`/`429` (a zone that does not exist, a product that is not enabled on the account, a ruleset that has not been created) is reported to LimaCharlie as non-retriable: the request is answered once and not re-sent. Auth errors, rate limits, `5xx` and transport failures stay retriable.
-- **Secret rotation recovers automatically.** A `401` (or a `403`/`400` carrying Cloudflare's authentication error code `10000`) evicts the cached client and re-reads the secret from Secrets Manager on the next call; a `403` permission gap is *not* treated as an auth failure. Error messages are formatted `cloudflare api error <status> on <method> <path>: <code> <message>` (`cloudflare auth error …` for auth failures), with query strings redacted.
+- **Deterministic Cloudflare `4xx` errors are not retried.** Any Cloudflare `4xx` other than `408`/`429` (a zone that does not exist, a product that is not enabled on the account, a ruleset that has not been created) is reported to LimaCharlie as non-retriable: the request is answered once and not re-sent. Auth errors, rate limits, `5xx`, transport failures and a Logpush destination that failed Cloudflare's validation (`1002`) stay retriable.
+- **A zone or account id the credential cannot see is reported as such.** Cloudflare answers an unknown id, or one outside the token's resource scope, with `403` and its authentication error code `10000`, the same envelope as a bad credential. The extension then verifies the credential once (`/user/tokens/verify`, the account verify endpoint for an account-owned token, or `/user` for a Global API Key); if it verifies, the error is reported once, non-retriable, with the real cause appended (a wrong id, or a token not scoped to that resource).
+- **Secret rotation recovers automatically.** A `401` (or a `403`/`400` carrying Cloudflare's credential error codes `10000`, `6003` or `9106`) evicts the cached client and re-reads the secret from Secrets Manager on the next call; a `403` permission gap is *not* treated as an auth failure. Error messages are formatted `cloudflare api error <status> on <method> <path>: <code> <message>` (`cloudflare auth error …` for auth failures), with query strings redacted.
 - Unsubscribing from the extension preserves its saved configuration; re-subscribing restores it without reconfiguration.

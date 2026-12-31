@@ -145,10 +145,12 @@ The User Intel service allows you to check a large repository of breach data to 
 
 ### D&R Rule
 
+This lookup takes an email address, so use it on events that carry one, such as Microsoft 365 audit events.
+
 ```yaml
-event: USER_OBSERVED
+event: UserLoggedIn
 op: lookup
-path: event/USER_NAME
+path: event/UserId
 resource: lcr://api/pangea-user-reputation
 ```
 

@@ -47,14 +47,14 @@ On the Mitigations page, the **AI drafting** card offers **Install the LimaCharl
 **Use one of my agents** names an agent you already have and asks whether to start drafting with it (on by default); it does not turn drafting on by itself otherwise. The install dialog asks for:
 
 - the **AI provider**, which has no default;
-- the **model**, which has no default;
+- the **model**, filled in with a default for the provider you choose, which you can change;
 - the **provider API key**, as an existing organization secret or a new one, which is never shown again;
 - what the agent may do, **Write drafts only** or **Write drafts and activate them**;
 - the agent's record name, `mitigation-drafter` by default.
 
 It then creates, in order: an organization API key holding only the permissions listed below, stored as the secret `<name>-lc-key`; the `ai_agent` record from a template you can read before you confirm; and the `ai` settings in the extension configuration, with `ai.drafting.enabled` set to `true`, since drafting is what the agent is installed for. If a step fails, what was already created stays listed with a **Remove** action.
 
-You need `ai_agent.set`, `secret.set`, `apikey.ctrl` and `ext.conf.set`. The dialog names any you are missing before it creates anything.
+You need `ai_agent.set`, `secret.set`, `apikey.ctrl`, `ext.conf.get` and `ext.conf.set`. The dialog names any you are missing before it creates anything.
 
 The agent is an ordinary `ai_agent` record. You can open it in the agent editor, change its model or prompt, and replace the provider. The engine appends the task for the current capability to the agent's prompt on each run, so changing `capability` never requires editing the agent.
 
@@ -71,7 +71,8 @@ The agent's key holds exactly these permissions, whatever the capability:
 | Permission | Why |
 | --- | --- |
 | `ai_agent.operate` | Every agent session checks it. |
-| `ext.request`, `ext.conf.get` | The platform checks them on every extension request. |
+| `ext.request` | The platform checks it on every extension request. |
+| `ext.conf.get` | Included in the key the web app creates. No Mitigations request needs it, so you can leave it out of a key you create yourself. |
 | `mitigation.get` | Read exposure, the catalog and its own drafts. |
 | `mitigation.draft` | Write draft records, and nothing else in the `mitigation` hive. |
 
@@ -116,7 +117,7 @@ The record's description starts with one sentence that names which of these it i
 
 ## The coverage check
 
-With drafting on, the engine also checks coverage against the Vulnerability Reporting extension's per-CVE totals. It runs at the organization's daily slot, and at once when you turn drafting on, name another agent while it is on, or when a covering record is deleted or stops listing a CVE. It compares every known-exploited CVE that the organization's hosts have against a fresh listing of your records. It finds exposures no finding event brought, such as hosts exposed before you turned drafting on, and it ends the episode, silently, of a CVE that no host has any more. That second step happens only from totals that counted every host, and the coverage keeps its episode and round numbers. A due 30-day retry checks the totals first, so you never pay for a retry on a CVE that is gone from your organization. If that check fails because Vulnerability Reporting does not answer, the retries wait an hour. A CVE waiting for the daily allowance is still sent at the next pass.
+Drafting starts from exposures, so it needs the [Vulnerability Reporting](../vulnerability-reporting.md) extension. With drafting on, the engine also checks coverage against the Vulnerability Reporting extension's per-CVE totals. It runs at the organization's daily slot, and at once when you turn drafting on, name another agent while it is on, or when a covering record is deleted or stops listing a CVE. It compares every known-exploited CVE that the organization's hosts have against a fresh listing of your records. It finds exposures no finding event brought, such as hosts exposed before you turned drafting on, and it ends the episode, silently, of a CVE that no host has any more. That second step happens only from totals that counted every host, and the coverage keeps its episode and round numbers. A due 30-day retry checks the totals first, so you never pay for a retry on a CVE that is gone from your organization. If that check fails because Vulnerability Reporting does not answer, the retries wait an hour. A CVE waiting for the daily allowance is still sent at the next pass.
 
 An episode that this check opens takes the facts of the CVE's findings that still wait for their batch window (the KEV entry and the package names), and the KEV entry the totals carry: name, vendor, product, and the dates and ransomware use when Vulnerability Reporting sends them. An exposure only the totals know has no package names.
 

@@ -6,6 +6,8 @@ LimaCharlie can ingest [Microsoft 365 Defender logs](https://learn.microsoft.com
 
 Microsoft has [documentation for creating an Event Hub](https://learn.microsoft.com/en-us/azure/event-hubs/event-hubs-create).
 
+For running this in front of many clients, see [Use LimaCharlie With an Existing EDR](../bring-your-own-edr.md).
+
 Telemetry Platform: `msdefender`
 
 > Use `client_options.platform: msdefender` for **both** ingestion methods. The `msdefender` parser understands the Streaming API `records` envelope (Event Hub) as well as bare Graph `alerts_v2` alert objects (API adapter), extracting event types and timestamps automatically and mapping raw device telemetry to native LimaCharlie event types (`NEW_PROCESS`, `NETWORK_CONNECTIONS`, etc.) with one sensor per Defender device. Do not substitute `json` — it bypasses this parser and requires manual field mappings.

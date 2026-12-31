@@ -49,10 +49,11 @@ Connection management uses `mailsec_provider.get` and `mailsec_provider.set`;
 saving credentials uses Secrets Manager permissions, and testing a connection
 requires `mailsec.act`. Reading results requires `mailsec.get`.
 
-New subscriptions start with **alert-only** automation: automatic rules record
-what they would do without moving or modifying messages. The provider credential
-still grants the access required for response actions. While no automation is in
-`enforce`, actions you run yourself are withheld too, until you
+New subscriptions have no response automations, so nothing acts on mail
+automatically. An automation you add is **alert-only** unless you set it to
+`enforce`: it records what it would do without moving or modifying messages. The
+provider credential still grants the access required for response actions. While
+no automation is in `enforce`, actions you run yourself are withheld too, until you
 [force](remediation.md#forcing-an-action-in-alert-only-mode) them.
 
 <span id="2-grant-the-permissions"></span>
@@ -177,7 +178,7 @@ More fixes: [Troubleshooting](troubleshooting.md).
 ## After your first successful test
 
 Review a few messages before enabling automated responses. Read
-[Policy → Response automations](policy.md#automations): enforcement currently has an
+[Policies → Response automations](policy.md#automations): enforcement currently has an
 organization-wide consent effect, so enabling one rule can authorize other
 automated paths to act too. Expand mailbox coverage when you are ready.
 

@@ -20,7 +20,7 @@ Choose the type of stream you want to output from LimaCharlie.
 
 ![splunk 2](../../../assets/images/splunk-2(1).png)
 
-Set `Webhook` or `Webhook Bulk` as a destination.
+Set `Webhook Bulk` as a destination. `Webhook` also works for detections, audit and deployment records, but it does not support the event stream.
 
 ![splunk 3](../../../assets/images/splunk-3.png)
 
@@ -28,7 +28,7 @@ Enter the output name.
 
 ![splunk 4](../../../assets/images/splunk-4.png)
 
-Enter the [correct HEC URI](https://docs.splunk.com/Documentation/Splunk/8.0.2/Data/UsetheHTTPEventCollector#Send_data_to_HTTP_Event_Collector) for your Splunk implementation as Destination Host. Use the  /services/collector/event  endpoint. Note if you are using Spunk Cloud, this will be the string from the URL `https://<host>.splunkcloud.com/`.
+Enter the [correct HEC URI](https://docs.splunk.com/Documentation/Splunk/8.0.2/Data/UsetheHTTPEventCollector#Send_data_to_HTTP_Event_Collector) for your Splunk implementation as Destination Host. Use the `/services/collector/raw` endpoint. Note if you are using Spunk Cloud, this will be the string from the URL `https://<host>.splunkcloud.com/`.
 
 Here is a sample Splunk HEC configuration:
 

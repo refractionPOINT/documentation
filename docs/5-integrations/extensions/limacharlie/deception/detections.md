@@ -125,7 +125,7 @@ A hit is `system-likely` only when the reader's program name, its folder and the
 | Windows | `SearchIndexer.exe`, `SearchProtocolHost.exe`, `SearchFilterHost.exe` | `%SystemRoot%\System32` | `services.exe`, `svchost.exe` or `SearchIndexer.exe` |
 | Linux | `tracker-miner-fs`, `tracker-miner-fs-3`, `tracker-extract`, `tracker-extract-3`, `localsearch-…`, `baloo_file`, `baloo_file_extractor` | A root-owned system folder | `systemd` (system or user instance) |
 
-On macOS, `mdimport` also has to run as root, since it is a command-line tool. The sensor names the reads of any launchd job by `xpcproxy`, and a user's own LaunchAgent may carry a Spotlight-like label, so a read named by `xpcproxy` counts as `system-likely` only after the decoy counts: a job that reads 3 or more decoys within a minute stays `automated` or `ai-agent-likely`.
+On macOS, `mdimport` also has to run as root, since it is a command-line tool. `launchd` starts every job through `xpcproxy`, and a user's own LaunchAgent may carry a Spotlight-like label, so a read named by `xpcproxy` counts as `system-likely` only after the decoy counts: a job that reads 3 or more decoys within a minute stays `automated` or `ai-agent-likely`. The sensor names a read by the program that was running when it happened, so the reads a job makes once its own program has started carry that program, not `xpcproxy`.
 
 On Linux, the sensor's file-read events name the reader's parent process id but not its program, so today a Linux indexer is recognised only on events that name the parent's program (a process start or a file-integrity hit); its file reads stay `unknown`.
 
@@ -381,4 +381,4 @@ Test-fire checks that each read, modify and use alert path works, on demand with
 - Entra ID and Okta sign-in logs are not real time and add their own delay to phantom account hits.
 - A file read that happens while the extension is placing, verifying or removing that same decoy is held while the extension rules out its own activity. That normally takes seconds. When it cannot be confirmed quickly it takes about 40 minutes, and longer under a backlog. Reads of decoys the extension is not working on are not delayed.
 - A host's first decoy of a template is watched for reads and modifications once the sensor reloads its rules, up to 5 minutes later (see [Per-host watch rules](decoys.md#per-host-watch-rules)). Use alerts are not affected.
-- On a very busy Linux server, the sensor's file collector can drop records, so a decoy read can be missed.
+- In an extreme burst of file activity on a host, the sensor's file collector can drop records, so a decoy read can be missed. Linux sensors keep the reads of a limited number of watched files out of this; Windows and macOS sensors do not (see [Known limitations](limitations.md#sensors-and-platforms)).

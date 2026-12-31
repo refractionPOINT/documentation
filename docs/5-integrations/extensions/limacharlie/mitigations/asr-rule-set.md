@@ -2,7 +2,7 @@
 
 The `asr_rule_set` action sets named Microsoft Defender attack surface reduction (ASR) rules to **block** on a Windows host. Use it where Microsoft names an ASR rule as the mitigation for a flaw and Defender Antivirus is the active antivirus.
 
-It works on Windows only. It is the one action that changes a Defender setting, and it only ever tightens: it never turns a rule off, weakens one, or switches any Defender protection off. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Windows only. It is the one action that changes a Defender setting, and it only ever tightens: it never turns a rule off, weakens one, or switches any Defender protection off. It needs sensor version 5.6.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 
