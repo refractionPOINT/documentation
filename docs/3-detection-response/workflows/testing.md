@@ -295,6 +295,11 @@ In a settled `map`, the item then has
 `{"state": "failed", "reason": "sensor_not_found"}`. A code that the operation
 does not list fails the test, and the message lists the codes you can use.
 
+A local test also refuses arguments that the service would refuse, whatever
+the fake answers. Too many addresses for `ip.locate@1` end the step with
+`too_many_addresses`, and arguments that cannot be answered now with
+`invalid_request`. The case that `run.to_case` writes then has that refusal.
+
 In the [JSON suite](#the-json-suite), a refused read or effect has the result
 `{"status": "failed", "code": "sensor_not_found"}` and no `value`. One
 exception: an effect refused with `case_merged` can name the case that
