@@ -477,8 +477,9 @@ What you set up:
 - A table, a webhook adapter that the product calls, and two D&R rules: one
   for case events and one for that adapter.
 - The profile, with `min_severity`, and for ServiceNow `table`, the table of
-  its tickets (`incident` when you leave it out). The starter's `table` comes
-  before the extension's `mirror_table`. The extension has one
+  its tickets (`incident` when you leave it out). The starter sends its
+  `table` with every request, so the extension's `mirror_table` doesn't apply
+  to it: set `table` when your tickets are not in `incident`. The extension has one
   `mirror_state_map` for all tables, so for a table whose states have other
   numbers than those of `incident`, such as security incidents, set that map
   to the states of your table.
