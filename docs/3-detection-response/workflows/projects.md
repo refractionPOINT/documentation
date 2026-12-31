@@ -414,10 +414,10 @@ limacharlie workflow test --project demo
 - `decision@1` is a branch-only starter. `activity@1` adds a Python activity
   with a separate helper you can unit test.
 - In the console, open **All workflows** and select **New workflow**. **Start
-  from a template** offers ten starters: `decision`, `activity`, `detection-triage`,
+  from a template** offers eleven starters: `decision`, `activity`, `detection-triage`,
   `fanout-assess`, `shift-digest`, `snooze-recheck`, `containment-plan`,
-  `isolate-with-approval`, `check-indicator` and `halopsa-tickets`. Each says
-  what it does, and
+  `isolate-with-approval`, `check-indicator`, `servicenow-tickets` and
+  `halopsa-tickets`. Each says what it does, and
   what it needs besides its files, such as `allow_schedule` in the policy for
   `shift-digest`.
 - `isolate-with-approval` opens a case for a detection, asks a person, and
@@ -428,8 +428,9 @@ limacharlie workflow test --project demo
   address, through a connection whose credential the workflow never sees. No
   answer, a refused credential or an unexpected answer gives `unknown`, never
   `clean`. Point its connection at your own service.
-- `halopsa-tickets` keeps a [case](../../5-integrations/extensions/limacharlie/cases.md)
+- `servicenow-tickets` and `halopsa-tickets` keep a [case](../../5-integrations/extensions/limacharlie/cases.md)
   and its ticket together, in both directions, through the
+  [ServiceNow](../../5-integrations/extensions/third-party/servicenow.md) or
   [HaloPSA](../../5-integrations/extensions/third-party/halopsa.md) extension.
   See [Keep cases and tickets together](#keep-cases-and-tickets-together).
 - Each starter has its own tests, so you can change it and run
@@ -445,8 +446,8 @@ limacharlie workflow test --project demo
 
 ### Keep cases and tickets together
 
-`halopsa-tickets` is one workflow that keeps a case and its HaloPSA ticket in
-step, in both directions:
+`servicenow-tickets` and `halopsa-tickets` are one workflow each that keeps a
+case and its ticket in step, in both directions:
 
 - An open case that is at least as severe as `min_severity` gets a ticket.
 - The case's status, severity, summary and conclusion go to the ticket. Only
@@ -461,25 +462,28 @@ Two behaviours to know:
 - A ticket that is done closes a case that nobody took, also when the ticket
   is only resolved. Cases has no way from `new` to `resolved`.
 
-Nobody has tried the starter on a real HaloPSA server yet. It follows
-HaloPSA's documentation. Start with a test ticket.
+Nobody has tried either starter on a real ServiceNow or HaloPSA server yet.
+They follow the products' documentation. Start with a test ticket.
 
 What you set up:
 
-- The Cases extension and the HaloPSA extension, with its credentials, its
-  `default_company`, and its `mirror_status_map` and `mirror_priority_map`.
-  These two maps have no default.
-- A Secret with an API key for the workflow, and a second Secret that HaloPSA
-  sends to prove who calls.
-- A table, a webhook adapter that HaloPSA calls, and two D&R rules: one for
-  case events and one for that adapter.
-- The profile, with `min_severity`, and the policy, which lets the workflow
-  call the HaloPSA extension.
-- In HaloPSA, the webhook that calls the adapter.
+- The Cases extension and the product's extension, with its credentials.
+  `ext-servicenow` has a usual mapping of states and severities: set
+  `mirror_state_map` and `mirror_severity_map` only if yours differ.
+  `ext-halopsa` has none: set its `default_company`, `mirror_status_map` and
+  `mirror_priority_map`.
+- A Secret with an API key for the workflow, and a second Secret that the
+  product sends to prove who calls.
+- A table, a webhook adapter that the product calls, and two D&R rules: one
+  for case events and one for that adapter.
+- The profile, with `min_severity`, and for ServiceNow `table`, the table of
+  its tickets (`incident` when you leave it out). The policy, which lets the
+  workflow call the product's extension.
+- In the product, the call to the adapter.
 
-The project's `README.md` has every step and record. Whoever starts from the
-template gets it. Don't also call `mirror_case` of the HaloPSA extension from
-a D&R rule for these cases: both would write the same ticket.
+The `README.md` of each project has every step and record. Whoever starts
+from the template gets it. Don't also call `mirror_case` of the same
+extension from a D&R rule for these cases: both would write the same ticket.
 
 ## Dependencies
 
