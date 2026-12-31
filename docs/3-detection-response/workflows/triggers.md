@@ -516,25 +516,31 @@ too. The workflow's inputs schema then decides:
 - **The schema doesn't require the input.** The run begins without it, and
   `run get` names it in `inputs_missing`, by its place in the rule, such as
   `host` or `source.sid`. A list with a missing item is left out as a whole.
-  The names are the rule's own words, never a value of the event. Read such an
-  input with a default in the flow, such as `event.get("host", "")`.
+  The names are the rule's own words, never a value of the event. A run shows
+  the first names, up to 1 KiB together. Read such an input with a default in
+  the flow, such as `event.get("host", "")`.
 - **The schema requires it.** No run begins. The rule's organization gets
-  `workflow_trigger_refused` with the reason `INPUT_INVALID`, and there is no
+  `workflow_trigger_refused` with the reason `INPUT_INVALID` and
+  `inputs_missing`, the inputs that the event had no value for. There is no
   failed run for each event.
 - **The rule has a `key`, and the event has no value for it**, or the key
   renders empty. The start never runs, and is refused as above, with
-  `INPUT_INVALID`.
+  `INPUT_INVALID` and `key_missing: true`.
 
 The workflow's [health](operations.md#numbers) has one line for each reason
 in `rule_faults`, with a count, the rule of the last such start and the inputs
-it was about: `input_missing`, `input_invalid` (an input has another type or
-form than the schema takes, or isn't in it, or the inputs of a start with a
-`key` are over 16 KiB; inputs over 64 KiB never get this far, the rule refuses
-them first with `inputs_too_large`) and
-`key_missing`. [`fleet attention`](multi-org.md#a-view-over-all-organizations)
-lists the workflow with the kind `rule_fault`. None of these is an error of
-the rule: they aren't under **Platform Logs > Errors**, and they don't turn
-the rule off.
+it was about: `input_missing`, `input_invalid` and `key_missing`.
+`input_invalid` means that an input has another type or form than the schema
+takes, or isn't in it, or that the inputs of a start with a `key` are over
+16 KiB. Such large inputs are refused with `REQUEST_INVALID` and the field
+`inputs`. Inputs over 64 KiB never get this far: the rule refuses them first
+with `inputs_too_large`.
+[`fleet attention`](multi-org.md#a-view-over-all-organizations) lists the
+workflow with the kind `rule_fault`. The counts say how often this happens,
+not exactly how many events there were: a start sent again after a lost
+answer counts again, and under heavy load starts that lack their key can be
+dropped, since those never run. None of these is an error of the rule: they
+aren't under **Platform Logs > Errors**, and they don't turn the rule off.
 
 A template that renders `<no value>` counts as missing, so a field that holds
 that text is left out too. For text that somebody else controls, use a

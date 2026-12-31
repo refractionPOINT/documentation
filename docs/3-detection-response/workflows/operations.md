@@ -705,14 +705,16 @@ went through the queue for late starts. Each is missing when there is none.
 [didn't fit the workflow](triggers.md#fields-that-can-be-missing): one entry
 for each `reason` (`input_missing`, `input_invalid`, `key_missing`), with
 `last_hour`, `last_ms` (when the last one came), `rule` (the rule of that last
-one) and `inputs` (the inputs it was about). `rule` has its hive in front:
+one) and `inputs` (the inputs it was about, the first names up to 1 KiB
+together). `rule` has its hive in front:
 `general.failed-login` is the rule `failed-login` in `dr-general`, `managed.`
 stands for `dr-managed` and `service.` for `dr-service`. `rule` is absent for a
 rule of another organization, and `inputs` when the refusal may not show their
 names. With an entry, `state` is `alerting`. These starts are neither in
 `lost_starts_last_hour` nor in `refusals_last_hour`. Starts through the API or
 a webhook don't count: their caller gets the refusal. A number can be up to a
-minute behind.
+minute behind. It says how often this happens, not exactly how many events
+there were: see [Fields that can be missing](triggers.md#fields-that-can-be-missing).
 
 `starts_waiting_for_limit` has one entry for each hourly limit that holds
 alerts now or let some expire in this clock hour or the one before:
@@ -951,7 +953,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_starts_late` | Starts that [could not begin at once](triggers.md#when-a-start-cant-begin-at-once) ran later. `reason: start_pace` when the region [held back a burst](triggers.md#when-an-organization-starts-very-many-runs) of the organization, and `reason: start_limit` when alerts waited for an [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the workflow. One per workflow and outage or burst, with `count` (runs that began late), `late_ms` (the longest delay), `too_old` (refused as `START_TOO_OLD`), `refused` and `window_s`. A start less than a minute late is not counted. It is sent once no late start has arrived for 2 minutes, or after an hour. For a schedule it has `trigger: "schedule"` and `too_old`, the number of [slots skipped](triggers.md#late-and-missed-slots) in a row, without `count` or `late_ms`. |
 | `workflow_rebuild_required` | The environment of live workflows can no longer be run safely, and they must be [rebuilt](#numbers) before a date. One event for all of them, with `state`, `workflows`, `count` and `rebuild_by_ms`. |
 | `workflow_message_undelivered` | A message that asks somebody to act, or an alert of the policy's `monitor`, ended without reaching anybody; see [When a message to somebody is lost](#when-a-message-to-somebody-is-lost). Once per message, with `state`, `reason` and `detail_code`. |
-| `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`. Each of our servers sends it at most once a minute for a rule and reason, so a large organization can get several a minute: add `suppression` to a rule that tells you, as in [refused starts](triggers.md#refused-starts). A start given up because Workflows didn't take it after several tries, with `ENGINE_UNAVAILABLE`, `REGION_PAUSED` or `CAPACITY_BUSY`, is reported at most once in 10 minutes for a rule and reason in the whole region. A start that waited too long ([`START_TOO_OLD`](triggers.md#when-a-start-cant-begin-at-once)) is reported with the others of its workflow, rule and reason in one event, with `count` and `window_s`, once no late start has arrived for 2 minutes, or after an hour. A start whose [rendered values can't be used](triggers.md#refused-starts) is reported too, with the rule engine's reason, such as `field_missing`. A start that lacks an input that the workflow requires, or its `key`, comes with `INPUT_INVALID`; see [Fields that can be missing](triggers.md#fields-that-can-be-missing). |
+| `workflow_trigger_refused` | A start from one of your D&R rules was refused. It goes to the organization that owns the rule, with `home_oid`, `workflow`, `rule` and `reason`. Each of our servers sends it at most once a minute for a rule and reason, so a large organization can get several a minute: add `suppression` to a rule that tells you, as in [refused starts](triggers.md#refused-starts). A start given up because Workflows didn't take it after several tries, with `ENGINE_UNAVAILABLE`, `REGION_PAUSED` or `CAPACITY_BUSY`, is reported at most once in 10 minutes for a rule and reason in the whole region. A start that waited too long ([`START_TOO_OLD`](triggers.md#when-a-start-cant-begin-at-once)) is reported with the others of its workflow, rule and reason in one event, with `count` and `window_s`, once no late start has arrived for 2 minutes, or after an hour. A start whose [rendered values can't be used](triggers.md#refused-starts) is reported too, with the rule engine's reason, such as `field_missing`. A start that lacks an input that the workflow requires, or its `key`, comes with `INPUT_INVALID` and with `inputs_missing` (the inputs the event had no value for) or `key_missing: true`; see [Fields that can be missing](triggers.md#fields-that-can-be-missing). |
 
 Failure events cover runs you or a trigger started; a failed child shows in
 its parent. Failures and limit events need no configuration. Threshold
@@ -1032,7 +1034,7 @@ respond:
 | `workflow_run_failed` | A run ended `failed`, `timed_out` or `blocked`, and no person denied it | `workflow`, `run_id`, `state`, `reason`, `subject` |
 | `workflow_failures_suppressed` | More than 60 runs of the workflow failed in a minute: the others are only counted here | `workflow`, `count`, `window_s` |
 | `workflow_run_unclear` | A person has to settle an action | `workflow`, `run_id`, `at`, `effect_id`, `reason` |
-| `workflow_trigger_refused` | Workflows refused a start from one of your D&R rules | `workflow`, `rule`, `reason` |
+| `workflow_trigger_refused` | Workflows refused a start from one of your D&R rules | `workflow`, `rule`, `reason`, and with `INPUT_INVALID` also `inputs_missing` or `key_missing` |
 | `workflow_starts_late` | Starts began late, or were lost: `too_old` and `refused` count the lost ones | `workflow`, `count`, `too_old`, `refused`, `late_ms` |
 | `workflow_events_dropped` | Queued keyed events were dropped | `workflow`, `count`, `reason` |
 | `workflow_limit_reached` | A limit refuses work, or makes alerts wait when it has `starts_wait: true` | `workflow`, `limit`, `value`, `threshold`, `starts_wait` |
