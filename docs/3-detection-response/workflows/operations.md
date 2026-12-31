@@ -1499,9 +1499,20 @@ do the ways to a handler (`except Failed`, a denial, a timeout). An end by
 `raise` reads no return value. The right side of an `and` or `or` is read on
 some paths only.
 
-When the run later takes a path that reads a field in `answer_missing`, that
-step fails as it would with an answer of the service that lacks the field:
-`invalid_input`, and `detail` names it.
+`answer_missing` lists, sorted and at most 32, what the answer lacks of what
+some paths read. When the run later takes a path that reads one, that step
+fails as it would with an answer of the service that lacks the field:
+`invalid_input`, and `detail` names it. A run that ends with the settlement
+has no `answer_missing`, because nothing reads the answer.
+
+The refusal message and `answer_missing` name a place as the flow reads it,
+also inside a member without a schema of its own, such as `json` of
+`http.send@1` or `data` of `extension.request@1`: `/data/id`. For an item of
+a list, `answer_fields` lists the whole list: `/data/items` for
+`/data/items/0/id`. The list is named when it wasn't entered, and the item
+when the list is there without it. A place that the flow takes as a whole on
+some paths is named even when only part of it was entered, and the step that
+takes it then gets that part.
 
 A flow that passes the whole answer on needs all of it, with the pointer `""`.
 So does one that reads more than 32 fields, or reads it in ways that can each
