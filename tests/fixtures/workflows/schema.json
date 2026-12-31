@@ -644,6 +644,9 @@
         },
         "schema": {
           "$ref": "#/$defs/json"
+        },
+        "some_paths": {
+          "$ref": "#/$defs/b"
         }
       },
       "required": [
@@ -1104,7 +1107,7 @@
           "items": {
             "$ref": "#/$defs/RuleFault"
           },
-          "maxItems": 14,
+          "maxItems": 3,
           "minItems": 1,
           "type": "array"
         },
@@ -6258,7 +6261,7 @@
           "items": {
             "$ref": "#/$defs/RuleFault"
           },
-          "maxItems": 14,
+          "maxItems": 3,
           "minItems": 1,
           "type": "array"
         },
@@ -6654,6 +6657,9 @@
     "HeldAction": {
       "additionalProperties": false,
       "properties": {
+        "action": {
+          "$ref": "#/$defs/ext_action"
+        },
         "at": {
           "$ref": "#/$defs/Occurrence"
         },
@@ -6662,6 +6668,9 @@
         },
         "effect_id": {
           "$ref": "#/$defs/hash"
+        },
+        "extension": {
+          "$ref": "#/$defs/ext_name"
         },
         "host_isolated": {
           "$ref": "#/$defs/b"
@@ -10638,6 +10647,9 @@
     "PendingApproval": {
       "additionalProperties": false,
       "properties": {
+        "action": {
+          "$ref": "#/$defs/ext_action"
+        },
         "approval_id": {
           "$ref": "#/$defs/hash"
         },
@@ -10651,6 +10663,9 @@
         },
         "expires_at_ms": {
           "$ref": "#/$defs/epoch"
+        },
+        "extension": {
+          "$ref": "#/$defs/ext_name"
         },
         "may_decide": {
           "$ref": "#/$defs/b"
@@ -11679,6 +11694,14 @@
     "Receipt": {
       "additionalProperties": false,
       "properties": {
+        "answer_missing": {
+          "items": {
+            "$ref": "#/$defs/s"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
         "artifact_sha256": {
           "$ref": "#/$defs/hash"
         },
@@ -12695,9 +12718,6 @@
         "last_ms": {
           "$ref": "#/$defs/epoch"
         },
-        "reason": {
-          "$ref": "#/$defs/fault_reason"
-        },
         "workflow": {
           "$ref": "#/$defs/s"
         }
@@ -13216,6 +13236,14 @@
     "RuleFault": {
       "additionalProperties": false,
       "properties": {
+        "inputs": {
+          "items": {
+            "$ref": "#/$defs/rule_input"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
         "last_hour": {
           "$ref": "#/$defs/dec"
         },
@@ -13224,20 +13252,9 @@
         },
         "reason": {
           "enum": [
-            "inputs_render",
-            "inputs_missing",
-            "inputs_too_large",
-            "inputs_too_complex",
-            "inputs_ambiguous",
-            "inputs_unsupported",
-            "acl_restricted",
-            "field_render",
-            "field_missing",
-            "key_empty",
-            "key_invalid",
-            "delay_invalid",
-            "flush_invalid",
-            "other"
+            "input_missing",
+            "input_invalid",
+            "key_missing"
           ]
         },
         "rule": {
@@ -13307,6 +13324,14 @@
         },
         "handled_failures": {
           "$ref": "#/$defs/HandledFailures"
+        },
+        "inputs_missing": {
+          "items": {
+            "$ref": "#/$defs/rule_input"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
         },
         "key": {
           "$ref": "#/$defs/runkey"
@@ -13483,6 +13508,9 @@
     "RunChange": {
       "additionalProperties": false,
       "properties": {
+        "action": {
+          "$ref": "#/$defs/ext_action"
+        },
         "ai_asks": {
           "items": {
             "$ref": "#/$defs/id"
@@ -13502,6 +13530,9 @@
         },
         "connection": {
           "$ref": "#/$defs/s"
+        },
+        "extension": {
+          "$ref": "#/$defs/ext_name"
         },
         "host_isolated": {
           "$ref": "#/$defs/b"
@@ -14733,8 +14764,19 @@
         "inputs": {
           "$ref": "#/$defs/obj"
         },
+        "inputs_missing": {
+          "items": {
+            "$ref": "#/$defs/rule_input"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
         "key": {
           "$ref": "#/$defs/runkey"
+        },
+        "key_missing": {
+          "$ref": "#/$defs/b"
         },
         "origin": {
           "$ref": "#/$defs/RunOrigin"
@@ -15001,6 +15043,12 @@
         },
         "reason": {
           "$ref": "#/$defs/reason"
+        },
+        "response": {
+          "$ref": "#/$defs/json"
+        },
+        "response_truncated": {
+          "$ref": "#/$defs/b"
         },
         "run_id": {
           "$ref": "#/$defs/hash"
@@ -16859,11 +16907,6 @@
       "type": "string",
       "x-maxBytes": 256
     },
-    "fault_reason": {
-      "maxLength": 64,
-      "pattern": "^[a-z][a-z0-9_]*$",
-      "type": "string"
-    },
     "find_text": {
       "maxLength": 256,
       "minLength": 1,
@@ -17496,6 +17539,12 @@
       "maximum": 60,
       "minimum": 1,
       "type": "integer"
+    },
+    "rule_input": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string",
+      "x-maxBytes": 256
     },
     "run_ref": {
       "maxLength": 128,
