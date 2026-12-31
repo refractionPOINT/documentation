@@ -40,6 +40,7 @@ such as `cases.create@2`. The [catalog](connectors.md) lists them. To use one:
     | `cases.note@2` | `ext-cases/add_case_note` |
     | `cases.note_receipt@2` | `ext-cases/get_case_note_receipt` |
     | `notify.person@1`, `notify.person@2`, `notify.fleet@1` | `ext-feedback/send_notification` |
+    | `extension.request@1`, `extension.read@1` | Each action that the workflow calls; see [Call an extension](extensions.md) |
 
     Writing the policy without the grant is refused with `GRANT_EXCEEDED`, and
     so is the start of a run under a policy that lacks it.
@@ -152,6 +153,7 @@ again gets the same answer. The step fails at once with the reason, and its
 | `not_one_group` | `mail.quarantine_copies@2`: the listed messages are not copies of one email. Nothing was quarantined. |
 | `too_many_copies` | `mail.quarantine_copies@2`: the email has more than 5,000 copies, and the listed ones are not all among the newest. Nothing was quarantined. |
 | `agent_not_found`, `agent_disabled`, `agent_changed`, and those that start with `ai_` | `ai.ask@1`; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
+| `extension_refused` and those that start with `extension_` | `extension.request@1`, `extension.read@1`; see [Call an extension](extensions.md#when-a-call-is-refused) |
 
 In a `map` with `mode="settled"`, the item carries the reason, so the code can
 read again or skip that item: `{"state": "failed", "reason": "case_changed"}`.
@@ -350,6 +352,8 @@ operation, and the error lists the codes it takes.
 | `entity.get@1` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `entity_too_large`, `invalid_request` |
 | `entity.resolve@2` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `invalid_request`, `time_needs_permission`, `too_many_candidates` |
 | `event.around@2` | `access_denied` |
+| `extension.read@1` | `access_denied`, `capacity_busy`, `destination_busy`, `extension_action_unknown`, `extension_fleet_action`, `extension_impersonated`, `extension_misconfigured`, `extension_not_found`, `extension_not_reached`, `extension_not_read_only`, `extension_parameter_unknown`, `extension_refused`, `extension_secret_refused`, `extension_use_operation`, `invalid_request` |
+| `extension.request@1` | `access_denied`, `capacity_busy`, `destination_busy`, `extension_action_unknown`, `extension_fleet_action`, `extension_impersonated`, `extension_misconfigured`, `extension_not_found`, `extension_not_reached`, `extension_parameter_unknown`, `extension_refused`, `extension_secret_refused`, `extension_use_operation`, `invalid_request` |
 | `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.query@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
@@ -924,6 +928,11 @@ the answer is:
   as the account, and `logged_on` when it saw somebody log on. The second one needs
   `USER_LOGIN` or `SSH_LOGIN` events, so take both.
 - `logons_status` is `ok`, `incomplete` or `no_permission`.
+- `account` says whose account it is: `person` or `service`, as the directory or
+  the cloud has it. A service that signs in with an ordinary user account counts
+  as `person`. `account` is missing for a machine, and when no source says.
+  Ask the person only on `person`, and when `account` is missing, let somebody
+  look at it.
 - `directory` has the MFA state (`on`, `off` or `unknown`), the admin roles, the job
   title and the manager. It is missing when the directory could not be read, and
   empty when it has no record.

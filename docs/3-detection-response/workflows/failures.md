@@ -73,7 +73,7 @@ inside the handler only.
 | `failure.status` | The HTTP status that the service answered with, such as 500, also when `failure.reason` is `unknown`. It is 0 only when there was no answer. |
 | `failure.detail` | One sentence of at most 256 bytes, the one the run page shows. Workflows writes it from the reason and the names in the plan, so it holds no text from the destination. Put this one in messages. |
 | `failure.attempts` | The attempts the step made |
-| `failure.get("response", {})` | For `http_refused` only: the status and the kept body. This is the destination's text, under the same rules as an [`http.get@1` result](http.md#what-the-code-can-send). |
+| `failure.get("response", {})` | For `http_refused`: the status and the kept body. This is the destination's text, under the same rules as an [`http.get@1` result](http.md#what-the-code-can-send). For `extension_refused`: `message`, the [extension's own words](extensions.md#when-a-call-is-refused). |
 | `failure.get("merged_into", 0)` | For `case_merged` only: the case it was merged into |
 
 Read `response` and `merged_into` with `.get`. Reading them directly fails

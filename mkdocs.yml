@@ -434,6 +434,7 @@ nav:
       - Operation Catalog: 3-detection-response/workflows/connectors.md
       - Operation Reference: 3-detection-response/workflows/operation-reference.md
       - HTTP to Outside Services: 3-detection-response/workflows/http.md
+      - Call an Extension: 3-detection-response/workflows/extensions.md
       - People & External Decisions: 3-detection-response/workflows/requests.md
       - API, SDKs & MCP: 3-detection-response/workflows/api.md
 

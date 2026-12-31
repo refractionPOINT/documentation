@@ -418,6 +418,7 @@ Returns (`EntityCard`):
 
 | Field | Always there | Value |
 | --- | --- | --- |
+| `account` | optional | one of `person`, `service` |
 | `cloud` | optional | list of objects (up to 10) |
 | `cloud[].exposed` | optional | true or false |
 | `cloud[].open_findings` | optional | whole number, 0 or more |
@@ -555,6 +556,32 @@ Returns (`EventWindow2`):
 | `rows` | yes | list of objects (up to 200) |
 | `sid` | optional | UUID, lower case |
 | `start_ms` | yes | whole number, 0 or more |
+
+### `extension.read@1`
+
+Call an action of an extension that says it only reads. extension and action are fixed text, listed in the policy's extensions. Sent again when no answer comes. data has the extension's own form.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `ext.request`
+- Refusals: `access_denied`, `capacity_busy`, `destination_busy`, `extension_action_unknown`, `extension_fleet_action`, `extension_impersonated`, `extension_misconfigured`, `extension_not_found`, `extension_not_reached`, `extension_not_read_only`, `extension_parameter_unknown`, `extension_refused`, `extension_secret_refused`, `extension_use_operation`, `invalid_request`
+
+Takes (`ExtensionInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `action` | yes | text, up to 128 characters |
+| `data` | yes | object |
+| `extension` | yes | text, up to 128 characters |
+
+Returns (`ExtensionResponse`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `data` | optional | any JSON value |
+| `omitted` | optional | one of `too_large`, `too_deep`, `inexact_number` |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `http.get@1`
 
@@ -1336,6 +1363,33 @@ Returns (`CaseUpdateResult`):
 | `case_number` | yes | whole number, 1 or more |
 | `changed` | yes | true or false |
 | `last_updated_at` | yes | text, 1 to 35 characters |
+
+### `extension.request@1`
+
+Call an action of an extension, once. extension and action are fixed text, listed in the policy's extensions. The extension acts with its own key. Some actions need an approval by default.
+
+- Kind: Write
+- Adapter: `lc@1`
+- Permissions: `ext.request`
+- A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `access_denied`, `capacity_busy`, `destination_busy`, `extension_action_unknown`, `extension_fleet_action`, `extension_impersonated`, `extension_misconfigured`, `extension_not_found`, `extension_not_reached`, `extension_parameter_unknown`, `extension_refused`, `extension_secret_refused`, `extension_use_operation`, `invalid_request`
+
+Takes (`ExtensionInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `action` | yes | text, up to 128 characters |
+| `data` | yes | object |
+| `extension` | yes | text, up to 128 characters |
+
+Returns (`ExtensionResponse`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `data` | optional | any JSON value |
+| `omitted` | optional | one of `too_large`, `too_deep`, `inexact_number` |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `http.send@1`
 

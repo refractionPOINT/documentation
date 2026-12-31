@@ -149,7 +149,8 @@ these rules, [update the project](projects.md#update-a-project) with
 | Take a change back | The opposite action as its own step, such as `sensor.rejoin@1` after `sensor.isolate@1`. It does not run after a cancel, a stop, a revocation or the run's deadline. |
 
 `timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
-effects, flags and table steps default to 10 seconds. `w.ask` defaults to 60,
+effects, flags and table steps default to 10 seconds, except calls of an
+extension: 40 for `extension.read@1` and 160 for `extension.request@1`. `w.ask` defaults to 60,
 its most. An activity defaults to
 its `timeout_seconds` in `workflow.toml` and cannot be given more. How fast an
 activity computes depends on what else runs on the same machine, so set its
@@ -514,7 +515,8 @@ done = await w.effect("turn_off", "adapter.disable@3", connection="lc",
 text. `operation_key` identifies the business event, so a repeated run does not
 write twice. Without it, the action is done once per run; see
 [Business keys and receipts](actions.md#business-keys-and-receipts).
-`timeout_s` is 10 seconds when you leave it out.
+`timeout_s` is 10 seconds when you leave it out, and 160 for
+[a call of an extension](extensions.md).
 
 In the run's history, the action has a step of its own: `turn_off_intent`,
 the plan that `turn_off` sends. No other step can have that ID, so the ID of

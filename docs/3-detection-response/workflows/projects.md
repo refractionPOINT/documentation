@@ -459,8 +459,9 @@ When it fails, those three files stay as they were.
     can't connect to anything. `requests`, `boto3`, `msal` and the SDKs of
     vendors install, but each call they make to a service fails. Call an
     outside API with [`http.get@1`, `http.query@1` or `http.send@1`](http.md) and a
-    [connection](http.md#the-credential) that the policy grants. The
-    credential stays in the connection, out of your code. A step can't write
+    [connection](http.md#the-credential) that the policy grants, or
+    [call an extension](extensions.md). The
+    credential stays in the connection or a Secret, out of your code. A step can't write
     files either.
     [Python packages in a step](packages.md) lists which packages work, which
     can't reach a service, and which can't be used.
