@@ -139,7 +139,7 @@ these rules, [update the project](projects.md#update-a-project) with
 | Read platform or provider data | `await w.read("id", "alias", args={...}, timeout_s=..., retry={...})` |
 | Read again until an answer is ready | `await w.poll("id", "alias", args={...}, until=..., every_s=..., timeout_s=...)` |
 | Ask an AI agent of the organization | `await w.ask("id", "alias", data={...}, timeout_s=..., retry={...})`; see [Ask an AI agent](requests.md#ask-an-ai-agent) |
-| Change something outside | `w.intent(...)`, then `await w.effect(...)`; `await w.approval(...)` first when the operation needs one |
+| Change something outside | `await w.effect("id", "operation", connection=..., target=..., args={...}, operation_key=..., timeout_s=...)`. When the operation needs an approval: `plan = w.intent(...)`, `ok = await w.approval("id", plan, ...)`, then `await w.effect("id", plan, approval=ok, ...)`; see [Change something outside](#change-something-outside) |
 | Wait | `await w.signal("id", "name", timeout_s=...)`, `await w.sleep("id", seconds=...)`, `await w.sleep_until("id", epoch_ms, timeout_s=...)` |
 | Drain the key queue | `await w.collect("id", max_items=..., timeout_s=...)` |
 | Read live flags | `await w.flags("id", table="alias")` |
@@ -151,7 +151,8 @@ these rules, [update the project](projects.md#update-a-project) with
 | Take a change back | The opposite action as its own step, such as `sensor.rejoin@1` after `sensor.isolate@1`. It does not run after a cancel, a stop, a revocation or the run's deadline. |
 
 `timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
-effects, flags and table steps default to 10 seconds. `w.ask` defaults to 60,
+effects, flags and table steps default to 10 seconds, except calls of an
+extension: 40 for `extension.read@1` and 160 for `extension.request@1`. `w.ask` defaults to 60,
 its most. An activity defaults to
 its `timeout_seconds` in `workflow.toml` and cannot be given more. How fast an
 activity computes depends on what else runs on the same machine, so set its
@@ -452,10 +453,10 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, event):
-    submit = w.intent("submit", "http.send@1", connection="sandbox", target=event["sha256"],
-                      args={"method": "POST", "path": "/v1/jobs", "json": {"sha256": event["sha256"]}},
-                      operation_key=event["detect_id"])
-    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=300)
+    job = await w.effect("submit_file", "http.send@1", connection="sandbox", target=event["sha256"],
+                         args={"method": "POST", "path": "/v1/jobs", "json": {"sha256": event["sha256"]}},
+                         operation_key=event["detect_id"], projection=["/json/id", "/status"],
+                         timeout_s=300)
     try:
         report = await w.poll("wait_for_verdict", "job",
                               args={"path": "/v1/jobs/{id}", "params": {"id": job["json"]["id"]}},
@@ -506,26 +507,41 @@ To test a poll, see [Tests of a poll](testing.md#tests-of-a-poll).
 
 ```python
 adapter = await w.read("read_adapter", "adapter", args={"name": event["adapter"]}, timeout_s=10)
-off = w.intent("turn_off", "adapter.disable@3", connection="lc",
-               target=event["adapter"],
-               args={"name": event["adapter"], "expected_version": adapter.get("version", "")},
-               operation_key=event["detect_id"])
-done = await w.effect("do_turn_off", off, timeout_s=10)
+done = await w.effect("turn_off", "adapter.disable@3", connection="lc",
+                      target=event["adapter"],
+                      args={"name": event["adapter"], "expected_version": adapter.get("version", "")},
+                      operation_key=event["detect_id"], timeout_s=10)
 ```
 
-`w.intent` describes one change and sends nothing. `w.effect` sends it.
-`operation_key` identifies the business event, so a repeated run does not
-write twice; see [Business keys and receipts](actions.md#business-keys-and-receipts).
+`w.effect` sends one change and returns its result. The operation is fixed
+text. `operation_key` identifies the business event, so a repeated run does not
+write twice. Without it, the action is done once per run; see
+[Business keys and receipts](actions.md#business-keys-and-receipts).
+`timeout_s` is 10 seconds when you leave it out, and 160 for
+[a call of an extension](extensions.md).
 
-A reviewed operation needs an approval, which waits for a person and is
-passed to the effect:
+In the run's history, the action has a step of its own: `turn_off_intent`,
+the plan that `turn_off` sends. No other step can have that ID, so the ID of
+such a `w.effect` is at most 57 characters.
+
+A reviewed operation needs an approval, because a person reads the change
+before it is sent. Describe it first with `w.intent`, which sends nothing,
+then ask, then pass the approval to the effect:
 
 ```python
+change = w.intent("isolate", "sensor.isolate@1", connection="lc", target=event["sid"],
+                  args={"sid": event["sid"]}, operation_key=event["detect_id"])
 ok = await w.approval("ask", change, timeout_s=3600,
                       reason="Isolate {host}: it ran {name}.",
                       facts={"host": event["hostname"], "name": event["file"]})
-done = await w.effect("apply", change, approval=ok, timeout_s=10)
+done = await w.effect("apply", change, approval=ok, timeout_s=60)
 ```
+
+The build refuses the one call for an operation, or arguments, that need an
+approval. `w.intent` is also for a plan that something else uses: a second
+`w.effect` of the same plan, `w.restore`, `w.on_cancel`, or a flow that reads
+the plan. A plan that no person approves and nothing else uses is refused with
+`separate_intent`: write the action in `w.effect` itself.
 
 `reason` and `facts` tell the person why the run asks; see
 [Say why the run asks](requests.md#say-why-the-run-asks). `w.approval` tells nobody by itself. The request waits in **Approvals** in the
@@ -559,9 +575,8 @@ async def main(w, event):
     except Denied:
         return {"result": "denied"}
     except NoAnswer:
-        tell = w.intent("tell", "notify.person@1", connection="feedback", target="soc-lead",
-                        args={"channel": "soc-lead"}, operation_key=event["detect_id"])
-        await w.effect("remind", tell, timeout_s=30)
+        await w.effect("remind", "notify.person@1", connection="feedback", target="soc-lead",
+                       args={"channel": "soc-lead"}, operation_key=event["detect_id"], timeout_s=30)
         return {"result": "no answer"}
     await w.effect("apply", plan, approval=ok, timeout_s=60)
     return {"result": "isolated"}
@@ -767,17 +782,15 @@ async def main(w, alert):
     await w.sleep("gather", seconds=5)
     first = await w.collect("take_first", max_items=256, release=False, timeout_s=60)
     text = await w.activity("summary", "describe", {"alert": alert, "more": first})
-    case = w.intent("open", "cases.create@2", connection="cases", target=alert["user_key"],
-                    args={"severity": "high", "summary": text["text"]}, operation_key=w.run_id)
-    filed = await w.effect("open_case", case, timeout_s=30)
+    filed = await w.effect("open_case", "cases.create@2", connection="cases", target=alert["user_key"],
+                           args={"severity": "high", "summary": text["text"]}, timeout_s=30)
     answer = await w.group("respond", fn=respond, inputs=alert, timeout_s=7200)
     rest = await w.collect("take_late", max_items=256, timeout_s=60)
     if w.branch("late_alerts", rest != []):
         late = await w.activity("late_summary", "describe", {"alert": alert, "more": rest})
-        note = w.intent("note", "cases.note@2", connection="cases", target=filed["case_number"],
-                        args={"case_number": filed["case_number"], "content": late["text"]},
-                        operation_key=alert["detect_id"])
-        await w.effect("add_late", note, timeout_s=30)
+        await w.effect("add_late", "cases.note@2", connection="cases", target=filed["case_number"],
+                       args={"case_number": filed["case_number"], "content": late["text"]},
+                       operation_key=alert["detect_id"], timeout_s=30)
     return {"result": "owner", "run": w.run_id, "isolated": answer["isolated"]}
 ```
 
@@ -978,15 +991,13 @@ async def main(w, alert):
     seen = await w.table_get("look_up", "open_cases", trigger["key"])
     if w.branch("case_is_open", seen["value"] != {}):
         number = seen["value"]["case_number"]
-        note = w.intent("note", "cases.note@2", connection="cases", target=number,
-                        args={"case_number": number, "content": text["text"]}, operation_key=w.run_id)
-        await w.effect("add_alerts", note, timeout_s=30)
+        await w.effect("add_alerts", "cases.note@2", connection="cases", target=number,
+                       args={"case_number": number, "content": text["text"]}, timeout_s=30)
         await w.table_write("keep_open", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
                                                "value": {"case_number": number}}])
         return {"case_number": number, "new_case": False}
-    case = w.intent("open", "cases.create@2", connection="cases", target=alert["hostname"],
-                    args={"severity": "medium", "summary": text["text"]}, operation_key=w.run_id)
-    filed = await w.effect("open_case", case, timeout_s=30)
+    filed = await w.effect("open_case", "cases.create@2", connection="cases", target=alert["hostname"],
+                           args={"severity": "medium", "summary": text["text"]}, timeout_s=30)
     await w.table_write("remember", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
                                           "value": {"case_number": filed["case_number"]}}])
     return {"case_number": filed["case_number"], "new_case": True}
@@ -1319,7 +1330,9 @@ codes:
 | `undefined_name` | Use the input, `config`, `trigger` or a name assigned above. |
 | `branch_name` | The name is assigned on one side of a branch or in an `except` handler only. Assign it on both sides (`else:` included), or before the branch, to use it after. |
 | `invalid_get` | Use `x.get("key", default)` with a literal key and a literal default. |
-| `duplicate_step` | Give every step in a scope its own ID. |
+| `duplicate_step` | Give every step in a scope its own ID. A `w.effect` that names its operation also uses the ID with `_intent` after it. |
+| `shared_key` | Give the `w.effect` an `operation_key` that names this one action, such as a word for the action and the alert's ID, put together in an activity. Without one, it acts once per run, and the run could use that key twice; see [Business keys and receipts](actions.md#business-keys-and-receipts). |
+| `separate_intent` | Write the action in `w.effect` itself. A plan of `w.intent` is for an action that a person approves, or that something else uses; see [Change something outside](#change-something-outside). |
 | `reserved_name` | `input`, `config` and `trigger` are taken. Pick another step ID or name. |
 | `timeout_required`, `invalid_timeout` | Add `timeout_s=<seconds>` to the step, as a literal integer. |
 | `invalid_collect` | Pass `max_items` (1 to 256) and `timeout_s`. `max_items`, `max_bytes` and `release` are literals. |
@@ -1332,7 +1345,7 @@ codes:
 | `invalid_every` | Write `every_s` of `w.poll` as an integer from 5 to 86,400. |
 | `invalid_group` | `fn=` names another `async def` in the module. |
 | `invalid_try` | Put one awaited step in the `try`. Give it a name there and return it after the `try`: `return await` inside a `try` is refused. `except Failed` fits only [some steps](failures.md#rules), and `else` and `finally` are refused. |
-| `reused_key` | Give another action in a `Failed` handler its own `operation_key`, or send the same intent again. |
+| `reused_key` | Give another action in a `Failed` handler its own `operation_key`, or send the same plan of `w.intent` again. |
 | `activity_abi` | Use `def activity(ctx, inputs)` with no defaults or decorators. |
 | `unknown_activity`, `undeclared_read`, `undeclared_child`, `undeclared_table` | Declare the alias in `workflow.toml`. An activity also lists its `reads`. |
 | `undeclared_ask` | Declare the question under `[asks.ALIAS]`, and ask it with `w.ask`, not `w.read`. |

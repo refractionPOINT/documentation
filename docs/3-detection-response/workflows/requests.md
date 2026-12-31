@@ -479,10 +479,9 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, event):
-    tell = w.intent("tell", "notify.person@2", connection="feedback", target="soc-lead",
-                    args={"channel": "soc-lead", "text": event["summary"]},
-                    operation_key=event["detect_id"])
-    sent = await w.effect("notify", tell, timeout_s=30)
+    sent = await w.effect("notify", "notify.person@2", connection="feedback", target="soc-lead",
+                          args={"channel": "soc-lead", "text": event["summary"]},
+                          operation_key=event["detect_id"], timeout_s=30)
     return sent
 ```
 

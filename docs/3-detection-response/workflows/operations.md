@@ -525,14 +525,14 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `http_refused` | An outside service answered a [`http.get@1`, `http.query@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page shows what the service said. Fix the request or the account, and start again |
 | `redirect_refused` | An `http.get@1` or `http.query@1` got a redirect, which is never followed | Point the connection or the path at the final address |
 | `address_refused`, `no_ipv4_address` | The host resolves to an address that is [not public](http.md#where-it-connects), or has no IPv4 address. Nothing was sent. | Check the host and its DNS |
-| `capacity_busy` | The organization's or the host's [call limit](http.md#limits) stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
+| `capacity_busy` | The organization's or the host's [call limit](http.md#limits), or that of [extension calls](extensions.md#limits), stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
 | `not_applied` | A write whose outcome was unknown did not happen: a person [said so](#settle-it-as-applied-or-not-applied), or a check proved it | Start again, or catch it with [`except Failed`](failures.md) |
 | `rate_limited` | The service answered 429, and the step had no time left to [wait and send again](http.md#when-the-service-says-429) | Give the step more time, or send less often |
 | `outcome_unknown` | A write got no usable answer, and may have happened | [Reconcile it](#reconcile-an-unknown-write). Do not start a second run. |
 | `restored` | The region was restored from a backup, and the action may have gone out before that. It is held. | [Send it or drop it](#after-a-restore) after you checked the target |
 | `restored_unclear` | A held action was dropped, nobody decided in time, its run ended first, or it was sent again and that had no effect. Nobody knows whether the first one happened. | Check the target. Start a new run if the action is still needed. |
 | `operation_conflict` | The same `operation_key` was already used for a different change, through a [connection that changed since](actions.md#business-keys-and-receipts), or for a change that the service refused without a reason (`conflict`) | Nothing was sent now. Check the destination. Build the key from the event that this change handles, and use a new key for a new change. |
-| `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the `w.intent` |
+| `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the action in the code: the `w.effect`, or the `w.intent` it sends |
 | `operation_unavailable` | The region does not offer this operation now | Check the [catalog](connectors.md) |
 
 ### Permissions and policy
@@ -1164,17 +1164,32 @@ binds, and the `hostname` the sensor had when the approval was asked for. A
 sensor chooses its own name and two can share one, so check the ID.
 `hostname` is absent when it could not be read.
 
-With the CLI, [save the job](#find-one-job) whose state is `approval`, read
-the approval and decide:
+With the CLI, read the approval first. `run approval` shows what would be
+sent, such as the extension, the action and the data of an
+`extension.request@1` or the host of an `http.send@1`, and prints the whole
+command that decides it. Run that command:
 
 ```bash
-limacharlie --oid "$OID" workflow run approval --run-id "$RUN_ID" \
-  --approval-id "$(jq -r .approval_id job.json)"
-limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.json \
-  --job-id "$(jq -r .job_id job.json)" --approval-id "$(jq -r .approval_id job.json)" \
-  --intent-sha256 "$(jq -r .intent_sha256 job.json)" \
-  --expected-revision "$(jq -r .revision job.json)" \
-  --decision approve --idempotency-key "$KEY"
+limacharlie --oid "$OID" workflow run approval --run-id "$RUN_ID" --approval-id "$APPROVAL_ID"
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --approval-id "$APPROVAL_ID" \
+  --intent-sha256 "$INTENT_SHA256" --decision approve
+```
+
+- `--intent-sha256` says which action you looked at. Approving needs it: without
+  it, `run decide` sends nothing and prints the `run approval` command to run
+  first. A decision about another action than this one is refused.
+- `run decide` reads the job, its place in the run and its revision from the
+  run, which needs `workflow.run.get`.
+- `run list --waits-for approval` and the [job](#find-one-job) whose state is
+  `approval` give the `approval_id`.
+- Before it sends, `run decide` prints the request with its idempotency key.
+  To send the same decision again, give that with `--file`.
+
+Denying sends nothing out, so it needs only the run and the approval:
+
+```bash
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --approval-id "$APPROVAL_ID" \
+  --decision deny
 ```
 
 A job in the state `approval` has `approval_expires_at_ms`. For someone who
@@ -1188,10 +1203,9 @@ list mean that no step failed. Steps of a `map` around the approval, and of a
 parent run, are not covered. The console shows these steps on the approval,
 and says for each one whether the action uses it.
 
-A `conflict` means that the job changed: read it again. A denial takes effect
-with an old `--expected-revision` too, so a busy run cannot hold it up. It still
-has to name the approval and the action. Use one
-idempotency key per decision, and the same key when you repeat it.
+A `conflict` means that the job changed: run `run approval` again. A denial
+takes effect when the job changed too, so a busy run cannot hold it up. Use
+one idempotency key per decision, and the same key when you repeat it.
 
 When the approval no longer waits, `run approval` is refused with `denied` and
 a reason:
@@ -1223,11 +1237,8 @@ Say why you deny with `--note`, one line of plain text of 1 to 512
 characters:
 
 ```bash
-limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --at-file at.json \
-  --job-id "$(jq -r .job_id job.json)" --approval-id "$(jq -r .approval_id job.json)" \
-  --intent-sha256 "$(jq -r .intent_sha256 job.json)" \
-  --expected-revision "$(jq -r .revision job.json)" \
-  --decision deny --note "Not during the change freeze" --idempotency-key "$DENY_KEY"
+limacharlie --oid "$OID" workflow run decide --run-id "$RUN_ID" --approval-id "$APPROVAL_ID" \
+  --decision deny --note "Not during the change freeze"
 ```
 
 - `run events` shows it as `decision_note` beside `decided_by`, and so does
@@ -1327,8 +1338,8 @@ created it again, took the operation out of it, or lowered a limit. Then:
 - The request can no longer be read. The console says so and offers no
   decision, and `run approval` is refused with the reason `POLICY_CHANGED`
   or, for a lower limit, `LIMIT_REACHED`. Deny with the CLI:
-  save [the job](#find-one-job), and use `run decide` as above with
-  `--decision deny`. Or cancel the run.
+  `run decide` with `--run-id`, `--approval-id` and `--decision deny`, as
+  above. Or cancel the run.
 
 ## Send a signal
 

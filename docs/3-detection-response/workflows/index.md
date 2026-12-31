@@ -120,6 +120,7 @@ workflow in it.
 | Loop over a list | [`w.map`](language.md#fan-out-and-joins) runs one function for each item |
 | Wait or delay | [`w.sleep`](language.md#step-types), or [`w.poll`](language.md#ask-until-it-is-ready) to read again until something is ready |
 | HTTP request block | [`http.get@1`, `http.query@1` and `http.send@1`](http.md) |
+| Extension or integration block | [`extension.read@1` and `extension.request@1`](extensions.md) call an action of any extension the organization is subscribed to |
 | Stored credential | A [connection](http.md#the-credential) that names a Secret. The code never sees the value. |
 | Code or transform block | An [activity](language.md#activities): ordinary Python |
 | Error path of a block | [`except Failed`](failures.md) around the step |

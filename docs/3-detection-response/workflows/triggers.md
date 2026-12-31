@@ -320,7 +320,9 @@ both, take `workflow_trigger_refused` out of that rule's `events`.
 
 `limacharlie workflow validate --rules` finds many of these rules before they
 run: it warns with `field_may_be_missing` when a rule needs a field that an
-alert may not have.
+alert may not have, and with `field_not_live` when it reads a field, such as
+`ts`, that only a stored alert has. See
+[Check the policy and the rules offline](releases.md#check-the-policy-and-the-rules-offline).
 
 | Reason | Cause |
 | --- | --- |
@@ -390,11 +392,10 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, alert):
-    page = w.intent("page", "http.send@1", connection="pager", target=alert["host"],
-                    args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
-                    operation_key=alert["detect_id"])
     if w.branch("fresh", trigger["late_ms"] < 600000):
-        await w.effect("page_on_call", page, timeout_s=300)
+        await w.effect("page_on_call", "http.send@1", connection="pager", target=alert["host"],
+                       args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
+                       operation_key=alert["detect_id"], timeout_s=300)
     return {"paged": trigger["late_ms"] < 600000}
 ```
 

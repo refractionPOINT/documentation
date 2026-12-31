@@ -42,7 +42,7 @@ hold it.
 | `http_hosts` | Exact hostnames a connection may reach |
 | `targets` | Other organizations the workflow may act in, each with its own identity |
 | `identity` | `hive://secret/<name>`: the identity used for native operations in this organization. Writing the policy needs `secret.get`. A workflow cannot use a Secret with an access tag (`acl:` or `segment:`). |
-| `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case` |
+| `extensions` | Extension actions the workflow may use, such as `ext-cases/create_case`, written out one by one. A workflow that [calls an extension](extensions.md#grant-the-calls) needs each action it calls here. |
 | `private_actions` | Reserved for [private actions](requests.md#private-actions). No effect yet. |
 | `ai_agents` | The `ai_agent` records that [`w.ask`](requests.md#ask-an-ai-agent) may use. Needs `limits.ai_tokens`. |
 | `activity_classes` | Resource classes activities may use: `small`, `standard`, `large`. List the class of every activity in the package. There is no default. |

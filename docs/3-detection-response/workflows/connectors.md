@@ -73,10 +73,12 @@ an operation.
 | `http.get@1` | Read | [Read from an outside HTTPS service](http.md) with a shared connection's credential |
 | `http.query@1` | Read | [Send a search or another read by `POST`](http.md#reads-sent-by-post) that the connection lists as an entry |
 | `http.send@1` | Write | [Send to an outside HTTPS service](http.md): `POST`, `PUT`, `PATCH` or `DELETE` |
+| `extension.read@1` | Read | [Call an action of an extension](extensions.md) that the extension marks as one that only reads |
+| `extension.request@1` | Write, needs approval for some actions | [Call any other action of an extension](extensions.md), once |
 
 These are all the operations there are today. A credential for another service
 does not add one: reach other services with `http.get@1`, `http.query@1` and
-`http.send@1`. The
+`http.send@1`, or with an extension that the organization is subscribed to. The
 [operation reference](operation-reference.md) lists the arguments, results,
 limits, permissions and refusals of each one.
 
