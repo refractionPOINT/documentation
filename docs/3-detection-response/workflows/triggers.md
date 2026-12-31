@@ -320,7 +320,9 @@ both, take `workflow_trigger_refused` out of that rule's `events`.
 
 `limacharlie workflow validate --rules` finds many of these rules before they
 run: it warns with `field_may_be_missing` when a rule needs a field that an
-alert may not have.
+alert may not have, and with `field_not_live` when it reads a field, such as
+`ts`, that only a stored alert has. See
+[Check the policy and the rules offline](releases.md#check-the-policy-and-the-rules-offline).
 
 | Reason | Cause |
 | --- | --- |
