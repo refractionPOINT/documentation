@@ -52,6 +52,8 @@ Rules named `pqc-` follow the order the [overview](../1-getting-started/post-qua
 
 The `short-curve` rules raise one finding per account, with the affected resources listed in it. A key or certificate is in one rule only: a P-256 KMS key is in `pqc-kms-short-curve-key` and not in `pqc-kms-classical-key-pq-available`.
 
+Both KMS rules skip AWS keys that are disabled or pending deletion. The state of a GCP key's versions is not read, so a GCP key is listed even when all its versions are disabled or destroyed.
+
 | Rule | Severity | Meaning |
 |---|---|---|
 | `pqc-aws-ec2-key-pair-weak-rsa` | Medium | An EC2 key pair is RSA under 2048 bits |
@@ -66,13 +68,13 @@ The `short-curve` rules raise one finding per account, with the affected resourc
 | `pqc-aws-apigw-domain-no-pq-key-exchange` | Low | A regional API Gateway domain uses a policy without post-quantum key exchange |
 | `pqc-aws-vpn-no-pq-key-exchange` | Low | A VPN tunnel's IKE does not include ML-KEM. The fix also moves IKEv1-only tunnels to IKEv2, because ML-KEM additional key exchanges exist only in IKEv2 |
 | `pqc-gcp-ssl-policy-pq-deferred` | Low | Load balancers whose SSL policy defers post-quantum key exchange |
-| `pqc-kms-short-curve-key` | Info | An enabled AWS or GCP KMS key is on an elliptic curve under 384 bits, such as P-256 or Ed25519. Move to an ML-DSA or ML-KEM key; until then, use P-384 |
+| `pqc-kms-short-curve-key` | Info | An AWS or GCP KMS key is on an elliptic curve under 384 bits, such as P-256 or Ed25519. Move to an ML-DSA or ML-KEM key; until then, use P-384 |
 | `pqc-aws-acm-certificate-short-curve` | Info | An ACM certificate has a key on an elliptic curve under 384 bits. Replace it with a P-384 certificate, or import one with an RSA key of 3072 bits or more |
 | `pqc-aws-iam-server-certificate-short-curve` | Info | The same check, for an IAM server certificate |
 | `pqc-aws-iam-signing-certificate-short-curve` | Info | The same check, for an active IAM user signing certificate |
 | `pqc-aws-ec2-key-pair-short-curve` | Info | An EC2 key pair is Ed25519. EC2 accepts only Ed25519 and RSA keys, so import a 4096-bit RSA key |
 | `pqc-azure-key-vault-short-curve-key` | Info | An Azure Key Vault holds keys or certificates on elliptic curves under 384 bits. Key Vault has no post-quantum key type yet, so use P-384, or RSA of 3072 bits or more |
-| `pqc-kms-classical-key-pq-available` | Info | An enabled AWS or GCP KMS key is RSA, P-384 or P-521 and its key service offers a post-quantum key spec |
+| `pqc-kms-classical-key-pq-available` | Info | An AWS or GCP KMS key is RSA, P-384 or P-521 and its key service offers a post-quantum key spec |
 
 The existing weak-TLS finding for AWS load balancers (`aws-lb-listener-weak-tls-policy`) now recommends the post-quantum policy that matches the listener. A FIPS listener gets the FIPS post-quantum policy.
 
