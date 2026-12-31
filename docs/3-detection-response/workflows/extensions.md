@@ -21,7 +21,7 @@ opens one, keyed by the alert's ID, so a second run for the same alert opens
 no second ticket:
 
 ```python
-from limacharlie.workflow import workflow
+from limacharlie.workflow import Failed, workflow
 
 
 @workflow
@@ -163,18 +163,21 @@ done = await w.effect("apply", plan, approval=ok, timeout_s=160)
 ```
 
 The one-call `w.effect` of such an action does not build. The person who
-approves sees all of `data`, with the names of the Secrets in it.
+approves sees all of `data`, with the names of the Secrets in it. A denial or
+no answer ends the run unless the flow
+[handles it](language.md#continue-after-a-denial-or-no-answer).
+
+These actions need an approval. The build names any other action that needs
+one.
 
 | Extension | Actions |
 | --- | --- |
-| `ext-limacharlie-cli` | All |
 | `ext-git-sync` | `apply` |
 | `ext-reliable-tasking` | `task` |
 | `ext-velociraptor` | `collect` |
 | `ext-okta` | `api_call`, `deactivate_user`, `suspend_user` |
 | `ext-microsoft-response` | `api_call`, `disable_user`, `isolate_machine`, `wipe_device` |
 | `ext-sentinelone` | `api_call`, `isolate_agent` |
-| `ext-with-secure` | `api_call`, `block_user_access`, `execute_response_action`, `isolate_device`, `trigger_device_operation` |
 | `ext-cloudflare` | `api_call`, `move_email_message`, `move_email_messages` |
 | `ext-email-security` | `move_to_spam`, `quarantine_campaign`, `quarantine_message`, `trash_campaign`, `trash_message` |
 | `ext-cases` | `edit_note` |
@@ -194,11 +197,10 @@ approves sees all of `data`, with the names of the Secrets in it.
 ## Actions that no workflow may call
 
 - Actions that act as the person who asks (`is_impersonated`): no person asks
-  in a workflow. These are all actions of `ext-infrastructure`; those of
+  in a workflow. Among them are all actions of `ext-infrastructure`; those of
   `ext-mitigation` except `activate_own_draft`; those of `ext-email-security`
-  on messages, samples, campaigns and feedback; `find_hosts` and
-  `get_hash_data` of `ext-library`; `run_varist_scan` of `ext-varist`; and
-  the observation actions of `ext-app-control`. They end
+  on messages, samples, campaigns and feedback; `run_varist_scan` of
+  `ext-varist`; and the observation actions of `ext-app-control`. They end
   `extension_impersonated`.
 - Actions for many organizations at once, such as `fleet_summary` of
   `ext-deception`. They end `extension_fleet_action`.
