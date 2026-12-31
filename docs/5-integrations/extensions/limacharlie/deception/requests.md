@@ -220,6 +220,7 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `host_sleeper_mode` | The sensor is in lc:sleeper mode: no decoy can be placed. |
 | `host_epp_mode` | The sensor is in lc:epp mode: its file forensics collector is off, so no decoy can be placed. |
 | `host_no_eligible_user` | The template's decoy goes in a user's home and the host has no user that can hold it (on Windows: no enabled account whose profile folder exists): none is placed there. |
+| `host_user_account_unknown` | The template's decoy goes in the folder of a Windows user whose account name is not known: the folder belongs to a domain or Entra ID account that neither the sensor nor Windows' own records on the host name. None is placed there, because its owner would be a guess. Windows records the name when the user signs in at the screen or over Remote Desktop, and the host is checked again every day. |
 | `host_only_unavailable_templates` | Every template that targets the sensor is unavailable: nothing is placed on it. |
 | `target_count_lower_bound`, `decoy_count_lower_bound` | The policy's count is a lower bound. |
 | `detail_first_sensors` | Placed, to-place and to-retire cover the first targeted sensors only (count is how many). |
