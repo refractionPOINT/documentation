@@ -366,26 +366,35 @@ new one affects, and asks for a reason before you confirm.
 
 No revocation names a connection. To stop everything that uses a shared
 connection, such as `okta`, disable its `workflow_connection` record. To see
-what that stops, preview it with the GUID of the record. You need
-`workflow_policy.get` or `workflow_policy.get.mtd` to read the GUID,
-`workflow.revoke` for the preview, and `workflow_policy.set` or
-`workflow_policy.set.mtd` to disable the record:
+first which workflows use it, list the uses of the record by its GUID. You
+need `workflow_policy.get` or `workflow_policy.get.mtd` to read the GUID and
+the uses, and `workflow_policy.set` or `workflow_policy.set.mtd` to disable
+the record:
 
 ```bash
 CONNECTION_GUID=$(limacharlie --oid "$OID" --output json \
   api 'hive/workflow_connection/{oid}/okta/mtd' | jq -r .sys_mtd.guid)
-limacharlie --oid "$OID" workflow policy preview-revocation \
+limacharlie --oid "$OID" workflow policy record-uses \
   --selector connection --value "$CONNECTION_GUID"
 limacharlie --oid "$OID" hive disable --hive-name workflow_connection --key okta
 ```
 
-This preview has no `generation`. It does not list a release made before the
-connection's `host`, `kind`, `header` or `secret` last changed, because that
-release cannot use the connection any more.
+The list has every retained release that uses the record, directly or through
+a child it pins (`via_child`), with its `active_runs`, and totals for the
+whole record: `affected_workflows`, `affected_releases` and `active_runs`.
+`incomplete: true` says that the organization has more than one list reads,
+so the totals are lower bounds. For a connection, `last_check` is what the
+last check of the connection found, whoever asked: `at_ms`, `ok` and the
+`code` of a failure. It is absent when nobody checked it in the last 30 days.
 
-A table works the same way. Preview it with `--selector table` and the GUID of
-its `workflow_table` record to see the retained releases bound to it,
-directly or through a child they pin. No revocation names a table either.
+A release with `earlier_version: true` was made before the connection's
+`host`, `kind`, `header` or `secret` last changed. It cannot use the
+connection any more: each of its open runs ends `blocked` at its next call
+through it.
+
+A table works the same way: list the uses of its `workflow_table` record with
+`--selector table` and the GUID of the record. No revocation names a table
+either.
 
 Once the record is disabled, new runs of these workflows are refused with
 `STALE_REFERENCES`. Running runs and their child runs are refused when they next

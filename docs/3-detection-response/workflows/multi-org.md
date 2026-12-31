@@ -745,7 +745,8 @@ limacharlie workflow fleet attention --kind rule_fault --all
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
   `subject`, or else its host. A run whose child failed or waits is listed
-  too. A `failed` row has `reason`, the code of why the run ended. For a
+  too. A `failed` row has `reason`, the code of why the run ended, and its
+  `detail_code` when there is one. For a
   `waiting` run, `expires_at_ms` is when the first of its waits
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.

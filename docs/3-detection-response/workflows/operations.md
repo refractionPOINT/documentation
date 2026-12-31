@@ -57,7 +57,8 @@ Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 
 `run get` and `run list` also show `started_ms` (when the run began, after any
 delay), `ended_ms`, and for a run that did not succeed its `failed_step` and the
-`attempts` of that step. For a step in a `map`, `failed_step` is the map.
+`attempts` of that step, and the `detail_code` of the job that ended the run.
+For a step in a `map`, `failed_step` is the map.
 A run that handled a failure has `handled_failures`: the `count`, and the
 `step_id` and `reason` of the first. When an outside service's answer ended
 that step, it also has the `status`, and the `detail_code` `service_error`
@@ -618,7 +619,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | Reason | What happened | What to do |
 | --- | --- | --- |
 | `input_schema` | The inputs of an activity or a child do not fit its schema | Read `detail`. Make the field optional, or send it. |
-| `invalid_input` | A value that a step uses is missing or has the wrong type | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
+| `invalid_input` | A value that a step uses is missing or has the wrong type. When a part of a value is missing, the `detail_code` is `value_missing`, and `missing_value` names the `pointer` of that part and the `step_id` whose value lacks it. Without `step_id` it is a part of the run's input. | Read `detail`. Use `.get("name", default)` for a field that can be missing. |
 | `decision_outdated` | The message in `decided_on` of `mail.quarantine_copies@2` is not among the listed copies at that version: it changed since its verdict was read, or it is not in the list. Nobody was asked and nothing was sent. | Read the message and decide again. See [Quarantine every copy of an email](actions.md#quarantine-every-copy-of-an-email). |
 | `input_too_large` | The input of a step is over 512 KiB, or its expressions measure and compare more than 64 MiB of values, such as hundreds of `==` between values of 100 KiB | Pass less, or compare a smaller value |
 | `invalid_output` | A result is missing or does not fit its output schema | Read `detail` and fix the schema or the value |
@@ -1674,10 +1675,10 @@ when the list is there without it. A place that the flow takes as a whole on
 some paths is named even when only part of it was entered, and the step that
 takes it then gets that part.
 
-A field whose schema takes any value, such as `json` of `http.send@1`, can
-have `members`: the pointers below it that every later path reads without a
-default, such as `/json/id`. An answer that lacks one of them is refused, as
-for a `required` field.
+A field can have `members`: the pointers below it that every later path
+reads without a default, whether or not its schema names them, such as
+`/json/id` below `json` of `http.send@1`. An answer that lacks one of them is
+refused, as for a `required` field.
 
 A flow that passes the whole answer on needs all of it, with the pointer `""`.
 So does one that reads more than 32 fields, or reads it in ways that can each
