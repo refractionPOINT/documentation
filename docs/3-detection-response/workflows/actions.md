@@ -111,11 +111,17 @@ again gets the same answer. The step fails at once with the reason, and its
 | `unauthorized_acl_tag` | `sensor.tag@1`, `adapter.disable@3`, `adapter.enable@3`: the change touches an `acl:` tag the identity may not write |
 | `adapter_not_found` | The organization has no adapter with that name |
 | `adapter_changed` | `adapter.disable@3`, `adapter.enable@3`: the adapter changed after the workflow read its version. Nothing was changed. See [Turn adapters off or on](#turn-adapters-off-or-on). |
+| `cloud_security_not_enabled` | `entity.resolve@2`, `entity.get@1`, `entity.activity@1`: the organization does not have Cloud Security. See [People and machines](#people-and-machines). |
+| `too_many_candidates` | `entity.resolve@2`: more than 2,000 people and machines fit the value. Ask for something more specific. |
+| `time_needs_permission` | `entity.resolve@2` with `at_ms`: the identity lacks `insight.evt.get`. Without `at_ms`, the read says who has the address now. |
+| `entity_too_large` | `entity.get@1`, `entity.activity@1`: Cloud Security knows more of this entity than one read takes |
 | `lookup_too_large` | `lookup.get@1`: the lookup is larger than one read returns |
 | `lookup_value_too_large` | `lookup.get@1`: the entry is larger than one read returns |
 | `search_not_free` | `search.query@2`: the search would be billed, so it never started |
 | `query_refused` | `search.query@2`: the search service cannot run the query, for example because of a mistake in its syntax |
 | `cursor_expired` | `search.query@2`: the page that the cursor names is no longer there. Read the search again from its beginning. |
+| `too_many_addresses` | `ip.locate@1`: the read has more addresses than one read takes with the fields that it asks for. Nothing was looked up. See [Where IP addresses are](#where-ip-addresses-are). |
+| `ip_data_not_loaded` | `ip.locate@1`: the location data was still not there when the step stopped waiting for it. A fault of the platform, not of the workflow. Unlike the other reasons, it doesn't last: a later run can read again. |
 | `tenant_inactive` | `cases.create@2`, `cases.note@2`, `cases.receipt@2`, `cases.note_receipt@2`: the organization is not active in Cases |
 | `ambiguous_detection` | `cases.create@2`: several cases hold the detection already, because people can link a detection to more than one case. Nothing was created, and the step fails without naming the cases. A flow handles it with `except Failed`. |
 | `case_closed` | `cases.merge@2`: one of the cases is closed. Nothing was merged. |
@@ -320,10 +326,14 @@ operation, and the error lists the codes it takes.
 | `cases.notes@1` | `access_denied`, `invalid_request` |
 | `cases.receipt@2` | `access_denied`, `gateway_refused`, `request_refused`, `tenant_inactive` |
 | `cases.update@2` | `access_denied`, `case_changed`, `case_merged`, `case_not_found`, `destination_busy`, `invalid_request`, `invalid_transition` |
+| `entity.activity@1` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `entity_too_large`, `invalid_request` |
+| `entity.get@1` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `entity_too_large`, `invalid_request` |
+| `entity.resolve@2` | `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `invalid_request`, `time_needs_permission`, `too_many_candidates` |
 | `event.around@2` | `access_denied` |
 | `http.get@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.query@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused` |
 | `http.send@1` | `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `rate_limited` |
+| `ip.locate@1` | `ip_data_not_loaded`, `too_many_addresses` |
 | `lookup.get@1` | `lookup_too_large`, `lookup_value_too_large` |
 | `mail.copies@1` | `access_denied`, `mail_not_enabled`, `request_refused` |
 | `mail.copies_action@1` | `access_denied`, `mail_not_enabled` |
@@ -763,6 +773,169 @@ async def main(w, event):
 Build each `key` from the event and the host, so a second run for the same
 detection does not ask again.
 
+## People and machines
+
+Cloud Security knows which email addresses, accounts, sensors and cloud
+records belong to the same person or machine, and calls each of them an
+[entity](../../cloud-security/entity-pivot.md). Three reads of `lc@1` give
+that to a workflow:
+
+- `entity.resolve@2`: who is behind this email address, hostname, IP address,
+  sensor ID, account or cloud ID?
+- `entity.get@1`: what belongs to them? Addresses, sensors, logons, cloud
+  records, and the directory's MFA and admin roles.
+- `entity.activity@1`: what happened around them? Flagged email, detections,
+  sensors and open findings.
+
+The organization needs Cloud Security, and the workflow's identity needs
+`cloudsec.get`. More permissions are optional. Without one of them the read
+still answers, and says what it could not look at. Only `at_ms` is refused:
+
+| Optional permission | Without it |
+| --- | --- |
+| `insight.evt.get` | `logons_status` is `no_permission`: there are no logons, an IP address matches only what the inventory says of it now, short account names match less, `at_ms` is refused with `time_needs_permission`, and sensors known only from logons are left out |
+| `insight.det.get`, `mailsec.get`, `sensor.get` | In `entity.activity@1`, `detections`, `email` or `sensors` has the status `no_permission` |
+
+This flow finds the person behind an email address, and then reads what
+belongs to them and what happened since the email:
+
+```toml
+[reads.person]
+operation = "entity.resolve@2"
+binding = "lc"
+projection = ["/entity_id", "/outcome"]
+max_calls = 1
+
+[reads.card]
+operation = "entity.get@1"
+binding = "lc"
+projection = ["/logons", "/logons_status", "/outcome", "/sensor_ids"]
+max_calls = 1
+
+[reads.activity]
+operation = "entity.activity@1"
+binding = "lc"
+projection = ["/complete", "/detections", "/outcome"]
+max_calls = 1
+```
+
+```python
+try:
+    who = await w.read("who", "person", args={"type": "email", "value": event["email"]}, timeout_s=60)
+except Failed:  # such as text that is no email address
+    return {"known": False, "sensors": [], "all_looked_at": False}
+if w.branch("is_nobody", who["outcome"] != "matched"):
+    return {"known": False, "sensors": [], "all_looked_at": False}
+try:
+    card = await w.read("card", "card", args={"entity_id": who.get("entity_id", "")}, timeout_s=60)
+except Failed:  # such as a person with more records than one read takes
+    return {"known": True, "sensors": [], "all_looked_at": False}
+try:
+    seen = await w.read("seen", "activity", timeout_s=60,
+                        args={"entity_id": who.get("entity_id", ""), "since_ms": event["at_ms"],
+                              "sources": ["detections"]})
+except Failed:  # such as an email of more than 30 days ago
+    return {"known": True, "sensors": card.get("sensor_ids", []), "all_looked_at": False}
+return {"known": True, "sensors": card.get("sensor_ids", []), "all_looked_at": seen["complete"]}
+```
+
+### Find a person or a machine
+
+`entity.resolve@2` takes one `value`. Give its `type` when you know it, such as
+`email`, `hostname`, `ip`, `sensor_id` or `ad_account`; the
+[reference](operation-reference.md#entityresolve2) lists all of them. Without
+`type`, Cloud Security finds out what the value can be. `outcome` says how sure
+the answer is:
+
+| `outcome` | Meaning |
+| --- | --- |
+| `matched` | Exactly one confirmed entity. Only then the answer has `entity_id`, `kind` (`user` or `host`), `confidence` and `approximate`. |
+| `ambiguous` | Several confirmed ones. The read never picks one of them. |
+| `possible` | Only entities that it may be |
+| `none` | Nobody |
+| `not_ready` | Cloud Security is still building the first list of this organization |
+
+- Branch on `outcome`, and read `entity_id` with a default as above. The build refuses
+  `who["entity_id"]`, also inside the branch.
+- `candidates` has up to 20 entities, the confirmed ones first.
+  `confirmed_count` and `possible_count` count all of them.
+- `approximate: true` says that the entity had the IP address at some time in
+  the last 30 days, and not that it surely has it now.
+- `at_ms` asks who had an IP address at that time. It looks at the 2 hours before
+  it, and needs `insight.evt.get`. The data has one span for each sensor, address
+  and day, so a match may have had the address at another time of that day. Check
+  it before you act on the machine.
+- A value that cannot be of its type is refused with `invalid_request`, and so is
+  `at_ms` with anything but an IP address. Take the address out of
+  `Ann <ann@example.com>` first. `CORP\ann` is an `ad_account` or an
+  `ad_account_short`, not a `username`. Values that many machines share, such as the
+  hostname `localhost`, are refused too. A flow handles it with `except Failed`.
+
+### What belongs to them
+
+`entity.get@1` takes an `entity_id`, and `logon_days` for logons further back than
+30 days (up to 365).
+
+- `emails` and `sensor_ids` hold confirmed ones only. `identifiers` has all of
+  them, each with its `confidence`.
+- `logons` are the machines where an account was in use, or the accounts that a
+  machine saw, the latest first. `rel` is `active_on` when a sensor saw programs run
+  as the account, and `logged_on` when it saw somebody log on. The second one needs
+  `USER_LOGIN` or `SSH_LOGIN` events, so take both.
+- `logons_status` is `ok`, `incomplete` or `no_permission`.
+- `directory` has the MFA state (`on`, `off` or `unknown`), the admin roles, the job
+  title and the manager. It is missing when the directory could not be read, and
+  empty when it has no record.
+- `related` has the people and machines that are linked to the entity, such as the owner
+  of a machine. `cloud` has the linked cloud records. `open_findings` is missing for a record that
+  was never checked.
+- Each list has a limit. `left_out` counts what is not in the answer.
+- `merged: true` says that the entity became part of another one. The answer is
+  about that one, and has its `entity_id`.
+
+### What happened around them
+
+`entity.activity@1` takes an `entity_id`, the `sources` to look at (`email`,
+`detections`, `sensors`, `findings`; all four by default) and a window from
+`since_ms` to `until_ms` of at most 30 days. Without them, it is the last 30 days.
+`since_ms` alone means until now, so a start more than 30 days ago is refused with
+`invalid_request`: give `until_ms` too. `sensors` and `findings` are always of now.
+
+Each source has a `status`:
+
+| `status` | Meaning | `items` |
+| --- | --- | --- |
+| `ok` | It was looked at. `more: true` when there is more than the answer holds. | A list, which can be empty |
+| `partial` | A part failed, but these were found | A list, never empty |
+| `nothing_to_search` | The entity has nothing to look for there, such as a machine that has no email address | Missing |
+| `no_permission` | The identity lacks the permission for this source | Missing |
+| `not_enabled` | The organization does not have the product | Missing |
+| `timed_out`, `unavailable` | No answer | Missing |
+
+So an empty list means "looked, and found nothing", and nothing else does.
+`complete` is true when that holds for the whole answer: all sources are `ok` or
+`nothing_to_search`, and nothing was cut or hidden. It does not say that the entity
+is clean. For example, a cloud record that was never checked has no findings either,
+and sensors that the person only may have used are not searched.
+
+`email` has flagged mail only, without sender and subject. Read those with
+`mail.message@3`.
+
+For all three reads:
+
+- `hidden_by_scope: true` says that an `acl:` tag may hide something from the
+  workflow's identity.
+- `freshness` of the first two says when each source was last read, and `stale`
+  whether that is too long ago.
+- A logon is what the machine reports, matched by the name of the account.
+  Somebody who controls the machine can make one up, also one with `confidence`
+  `authoritative`. `entity.activity@1` counts such machines and their detections
+  as the person's too. Ask for an [approval](requests.md#ask-for-an-approval) before you act on a person or
+  a machine because of a logon.
+- People outside the organization can choose names, accounts and hostnames. Use
+  `ctx.printable` before you show them to a person, and don't let them decide
+  alone.
+
 ## Cases
 
 Cases runs in the United States and stores its data there. A workflow in
@@ -1170,6 +1343,128 @@ and the last page says `end`, the search saw everything in its window.
   what you keep by whole pages or by bytes, not by a number of rows: a page
   holds 48 KiB, however few rows that is. The example returns the count of all
   rows and the rows of the first page that has any.
+
+## Where IP addresses are
+
+`ip.locate@1` tells where public IP addresses are and whose network they
+belong to. It uses `lc@1` and needs `org.get`, with no approval, no extension
+and no key of another service. The data is the same as in the
+[IP geolocation API](../../5-integrations/api-integrations/ip-geolocation.md#through-the-rest-api):
+the free monthly city and network data of DB-IP. No address is sent to
+another service.
+
+- `ips` takes up to 1,000 IPv4 and IPv6 addresses as text. `fields` names
+  what each entry may have: `ip`, `scope`, `country_code`, `country`,
+  `continent_code`, `is_eu`, `region`, `city`, `latitude`, `longitude`, `asn`
+  and `as_org`. Without `fields`, an entry may have all of them.
+- `results` has exactly one entry for each address, in the same order, also
+  for an address that is in the list twice. Text that is not an address
+  doesn't fail the read: its entry has `scope: invalid` and nothing else, so
+  find its text by its place in the list.
+- `scope` is `public`, `private`, `reserved` (loopback, multicast,
+  documentation and the like) or `invalid`. Only a public address has a
+  location.
+- **What is not known is left out**, never `null` or empty. Read each field
+  with a default, such as `place.get("city", "")`. The build refuses
+  `results[0]["city"]`.
+- A location says about where a network is used, not where a person is. The
+  country is the most reliable part. A city is an estimate that can be missing
+  or wrong, so don't block anything on a city.
+- `data_version` is the month of the data, such as `2026-12`. `attribution`
+  holds `text` and `url`, the credit that the license of the data
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) asks for: "IP
+  Geolocation by DB-IP", with a link to <https://db-ip.com>. Show it, as a link,
+  in any page or message where a person sees a location.
+
+**How many addresses one read takes depends only on `fields`**, never on the
+addresses. So a list that passes a test doesn't fail later because its answer
+is larger.
+
+| `fields` | Addresses in one read |
+| --- | --- |
+| `country_code` and `asn` | 1,000 |
+| `ip`, `scope`, `country_code` and `asn` | 560 |
+| `country_code` and `as_org` | 440 |
+| `country_code`, `asn` and `as_org` | 380 |
+| `scope`, `country_code`, `city`, `latitude` and `longitude` | 280 |
+| All, or no `fields` | 100 |
+
+For other fields, the `limits` of the operation in the
+[catalog](connectors.md#read-a-catalog-entry) give the count: `results_bytes` divided by the sum of the `<field>_bytes` of the fields,
+rounded down to a ten, and at most `addresses` (1,000).
+
+A read with more addresses is refused with `too_many_addresses`, in a test
+and in a run alike, and nothing is looked up. Ask only for the fields you
+need. For a longer list, split it in an activity and read each part with
+`ctx.read`. The arguments of this read can have 64 KiB, which 1,000 valid
+addresses always fit. Longer text that is no address can pass that, and the
+step then fails with `user_error`. The other [limits of a read](language.md#what-ctx-gives-an-activity)
+still apply, such as 256 KiB of answers for all the reads of a step. With
+`country_code` and `asn`, that is 6,000 addresses in one step: 6 reads of
+1,000.
+
+When the data is not loaded yet, the step waits for it with the reason
+`ip_data_not_loaded`, for up to 2 minutes and never past the step's time
+limit. That uses none of the step's retries. A read in an activity waits the
+same way. If the data is still not there, the step fails with
+`ip_data_not_loaded`. That doesn't happen in normal operation.
+
+This flow of a login workflow asks for an alert when a sign-in comes from
+outside the United States and Canada, and skips it otherwise. A private
+address has no country, so the flow checks `scope` first:
+
+```toml
+[reads.where]
+operation = "ip.locate@1"
+binding = "lc"
+projection = ["/attribution", "/results"]
+max_calls = 1
+```
+
+```python
+where = await w.read("where", "where", args={"ips": [event["src_ip"]], "fields": ["scope", "country_code"]},
+                     timeout_s=30)
+place = where["results"][0]
+if w.branch("abroad", place.get("scope", "") == "public"
+            and place.get("country_code", "") not in ["US", "CA"]):
+    return {"alert": True, "country": place.get("country_code", ""), "credit": where["attribution"]}
+return {"alert": False}
+```
+
+Whatever shows `country` to a person shows `credit` with it.
+
+This activity adds the country and the network owner of a list of addresses
+to a ticket, up to 880 of them in 2 reads of 440. It skips text longer than
+an address can be, so the arguments of a read stay within 64 KiB, and stops
+before its output nears the 128 KiB that an activity may return:
+
+```toml
+[reads.owners]
+operation = "ip.locate@1"
+binding = "lc"
+projection = ["/attribution", "/results"]
+max_calls = 2
+```
+
+```python
+def owners(ctx, inputs):
+    ips = [ip for ip in inputs["ips"] if len(ip) <= 45][:880]
+    lines, size, credit = [], 0, {}
+    for n, start in enumerate(range(0, len(ips), 440)):
+        part = ips[start:start + 440]
+        found = ctx.read("owners", {"ips": part, "fields": ["country_code", "as_org"]}, key=f"part-{n}")
+        credit = found["attribution"]
+        for ip, one in zip(part, found["results"]):
+            line = ctx.printable(f'{ip}: {one.get("country_code", "?")} {one.get("as_org", "")}', 200)
+            size += len(line.encode()) + 4
+            if size > 96 * 1024:
+                return {"lines": lines, "credit": credit, "complete": False}
+            lines.append(line)
+    return {"lines": lines, "credit": credit, "complete": len(ips) == len(inputs["ips"])}
+```
+
+Pass `lines` and `credit` to the step that writes the ticket, within the
+size that its write takes, and show `credit` as a link below the lines.
 
 ## Notify a person
 

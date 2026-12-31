@@ -291,7 +291,7 @@ refusal's reason, such as `access_denied`, and `retry` does not apply.
 | --- | --- |
 | `ctx.read` and `ctx.log` calls in one attempt | 65 together, at most 16 of them reads |
 | Keys in one step | 8, and at most the `max_calls` of each read. A key counts once, however many attempts use it. |
-| One read | A key of 1 to 128 bytes, and `args` of 8 KiB |
+| One read | A key of 1 to 128 bytes, and `args` of 8 KiB, or 64 KiB for `ip.locate@1` |
 | `level` of a log line | `debug`, `info`, `warning` or `error` |
 | `message` of a log line | 16 KiB |
 | `fields` of a log line | 64 fields. A value is text, a number, a boolean or `None`, not a list or a dict. A name is at most 64 bytes and does not say that it holds a secret, such as `password` or `token`. |

@@ -161,6 +161,7 @@ curl -s -X POST "https://api.limacharlie.io/v1/orgs/YOUR_OID/ip-geo" \
 - `data_version` is the month of the data, which is updated every month.
 - When you show a location to someone, also show `attribution`, as a link. The license of the data requires it.
 - LimaCharlie does not store the addresses you look up.
+- A workflow reads the same data with [`ip.locate@1`](../../3-detection-response/workflows/actions.md#where-ip-addresses-are).
 
 **Permissions**: any one of `org.get`, `insight.evt.get`, `insight.det.get`, `insight.list` or `mailsec.get`. See [API Keys](../../7-administration/access/api-keys.md) to get a key and a JWT.
 
