@@ -6,6 +6,7 @@ Extensions built by third-party developers that integrate external tools and ser
 
 - [Atomic Red Team](atomic-red-team.md) - Adversary simulation testing
 - [Cloudflare](cloudflare.md) - WAF, rate limiting, Zero Trust, Gateway, DNS, cache, Email Security, threat intelligence, observability and posture incident-response and investigation actions
+- [ConnectWise PSA](connectwise.md) - PSA ticketing, time entries, asset linking and Case mirroring
 - [Govee](govee.md) - Govee device integration
 - [HaloPSA](halopsa.md) - PSA ticketing and asset management
 - [Hayabusa](hayabusa.md) - Windows event log analysis
