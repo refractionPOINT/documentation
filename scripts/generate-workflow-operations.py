@@ -167,11 +167,11 @@ def rows(defs, schema, prefix="", depth=0):
         path = f"{prefix}{field}"
         out.append((path, field in required, describe(defs, sub)))
         _, inner = resolve(defs, sub)
-        if inner.get("type") == "object" and "properties" in inner and depth < 1:
+        if inner.get("type") == "object" and "properties" in inner and depth < 2:
             out += rows(defs, sub, path + ".", depth + 1)
         if inner.get("type") == "array":
             _, item = resolve(defs, inner.get("items", {}))
-            if item.get("type") == "object" and "properties" in item and depth < 1:
+            if item.get("type") == "object" and "properties" in item and depth < 2:
                 out += rows(defs, inner["items"], path + "[].", depth + 1)
     return out
 
@@ -209,6 +209,8 @@ def generate():
             facts = [f"- Kind: {kind(op)}", f"- Adapter: `{op['adapter']}@1`"]
             if op.get("permissions"):
                 facts.append("- Permissions: " + ", ".join(f"`{p}`" for p in op["permissions"]))
+            for permission, without in sorted(op.get("optional_permissions", {}).items()):
+                facts.append(f"- Optional permission `{permission}`: {without[0].lower()}{without[1:]}")
             if op["kind"] == "effect":
                 if op.get("lookup"):
                     facts.append(f"- A lost reply is looked up with `{op['lookup']}`, see {RECONCILE}")
