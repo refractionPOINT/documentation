@@ -655,7 +655,7 @@ Takes (`IpLocateInput`):
 | Field | Required | Value |
 | --- | --- | --- |
 | `fields` | no | list of one of `ip`, `scope`, `country_code`, `country`, `continent_code`, `is_eu`, `region`, `city`, `latitude`, `longitude`, `asn`, `as_org` (at least 1, up to 12) |
-| `ips` | yes | list of text, up to 256 characters |
+| `ips` | yes | list of text |
 
 Returns (`IpLocateResult`):
 
