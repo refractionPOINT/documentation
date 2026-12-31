@@ -382,7 +382,10 @@ limacharlie --oid "$OID" hive disable --hive-name workflow_connection --key okta
 The list has every retained release that uses the record, directly or through
 a child it pins (`via_child`), with its `active_runs`, and totals for the
 whole record: `affected_workflows`, `affected_releases` and `active_runs`. A
-disabled record has its uses too. A workflow whose policy an `acl:` tag hides
+disabled or expired record still lists the releases bound to it, which says
+who used it, not that its calls work: they are refused while it is disabled
+or expired.
+A deleted record has no list, because its GUID leads to no record. A workflow whose policy an `acl:` tag hides
 from you counts in the totals and is not listed, so a page can be short and
 still have a `cursor`. `incomplete: true` says that the organization has more
 than one list reads, so the totals are lower bounds.
