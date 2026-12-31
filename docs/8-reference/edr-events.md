@@ -2008,7 +2008,7 @@ TLS 1.2 connections send their server flight in the clear, so the event also say
 | Field | Meaning |
 | --- | --- |
 | `NEGOTIATED_GROUP` | For an ECDHE suite, the elliptic curve of the key exchange. A curve under 256 bits is `legacy` |
-| `DH_PRIME_BITS` | For a finite-field DHE suite, the size of the Diffie-Hellman prime. A prime under 2048 bits is `legacy` |
+| `DH_PRIME_BITS` | For a finite-field DHE suite, the size of the Diffie-Hellman prime. A prime under 2048 bits is `legacy`. Endpoint agent releases after 5.6.1 also report the groups of [RFC 5114](https://datatracker.ietf.org/doc/html/rfc5114) (IKE groups 22, 23 and 24) as `legacy` at any size, because NIST disallows them |
 | `SERVER_CERTIFICATE` | The server's leaf certificate, read from the handshake: `CERT_KEY_ALGORITHM`, `CERT_KEY_SIZE`, `CERT_KEY_CURVE`, `CERT_SIGNATURE_ALGORITHM`, `CRYPTO_ALGORITHM` and `PQ_STATUS`. The key and the signature are judged apart, so an RSA-2048 key signed with SHA-1 reads as a weak signature, not as a weak key |
 | `STARTTLS_PROTOCOL` | `smtp`, `imap`, `ldap` or `postgres`, when the TLS began with a STARTTLS upgrade on the protocol's usual port (SMTP 25 and 587, IMAP 143, LDAP 389, PostgreSQL 5432). The cleartext part of the exchange is followed but never copied |
 

@@ -178,11 +178,13 @@ See the [Linux catalog](host-posture-rule-reference.md#linux) for the values you
 
 ## Post-quantum readiness rules
 
-Nine rules of the default pack are the host side of LimaCharlie's [post-quantum cryptography readiness](../../../1-getting-started/post-quantum-readiness.md) inventory. They read the configuration of the SSH server, nginx and Apache and report settings that are weak today, or that switch off the hybrid post-quantum key exchange current software offers by default. They carry the rule tag `threat-pack:pqc-readiness`.
+Nineteen rules of the default pack are the host side of LimaCharlie's [post-quantum cryptography readiness](../../../1-getting-started/post-quantum-readiness.md) inventory. They read the configuration of the SSH server, nginx and Apache, the SSH server's public host keys, and the certificate authorities the host trusts. They report what is weak today, what switches off the post-quantum methods current software offers, and which keys to replace first. They carry the rule tag `threat-pack:pqc-readiness`.
 
-Each failing instance carries three evidence fields from the [shared vocabulary](../../../1-getting-started/post-quantum-readiness.md#shared-vocabulary): `crypto_use`, `pq_status` and `crypto_algorithm`. The algorithm shown is representative of the finding (for example `X25519`) or a joined label (`RC4/3DES/CBC-SHA1`), not read from the file. Each rule also carries the settings it judged as evidence (`kex_algorithms`, `setting`, `settings`, or `installed` and `openssl`), and every rule's remediation text names the configuration change.
+Each failing instance carries three evidence fields from the [shared vocabulary](../../../1-getting-started/post-quantum-readiness.md#shared-vocabulary): `crypto_use`, `pq_status` and `crypto_algorithm`. The one exception is `lc.app.sshd.warn-weak-crypto-off`, which reports a switched-off log and carries only `crypto_use`. The rules about host keys and certificate authorities list the algorithm of each key they read. In the others the algorithm is representative of the finding (for example `X25519`) or a joined label (`RC4/3DES/CBC-SHA1`), not read from the file. Each rule also carries what it judged as evidence, such as the settings, the key files or the certificates, and its remediation text names the change to make.
 
-The `legacy` rules are the priority: they are weak today. The `classical` ones are quantum-vulnerable but acceptable until you upgrade.
+The `legacy` rules are the priority: they are weak today. The `classical` ones are quantum-vulnerable, and [NIST's dates](../../../1-getting-started/post-quantum-readiness.md#nists-dates) say how long each algorithm stays allowed. Rules about keys on elliptic curves under 384 bits (P-256, Ed25519) also carry the tag `pqc:short-curve`: NIST deprecated those curves on 30 December 2026 and disallows new signatures with them after 31 December 2027, so they come before RSA and P-384 keys.
+
+### Server configuration
 
 | Rule | Severity | Platforms | `pq_status` | What it reports |
 | --- | --- | --- | --- | --- |
@@ -191,6 +193,8 @@ The `legacy` rules are the priority: they are weak today. The `classical` ones a
 | `lc.app.sshd.legacy-host-keys` | medium | Linux, macOS | `legacy` | A DSA `HostKey`, or `ssh-dss` or `ssh-rsa` (RSA with SHA-1) in `HostKeyAlgorithms` or `PubkeyAcceptedAlgorithms` (also read under its old name `PubkeyAcceptedKeyTypes`). |
 | `lc.app.sshd.no-pq-kex` | low | Linux, macOS | `classical` | `KexAlgorithms` is a fixed list with no `mlkem768x25519-sha256` or `sntrup761x25519-sha512`, or it removes them from the defaults. |
 | `lc.app.sshd.pq-kex-unavailable` | info | Linux | `classical` | No `KexAlgorithms` replacement line, and the installed OpenSSH has no hybrid in its defaults: older than 8.9, or older than 9.9 with a `-` line that removes its only hybrid. |
+| `lc.app.sshd.pq-signatures-removed` | low | Linux | `classical` | OpenSSH 10.6 or later, where `HostKeyAlgorithms` or `PubkeyAcceptedAlgorithms` leaves out the hybrid signature scheme `ssh-mldsa44-ed25519` that the version enables by default. |
+| `lc.app.sshd.warn-weak-crypto-off` | low | Linux, macOS | | `WarnWeakCrypto` is off, so the server no longer logs the clients that connect without a post-quantum key exchange. |
 | `lc.app.nginx.no-pq-tls` | low | Linux | `classical` | `ssl_protocols` leaves out TLSv1.3, or `ssl_ecdh_curve` or `ssl_conf_command Groups` pins a list with no ML-KEM hybrid. |
 | `lc.app.apache.no-pq-tls` | low | Linux | `classical` | `SSLProtocol` leaves out TLSv1.3, or `SSLOpenSSLConfCmd Groups` or `Curves` pins a list with no ML-KEM hybrid. |
 | `lc.app.apache.legacy-tls` | medium | Linux | `legacy` | `SSLProtocol` enables SSLv3, TLSv1 or TLSv1.1, by name or through `all` without removing each of them (the stock `all -SSLv3` still leaves TLS 1.0 and 1.1 on), where the installed OpenSSL would serve them. |
@@ -198,9 +202,33 @@ The `legacy` rules are the priority: they are weak today. The `classical` ones a
 
 OpenSSH offers `sntrup761x25519-sha512` by default from 8.9, prefers it from 9.0, adds `mlkem768x25519-sha256` in 9.9 and makes it the default in 10.0 ([OpenSSH release notes](https://www.openssh.com/releasenotes.html)). OpenSSL 3.5 and later add the hybrid TLS groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` to their default group list ([OpenSSL 3.5 notes](https://www.openssl.org/news/openssl-3.5-notes.html)). So for the `no-pq` rules, the usual fix is to delete the pinned line and upgrade the software. If you must keep a list, name the hybrid first, as each rule's remediation shows.
 
+### SSH host keys
+
+These rules read the public halves of the server's host keys (`/etc/ssh/ssh_host_*_key.pub`). The private keys are never read.
+
+| Rule | Severity | Platforms | `pq_status` | What it reports |
+| --- | --- | --- | --- | --- |
+| `lc.app.sshd.weak-rsa-host-key` | medium | Linux, macOS | `legacy` | An RSA host key under 2048 bits. |
+| `lc.app.sshd.short-curve-host-key` | info | Linux, macOS | `classical` | An Ed25519 or ECDSA P-256 host key on a server that has no post-quantum one. Tagged `pqc:short-curve`. |
+| `lc.app.sshd.no-pq-host-key` | info | Linux, macOS | `classical` | No post-quantum host key, on a server whose keys are all RSA, P-384 or P-521. |
+
+The last two never report the same server. OpenSSH creates an Ed25519 and a P-256 host key by default, so expect `short-curve-host-key` on almost every SSH server: it is an inventory of which servers to move, not an alarm. Adding a post-quantum host key (OpenSSH 10.6 or later) closes it, even while the old keys stay for older clients.
+
+### Trusted certificate authorities
+
+These rules read the certificate authorities (CAs) the host trusts, and leave out expired ones. The `admin` rules cover the CAs that someone on your side added. The `vendor` rules cover the ones that came with the operating system or runtime.
+
+| Rule | Severity | Platforms | `pq_status` | What it reports |
+| --- | --- | --- | --- | --- |
+| `lc.trust.roots.legacy-crypto-admin` | medium | Linux, Windows, macOS | `legacy` | A CA you added with an RSA key under 2048 bits, a DSA key, an elliptic-curve key under 256 bits or, when it is not self-signed, an MD2, MD4, MD5 or SHA-1 signature. |
+| `lc.trust.roots.legacy-crypto-vendor` | low | Linux, Windows, macOS | `legacy` | The same weaknesses in a CA from the vendor's store. |
+| `lc.trust.roots.short-curve-admin` | low | Linux, Windows, macOS | `classical` | A CA you added with an elliptic-curve key under 384 bits. Tagged `pqc:short-curve`. |
+| `lc.trust.roots.small-key-admin` | low | Linux, Windows, macOS | `classical` | A CA you added with an RSA key from 2048 to 3071 bits. |
+| `lc.trust.roots.p256-vendor` | info | Linux, Windows, macOS | `classical` | A CA from the vendor's store with an ECDSA P-256 key. Tagged `pqc:short-curve`. |
+
 ### Standards mapping
 
-Only three of the nine rules map to a [standards](#standards) control, all PCI DSS 4.0: `lc.app.sshd.legacy-kex` and `lc.app.sshd.legacy-host-keys` cite requirement 2.2.7 (non-console administrative access is encrypted with strong cryptography), and `lc.app.apache.legacy-tls` cites 4.2.1. The cipher and MAC rules (`lc.app.sshd.legacy-ciphers-macs`, `lc.app.apache.legacy-ciphers`) and the `no-pq` rules carry no standards reference. A rule with no mapping never shows up in the Standards view.
+Only three of these rules map to a [standards](#standards) control, all PCI DSS 4.0: `lc.app.sshd.legacy-kex` and `lc.app.sshd.legacy-host-keys` cite requirement 2.2.7 (non-console administrative access is encrypted with strong cryptography), and `lc.app.apache.legacy-tls` cites 4.2.1. The others carry no standards reference. A rule with no mapping never shows up in the Standards view.
 
 ### An existing nginx rule that changed
 
