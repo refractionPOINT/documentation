@@ -172,6 +172,7 @@ one.
 
 | Extension | Actions |
 | --- | --- |
+| `limacharlie-cli` | All |
 | `ext-git-sync` | `apply` |
 | `ext-reliable-tasking` | `task` |
 | `ext-velociraptor` | `collect` |
@@ -199,8 +200,9 @@ one.
 - Actions that act as the person who asks (`is_impersonated`): no person asks
   in a workflow. Among them are all actions of `ext-infrastructure`; those of
   `ext-mitigation` except `activate_own_draft`; those of `ext-email-security`
-  on messages, samples, campaigns and feedback; `run_varist_scan` of
-  `ext-varist`; and the observation actions of `ext-app-control`. They end
+  on messages, samples, campaigns and feedback; `find_hosts` and
+  `get_hash_data` of `binlib`; `run_varist_scan` of `ext-varist`; and the
+  observation actions of `ext-app-control`. They end
   `extension_impersonated`.
 - Actions for many organizations at once, such as `fleet_summary` of
   `ext-deception`. They end `extension_fleet_action`.
