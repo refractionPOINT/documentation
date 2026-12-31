@@ -56,7 +56,7 @@ When an output gives up on a record or a batch, LimaCharlie disables it for a wh
 - LimaCharlie retries the output at the next configuration refresh, normally within about an hour.
 - Changing the output's configuration can bring it back sooner, once the change takes effect. Saving it without changes may not.
 
-The `is_delete_on_failure` option changes this. When it is `true`, LimaCharlie tries to delete the output configuration for good on a delivery failure instead of disabling it. Records dropped because the output is falling behind do not trigger the deletion on their own. The option suits a temporary output you do not want to clean up later. The web app shows it as Delete on Failure. Do not set it on an output you depend on.
+The `is_delete_on_failure` option changes this. When it is `true` or `1`, LimaCharlie tries to delete the output configuration for good on a delivery failure instead of disabling it. Records dropped because the output is falling behind do not trigger the deletion on their own. The option suits a temporary output you do not want to clean up later. The web app shows it as Delete on Failure. Do not set it on an output you depend on.
 
 ## Finding out about failures
 
