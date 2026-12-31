@@ -414,9 +414,10 @@ limacharlie workflow test --project demo
 - `decision@1` is a branch-only starter. `activity@1` adds a Python activity
   with a separate helper you can unit test.
 - In the console, open **All workflows** and select **New workflow**. **Start
-  from a template** offers nine starters: `decision`, `activity`, `detection-triage`,
+  from a template** offers eleven starters: `decision`, `activity`, `detection-triage`,
   `fanout-assess`, `shift-digest`, `snooze-recheck`, `containment-plan`,
-  `isolate-with-approval` and `check-indicator`. Each says what it does, and
+  `isolate-with-approval`, `check-indicator`, `servicenow-tickets` and
+  `halopsa-tickets`. Each says what it does, and
   what it needs besides its files, such as `allow_schedule` in the policy for
   `shift-digest`.
 - `isolate-with-approval` opens a case for a detection, asks a person, and
@@ -427,6 +428,11 @@ limacharlie workflow test --project demo
   address, through a connection whose credential the workflow never sees. No
   answer, a refused credential or an unexpected answer gives `unknown`, never
   `clean`. Point its connection at your own service.
+- `servicenow-tickets` and `halopsa-tickets` keep a [case](../../5-integrations/extensions/limacharlie/cases.md)
+  and its ticket together, in both directions, through the
+  [ServiceNow](../../5-integrations/extensions/third-party/servicenow.md) or
+  [HaloPSA](../../5-integrations/extensions/third-party/halopsa.md) extension.
+  See [Keep cases and tickets together](#keep-cases-and-tickets-together).
 - Each starter has its own tests, so you can change it and run
   `limacharlie workflow test`.
 - `lock` records exact dependency inputs and the installed compiler, runtime,
@@ -437,6 +443,45 @@ limacharlie workflow test --project demo
   under the span and a hint, for example
   `flow.py:12:9: error[await_required]: ...`. See
   [Compile diagnostics](language.md#compile-diagnostics).
+
+### Keep cases and tickets together
+
+`servicenow-tickets` and `halopsa-tickets` are one workflow each that keeps a
+case and its ticket in step, in both directions:
+
+- An open case that is at least as severe as `min_severity` gets a ticket.
+- The case's status, severity, summary and conclusion go to the ticket. Only
+  the ticket's status comes back to the case. Comments, people, attachments
+  and detections stay where they are.
+- One run at a time works on a case.
+
+Two behaviours to know:
+
+- When both sides changed, a side that is done wins over one that is open, so
+  both end up done. Otherwise the case wins.
+- A ticket that is done closes a case that nobody took, also when the ticket
+  is only resolved. Cases has no way from `new` to `resolved`.
+
+Nobody has tried either starter on a real ServiceNow or HaloPSA server yet.
+They follow the products' documentation. Start with a test ticket.
+
+What you set up:
+
+- The Cases extension and the product's extension: `ext-servicenow` or
+  `ext-halopsa`, with its credentials and its mapping of statuses and
+  severities.
+- A Secret with an API key for the workflow, and a second Secret that the
+  product sends to prove who calls.
+- A table, a webhook adapter that the product calls, and two D&R rules: one
+  for case events and one for that adapter.
+- The profile, with `min_severity`, and for ServiceNow `table`, the table of
+  its tickets. The policy, which lets the workflow call the product's
+  extension.
+- In the product, the webhook or business rule that calls the adapter.
+
+The `README.md` of each project has every step and record. Whoever starts
+from the template gets it. Don't also call `mirror_case` of the same
+extension from a D&R rule for these cases: both would write the same ticket.
 
 ## Dependencies
 

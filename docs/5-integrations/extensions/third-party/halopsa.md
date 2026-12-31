@@ -191,6 +191,11 @@ To append triage findings on an existing ticket (for example from a Playbook or 
     outcome: '{{ "Note" }}'
 ```
 
+## Workflows
+
+The `halopsa-tickets` starter of [Workflows](../../../3-detection-response/workflows/projects.md#keep-cases-and-tickets-together)
+keeps a case and its HaloPSA ticket together, in both directions.
+
 ## Notes
 
 - The OAuth2 access token returned by HaloPSA is cached per `(org, instance_url, client_id, secret)` for the lifetime of a client. Rotating the secret in the Secrets Manager evicts the cached client on the next surfaced `401`.

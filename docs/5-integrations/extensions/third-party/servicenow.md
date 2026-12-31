@@ -346,6 +346,12 @@ To append triage findings on an existing record (for example from a Playbook or 
     note: '{{ .routing.hostname }}: suspicious process tree observed. See LC for details.'
 ```
 
+## Workflows
+
+The `servicenow-tickets` starter of [Workflows](../../../3-detection-response/workflows/projects.md#keep-cases-and-tickets-together)
+keeps a case and its ServiceNow ticket together, in both directions. Don't
+also call `mirror_case` from a D&R rule for the same cases.
+
 ## Notes
 
 - The extension is **stateless** — mirroring state lives in ServiceNow (`correlation_id`) and the returned `watermark`; there is no database.
