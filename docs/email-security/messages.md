@@ -46,7 +46,7 @@ scope to its default.
 
 | Filter | Notes |
 |---|---|
-| `verdict` | Repeatable: `malicious`, `suspicious`, `graymail`, `benign`, `unknown` |
+| `verdict` | Repeatable: `malicious`, `suspicious`, `graymail`, `benign`, `unknown`, `error` |
 | `severity` | Repeatable threat severity: `informational`, `low`, `medium`, `high`, `critical` |
 | `disposition` | Repeatable analyst disposition: `malicious`, `spam`, `graymail`, `benign`, `simulation`; `none` selects copies without a disposition |
 | `state` | Repeatable: `delivered`, `quarantined`, `trashed`, `restored`, `bannered`, `spam`. `spam` is a message in the provider's spam folder: one the provider had already filed there when it was collected, or one moved there by `move_to_spam` |
@@ -58,7 +58,6 @@ scope to its default.
 | `sender_root_domain` | One sender registrable domain |
 | `campaign_id` | The members of one campaign |
 | `group_id` | Every indexed recipient copy of one hardened message group |
-| `severity` | Repeatable threat severity: `informational`, `low`, `medium`, `high`, `critical` |
 | `link_domain` | Messages linking to this **registrable root** domain (`evil.example`, not `login.evil.example`) |
 | `attachment_sha256` | Messages carrying an attachment with this hash |
 | `user_reported` | Tri-state — see below |
@@ -305,7 +304,7 @@ messages" only means something alongside the window it looked at.
 
 ## Actions
 
-Six typed actions apply to a single message. Each is idempotent, performed at the
+Seven typed actions apply to a single message: the six below and [`release_message`](#release-a-message). Each is idempotent, performed at the
 provider, and audited.
 
 | Action | Effect |
@@ -340,7 +339,7 @@ Actions require `mailsec.act`.
 
 Two more actions, `submit_sample` and `withdraw_sample`, do not touch the message's
 placement: they copy it to LimaCharlie to help improve detection, or delete that copy.
-They are opt-in, only a person can run them, and alert-only mode does not withhold them. See
+They are opt-in, only a person or an API key can run them, and alert-only mode does not withhold them. See
 [Sample Submission](sample-submission.md).
 
 To act on many messages at once — a filtered page of this queue, or a selection
@@ -504,7 +503,8 @@ tell an analyst's console session apart from an automation or an
 ### Finding the events
 
 Reading the audit log needs the `audit.get` permission. In the web console, open
-**Audit Logs** in the organization and filter on the event type. From the CLI:
+**Platform Logs** in the organization, then the **Audit** tab, and filter on the
+event type. From the CLI:
 
 ```bash
 limacharlie audit list --event-type mailsec_message_content_read \

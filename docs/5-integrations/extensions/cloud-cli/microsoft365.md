@@ -13,7 +13,7 @@ The following example disables the user account with the provided user ID.
   extension action: run
   extension name: ext-cloud-cli
   extension request:
-    cloud: '{{ "m365" }}'
+    tool: '{{ "m365" }}'
     command_tokens:
       - entra
       - user
@@ -21,7 +21,7 @@ The following example disables the user account with the provided user ID.
       - '--id'
       - '{{ .event.user_id  }}'
       - '--accountEnabled'
-      - false
+      - 'false'
     credentials: '{{ "hive://secret/secret-name" }}'
 ```
 

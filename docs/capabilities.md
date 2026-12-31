@@ -106,7 +106,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Lists the software installed on each computer and matches it to known vulnerabilities (CVEs), ranked with CISA KEV, EPSS and your asset tags, so you patch what is being exploited first.
 - Good fit for: Organizations that want to know which computers need patching.
-- Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux)
+- Requires: [EDR sensor](#edr) on the computers to report on (Windows, macOS, Linux), [Reliable Tasking](#reliable-tasking)
 - You provide: Nothing beyond the sensors.
 - Onboarding: `optional`
 - Set up: [Vulnerability Reporting](5-integrations/extensions/limacharlie/vulnerability-reporting.md)
@@ -153,7 +153,7 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Shows the status of Microsoft Defender on each Windows computer, brings its alerts into LimaCharlie and runs Defender commands such as scans.
 - Good fit for: Windows computers that use Microsoft Defender.
-- Requires: [EDR sensor](#edr) 4.33.5 or later on Windows
+- Requires: [EDR sensor](#edr) 4.33.5 or later on Windows, [Event collection (Exfil)](#exfil), [Artifact collection](#artifacts)
 - You provide: Nothing beyond the sensors.
 - Onboarding: `optional`
 - Set up: [EPP](5-integrations/extensions/limacharlie/epp.md)
@@ -198,8 +198,8 @@ Computers, servers, browsers and containers, watched by the LimaCharlie sensor.
 
 - What it does: Turns on the Varist Hybrid Analyzer built into the sensor. It scans every program that starts and answers on-demand scans of files and folders.
 - Good fit for: Windows and Linux x86-64 hosts that need a malware scanner, with a Varist license.
-- Requires: [EDR sensor](#edr) 5.3.9 or later
-- You provide: A Varist license key.
+- Requires: [EDR sensor](#edr) 5.3.9 or later, [Event collection (Exfil)](#exfil)
+- You provide: A Varist license key, and an event collection rule that lists the Varist events.
 - Onboarding: `optional`
 - Set up: [Varist Hybrid Analyzer](5-integrations/extensions/limacharlie/varist.md)
 - Pricing: marketplace listing for `ext-varist`
@@ -325,7 +325,7 @@ Sign-in and audit logs from the services your people use, brought in by adapters
 
 ### Code Security {#code-security}
 
-- What it does: Scans repositories for leaked credentials, vulnerable dependencies and infrastructure-as-code mistakes, checks pull requests and can open fix pull requests.
+- What it does: Scans repositories for leaked credentials, vulnerable dependencies and infrastructure-as-code mistakes, and checks pull requests.
 - Good fit for: GitHub, GitLab or Bitbucket Cloud organizations.
 - Requires: [Cloud Security](#cloud-security), which runs it
 - You provide: A source-control administrator installs the app or creates a token.
@@ -385,15 +385,26 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Managed detection rules (Soteria) {#soteria-rules}
 
-- What it does: Rule sets maintained by Soteria and kept up to date for you: one for endpoint telemetry (Windows, macOS, Linux), one for AWS and one for Microsoft 365.
-- Good fit for: Every organization with endpoints, AWS or Microsoft 365.
+- What it does: Rule sets maintained by Soteria and kept up to date for you: one for endpoint telemetry (Windows, macOS, Linux), one for AWS, one for Microsoft 365 and one for Google Workspace.
+- Good fit for: Every organization with endpoints, AWS, Microsoft 365 or Google Workspace.
 - Requires: none
-- Works with: Each rule set needs only its own source: [EDR sensor](#edr) for the EDR set, [Cloud audit logs](#cloud-audit-logs) (CloudTrail and GuardDuty) for the AWS set, [Identity and sign-in logs](#identity-logs) (the Microsoft 365 adapter) for the Microsoft 365 set. Subscribe only to the sets that match what the customer has. The AWS and Microsoft 365 sets also use the free `tor-ips` lookup.
+- Works with: Each rule set needs only its own source: [EDR sensor](#edr) for the EDR set, [Cloud audit logs](#cloud-audit-logs) (CloudTrail and GuardDuty) for the AWS set, [Identity and sign-in logs](#identity-logs) for the Microsoft 365 set (the Microsoft 365 adapter) and the Google Workspace set (Google Workspace audit logs). Subscribe only to the sets that match what the customer has. The AWS and Microsoft 365 sets also use the free `tor-ips` lookup.
 - You provide: A yes to the subscription.
 - Onboarding: `recommended`
-- Set up: [Soteria EDR](3-detection-response/managed-rulesets/soteria/edr.md), [Soteria AWS](3-detection-response/managed-rulesets/soteria/aws.md), [Soteria M365](3-detection-response/managed-rulesets/soteria/m365.md)
+- Set up: [Soteria EDR](3-detection-response/managed-rulesets/soteria/edr.md), [Soteria AWS](3-detection-response/managed-rulesets/soteria/aws.md), [Soteria M365](3-detection-response/managed-rulesets/soteria/m365.md), [Soteria Google Workspace](3-detection-response/managed-rulesets/soteria/google-workspace.md)
 - CLI: `limacharlie extension subscribe --name soteria-rules-edr`
-- Pricing: `soteria_edr_rules`, `soteria_aws_rules`, `soteria_m365_rules`
+- Pricing: `soteria_edr_rules`, `soteria_aws_rules`, `soteria_m365_rules`, `soteriasec_google_workspace_rules`
+
+### Remote access tool detection (BLOKWORX) {#blokworx-rules}
+
+- What it does: Managed rules that detect remote access software on Windows and macOS, which attackers often install to keep control of a machine.
+- Good fit for: Organizations and MSSPs that allow few remote access tools and want to know about any other.
+- Requires: [EDR sensor](#edr)
+- You provide: The remote access tools you use, so that false positive rules can allow them.
+- Onboarding: `optional`
+- Set up: [BLOKWORX Remote Access Rules](3-detection-response/managed-rulesets/blokworx.md)
+- CLI: `limacharlie extension subscribe --name ext-blokworx-rules`
+- Pricing: `blokworx_remote_access_rules`
 
 ### Your own rules, drafted with AI {#ai-rules}
 
@@ -404,7 +415,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 - You provide: The risks and techniques that matter to you.
 - Onboarding: `recommended`
 - Set up: [Writing and testing rules](3-detection-response/tutorials/writing-testing-rules.md#using-ai-to-build-a-detection), [Detection & Response](3-detection-response/index.md)
-- Console: **Automation**, then **Rules**.
+- Console: **Automation**, then **D&R Rules**.
 - CLI: `limacharlie ai generate-detection`, `limacharlie dr validate`, `limacharlie dr set`
 - Pricing: included with every organization (your own rules have no separate charge)
 
@@ -441,7 +452,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Threat intelligence and enrichment {#threat-intel}
 
-- What it does: Adds context to rules: lookup lists of known-bad indicators kept up to date by Lookup Manager, and API integrations such as VirusTotal, GreyNoise and IP geolocation.
+- What it does: Adds context to rules: lookup lists of known-bad indicators kept up to date by Lookup Manager, the free [LOLDrivers](5-integrations/extensions/third-party/loldrivers.md) list of vulnerable and malicious Windows drivers, and API integrations such as VirusTotal, GreyNoise and IP geolocation. The location of IP addresses is also available [through the REST API](5-integrations/api-integrations/ip-geolocation.md#through-the-rest-api), for your own tools.
 - Good fit for: Teams that use threat feeds or want reputation checks in rules.
 - Requires: none
 - You provide: An API key for each third-party intelligence service you use.
@@ -555,7 +566,7 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Binary library (BinLib) {#binlib}
 
-- What it does: Keeps a private library of the executables seen in your environment, which you can search, tag, download and scan with YARA.
+- What it does: Keeps a private library of the executables seen in your environment, which you can search, tag and scan with YARA. Downloading a file needs approval from LimaCharlie support.
 - Good fit for: Threat hunters who track binaries across the fleet.
 - Requires: [EDR sensor](#edr), [Reliable Tasking](#reliable-tasking)
 - You provide: Nothing.
@@ -598,10 +609,10 @@ Detection and response (D&R) rules turn events into alerts and actions. Start wi
 
 ### Workflows (experimental) {#workflows}
 
-- What it does: Runs automation written as a tested Python project in response to detections, webhooks, schedules or API calls. Batches events per entity with delays, keeps shared tables and live feature flags, asks people to approve actions and tells them when an approval waits, catches failed steps in the flow, calls outside HTTP services, and replays recorded runs without repeating writes. A project is published once per region and deployed by writing two Hive records, so any IaC tool deploys it to many organizations; detections from many organizations can feed one home organization. Health events go to the deployment stream, and releases roll back with one write.
+- What it does: Runs automation written as a tested Python project in response to detections, webhooks, schedules or API calls. Batches events per entity with delays, keeps shared tables and live feature flags, asks people to approve actions and tells them when an approval waits, catches failed steps in the flow, calls outside HTTP services and the actions of any subscribed extension, and replays recorded runs without repeating writes. A project is published once per region and deployed by writing two Hive records, so any IaC tool deploys it to many organizations; detections from many organizations can feed one home organization. Health events go to the deployment stream, and releases roll back with one write.
 - Good fit for: Nobody yet. Workflows is in development and not open to customers, so don't propose it. Once it opens: teams that need repeatable automation across services, and service providers running one workflow across many customer organizations from Git.
 - Requires: none
-- Works with: [Git Sync](#git-sync) and [Infrastructure](5-integrations/extensions/limacharlie/infrastructure.md#workflows) to deploy the records, and [AI Sessions](#soc-bots) to build a workflow with the Assistant.
+- Works with: [Git Sync](#git-sync) and [Infrastructure](5-integrations/extensions/limacharlie/infrastructure.md#workflows) to deploy the records, and [AI Sessions](#soc-bots) to build a workflow with the Assistant, and [Cloud Security](#cloud-security) to look up the people and machines behind an alert, and the ServiceNow and HaloPSA [extensions](#third-party-extensions) with [Cases](#cases) to keep a case and its ticket together from a starter.
 - You provide: Explicit workflow permissions, a tested project and the policy grants. Supply credential references separately for provider operations.
 - Onboarding: `advanced`
 - Set up: [Workflows quickstart](3-detection-response/workflows/quickstart.md), [Publish and activate](3-detection-response/workflows/releases.md), [Multiple organizations](3-detection-response/workflows/multi-org.md)

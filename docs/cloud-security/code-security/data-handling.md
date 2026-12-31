@@ -102,7 +102,7 @@ settings.
 | Findings | While open. A closed finding is removed and a `cloud_finding.closed` event is emitted. |
 | Superseded provenance events, and finished remediation runs with their steps and events | 90 days by default. Runs that are still active or `verified` are kept. |
 | Runtime package evidence | 15 minutes. |
-| Pull-request check bookkeeping | 24 hours. |
+| Pull-request check bookkeeping | 24 hours. A check waiting for the daily write limit is kept for up to 7 days. |
 | Temporary detections and isolation created by a remediation | Until their expiry: at most 7 days, isolation at most 4 hours. |
 
 ## When your organization leaves

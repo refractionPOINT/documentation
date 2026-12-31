@@ -94,8 +94,8 @@ as a no-op.
 `Registry` · `ImageRepository` · `KubeCluster` · `KubeNamespace` · `KubeWorkload` ·
 `KubeRole` · `KubeService` · `KubeClusterState` · `ManagedService` · `Mailbox` ·
 `MailTransportRule` · `MailboxForwardingRule` · `MailboxDelegation` ·
-`MailConnector` · `DkimConfig` · `SpfRecord` · `DmarcPolicy` · `Network` ·
-`TelemetryOutput`.
+`MailConnector` · `DkimConfig` · `SpfRecord` · `DmarcPolicy` ·
+`MailDomainTransport` · `Network` · `OCIPolicy` · `TelemetryOutput`.
 
 Microsoft 365 tenant settings have their own types: `M365OrgSettings`,
 `NamedLocation`, `AccessReviewDefinition`, `DirectoryRolePolicy`,
@@ -426,10 +426,12 @@ Findings from custom rules are ordinary findings. They land in the same
 risk-ranked worklist, carry `lc_risk` and its breakdown, and support the full
 lifecycle: dispositions, owners, tickets, cases, `suppression` policy,
 [remediation SLAs](remediation-sla.md), cause grouping, CSV export, and the
-`cloud_finding.*` [event feed](findings.md#findings-are-events-too). There is no
-rule-id filter on the worklist, but free-text search matches the finding body, so
-`limacharlie cloudsec finding list -q custom-public-bucket-outside-cdn` pulls up
-everything one rule produced.
+`cloud_finding.*` [event feed](findings.md#findings-are-events-too). The API
+filters findings by exact rule id
+(`GET /findings?rule_id=custom-public-bucket-outside-cdn`, see
+[Filtering by rule](api-reference.md#filtering-by-rule)). The CLI has no rule-id
+flag, but its free-text search matches the finding body:
+`limacharlie cloudsec finding list -q custom-public-bucket-outside-cdn`.
 
 Evidence is rendered from the **affected resource type**, using the same
 renderers the built-in rules use, so a custom finding carries a real
@@ -441,7 +443,10 @@ rule's findings may carry none — which is the practical reason to write the
 !!! warning "Measure a broad rule before you trust it"
     A rule that matches a quarter of its resource type is a rule that buries the
     rest of your worklist. Before relying on a new rule, count what it actually
-    produced — the worklist has no rule-id facet, so search for the id with
+    produced. `GET /findings/rule-counts?rule_id=custom-your-rule-id` returns the
+    count per status (see
+    [Counting findings per rule](api-reference.md#counting-findings-per-rule)). To
+    read the findings themselves, use
     `limacharlie cloudsec finding list -q custom-your-rule-id`. A single
     near-universal condition can produce six-figure finding counts on a large
     estate, and past the per-pass budget below it costs you *every* custom

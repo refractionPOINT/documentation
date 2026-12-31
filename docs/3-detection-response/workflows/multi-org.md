@@ -147,8 +147,12 @@ Keep only the differences, one small JSON file per organization in
 `deploy/orgs/`, named by its ID:
 
 ```json
-{"max_active": 50, "monitor": {"channel": "soc-emea"}, "profile": {"config": {"threshold": 80}}}
+{"max_active": 50, "max_starts_per_hour": 500}
 ```
+
+When the package's config schema has settings, change one with `profile`, such
+as `"profile": {"config": {"threshold": 80}}`. When the shared policy has a
+`monitor`, `"monitor": {"channel": "soc-emea"}` changes only its channel.
 
 One command renders the shared file and the file of each organization:
 
@@ -203,8 +207,8 @@ part of the records.
 
 Give repository writers policy access only if they should be able to grant
 what the policy grants. A policy that sets `require_review` waits, in each
-organization, for a reviewer with `workflow.approve` who did not write it;
-see [Optional review](releases.md#optional-review).
+organization, until somebody with `workflow.approve` approves it, which can be
+the person who wrote it; see [Optional review](releases.md#optional-review).
 
 ### Add a tenant
 
@@ -219,6 +223,8 @@ these permissions:
 | New, to create Secrets | `secret.set` |
 | New, to configure Git Sync | `ext.conf.set` |
 | New, to push without Git Sync | Read and write access to each hive you push, here `dr.list`, `dr.set`, `workflow.get`, `workflow_policy.set`, and `workflow.exec` for a D&R rule that starts a workflow |
+| New, with a rule that starts a workflow in a [home organization](#send-detections-to-a-home-organization) | `dr.list`, `dr.set`, `workflow.exec`, with Git Sync too |
+| Home, for such a rule | `workflow.exec` |
 
 1. Prepare the organization. Subscribe it to `ext-infrastructure` and
    `ext-git-sync`, which uses the first one. Create every Secret that the
@@ -239,7 +245,7 @@ these permissions:
     Repeat this for every package that the included files name, child
     workflows first. To add several tenants, publish once with one `--target`
     for each: a publish uses 2 of the
-    [120 requests per hour](api.md#request-limits).
+    [1,200 requests per hour](api.md#request-limits).
 3. Commit the new `orgs/<OID>/index.yaml`, and add the organization to
    `orgs-usa.txt` so later releases reach it.
 4. Turn on Git Sync in the organization and pull at once. `gitsync.yaml` is
@@ -269,7 +275,8 @@ If the records arrive before the package, the policy is refused with
 
 For a [home organization](#send-detections-to-a-home-organization), a new
 tenant needs only two changes: its ID in `source_orgs` of the home policy, and
-the D&R rule in the tenant.
+the D&R rule in the tenant. [Push that rule](#save-the-rule-in-each-tenant)
+before step 4: Git Sync cannot create it.
 
 When you delete an organization, take it out of `orgs-usa.txt`. A publish that
 names a deleted organization is refused as a whole.
@@ -313,8 +320,10 @@ written in the order of the record names. If a new parent's name comes before
 its child's, the parent is refused. Write the child's policy first with
 `limacharlie hive set`, then sync again.
 
-If the child's policy requires review, the parent stays refused until someone
-approves the child's release.
+If the child's policy requires review, a parent that pins the child's new
+package stays refused until someone approves the child's release. The versions
+that ran before [go on](releases.md#while-an-update-waits-for-its-review) until
+then.
 
 To stage a rollout, keep one rendered file per ring, such as
 `global/hives/workflow-score-entity-canary.yaml` and
@@ -336,6 +345,10 @@ or up to 10,000 explicit `--oid` values. You can combine a group and explicit
 IDs, and without either you get every organization you can read. Filtering
 happens on the server, and a policy write shows up on the next call. Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
+A release that waits for its review because a connection, Secret or AI agent
+changed has [`renewed`](releases.md#who-may-approve-an-update). Stderr names
+the records, with one line for all organizations where the same records
+changed.
 
 To check a rollout, add `--expect` with the package you released:
 
@@ -349,6 +362,11 @@ workflow has no row. To find it, name the organizations that should have the
 workflow, with `--oids FILE` or `--oid` and without `--group`. Those without
 it are then in `missing` and on stderr, and the exit status is 4 too.
 Otherwise stderr only says how many of those asked these are.
+
+An organization also counts as `behind` while the update to the expected
+package [waits for its review](releases.md#while-an-update-waits-for-its-review)
+and `standing` names another package, because new starts there still use that
+one. After the approval it is no longer behind.
 
 The first page says which organizations the list is about. `asked` counts the
 organizations of the selection where you hold the permission, also those that
@@ -380,7 +398,16 @@ same. It leaves out what each organization sets for itself, such as `paused`,
 `max_active`, `queue`, `owner` and `monitor`. Use it only to compare: a
 difference does not mean that an organization needs a write. When a child
 workflow keeps this one `blocked` or `revoked`, `blocking_child` names it by
-its alias. Check that child's activation next.
+its alias. Check that child's activation next. A blocked row has
+[`remedy`](releases.md#check-activation-status) when the platform can tell
+what a person has to do, such as restore a Secret, correct a connection or
+save the policy. stderr says it in words, once for each workflow and repair,
+with the number of organizations.
+
+While an update waits for its review in an organization, the row's `state` and
+package are those of the update. `waiting_since_ms` says since when it waits, and
+[`standing`](releases.md#check-activation-status) is the version that new starts
+use there until the approval. Without `standing`, nothing starts there.
 
 With `--all`, an organization whose datacenter does not answer is asked again
 up to three times, then listed as `unknown` with `SITE_UNAVAILABLE`. Such an
@@ -397,7 +424,7 @@ state `unknown` with one of these reasons:
 
 | Reason | Meaning | Send again? | Exit status of the lists | Exit status of `fleet stop`, `fleet lift` |
 | --- | --- | --- | --- | --- |
-| `SITE_UNAVAILABLE` | Its region did not answer | Yes, the same request | 3 | 3 |
+| `SITE_UNAVAILABLE` | Its region did not answer, or gave no usable answer | Yes, the same request | 3 | 3 |
 | `NOT_SUPPORTED` | Workflows is open there, but its region cannot answer this call yet. It may have workflows that nobody read, so never take it as all clear. After a stop, what runs there goes on. | Not right away: after the region was updated | 3 | 4 |
 | `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began | No | 3 | 4 |
 | `NOT_OPEN` | Workflows is not open in its region, so nothing is missing and there is nothing to stop | No | 0 | 0 |
@@ -440,7 +467,7 @@ writes the version in Git over a rollout.
    destination and shows what would change, and which organizations are
    blocked or out of your reach.
 4. Under **Start with**, set the size of the pilot (5 by default) and select
-   **Apply to**. This publishes the package where it is needed and writes the
+   **Roll out to**. This publishes the package where it is needed and writes the
    records. An enabled policy can start running at once.
 5. Check the activation and health of the pilot, then select **Continue
    with**. The second step brings the total to 10% of the changes, when that is
@@ -558,10 +585,15 @@ A lift needs no policy write.
 A new value in a Secret needs nothing else, in any organization. The next read
 or write uses it.
 
-Some other changes stop the workflow with `STALE_REFERENCES` until each
-organization's policy is written again, for example a new `host` in a shared
-connection or new `columns` in a table. See
-[the full list](releases.md#when-to-write-the-policy-again). Git Sync writes
+A changed connection, Secret or AI agent needs no policy write either, for
+example a new `host` in a shared connection. In each organization, the next
+start or status read makes a new release with the record as it is now. With
+`require_review`, approve that release in each organization.
+
+A few changes still stop the workflow with `STALE_REFERENCES` until each
+organization's policy is written again, such as a table that was deleted and
+made again. See [the full list](releases.md#when-to-write-the-policy-again). A
+new column in a table is not one of them: the workflows go on. Git Sync writes
 your change but skips the policy, because the policy did not change. Once the
 change has reached every organization, write the policies again:
 
@@ -575,8 +607,10 @@ asks; add `--yes` in a script. Run it once for each workflow that uses the
 record.
 
 - A policy with `require_review` waits for a review again. When a child waits
-  for its review, its parent fails with `CHILD_NOT_READY`: approve the child,
-  then send the command again.
+  for its review, its parent fails with `CHILD_NOT_READY`, or is saved with the
+  warning [`child_update_waits`](releases.md#warnings-on-a-policy-that-is-taken)
+  and still uses the child's version before. In both cases, approve the child,
+  then run the command again with a new `--results` file.
 - `--results` keeps the result of each organization in a CSV file. The same
   command with the same file goes on with those that are not `done`.
 - It exits with status 0 when all is done, 3 when the result is unknown in
@@ -623,7 +657,8 @@ done:
    credential at the service.
 
 Recreating the Secret or the connection record, rather than writing a new
-value, needs a policy write; see
+value, makes a new release in each organization at the next start, which waits
+for its approval where the policy requires review; see
 [After you change a shared record](#after-you-change-a-shared-record).
 
 ### Infrastructure extension
@@ -658,20 +693,46 @@ can read:
 limacharlie workflow fleet attention --all
 limacharlie workflow fleet attention --kind waiting --workflow contain-host --group "$GROUP"
 limacharlie workflow fleet attention --since 7d --all --output json
+limacharlie workflow fleet attention --kind waiting_for_sandbox --all
+limacharlie workflow fleet attention --kind start_limit --all
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
-  since `--since`, up to 30 days. A longer `--since` is refused. `waiting` are the runs that wait for an
+  since `--since`, up to 30 days. A longer `--since` is refused. A run that a
+  person denied is [no failure](operations.md#a-run-that-a-person-denied) and
+  is not listed. `waiting` are the runs that wait for an
   approval or an answer, and `unclear` those with a change that nobody knows
   happened. These two are listed however old they are.
-- A run is in one kind at a time. While a person has to settle its outcome it
+- A workflow whose policy was deleted or has expired is in no row and no
+  count, and neither are its runs. They stay in `workflow run list`. The
+  exception is `unclear`: a person must still settle such an action, and can
+  without the policy. A workflow that is only turned off stays in the list.
+  With a new policy of the same name, everything of the old one is back.
+- A run is in one of these three kinds at a time. While a person has to settle its outcome it
   is `unclear`, not `failed`. Then it goes by how it ends: a run that
   completes is in none.
+- `waiting_for_sandbox` are the runs with a Python step that has
+  [waited for a sandbox](operations.md#steps-that-wait-for-a-sandbox) for more
+  than 5 minutes. They go on by themselves, so they are listed and counted
+  only when you ask for them with `--kind waiting_for_sandbox`. Such a run can
+  also be `waiting` or `unclear`, and then has a row in both, so don't add up
+  the kinds to a number of runs. The row is the top-level run, also when the
+  step is in a child run. Its `waiting_since_ms` is since when its step that
+  has waited longest waits. An organization with more waiting steps than one
+  list reads is in `incomplete`, as for the two lists below.
+- `start_limit` lists workflows, not runs: their alerts wait for room in an
+  [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the policy, or
+  expired while they waited, in this clock hour or the one before. Such a row
+  has `limits`, with the same entries as `starts_waiting_for_limit` in
+  [health](operations.md#numbers), and no `run_id`, `release_sha256` or
+  `state`. The limit itself need not be reached. These rows too are listed
+  and counted only when you ask for them with `--kind start_limit`.
 - Counts stop at 100 for each kind and organization. `at_least` says that
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
   `subject`, or else its host. A run whose child failed or waits is listed
-  too. For a `waiting` run, `expires_at_ms` is when the first of its waits
+  too. A `failed` row has `reason`, the code of why the run ended. For a
+  `waiting` run, `expires_at_ms` is when the first of its waits
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.
 - With the counts, `waiting_for` says what the `waiting` runs wait for:
@@ -701,7 +762,10 @@ limacharlie workflow fleet attention --since 7d --all --output json
   [Check the fleet](#check-the-fleet).
 
 `fleet status --health` adds to each row the workflow's last run
-(`last_run_ms`, `last_state`) and its `open_alerts`. Without
+(`last_run_ms`, `last_state`, and `last_reason` when it ended without
+succeeding), its `open_alerts`, and `connection_problems` when
+connections to outside services
+[can't sign in](operations.md#numbers). Without
 `workflow.run.get` in an organization, the row has `health_withheld`.
 `health_unsupported` means that the region cannot tell yet, so a missing last
 run does not mean that the workflow never ran. A row with `stop` is a workflow
@@ -736,7 +800,7 @@ In each tenant organization, add `org` to the action:
 detect:
   target: detection
   op: exists
-  path: cat
+  path: priority
 respond:
   - action: start workflow
     workflow: score-entity
@@ -749,8 +813,9 @@ respond:
       priority: {$path: priority}
 ```
 
-A detection without a hostname fails this action, because `key` has nothing
-to use. See [Fields that can be missing](triggers.md#fields-that-can-be-missing).
+The rule matches only detections with a `priority`, which the action reads.
+A detection without a hostname still fails this action, because `key` has
+nothing to use. See [Fields that can be missing](triggers.md#fields-that-can-be-missing).
 
 In the home organization, list the tenants and the rule name in the policy:
 
@@ -770,8 +835,9 @@ max_active: 20000
 ```
 
 - `org` is a literal organization ID, never a template, so the save can be
-  checked. The rule's writer needs `workflow.exec` in the home organization
-  as well as in the tenant. An MSSP key that covers both passes.
+  checked. Whoever saves the rule needs `workflow.exec` in the home
+  organization as well as in the tenant. See
+  [Save the rule in each tenant](#save-the-rule-in-each-tenant).
 - `source_orgs` holds up to 10,000 organization IDs and never the home
   organization itself. It is a live control: adding a tenant is one list edit
   and creates no new release or review. Whoever adds one needs read access
@@ -783,7 +849,9 @@ max_active: 20000
   two batches.
 - `max_events_per_source_hour` caps the events of each source organization
   per hour, so one tenant cannot use up the workflow's whole
-  `max_events_per_hour`.
+  `max_events_per_hour`. A tenant's alerts above it wait for room, up to
+  `max_start_delay_seconds`, and the other tenants go on; see
+  [Alerts above an hourly limit](triggers.md#alerts-above-an-hourly-limit).
 
 **Same region only.** Home and tenant must be in the same region. The home
 organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, so the
@@ -794,12 +862,15 @@ organization per region. A separate staging home organization keeps staging
 runs out of the limits, queues and history of production.
 
 When the home side refuses a start (the tenant is not in `source_orgs`, the
-rule is not in `dr_rules`, the wrong region, a paused workflow or a limit),
+rule is not in `dr_rules`, the wrong region, a paused workflow, a limit that
+refuses, or an alert that waited above an hourly limit until it expired),
 the tenant organization receives a `workflow_trigger_refused` event in its
 `deployment` stream with `home_oid`, `workflow`, `rule` and `reason`, at most
 once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,
 `RULE_NOT_ALLOWED`, `ORG_NOT_IN_REGION` or `QUEUE_FULL` when it is about the
-rule, its organization or the queue. Anything else, such as a paused
+rule, its organization or the queue, and `START_TOO_OLD` for an alert that
+expired while it waited. Expired alerts come in one event per workflow, rule
+and reason, with `count`. Anything else, such as a paused
 workflow, shows only the error code, for example `denied` or
 `budget_exceeded`: the tenant does not see the home organization's policy.
 Limit refusals also produce a `workflow_limit_reached` event in the home
@@ -809,6 +880,51 @@ For chargeback, list one tenant's runs with
 `limacharlie workflow run list --workflow score-entity --source-oid OID`, and
 read the runs and events of every tenant for a month with
 [`workflow usage --by source`](governance.md#usage-by-source-organization).
+
+### Save the rule in each tenant
+
+Save a rule that has `org` with `limacharlie` 5.27.0 or later, signed in with
+`limacharlie auth login` or with a
+[user API key](../../7-administration/access/api-keys.md#user-api-keys). The
+person needs these permissions:
+
+| Organization | Permissions |
+| --- | --- |
+| Tenant | `ext.request`, `dr.list`, `dr.set`, `workflow.exec` |
+| Home | `workflow.exec` |
+
+The check stops an administrator of a tenant from sending events to your home
+workflow by editing a rule. An organization API key works in one organization
+only, so it can never save such a rule. Neither can Git Sync, which writes with
+a key of the tenant, or the D&R rule editor in the console. The Python SDK can,
+from the same version on.
+
+Push the rule from CI, for one tenant:
+
+```bash
+limacharlie --oid "$NEW_OID" sync push --config-file "orgs/$NEW_OID/index.yaml" --hive-dr-general
+```
+
+Or for all of them, after you change the rule:
+
+```bash
+rm -f failed.txt
+while read -r oid || [ -n "$oid" ]; do
+  limacharlie --oid "$oid" sync push --config-file "orgs/$oid/index.yaml" \
+    --hive-dr-general < /dev/null || echo "$oid" >> failed.txt
+done < orgs-usa.txt
+[ ! -s failed.txt ]
+```
+
+The last line fails the job when a push failed. `failed.txt` lists those
+organizations. You can run the job again: a push skips the rules that have not
+changed.
+
+Git Sync can manage the same files, this rule included. It skips a rule that is
+already saved with the same content, and applies everything else. Push before
+Git Sync pulls the commit. If Git Sync comes first, it refuses the new or
+changed rule, sends an `apply_failed` event that names it, and applies the
+other records. After your push, the next sync succeeds.
 
 ## Limits
 

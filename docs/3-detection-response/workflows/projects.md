@@ -26,9 +26,10 @@ score-entity/
   pyproject.toml         # static dependencies
   pylock.toml            # exact wheels and their hashes
   workflow.lock          # compiler, runtime, catalog and adapter pins
+  wheels/                # downloaded packages, if any: not in Git
 ```
 
-Commit all of it, including both lock files. The package holds only the
+Commit all of it except [`wheels`](#dependencies), including both lock files. The package holds only the
 files that `include` selects, the suite, the project files and the locks.
 Your pytest tests, `conftest.py` and documentation are not part of it, and
 can stay in the project. Keep credentials, captured run
@@ -109,9 +110,15 @@ schema: an activity's outputs, and a workflow's inputs, outputs and config.
 
 | Resource class | Memory | CPU |
 | --- | --- | --- |
-| `small` | 1 GiB | 0.5 |
+| `small` | 1 GiB | 0.5, up to 1 while there is room |
 | `standard` | 2 GiB | 1 |
 | `large` | 4 GiB | 2 |
+
+A `small` step always has at least half a core. It may use up to one core while
+there is room, so the same code can take twice as long in one run as in
+another. Set `timeout_seconds` for half a core. `cpu_ms` counts half a core for
+each millisecond that the step runs, whatever it used. `standard` and `large`
+always have their cores.
 
 ### What a run is about
 
@@ -285,12 +292,13 @@ projection = ["/enabled", "/version"]
 max_calls = 1
 ```
 
-`effects` lists every operation a `w.intent` names, and `approvals` the step
+`effects` lists every operation a `w.effect` or `w.intent` names, and `approvals` the step
 ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
 `projection` holds the only fields the code sees, sorted and without
-duplicates. A field can be a whole list or object, such as `/items`. At any
-depth, Workflows leaves out of it a member whose name holds a secret word,
-such as `token` or `password`. `max_calls` (1 to 8) is how
+duplicates. A field can be a whole list or object, such as `/items`.
+LimaCharlie's own data arrives whole. In the answer of an outside service,
+fields whose names look like credentials are withheld: see
+[Fields that hold credentials](http.md#fields-that-hold-credentials). `max_calls` (1 to 8) is how
 many different keys one step can use with `ctx.read`. Some effects also
 need a read operation on the same connection, such as `okta.user@1` for
 `okta.suspend@1`: the error names it. See the
@@ -321,11 +329,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.26.0 or later. A project locked with an
-earlier version needs `workflow lock` again.
+Workflows needs `limacharlie` 5.39.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.26.0' pytest
+pip install --upgrade 'limacharlie>=5.39.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -333,9 +340,11 @@ usually `workflow init`, downloads it, about 6 MB, and says so in one line. It c
 `https://storage.googleapis.com`, so a firewall must let the machine reach that
 host. The package
 holds the SHA-256 of the toolchain, and the CLI checks it before anything
-runs. Later commands need no network. An upgrade of `limacharlie` downloads a
-new toolchain when it needs one. If a project was then locked with another
-version, the error gives the command to lock it again.
+runs. Later commands need no network, except `deps`, and `workflow test` when
+a locked wheel is not in the folder `wheels` or your computer needs a wheel
+of another platform (a Mac, or another Python than 3.13). An upgrade of `limacharlie` downloads a
+new toolchain when it needs one. Your projects
+[build as before](#update-a-project).
 
 **Windows.** The project commands, `publish` and `render` included, do not run
 on Windows itself. Use WSL 2, or a Linux container such as `python:3.13`. You
@@ -343,7 +352,12 @@ can also write, build and test the project in the console.
 
 **CI.** `package-sha256`, `profile-sha256`, `render` and `publish` use neither
 the toolchain nor CPython 3.13, so a job that only deploys needs just
-`pip install limacharlie`. A job that runs `workflow test` needs both. In
+`pip install limacharlie`. If the project has Python packages, run
+[`deps fetch`](#dependencies) before them. It needs pip or `uv`, and any Python
+that runs the CLI. A job that runs `workflow test` needs the toolchain,
+CPython 3.13 and `pytest` in the Python of the CLI
+(`pip install limacharlie pytest`). It installs none of the workflow's
+packages: after `deps fetch`, the test takes them from `wheels`. In
 GitHub Actions, the CLI refuses the Python of `actions/setup-python`, because
 other users can write to its folder. Run the job in the `python:3.13`
 container, or install the Python with `uv python install 3.13`.
@@ -372,6 +386,21 @@ limacharlie workflow tool install --binary "$BINARY" --manifest "$MANIFEST" \
 After an installation from files, run this command again when you upgrade
 that Python.
 
+### Update a project
+
+`workflow.lock` names the runtime, the compiler and the operations that a
+project is built with. An update of `limacharlie` changes none of them: the
+project builds to the same package. A newer Python environment doesn't change
+a workflow that is built either: it keeps running as it was built. To move it to the newest ones, run:
+
+```bash
+limacharlie workflow lock --project demo --upgrade
+```
+
+You need that for something newer, such as a new operation, or when `publish`
+says that the service no longer builds with yours. If your `limacharlie`
+doesn't know the lock of a project, update `limacharlie`.
+
 ## Start and build a project
 
 ```bash
@@ -385,9 +414,10 @@ limacharlie workflow test --project demo
 - `decision@1` is a branch-only starter. `activity@1` adds a Python activity
   with a separate helper you can unit test.
 - In the console, open **All workflows** and select **New workflow**. **Start
-  from a template** offers nine starters: `decision`, `activity`, `detection-triage`,
+  from a template** offers eleven starters: `decision`, `activity`, `detection-triage`,
   `fanout-assess`, `shift-digest`, `snooze-recheck`, `containment-plan`,
-  `isolate-with-approval` and `check-indicator`. Each says what it does, and
+  `isolate-with-approval`, `check-indicator`, `servicenow-tickets` and
+  `halopsa-tickets`. Each says what it does, and
   what it needs besides its files, such as `allow_schedule` in the policy for
   `shift-digest`.
 - `isolate-with-approval` opens a case for a detection, asks a person, and
@@ -398,6 +428,11 @@ limacharlie workflow test --project demo
   address, through a connection whose credential the workflow never sees. No
   answer, a refused credential or an unexpected answer gives `unknown`, never
   `clean`. Point its connection at your own service.
+- `servicenow-tickets` and `halopsa-tickets` keep a [case](../../5-integrations/extensions/limacharlie/cases.md)
+  and its ticket together, in both directions, through the
+  [ServiceNow](../../5-integrations/extensions/third-party/servicenow.md) or
+  [HaloPSA](../../5-integrations/extensions/third-party/halopsa.md) extension.
+  See [Keep cases and tickets together](#keep-cases-and-tickets-together).
 - Each starter has its own tests, so you can change it and run
   `limacharlie workflow test`.
 - `lock` records exact dependency inputs and the installed compiler, runtime,
@@ -409,14 +444,126 @@ limacharlie workflow test --project demo
   `flow.py:12:9: error[await_required]: ...`. See
   [Compile diagnostics](language.md#compile-diagnostics).
 
+### Keep cases and tickets together
+
+`servicenow-tickets` and `halopsa-tickets` are one workflow each that keeps a
+case and its ticket in step, in both directions:
+
+- An open case that is at least as severe as `min_severity` gets a ticket.
+- The case's status, severity, summary and conclusion go to the ticket. Only
+  the ticket's status comes back to the case. Comments, people, attachments
+  and detections stay where they are.
+- One run at a time works on a case.
+
+Two behaviours to know:
+
+- When both sides changed, a side that is done wins over one that is open, so
+  both end up done. Otherwise the case wins.
+- A ticket that is done closes a case that nobody took, also when the ticket
+  is only resolved. Cases has no way from `new` to `resolved`.
+
+Nobody has tried either starter on a real ServiceNow or HaloPSA server yet.
+They follow the products' documentation. Start with a test ticket.
+
+What you set up:
+
+- The Cases extension and the product's extension, with its credentials.
+  `ext-servicenow` has a usual mapping of states and severities: set
+  `mirror_state_map` and `mirror_severity_map` only if yours differ.
+  `ext-halopsa` has none: set its `default_company`, `mirror_status_map` and
+  `mirror_priority_map`.
+- A Secret with an API key for the workflow, and a second Secret that the
+  product sends to prove who calls.
+- A table, a webhook adapter that the product calls, and two D&R rules: one
+  for case events and one for that adapter.
+- The profile, with `min_severity`, and for ServiceNow `table`, the table of
+  its tickets (`incident` when you leave it out). The starter sends its
+  `table` with every request, so the extension's `mirror_table` doesn't apply
+  to it: set `table` when your tickets are not in `incident`. The extension has one
+  `mirror_state_map` for all tables, so for a table whose states have other
+  numbers than those of `incident`, such as security incidents, set that map
+  to the states of your table.
+- The policy, which lets the workflow call the product's extension.
+- In the product, the call to the adapter.
+
+The `README.md` of each project has every step and record. Whoever starts
+from the template gets it. Don't also call `mirror_case` of the same
+extension from a D&R rule for these cases: both would write the same ticket.
+
 ## Dependencies
 
-Use static `pyproject.toml` dependencies and a single-target `pylock.toml`
-with one compatible wheel per package, each with its size and SHA-256. Pass
-`--wheels-dir DIR` to `lock`, `publish`, `render` and `package-sha256` for
-projects with wheels. There are no source builds and no dependency
-installation at activity runtime. `limacharlie workflow vendor` copies the
-verified wheel closure to a new directory.
+Add Python packages for your activities with `deps add`:
+
+```bash
+limacharlie workflow deps add pydantic 'pandas>=2' --project demo
+limacharlie workflow deps add -r requirements.txt --project demo
+limacharlie workflow deps remove pandas --project demo
+```
+
+It chooses exact versions of the packages and of everything they need, writes
+them to `pyproject.toml`, `pylock.toml` and `workflow.lock`, and puts the
+wheels in the project's `wheels` folder. Activities run on CPython 3.13 on
+Linux x86-64, and `deps add` chooses for that, also when you work on a Mac.
+When it fails, those three files stay as they were.
+
+!!! warning "A step has no network"
+    A package can install and import, and still not work: code in a step
+    can't connect to anything. `requests`, `boto3`, `msal` and the SDKs of
+    vendors install, but each call they make to a service fails. Call an
+    outside API with [`http.get@1`, `http.query@1` or `http.send@1`](http.md) and a
+    [connection](http.md#the-credential) that the policy grants, or
+    [call an extension](extensions.md). The
+    credential stays in the connection or a Secret, out of your code. A step can't write
+    files either.
+    [Python packages in a step](packages.md) lists which packages work, which
+    can't reach a service, and which can't be used.
+
+- **Versions.** You can give a range, and the files get the exact version that
+  was chosen. `pyproject.toml` takes only exact versions, and `lock` refuses a
+  range there. To change the version of a package, name it again. The others
+  keep their version and their exact wheel. If they don't fit with the new
+  package, `deps add` refuses: name them too, or use `deps add --upgrade`,
+  which takes the newest version of every package. It does not change the
+  compiler or the runtime.
+- **Hashes.** If your requirements file has them, as from
+  `pip-compile --generate-hashes`, the wheel of each package in it must have one
+  of its hashes. `deps add` names the packages it chose that are not in the
+  file. Compile the file for Linux.
+- **Extras.** `'requests[socks]'` adds the package and those of its extra, each
+  as a dependency of its own.
+- **Where packages come from.** `deps` uses pip, with the index that pip is set
+  to on your machine. Without pip in that Python, it uses `uv`. `--index-url`,
+  `--extra-index-url`, `--find-links` and `--no-index` work as in pip. Nothing
+  goes through LimaCharlie, and no code of a package runs.
+- **Only wheels.** The region builds no source code, so each package needs a
+  wheel for the sandbox. `deps add` names a package that has none. All wheels
+  together can have 128 MiB, 384 MiB unpacked, and there can be at most 128
+  packages.
+- **Names.** A package can't have a module that your project or another package
+  has too, or hide one: `six.py` in your project and the package `six`, for
+  example. `deps add` names both. Rename your file or folder.
+  `workflow validate` checks this too.
+
+**Git and CI.** Commit `pyproject.toml`, `pylock.toml` and `workflow.lock`, and
+leave `wheels` out. After a clone, and in a CI job, get the same wheels again:
+
+```bash
+limacharlie workflow deps fetch --project demo
+```
+
+`deps fetch` changes no lock. It takes only a wheel with the SHA-256 in
+`pylock.toml`, whatever the index sends.
+
+**Tests.** `workflow test` runs activities in your own Python with the
+versions of the lock, and installs them by itself into a folder that only the
+tests see. There is nothing to install; see
+[Run the tests](testing.md#run-the-tests).
+
+**Another folder.** `lock`, `validate`, `test`, `render`, `publish` and
+`package-sha256` find the wheels in `wheels` by themselves. For another folder,
+pass `--wheels-dir DIR` to each of them and to `deps`.
+`limacharlie workflow vendor --project demo --out DIR` copies the locked wheels
+to a new folder.
 
 ### Shared code in a private wheel
 
@@ -432,39 +579,65 @@ workflows/noisy-host/ a workflow project that uses mspkit
 
 1. Build a pure-Python wheel: `pip wheel --no-deps -w wheels shared/mspkit`.
    It must be `py3-none-any`, or built for CPython 3.13 on Linux.
-2. In the project's `pyproject.toml`, name it with an exact version:
-   `dependencies = ["mspkit==1.0.0"]`. No `[build-system]`, extras,
-   markers or URLs.
-3. Start `pylock.toml` with `lock-version = "1.0"` and run
-   `limacharlie workflow lock --wheels-dir ../../wheels`. It refuses the
-   missing package and prints the entry to add, with the wheel's file name,
-   size and SHA-256. Paste it and lock again. The file that `pip lock` writes
-   names a local wheel with `archive`, which the service does not read. The
-   result:
+2. Commit the wheel in the shared `wheels` folder, because no index has it. A
+   wheel that you build again can have another SHA-256, and `deps fetch` then
+   refuses it. In `.gitignore`, name only the folders of the projects:
+   `workflows/*/wheels/`.
+3. In the project's folder, lock it. This also copies the wheel to the
+   project's own `wheels` folder:
 
-    ```toml
-    lock-version = "1.0"
-
-    [[packages]]
-    name = "mspkit"
-    version = "1.0.0"
-    wheels = [{name = "mspkit-1.0.0-py3-none-any.whl", size = 1151, hashes = {sha256 = "<sha256 of the file>"}}]
+    ```bash
+    limacharlie workflow deps add mspkit --find-links ../../wheels --no-index
     ```
 
-    List each package once, sorted by name, with exactly one wheel. A package
-    that another one needs goes in its `dependencies` as
-    `[{name = "other"}]`, and must be listed too. Every listed package must be
-    needed.
+    `--no-index` asks no index, only the folders. If your wheel needs packages
+    from an index, add those first.
 
-4. Pass the same `--wheels-dir` to `publish`, `render` and `package-sha256`.
-5. Activities run in your own Python during tests, so install the wheel
-   there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. Then
-   run `limacharlie workflow test --wheels-dir ../../wheels`: the JSON suite
-   and `project(".")` in your tests both get the wheels. In your own pytest
-   command, add `-p limacharlie.workflow.testing.plugin --workflow-wheels-dir ../../wheels`.
+4. After a clone, and in CI, name the folder of your wheel. `deps fetch` looks
+   there for the locked SHA-256 before it asks an index:
 
-A new version of the wheel changes the digest of every project that locks
-it. Lock and publish them all again, children before parents.
+    ```bash
+    limacharlie workflow deps fetch --find-links ../../wheels
+    ```
+
+5. Run `limacharlie workflow test`. `deps add` and `deps fetch` put your wheel
+   into the folder `wheels`, and the test installs it from there with the
+   other locked packages.
+
+!!! warning "A public package can have the same name"
+    When you name your package in `deps add` without `--no-index`, a public
+    package with the same name can take its place, as with pip. The same goes
+    for `deps add --upgrade`, which chooses every package again. With
+    `--find-links`, the command then prints a line that starts with `Careful:`.
+    Run step 3 again to get your wheel back. A `deps add` that doesn't name your
+    package and has no `--upgrade` keeps your wheel.
+
+For a new version, change the version of the package, build the wheel, and run
+step 3 again. After a clone, run step 4 first. A new version changes the digest
+of every project that locks the wheel.
+Publish them all again, children before parents.
+
+### Write `pylock.toml` yourself
+
+`deps add` writes this file for you. If another tool of yours writes it, it
+needs one entry for each package, sorted by name, with exactly one wheel:
+
+```toml
+lock-version = "1.0"
+
+[[packages]]
+name = "mspkit"
+version = "1.0.0"
+wheels = [{name = "mspkit-1.0.0-py3-none-any.whl", size = 1151, hashes = {sha256 = "<sha256 of the file>"}}]
+```
+
+A package that needs others names them in its entry, such as
+`dependencies = [{name = "other"}]`. Each of them has an entry too, and every
+entry must be needed. `pyproject.toml` names the direct
+ones with exact versions, such as `dependencies = ["mspkit==1.0.0"]`, without
+`[build-system]`, extras, markers or URLs. Then run
+`limacharlie workflow lock`. The service does not read the file that `pip lock`
+writes.
 
 ## The package digest
 
@@ -524,9 +697,10 @@ assistant.
    changes** to compare the files. Then select **Keep** or **Discard**. If you
    edited the draft in the meantime, a warning says that **Keep** replaces
    your edits.
-4. Select **Build & test**, then **Upload private draft and build**. For a
-   Git-managed workflow, select **Download** instead and commit the files to
-   your repository.
+4. Select **Build and test**. It checks the files, uploads the draft
+   privately and runs its tests. When the build passes, select **Save** to
+   store it as a new version of the workflow. For a Git-managed workflow,
+   select **Download** instead and commit the files to your repository.
 
 The assistant has no access to your organization. It cannot save, publish or
 activate anything. It can run the project's own tests and graph in its

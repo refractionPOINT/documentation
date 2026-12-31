@@ -8,7 +8,7 @@ tenant onboarding and fleet-wide policy a script, not a UI workflow (see
 | Hive | Records | Purpose |
 |---|---|---|
 | `cloudsec_provider` | one per cloud / IdP / SaaS / AI connection | what to collect and with which credential |
-| `cloudsec_policy` | many, discriminated by `policy_type` | classification, coverage, emission, exclusions, suppression, compliance assignments, custom posture rules, remediation SLAs |
+| `cloudsec_policy` | many, discriminated by `policy_type` | classification, coverage, emission, exclusions, suppression, compliance assignments, custom posture rules, remediation SLAs, code scanning, container registry credentials, image provenance trust, response playbooks, endpoint agent vulnerabilities, vulnerability exceptions (VEX) |
 | `cloudsec_query` | one per saved query | shared saved graph queries |
 | `cloudsec_code_rule` | one per static-analysis rule file | the rules code scanning runs, LimaCharlie's defaults included |
 
@@ -48,7 +48,7 @@ Per-provider scope fields:
 | `azure` | `azure_tenant_id`, `azure_client_id`, `azure_subscription_id` (service-principal auth); optional `microsoft_cloud` — `commercial` (the default, same as empty), `gcc`, `gcc_high` or `dod`, see [Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md) |
 | `oci` | `oci_tenancy_id` (`ocid1.tenancy.…`) and `oci_region` (the tenancy's **home** region identifier, like `us-ashburn-1`) are required, plus `oci_user_id` (`ocid1.user.…`) and `oci_fingerprint` (the API key's 16 colon-separated hex bytes) for an API key connection; optional `oci_regions` (region identifiers to scan, each subscribed; empty = every subscribed region) and `oci_compartment_id` (collect only this compartment's subtree; empty or the tenancy OCID = whole tenancy). The free tier requires a compartment OCID, not the tenancy. The credential is the API signing key's PEM private key, `{"private_key": "...", "passphrase": "..."}`. A keyless connection sets `oci_auth_mode: keyless`, `oci_domain_url` and `oci_client_id` instead of `oci_user_id` and `oci_fingerprint`, and its credential is `{"client_secret": "..."}`. See [Oracle Cloud](provider-setup/oci.md). Every `oci_*` field is rejected on another `provider_type` |
 | `okta` | `okta_org_url` — the org base URL; the credential is an SSWS API token or an API Services app (client credentials) |
-| `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth; optional `microsoft_cloud`, same values as `azure`; optional `entra_audit_name` — the name LimaCharlie shows in your Microsoft 365 audit logs and on its certificate (2-64 characters: letters, digits, spaces and `_+=,.@-`, no leading or trailing space; defaults to LimaCharlie's own names). Works in both certificate and client-secret mode. See [Name shown in your audit logs](provider-setup/entra.md#name-shown-in-your-audit-logs) |
+| `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth; optional `entra_auth_mode` — `secret` (the default, same as empty) or `certificate`, see [Authentication modes](provider-setup/entra.md#authentication-modes); optional `microsoft_cloud`, same values as `azure`; optional `entra_audit_name` — the name LimaCharlie shows in your Microsoft 365 audit logs and on its certificate (2-64 characters: letters, digits, spaces and `_+=,.@-`, no leading or trailing space; defaults to LimaCharlie's own names). Works in both certificate and client-secret mode. See [Name shown in your audit logs](provider-setup/entra.md#name-shown-in-your-audit-logs) |
 | `google_workspace` | `workspace_customer_id` — `my_customer` or an explicit customer id; the credential is a service-account key with domain-wide delegation plus the admin subject to impersonate |
 | `1password` | `onepassword_scim_url` — the SCIM bridge URL; the credential is the SCIM bearer token |
 | `auth0` | `auth0_domain` — the canonical tenant domain (`*.auth0.com`); the credential is an M2M app authorized for the Management API |
@@ -164,7 +164,7 @@ not accept is **rejected when you save** rather than silently ignored:
 | `content_class` | data stores only — and not yet populated, see the caveat above. |
 | `label` / `label_key_present` | resources carrying cloud labels. Not honored on `classification.identities`. |
 | `services` / `resource_types` | collection exclusions only. |
-| `region` | accepted on collection exclusions, where it is judged on each row. |
+| `region` / `resource_type` | `classification`, `coverage`, and the `exclusions` collection and scanning lists. On collection exclusions, `region` is judged on each row. |
 | account / name / provider matchers | every surface, including the `exclusions` emission list — which honors *only* these. |
 
 The console's policy editors enforce this per surface and offer live value
@@ -374,6 +374,111 @@ rule that could never run is rejected while you can still read the error. Rules
 use a [closed operator
 allowlist](custom-rules.md#the-operator-allowlist), and per-organization bounds
 apply (200 rules, 25 per resource type, 1000 overrides, 512 KiB composed).
+
+### `agent_vulnerabilities` — vulnerabilities on endpoints
+
+Matches the packages your sensors report against known CVEs and records
+`vulnerability` findings: `HIGH` and above, plus any CVE in the CISA Known
+Exploited Vulnerabilities catalog. Off until you create the record, whose body has
+no settings: `{"policy_type": "agent_vulnerabilities", "agent_vulnerabilities": {}}`.
+It needs two things:
+
+- **At least one enabled provider connection.** Matching runs after a
+  connection's collection, at most once every 24 hours per organization.
+- **A recent package inventory.** The policy does not ask sensors for one. It uses
+  the `os_packages` reports of the last 48 hours, which the
+  [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md)
+  extension collects daily by default.
+
+```bash
+cat > endpoint-vulns.json <<EOF
+{"policy_type": "agent_vulnerabilities", "agent_vulnerabilities": {}}
+EOF
+
+limacharlie hive set --hive-name cloudsec_policy --key endpoint-vulns \
+  --oid $OID --input-file endpoint-vulns.json --enabled
+```
+
+The record's `enabled` flag is the only switch. Any key inside the body is
+rejected when you save.
+
+### `vex`: vulnerabilities that do not affect you
+
+A scanner reports a CVE because a vulnerable package is present. Sometimes the CVE
+cannot be exploited in your product, for example because the vulnerable code never
+runs. A `vex` record says so in [OpenVEX](https://openvex.dev/), a standard format,
+with an author and a reason. The matching findings move to the resolution
+`not_affected`. They stay in Cloud Security with the statement as evidence, and
+reopen when you remove the statement.
+
+Use `vex` for "this CVE does not apply". To accept a real risk for a while, use
+[a disposition](findings.md#dispositions) or a `suppression` policy.
+
+```bash
+cat > vex.yaml <<'EOF'
+policy_type: vex
+vex:
+  documents:
+    - name: lodash-template
+      format: openvex
+      document: |
+        {
+          "@context": "https://openvex.dev/ns/v0.2.0",
+          "@id": "https://example.com/vex/2026-001",
+          "author": "security@example.com",
+          "timestamp": "2026-12-01T00:00:00Z",
+          "version": 1,
+          "statements": [
+            {
+              "vulnerability": {"name": "CVE-2021-23337"},
+              "products": [
+                {"@id": "pkg:npm/lodash"}
+              ],
+              "status": "not_affected",
+              "justification": "vulnerable_code_not_in_execute_path",
+              "impact_statement": "None of our code calls the template function."
+            }
+          ]
+        }
+EOF
+
+limacharlie hive set --hive-name cloudsec_policy --key vex-lodash \
+  --oid $OID --input-file vex.yaml --enabled
+```
+
+| Field | Meaning |
+|---|---|
+| `documents` | The VEX documents, from 1 to 64 per record. Statements from all your enabled `vex` records are combined, up to 25,000 per organization. |
+| `documents[].name` | Optional label, unique in the record. |
+| `documents[].format` | `openvex`, or leave it out. CSAF is rejected when you save. |
+| `documents[].document` | The OpenVEX document as JSON text, up to 512 KiB. The whole record can hold 1 MiB. |
+
+How statements apply:
+
+- **Each statement needs a vulnerability, a product, a status and an author.** The
+  author can be set on the document. A statement that lacks one of them is ignored.
+- **Only `not_affected` changes a finding's resolution.** `affected`, `fixed` and
+  `under_investigation` show on the finding as a note.
+- **A statement applies to every finding with that CVE and product**, in the whole
+  organization, not to one finding. To limit it to one resource, use the resource's
+  URN as the product and list the package under that product's `subcomponents`.
+- **The product must match exactly.** Use the package name as it appears on the
+  finding, a package URL (purl), or a resource URN. The version in a purl is
+  ignored. A purl does not match a finding that only has a package name. Operating
+  system packages in container images have no purl, so use the package name there.
+- **A finding that covers several resources or packages** is resolved only when
+  statements cover all of them. Otherwise it stays open for the rest.
+- **The newest statement wins** when several cover the same CVE and product.
+- **Your own triage wins.** A finding that a person or a `suppression` policy already
+  resolved keeps that resolution.
+
+The save checks that the document is valid JSON within the size limit. It does not
+check that it is OpenVEX. A JSON document that is not OpenVEX saves without an error
+and has no effect.
+
+Changes take about 5 to 10 minutes to reach the findings. In the console, use the
+**VEX** tab of **Policies**, or choose **Mark not affected (VEX)…** on a finding to
+have the statement written for you.
 
 ### `sla` — remediation due dates
 

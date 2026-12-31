@@ -1,26 +1,26 @@
 # Okta
 
-The Okta CLI allows you to interact with your Okta instance(s) via the command line. With this component of the Cloud CLI Extension, you can interact with Okta directly from LimaCharlie.
+With this component of the Cloud CLI Extension, you can manage the users of your Okta instance(s) directly from LimaCharlie.
 
-This extension uses [the Okta CLI](https://cli.okta.com/manual/).
+The `okta` tool supports the user commands listed under [Available Commands](#available-commands). It is not the full Okta CLI, and any other command is refused. For groups, MFA factors, sessions and the System Log, use the [Okta extension](../third-party/okta.md).
 
 ## Example
 
-The following example returns a list of registered Okta applications.
+The following example returns a list of Okta users.
 
 ```yaml
 - action: extension request
   extension action: run
   extension name: ext-cloud-cli
   extension request:
-    cloud: '{{ "okta" }}'
-    command_line: '{{ "apps" }}'
+    tool: '{{ "okta" }}'
+    command_line: '{{ "user list" }}'
     credentials: '{{ "hive://secret/secret-name" }}'
 ```
 
 ## Credentials
 
-To make use of the Okta CLI, you will need:
+To make use of the `okta` tool, you will need:
 
 - An API key. See Okta's [Create an API token guide](https://developer.okta.com/docs/guides/create-an-api-token/main/).
 - Create a secret in the secrets manager in the following format:
@@ -102,9 +102,9 @@ user get 00untroxqpl08VcNC5d7
 
 ### Get List of Users
 
-Lists users that do not have a status of "DEPROVISIONED" (by default), up to the maximum (200 for most orgs), with pagination in most cases. A subset of users can be returned that match a supported filter expression or search criteria.
+Lists users that do not have a status of "DEPROVISIONED" (by default). Only the first page of results is returned (200 users for most orgs), so use a filter to narrow the list in a larger org.
 
-> This command takes an optional filter. If no filter is provided, all users are returned. For more information on Okta's query filters, visit <https://developer.okta.com/docs/reference/api/users/>
+> This command takes an optional filter expression. For more information on Okta's query filters, visit <https://developer.okta.com/docs/reference/api/users/>
 
 #### Command
 
@@ -161,7 +161,7 @@ user list
 
 Deactivates a user.
 
-> This operation can only be performed on users that do not have a "DEPROVISIONED" status.
+> **Warning:** running this command on a user who is already deactivated ("DEPROVISIONED" status) permanently deletes that user. If a rule can fire more than once for the same user, use `user suspend` instead, or add a suppression to the response action.
 
 #### Command
 
@@ -177,8 +177,8 @@ user deactivate 00up0nl0lftw7331WSz
 
 #### Example Output
 
-```text
-None
+```json
+{}
 ```
 
 ### Activate User
@@ -201,8 +201,10 @@ user activate 00up0nl0lftw7331WSz
 
 #### Example Output
 
-```text
-None
+Okta emails the activation link to the user. The output is the object Okta returns. It holds the activation token and URL when Okta provides them, and is empty otherwise.
+
+```json
+{}
 ```
 
 ### Expire User Password
@@ -223,9 +225,7 @@ user expire-password 00up0nl0lftw7331WSz
 
 #### Example Output
 
-```text
-None
-```
+The user object, in the same format as [Get User Details](#get-user-details).
 
 ### Suspend User
 
@@ -247,8 +247,8 @@ user suspend 00up0nl0lftw7331WSz
 
 #### Example Output
 
-```text
-None
+```json
+{}
 ```
 
 ### Unsuspend User
@@ -271,8 +271,8 @@ user unsuspend 00up0nl0lftw7331WSz
 
 #### Example Output
 
-```text
-None
+```json
+{}
 ```
 
 ### Unlock User
@@ -293,6 +293,6 @@ user unlock 00up0nl0lftw7331WSz
 
 #### Example Output
 
-```text
-None
+```json
+{}
 ```

@@ -25,6 +25,8 @@ Remember, adapter configurations can be provided via two methods:
 - In the command line, as part of a list of flags
 - Via a YAML config file
 
+**Note:** From v1.32.78, `-install` supports the `cloud` method of a [cloud-managed adapter](cloud-managed.md#3-start-the-adapter-on-the-host). With an older version, use a scheduled task.
+
 **Note:** The service will point to `lc_adapter.exe` based on its path at the creation of the service. If you wish to move the adapter to a permanent location, please do so before creating the service.
 
 ### Linux / systemd
@@ -74,9 +76,9 @@ Your adapter command may differ depending on your use case--this is an example o
 #### Enable and Start the Service
 
 ```bash
-sudo systemctl enable lc-adapter-name
-sudo systemctl start lc-adapter-name
-sudo systemctl status lc-adapter-name
+sudo systemctl enable limacharlie-adapter-name
+sudo systemctl start limacharlie-adapter-name
+sudo systemctl status limacharlie-adapter-name
 ```
 
 ## Service Uninstallation
@@ -90,8 +92,8 @@ To remove a Windows LimaCharlie Adapter service, use the `-remove:<service_name>
 If your service is running with a systemd script, you can disable and remove it with the following:
 
 ```bash
-sudo systemctl stop lc-adapter-name
-sudo systemctl disable lc-adapter-name
-sudo rm /etc/systemd/system/lc-adapter-name.service
+sudo systemctl stop limacharlie-adapter-name
+sudo systemctl disable limacharlie-adapter-name
+sudo rm /etc/systemd/system/limacharlie-adapter-name.service
 sudo rm /path/to/adapter-directory/lc-adapter
 ```
