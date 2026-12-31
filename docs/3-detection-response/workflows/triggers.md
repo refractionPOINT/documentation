@@ -314,7 +314,9 @@ respond:
 
 The event has `rule`, `workflow`, `reason` and `home_oid`. To hear only about
 a field that a workflow needs and an alert lacks, match `event/reason` against
-`INPUT_INVALID`, and against `field_missing` for a `delay` or `flush`. See
+`INPUT_INVALID` together with `op: exists` on `event/inputs_missing` or
+`event/key_missing`, since `INPUT_INVALID` alone also covers an input of the
+wrong type. Match `field_missing` for a `delay` or `flush`. See
 [Fields that can be missing](#fields-that-can-be-missing). The rule in
 [Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel)
 covers every Workflows event, with one detection for each event. When you use
