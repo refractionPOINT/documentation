@@ -902,8 +902,11 @@ The event has no content of its own. The Sensor is identified in `routing`, and 
 
 To match it, use `event: DISCONNECTED` in a rule without a `target`. It is not a `deployment` event.
 
-- **It does not mean the host went offline.** The cloud renews each connection every 3 to 4 hours, and the Sensor is normally back within seconds. A rule that reports every `DISCONNECTED` therefore raises several detections a day per Sensor. To alert on Sensors that stay offline, see [Alert when an endpoint agent goes offline](../2-sensors-deployment/troubleshooting/non-responding-sensors.md#alert-when-an-endpoint-agent-goes-offline).
+- **It does not mean the host went offline.** The cloud renews each connection every 3 to 4 hours, and the Sensor is normally back within seconds. A rule that reports every `DISCONNECTED` therefore raises several detections a day per Sensor.
+- **A `CONNECTED` event does not always follow it.** A Sensor that kept running through a short interruption can resume without sending `CONNECTED`. Do not use the two events as a pair to decide whether a Sensor is online.
 - **It can be late.** When the host shuts down or the Sensor stops, the event normally follows within about a minute. When the host loses its network or power without closing the connection, it can take a little over 10 minutes.
+
+To alert on Sensors that stay offline, check whether data still arrives from them: see [Alerting on sensors that stop sending data](../2-sensors-deployment/troubleshooting/non-responding-sensors.md).
 
 **Platforms:**
 
