@@ -13,7 +13,7 @@ Inventory rows that carry cryptography have a `crypto` object in their propertie
 |---|---|
 | `crypto_use` | `key_exchange` (TLS, IPsec), `signature`, `certificate` or `encryption` |
 | `crypto_algorithm` | For example `RSA-2048`, `ECDSA-P256`, `ML-DSA-65`, `X25519MLKEM768` |
-| `pq_status` | `pq` (post-quantum), `hybrid` (classical plus post-quantum), `classical` (sound today, quantum-vulnerable), `legacy` (weak today) or `unknown` |
+| `pq_status` | `pq` (post-quantum), `hybrid` (classical plus post-quantum), `classical` (not post-quantum, with an end date at [NIST](../1-getting-started/post-quantum-readiness.md#nists-dates)), `legacy` (weak today) or `unknown` |
 | `tls_policy`, `tls_policies` | The weakest TLS policy on the resource, and every policy it carries |
 | `min_tls` | The lowest TLS version the resource accepts |
 | `pq_available` | `true` when the provider offers a post-quantum or hybrid option for this resource, `false` when it does not, absent when unknown |
@@ -48,7 +48,9 @@ Not covered: the keys inside CloudHSM (no AWS API exposes them), and post-quantu
 
 ## Findings
 
-Rules named `pqc-` follow the order the [overview](../1-getting-started/post-quantum-readiness.md#what-to-fix-first) recommends: weak today first, then key exchange that could use a hybrid post-quantum group and does not, then classical keys where the provider already offers a post-quantum key type.
+Rules named `pqc-` follow the order the [overview](../1-getting-started/post-quantum-readiness.md#what-to-fix-first) recommends: weak today first, then key exchange that could use a hybrid post-quantum group and does not, then keys and certificates on elliptic curves under 384 bits, then other classical keys where the provider already offers a post-quantum key type.
+
+The `short-curve` rules raise one finding per account, with the affected resources listed in it. A key or certificate is in one rule only: a P-256 KMS key is in `pqc-kms-short-curve-key` and not in `pqc-kms-classical-key-pq-available`.
 
 | Rule | Severity | Meaning |
 |---|---|---|
@@ -64,7 +66,13 @@ Rules named `pqc-` follow the order the [overview](../1-getting-started/post-qua
 | `pqc-aws-apigw-domain-no-pq-key-exchange` | Low | A regional API Gateway domain uses a policy without post-quantum key exchange |
 | `pqc-aws-vpn-no-pq-key-exchange` | Low | A VPN tunnel's IKE does not include ML-KEM. The fix also moves IKEv1-only tunnels to IKEv2, because ML-KEM additional key exchanges exist only in IKEv2 |
 | `pqc-gcp-ssl-policy-pq-deferred` | Low | Load balancers whose SSL policy defers post-quantum key exchange |
-| `pqc-kms-classical-key-pq-available` | Info | An enabled AWS or GCP KMS key is classical and its key service offers a post-quantum key spec |
+| `pqc-kms-short-curve-key` | Info | An enabled AWS or GCP KMS key is on an elliptic curve under 384 bits, such as P-256 or Ed25519. Move to an ML-DSA or ML-KEM key; until then, use P-384 |
+| `pqc-aws-acm-certificate-short-curve` | Info | An ACM certificate has a key on an elliptic curve under 384 bits. Replace it with a P-384 certificate, or import one with an RSA key of 3072 bits or more |
+| `pqc-aws-iam-server-certificate-short-curve` | Info | The same check, for an IAM server certificate |
+| `pqc-aws-iam-signing-certificate-short-curve` | Info | The same check, for an active IAM user signing certificate |
+| `pqc-aws-ec2-key-pair-short-curve` | Info | An EC2 key pair is Ed25519. EC2 accepts only Ed25519 and RSA keys, so import a 4096-bit RSA key |
+| `pqc-azure-key-vault-short-curve-key` | Info | An Azure Key Vault holds keys or certificates on elliptic curves under 384 bits. Key Vault has no post-quantum key type yet, so use P-384, or RSA of 3072 bits or more |
+| `pqc-kms-classical-key-pq-available` | Info | An enabled AWS or GCP KMS key is RSA, P-384 or P-521 and its key service offers a post-quantum key spec |
 
 The existing weak-TLS finding for AWS load balancers (`aws-lb-listener-weak-tls-policy`) now recommends the post-quantum policy that matches the listener. A FIPS listener gets the FIPS post-quantum policy.
 
@@ -136,7 +144,7 @@ DANE needs DNSSEC-signed MX hosts. A domain whose MX hosts are not DNSSEC-signed
 | `mail-mta-sts-policy-unusable` | Low | An `_mta-sts` record is published but the record or policy is unusable (host missing, certificate, HTTP status, syntax) | Fix the named fault. The finding includes a valid policy file |
 | `mail-tls-rpt-missing` | Low | No valid TLS-RPT record, so TLS failures go unreported | Publish `_smtp._tls.<domain>` as a TXT record `v=TLSRPTv1; rua=mailto:<address>` |
 | `mail-dane-tlsa-not-dnssec-validated` | Low | TLSA records exist but are not DNSSEC-validated, so senders ignore them | Sign the zone with DNSSEC and publish the DS record at the registrar (Microsoft 365: `Enable-DnssecForVerifiedDomain`, `Enable-SmtpDaneInbound`) |
-| `mail-dkim-key-quantum-vulnerable` | Info | Inventory only: the DKIM key is RSA 2048 or larger, or Ed25519. No post-quantum DKIM algorithm is standardized yet | No action today. Keep keys at 2048 bits or more and plan to replace them once your provider supports a post-quantum algorithm |
+| `mail-dkim-key-quantum-vulnerable` | Info | Inventory only: the DKIM key is RSA 2048 or larger, or Ed25519. No post-quantum DKIM algorithm is standardized yet | Keep RSA keys at 2048 bits or more, and plan to replace them once your provider supports a post-quantum algorithm. Replace an Ed25519 key with an RSA key before the end of 2027, when NIST disallows Ed25519 |
 
 A lookup that fails (a DNS error, or a policy host that times out or refuses the connection) never opens or closes a finding: the previous state is kept until the next successful read.
 
@@ -144,7 +152,7 @@ These rules read `MailDomainTransport` rows, which [custom posture rules](custom
 
 ## The `pqc-readiness` compliance framework
 
-The `pqc-readiness` framework ("Post-Quantum Cryptography Readiness", NSA immediate actions and CNSA 2.0) assesses the six actions in the NSA advisory, so a report shows where the estate stands against them. See [Compliance](compliance.md) for how a report is computed and exported.
+The `pqc-readiness` framework ("Post-Quantum Cryptography Readiness", NSA immediate actions and CNSA 2.0) assesses the six actions in the NSA advisory, so a report shows where the estate stands against them. Its dates are [the ones NIST published on 30 December 2026](../1-getting-started/post-quantum-readiness.md#nists-dates). See [Compliance](compliance.md) for how a report is computed and exported.
 
 | Control | What it asks | Graded by |
 |---|---|---|
@@ -154,6 +162,7 @@ The `pqc-readiness` framework ("Post-Quantum Cryptography Readiness", NSA immedi
 | `pqc-2.2a` | AWS and Azure edge TLS endpoints refuse protocol versions older than TLS 1.2 | `aws-lb-listener-weak-tls-policy`, `aws-cloudfront-weak-viewer-tls`, `aws-cloudfront-origin-weak-ssl`, `aws-apigw-domain-weak-tls`, `azure-webapp-min-tls-below-1.2`, `azure-appgw-tls-below-1.2` |
 | `pqc-2.3` | IPsec VPN key exchange includes a post-quantum KEM where the platform offers it. Azure VPN Gateway and Google Cloud VPN offer no ML-KEM yet: their tunnels are inventoried with `pq_available: false` and graded only for weak algorithms | `pqc-aws-vpn-no-pq-key-exchange` |
 | `pqc-3.1` | Cloud key-management keys have post-quantum replacements where the key service offers them | `pqc-kms-classical-key-pq-available` |
+| `pqc-3.1a` | Keys and certificates are moved off elliptic curves under 384 bits | `pqc-kms-short-curve-key`, `pqc-aws-acm-certificate-short-curve`, `pqc-aws-iam-server-certificate-short-curve`, `pqc-aws-iam-signing-certificate-short-curve`, `pqc-aws-ec2-key-pair-short-curve`, `pqc-azure-key-vault-short-curve-key` |
 | `pqc-3.2` | Certificate authorities and hardware roots of trust can issue and verify post-quantum signatures | Manual attestation |
 | `pqc-4.1` | Certificates, keys and signatures meet today's minimum strength | `pqc-aws-ec2-key-pair-weak-rsa`, `pqc-aws-iam-server-certificate-weak`, `pqc-aws-iam-signing-certificate-weak`, the Cloud DNS RSASHA1 DNSSEC rules (`gcp-dns-dnssec-ksk-rsasha1`, `gcp-dns-dnssec-zsk-rsasha1`), `mail-dkim-key-below-2048-bit` |
 | `pqc-4.1a` | ACM certificates meet today's minimum strength | `aws-acm-certificate-weak-key` |
@@ -162,7 +171,9 @@ The `pqc-readiness` framework ("Post-Quantum Cryptography Readiness", NSA immedi
 | `pqc-5.1a` | Azure API Management legacy ciphers are disabled | `azure-apim-weak-protocols` |
 | `pqc-6.1` | Systems that cannot be upgraded are isolated and residual weak cryptography is detected on the network | Manual attestation |
 
-The framework has 13 controls: 9 are graded automatically and 4 are manual.
+The framework has 14 controls: 10 are graded automatically and 4 are manual.
+
+Control 3.1a is separate from 3.1 because these curves have an earlier date. On the console's Crypto Readiness page its findings have their own group, **Short EC keys**, from the next web app release; until then they are listed under **Signatures**.
 
 Controls 2.2, 4.1 and 5.1 each have a sibling control with an `a` suffix (2.2a, 4.1a, 5.1a) that holds the AWS and Azure edge and API-management parity rules. An `a` control reads `NOT_ASSESSED` until the posture areas it grades are enabled for the deployment, so the base control grades its own rules in the meantime. The ids 2.2, 4.1 and 5.1 are unchanged. A parity rule is now graded in the `a` control: `NOT_ASSESSED` until its areas are enabled, a failure after. An estate that failed a base control only on a parity rule therefore no longer fails it.
 

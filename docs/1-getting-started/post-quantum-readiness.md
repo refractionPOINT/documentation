@@ -6,17 +6,35 @@ This page explains why the work matters, the words every LimaCharlie product use
 
 ## Why now
 
-A quantum computer large enough to break RSA and elliptic-curve cryptography does not exist yet. Two things make it a problem to work on today:
+Three things make this work for today:
 
-- **Recorded traffic can be decrypted later.** An adversary who stores encrypted traffic now can decrypt it once such a computer exists ("harvest now, decrypt later"). Anything that must stay secret for years is exposed through the key exchange used today.
-- **Deadlines are set.** The standards bodies have published algorithms and dates, so migration is planned work with a schedule.
+- **Recorded traffic can be decrypted later.** An adversary who stores encrypted traffic now can decrypt it once its key exchange can be broken ("harvest now, decrypt later"). Anything that must stay secret for years is exposed through the key exchange used today.
+- **The risk is no longer only a future quantum computer.** In December 2026 the US government said that new mathematical findings put some of today's public-key cryptography at risk. It asks organizations to move off short elliptic curves, such as P-256 and Ed25519, on an accelerated schedule. No attack was published with that statement.
+- **Deadlines are close.** NIST has moved its dates forward. The first one that affects most organizations is the end of 2027.
 
-The sources worth knowing:
+### NIST's dates
 
+NIST published these dates on 30 December 2026. They replace the ones in NIST SP 800-131A and NIST IR 8547, which had 2030 and 2035.
+
+| Algorithms | Deprecated | Disallowed |
+|---|---|---|
+| DSA signing; Diffie-Hellman groups 22, 23 and 24 (FIPS 186-type) | | Now |
+| Elliptic curves under 384 bits, such as P-256 and Ed25519 | Now | After 31 December 2027 |
+| RSA 2048 bits or more, P-384, P-521, Ed448, and safe-prime Diffie-Hellman of 2048 bits or more | After 31 December 2028 | After 31 December 2032 (planned) |
+
+Checking signatures made before a date stays allowed. A short curve can also stay as one half of a hybrid key exchange, so `X25519MLKEM768` and `SecP256r1MLKEM768` remain good choices: their protection comes from ML-KEM.
+
+### What to move to
+
+1. **Post-quantum or hybrid, wherever the software supports it**: ML-KEM hybrids such as `X25519MLKEM768` for key exchange, ML-DSA for signatures.
+2. **Until then, P-384 or RSA of 3072 bits or more.** These are an interim step, because their dates come next. Do not move to P-256, Ed25519 or X25519 alone.
+
+### Sources
+
+- **US government follow-up joint statement** (30 December 2026, from ODNI, ONCD, NSA, CISA and NIST). It lists what to migrate first: DSA, the deprecated Diffie-Hellman groups (such as IKE groups 22, 23 and 24), pairing-based cryptography, and prime-field elliptic curves other than P-384 and P-521 (such as ECDH P-256, ECDSA P-256 and Ed25519). The first three are the most vulnerable and should be fixed immediately. Among systems with the same algorithms, high-value and internet-facing ones come first. See the [statement at NIST](https://www.nist.gov/news-events/news/2026/12/usg-follow-joint-statement-post-quantum-cryptography).
+- **NIST Cryptographic Algorithm Transitions** has the dates above, for every algorithm. See [NIST's transition page](https://csrc.nist.gov/projects/crypto-transitions).
 - **NSA, "Immediate Actions to Push Toward Post-Quantum"** (publication PP-26-4956, 2 December 2026, with a joint statement from NSA, CISA and the Office of the National Cyber Director). It recommends that organizations inventory their cryptography across TLS, IPsec, SSH, PKI and code signing; move servers to TLS 1.3 with post-quantum or hybrid key exchange; use post-quantum capable certificate authorities and roots of trust; reissue X.509 certificates and re-sign firmware; take vendor updates that disable legacy defaults; and isolate systems that cannot be upgraded while detecting residual weak cryptography on the network.
-  <!-- TODO(pqc-docs): add the direct nsa.gov link to PP-26-4956 once the publication URL is confirmed. -->
-- **NSA CNSA 2.0** names the approved algorithms: ML-KEM-1024 for key establishment, ML-DSA-87 for signatures, LMS and XMSS for firmware and software signing, AES-256, and SHA-384 or SHA-512. See the [CNSA 2.0 FAQ](https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF).
-- **NIST IR 8547, "Transition to Post-Quantum Cryptography Standards"** (final, October 2026) says NIST will deprecate quantum-vulnerable public-key cryptography after 2030 and disallow its use under NIST standards and guidelines after 2035. See [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final).
+- **NSA CNSA 2.0** is for US national security systems. It names ML-KEM-1024 for key establishment, ML-DSA-87 for signatures, LMS and XMSS for firmware and software signing, AES-256, and SHA-384 or SHA-512. Where CNSA 2.0 is not possible yet, those systems use CNSA 1.0 in the meantime. See the [CNSA 2.0 FAQ](https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF).
 
 ## What LimaCharlie does about it
 
@@ -48,9 +66,11 @@ Every product that reports cryptography uses the same three fields, so findings 
 |---|---|---|
 | `pq` | Post-quantum only. | ML-KEM, ML-DSA, SLH-DSA, LMS, XMSS |
 | `hybrid` | Classical plus post-quantum together. | X25519MLKEM768, SecP256r1MLKEM768, `sntrup761x25519-sha512`, `mlkem768x25519-sha256` |
-| `classical` | Quantum-vulnerable but acceptable today. | RSA 2048 or larger, ECDSA and ECDH on P-256 or larger, X25519, Ed25519, Diffie-Hellman 2048 or larger |
-| `legacy` | Weak even today. | RSA below 2048, DSA, TLS before 1.2, SSLv2 and SSLv3, SHA-1 signatures, 3DES, RC4, CBC with SHA-1, Diffie-Hellman below 2048 |
+| `classical` | Not post-quantum, and on NIST's [list of dates](#nists-dates). Curves under 384 bits have the earliest date. | RSA 2048 or larger, ECDSA and ECDH on P-256 or larger, X25519, Ed25519, Diffie-Hellman 2048 or larger |
+| `legacy` | Weak even today. | RSA below 2048, DSA, TLS before 1.2, SSLv2 and SSLv3, SHA-1 signatures, 3DES, RC4, CBC with SHA-1, Diffie-Hellman below 2048, IKE groups 22, 23 and 24 |
 | `unknown` | The available data does not tell. | A distribution build that may carry a backported fix |
+
+`sntrup761x25519-sha512` counts as `hybrid`, but NIST has not approved sntrup761. If you must follow NIST standards, use an ML-KEM hybrid such as `mlkem768x25519-sha256`.
 
 ### `crypto_algorithm`: the algorithm itself
 
@@ -60,11 +80,12 @@ A normalized name such as `RSA-2048`, `ECDSA-P256`, `Ed25519`, `X25519`, `X25519
 
 Work in this order.
 
-1. **`legacy` first.** These are weak today, with or without a quantum computer. They are also usually the cheapest to fix: remove a line from a configuration file.
+1. **`legacy` first.** These are weak today, with or without a quantum computer. DSA and IKE groups 22, 23 and 24 belong here: the US government asks to fix them immediately. `legacy` findings are also usually the cheapest to fix: remove a line from a configuration file.
 2. **Key exchange next** (`crypto_use` is `key_exchange`, `pq_status` is `classical`). This is the harvest-now-decrypt-later exposure. Moving a server or client to a software version that negotiates a hybrid key exchange by default protects recorded traffic without touching certificates.
-3. **Signatures and certificates last.** A forged signature needs a quantum computer at the time of the attack, not before, and post-quantum certificate infrastructure is still being built. Inventory these and plan; do not rush them.
+3. **Signatures, certificates and signing keys on short elliptic curves** (P-256, Ed25519). NIST disallows them after 2027. Start with the keys that others depend on, such as private certificate authorities and code signing keys, and with internet-facing systems.
+4. **Other signatures and certificates** (RSA 2048 or larger, P-384, P-521). NIST deprecates them after 2028 and plans to disallow them after 2032. Plan their replacement, and use post-quantum certificates as your certificate authorities start to offer them.
 
-Many `classical` findings can wait for a normal upgrade cycle. A `legacy` finding or a `key_exchange` finding on a system that carries long-lived secrets is the one to act on.
+Within each step, start with high-value and internet-facing systems.
 
 ## Where findings show up
 
@@ -80,7 +101,7 @@ The two are complementary. Vulnerability Reporting knows what software is instal
 
 ## One page for all of it
 
-The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then signatures, then everything else. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. When your access scopes do not cover every sensor in the organization, some Cloud Security findings may be hidden from you: the page says so above the counts, because they can be lower than the organization's totals. The network upgrade worklist (`NETWORK_CRYPTO`) and the email worklist (`EMAIL_MESSAGE`) are LCQL searches over a window you choose (1, 7 or 30 days). They are billed by events scanned, so they run only when you click Run, and the page asks first when the run would cost a cent or more, or when its cost cannot be estimated. The network worklist runs four searches, the email worklist two; each run's searches are priced together.
+The Crypto Readiness page of the web app lists the findings of Vulnerability Reporting, Host Posture and Cloud Security in one list, in the fixed order of [what to fix first](#what-to-fix-first): `legacy`, then key exchange, then short elliptic-curve keys (**Short EC keys**), then other signatures, then everything else. The **Short EC keys** group arrives with the next web app release; until then, those findings are listed under **Signatures**. Each product keeps its own data and the page reads it with your own permissions. A source you cannot read shows **No access** or **Not subscribed**, never a zero. When your access scopes do not cover every sensor in the organization, some Cloud Security findings may be hidden from you: the page says so above the counts, because they can be lower than the organization's totals. The network upgrade worklist (`NETWORK_CRYPTO`) and the email worklist (`EMAIL_MESSAGE`) are LCQL searches over a window you choose (1, 7 or 30 days). They are billed by events scanned, so they run only when you click Run, and the page asks first when the run would cost a cent or more, or when its cost cannot be estimated. The network worklist runs four searches, the email worklist two; each run's searches are priced together.
 
 ### The readiness headline
 
@@ -110,7 +131,7 @@ The filter does not change the exports: they always cover all assets.
 
 ### Findings grouped by fix
 
-Within each band (Legacy, Key exchange, Signatures, Other), the page lists each fix once, instead of once per host. Each source groups its findings its own way, and every count comes from the source's own totals, so it is exact:
+Within each band (Legacy, Key exchange, Short EC keys, Signatures, Other), the page lists each fix once, instead of once per host. Each source groups its findings its own way, and every count comes from the source's own totals, so it is exact:
 
 | Source | One fix is |
 |---|---|
@@ -222,7 +243,7 @@ The headline states the problem: **"N messages (x%) carried legacy email crypto"
 | Section | What it lists | What to do |
 |---|---|---|
 | **DKIM keys to rotate** | One row per signing key with legacy crypto (an RSA key under 2048 bits, or SHA-1), with its domain and selector, algorithm and key size, why it is weak, and how many messages it signed. Keys of your own domain come first, then keys of sending services, named by the domain they sign as. | Your domain's key: publish a new 2048-bit (or stronger) key under a new selector, switch signing to it, then retire the old selector. A 2048-bit key that only signs with `rsa-sha1` needs signing switched to `rsa-sha256`. A sending service's key: set up custom DKIM for your domain at that service. |
-| **Your mail servers with weak connections** | One row per server of yours that sent or accepted mail without TLS, with TLS older than 1.2, or with a weak cipher suite or key exchange, with each kind of weak connection seen there and the number of messages. | Without TLS or with old TLS: require TLS 1.2 or later on that server, and enable TLS 1.3 where it supports it. Weak cipher suite: turn off RC4, 3DES and CBC with SHA-1. Weak key exchange: use ECDHE, or Diffie-Hellman groups of 2048 bits or more. |
+| **Your mail servers with weak connections** | One row per server of yours that sent or accepted mail without TLS, with TLS older than 1.2, or with a weak cipher suite or key exchange, with each kind of weak connection seen there and the number of messages. | Without TLS or with old TLS: require TLS 1.2 or later on that server, and enable TLS 1.3 where it supports it. Weak cipher suite: turn off RC4, 3DES and CBC with SHA-1. Weak key exchange: use the `X25519MLKEM768` hybrid group where the server supports it, otherwise ECDHE on P-384 or a standard Diffie-Hellman group of 2048 bits or more. |
 | **Provider hops** | Weak hops recorded by your mail provider's own servers, shown only when there are some. Collapsed by default. | Nothing on your side: listed for awareness. |
 | **Partners sending you mail insecurely** (collapsed by default) | One row per sender domain whose mail reached you with a legacy DKIM signature or over a weak connection on their side (no TLS, old TLS, a weak cipher suite or key exchange), with the keys and relays involved. | Ask them to fix it. For a relay that sent without TLS, you can also require TLS for mail from that domain in your mail settings. |
 
@@ -235,7 +256,7 @@ Messages collected before Email Security recorded these two lists have no per-ke
 The panel also notes three limits:
 
 - **Post-quantum status of mail transport is mostly unknown.** Few mail servers write the key exchange into the `Received` header, so most hops read `unknown`, not `classical`.
-- **DKIM has no post-quantum standard yet.** A classical DKIM key (RSA 2048 bits or more, Ed25519) is not a finding.
+- **DKIM has no post-quantum standard yet.** A classical DKIM key (RSA 2048 bits or more, Ed25519) is not a finding. For new keys use RSA, because NIST disallows Ed25519 after 2027.
 - **Delivery to your recipients is not visible.** Your copy of a sent message does not show how the recipient's server received it. Publish [MTA-STS](https://datatracker.ietf.org/doc/html/rfc8461) and [TLS-RPT](https://datatracker.ietf.org/doc/html/rfc8460) for your domains to require TLS on delivery and get reports when it fails.
 
 ### Exports

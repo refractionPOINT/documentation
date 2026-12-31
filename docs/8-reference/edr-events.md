@@ -444,7 +444,7 @@ Introduced in the first sensor release after 5.4.5. Older sensors send none of t
 How `PQ_STATUS` is decided:
 
 - `legacy`: weak even today. RSA under 2048 bits, DSA, an EC curve under 256 bits, or a signature over MD2, MD4, MD5 or SHA-1.
-- `classical`: acceptable today, but breakable by a quantum computer. RSA 2048 and above, ECDSA P-256 and above, Ed25519, Ed448.
+- `classical`: not post-quantum, and to be replaced by [NIST's dates](../1-getting-started/post-quantum-readiness.md#nists-dates): the end of 2027 for P-256 and Ed25519. RSA 2048 and above, ECDSA P-256 and above, Ed25519, Ed448.
 - `pq`: post-quantum (ML-DSA, SLH-DSA, ML-KEM, LMS, XMSS). `hybrid`: composite ML-DSA.
 - A certificate is as ready as the weaker of its key and its signature. A root certificate signed by its own key is judged by its key alone, since nothing verifies a root's signature over itself (many trusted RSA-2048 roots are SHA-1 self-signed).
 
