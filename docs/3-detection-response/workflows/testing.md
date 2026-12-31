@@ -482,8 +482,9 @@ pytest test passes.
 - An `effect` observation with `result.status: "ok"` and
   `result.by_person: true` stands for an answer that a person
   [entered](operations.md#settle-it-as-applied-or-not-applied). Its value may
-  hold only some fields. The suite is refused when it lacks one that the flow
-  reads.
+  hold only some fields. The suite is refused when it lacks a
+  [required](operations.md#settle-it-as-applied-or-not-applied) one. Without
+  one of `some_paths`, the case goes on, and a step that reads it fails.
 - `expect.state` is the final run state. Assertions include `output`,
   `branch`, `reason`, `step_state`, `attempts`, `intent`, `intent_count`,
   `table` (`pointer: /alias/key[/col]`, `equals`), `collected` (the
