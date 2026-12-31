@@ -381,16 +381,25 @@ limacharlie --oid "$OID" hive disable --hive-name workflow_connection --key okta
 
 The list has every retained release that uses the record, directly or through
 a child it pins (`via_child`), with its `active_runs`, and totals for the
-whole record: `affected_workflows`, `affected_releases` and `active_runs`.
-`incomplete: true` says that the organization has more than one list reads,
-so the totals are lower bounds. For a connection, `last_check` is what the
-last check of the connection found, whoever asked: `at_ms`, `ok` and the
-`code` of a failure. It is absent when nobody checked it in the last 30 days.
+whole record: `affected_workflows`, `affected_releases` and `active_runs`. A
+disabled record has its uses too. A workflow whose policy an `acl:` tag hides
+from you counts in the totals and is not listed, so a page can be short and
+still have a `cursor`. `incomplete: true` says that the organization has more
+than one list reads, so the totals are lower bounds.
+
+For a connection, `last_check` is what the last
+[check of the connection](actions.md#check-a-connection) found, whoever asked
+and for whichever workflow: `at_ms`, `ok`, and the `checked` and `code` of the
+check. With `checked: form_only`, nobody asked the service whether it takes
+the credential. `last_check` is absent when nobody checked the connection in
+the last 30 days or since its record changed.
 
 A release with `earlier_version: true` was made before the connection's
-`host`, `kind`, `header` or `secret` last changed. It cannot use the
-connection any more: each of its open runs ends `blocked` at its next call
-through it.
+`host`, `kind`, `header` or `secret` last changed, or from a deleted record of
+the same name. It cannot use the connection any more: each of its open runs
+ends `blocked` with `authorization_revoked` at its next call through it. A
+release that pins a child made from an earlier version is marked too, with
+the child in `via_child`.
 
 A table works the same way: list the uses of its `workflow_table` record with
 `--selector table` and the GUID of the record. No revocation names a table

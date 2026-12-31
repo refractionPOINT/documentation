@@ -391,13 +391,24 @@ and the [Infrastructure extension](../../5-integrations/extensions/limacharlie/i
 report each refused record with its reason, field and message. In your own
 client, see [Errors](api.md#errors).
 
+A refusal with `GRANT_EXCEEDED` on `shared_connections.<alias>` also has a
+`detail_code`, which says which of four causes it is:
+
+| `detail_code` | Cause |
+| --- | --- |
+| `profile_names_no_record` | The profile names no `workflow_connection` record for the connection |
+| `connection_not_granted` | The profile names one, and the policy grants none under that name |
+| `other_connection_granted` | The policy grants another record than the profile names |
+| `connection_inline` | The policy describes the connection itself, under `connections`, and the package takes only a record |
+
+At a terminal the CLI shows it in the line `Code:`, and the SDK in
+`WorkflowsError.detail_code`.
+
 ### Warnings on a policy that is taken
 
 A policy write can be taken and still come with `warnings`. Each has a
 `code`, a `field` and a `message`, a sentence that starts with the field.
-`status get` has the warnings that a check of the policy in force would give
-now, so you can see them after the write too. `status list` doesn't have
-them. A
+A
 paused policy gets only the warnings about its `monitor` messages, which the
 runs under way still send. A policy with `inspect_seconds: 0` gets no
 `inspect_fields` warnings.
@@ -416,6 +427,13 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `running_version_loses` | The field that changes, such as `operations`, `shared_connections.crm`, `identity` or `dr_rules` | The policy requires a review, and it takes away something that [the version that runs until then](#while-an-update-waits-for-its-review) uses. The message says whether that version stops, or loses a way to start. |
 | `child_update_waits` | `children.<alias>` | An update of this child workflow is not approved yet, so the policy pins the child's version that runs now. After the approval, write this policy again. |
 | `wait_outlives_run` | `limits.run_seconds` | An approval, a signal, a sleep, a `collect`, a child or a poll may wait as long as a run may take, or longer: `run_seconds`, or 24 hours when it is not set. The run then ends first, without the steps that follow, and an `except NoAnswer` does not run. The message names the longest waits first. The time of `w.sleep` is checked when it is fixed in the code or comes from the profile's `config`. Give the wait a shorter timeout, or [raise `run_seconds`](requests.md). |
+
+`workflow status get` has the same warnings about the saved policy as they
+are now, since a Secret can expire, or a channel go, long after the save. The
+CLI prints each one on stderr. It doesn't have those about what a save
+changes (`update_waits`, `running_version_loses`), and `status list` doesn't
+have any. They are absent for a policy that is turned off or has expired, and
+when they could not be read in time, so their absence proves nothing.
 
 One warning names at most four fields, and counts the others. A client that
 does not know a code shows its message. No warning does not prove that a
@@ -648,7 +666,7 @@ a person has to do when that is not a review:
 | `save_policy` | Save the policy again, which accepts the change, or change what the policy allows |
 | `publish_version` | The policy names another package than the published one, after a [rollback](#roll-back): publish that version again, or save the policy with the published one |
 | `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
-| `remove_access_tag` | An `acl:` or `segment:` tag on the workflow's own record blocks it: remove the tag |
+| `remove_access_tag` | The workflow's own record has an `acl:` or `segment:` tag, and Workflows uses no such record: remove the tag. The reason is `CANDIDATE_NOT_FOUND`. Only somebody who holds the scopes of all its `acl:` tags sees this `remedy`; for others the record reads as missing. |
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
   when it has a `blocking_child`. With `save_policy`, `blocking_child` is the

@@ -1592,6 +1592,10 @@ again.
 A job that can be looked up this way has `can_check_again: true`, also an
 action that is held after a restore. It is absent for an action that has no
 lookup, such as `http.send@1`, and when the package of the run is gone.
+`can_go_on: true` says that once somebody settles the action, the run goes on
+from this step, if its policy still allows it. Without it, the answer is only
+recorded: the run was stopped or cancelled, it has no time left, or the group
+or map around the step has ended.
 The API request is `POST /runs/{run_id}/effects/{effect_id}/reconcile`. Use `lookup` to check
 for a late reply saved by Workflows, or to ask the destination. It never
 repeats the original write. `lookup` can confirm:
