@@ -13,6 +13,9 @@ from pathlib import Path
 import yaml
 
 
+AGENTS_PAGE_URL = "https://limacharlie.io/agents.md"
+
+
 def _first_h1(md_path: Path) -> str | None:
     if not md_path.exists():
         return None
@@ -88,6 +91,9 @@ def render(site_name: str, site_url: str, site_description: str, nav: list, docs
         "Each link points to a single documentation page.",
         "",
     ]
+    # The website's page for AI agents: what an agent can do with LimaCharlie,
+    # the rules to follow and where a person must act.
+    lines += [f"If you are an AI agent, read [LimaCharlie for AI agents]({AGENTS_PAGE_URL}) first.", ""]
 
     # Pages marked `llms_featured: true` are listed first, under "Start here",
     # so a reader that only skims the top of the file still finds them. They

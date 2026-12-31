@@ -265,6 +265,9 @@ A run that handled a failure ends `completed`, not plain green:
   failure, and is not counted. A child run counts its own.
 - The canvas shows the failed step in amber, marked "failed, handled", with
   its reason, and the edge the run took says "if it fails".
+- For an `http_refused` or `extension_refused`, `run io` shows what the
+  service or the extension said, as the handler got it, when the policy
+  allows [step values](data.md#step-values).
 - In a test, a replay's trace and `run.step(id)`, the step is `failed` with
   its reason as `reason`, the branch `error`, and `failure` set to the
   reason. A read that got no answer in time is `timed_out`, with the branch

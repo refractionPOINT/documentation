@@ -54,6 +54,11 @@ The bootstrap API host `https://api.limacharlie.io` is the same for every region
 
 ### Run an LCQL Query
 
+!!! info "Facets and histogram are opt-in"
+    The Search API takes two optional boolean fields in the request body, `include_facets` and `include_histogram`. Both default to `false`: without them, the response has no facet counts and no histogram of matches over time. Send `true` to get either one.
+
+    The Query Console in the web app always asks for both.
+
 === "REST API"
 
     ```bash
@@ -74,7 +79,9 @@ The bootstrap API host `https://api.limacharlie.io` is the same for every region
         "query": "* | * | event/FILE_PATH ends with \".exe\"",
         "startTime": "'"$START"'",
         "endTime": "'"$END"'",
-        "stream": "event"
+        "stream": "event",
+        "include_facets": true,
+        "include_histogram": true
       }'
     ```
 

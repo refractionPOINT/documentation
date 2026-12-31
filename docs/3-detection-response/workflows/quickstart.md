@@ -8,11 +8,11 @@ Build a workflow that takes a Boolean field called `flag`. When `flag` is
 true, the workflow takes the `review` branch. Otherwise it takes `skip`.
 Both branches return the original input. Neither contacts a provider.
 
-You need a test organization with Workflows enabled, and a user or API key
-with `org.get`, `workflow.get`, `workflow.set`, `workflow_policy.get`,
-`workflow_policy.set`, `workflow.exec`, `workflow.run.get`,
-`workflow.evidence.get` and `ext.request` in it. Set `OID` to its ID. No
-role includes the Workflows permissions, not even Owner: see [Get access](index.md#get-access) to add them.
+Workflows is in development and [not yet open to customers](index.md). The
+quickstart needs a test organization, and a user or API key with `org.get`,
+`workflow.get`, `workflow.set`, `workflow_policy.get`, `workflow_policy.set`,
+`workflow.exec`, `workflow.run.get`, `workflow.evidence.get` and
+`ext.request` in it. Set `OID` to its ID.
 
 `sync push` uses the
 [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md).
@@ -31,10 +31,10 @@ a Linux container.
 
 ## Install the CLI
 
-Workflows needs `limacharlie` 5.39.0 or later.
+Workflows needs `limacharlie` 5.40.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.39.0' pytest
+pip install --upgrade 'limacharlie>=5.40.0' pytest
 ```
 
 The first command below, `workflow init`, downloads the compiler, about 6 MB,
@@ -144,9 +144,10 @@ limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
 returned: `{"flag": true}`. Add `--step-id` to read another step.
 
 Start another run with
-`{"flag": false}` and check that it takes `skip`. In the console, open the
-workflow in **All workflows** and select **Canvas** to see the plan. Open the run in
-**Runs** to see the same plan with a state on each step.
+`{"flag": false}` and check that it takes `skip`: `workflow run graph` shows
+the `skip` step. Once Workflows opens, the console shows the same: open the
+workflow in **All workflows** and select **Canvas** to see the plan, and open
+the run in **Runs** to see the plan with a state on each step.
 
 ## Next steps
 
