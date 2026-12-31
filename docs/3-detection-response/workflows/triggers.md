@@ -55,6 +55,8 @@ does not carry the key, [claim the key](language.md#group-alerts-by-a-key).
   refused because of active-run capacity, only because of the event and
   queue limits below.
 
+The receipt of every start, with a key or without, also names the `workflow`.
+
 | Field | Values | Effect |
 | --- | --- | --- |
 | `key` | 1 to 256 bytes, no control characters | The entity, usually a hostname, user or sensor ID |

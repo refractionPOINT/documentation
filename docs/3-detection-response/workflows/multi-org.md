@@ -342,8 +342,12 @@ Fleet status lists, for each organization you can read with
 `workflow_policy.get`, the workflow's state, release, package, author and
 when it was selected. Filter by workflow, package, [organization group](../../7-administration/access/user-access.md)
 or up to 10,000 explicit `--oid` values. You can combine a group and explicit
-IDs, and without either you get every organization you can read. Filtering
-happens on the server, and a policy write shows up on the next call. Look for `blocked`,
+IDs, and without either you get every organization you can read. `--tag`
+keeps the workflows whose record has that tag. Filtering
+happens on the server, and a policy write shows up on the next call. Each row
+also has the `description` and `tags` of the workflow record, as the platform
+last read them: up to 16 tags, and `tags_more: true` when the record has more.
+`--tag` looks at all of them. Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
 A release that waits for its review because a connection, Secret or AI agent
 changed has [`renewed`](releases.md#who-may-approve-an-update). Stderr names
@@ -719,7 +723,8 @@ limacharlie workflow fleet attention --kind rule_fault --all
   also be `waiting` or `unclear`, and then has a row in both, so don't add up
   the kinds to a number of runs. The row is the top-level run, also when the
   step is in a child run. Its `waiting_since_ms` is since when its step that
-  has waited longest waits. An organization with more waiting steps than one
+  has waited longest waits. `--longest-wait` lists the run that has waited
+  longest first. An organization with more waiting steps than one
   list reads is in `incomplete`, as for the two lists below.
 - `start_limit` lists workflows, not runs: their alerts wait for room in an
   [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the policy, or
@@ -750,7 +755,11 @@ limacharlie workflow fleet attention --kind rule_fault --all
   there are any, `unknown`. Each stops at 100. A run with two kinds of wait
   counts in both, so they can add up to more than `waiting`. Nobody can tell
   what an `unknown` wait is for, so it may need a person: count it when you
-  show how many runs need one.
+  show how many runs need one. `approval_on_caller` and `approval_on_others`
+  split `approval` as
+  [`--waits-on`](operations.md#runs-that-failed-or-wait-for-a-person) does: an
+  approval of which nobody can tell whether it is yours counts as yours.
+  Together they are `approval`, except where a count stopped at 100.
 - When the region of an organization does not answer, the command asks again
   for some seconds. Then it names the organization in `unknown` and exits
   with status 3, because its rows are missing. For the other reasons, see

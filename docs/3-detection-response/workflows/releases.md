@@ -373,7 +373,7 @@ activated:
 | `TEST_FAILED` | 422 | The package's JSON suite failed in the regional build. Fix the project and publish again. |
 | `PACKAGE_MISMATCH` | 422 | The policy names a package that is neither the draft's nor a [retained release](#roll-back). |
 | `PROFILE_MISMATCH` | 422 | `profile_sha256` does not match the draft's profile. Render the records again. |
-| `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. |
+| `CANDIDATE_NOT_FOUND` | 422 | No enabled `workflow` draft with this name exists. Write it first. When an `acl:` or `segment:` tag on the workflow's record is the cause, `remedy` is `remove_access_tag`: remove the tag. |
 | `CANDIDATE_RECREATED` | 422 | The draft was deleted and recreated since the release was frozen. [Write the policy again](#when-to-write-the-policy-again). |
 | `CONFIG_INVALID` | 422 | The profile `config` does not fit the package's config schema. |
 | `REFERENCE_INVALID` | 422 | A referenced Secret, connection, table or target is missing or not usable by the writer, or a step writes a column that its table lacks; see [Table writes checked on save](#table-writes-checked-on-save). |
@@ -392,7 +392,10 @@ client, see [Errors](api.md#errors).
 ### Warnings on a policy that is taken
 
 A policy write can be taken and still come with `warnings`. Each has a
-`code`, a `field` and a `message`, a sentence that starts with the field. A
+`code`, a `field` and a `message`, a sentence that starts with the field.
+`status get` has the warnings that a check of the policy in force would give
+now, so you can see them after the write too. `status list` doesn't have
+them. A
 paused policy gets only the warnings about its `monitor` messages, which the
 runs under way still send. A policy with `inspect_seconds: 0` gets no
 `inspect_fields` warnings.
@@ -403,7 +406,7 @@ runs under way still send. A policy with `inspect_seconds: 0` gets no
 | `channel_not_found` | `monitor.channel`, `monitor.approval_channel` or `monitor.approval_escalation.channel` | Feedback has no channel of that name in the organization. It may be added a moment later. |
 | `channel_unusable` | The same | The channel is a web channel, which delivers no messages. |
 | `messages_not_granted` | `identity` or `extensions` | The `monitor` names a channel, but the policy lacks `identity`, or `ext-feedback/send_notification` in `extensions`, so none of those messages goes out. Health is `alerting` until you add it. Not when the monitor sends nothing to that channel anyway. |
-| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, `extensions`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. With `field` `extensions`, a [call of an extension](extensions.md#secrets) names a Secret that is missing, disabled or expired. An access tag gives no warning there, because the extension reads the Secret and not the workflow; such a call ends `access_denied` when it runs. |
+| `secret_unreadable` | `identity`, `webhook_secret`, `targets`, `shared_connections`, `extensions`, or the target or connection by name | The workflow cannot read this Secret: it has an access tag (`acl:` or `segment:`), or it is missing, disabled or expired. The message names all of these causes, and `secrets` names the Secrets. What needs the Secret is refused in each run. The policy write is taken with this warning for any of these causes. A release that binds the Secret, as a target's key, a shared connection or the `identity` of its native steps, is refused with `REFERENCE_INVALID` when the Secret is missing, disabled, expired or has an `acl:` tag. A Secret with a `segment:` tag is bound, and the steps that use it are refused. To fix it, remove the access tag, or point the field at a Secret without one that is enabled and not expired. With `field` `extensions`, a [call of an extension](extensions.md#secrets) names a Secret that is missing, disabled or expired. An access tag gives no warning there, because the extension reads the Secret and not the workflow; such a call ends `access_denied` when it runs. |
 | `highlight_in_group` | `inspect_fields` | The step is inside a `w.group` or a `w.map`. Its value shows only when you inspect the job of that group or item, not the run. To show it for the run, return it from the group, and select the step outside that uses it. |
 | `highlight_unknown_step` | `inspect_fields` | The package has no such step. |
 | `highlight_never_shown` | `inspect_fields` | The name is a [credential's](http.md#fields-that-hold-credentials), such as `token` or `client_secret`, or it is `activity.log`, which only a recording holds. Inspecting the run never shows it. Return the value under another name if it isn't a credential, or remove the field. |
@@ -643,6 +646,7 @@ a person has to do when that is not a review:
 | `save_policy` | Save the policy again, which accepts the change, or change what the policy allows |
 | `publish_version` | The policy names another package than the published one, after a [rollback](#roll-back): publish that version again, or save the policy with the published one |
 | `fix_child` | The workflow of `blocking_child` can't be started: look at its status first, and at `allow_subflow` of its policy. The parent may need a save after that. |
+| `remove_access_tag` | An `acl:` or `segment:` tag on the workflow's own record blocks it: remove the tag |
 
 - Except for `fix_child`, `remedy` is about the workflow of the status, also
   when it has a `blocking_child`. With `save_policy`, `blocking_child` is the
@@ -782,8 +786,8 @@ release, so you can see whose work you approve:
   (`by`, `by_label`), when (`at_ms`) and the release it selected. `fields`
   names the policy fields that the save changed, never their values, and
   `added` and `removed` count grants as `grant_changes` does. `child` names
-  the child workflow when the save was to its policy, and `yours` marks your
-  own saves. It lists at most 32: `policy_saves_more` counts the saves left out,
+  the child workflow when the save was to its policy, `yours` marks your
+  own saves, and `first` the save that made the policy. It lists at most 32: `policy_saves_more` counts the saves left out,
   and saves that only changed a live control such as a pause are left out
   first.
 - `approval_taken_back`: the last approval that somebody took back since

@@ -47,8 +47,9 @@ stop, a revocation or a deadline takes nothing back. Before you close an
 incident, see [what the run changed](#see-what-a-run-changed).
 `run obligations` lists the undo steps that runs still owe, each with the
 `workflow` of its run.
-For someone who may decide approvals, it also has the `operation` it undoes
-and its target as the approval showed it (`target_label`, `target_sensor`).
+For someone who may decide approvals, it also has the `operation` it undoes,
+the `extension` and `action` of an `extension.request@1`, and its target as
+the approval showed it (`target_label`, `target_sensor`).
 
 Each run also records `trigger` (`manual`, `dr`, `webhook`, `schedule`,
 `key` or `subflow`), and for keyed starts its `key`, its `source_oid` and
@@ -68,8 +69,24 @@ that the run waits for, the first to expire first. They include approvals
 inside a map or a group, and those of the child runs it waits for, at any
 depth. An approval of a child run has `run_id`: read and decide it with that
 ID. `more_approvals: true` says that the run waits for more than the list
-holds. These fields are absent when they are not known. Absent never means
+holds. When the live policy names who may decide an approval, `deciders`
+lists the first 5 of them and `deciders_more` how many more there are. For
+someone who may [settle unknown outcomes](#reconcile-an-unknown-write),
+`run list` also has `pending_outcomes`: up to 5 actions of the run or its
+child runs of which nobody knows whether they were done, each with its
+`job_id`, `effect_id`, `operation` and target, and the `run_id` of a child
+run. `more_outcomes: true` says that there may be more; `run jobs` lists them
+all. These fields are absent when they are not known. Absent never means
 zero or no.
+
+A run with a step that waits to be tried again, after a failure or a busy
+service, has `next_try_ms`: when the first of those steps is tried. A child
+run whose parent waits for its end has `ends_with_parent: true`: it is
+cancelled when the parent run ends. `run get` also has `step_data`, which
+says whether the inputs and outputs of the steps are kept for
+[`run io`](#find-one-job), by the policy the run began with: `kept` is `all`,
+`failed` (only if the run fails) or `none`, and `kept_until_ms` is when the
+oldest of them is deleted.
 
 ## Find and inspect runs
 
@@ -300,15 +317,22 @@ missing, or say a later time.
 
 After more than 5 minutes a wait counts as long. `sandbox_waits` in the
 [health](#health) of the workflow then says how many of its runs wait that
-long and since when. `fleet attention --kind waiting_for_sandbox`
+long and since when. `sandbox_waiting_now` counts the same way from the first
+second of a wait. `fleet attention --kind waiting_for_sandbox`
 [lists these runs](multi-org.md#a-view-over-all-organizations) in all your
-organizations.
+organizations, with `--longest-wait` the one that has waited longest first.
+
+`run get` also has `sandbox_wait_ms`: how long, so far, at least one step of
+the run waited for a sandbox. Two steps that waited side by side count once,
+and the steps of its child runs don't count. It is absent when no step waited.
 
 - Waiting does not use up the step's timeout or a retry attempt. The timeout
   starts when the sandbox has the code and its input.
 - Only the end of the run, or of the `map`, `group` or child workflow around
   the step, ends the wait. The job is then `timed_out` with the reason
-  `deadline`, or `cancelled`.
+  `deadline`, or `cancelled`. A job in a `map` or a `group` has `within`: the
+  `step_id` of the nearest one around it, and its `deadline_ms`. The step ends
+  then too, whatever time it has left itself.
 
 ### Job states
 
@@ -429,9 +453,10 @@ When the caller's scopes cannot be read, these are refused with
 `unavailable` and `ENGINE_UNAVAILABLE` instead: try again.
 
 Health events and messages about approvals go to people whom Workflows does
-not know, so they say less for everybody. The events have no `key`, `subject`
-or failure `reason` of a restricted run, and no `effect_id` for a step in a
-`w.map`. The messages do not say which action waits. `fleet attention` and
+not know, so they say less for everybody. The events have no `key`, `subject`,
+failure `reason` or `detail_code` of a restricted run. For a step in a
+`w.map` they have no `effect_id` or `obligation_id`, and the path in `at` is
+empty. The messages do not say which action waits. `fleet attention` and
 `fleet stop-changes` do not say what a restricted run is about, also to a
 member of the scope. Open the run to see it.
 
@@ -744,7 +769,7 @@ limacharlie --oid "$OID" workflow queue list score-entity
 ```
 
 `health get` (`GET /health/{workflow}`, `workflow.run.get`) returns
-`active`, `waiting`, `sandbox_waits`, `pending_keys`, `queued_events`,
+`active`, `waiting`, `sandbox_waits`, `sandbox_waiting_now`, `pending_keys`, `queued_events`,
 `oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
 `failures_last_hour`, `denied_last_hour`, `refusals_last_hour` per limit,
 `starts_waiting_for_limit`, `rule_faults` (rule starts that
@@ -758,8 +783,9 @@ the organization.
 minutes. `runs` counts them, `since_ms` is since when the oldest of these
 waits goes on, and `at_least` says that the organization had more waiting
 steps than one read covers, so there may be more. The field is missing when
-no run waits that long. The numbers are cheap to poll every minute for
-dashboards.
+no run waits that long. `sandbox_waiting_now` has the same fields for the
+top-level runs with a step that waits for a sandbox now, however briefly. The
+numbers are cheap to poll every minute for dashboards.
 
 The `*_last_hour` numbers count the previous UTC clock hour and the
 current one so far, so they cover between one and two hours.
@@ -895,7 +921,8 @@ the shorter window it states.
 `recent_runs` lists up to 20 of the workflow's latest runs, newest first, each
 with `run_id`, `state` and `created_ms`. A run that ended without
 succeeding also has `reason`, the same code as the run's own
-[reason](#why-a-run-failed), never a sentence. A run whose content is under
+[reason](#why-a-run-failed), never a sentence. A run with a step that waits
+to be tried again has `next_try_ms`, as in `run get`. A run whose content is under
 an access scope you don't hold, from a
 [rule match on restricted content](triggers.md#from-a-dr-rule), has no
 `reason` here, nor in the fleet lists.
@@ -1134,8 +1161,10 @@ respond:
 
 The fields are under `event/`, and `routing/event_type` names the event.
 For a [restricted run](#restricted-runs), `workflow_run_failed` has no
-`reason` or `subject`, and `workflow_run_unclear` has no `effect_id` for a
-step in a `w.map`. `workflow_trigger_refused` can come several times a minute for the same rule.
+`reason`, `detail_code` or `subject`, `workflow_failure_handled` has no
+`reason` or `detail_code`, and for a step in a `w.map`,
+`workflow_run_unclear` has no `effect_id` or `obligation_id`, and the path in
+`at` is empty. `workflow_trigger_refused` can come several times a minute for the same rule.
 To get fewer detections for it, take it out of this rule's `events` and use
 the rule with `suppression` in [refused starts](triggers.md#refused-starts).
 
@@ -1386,8 +1415,9 @@ The policy can narrow this to named people with
 [`approvers`](requests.md#choose-who-may-approve). Somebody who is not on the
 list is refused with `DECIDER_NOT_ALLOWED` and the field `approvers`. The
 approval's `deciders` shows who may decide, who is added at an escalation
-(`escalation_entries`, at `escalates_at_ms`), and
-[whether you may decide now](#whether-you-may-decide).
+(`escalation_entries`, at `escalates_at_ms`), and the approval says
+[whether you may decide now](#whether-you-may-decide). `run list` shows the
+first 5 who may decide each pending approval in its `deciders`.
 
 Each person votes once. If an approval needs several votes, each must come
 from a different person, and whoever started the run may be one of them. A
@@ -1407,15 +1437,16 @@ A release review and a run approval are separate decisions.
 
 #### Whether you may decide
 
-Each of a run's `pending_approvals` (`run list`, `run get`) and the
-`deciders` of `run approval` have `may_decide`. When it is `false`,
+Each of a run's `pending_approvals` (`run list`, `run get`) and the approval
+that `run approval` shows have `may_decide`, also when no policy names
+`approvers`: whoever voted already may not vote again. When it is `false`,
 `cannot_decide` says why. A decision that is refused with
 `DECIDER_NOT_ALLOWED` has the same word in `cannot_decide`:
 
 | `cannot_decide` | You |
 | --- | --- |
 | `not_listed` | are not one of the policy's `approvers`, and no escalation adds you |
-| `not_yet` | may decide once the approval is escalated to you: at `may_decide_from_ms` of the pending approval, or `escalates_at_ms` of `deciders` |
+| `not_yet` | may decide once the approval is escalated to you, at `may_decide_from_ms` |
 | `already_voted` | voted on this approval already, with any of your keys |
 | `unnamed` | are somebody of whom the platform cannot tell who they are |
 
