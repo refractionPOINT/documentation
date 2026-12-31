@@ -408,8 +408,10 @@ the key.
 A key belongs to the organization, the account that the connection acts as,
 and the operation, not to one workflow. Two workflows that send the same operation
 through the same account with the same key share it, also under other
-connection names. An `http.send@1` key is the exception: it belongs to one
-workflow.
+connection names. Keys of `http.send@1` and `extension.request@1` are the
+exceptions: they belong to one workflow. An `extension.request@1` key also
+counts for one action of one extension only; see
+[Call an extension](extensions.md#business-keys).
 
 - The same key with the same request returns the first result.
 - The same key with a different request is refused, and the step ends with

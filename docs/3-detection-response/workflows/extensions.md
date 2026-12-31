@@ -257,8 +257,8 @@ quotes.
 
 ## When a call is refused
 
-The step ends with one of these reasons. Except for `extension_refused` and
-`extension_not_reached`, nothing reached the extension.
+The step ends with one of these reasons. Except for `extension_refused`,
+nothing reached the extension.
 
 | Reason | Meaning |
 | --- | --- |
@@ -333,8 +333,9 @@ without an observation stops the case and names the extension and the
 action. In pytest, fake the read with `fakes.reads["open_ticket"]` and the
 request with `fakes.effects["extension.request@1"]`, with the answer's
 fields, such as `{"data": {"number": "SD-1042"}}`. A test holds the answer to
-the same limits and refusals as a run. A JSON suite gives the extension's
-refusal like this:
+the same limits and refusals as a run. Raise
+`Fault("failed", "extension_refused", response={"message": "The queue is closed."})`
+for the extension's refusal. A JSON suite gives it like this:
 
 ```json
 {"status": "failed", "code": "extension_refused", "value": {"message": "The queue is closed."}}

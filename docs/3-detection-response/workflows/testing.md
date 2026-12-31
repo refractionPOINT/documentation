@@ -147,7 +147,7 @@ def test_shadow_mode_scores_without_saving():
 | `fakes.events.at(offset_ms, value, flush=False)` | Queue a keyed event at a virtual time |
 | `fakes.signals[name] = value`, `fakes.signals.at(offset_ms, name, value, by=None)` | Answer `w.signal`. `by` names who answered. |
 | `fakes.tables.define(alias, definition)`, `fakes.tables[alias][key] = value` | Define, seed and read tables |
-| `Fault(status, code)` | Raise from a fake to fail that step, for example `Fault("failed", "not_sent")`. An `http_refused` also takes `response={"status": 422, "json": {...}}`, what the service answered. |
+| `Fault(status, code)` | Raise from a fake to fail that step, for example `Fault("failed", "not_sent")`. An `http_refused` also takes `response={"status": 422, "json": {...}}`, what the service answered, and an `extension_refused` `response={"message": "..."}`, the extension's words. |
 | `fakes.table_faults["step_id"] = Fault(...)` | Fail a table step |
 | `run.state`, `run.output`, `run.intents`, `run.effects`, `run.logs` | Assertions |
 | `run.step(id)` | A step that ran: `.state`, `.output`, `.reason`, `.branch` (`"then"` or `"else"`, or `"error"` when an [`except Failed`](failures.md) handler took over), `.failure` (the reason then) and `.attempts`. Raises `KeyError` for a step that did not run. |
@@ -301,11 +301,12 @@ the fake answers. Too many addresses for `ip.locate@1` end the step with
 cannot answer now ends the step with `invalid_request`. The case that `run.to_case` writes then has that refusal.
 
 In the [JSON suite](#the-json-suite), a refused read or effect has the result
-`{"status": "failed", "code": "sensor_not_found"}` and no `value`. One
-exception: an effect refused with `case_merged` can name the case that
+`{"status": "failed", "code": "sensor_not_found"}` and no `value`. Three
+refusals carry one. An effect refused with `case_merged` can name the case that
 remains, `{"status": "failed", "code": "case_merged", "value": {"merged_into": 9}}`,
-and a map item then carries it as `merged_into`. A `Fault` cannot say this:
-write it in the suite.
+and a map item then carries it as `merged_into`. `http_refused` has
+[the service's answer](http.md#tests), and `extension_refused` has
+[the extension's words](extensions.md#tests), `{"message": "..."}`.
 
 A read whose last try got an error answer is
 `{"status": "failed", "code": "unknown", "value": {"status": 500}}`, for
