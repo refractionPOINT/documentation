@@ -15,15 +15,19 @@ In ConnectWise, open **System → Members → API Members** and create an API me
 
 Use this member only for LimaCharlie. [Case mirroring](#case-mirroring) needs to tell its changes from those of your staff.
 
-### 2. Subscribe to the extension
+### 2. Get a ConnectWise client ID
+
+ConnectWise requires a client ID on every API request. It names the integration and is not a secret. Sign in at [developer.connectwise.com/ClientID](https://developer.connectwise.com/ClientID), register an integration and copy its client ID.
+
+### 3. Subscribe to the extension
 
 Subscribe to `ext-connectwise` from the LimaCharlie **Marketplace** (Extensions → Add-Ons).
 
-### 3. Store the private key
+### 4. Store the private key
 
 In **Secrets Manager**, create a secret (for example `connectwise-private-key`) with the private key as its value.
 
-### 4. Configure the extension
+### 5. Configure the extension
 
 In **Extensions → ext-connectwise → Configuration**, fill in:
 
@@ -32,8 +36,8 @@ In **Extensions → ext-connectwise → Configuration**, fill in:
 | `instance_url` | yes | The address of your ConnectWise server. For ConnectWise's cloud, the API host of your region, such as `api-na.myconnectwise.net`. For your own server, its host name. It must be reachable from the internet over https. |
 | `company_id` | yes | The company ID you type on the ConnectWise login page. It is your own company, not one of your customers. |
 | `public_key` | yes | The public key from step 1. |
-| `private_key` | yes | A reference to the secret from step 3, such as `hive://secret/connectwise-private-key`. |
-| `client_id` | no | Your own client ID from [developer.connectwise.com](https://developer.connectwise.com/ClientID). Leave it empty to use LimaCharlie's. |
+| `private_key` | yes | A reference to the secret from step 4, such as `hive://secret/connectwise-private-key`. |
+| `client_id` | yes | The client ID from step 2. |
 | `default_company` | no | The customer company for new tickets that do not name one. |
 | `default_board` | no | The service board for new tickets that do not name one. |
 | `default_priority` | no | The priority for new tickets that do not name one. |
