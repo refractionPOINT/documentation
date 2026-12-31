@@ -1,0 +1,79 @@
+{#-
+  Top navigation with drop-downs.
+
+  The site has fifteen top-level sections, which is too many for one row.
+  This template shows them as a few groups; each group opens a menu of its
+  sections. Only the top bar changes: the `nav` in mkdocs.yml, the side
+  navigation, the breadcrumbs and every address stay as they are.
+
+  To move a section, edit `layout` below. An entry is either a section's
+  title exactly as written in mkdocs.yml (shown as a plain link) or a group
+  with a label and a list of section titles. A section that is not named
+  here is still shown, as a plain link at the end, so a new section can
+  never go missing from the bar.
+
+  docs/assets/javascripts/top-menu.js opens and closes the menus, one at a
+  time. Without script they open on hover and on keyboard focus.
+-#}
+{% set layout = [
+  "Home",
+  "Getting Started",
+  {"label": "Infrastructure", "items": ["Sensors", "Detection & Response", "Data & Queries", "Workflows (Experimental)", "Integrations"]},
+  {"label": "Security products", "items": ["Cloud Security", "Email Security", "Apps"]},
+  {"label": "Developers & AI", "items": ["Developer Guide", "AI Sessions"]},
+  {"label": "Reference", "items": ["Reference", "Administration", "Release Notes"]},
+] %}
+
+{%- macro leaf_url(item) -%}
+  {%- if item.children -%}{{ leaf_url(item.children | first) }}{%- else -%}{{ item.url | url }}{%- endif -%}
+{%- endmacro -%}
+
+{%- macro plain(item) -%}
+  <li class="md-tabs__item{% if item.active %} md-tabs__item--active{% endif %}">
+    <a href="{{ leaf_url(item) }}" class="md-tabs__link">{{ item.title }}</a>
+  </li>
+{%- endmacro -%}
+
+{%- set by_title = {} -%}
+{%- for nav_item in nav.items -%}{%- set _ = by_title.update({nav_item.title: nav_item}) -%}{%- endfor -%}
+{%- set used = [] -%}
+
+<nav class="md-tabs" aria-label="{{ lang.t('tabs') }}" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      {% for entry in layout %}
+        {% if entry is string %}
+          {% if entry in by_title %}
+            {% set _ = used.append(entry) %}
+            {{ plain(by_title[entry]) }}
+          {% endif %}
+        {% else %}
+          {% set members = [] %}
+          {% set state = namespace(active=false) %}
+          {% for title in entry["items"] %}
+            {% if title in by_title %}
+              {% set _ = members.append(by_title[title]) %}
+              {% set _ = used.append(title) %}
+              {% if by_title[title].active %}{% set state.active = true %}{% endif %}
+            {% endif %}
+          {% endfor %}
+          {% if members %}
+            <li class="md-tabs__item lc-menu{% if state.active %} md-tabs__item--active{% endif %}">
+              <button type="button" class="md-tabs__link lc-menu__button" aria-expanded="false">{{ entry.label }}</button>
+              <ul class="lc-menu__list" aria-label="{{ entry.label }}">
+                {% for member in members %}
+                  <li><a href="{{ leaf_url(member) }}" class="lc-menu__link{% if member.active %} lc-menu__link--active{% endif %}">{{ member.title }}</a></li>
+                {% endfor %}
+              </ul>
+            </li>
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+      {% for nav_item in nav.items %}
+        {% if nav_item.title not in used %}
+          {{ plain(nav_item) }}
+        {% endif %}
+      {% endfor %}
+    </ul>
+  </div>
+</nav>

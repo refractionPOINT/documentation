@@ -1,239 +1,297 @@
-/* LimaCharlie Custom Branding */
-/* Brand Colors (from official brand guide):
-   - LC Blue 1 (Dark Navy):     #0D1B2A - backgrounds, headers
-   - LC Blue 2:                 #1B263B - secondary dark
-   - LC Blue 3:                 #415A77 - tertiary
-   - LC Blue 4 (Primary Blue):  #2563EB - main brand color, logo
-   - LC Blue 5:                 #60A5FA - light accent
-   - LC Blue 6:                 #BFDBFE - lightest
-   - LC Pink 1:                 #831843 - dark CTA
-   - LC Pink 2:                 #BE185D - medium CTA
-   - LC Pink 3 (CTA):           #E91E63 - primary CTA/accent
-   - LC White:                  #FFFFFF
-*/
+/* LimaCharlie docs, in the design language of the new website.
+   Rules carried over from the site:
+   - Square corners on everything. One-pixel lines. No shadows.
+   - Navy for text and for the outline of closed boxes; light grey for lines inside things.
+   - Brand blue for the main button, marks, and code. Pink is the accent: links, the current page, AI-only parts.
+   - A closed box is white with a 1px navy outline. No coloured top rule on boxes.
+   - A link in a sentence is pink with no underline; the underline appears on hover.
+   - Code is blue, grey, and navy. No pink in code.
+   - Small labels are Geist Mono capitals. Headings are Geist Light. */
+
+/* Material's font setting loads weights 300, 400 and 700 only. The labels, tabs and
+   buttons below are set in 500, so load it here. */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@500&family=Geist+Mono:wght@500&display=swap');
 
 :root {
-  /* Light mode custom colors */
-  --md-primary-fg-color: #0D1B2A;
-  --md-primary-fg-color--light: #1B263B;
-  --md-primary-fg-color--dark: #0A1220;
+  --lc-navy: #00183C;
+  --lc-dark: #123C78;
+  --lc-blue: #2778C6;
+  --lc-pink: #FF00A0;
+  --lc-page: #F0F6FC;
+  --lc-line: #CCD2D8;
+  --lc-grey: #54575A;
+  --lc-grey2: #7A8794;
+  --lc-mono: "Geist Mono", ui-monospace, Menlo, monospace;
 
-  /* Primary brand blue for links and highlights */
-  --md-accent-fg-color: #2563EB;
-  --md-accent-fg-color--transparent: #2563EB1a;
-
-  /* Links - explicit color for light mode visibility */
-  --md-typeset-a-color: #2563EB;
-
-  /* CTA pink for buttons */
-  --lc-cta-color: #E91E63;
-  --lc-cta-color--hover: #BE185D;
-
-  /* Custom typography scale */
   --md-typeset-font-size: 0.8rem;
+  --md-shadow-z1: none;
+  --md-shadow-z2: none;
+  --md-shadow-z3: none;
 }
 
+/* ---------- colours: light (the default look) ---------- */
+[data-md-color-scheme="default"] {
+  --lc-box: #FFFFFF;
+  --lc-outline: var(--lc-navy);
+  --lc-rule: var(--lc-line);
+  --lc-soft: #F7FAFE;
+  --lc-tint: #E7EDF3;
+  --lc-label: var(--lc-dark);
+
+  --md-primary-fg-color: #FFFFFF;            /* header and tabs background */
+  --md-primary-fg-color--light: #FFFFFF;
+  --md-primary-fg-color--dark: #FFFFFF;
+  --md-primary-bg-color: var(--lc-navy);     /* header text */
+  --md-primary-bg-color--light: var(--lc-grey2);
+
+  --md-default-bg-color: var(--lc-page);
+  --md-default-fg-color: var(--lc-navy);
+  --md-default-fg-color--light: var(--lc-grey);
+  --md-default-fg-color--lighter: var(--lc-grey2);
+  --md-default-fg-color--lightest: var(--lc-line);
+  --md-typeset-color: var(--lc-navy);
+  --md-typeset-a-color: var(--lc-pink);
+  --md-accent-fg-color: var(--lc-pink);
+  --md-accent-fg-color--transparent: rgba(255, 0, 160, .08);
+
+  --md-code-bg-color: #FFFFFF;
+  --md-code-fg-color: var(--lc-navy);
+  --md-code-hl-color: rgba(39, 120, 198, .12);
+  --md-code-hl-keyword-color: var(--lc-blue);
+  --md-code-hl-name-color: var(--lc-navy);
+  --md-code-hl-function-color: var(--lc-dark);
+  --md-code-hl-constant-color: var(--lc-dark);
+  --md-code-hl-special-color: var(--lc-dark);
+  --md-code-hl-string-color: var(--lc-grey);
+  --md-code-hl-number-color: var(--lc-blue);
+  --md-code-hl-operator-color: var(--lc-grey2);
+  --md-code-hl-punctuation-color: var(--lc-grey2);
+  --md-code-hl-comment-color: var(--lc-grey2);
+  --md-code-hl-variable-color: var(--lc-navy);
+  --md-code-hl-generic-color: var(--lc-grey);
+
+  --md-footer-bg-color: #FFFFFF;
+  --md-footer-bg-color--dark: #FFFFFF;
+  --md-footer-fg-color: var(--lc-navy);
+  --md-footer-fg-color--light: var(--lc-grey);
+  --md-footer-fg-color--lighter: var(--lc-grey2);
+}
+
+/* ---------- colours: dark (same shapes, soft black page) ----------
+   The same dark mode as the web app: a soft black page, dark grey boxes, grey lines,
+   text a step softer than white. Not navy. */
 [data-md-color-scheme="slate"] {
-  /* Dark mode - use LC Blue palette for backgrounds */
-  --md-primary-fg-color: #0D1B2A;
-  --md-primary-fg-color--light: #1B263B;
-  --md-primary-fg-color--dark: #0A1220;
+  --lc-page: #181B1E;
+  --lc-box: #303336;
+  --lc-outline: #727578;
+  --lc-rule: #54575A;
+  --lc-soft: #26292C;
+  --lc-tint: #3E4144;
+  --lc-label: #A5ABB1;
 
-  /* Accent - use bright blue for better dark mode visibility */
-  --md-accent-fg-color: #60A5FA;
-  --md-accent-fg-color--transparent: #60A5FA1a;
+  --md-primary-fg-color: var(--lc-page);
+  --md-primary-fg-color--light: var(--lc-page);
+  --md-primary-fg-color--dark: var(--lc-page);
+  --md-primary-bg-color: #D9E0E7;
+  --md-primary-bg-color--light: #A5ABB1;
 
-  /* CTA pink */
-  --lc-cta-color: #E91E63;
-  --lc-cta-color--hover: #F472B6;
+  --md-default-bg-color: var(--lc-page);
+  --md-default-fg-color: #D9E0E7;
+  --md-default-fg-color--light: #A5ABB1;
+  --md-default-fg-color--lighter: #9AA0A6;
+  --md-default-fg-color--lightest: #54575A;
+  --md-typeset-color: #D9E0E7;
+  --md-typeset-a-color: #FF4DBC;
+  --md-accent-fg-color: #FF4DBC;
+  --md-accent-fg-color--transparent: rgba(255, 77, 188, .12);
 
-  /* Enhanced dark mode backgrounds using LC Blue tones */
-  --md-default-bg-color: #0A1220;
-  --md-default-bg-color--light: #0D1B2A;
-  --md-default-bg-color--lighter: #1B263B;
-  --md-default-bg-color--lightest: #415A77;
+  --md-code-bg-color: #303336;
+  --md-code-fg-color: #D9E0E7;
+  --md-code-hl-keyword-color: #5ABEF0;
+  --md-code-hl-name-color: #D9E0E7;
+  --md-code-hl-function-color: #A5D8F5;
+  --md-code-hl-constant-color: #A5D8F5;
+  --md-code-hl-special-color: #A5D8F5;
+  --md-code-hl-string-color: #C2C8CE;
+  --md-code-hl-number-color: #5ABEF0;
+  --md-code-hl-operator-color: #9AA0A6;
+  --md-code-hl-punctuation-color: #9AA0A6;
+  --md-code-hl-comment-color: #9AA0A6;
+  --md-code-hl-variable-color: #D9E0E7;
+  --md-code-hl-generic-color: #C2C8CE;
 
-  /* Code blocks - darker navy for better contrast */
-  --md-code-bg-color: #0A1220;
-  --md-code-fg-color: #BFDBFE;
-
-  /* Links with blue accent */
-  --md-typeset-a-color: #60A5FA;
+  --md-footer-bg-color: var(--lc-page);
+  --md-footer-bg-color--dark: var(--lc-page);
 }
+/* Linked code is brand blue in light mode; that blue is 3.8 to 1 on soft black. */
+[data-md-color-scheme="slate"] .md-typeset a code { color: #5ABEF0; }
 
-/* Light mode link underlines for better visibility */
-[data-md-color-scheme="default"] .md-typeset a {
-  text-decoration: underline;
-  text-decoration-color: rgba(37, 99, 235, 0.4);
-  text-underline-offset: 0.15em;
-}
+/* ---------- type ---------- */
+.md-typeset h1, .md-typeset h2 { font-weight: 300; letter-spacing: -.035em; color: var(--md-default-fg-color); }
+.md-typeset h1 { font-size: 2.3rem; line-height: 1.05; margin-bottom: 1.4rem; }
+.md-typeset h2 { font-size: 1.55rem; line-height: 1.1; margin-top: 2.6em; padding-top: 1.3em; border-top: 1px solid var(--lc-rule); }
+.md-typeset h3 { font-weight: 400; font-size: 1.1rem; letter-spacing: -.015em; }
+.md-typeset h4, .md-typeset h5 { font-weight: 500; letter-spacing: 0; }
+.md-typeset h5 { font-family: var(--lc-mono); font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; color: var(--lc-label); }
 
-[data-md-color-scheme="default"] .md-typeset a:hover {
-  text-decoration-color: rgba(37, 99, 235, 1);
-}
+/* Links in running text: pink, no underline; the underline appears on hover (the site's rule for a link inside a sentence). */
+.md-typeset a { text-decoration: none; }
+.md-typeset a:hover { color: var(--md-typeset-a-color); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.md-typeset a code { color: var(--lc-blue); }
+.md-typeset .headerlink:hover, .md-typeset .md-button:hover, .md-typeset .tabbed-labels a:hover, .md-typeset .lc-map a:hover { text-decoration: none; }
 
-/* Exclude nav, header, footer, and button links from underline */
-[data-md-color-scheme="default"] .md-nav a,
-[data-md-color-scheme="default"] .md-header a,
-[data-md-color-scheme="default"] .md-footer a,
-[data-md-color-scheme="default"] .md-button,
-[data-md-color-scheme="default"] .md-tabs a,
-[data-md-color-scheme="default"] .md-source {
-  text-decoration: none;
-}
+/* ---------- header, tabs, search ---------- */
+.md-header { border-bottom: 1px solid var(--lc-rule); }
+.md-header--shadow { box-shadow: none; }
+.md-header__button.md-logo img, .md-header__button.md-logo svg { height: 1.5rem; }
+.md-header__title { font-family: var(--lc-mono); font-size: .62rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--md-primary-bg-color--light); }
+.md-tabs { border-bottom: 1px solid var(--lc-rule); }
+.md-tabs__link { font-size: .7rem; font-weight: 500; opacity: 1; color: var(--md-primary-bg-color); margin-top: .7rem; }
+.md-tabs__item { height: 2.3rem; }
+.md-tabs__link:hover, .md-tabs__item--active .md-tabs__link { color: var(--md-accent-fg-color); }
+.md-tabs__item--active { box-shadow: inset 0 -2px 0 var(--md-accent-fg-color); }
+.md-search__form { border-radius: 0; background: transparent; border: 1px solid var(--lc-outline); height: 1.9rem; }
+.md-search__form:hover { background: transparent; }
+.md-search__input { font-size: .7rem; }
+.md-search__input::placeholder, .md-search__icon { color: var(--md-primary-bg-color--light) !important; }
+[data-md-toggle="search"]:checked ~ .md-header .md-search__form { border-radius: 0; background: var(--lc-box); box-shadow: none; }
+.md-search__output { border-radius: 0; border: 1px solid var(--lc-outline); border-top: 0; }
+.md-search__scrollwrap { background: var(--lc-box); }
+.md-search-result__meta { background: var(--lc-soft); font-family: var(--lc-mono); font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; }
+.md-search-result mark { background: var(--md-accent-fg-color--transparent); color: inherit; }
+.md-source { font-size: .6rem; }
 
-/* Custom heading styles */
-h1, h2, h3, h4, h5, h6,
-.md-header__topic,
-.md-nav__title {
-  font-family: "Rubik", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
+/* ---------- top navigation drop-downs (overrides/partials/tabs.html) ----------
+   A group opens a closed white box under its label. Nothing else on the page moves. */
+.md-tabs, .md-tabs__list { overflow: visible; contain: none; }
+.md-tabs__item.lc-menu { position: relative; }
+.md-tabs .lc-menu__button { display: flex; align-items: center; gap: .4rem; padding: 0; background: none; border: 0; font-family: inherit; }
+.md-tabs .lc-menu__button::after { content: ""; width: .32rem; height: .32rem; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateY(-.1rem) rotate(45deg); }
+.md-tabs .lc-menu--open .lc-menu__button, .md-tabs .lc-menu__button:hover { color: var(--md-accent-fg-color); }
+.md-tabs .lc-menu__button { cursor: pointer; }
+.md-tabs .lc-menu__list { display: none; position: absolute; top: 100%; left: 0; z-index: 5; min-width: 13rem; margin: 0; padding: .4rem 0; list-style: none; background: var(--lc-box); border: 1px solid var(--lc-outline); }
+[dir] .md-tabs .lc-menu__list { margin-left: -.1rem; }
+/* assets/javascripts/top-menu.js opens one menu at a time. Without script, hover and keyboard focus open them. */
+.md-tabs .lc-menu--open .lc-menu__list, .no-js .md-tabs .lc-menu:hover .lc-menu__list, .no-js .md-tabs .lc-menu:focus-within .lc-menu__list { display: block; }
+.md-tabs .lc-menu__link { display: block; padding: .5rem 1rem; font-size: .7rem; font-weight: 400; white-space: nowrap; color: var(--md-default-fg-color); }
+.md-tabs .lc-menu__link:hover, .md-tabs .lc-menu__link:focus-visible, .md-tabs .lc-menu__link--active { color: var(--md-accent-fg-color); }
+.md-tabs .lc-menu__link--active { font-weight: 500; }
 
-/* Enhanced code block styling */
-.md-typeset pre > code {
-  border-radius: 0.4rem;
-}
+/* ---------- side navigation and page contents ---------- */
+.md-nav { font-size: .7rem; }
+.md-nav__title, .md-nav--secondary .md-nav__title { font-family: var(--lc-mono); font-size: .58rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--md-default-fg-color--lighter); }
+.md-nav__item--section > .md-nav__link { font-family: var(--lc-mono); font-size: .58rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--md-default-fg-color--lighter); }
+.md-nav__link:hover, .md-nav__link:focus { color: var(--md-accent-fg-color); }
+.md-nav__link--active, .md-nav__item .md-nav__link--active { color: var(--md-accent-fg-color); font-weight: 500; }
+.md-path { font-family: var(--lc-mono); font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; }
 
-.md-typeset code {
-  background-color: var(--md-code-bg-color);
-  border-radius: 0.25rem;
-  padding: 0.15em 0.4em;
-  font-size: 0.85em;
-}
+/* ---------- code ---------- */
+.md-typeset code { border-radius: 0; background: var(--lc-tint); color: var(--lc-label); border: 0; padding: .12em .35em; font-size: .86em; }
+.md-typeset pre > code { background: var(--lc-box); color: var(--md-code-fg-color); }
+.md-typeset pre > code { border: 1px solid var(--lc-outline); border-radius: 0; padding: 1em 1.1em; font-size: .72rem; line-height: 1.7; }
+.md-typeset .highlight span.filename { border-radius: 0; background: var(--lc-box); border: 1px solid var(--lc-outline); border-bottom: 0; font-family: var(--lc-mono); font-size: .58rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--md-default-fg-color--lighter); }
+.md-typeset :is(h1, h2, h3, h4, h5, h6) code, .md-typeset a code { border: 0; padding: 0; background: none; }
+.md-clipboard { color: var(--md-default-fg-color--lighter); }
+.md-clipboard:hover { color: var(--md-accent-fg-color); }
 
-/* Improved table styling */
-.md-typeset table:not([class]) {
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: 0.4rem;
-  overflow: hidden;
-}
+/* ---------- tables: a closed box, mono capitals in the head, grey lines between rows ---------- */
+.md-typeset table:not([class]) { border: 1px solid var(--lc-outline); border-radius: 0; background: var(--lc-box); font-size: .72rem; }
+.md-typeset table:not([class]) th { background: var(--lc-box); color: var(--lc-label); border-bottom: 1px solid var(--lc-outline); font-family: var(--lc-mono); font-size: .58rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
+.md-typeset table:not([class]) td { border-top: 1px solid var(--lc-rule); }
+/* A light line between columns, as in the site's tables */
+.md-typeset table:not([class]) :is(th, td) + :is(th, td) { border-left: 1px solid var(--lc-rule); }
+.md-typeset table:not([class]) tbody tr:hover { background: var(--lc-soft); box-shadow: none; }
 
-.md-typeset table:not([class]) th {
-  background-color: var(--md-primary-fg-color);
-  color: var(--md-primary-bg-color);
-  font-weight: 600;
-  text-transform: uppercase;
-  font-size: 0.75rem;
-  letter-spacing: 0.05em;
-}
+/* ---------- notes: a closed navy box; the kind is told by the mark's colour (blue, or pink for a warning) ---------- */
+.md-typeset .admonition, .md-typeset details { border: 1px solid var(--lc-outline); border-radius: 0; background: var(--lc-box); font-size: .74rem; }
+/* The theme colours each kind of note's outline; here every note keeps the navy outline. */
+.md-typeset :is(.admonition, details)[class] { border-color: var(--lc-outline); box-shadow: none; }
+.md-typeset .admonition-title, .md-typeset summary { background: none !important; font-family: var(--lc-mono); font-size: .6rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; padding-top: .9rem; padding-bottom: .2rem; }
+.md-typeset .admonition-title::before, .md-typeset summary::before { top: .95rem; background-color: var(--lc-blue) !important; }
+.md-typeset :is(.warning, .caution, .attention, .danger, .error, .failure, .bug) > :is(.admonition-title, summary)::before { background-color: var(--lc-pink) !important; }
 
-/* Admonition enhancements */
-.md-typeset .admonition,
-.md-typeset details {
-  border-left: 0.2rem solid var(--md-accent-fg-color);
-  border-radius: 0.4rem;
-}
+/* ---------- cards, buttons, tabs in content ---------- */
+.md-typeset .grid.cards > :is(ul, ol) > li, .md-typeset .grid > .card { border: 1px solid var(--lc-outline); border-radius: 0; background: var(--lc-box); padding: 1.1rem 1.2rem 1.2rem; transition: none; }
+.md-typeset .grid.cards > :is(ul, ol) > li:hover, .md-typeset .grid > .card:hover { border-color: var(--lc-outline); box-shadow: none; }
+.md-typeset .grid.cards > :is(ul, ol) > li > hr { margin: .7em 0; border-color: var(--lc-rule); }
+.md-typeset .grid.cards .twemoji, .md-typeset .grid.cards .lg { color: currentColor; }
+.md-typeset .md-button { border-radius: 0; border: 1px solid var(--lc-outline); color: var(--md-default-fg-color); font-family: var(--lc-mono); font-size: .62rem; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; padding: .75em 1.4em; }
+/* Focus is listed with hover: Material's own focus rule fills a button with the accent
+   colour, and pink is never a button fill. */
+.md-typeset .md-button:is(:hover, :focus) { background: var(--md-default-fg-color); border-color: var(--md-default-fg-color); color: var(--md-default-bg-color); }
+.md-typeset .md-button--primary { background: var(--lc-blue); border-color: var(--lc-blue); color: #fff; }
+.md-typeset .md-button--primary:is(:hover, :focus) { background: var(--lc-dark); border-color: var(--lc-dark); color: #fff; }
+.md-typeset .tabbed-labels > label { font-family: var(--lc-mono); font-size: .6rem; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; }
+.md-typeset .tabbed-labels::before { background: var(--md-accent-fg-color); }
+.md-typeset hr { border-bottom: 1px solid var(--lc-rule); }
+.md-typeset img { border-radius: 0; }
+.md-typeset kbd { border-radius: 0; box-shadow: none; border: 1px solid var(--lc-outline); background: var(--lc-box); }
 
-/* Search highlighting */
-.md-search-result__article--document .md-search-result__title {
-  color: var(--md-default-fg-color);
-  font-weight: 500;
-}
+/* ---------- footer ---------- */
+.md-footer { border-top: 1px solid var(--lc-outline); }
+.md-footer__link { opacity: 1; }
+.md-footer__title { font-weight: 400; }
+.md-footer__direction { font-family: var(--lc-mono); font-size: .56rem; letter-spacing: .12em; text-transform: uppercase; opacity: 1; color: var(--md-footer-fg-color--lighter); }
+.md-footer-meta { border-top: 1px solid var(--lc-rule); }
+.md-copyright { font-family: var(--lc-mono); font-size: .56rem; letter-spacing: .1em; text-transform: uppercase; color: var(--md-footer-fg-color--lighter); }
+[data-md-color-scheme="default"] .md-footer-meta .md-social__link svg, [data-md-color-scheme="default"] .md-footer-meta a { color: var(--lc-navy); fill: currentColor; }
+.md-top:is(:hover, :focus) { background: var(--md-default-fg-color); color: var(--md-default-bg-color); }
+.md-top { border-radius: 0; border: 1px solid var(--lc-outline); background: var(--lc-box); color: var(--md-default-fg-color); font-family: var(--lc-mono); font-size: .58rem; letter-spacing: .1em; text-transform: uppercase; }
 
-/* Navigation hover effects */
-.md-nav__link:hover {
-  color: var(--md-accent-fg-color);
-}
+/* Scroll bars in dark mode */
+[data-md-color-scheme="slate"] ::-webkit-scrollbar { width: .5rem; height: .5rem; }
+[data-md-color-scheme="slate"] ::-webkit-scrollbar-thumb { background-color: var(--md-default-fg-color--lightest); }
 
-.md-nav__link--active {
-  color: var(--md-accent-fg-color);
-  font-weight: 600;
-}
+/* ---------- width: the theme's default column (61rem) feels narrow on a desktop screen ---------- */
+.md-grid { max-width: 70rem; }
+/* On a desktop screen always keep a clear margin at both sides, however narrow the window. */
+@media screen and (min-width: 60em) { .md-grid { max-width: min(70rem, calc(100% - 7rem)); } }
 
-/* Button styling */
-.md-button {
-  border-radius: 0.3rem;
-  transition: all 0.2s ease;
-}
+/* ---------- home page ---------- */
+.md-typeset .lc-eyebrow { font-family: var(--lc-mono); font-size: .68rem; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--lc-label); margin: 1.5rem 0 1rem; }
+.md-typeset .lc-hero { max-width: 46rem; padding-bottom: 1rem; }
+.md-typeset .lc-hero h1 { font-size: 3.3rem; line-height: 1; letter-spacing: -.045em; margin: 0 0 1.6rem; }
+.md-typeset .lc-hero > p:not(.lc-eyebrow) { font-size: .92rem; line-height: 1.6; color: var(--md-default-fg-color--light); }
+.md-typeset .lc-hero .md-button { margin: .8rem .5rem 0 0; }
 
-.md-button--primary {
-  background-color: var(--lc-cta-color, #E91E63);
-  border-color: var(--lc-cta-color, #E91E63);
-}
+/* The map: one closed box, three labelled rows of linked parts. A cut top-right corner marks a part LimaCharlie provides. */
+.md-typeset .lc-map { border: 1px solid var(--lc-outline); background: var(--lc-box); padding: 1.4rem 1.5rem 1.6rem; }
+.md-typeset .lc-map__label { font-family: var(--lc-mono); font-size: .58rem; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--md-default-fg-color--lighter); margin: 1.4rem 0 .6rem; }
+.md-typeset .lc-map__label:first-child { margin-top: 0; }
+.md-typeset .lc-map__row ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; }
+.md-typeset .lc-map__row li { margin: 0; }
+.md-typeset .lc-map__row a { --cut-line: var(--lc-outline); display: block; position: relative; isolation: isolate; height: 100%; padding: .9rem 1.05rem .95rem; color: var(--md-default-fg-color--light); font-size: .68rem; line-height: 1.45; text-decoration: none;
+  /* The outline, cut corner included, is one even 1px line: an outline-coloured shape with the box colour laid 1px inside it. */
+  background: var(--cut-line); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%); }
+.md-typeset .lc-map__row a::before { content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--lc-box); clip-path: polygon(0 0, calc(100% - 9.41px) 0, 100% 9.41px, 100% 100%, 0 100%); }
+.md-typeset .lc-map__row a strong { display: block; font-size: .8rem; font-weight: 500; color: var(--md-default-fg-color); margin-bottom: .25rem; }
+.md-typeset .lc-map__row a:hover, .md-typeset .lc-map__row a.lc-ai { --cut-line: var(--md-accent-fg-color); }
+.md-typeset .lc-map__row a:hover { color: var(--md-default-fg-color--light); }
+.md-typeset .lc-map__row a:hover strong, .md-typeset .lc-map__row a.lc-ai strong { color: var(--md-accent-fg-color); }
+.md-typeset .lc-map__row--pipe ul { counter-reset: pipe; }
+.md-typeset .lc-map__row--pipe li { position: relative; }
+.md-typeset .lc-map__row--pipe li + li::before { content: ""; position: absolute; left: -.6rem; top: 50%; width: .6rem; border-top: 1px solid var(--lc-outline); }
+.md-typeset .lc-map__row--caps ul { display: flex; flex-wrap: wrap; gap: .5rem; }
+.md-typeset .lc-map__row--caps a { padding: .5rem .9rem; font-family: var(--lc-mono); font-size: .6rem; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--md-default-fg-color); }
+.md-typeset .lc-map__row--caps a:hover { color: var(--md-accent-fg-color); }
 
-.md-button--primary:hover {
-  background-color: var(--lc-cta-color--hover, #BE185D);
-  border-color: var(--lc-cta-color--hover, #BE185D);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(233, 30, 99, 0.3);
-}
+/* Plain link rows */
+.md-typeset .lc-links ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.8rem; }
+.md-typeset .lc-links li { margin: 0; }
+.md-typeset .grid.cards > ul > li > p:first-child strong { font-size: .85rem; font-weight: 500; }
 
-/* Enhanced hero section for index page - scoped to main content only */
-.md-content .md-typeset h1:first-of-type {
-  font-size: 1.8rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-  background: linear-gradient(135deg, #E91E63 0%, #2563EB 50%, #0D1B2A 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+@media screen and (max-width: 60em) {
+  .md-typeset .lc-hero h1 { font-size: 2.2rem; }
+  .md-typeset .lc-map__row ul { grid-template-columns: 1fr 1fr; }
+  .md-typeset .lc-map__row--pipe li + li::before { display: none; }
 }
+/* The theme indents every list item; the map and link rows are not lists to the eye. */
+[dir] .md-typeset .lc-map__row ul, [dir] .md-typeset .lc-links ul { margin: 0; padding: 0; }
+[dir] .md-typeset .lc-map__row ul li, [dir] .md-typeset .lc-links ul li { margin: 0; }
 
-/* Glassmorphic card effect for better visual hierarchy */
-.md-typeset .card {
-  background: var(--md-default-bg-color--light);
-  border: 1px solid var(--md-default-fg-color--lightest);
-  border-radius: 0.6rem;
-  padding: 1.5rem;
-  margin: 1rem 0;
-  backdrop-filter: blur(10px);
-}
-
-/* Footer customization */
-.md-footer {
-  background-color: var(--md-primary-fg-color);
-}
-
-.md-footer-meta {
-  background-color: var(--md-primary-fg-color--dark);
-}
-
-/* Top navigation tabs */
-.md-tabs {
-  background-color: var(--md-primary-fg-color);
-}
-
-/* Scrollbar styling for dark mode */
-[data-md-color-scheme="slate"] ::-webkit-scrollbar {
-  width: 0.5rem;
-  height: 0.5rem;
-}
-
-[data-md-color-scheme="slate"] ::-webkit-scrollbar-thumb {
-  background-color: var(--md-default-fg-color--lightest);
-  border-radius: 0.25rem;
-}
-
-[data-md-color-scheme="slate"] ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--md-accent-fg-color);
-}
-
-/* Responsive improvements */
-@media screen and (max-width: 76.25em) {
-  .md-nav--primary .md-nav__title[for="__drawer"] {
-    background-color: var(--md-primary-fg-color);
-  }
-}
-
-/* Code copy button enhancement */
-.md-clipboard {
-  color: var(--md-default-fg-color--light);
-}
-
-.md-clipboard:hover {
-  color: var(--md-accent-fg-color);
-}
-
-/* Version badge styling (if versioning is added later) */
-.md-version__current {
-  color: var(--md-accent-fg-color);
-}
-
-/* Search result highlighting */
-.md-search-result mark {
-  background-color: var(--md-accent-fg-color--transparent);
-  color: inherit;
-  text-decoration: none;
-}
+/* A prompt to copy: a labelled bar, and a blue prompt mark, so it reads as something you type. */
+.md-typeset .lc-prompt span.filename { margin: 0; padding: .55rem 1rem; display: flex; align-items: center; gap: .6rem; background: var(--lc-soft); }
+.md-typeset .lc-prompt span.filename::before { content: ""; width: .45rem; height: .45rem; background: var(--lc-blue); }
+.md-typeset .lc-prompt pre { margin: 0; }
+.md-typeset .lc-prompt pre > code { font-size: .82rem; padding: 1.1rem 1.2rem; color: var(--md-default-fg-color); }
+.md-typeset .lc-prompt pre > code > span::before { content: "> "; color: var(--lc-blue); font-weight: 500; }
