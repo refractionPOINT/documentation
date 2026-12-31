@@ -312,7 +312,8 @@ respond:
         - '{{ .event.reason }}'
 ```
 
-The event has `rule`, `workflow`, `reason` and `home_oid`. To hear only about
+The event has `rule`, `workflow`, `reason` and `home_oid`, and with
+`INPUT_INVALID` also `inputs_missing` or `key_missing`. To hear only about
 a field that a workflow needs and an alert lacks, match `event/reason` against
 `INPUT_INVALID` together with `op: exists` on `event/inputs_missing` or
 `event/key_missing`, since `INPUT_INVALID` alone also covers an input of the
@@ -534,9 +535,11 @@ in `rule_faults`, with a count, the rule of the last such start and the inputs
 it was about: `input_missing`, `input_invalid` and `key_missing`.
 `input_invalid` means that an input has another type or form than the schema
 takes, or isn't in it, or that the inputs of a start with a `key` are over
-16 KiB. Such large inputs are refused with `REQUEST_INVALID` and the field
-`inputs`. Inputs over 64 KiB never get this far: the rule refuses them first
-with `inputs_too_large`.
+16 KiB. Such large inputs are refused with `INPUT_INVALID` too. Inputs over
+64 KiB never get this far: the rule refuses them first with
+`inputs_too_large`. Inputs are looked at when the start is tried, so a start
+that waits for an [hourly limit](#alerts-above-an-hourly-limit) until it is
+too old counts as lost, not here.
 [`fleet attention`](multi-org.md#a-view-over-all-organizations) lists the
 workflow with the kind `rule_fault`. The counts say how often this happens,
 not exactly how many events there were: a start sent again after a lost

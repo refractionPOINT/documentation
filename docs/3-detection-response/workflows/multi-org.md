@@ -878,7 +878,9 @@ the tenant organization receives a `workflow_trigger_refused` event in its
 once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,
 `RULE_NOT_ALLOWED`, `ORG_NOT_IN_REGION` or `QUEUE_FULL` when it is about the
 rule, its organization or the queue, and `START_TOO_OLD` for an alert that
-expired while it waited. Expired alerts come in one event per workflow, rule
+expired while it waited. A start that lacks an input the workflow requires,
+or its `key`, gets `INPUT_INVALID` with `inputs_missing` or `key_missing`, as
+in [Fields that can be missing](triggers.md#fields-that-can-be-missing). Expired alerts come in one event per workflow, rule
 and reason, with `count`. Anything else, such as a paused
 workflow, shows only the error code, for example `denied` or
 `budget_exceeded`: the tenant does not see the home organization's policy.
