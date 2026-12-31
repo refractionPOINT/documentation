@@ -2,8 +2,8 @@
 
 --8<-- "includes/email-security-availability.md"
 
-Connect your organization's Microsoft 365 or Google Workspace mail to analyze
-messages for threats. You do not need to change mail routing or install software
+Connect your organization's Microsoft 365 or Google Workspace mail, or personal
+Gmail and other IMAP mailboxes, to analyze messages for threats. You do not need to change mail routing or install software
 on employees' computers. This walkthrough uses the web app. The provider guides offer **Web console**
 tabs for browser setup and **Cloud Shell / CLI** tabs if you prefer commands.
 No terminal is required for either provider.
@@ -19,30 +19,29 @@ Have these ready before subscribing:
 |---|---|
 | A LimaCharlie account and organization | Sign in to the console and select the organization that should hold the email data. An organization is your team's workspace. |
 | Permission to enable Email Security and configure it | Ask your LimaCharlie organization administrator if you cannot subscribe, save a secret, add a connection, or run its test. |
-| Administrator access to your mail provider | For Microsoft 365, someone must create an app registration and grant Microsoft Graph application permissions. For Google Workspace, you need a Workspace Super Admin and an administrator of a Google Cloud project. |
-| A few mailbox addresses for a first test | Choose mailboxes you administer and can send an ordinary test message to. Personal Gmail and Outlook.com accounts are not this setup path. |
+| Administrator access to your mail provider | For Microsoft 365, someone must create an app registration and grant Microsoft Graph application permissions. For Google Workspace, you need a Workspace Super Admin and an administrator of a Google Cloud project. For personal Gmail or another IMAP host, you need each mailbox's password (a Gmail app password). |
+| A few mailbox addresses for a first test | Choose mailboxes you administer and can send an ordinary test message to. Personal Gmail and other IMAP mailboxes connect through [IMAP Mailboxes](provider-setup/imap.md) instead, using an app password for each mailbox. |
 
 A **credential** is the key the product uses to access your mail provider. A
 **secret** is the securely stored copy of that credential in LimaCharlie. A
 **connection** combines that secret with your provider and mailbox choices.
 
-!!! info "Trial limits"
-    Free-tier organizations can try Email Security for **14 days**, with up to
-    **25 mailboxes**. The clock starts when you subscribe, and resubscribing does
-    not restart it. Prepare your administrator access first. At expiry ingestion
-    pauses; data is removed after a **30-day purge grace period** unless the
-    organization moves off the free tier before the purge. See
-    [trial details](policy.md#plans-the-free-trial-and-the-mailbox-cap).
+!!! info "Free tier: up to 10 mailboxes, forever"
+    Free-tier organizations protect up to **10 mailboxes**, with no trial period
+    and no expiry. The cap covers the whole organization, across every mail
+    connection. Mailboxes beyond 10 are not protected. See
+    [plans and the mailbox cap](policy.md#plans-the-free-tier-and-the-mailbox-cap).
 
-    The free tier means a configured sensor quota of **2 or less**. Raising it
-    above **2** moves the organization to a paid plan and lifts the trial limits.
+    The free tier means a configured sensor quota of **2 or less**. To protect
+    more than 10 mailboxes, raise the sensor quota above **2**: the organization
+    moves to a paid plan and **every** protected mailbox is billed at [[price:email_security]] per month.
     See [pricing and billing](../7-administration/billing/security-products.md).
 
 ## 1. Enable Email Security
 
 In your LimaCharlie organization, open **Extensions**, find **Email Security**,
-and subscribe. **Subscribing is the purchase**: paid usage is **$1 per protected
-mailbox per month**, billed daily at **$1/30 per mailbox-day** on that day's
+and subscribe. **Subscribing is the purchase**: paid usage is **[[price:email_security]] per protected
+mailbox per month**, billed daily at **[[price:email_security]]/30 per mailbox-day** on that day's
 protected-mailbox count. Then open **Email Security → Settings**.
 
 If an action is unavailable, ask your organization administrator for access.
@@ -50,10 +49,11 @@ Connection management uses `mailsec_provider.get` and `mailsec_provider.set`;
 saving credentials uses Secrets Manager permissions, and testing a connection
 requires `mailsec.act`. Reading results requires `mailsec.get`.
 
-New subscriptions start with **alert-only** automation: automatic rules record
-what they would do without moving or modifying messages. The provider credential
-still grants the access required for response actions. While no automation is in
-`enforce`, actions you run yourself are withheld too, until you
+New subscriptions have no response automations, so nothing acts on mail
+automatically. An automation you add is **alert-only** unless you set it to
+`enforce`: it records what it would do without moving or modifying messages. The
+provider credential still grants the access required for response actions. While
+no automation is in `enforce`, actions you run yourself are withheld too, until you
 [force](remediation.md#forcing-an-action-in-alert-only-mode) them.
 
 <span id="2-grant-the-permissions"></span>
@@ -69,6 +69,9 @@ Follow the guide for the service that hosts your mail:
   account, authorize it in Workspace, and set up notification delivery in Google
   Cloud. The guide explains which console to use at each step. **The Workspace
   Admin delegation step is required even if you run every Cloud Shell command.**
+  The fastest route is the guide's [setup script](provider-setup/google-workspace.md#fastest-path-one-setup-script),
+  which does the Google Cloud steps, gives your Super Admin a one-click
+  delegation link, and can save the credential and connection here for you.
 
 Each guide shows the credential JSON you will save in the wizard. You can also
 use an existing secret from **Organization Settings → Secrets Manager**.
@@ -105,7 +108,7 @@ service account email from its key; confirm those values before continuing.
 If **Add New** is unavailable, ask your organization administrator to check your
 Secrets Manager permissions or resolve the displayed loading error.
 
-For a trial, keep your selected mailboxes within the 25-mailbox cap. If you use a
+On the free tier, keep your selected mailboxes within the 10-mailbox cap. If you use a
 reports mailbox, include it in your pilot selection too. A selection in
 LimaCharlie does not narrow the permissions granted to the application at your
 mail provider. See [provider scope](providers.md) for domain, group, and exclusion
@@ -145,7 +148,7 @@ mailboxes by sending test messages to them.
 | State | What it means / what to do |
 |---|---|
 | Protected | The mailbox is being watched. Send it an ordinary new test message. |
-| Discovered | The mailbox was found but is not yet protected. Check setup progress and the trial cap. |
+| Discovered | The mailbox was found but is not yet protected. Check setup progress and the free-tier mailbox cap. |
 | Excluded | The mailbox is outside the configured scope. Check your selection if this is unexpected. |
 | Error | The mailbox could not be protected. Check the connection diagnostic and provider permissions. |
 
@@ -165,7 +168,7 @@ need to wait for all history to finish before checking a new message.
 |---|---|
 | Cannot create the credential or grant access | Send your mail administrator the provider setup guide above. LimaCharlie access does not grant Microsoft or Google administrator access. |
 | Connection saved but tests fail | Recheck the secret's contents and required grants. Saving checks configuration, not working access. |
-| Tests pass but Messages is empty | Check Overview coverage counts, mailbox selection, the trial cap, and notification delivery. Send a new message to a protected mailbox. |
+| Tests pass but Messages is empty | Check Overview coverage counts, mailbox selection, the free-tier mailbox cap, and notification delivery. Send a new message to a protected mailbox. |
 | User reports is empty | Confirm an existing reports mailbox is configured, included in scope, and receiving forwarded messages. |
 
 More fixes: [Troubleshooting](troubleshooting.md).
@@ -175,7 +178,7 @@ More fixes: [Troubleshooting](troubleshooting.md).
 ## After your first successful test
 
 Review a few messages before enabling automated responses. Read
-[Policy → Response automations](policy.md#automations): enforcement currently has an
+[Policies → Response automations](policy.md#automations): enforcement currently has an
 organization-wide consent effect, so enabling one rule can authorize other
 automated paths to act too. Expand mailbox coverage when you are ready.
 

@@ -54,8 +54,16 @@ class LCQLLexer(RegexLexer):
     )
     # Projection / sorting / limiting keywords.
     _projection = ("AS", "GROUP", "BY", "ORDER", "LIMIT", "asc", "desc")
-    # Aggregation functions (longest first so COUNT_UNIQUE wins over COUNT).
-    _aggregations = ("COUNT_UNIQUE", "COUNT")
+    # Aggregation functions, longest first (COUNT_UNIQUE before COUNT,
+    # SUM_UNIQUE before SUM, AVG_UNIQUE before AVG) so the longer name wins.
+    # Each is only matched directly before "(", so a field or alias that merely
+    # starts with one of these names (e.g. sum_bytes, minute) stays a plain
+    # name, and SUM_UNIQUE( can never be split into SUM plus a name. LCQL
+    # keywords are case-insensitive, so sum( and sum_unique( match too.
+    _aggregations = (
+        "COUNT_UNIQUE", "COUNT", "SUM_UNIQUE", "SUM", "AVG_UNIQUE", "AVG",
+        "MIN", "MAX",
+    )
 
     tokens = {
         "root": [
@@ -68,7 +76,7 @@ class LCQLLexer(RegexLexer):
             # Sensor IDs (UUIDs) before the number rule so they stay intact.
             (r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
              Name.Constant),
-            (words(_aggregations, suffix=r"(?=\()"), Name.Function),
+            (r"(?i)(?:" + "|".join(_aggregations) + r")(?=\()", Name.Function),
             (words(_projection, prefix=r"\b", suffix=r"\b"), Keyword.Declaration),
             (words(_keywords, prefix=r"\b", suffix=r"\b"), Keyword),
             (r"==|!=|>|<|&&|!|\*", Operator),

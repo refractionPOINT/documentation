@@ -31,6 +31,11 @@ Edges carry the relationship semantics:
 | `runs_on` | Sensor — or a merged third-party asset — → the cloud workload it runs on (the runtime ↔ posture join) |
 | `owns_device` | Identity → a merged third-party device it owns (see [CAASM](caasm.md)) |
 | `member_of_group` | Workload → its workload group (cluster, node pool, scale set) |
+| `can_escalate_scope` | Identity → the organization, folder or account it can take over through its IAM permissions |
+| `runs_image` | Workload → the container image it runs |
+| `built_from` | Container image → the source repository it was built from (a `DataStore` node with `store_kind: "repo"`) |
+| `hosts_repository` | Registry → an image repository it hosts |
+| `contains_image` | Image repository → a container image in it |
 
 ## Attack paths
 
@@ -127,13 +132,16 @@ identity) and walk toward the dense side.
 
 | | Node types | Anchoring |
 |---|---|---|
-| **Bounded** | `DataStore`, `Vulnerability`, `PublicEndpoint`, `Application`, `ExternalAsset`, `AIService`, `Account`, `ComputeGroup` | Anchor as-is |
-| **Dense** | `ComputeInstance`, `Identity`, `Endpoint`, `ThirdPartyAsset` | Need a selective predicate: `is_sensitive: true`, `is_public: true`, `is_external: true`, `in_kev: true`, or an exact `email` / `sid`. The booleans only count when `true` — `{is_sensitive: false}` matches nearly everything and is refused |
+| **Bounded** | `DataStore`, `Vulnerability`, `PublicEndpoint`, `Application`, `ExternalAsset`, `AIService`, `Account`, `ComputeGroup`, `ContainerImage`, `Registry`, `KubeCluster`, `KubeNamespace` | Anchor as-is |
+| **Traversal only** | `ImageRepository`, `KubeWorkload` | Cannot be the anchor. Reach them from a bounded type, for example `KubeWorkload` from a `ContainerImage` over `runs_image` |
+| **Dense** | `ComputeInstance`, `Identity`, `Endpoint`, `ThirdPartyAsset`, `Mailbox` | Need a selective predicate: `is_sensitive: true`, `is_public: true`, `is_external: true`, `in_kev: true`, or an exact `email` / `sid`. The booleans only count when `true` — `{is_sensitive: false}` matches nearly everything and is refused |
 
 Predicates draw from a per-type allow-list that is narrower than the properties
 a node *displays*: `ComputeInstance` admits `name` / `is_public` /
 `is_sensitive`; `Identity` admits `kind`, `is_human`, `is_public`,
-`is_external`, `email`, `mfa_enabled`, `status`; `DataStore` adds `store_kind`;
+`is_external`, `email`, `mfa_enabled`, `mfa_known`, `status` (to find identities
+without MFA, require `mfa_known: true` with `mfa_enabled: false`, because an
+unknown MFA state also reads as `false`); `DataStore` adds `store_kind`;
 `Vulnerability` admits `cve` / `severity` / `in_kev` — but *not* `cvss_score`,
 which is shown on the node and is not filterable. `ThirdPartyAsset` admits only
 `name` / `asset_kind`, neither of which is selective, so a merged third-party
@@ -179,7 +187,7 @@ limacharlie cloudsec ciem public-access
 # Identity facet counts (kinds, external/public splits).
 limacharlie cloudsec ciem facets
 
-# Everything one principal can reach — the Identity 360 rollup (below).
+# One principal's access rollup: grant, privileged and sensitive-target counts (below).
 limacharlie cloudsec ciem identity "lcrn:...:identity:..."
 ```
 
@@ -215,10 +223,21 @@ third-party devices the identity owns (the `owns_device` edge from
 [CAASM](caasm.md), not the sensors reporting into the organization). Each reach
 edge carries its classified access level, so the whole effective blast radius is
 visible in one place. It is the console's Identity & Access → *(an identity)*
-drill-down, served by
-`GET /cloudsec/{oid}/ciem/identity?urn=<identity-urn>` (see
-[API Reference](api-reference.md)) and by
-`limacharlie cloudsec ciem identity "<identity-urn>"` on the CLI.
+drill-down.
+
+The view combines two reads. The console builds the grant list from the
+identity's relationship rows in `GET /cloudsec/{oid}/inventory`
+(`type=HasPermission`, `IsMemberOf`, `CanAssume` and `HasAppAccess`) and
+takes display labels from `GET /graph/neighbors`. An API client lists one
+identity's grants exactly with `source_urn=<identity urn>`.
+The rollup counts at the top come from
+`GET /cloudsec/{oid}/ciem/identity?urn=<identity-urn>`, also available as
+`limacharlie cloudsec ciem identity "<identity-urn>"` on the CLI. That route
+returns one row of counts and posture facets, not the grants themselves. See
+[Listing an identity's grants](api-reference.md#listing-an-identitys-grants)
+for the request to make, and
+[Identity rollup counts](api-reference.md#identity-rollup-counts) for what each
+count includes.
 
 ## Data security: DSPM facets
 

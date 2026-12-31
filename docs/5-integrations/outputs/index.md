@@ -2,11 +2,15 @@
 
 Stream telemetry to external destinations.
 
+Data sent by outputs is billed at [[price:outputs]] per GB at list price, except to Google Cloud destinations in the datacenter's own region. See [Output Billing](billing.md).
+
 ## Documentation
 
 - [Output Allowlisting](allowlisting.md) - Filtering output data
 - [Output Billing](billing.md) - Billing and usage
+- [Output Delivery Guarantees](delivery.md) - Retries, drops and how to detect them
 - [Output Stream Structures](stream-structures.md) - Data format specifications
+- [Common Options](stream-structures.md#common-options) - Filters, sampling and format options that work on almost every destination
 - [Testing Outputs](testing.md) - Testing output configurations
 - [Pivots in Rules and Outputs](../../cloud-security/rule-pivots.md#outputs) - Adding Entity data, such as a host's owner, to output records
 
@@ -15,7 +19,7 @@ Stream telemetry to external destinations.
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    All API examples require an API key with the `output` permission. See [API Keys](../../7-administration/access/api-keys.md) for setup.
+    The API examples require an API key with the `output.list` permission to list outputs, `output.set` to create them, and `output.del` to delete them. See [API Keys](../../7-administration/access/api-keys.md) for setup.
 
 ### List Outputs
 

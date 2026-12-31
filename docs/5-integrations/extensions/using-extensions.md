@@ -6,7 +6,7 @@ Extensions can be interacted with using two main components:
 
 ### Configurations
 
-Extension Configurations are records in [Hive](../../7-administration/config-hive/index.md). Each Extension has its configuration in the Hive record of the same name in the `extension_configuration` Hive.
+Extension Configurations are records in [Hive](../../7-administration/config-hive/index.md). Each Extension has its configuration in the Hive record of the same name in the `extension_config` Hive.
 
 These configurations are manipulated by simply storing the value in the record, LimaCharlie takes care of validating and notifying the Extension with the new value.
 
@@ -14,7 +14,7 @@ Configurations are a great way of storing rarely-written settings for an Extensi
 
 The structure of the configuration for a given Extension is published by the Extension via its "schema".
 
-Schemas are available through the [Schema API](https://api.limacharlie.io/static/swagger/#/Extension-Schema/getExtensionSchema) or the LimaCharlie CLI: `limacharlie extension schema --help`.
+Schemas are available through the [Schema API](https://api.limacharlie.io/static/swagger/#/Extensions/getExtensionSchema) or the LimaCharlie CLI: `limacharlie extension schema --help`.
 
 ### Requests
 
@@ -22,7 +22,7 @@ Requests are, as the name implies, direct individual requests to an Extension. A
 
 The "action" and "payload" entirely depends on the Extension it is destined to. The list of actions and individual payload structures available for an Extension is documented by each Extension using the "schema" they publish.
 
-Schemas are available through the [Schema API](https://api.limacharlie.io/static/swagger/#/Extension-Schema/getExtensionSchema) or the LimaCharlie CLI: `limacharlie extension schema --help`.
+Schemas are available through the [Schema API](https://api.limacharlie.io/static/swagger/#/Extensions/getExtensionSchema) or the LimaCharlie CLI: `limacharlie extension schema --help`.
 
 ## Interacting
 
@@ -38,15 +38,21 @@ The LimaCharlie webapp automatically displays a machine-generated user interface
 
 Extensions can be interacted with using a few different APIs:
 
-- Getting the schema for an Extension: [https://api.limacharlie.io/static/swagger/#/Extension-Schema](https://api.limacharlie.io/static/swagger/#/Extension-Request)
-- Making requests to an Extension: <https://api.limacharlie.io/static/swagger/#/Extension-Request>
+- Getting the schema for an Extension: <https://api.limacharlie.io/static/swagger/#/Extensions/getExtensionSchema>
+- Making requests to an Extension: <https://api.limacharlie.io/static/swagger/#/Extensions/createExtensionRequest>
 
-LimaCharlie Extensions allow users to expand and customize their security environments by integrating third-party tools, automating workflows, and adding new capabilities. Organizations subscribe to Extensions, which are granted specific permissions to interact with their infrastructure. Extensions can be private or public, enabling tailored use or broader community sharing. This framework supports scalability, flexibility, and secure, repeatable deployments.
+LimaCharlie Extensions allow users to expand and customize their security environments by integrating third-party tools, automating workflows, and adding new capabilities. Organizations subscribe to Extensions, which are granted specific permissions to interact with their infrastructure. Only the owner can subscribe organizations to a private extension. Authorized users in a subscribed organization can use it. Public extensions are listed for everyone. This framework supports scalability, flexibility, and secure, repeatable deployments.
+
+## Private Extensions in Other Organizations
+
+A private extension belongs to the one user who created it. That user can subscribe it into any organization, in any region, including customer organizations, if they hold `billing.ctrl` and `user.ctrl` on that organization. No one else can subscribe it. Per-organization or per-group sharing does not exist.
+
+Organization API keys cannot subscribe a private extension, and Git Sync cannot either. Subscribe the organization as the extension owner before applying Git Sync configuration. Automation that subscribes it must call the subscription API with the owner's user API key. See [Public and Private Extensions](../../6-developer-guide/extensions/building-extensions.md#public-and-private-extensions) for the full rules.
 
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    All API examples require an API key with the `extension` permission. See [API Keys](../../7-administration/access/api-keys.md) for setup.
+    Subscribing to an extension requires `billing.ctrl` and `user.ctrl` on the organization, and unsubscribing requires `billing.ctrl`. Permissions for other operations vary. See each endpoint's requirements in the [API reference](https://api.limacharlie.io/static/swagger/). See [API Keys](../../7-administration/access/api-keys.md) for setup.
 
 ### List Subscribed Extensions
 

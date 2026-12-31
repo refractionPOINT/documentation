@@ -2,7 +2,7 @@
 
 Single sign-on (SSO) is available at no extra cost for customers that leverage LimaCharlie's custom branded offering. If this applies to your Organization, and if you are interested in using the SSO, please submit a [Custom Branding / SSO Request](https://limacharlie.io/custom-branding).
 
-If your organization does not currently have a custom branded site with LimaCharlie, you can learn about the requirements, costs & get started here.
+If your organization does not currently have a custom branded site with LimaCharlie, you can learn about the requirements, costs & get started here. Custom branding costs [[price:custom_branding]] per endpoint per month, billed on the sensor quota, plus a one-time setup fee of [[price:custom_branding_setup]] (standard list prices; it is included in the Builder Program).
 
 ## Strict SSO Enforcement
 
@@ -31,6 +31,7 @@ In LimaCharlie, an Organization represents a tenant within the Agentic SecOps Wo
 ## Related Articles
 
 - [User Access](user-access.md)
+- [Session Lifetime Enforcement](session-lifetime.md)
 
 ## What's Next
 

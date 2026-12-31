@@ -1,6 +1,6 @@
 # Ingesting Linux Audit Logs
 
-One data source of common interest on Linux systems is the `audit.log` file. By default, this file stores entries from the Audit system, which contains information about logins, privilege escalations, and other account-related events. See [Audit Log file documentation](https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/6/html/security_guide/sec-understanding_audit_log_files).
+Two data sources of common interest on Linux systems are the Audit system's log, `/var/log/audit/audit.log`, and the authentication log, `/var/log/auth.log` on Debian and Ubuntu. Both contain information about logins, privilege escalations, and other account-related events. The steps below use `/var/log/auth.log`. To collect the Audit system's log, use `/var/log/audit/audit.log` in its place. See [Audit Log file documentation](https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/6/html/security_guide/sec-understanding_audit_log_files).
 
 There are a few techniques to ingest Linux Audit logs into LimaCharlie:
 
@@ -38,7 +38,7 @@ click **Save**
 
 Want more logs?
 
-Want more than just the most recent `auth.log`? Specify a regular expression to capture all archived copies of the log files. However, be careful on retention and make sure you're not unnecessarily duplicating data!
+Want more than just the most recent `auth.log`? Specify a wildcard pattern in the file name, such as `/var/log/auth.log*`, to capture all archived copies of the log files: `*` matches any run of characters, `?` exactly one and `+` one or more. The pattern is not a regular expression. However, be careful on retention and make sure you're not unnecessarily duplicating data!
 
 ## File Adapter Ingestion
 

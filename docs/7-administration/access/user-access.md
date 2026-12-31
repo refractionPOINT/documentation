@@ -3,15 +3,13 @@
 !!! tip "Running more than one organization?"
     If you operate multiple organizations — for example as an MSSP, MDR, or an enterprise with several business units — read [Designing Access for Multi-Org Deployments](designing-access.md) first. It explains how to structure organizations, groups, and roles so that the individual steps below compose into a safe, maintainable access model.
 
-To control who has access to an Organization, and what they have access to, go to the "Users" section of the web application.
+To control who has access to an Organization, and what they have access to, open **Access Management** in the organization's sidebar in the web app, then the **Users & Roles** tab. This page calls it the **Users** section.
 
-Adding users is done by email address and requires the user to already have a limacharlie.io account.
+Adding users is done by email address and a role. The person does not need a LimaCharlie account first: if they have none, LimaCharlie creates one and emails them a link to set a password, and gives them access to your organization in the same step.
 
 The first user of an organization is added with Owner permissions at creation time. Owner permissions give full access to everything.
 
-New users added after the creation of an organization are added with Unset privileges, which means the user is only able to get the most basic information on the organization.
-
-Therefore, the first step after adding a new user should always be to change their permissions by clicking the Edit icon beside their name.
+Every user added after that gets the role you pick when you add them: **Owner**, **Administrator**, **Operator**, **Viewer** or **Basic**. If you don't pick one, the user gets **Basic**, which only allows reading basic information about the organization and listing its sensors. You can change the role or the individual permissions later by clicking the Edit icon beside their name.
 
 Permissions can be controlled individually, or you can apply pre-set permission schemes by selecting it at the top of the dialog box, clicking Apply, and then clicking the Save button at the bottom.
 
@@ -21,13 +19,56 @@ We offer granular user permissions, allowing you to customize what roles and how
 
 ## Access on a per-organization basis
 
-To add a user to an Organization, the new user needs to first create their own LimaCharlie account.
+To add a user to an Organization, open the **Users** section, enter their email address, choose a role and add them. The person does not need to have a LimaCharlie account first.
 
-After the new user has created their LimaCharlie account, you can add them by inputting their email account to your Organization.
+What happens depends on who the person is:
 
-After adding the user, you have the ability to control what permissions they get in this tenant. To do so, click on their email and adjust their permissions in the modal that opens. (See information about user permissions above).
+- **They have no account.** LimaCharlie creates one, emails them a link to set a password, and gives them access to your organization with the role you chose. They can use the link whenever they are ready.
+- **They already have an account.** They get access to your organization with the role you chose.
+- **They already have access to this organization.** Nothing changes. Their role is not changed, even if you chose a different one. To change it, edit the user in the **Users** section.
+- **Their company enforces SSO sign-in.** When the email domain requires sign-in with the company's single sign-on, LimaCharlie does not create a password account. The person gets an invitation email and signs in once with their company SSO. That creates their account, but not their access to your organization: after they have signed in, add them again with the same email and role.
+
+After adding the user, you can change their role or permissions in this tenant. To do so, click on their email and adjust their permissions in the modal that opens. (See information about user permissions above).
 
 ![NewSS 1](../../assets/images/NewSS_1.png)
+
+## Adding users with the CLI
+
+`limacharlie user invite` adds people to the organization by email. It creates their account if needed, then gives them access with the role you choose.
+
+```bash
+# One user, with the Viewer role
+limacharlie user invite --email analyst@example.com --role Viewer
+
+# Several users at once
+limacharlie user invite --email a@example.com,b@example.com --role Operator
+
+# From a file with one email per line (blank lines and lines starting with # are ignored)
+limacharlie user invite --file new_users.txt --role Viewer
+```
+
+`--role` accepts Owner, Administrator, Operator, Viewer or Basic. Without it, users get Basic. The role applies only to people who are newly added; for someone who already has access it is ignored. Use `limacharlie user permissions set-role` to change it.
+
+The command prints one result per email with these fields:
+
+| Field | Meaning |
+|-------|---------|
+| `email` | The address. |
+| `outcome` | `added` (the user now has access), `already_member` (they already had access; nothing changed) or `invite_sent` (no account could be created, so the person was emailed a request to sign up and has no access yet). |
+| `account_created` | `true` if the command created the person's account and emailed them a set-password link. |
+| `sso_required` | `true` if the person's company enforces SSO sign-in. No account is created, the outcome is `invite_sent`, and they get an invitation email to sign in with their SSO. After they have signed in once, run the command again. |
+| `role` | The role the user was given, when they were newly added. |
+| `note` | Why the outcome is `invite_sent`, when it is. |
+
+Creating accounts needs user credentials: sign in with `limacharlie auth login`, or use a user API key. With an organization API key, a person who has no account gets an email asking them to sign up, and the outcome is `invite_sent`. Run `limacharlie user invite` again for them after they have signed up.
+
+If adding one email fails, the command reports it on standard error, still processes the other emails, and exits with code 1. If the request is refused (for example, you are not allowed to add users to this organization), the command stops there and lists the emails it did not process.
+
+To add someone to an Organization Group, use `limacharlie group member-add --gid <group_id> --email <address>`. It creates the account if needed, in the same way, and reports an `outcome` of `added` or `invite_sent` (the latter also for an SSO domain, with `sso_required` set). A person who is already a member is reported as `added`; nothing changes.
+
+### Adding users with the API
+
+The same steps are available in the REST API. First `POST /invite/user` with a `user_email` field, as a user (not an organization API key). The response says `exists` if the account was already there, or `sso_required` if the company enforces SSO and no account was created. Then `POST /orgs/{oid}/users` with `email`, `role` and `invite_missing=true`. The API default role is Basic. See the [REST API reference](https://api.limacharlie.io/static/swagger/).
 
 ## Access via Organization Groups
 
@@ -45,11 +86,9 @@ You can add multiple group owners.
 
 ![NewSS4](../../assets/images/NewSS4.png)
 
-In the **Users** section (left panel), you can add all existing users who should receive access to the organizations included in this group. Note that if you are a Group Owner and you want the permissions of this group to apply to yourself, you will need to add your email here as well.
+In the **Users** section (left panel), you can add all users who should receive access to the organizations included in this group, by email address. If the person has no LimaCharlie account yet, LimaCharlie creates one and emails them a link to set a password. If their company enforces SSO sign-in, they get an invitation email instead: add them again after they have signed in once. Note that if you are a Group Owner and you want the permissions of this group to apply to yourself, you will need to add your email here as well.
 
 Adding Accounts
-
-Note that all accounts will need to be *existing* LimaCharlie users.
 
 ![NewSS 5](../../assets/images/NewSS_5.png)
 
@@ -65,11 +104,11 @@ Permissions granted through the group are applied on top of permissions granted 
 
 ![NewSS 7](../../assets/images/NewSS_7.png)
 
-To finish, click `Update Permissions` at the top right corner.
+To finish, click **Save**.
 
 To review activity that has occurred in this group, click on **Activity Logs** (left panel).
 
-![To finish, click Update Permissions at the top right corner](../../assets/images/image(343).png)
+![Activity Logs page of an Organization Group](../../assets/images/image(343).png)
 
 ## Verifying and Reviewing Access
 
@@ -91,7 +130,7 @@ limacharlie user list
 limacharlie user permissions list
 ```
 
-Cross-reference the list against the people who are *supposed* to have access. Any user who should not be there can be removed with `limacharlie user remove --email <address>` or from the **Users** section of the web app.
+Cross-reference the list against the people who are *supposed* to have access. Any user who should not be there can be removed with `limacharlie user remove --email <address> --confirm` or from the **Users** section of the web app.
 
 ### 2. Which groups grant access to this organization?
 
@@ -128,7 +167,7 @@ For a cleaner starting point on a new production org, assign a [predefined role]
 
 Both the organization and every group maintain an audit trail you can use to verify that the access posture you see today is the result of intended changes. For long-term compliance, consider also forwarding the `audit` stream to separate, append-only storage via an [Output](../../5-integrations/outputs/stream-structures.md#3-audit-stream-structure).
 
-**Organization audit log (web app):** open **Audit Logs** in the organization. Filter for user-management events to see when users were invited, removed, or had their permissions changed, and by which account.
+**Organization audit log (web app):** open **Platform Logs** in the organization, then the **Audit** tab. Filter for user-management events to see when users were invited, removed, or had their permissions changed, and by which account.
 
 **Organization audit log (CLI):** the `limacharlie audit list` command returns administrative events for the organization. Each entry includes `ident` (the account that performed the action), `etype` (event type), `msg`, and `ts`:
 

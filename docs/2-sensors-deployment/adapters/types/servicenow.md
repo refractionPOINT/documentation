@@ -37,7 +37,7 @@ Adapter Type: `servicenow`
 | `password` | yes | Service-account password. |
 | `feeds` | no | List of tables to poll (see [Feed fields](#feed-fields) below). Default: the `sys_audit` table. |
 | `page_size` | no | Records per page (`sysparm_limit`). Default `1000`, maximum `10000`. |
-| `poll_interval` | no | Wait between polls of a feed, as a Go duration in **nanoseconds** (like every duration below). Default `60000000000` (1 minute). |
+| `poll_interval` | no | Wait between polls of a feed, as a Go duration in **nanoseconds** (like every duration below). In a local YAML configuration file, write durations as strings such as `5m` instead. Default `60000000000` (1 minute). |
 | `backfill` | no | How far back the first poll reaches. Default 15 minutes. |
 | `checkpoint_lag` | no | How long the incremental checkpoint trails the clock, bounding how late a record may become visible in the Table API (slow transactions, node clock differences) without being missed. Default 5 minutes. |
 | `dedupe_ttl` | no | How long a record id is remembered to suppress re-shipping. Default 7 days. |
@@ -126,15 +126,15 @@ chmod +x /path/to/lc_adapter
 ## Infrastructure as Code Deployment
 
 ```yaml
-# For cloud sensor deployment, store credentials as hive secrets:
-#
-#   password: "hive://secret/servicenow-password"
+# This is an External Adapter record: the adapter runs on a host you control.
+# ServiceNow is not available as a Cloud Adapter, and hive:// references are
+# not resolved here, so give the password itself.
 
 sensor_type: "servicenow"
 servicenow:
   instance: "example"
   username: "lc.collector"
-  password: "hive://secret/servicenow-password"
+  password: "YOUR_SERVICENOW_PASSWORD"
   client_options:
     identity:
       oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
@@ -144,6 +144,8 @@ servicenow:
     sensor_seed_key: "servicenow-sensor"
 ```
 
+See [Cloud-Managed Adapters](../cloud-managed.md) to create the record and start the adapter.
+
 ### Custom feeds
 
 Override `feeds` to add tables or replace the default entirely. The list is **replacing**, not merging — re-declare `sys_audit` if you want to keep it. The example below keeps the default and adds login telemetry and the transaction log:
@@ -152,7 +154,7 @@ Override `feeds` to add tables or replace the default entirely. The list is **re
 servicenow:
   instance: "example"
   username: "lc.collector"
-  password: "hive://secret/servicenow-password"
+  password: "YOUR_SERVICENOW_PASSWORD"
   feeds:
     - table: sys_audit
     - name: login_events

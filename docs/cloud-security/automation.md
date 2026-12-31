@@ -46,7 +46,12 @@ limacharlie hive set --hive-name cloudsec_policy --key classification \
 
 ## Multi-tenant policy push
 
-The same records applied to N organizations is the MSSP fleet-policy story:
+The same records applied to N organizations is the MSSP fleet-policy story. The
+way to run it at scale is
+[Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture):
+keep the `cloudsec_*` records in one repository, include the shared files from
+each tenant's `index.yaml`, and turn on the matching `sync_hives` switches. Every
+scheduled pull then applies them. For a one-off push, loop over the tenants:
 
 ```bash
 for OID in $(cat tenant-oids.txt); do
@@ -60,7 +65,14 @@ done
     up across every org you manage — `limacharlie cloudsec fleet overview`
     (see the [CLI](cli.md)), the multi-org `fleet/overview` route (see the
     [API Reference](api-reference.md)), and the console's Cloud Security Fleet
-    view. It's the MSSP read half of the same fleet story.
+    view.
+
+    The console view also lists the rules that are open in more than one tenant.
+    **Apply across tenants** applies one action to the tenants you pick: suppress
+    the rule or remove that suppression, disposition its open findings, exclude
+    accounts from collection, or assign a compliance framework. A suppression
+    applied this way also covers critical findings. Every write is authorized
+    per organization, so a refusal in one tenant does not stop the others.
 
 ## Suppression rules (finding disposition policy)
 
@@ -210,7 +222,8 @@ shape.
 
 Add `?format=csv` to `findings`, `inventory`, `compliance`, or `query` to
 stream the result as a CSV attachment instead of JSON. Filter parameters apply;
-paging parameters are ignored, because the export owns its own walk:
+paging parameters are ignored unless you set `max_rows` (below), because the
+export owns its own walk:
 
 ```bash
 curl -H "Authorization: Bearer $JWT" \
@@ -218,9 +231,14 @@ curl -H "Authorization: Bearer $JWT" \
   -o findings.csv
 ```
 
+The `inventory` CSV ends with cryptography columns (`crypto_use`, `crypto_algorithm`, `pq_status` and more), empty on rows that carry none. See [Post-Quantum Readiness](pqc-readiness.md#crypto-inventory).
+
 **`findings` and `inventory`** are multi-page sets, so the server pages through
 the whole filtered set for you, capped at 100,000 rows with a trailing
-`#`-comment row as the truncation notice. **`compliance` and `query`** are
+`#`-comment row as the truncation notice. To export a larger set, add `max_rows`
+(1 to 100,000): the export stops after about that many rows and ends with a row
+that starts with `# next_cursor=<token>`. Repeat the request with the same filters,
+`max_rows` and `cursor=<token>` until no such row comes back. **`compliance` and `query`** are
 single-shot: one evaluation or one query execution produces the whole result, so
 there is nothing to walk and the CSV is exactly that result in row form.
 
@@ -240,7 +258,8 @@ than the JSON report (see [Compliance](compliance.md#auditor-export)).
 Cloud findings emit lifecycle events into the organization's own event
 stream (see the [`emission` policy](configuration.md#emission-the-event-feed)):
 `cloud_finding.created` (carries the full finding under `finding`),
-`cloud_finding.closed` (`{finding_id, fingerprint, finding_class}`), and
+`cloud_finding.closed` (`{finding_id, fingerprint, finding_class,
+closed_reason?}`), and
 `cloud_finding.still_open` (re-asserted at most once per day for open
 findings with a linked ticket). D&R rules match these like any event; the
 Cases extension actions close the loop.
@@ -248,7 +267,7 @@ Cases extension actions close the loop.
 !!! tip "You do not have to paste these by hand"
     All three rules below ship as an installable recipe: the Cases toggle in
     Cloud Security's settings writes them into your general D&R rule set for
-    you, byte-for-byte identical to what follows. Use the toggle for the
+    you, using the same rules as what follows. Use the toggle for the
     standard loop, and the YAML here when you want to review what it installs or
     fork it into something org-specific.
 
@@ -270,8 +289,14 @@ respond:
       detect_id: "{{ .event.finding.fingerprint }}"
       cat: "cloudsec:{{ .event.finding.rule_id }}"
       source: '{{ "cloudsec" }}'
-      detect: "{{ .event.finding }}"
+      detect: event.finding
 ```
+
+A value without `{{ }}` is a path into the event and keeps its type, so
+`detect: event.finding` hands Cases the finding as an object. A value with
+`{{ }}` is rendered to text, which is why `{{ .event.finding }}` would arrive as
+a string and be refused, and why fixed strings such as `source` are written
+`{{ "cloudsec" }}`: a bare `cloudsec` would be read as a path and dropped.
 
 **Resolve the case when the sweep confirms the fix:**
 
@@ -289,6 +314,30 @@ respond:
       status: '{{ "resolved" }}'
       note: '{{ "Finding closed: condition no longer detected by sweep" }}'
 ```
+
+This rule resolves the case on every `cloud_finding.closed`, whatever its
+`closed_reason`. One reason, `below_severity_floor`, can mean that a container
+image finding fell to a severity you get no
+[events](configuration.md#emission-the-event-feed) for, while it is still open in
+the console. To leave its case open, use this `detect` block instead:
+
+```yaml
+detect:
+  event: cloud_finding.closed
+  op: and
+  rules:
+    - op: exists
+      path: event/fingerprint
+    - op: is
+      path: event/closed_reason
+      value: below_severity_floor
+      not: true
+```
+
+The same reason is sent when you raise the
+[Code Security severity floor](code-security/policy.md#severity-floor), and those
+findings really are closed. The event does not tell the two apart, so with this
+variant you close the cases of those code findings by hand.
 
 **Reopen a case that was closed while the cloud wasn't actually fixed:**
 
@@ -337,11 +386,14 @@ operator/policy disposition).
     - `cloudsec.sync_completed` — the first-sync summary
       (`{total, by_class, by_severity}`) emitted once instead of a
       per-finding `created` flood, so onboarding a large estate is one event,
-      not thousands.
+      not thousands. It is only sent when there are findings: don't wait for
+      it to know that a clean organization has finished syncing.
     - `cloud_resource.created` / `.updated` / `.deleted` — inventory-level
       change events, gated by the [`emission`
       policy](configuration.md#emission-the-event-feed)'s `resource_events`
-      flag (**off by default**).
+      flag (**off by default**). `.deleted` fires when a resource has been
+      missing from two consecutive sweeps (see
+      [When a deleted resource disappears](providers.md#when-a-deleted-resource-disappears)).
     - `cloud_query.match` / `.resolved` / `.overbudget` — the
       [scheduled-query](configuration.md#scheduled-queries-any-saved-query-as-a-detection-source)
       feed: a saved graph query becomes a detection source, emitting per anchor

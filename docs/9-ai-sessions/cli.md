@@ -2,7 +2,7 @@
 
 The [LimaCharlie Python SDK](../6-developer-guide/sdks/python-sdk.md) ships a `limacharlie ai` command group that covers the full AI Sessions lifecycle from the terminal: creating sessions from an `ai_agent` Hive template with per-run overrides, listing and inspecting sessions, attaching to a live session over WebSocket, and terminating.
 
-These commands are available in the `cli-v2` release line of the CLI and talk to the same endpoints documented on the [API Reference](api-reference.md) page. Authentication reuses your existing LimaCharlie credentials — no separate AI Sessions token is required.
+These commands are part of the current `limacharlie` release and talk to the same endpoints documented on the [API Reference](api-reference.md) page. Authentication reuses your existing LimaCharlie credentials — no separate AI Sessions token is required.
 
 !!! note
     The CLI is complementary to the [web console](user-sessions.md). Anything you can do from the console (other than file upload/download, which is not yet wired into the CLI) you can do from the CLI.
@@ -44,8 +44,8 @@ Options:
 | Flag | Description |
 |---|---|
 | `--status` | Filter by status: `running`, `starting`, `ended`. |
-| `--limit` | Maximum results per page (1 – 200, default 50). |
-| `--cursor` | Pagination cursor from a previous response. |
+| `--limit` | Total cap on returned sessions. Without it, the CLI returns every matching session and follows pagination for you. With `--cursor`, it is the page size (1 – 200). |
+| `--cursor` | Fetch a single page starting at this cursor and return the raw `{sessions, next_cursor}` response. |
 
 The `initial_prompt` field is truncated in the list view. Use `ai session get --id <SESSION_ID> --full-prompt` to see the full prompt.
 
@@ -60,18 +60,33 @@ limacharlie ai session get --id <SESSION_ID> --full-prompt
 
 ## `limacharlie ai session history`
 
-Retrieve the full conversation log of a session (user prompts, assistant responses, tool calls, tool results).
+Retrieve the recent part of a session's conversation (user prompts, assistant responses, tool calls, tool results). The response holds at most about 2 MiB of compressed messages. A very long session can have more history than that. When it does, the CLI prints one line on stderr that tells you older messages were left out and points you to `--full`.
 
 ```bash
 limacharlie ai session history --id <SESSION_ID>
 limacharlie ai session history --id <SESSION_ID> --raw
 ```
 
+To get the complete transcript of an ended session, pass `--full`:
+
+```bash
+# Saves ai-session-<SESSION_ID>.json.gz in the current directory
+limacharlie ai session history --id <SESSION_ID> --full
+
+# Choose the file name
+limacharlie ai session history --id <SESSION_ID> --full --output transcript.json.gz
+
+# Write decompressed JSON to stdout
+limacharlie ai session history --id <SESSION_ID> --full --output - | jq '.messages | length'
+```
+
+`--full` works only after the session has ended. For a running session the CLI reports that the session is still running. Ended sessions are kept for 90 days. See [Session History and Retention](session-history.md).
+
 Internal system bootstrap messages (credential diagnostics, `claude_md_loaded`, MCP config debug, etc.) are filtered out by default — same set hidden from the live stream by [`ai session attach`](#default-noise-filter). Pass `--raw` to include them.
 
 ## `limacharlie ai session terminate`
 
-Terminate a running session. Requires the `ai_agent.set` permission.
+Terminate a running session. Requires the `ai_agent.set` permission and a CLI signed in as a user with `limacharlie auth login --oauth`. With an API key, the command fails with `401`.
 
 ```bash
 limacharlie ai session terminate --id <SESSION_ID>
@@ -126,7 +141,7 @@ When `--interactive` is set:
 - `/interrupt` → sends a WebSocket `interrupt` message, cancelling the agent's current turn.
 - `/quit` → closes the WebSocket and exits.
 - **Ctrl+C** → clean disconnect.
-- **Tool approval requests** → interactive `Approve? [y/n/session]` prompt. Choosing `session` auto-approves matching invocations for the rest of the session.
+- **Tool approval requests** → interactive `Approve? [y/n/session]` prompt. `session` approves every later call of that tool until the session ends. It isn't offered for Bash: each command needs its own approval.
 - **`ask_user_question` messages** → if the question has options, you get a numbered menu; otherwise a free-text prompt.
 
 ### Output format
@@ -160,7 +175,7 @@ limacharlie ai session attach --id $SID --raw \
 The AI Sessions runner emits a number of housekeeping frames at the start of every session and between tool calls. Without filtering they overwhelm the live stream — the interesting assistant turns get buried between dozens of `system[credential_diagnostics]:` / `system[model_set]:` / `session_status: {...}` / empty `assistant:` headers. The pretty renderer therefore hides the following frames by default:
 
 - **Plumbing message types** — `session_status` (startup/status pings), `usage_delta` (per-API-call token tallies), `sdk_session_id`.
-- **Plumbing `system` subtypes** — every bootstrap event emitted by the bridge (`credential_diagnostics`, `init_received`, `claude_md_loaded`, `mcp_config_debug`, `mcp_servers_set`, `model_set`, `max_turns_set`, `max_budget_set`, `task_budget_set`, `one_shot_mode_set`, `permission_mode_set`, `tools_configured`, `system_prompt_set`, `oid_added_to_system_prompt`, `ttl_added_to_system_prompt`, `plugins_resolved`, `autoinit_loaded`, `autoinit_error`, `resuming_sdk_session`, `user_mcp_servers_loaded`, `mcp_servers_loaded`, `session_patterns_loaded`, `unknown_plugin`, `claude_md_error`, …) plus Claude SDK hook events (`hook_started`, `hook_response`, `hook_matched`).
+- **Plumbing `system` subtypes** — every bootstrap event emitted by the bridge (`credential_diagnostics`, `init_received`, `claude_md_loaded`, `mcp_config_debug`, `mcp_servers_set`, `model_set`, `effort_set`, `max_turns_set`, `max_budget_set`, `task_budget_set`, `one_shot_mode_set`, `permission_mode_set`, `tools_configured`, `system_prompt_set`, `oid_added_to_system_prompt`, `ttl_added_to_system_prompt`, `plugins_resolved`, `autoinit_loaded`, `autoinit_error`, `resuming_sdk_session`, `user_mcp_servers_loaded`, `mcp_servers_loaded`, `session_patterns_loaded`, `unknown_plugin`, `claude_md_error`, …) plus Claude SDK hook events (`hook_started`, `hook_response`, `hook_matched`). The `effort_adjusted` and `effort_skipped` notes stay visible, because they say the session is not running at the [reasoning effort](providers.md#reasoning-effort) you chose. `effort_default` stays visible too, so you can see the level the model default sent. So does `task_budget_low`, which warns that the [token budget](dr-sessions.md#how-the-token-budget-works) is too small for the agent to work with, and `task_budget_skipped`, which says the model was told no token budget.
 - **Empty frames** — `assistant` turns that carry only a `tool_use` block (the accompanying `tool_use` message already renders the call), `user` frames that wrap a `tool_result` (same — the `tool_result` message already renders the output), and `result` pings with no human-readable summary.
 
 This filter applies to both the initial history block and the live stream. Pass `--verbose` / `-v` to disable it and see every frame; `--raw` bypasses the renderer entirely and prints untouched JSON. The same noise set is used by [`ai session history`](#limacharlie-ai-session-history) and [`ai chats history`](#limacharlie-ai-chats); `--raw` on those commands includes the filtered frames.
@@ -169,7 +184,7 @@ This filter applies to both the initial history block and the live stream. Pass 
 
 Start a new AI session by reusing an `ai_agent` Hive record as a **template** and overriding individual fields for this run.
 
-The Hive record named by `--definition` supplies the default session configuration: prompt, model, credentials (as `hive://secret/` references), tool permissions, MCP servers, environment, budgets, and so on. Any `--option` flag listed below replaces the matching field from the template; everything else is used as-is.
+The Hive record named by `--definition` supplies the default session configuration: prompt, model, credentials (as `hive://secret/` references), tool permissions, MCP servers, environment, budgets, and so on. Any `--option` flag listed below replaces the matching field from the template. The other fields are used as-is, apart from the exceptions under [Override semantics](#override-semantics).
 
 This lets you reuse one `ai_agent` definition as a starting point and vary only the parts you need per-run — swap the prompt, cap the budget, change the model, add an environment variable, restrict tools — without maintaining a copy of the definition per variant.
 
@@ -177,7 +192,8 @@ This lets you reuse one `ai_agent` definition as a starting point and vary only 
 
 - **Scalars and lists** — replace the template value when the flag is passed. Omitted flags leave the template intact.
 - **Environment** — merges the template's `environment` with `--env KEY=VALUE` flags. On key collision the CLI value wins.
-- **MCP servers** — always come from the template (not overridable from the CLI).
+- **MCP servers** — the template's `mcp_servers` are always used (not overridable from the CLI).
+- **Not used by the CLI** — the template's `registry_mcp_servers`, `debounce_key` and `data`. They apply when a D&R rule starts the session.
 - **`hive://secret/<name>` references** — valid in any override value, not just in the template. They are resolved before the request is sent, so secrets never appear in `argv`.
 
 ### Examples
@@ -202,6 +218,12 @@ Cap budget and pick a specific model on top of the template:
 limacharlie ai start-session --definition my-agent \
   --model claude-sonnet-4-6 \
   --max-budget-usd 2.50
+```
+
+Give a hard investigation more thinking time for this run:
+
+```bash
+limacharlie ai start-session --definition my-agent --effort high
 ```
 
 Add an env var (merged with the template's environment):
@@ -235,7 +257,7 @@ limacharlie ai session attach --id "$SID"
 | `--definition` | **Required.** Name of the `ai_agent` Hive record to use as template. |
 | `--prompt` | Replace the prompt from the definition. |
 | `--name` | Replace the session name. |
-| `--idempotent-key` | Deduplication key — if an active session for this key exists, it is returned instead of creating a new one. |
+| `--idempotent-key` | Deduplication key — if a session was created with this key in the last 24 hours, it is returned instead of creating a new one, even if it has ended. |
 | `--data` | JSON dictionary appended to the prompt as YAML event data (for standalone runs that have no D&R event). |
 
 **Profile fields** — scalars and lists replace the template value when provided:
@@ -243,15 +265,17 @@ limacharlie ai session attach --id "$SID"
 | Flag | Maps to `ProfileContent` field |
 |---|---|
 | `--model` | `model` |
+| `--effort` | `effort`: reasoning effort, one of `low`, `medium`, `high`, `xhigh`, `max`. See [Reasoning effort](providers.md#reasoning-effort). |
 | `--max-turns` | `max_turns` |
 | `--max-budget-usd` | `max_budget_usd` |
-| `--task-budget-tokens` | `task_budget_tokens` |
+| `--task-budget-tokens` | `task_budget_tokens`: token budget told to the model (`0` disables it). See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `--ttl-seconds` | `ttl_seconds` |
 | `--one-shot` / `--no-one-shot` | `one_shot` |
 | `--permission-mode` | `permission_mode` (`acceptEdits`, `plan`, `bypassPermissions`) |
 | `--allowed-tools` | `allowed_tools` (comma-separated) |
 | `--denied-tools` | `denied_tools` (comma-separated) |
 | `--plugin` (repeatable) | `plugins` |
+| `--system-prompt-suffix` | `system_prompt_suffix`: fixed text added to the end of the system prompt. `""` clears the template's value. See [Fixed Instructions and Prompt Caching](dr-sessions.md#fixed-instructions-and-prompt-caching). |
 
 **Environment** — merged with the template's environment (override wins on key collisions):
 
@@ -304,7 +328,7 @@ limacharlie ai auth claude logout
 
 | Command | Description |
 |---|---|
-| `status` | Returns `has_credentials`, `credential_type` (`oauth_token` or `apikey`), and `created_at`. |
+| `status` | Returns `has_credentials`, `credential_type` (`oauth_token`, `api_key`, `bedrock`, `vertex` or `federation`), and `created_at`. |
 | `login` | Runs the browser OAuth flow: starts a server-side OAuth session, polls until Claude returns the URL, prints it to the terminal, and prompts for the authorization code. |
 | `set-key` | Stores a raw Anthropic API key. Accepts `--key <VALUE>` (literal or `hive://secret/<name>`) or `--key-from-stdin` for piping. The two are mutually exclusive. |
 | `logout` | Deletes the stored credential. |
@@ -327,6 +351,9 @@ limacharlie ai chat "What sensors pinged in the last hour?"
 # Start a chat with overrides — caps and a specific model.
 limacharlie ai chat --model claude-sonnet-4-6 --max-budget-usd 0.50
 
+# Give the model more time to think on a hard question.
+limacharlie ai chat --effort high "Investigate the last detection"
+
 # Start a chat with no opening prompt; first message comes from stdin in the
 # interactive loop that runs after attach.
 limacharlie ai chat
@@ -345,9 +372,10 @@ limacharlie ai chat
 | *(positional)* `PROMPT` | Optional opening prompt sent as the first message after attach. |
 | `--name` | Session name (display only). |
 | `--model` | Anthropic model (e.g. `claude-sonnet-4-6`). |
+| `--effort` | Reasoning effort: `low`, `medium`, `high`, `xhigh` or `max`. Higher levels think longer. They do better on hard investigations, but they are slower and use more tokens on your AI provider's bill. Without it, the session takes the level from your default profile when you pass no other session options (`--model`, `--max-turns`, tools and so on), and otherwise lets the model choose. See [Reasoning effort](providers.md#reasoning-effort). |
 | `--max-turns` | Maximum agent turns before auto-stop. |
 | `--max-budget-usd` | Hard USD cost cap for the session. |
-| `--task-budget-tokens` | Per-task token budget. |
+| `--task-budget-tokens` | Token budget told to the model. `0` shows no budget; otherwise at least `20000`. Without it, the budget is derived from `--max-budget-usd`. See [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works). |
 | `--permission-mode` | `acceptEdits`, `plan`, or `bypassPermissions`. |
 | `--allowed-tools` | Comma-separated list of allowed tool names. |
 | `--denied-tools` | Comma-separated list of denied tool names. |
@@ -386,11 +414,27 @@ limacharlie ai chats terminate --id <SESSION_ID>
 | `chats history` | `session history` | Same internal-system-message filter; same `--raw` to disable it. |
 | `chats terminate` | `session terminate` | Calls `DELETE /v1/sessions/{id}` (user-scoped). |
 
-Sessions you create with `ai chat` will appear in `chats list`. Sessions you create with `ai start-session` (or that DR rules trigger) will appear in `session list`. The two sets do not overlap; a `chats get --id <org-session-id>` returns "not found" rather than the org session, and vice versa.
+Sessions you create with `ai chat` will appear in `chats list`. Sessions you create with `ai start-session` (or that DR rules trigger) will appear in `session list`. The two sets do not overlap; a `chats get --id <org-session-id>` returns a `403` forbidden error rather than the org session, and vice versa.
+
+## `limacharlie ai usage`
+
+Shows what your organization's sessions used, for each identity that started them, such as an API key. Needs `ai_agent.get`.
+
+```bash
+# Identities that have usage data
+limacharlie ai usage list
+
+# Hourly tokens and cost for one identity, last 7 days
+limacharlie ai usage get --identity my-api-key
+```
+
+For spend by model and by rule, see [Cost Tracking & Savings](cost-tracking.md).
 
 ## Related pages
 
 - [User Sessions](user-sessions.md) — concepts, session states, profiles, the web UI.
 - [D&R-Driven Sessions](dr-sessions.md) — triggering the same `ai_agent` records automatically from Detection & Response rules.
 - [Tool Permissions & Profiles](tool-permissions.md) — reference for `--allowed-tools`, `--denied-tools`, and `--permission-mode`.
+- [Session History and Retention](session-history.md) — 90 day retention and full transcript download.
+- [Session Ended Event](session-ended-event.md) — forward a summary of every session to your own storage.
 - [API Reference](api-reference.md) — the REST and WebSocket endpoints the CLI wraps.
