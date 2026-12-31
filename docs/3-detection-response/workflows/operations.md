@@ -1674,6 +1674,11 @@ when the list is there without it. A place that the flow takes as a whole on
 some paths is named even when only part of it was entered, and the step that
 takes it then gets that part.
 
+A field whose schema takes any value, such as `json` of `http.send@1`, can
+have `members`: the pointers below it that every later path reads without a
+default, such as `/json/id`. An answer that lacks one of them is refused, as
+for a `required` field.
+
 A flow that passes the whole answer on needs all of it, with the pointer `""`.
 So does one that reads more than 32 fields, or reads it in ways that can each
 pick another part (one value from more than 64 places of the answer, or more
@@ -1698,8 +1703,9 @@ refused with `REQUEST_INVALID` on `answer`, and the message names the
 fields. Nothing changes.
 
 The job and its event then have `finding`: `outcome`, `by`, `by_label`,
-`at_ms`, `evidence_ref`, `note`, and `fields`, the names of the fields you
-entered. The values are with the step's output, never in the history. The
+`at_ms`, `evidence_ref`, `note`, `fields`, the names of the fields you
+entered, and `answer_missing` as in the answer of `run reconcile`. The values
+are with the step's output, never in the history. The
 run has `findings`, with `count` and `contradicted`.
 
 - The permissions are those of `run reconcile`.
