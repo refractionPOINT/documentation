@@ -361,6 +361,95 @@ jq .at job.json > at.json
 `at` holds the step ID, the branch or item path and the attempt. Several jobs
 can have the same step ID, so compare the path too.
 
+## Restricted runs
+
+An [`acl:` tag](../../7-administration/access/resource-acls.md) keeps the
+events and detections of a sensor to the members of a scope. A run that got
+such content keeps it to them too. `acl_scopes` in `run get` and `run list`
+lists the scopes of a run, each with its organization in `source_oid`. Only
+callers who hold all of them see what the run holds.
+
+### Which scopes a run has
+
+| What the run gets | Scopes |
+| --- | --- |
+| A start by a D&R rule, or an event that waited under its key | The `acl:` tags of what the rule matched |
+| `detection.get@1`, `event.around@2` | The `acl:` tags that the sensor has at that time |
+| `sensor.get@2` | The `acl:` tags in the answer |
+| `search.query@2`, `lookup.get@1`, `cases.get@1`, `cases.notes@1`, `cases.list@1`, `cases.find_by_entity@1`, `mail.message@2`, `mail.message@3`, `mail.action@1`, `mail.copies@1`, `mail.copies_action@1`, `entity.resolve@2`, `entity.get@1` and `entity.activity@1` | **Every scope that the workflow's `identity` holds** |
+| Its parent run | Those of the parent when the child begins. What a child gets counts at once for every run above it. |
+| Inputs of a manual or API start, a signed webhook or a schedule | None: whoever sends them decides what is in them |
+| Names, counts and states, such as `sensor.list@2`, `sensor.count@1`, `adapter.list@1` or `ip.locate@1` | None |
+| `http.get@1`, `http.query@1`, `okta.user@1`, `jira.inspect@1` and `ai.ask@1` | None |
+
+A search or a case does not say which sensors its content came from. That is
+why such a read counts as content of every scope that the key holds. The same
+goes for a detection without a sensor, and for tags that cannot be read. When
+the key's scopes cannot be read, the step waits as for a busy destination and
+tries again.
+
+!!! tip "Give the workflow's key only the scopes it needs"
+    With one key in every scope, each run that searches or reads a case is
+    restricted by all of them, and only people who hold all of them can read
+    it or approve its actions. Use a key of its own for each workflow, and
+    make it a member of only the scopes whose content the workflow reads.
+
+- Scopes are added while a run works, and never removed. A run stays
+  restricted after the tag is gone.
+- A scope in [warn-only mode](../../7-administration/access/resource-acls.md#warn-only-mode)
+  restricts no run. A run that began or read before its scope was enforced
+  stays open to all.
+- What a workflow writes to a [table](data.md#shared-tables), a case or a
+  message has no scope. Everybody who can read the table, the case or the
+  message sees it, so do not copy restricted content there.
+
+### What others see
+
+Somebody outside the scope still needs to know that the run exists. With
+`workflow.run.get`, they see its ID, workflow, release, state, D&R rule, kind
+of trigger, times, parent run and the ID of the step that failed. They do not
+see its key, what it is about, who started it, or why it failed.
+`content_withheld` says why:
+
+| `content_withheld` | Meaning |
+| --- | --- |
+| `not_in_scope` | You do not hold all of the run's `acl_scopes` |
+| `scopes_unread` | Your scopes could not be read just now. Try again. |
+
+| Somebody outside the scope | Result |
+| --- | --- |
+| Reads the run's jobs, events, changes, graph, step values, evidence or replays | Refused with `ACL_CONTENT_RESTRICTED`. The `message` names the scopes. |
+| Approves, denies, answers, signals or settles an outcome | Refused with `ACL_CONTENT_RESTRICTED`. An approval that no member of the scope decides runs out. |
+| Answers by [reference](requests.md#answer-from-another-system) | `NO_SUCH_WAIT`, as for a reference that nothing waits for |
+| Searches with `--find` | The run is not in the answer. A page can be short or empty and still have a `cursor`, which shows that more runs match. |
+| Lists the queue | The run's entries are left out, and `withheld` says how many of that page. `queued` and `pending_keys` count them. |
+| Cancels or stops the run, or uses an [emergency stop](governance.md#emergency-stop) | Works as for every run |
+
+When the caller's scopes cannot be read, these are refused with
+`unavailable` and `ENGINE_UNAVAILABLE` instead: try again.
+
+Health events and messages about approvals go to people whom Workflows does
+not know, so they say less for everybody. The events have no `key`, `subject`
+or failure `reason` of a restricted run, and no `effect_id` for a step in a
+`w.map`. The messages do not say which action waits. `fleet attention` and
+`fleet stop-changes` do not say what a restricted run is about, also to a
+member of the scope. Open the run to see it.
+
+Somebody who may start the workflow and guesses the `key` of a restricted run
+can learn that such a run exists. Do not use a secret as a `key`.
+
+### Who holds a scope
+
+The members in the [scope record](../../7-administration/access/resource-acls.md#scope-records)
+do, and callers with `access.global`. A change of the members usually counts
+at once, and always within 6 minutes. Until then, somebody who was removed may
+still read restricted runs.
+
+In a [home organization](multi-org.md#send-detections-to-a-home-organization),
+a run has the scopes of the tenant that the detection came from, and
+`source_oid` names that tenant. A user who reads it needs `workflow.run.get` in
+the home organization and the scope in the tenant.
+
 ## See what a run changed
 
 ```bash
@@ -920,12 +1009,12 @@ receive them. Each event has the type `workflow_<kind>`:
 
 | Event | When |
 | --- | --- |
-| `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`, unless [a person denied it](#a-run-that-a-person-denied). At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. |
-| `workflow_run_unclear` | Nobody knows whether an action happened, and a person has to [settle it](#reconcile-an-unknown-write). Once for each action, also after a stop or a cancel, with `run_id`, `workflow`, `at` (the step), `effect_id`, `state: needs_resolution` and `reason`. For a child run, `top_run_id` names the run that it belongs to. With `obligation_id`, it is about the undo of that action. A rule on `workflow_run_failed` alone does not see these runs: add this event. |
+| `workflow_run_failed` | A run ends `failed`, `timed_out` or `blocked`, unless [a person denied it](#a-run-that-a-person-denied). At most 60 per minute per workflow. It has the run's `subject`, and `subject_from` says where it came from. For a [restricted run](#restricted-runs) it has no `subject`, `reason` or `detail_code`. |
+| `workflow_run_unclear` | Nobody knows whether an action happened, and a person has to [settle it](#reconcile-an-unknown-write). Once for each action, also after a stop or a cancel, with `run_id`, `workflow`, `at` (the step), `effect_id`, `state: needs_resolution` and `reason`. For a child run, `top_run_id` names the run that it belongs to. With `obligation_id`, it is about the undo of that action. A rule on `workflow_run_failed` alone does not see these runs: add this event. For a step in a `w.map` of a [restricted run](#restricted-runs) it has no `effect_id` or `obligation_id`, and the path in `at` is empty. |
 | `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
-| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
+| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. For a [restricted run](#restricted-runs) it has no `reason` or `detail_code`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. An hourly limit stays reached until its clock hour ends or it has room again, for example because somebody raised it. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). With `starts_wait: true`, alerts from D&R rules [wait for the limit](triggers.md#alerts-above-an-hourly-limit) and are not refused. Then `workflow_limit_cleared` comes when the clock hour ends, or within about 5 minutes after somebody raises the limit. |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
@@ -1028,7 +1117,9 @@ respond:
 | `workflow_rebuild_required` | The environment of live workflows can no longer be run safely: they must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
 
 The fields are under `event/`, and `routing/event_type` names the event.
-`workflow_trigger_refused` can come several times a minute for the same rule.
+For a [restricted run](#restricted-runs), `workflow_run_failed` has no
+`reason` or `subject`, and `workflow_run_unclear` has no `effect_id` for a
+step in a `w.map`. `workflow_trigger_refused` can come several times a minute for the same rule.
 To get fewer detections for it, take it out of this rule's `events` and use
 the rule with `suppression` in [refused starts](triggers.md#refused-starts).
 
