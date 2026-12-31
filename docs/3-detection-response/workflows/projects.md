@@ -477,8 +477,12 @@ What you set up:
 - A table, a webhook adapter that the product calls, and two D&R rules: one
   for case events and one for that adapter.
 - The profile, with `min_severity`, and for ServiceNow `table`, the table of
-  its tickets (`incident` when you leave it out). The policy, which lets the
-  workflow call the product's extension.
+  its tickets (`incident` when you leave it out). The starter's `table` comes
+  before the extension's `mirror_table`. The extension has a
+  `mirror_state_map` for each table, so for a table whose states have other
+  numbers than those of `incident`, such as security incidents, set the map
+  for that table.
+- The policy, which lets the workflow call the product's extension.
 - In the product, the call to the adapter.
 
 The `README.md` of each project has every step and record. Whoever starts
