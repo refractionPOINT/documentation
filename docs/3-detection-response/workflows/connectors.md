@@ -114,6 +114,9 @@ Each entry in the catalog has:
 - `receipt`: whether a write can be looked up after a lost reply, and with
   which operation,
 - `permissions`: what the identity needs,
+- `limits`, for some operations: sizes that the operation keeps to, such as
+  the bytes of each field in an answer of `ip.locate@1`; see
+  [Where IP addresses are](actions.md#where-ip-addresses-are),
 - `refusals`: the reasons the destination may give when it refuses the read
   or the write. See [When a destination refuses](actions.md#when-a-destination-refuses).
 

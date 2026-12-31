@@ -1219,8 +1219,8 @@ is larger.
 | `scope`, `country_code`, `city`, `latitude` and `longitude` | 280 |
 | All, or no `fields` | 100 |
 
-For other fields, the `limits` of the operation in the catalog give the
-count: `results_bytes` divided by the sum of the `<field>_bytes` of the fields,
+For other fields, the `limits` of the operation in the
+[catalog](connectors.md#read-a-catalog-entry) give the count: `results_bytes` divided by the sum of the `<field>_bytes` of the fields,
 rounded down to a ten, and at most `addresses` (1,000).
 
 A read with more addresses is refused with `too_many_addresses`, in a test
