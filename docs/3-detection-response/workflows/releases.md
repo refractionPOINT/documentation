@@ -302,7 +302,9 @@ limacharlie workflow validate --project score-entity --profile-file profile.json
 - They warn with `field_not_live` when `inputs`, `key`, `delay` or `flush`
   read a field at the top that a live alert or event doesn't have. `ts` is
   the usual one: storing adds it, so a rule that you try on stored alerts
-  passes and live starts nothing. Use `gen_time` or `routing/event_time`.
+  passes, and live it starts nothing, or for an input that the workflow does
+  not require, a run without that input. Use `gen_time` or
+  `routing/event_time`.
 - They warn with `rule_refused` when the service would refuse the rule on
   save because it doesn't name its events. A rule without a `target`, or with
   `target: edr`, needs `event` or `events` at the top of `detect`, such as
