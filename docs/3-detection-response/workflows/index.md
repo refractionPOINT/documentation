@@ -103,7 +103,11 @@ workflow in it.
 ## Permissions
 
 Grant each responsibility explicitly. Users and API keys are equal: the
-permissions decide what a caller can do.
+permissions decide what a caller can do. A run is restricted to an `acl:` scope
+when it got content of a sensor with that tag, or when it searched, or read a
+case, lookup, message or entity, with a key in that scope. To see into such a run or decide about it, the
+caller also has to hold the scope: see [Restricted
+runs](operations.md#restricted-runs).
 
 | Responsibility | Permissions |
 | --- | --- |

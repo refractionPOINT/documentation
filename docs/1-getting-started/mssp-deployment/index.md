@@ -88,7 +88,7 @@ The table lists every product an MSSP is likely to deploy. Prices are the standa
 | [Vulnerability Reporting](../../5-integrations/extensions/limacharlie/vulnerability-reporting.md) | Package inventory matched to CVEs, ranked with KEV, EPSS and your asset tags | `extension_config` record | [[price:vulnerability_reporting]] per endpoint per month |
 | [Application Control](../../5-integrations/extensions/limacharlie/app-control.md) | Allow or block programs at process start, audit first; one-tag lockdown | `app_control_policy`, `app_control_rule` records | [[price:app_control]] per endpoint per month |
 | [Network Control](../../5-integrations/extensions/limacharlie/network-control.md) | A host firewall on Windows, macOS and Linux: allow, deny and monitor rules, with a default for each direction | `network_control_policy`, `network_control_rule` records (Git Sync does not carry them yet) | Part of the Application Control extension. It has no key of its own in the Pricing API yet; see the [pricing page](https://limacharlie.io/pricing) |
-| Host Posture (**Coming soon**) | Configuration checks on each host, mapped to standards | `host_posture_rule` records | No extension charge today; pricing may be set at launch |
+| [Host Posture](../../5-integrations/extensions/limacharlie/host-posture.md) (**Coming soon**) | Configuration checks on each host, mapped to standards | `host_posture_rule` records | No extension charge today; pricing may be set at launch |
 | [Deception](../../5-integrations/extensions/limacharlie/deception.md) | Decoys on endpoints and tokens you place yourself; a hit is a high-signal alert | `extension_config` record | [[price:deception]] per endpoint per month |
 | [Mitigations](../../5-integrations/extensions/limacharlie/mitigations.md) | Small, reversible changes on hosts exposed to a known-exploited vulnerability, until they are patched | `extension_config` record; `mitigation` records set from CI | [[price:mitigations]] per endpoint per month |
 | [Integrity (FIM)](../../5-integrations/extensions/limacharlie/integrity.md) | File and registry change alerts | `extension_config` record | No extension charge |
@@ -97,7 +97,6 @@ The table lists every product an MSSP is likely to deploy. Prices are the standa
 | [AI Sessions and SOC Bots](../../9-ai-sessions/index.md) | AI agents that triage, investigate and operate the tenant | `ai_agent` records | Per minute of session runtime; the model's tokens are billed by your own AI provider |
 | [Python Playbooks](../../5-integrations/extensions/limacharlie/playbook.md) | Deterministic Python steps called by rules or agents | `playbook` records | Per second of execution time, at [[price:playbook]] per hour |
 
-<!-- TODO(link): Host Posture -> ../../5-integrations/extensions/limacharlie/host-posture.md -->
 There is no separate charge for using the API, the CLI or the MCP server. Metered operations, such as searches, playbook runtime and AI session runtime, bill the same whichever interface starts them.
 
 ## Recommended rollout order

@@ -55,6 +55,7 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 - [Trend Micro Vision One](types/trend-micro.md)
 - [ThreatLocker](types/threatlocker.md)
 - [Palo Alto SaaS Security (Prisma SaaS)](types/prisma-saas.md)
+- [Wiz](types/wiz.md)
 
 ### IT & Business Platforms
 
