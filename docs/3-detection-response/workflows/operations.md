@@ -658,7 +658,8 @@ limacharlie --oid "$OID" workflow queue list score-entity
 `active`, `waiting`, `sandbox_waits`, `pending_keys`, `queued_events`,
 `oldest_pending_ms`, `lag_ms`, `starts_last_hour`, `events_last_hour`,
 `failures_last_hour`, `denied_last_hour`, `refusals_last_hour` per limit,
-`starts_waiting_for_limit`, the configured
+`starts_waiting_for_limit`, `rule_faults` (rule starts that
+[began no run](triggers.md#fields-that-can-be-missing)), the configured
 thresholds, a `state` of `ok` or `alerting`, and the open alerts. A run whose
 code is running now counts in `active`. `health list` pages every workflow of
 the organization.

@@ -247,7 +247,7 @@ A workflow can also read the events around the detection later with
 | Field | Rules |
 | --- | --- |
 | `workflow` | A literal workflow name |
-| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). A template can't call the functions `secret`, `pivot` or `pivots`: saving such a rule is refused. Read a Secret in the workflow instead. |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field leaves that input out, and the workflow's inputs schema decides whether a run begins: see [Fields that can be missing](#fields-that-can-be-missing). A template can't call the functions `secret`, `pivot` or `pivots`: saving such a rule is refused. Read a Secret in the workflow instead. |
 | `key` | Template or literal, 1 to 256 bytes. A key that renders empty, or names a field that the event doesn't have, never starts a run; it never falls back to an unkeyed start. See [Fields that can be missing](#fields-that-can-be-missing). |
 | `delay` | A duration in whole seconds, `0s` to `168h`, literal or templated |
 | `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
@@ -528,7 +528,9 @@ too. The workflow's inputs schema then decides:
 The workflow's [health](operations.md#numbers) has one line for each reason
 in `rule_faults`, with a count, the rule of the last such start and the inputs
 it was about: `input_missing`, `input_invalid` (an input has another type or
-form than the schema takes, isn't in it, or the inputs are too large) and
+form than the schema takes, or isn't in it, or the inputs of a start with a
+`key` are over 16 KiB; inputs over 64 KiB never get this far, the rule refuses
+them first with `inputs_too_large`) and
 `key_missing`. [`fleet attention`](multi-org.md#a-view-over-all-organizations)
 lists the workflow with the kind `rule_fault`. None of these is an error of
 the rule: they aren't under **Platform Logs > Errors**, and they don't turn

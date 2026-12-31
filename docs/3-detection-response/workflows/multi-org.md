@@ -695,6 +695,7 @@ limacharlie workflow fleet attention --kind waiting --workflow contain-host --gr
 limacharlie workflow fleet attention --since 7d --all --output json
 limacharlie workflow fleet attention --kind waiting_for_sandbox --all
 limacharlie workflow fleet attention --kind start_limit --all
+limacharlie workflow fleet attention --kind rule_fault --all
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
@@ -733,7 +734,8 @@ limacharlie workflow fleet attention --kind start_limit --all
   [health](operations.md#numbers), and otherwise the fields of a
   `start_limit` row. `at_ms` is when the first of these starts came, so the
   row keeps its place while the rule goes on failing. It goes by itself one
-  to two hours after the last such start.
+  to two hours after the last such start. These rows too are listed and
+  counted only when you ask for them with `--kind rule_fault`.
 - Counts stop at 100 for each kind and organization. `at_least` says that
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its

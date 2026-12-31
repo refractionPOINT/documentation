@@ -598,7 +598,7 @@ Experimental. Starts one run of a [workflow](../3-detection-response/workflows/i
 | Field | Rules |
 | --- | --- |
 | `workflow` | Required. A literal workflow name. |
-| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field fails the action. `secret`, `pivot` and `pivots` are refused. |
+| `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field leaves that input out, and the workflow's inputs schema decides whether a run begins: see [Fields that can be missing](../3-detection-response/workflows/triggers.md#fields-that-can-be-missing). `secret`, `pivot` and `pivots` are refused. |
 | `key` | Batches events per entity: the event joins the run that owns this key in the source organization, or starts one. 1 to 256 bytes with no control characters, used exactly as rendered. A key that renders empty, or names a field that the event doesn't have, never starts a run, and the workflow's health counts it. Saving the rule fails when the key's fixed text can never be valid, such as the newline a YAML `\|` block adds. |
 | `delay` | `0s` to `168h` in whole seconds. A new keyed run waits this long while its queue fills. White space around the value is ignored. |
 | `flush` | `true`, `false`, or a template rendering `true`, `false` or nothing. The start is due now and wakes the owner of its key. |
