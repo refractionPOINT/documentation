@@ -727,6 +727,13 @@ limacharlie workflow fleet attention --kind start_limit --all
   [health](operations.md#numbers), and no `run_id`, `release_sha256` or
   `state`. The limit itself need not be reached. These rows too are listed
   and counted only when you ask for them with `--kind start_limit`.
+- `rule_fault` lists workflows too: starts of D&R rules that
+  [didn't fit them](triggers.md#fields-that-can-be-missing) began no run, in
+  this clock hour or the one before. Such a row has `rule_faults`, as in
+  [health](operations.md#numbers), and otherwise the fields of a
+  `start_limit` row. `at_ms` is when the first of these starts came, so the
+  row keeps its place while the rule goes on failing. It goes by itself one
+  to two hours after the last such start.
 - Counts stop at 100 for each kind and organization. `at_least` says that
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its

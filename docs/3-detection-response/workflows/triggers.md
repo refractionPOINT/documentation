@@ -165,8 +165,9 @@ up. A later critical detection for that host wakes it.
 
 The rule matches only detections that have a `priority`, because a
 detection has one only when the rule that raised it set it. A `$path` has no
-default: on a detection without `priority`, this start would be refused with
-`inputs_missing`. See [Fields that can be missing](#fields-that-can-be-missing).
+default: a detection without `priority` would start no run, because the
+inputs schema of `score-entity` requires it. See
+[Fields that can be missing](#fields-that-can-be-missing).
 
 On `target: detection` the detection's fields are at the top level: write
 `.priority`, `.routing.hostname`, `.detect_id` and `$path: priority`, not
@@ -178,8 +179,8 @@ The rule sees the detection as the rule that raised it made it: `cat`,
 set them, `priority`, `author`, `source_rule`, `rule_tags`, `link`, `mtd`,
 `detect_mtd` and `detect_data`. A detection that you read back from search,
 the API or `detection.get@1` was stored, and storing adds fields such as
-`ts`. A rule never sees those: `$path: ts` fails the action with
-`inputs_missing`, and no run starts. For the time, use `routing/event_time`
+`ts`. A rule never sees those: `$path: ts` never has a value, so the input
+is always [missing](#fields-that-can-be-missing). For the time, use `routing/event_time`
 or `gen_time`. Test a rule with a detection as it was raised, not one read
 back from storage.
 
@@ -247,7 +248,7 @@ A workflow can also read the events around the detection later with
 | --- | --- |
 | `workflow` | A literal workflow name |
 | `inputs` | Strings holding `{{` are templates and render strings. `{$path: ...}` copies one value with its JSON type. Keys are literal. A missing field [fails the action](#fields-that-can-be-missing). A template can't call the functions `secret`, `pivot` or `pivots`: saving such a rule is refused. Read a Secret in the workflow instead. |
-| `key` | Template or literal, 1 to 256 bytes. A key that renders empty fails the action; it never falls back to an unkeyed start. |
+| `key` | Template or literal, 1 to 256 bytes. A key that renders empty, or names a field that the event doesn't have, never starts a run; it never falls back to an unkeyed start. See [Fields that can be missing](#fields-that-can-be-missing). |
 | `delay` | A duration in whole seconds, `0s` to `168h`, literal or templated |
 | `flush` | `true`, `false`, or a template that renders `true`, `false` or nothing |
 | `org` | A literal home organization ID. See [Send detections to a home organization](multi-org.md#send-detections-to-a-home-organization). |
@@ -312,8 +313,9 @@ respond:
 ```
 
 The event has `rule`, `workflow`, `reason` and `home_oid`. To hear only about
-a field that a rule needs and an alert lacks, match `event/reason` against
-`inputs_missing` and `field_missing`. The rule in
+a field that a workflow needs and an alert lacks, match `event/reason` against
+`INPUT_INVALID`, and against `field_missing` for a `delay` or `flush`. See
+[Fields that can be missing](#fields-that-can-be-missing). The rule in
 [Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel)
 covers every Workflows event, with one detection for each event. When you use
 both, take `workflow_trigger_refused` out of that rule's `events`.
@@ -326,12 +328,12 @@ alert may not have, and with `field_not_live` when it reads a field, such as
 
 | Reason | Cause |
 | --- | --- |
-| `inputs_missing`, `field_missing` | The event does not have a field that `inputs`, or that `key`, `delay` or `flush`, refers to |
+| `field_missing` | The event does not have a field that `delay` or `flush` refers to. For `inputs` and `key`, see [Fields that can be missing](#fields-that-can-be-missing). |
 | `inputs_render`, `field_render` | A template failed |
 | `inputs_ambiguous` | A `$path` matches more than one value |
 | `inputs_unsupported` | A `$path` holds a value that is not JSON |
 | `inputs_too_large`, `inputs_too_complex` | The inputs are over 64 KiB, or over 256 values or 8 levels |
-| `key_empty`, `key_invalid` | The key rendered empty, over 256 bytes or with a control character |
+| `key_invalid` | The key rendered over 256 bytes or with a control character. An empty key is [missing](#fields-that-can-be-missing). |
 | `delay_invalid`, `flush_invalid` | The rendered `delay` or `flush` is not one of the allowed values |
 | `acl_restricted` | The rule matched content restricted by a resource ACL, and its `acl_scopes` doesn't cover every scope on it. Also when part of the content couldn't be read for its scopes, or it has an `acl:` tag that isn't a valid scope name. |
 
@@ -506,13 +508,40 @@ What you see:
 ### Fields that can be missing
 
 Not every detection has a hostname, and not every rule sets
-`detect_mtd.level`. A plain template such as `'{{ .detect_mtd.level }}'`, or
-a `$path`, that names a field the detection does not have fails the action:
-the workflow never starts for that alert. The start is refused with
-`inputs_missing`, which you see as a `workflow_trigger_refused` event and as a
-line under **Platform Logs > Errors**; see
-[refused starts](#refused-starts). Give every
-field that can be missing a fallback with `default`:
+`detect_mtd.level`. When a template such as `'{{ .detect_mtd.level }}'`, or a
+`$path`, names a field that the event doesn't have, the start goes out without
+that input. A field below a `null`, or below another missing field, is missing
+too. The workflow's inputs schema then decides:
+
+- **The schema doesn't require the input.** The run begins without it, and
+  `run get` names it in `inputs_missing`, by its place in the rule, such as
+  `host` or `source.sid`. A list with a missing item is left out as a whole.
+  The names are the rule's own words, never a value of the event. Read such an
+  input with a default in the flow, such as `event.get("host", "")`.
+- **The schema requires it.** No run begins. The rule's organization gets
+  `workflow_trigger_refused` with the reason `INPUT_INVALID`, and there is no
+  failed run for each event.
+- **The rule has a `key`, and the event has no value for it**, or the key
+  renders empty. The start never runs, and is refused as above, with
+  `INPUT_INVALID`.
+
+The workflow's [health](operations.md#numbers) has one line for each reason
+in `rule_faults`, with a count, the rule of the last such start and the inputs
+it was about: `input_missing`, `input_invalid` (an input has another type or
+form than the schema takes, isn't in it, or the inputs are too large) and
+`key_missing`. [`fleet attention`](multi-org.md#a-view-over-all-organizations)
+lists the workflow with the kind `rule_fault`. None of these is an error of
+the rule: they aren't under **Platform Logs > Errors**, and they don't turn
+the rule off.
+
+A template that renders `<no value>` counts as missing, so a field that holds
+that text is left out too. For text that somebody else controls, use a
+`$path`: it copies any text as it is. A `delay` or `flush` that names a missing
+field still fails the action with `field_missing`, and so do the other
+[refused starts](#refused-starts).
+
+Give a field that can be missing a fallback with `default` when the workflow
+needs a value:
 
 | Where | Write | Result when the field is missing |
 | --- | --- | --- |
@@ -528,8 +557,8 @@ workflow before it becomes the `severity` of
 list fails the step. The case page shows
 [the mapping](actions.md#native-cases-creation).
 
-`default ""` does not work in `key`: an empty key fails the action. A `$path`
-has no fallback, so use a template for a field that can be missing.
+`default ""` does not work in `key`: an empty key never starts a run. A
+`$path` has no fallback, so use a template when you want one.
 
 ### Avoid loops
 
