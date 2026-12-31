@@ -29,6 +29,16 @@ Template strings also support some LimaCharlie-specific functions:
 - `replace`: replace all string into the other.
 - `base`: return the file name in a file path.
 - `dir`: return the base directory path from a file path.
+- `parsejson`: parse a string that holds a JSON object.
+- `default`: return the first argument when the second is missing or empty, like `{{ default "unknown" .event.USER_NAME }}`.
+- `firstof`: return the first value that is not missing or empty, like `{{ firstof .event.USER_NAME .routing.hostname }}`.
+- `regex`: return the part of a string captured by the first group of a pattern, like `{{ .event.COMMAND_LINE | regex "user=([a-z]+)" }}`.
+- `parsequery`: parse a URL query string.
+- `queryunescape`: decode a URL-encoded string.
+- `pivot`: look up one value for an identifier in your organization's Entities and render it as a string, like `{{ pivot "sensor_id" .routing.sid "owner.email" }}`. Several values are joined with `,`.
+- `pivots`: same lookup, but returns a list to use with `range`, `index`, `join` and `json`.
+
+`pivot` and `pivots` require Cloud Security and take literal `from` and `to` strings. See [Pivots in Rules and Outputs](../cloud-security/rule-pivots.md) for where they work, which permissions saving needs, and what happens when a lookup cannot be answered.
 
 The `token` and `anon` functions can be used to partially anonymize data anywhere a template string is supported, for example:
 
@@ -42,6 +52,25 @@ Other examples:
 - `Full Data: {{prettyjson .event.OBJECT }}`
 - `Original time:{{parsetime "{\"from\":\"2006/01/02 15:04:05\", \"to\":\"2006-01-02 15:04:05 MST\"}" .event.timestamp}}`
 - `Packages: {{join "," .event.PACKAGES}}`
+
+The built-in functions of Go templates work too, such as `printf`, `len`, `eq`, `ne`, `gt` and `lt`.
+
+### Shorten a long value
+
+To keep only the start of a long field, cut it with `printf`. This D&R response passes the first 4,000 characters of a command line to a workflow, and says whether anything was cut:
+
+```yaml
+- action: start workflow
+  workflow: triage-process
+  inputs:
+    command: '{{ printf "%.4000s" (default "" .event.COMMAND_LINE) }}'
+    command_cut: '{{ $c := default "" .event.COMMAND_LINE }}{{ ne (printf "%.4000s" $c) $c }}'
+```
+
+- A command line of 131,062 characters becomes its first 4,000, and `command_cut` is `"true"`. A shorter one is passed whole, with `"false"`.
+- `default ""` turns a missing field into an empty text, so the action does not fail on an event without one.
+- `%.4000s` counts characters, while `len` counts bytes. Compare the cut text with the original, as above, to know whether it was cut. `{{ gt (len .event.COMMAND_LINE) 4000 }}` is also `true` for 3,000 accented characters that were not cut.
+- Size limits, such as those of `start workflow` inputs, count bytes. A character takes 1 to 4 bytes, so 4,000 characters can take up to 16,000 bytes.
 
 ### Template Strings and Adapter Transforms
 
@@ -57,39 +86,37 @@ Both support template strings, meaning you can add/remove values from the JSON d
 For example, if we had the following data:
 
 ```json
-{ "event":
-  "webster" : {
-     "a" : 1,
-     "b" : 2,
-     "d" : 3
-    }
+{
+  "webster": {
+    "a": 1,
+    "b": 2,
+    "d": 3
   }
 }
 ```
 
 And we wanted to rename the `d` value to `c` on ingestion, remove the d value, and add a field called `hostname`, we could use the following configuration:
 
-```text
-...
-   client_options:
-     mapping:
-       transform:
-         +c : '{{ .webster.d }}',
-         -d: nil,
-         +hostname : '{{ "my-computer" }}',
+```yaml
+client_options:
+  mapping:
+    transform:
+      webster:
+        +c: "webster.d"
+        -d: nil
+      +hostname: '{{ "my-computer" }}'
 ```
 
 The resulting event to be ingested would be:
 
 ```json
-{ "event":
-  "webster" : {
-     "a" : 1,
-     "b" : 2,
-     "c" : 3
-    },
-    "hostname" : "my-computer"
-  }
+{
+  "webster": {
+    "a": 1,
+    "b": 2,
+    "c": 3
+  },
+  "hostname": "my-computer"
 }
 ```
 
@@ -197,7 +224,7 @@ And this is our Transform definition:
     },
     "anon_ip": "{{anon .routing.int_ip }}",                       // an anonymized version of the internal IP
     "ts":   "routing.event_time",                                 // map a specific simple value
-    "nope": "does.not.exist"                                      // map a value that is not present
+    "nope": "does.not.exist"                                      // a value that is not present is left out of the output
 }
 ```
 
@@ -232,7 +259,6 @@ Then the resulting Output would be:
     },
     "from": "limacharlie",
     "message": "Interesting event from demo-win-2016.c.lc-demo-infra.internal",
-    "nope": null,
     "ts": 1657925305984,
     "anon_ip": "e80b5017098950fc58aad83c8c14978e"
 }
@@ -337,6 +363,8 @@ or
     "custom_transform": "some text {{json .event.some_field }}"
 }
 ```
+
+The `pivot` and `pivots` functions work in `custom_transform`. See [Pivots in Rules and Outputs](../cloud-security/rule-pivots.md#outputs).
 
 ### Custom Modifiers
 

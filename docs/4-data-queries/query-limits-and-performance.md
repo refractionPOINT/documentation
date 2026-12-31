@@ -1,6 +1,8 @@
 # Query Limits & Performance
 
-This page describes the operational limits that apply to Query Console and LCQL searches - how many queries you can run at once and how long a query may run - along with guidance on how large an aggregation can reasonably get and how to write efficient queries that stay within those limits and cost less. It also covers the different query types, since how a query executes determines how it behaves against these limits.
+This page describes the operational limits that apply to Query Console and LCQL searches - how many queries you can run at once and how long a query may run - along with guidance on how large an aggregation can reasonably get and how to write efficient queries that stay within those limits and cost less. It also covers the different query types, since how a query executes determines how it behaves against these limits, and the search modes that decide how a paginated query's pages are shaped.
+
+A single search covers at most 1 year of data. With [extended retention](../7-administration/extended-retention.md), search older periods one year at a time.
 
 ## Query Types
 
@@ -10,7 +12,7 @@ How a query executes - and therefore how it behaves against the limits below - d
 |------------|--------------|-----------|
 | **Stateless** | Evaluates each event independently against the filter and returns the matching events. This is the default. | Paged: results come back a page at a time, and you fetch more on demand. |
 | **Projection** | Adds a projection clause at the end of the query to return only selected or renamed fields instead of whole events. | Paged, as long as it only selects or renames fields; `GROUP BY`, `ORDER BY`, or an aggregation function make it whole-timeline. |
-| **Aggregation** | Uses aggregation functions in the projection (`COUNT`, `COUNT_UNIQUE`, `GROUP BY`, and similar) to summarize matching events. | Whole timeline: the entire selected time range is scanned before any result is returned. |
+| **Aggregation** | Uses aggregation functions in the projection (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, `GROUP BY`, and similar) to summarize matching events. | Whole timeline: the entire selected time range is scanned before any result is returned. |
 | **Stateful** | Uses a filter that correlates across events, such as `with child`, so a match depends on more than one event. | Whole timeline: the entire selected time range is scanned before any result is returned. |
 
 **Paged** queries (a stateless filter, or a projection that only selects fields) stream results incrementally and rarely run long. **Whole-timeline** queries (anything that sorts, groups, aggregates, or correlates across events) must scan the full range before returning, so they consume the most resources and are the ones that can reach the [query timeout](#query-timeouts).
@@ -27,6 +29,82 @@ Every query runs against one data *stream*, chosen with the Source dropdown in t
 
 A query only sees data from the stream it targets - a query on the `event` stream will not match detections, and vice versa. When the `stream` parameter is omitted it defaults to `event`. If a query returns nothing you expected to see, confirm you are searching the intended stream.
 
+## Search Modes
+
+A paginated search returns its results a page at a time, and the size of those pages determines how the whole search behaves. Many small pages return the first rows sooner. Fewer large pages return the complete result set in fewer round trips. The optional `mode` field on `POST /v1/search` tells the server which of the two you want.
+
+| `mode` | Optimizes for | Page shape |
+|--------|---------------|------------|
+| `interactive` | Time to first results. | Smaller pages, so data starts arriving sooner. |
+| `batch` | Total throughput across the whole result set. This is what a request defaults to when `mode` is omitted. | Fewer, larger pages, so the full result set arrives after fewer round trips. |
+
+`mode` declares how you intend to consume the search, not how much data you want. You never send a row count: the server decides the page size, and the mode tells it which to favor. Results and their ordering are identical in both modes. The only thing that changes is where the page boundaries fall.
+
+In batch mode each individual page takes longer to come back, because each page carries more. The complete result set still arrives sooner, because there are far fewer round trips. Time to the first row within a page is unchanged.
+
+### When to Use Batch Mode
+
+Use `batch` for:
+
+- **Any API or script client.** CLI tooling, SDK scripts, scheduled jobs, automation: anything not driven by a person waiting at a screen.
+- **Any query you read all the way to the end,** meaning you keep fetching pages until there is no continuation token left. Exports, bulk retrieval, backfills, and feeding results into another system all have this shape.
+- **Any case where what you care about is how quickly the full result set arrives,** rather than how quickly the first rows appear.
+
+Ask for `interactive` mode for:
+
+- **User-facing search in an interface,** where someone is waiting to see the first rows.
+- **Queries you sample rather than exhaust,** where you need only the first page and will not page to the end.
+- **Cases where a shorter per-page response time matters more than the total time.**
+
+[Fetch Large Result Sets in Batch Mode](#fetch-large-result-sets-in-batch-mode) below covers the same advice with the other efficiency practices.
+
+### Requesting a Mode
+
+Send `mode` once, on the `POST` that starts the search. Continuation pages fetched with the pagination token inherit it automatically, so you do not resend it. It is not part of the token.
+
+```bash
+START=$(date -d '1 hour ago' +%s)
+END=$(date +%s)
+
+curl -s -X POST "https://$SEARCH_HOST/v1/search" \
+  -H "Authorization: Bearer $LC_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "oid": "YOUR_OID",
+    "query": "* | * | event/FILE_PATH ends with \".exe\"",
+    "startTime": "'"$START"'",
+    "endTime": "'"$END"'",
+    "stream": "event",
+    "mode": "batch"
+  }'
+```
+
+The field is safe to send unconditionally. An unrecognized value, a differently-cased spelling such as `"Batch"`, and a value that is not a string are all ignored and treated as though the field were omitted, so a request never fails because of this field - including against a search endpoint that does not know the field at all.
+
+`mode` is a hint, not an instruction. The server decides the mode each page runs in, and that decision can differ from what you asked for, in either direction:
+
+- **The server may select the mode itself.** A search can run in batch mode without asking for it, and a search that asked for batch mode can run as `interactive`. This applies whether you sent `mode` or omitted it.
+- **What that selection is based on is server-side, and can change.** It may take into account your organization's configuration, the shape of the query, and how much data the search scans, with the aim of returning your complete result set faster. Do not depend on a given search running in a given mode.
+- **A paginated search that names no mode normally runs in batch mode.** Send `"mode": "interactive"` if you want smaller, faster first pages. Requests from some API clients, including the `limacharlie` CLI and Python SDK, can run in batch mode even when they ask for `interactive`.
+- **Batch mode applies only to a paginated search.** A non-paginated search is unaffected, and so is any query that must process all of the data before it can return anything: a `GROUP BY`, an `ORDER BY`, or an aggregation over all records. Those are the whole-timeline queries in [Query Types](#query-types) above, and they return a single response with no pages.
+
+Asking for a mode you do not get is not an error. No response field explains why a mode was chosen, so read the mode that was applied from the page itself, as [What Each Page Reports](#what-each-page-reports) describes.
+
+### What Each Page Reports
+
+Every page reports what it actually ran as in its result stats, alongside the progress and billing fields described in [Query Progress and Cost Reporting](#query-progress-and-cost-reporting):
+
+| Field | Meaning |
+| --- | --- |
+| `searchMode` | The mode this page ran as, after any selection the server made. |
+| `pageSize` | The soft per-page result cap this page ran under. |
+| `paginatedByteCap` | The reply-byte ceiling this page ran under. |
+
+All three are omitted for a search that ran without pagination, since no page limits applied to it. Their absence means the search was not paged.
+
+!!! note "`pageSize` is not a promise about a row count"
+    A page can end **below** `pageSize` - a time limit, a byte limit, or simply the end of the data will finish a page early - and it can end slightly **above** it, because a page stops only once a whole batch of results has arrived. Read `pageSize` as the size the server chose for the page, and use the continuation token, not the row count, to decide whether to keep paging.
+
 ## Concurrent Queries
 
 Each organization can run several queries at the same time. Every organization is guaranteed a minimum of **10 concurrent queries**, and the effective limit may be higher depending on your region and plan.
@@ -38,13 +116,248 @@ When the limit is reached, additional queries are rejected with an `HTTP 429` (t
 !!! tip
     If you regularly run automation or dashboards that need more headroom, contact support to request a higher concurrent-query limit for your organization.
 
+### Seeing What Is Using Your Limit
+
+When queries start being rejected, the question is which ones are responsible. `GET /v1/search/{oid}/queries` lists the queries your organization currently has open, and reports how many of them are consuming the limit.
+
+Those are two different numbers, and the response reports them separately:
+
+- **`slotsHeld`** is how many queries are consuming concurrency right now. This is what the limit applies to.
+- **`count`** is how many queries are open in total, including ones that are paused between pages.
+
+A paginated query is open from the moment it is submitted until it finishes, is cancelled, or its state expires - but it only consumes a slot while a page is actually running. A client that fetched a page and has not asked for the next one holds no slot, so an organization can legitimately have many queries open while few of them count against the limit.
+
+Every entry says which case it falls into:
+
+| `state` | Consumes a slot | Meaning |
+|---------|-----------------|---------|
+| `executing` | Yes | A page of this query is running. |
+| `queued` | Yes | A slot is held but the work has not started yet. Many of these at once indicates a backlog. |
+| `idle` | No | The query is open and can be resumed, but nothing is running. |
+| `unknown` | Not reported | Per-query slot tracking is not available in this deployment. |
+
+Each entry also carries the query text and time range as submitted, who submitted it and from which client (`submittedBy`, `userAgent`), how long the current page has been running (`runningForMs`), how far along it is (`batchesCompleted` / `batchesInScope` and `progressPercent`), how much it has scanned and been billed for (`eventsScanned`, `billedEvents`), and two separate expiries: `slotExpiresAt` for the concurrency slot, and `resumableUntil` for how long the query can still be resumed.
+
+The `?state=` parameter accepts `all` (the default), `executing` for only what is consuming the limit, and `idle` for what is open but consuming nothing. Page with `?limit=` (default 50, maximum 200) and `?offset=`.
+
+!!! info "Prerequisites"
+    This endpoint requires an API key with the `insight.evt.get` permission. See [API Keys](../7-administration/access/api-keys.md) for setup. The REST examples use `$LC_JWT` for your JWT and `$SEARCH_HOST` for your organization's search endpoint; see [Search API Endpoint](index.md#search-api-endpoint) for how to discover the host once and reuse it.
+
+=== "CLI"
+
+    ```bash
+    limacharlie search queries                    # Everything this org has open
+    limacharlie search queries --state executing  # Only what is using a slot
+    ```
+
+=== "Python SDK"
+
+    ```python
+    --8<-- "snippets/python/open_queries.py"
+    ```
+
+=== "Go SDK"
+
+    ```go
+    --8<-- "snippets/golang/open_queries/main.go"
+    ```
+
+=== "REST"
+
+    ```bash
+    # Who is using the limit right now, worst offender first.
+    curl -s "https://$SEARCH_HOST/v1/search/YOUR_OID/queries?state=executing" \
+      -H "Authorization: Bearer $LC_JWT" \
+      | jq '{slots: .slotsHeld, limit: .limit, open: .count,
+             queries: [.queries[] | {queryId, submittedBy, runningForMs,
+                                     progressPercent, eventsScanned, query}]
+                      | sort_by(-.eventsScanned)}'
+    ```
+
+The CLI prints the two numbers first and then one row per open query, which is enough to tell at a glance whether the limit is genuinely saturated or merely has queries parked against it:
+
+```text
+1 of 10 concurrency slots in use; 2 search(es) open.
+queryId                               state      slot    progress      pages  scanned      running    submittedBy
+------------------------------------  ---------  ------  ----------  -------  -----------  ---------  -------------------
+9f1c0a7e-3d51-4c8a-9f2b-7d6e5a4b3c21  executing  yes     37%               4  184,320,000  26s        analyst@example.com
+2b4d6f80-11ac-4e39-8a55-c0de1f2a3b44  idle       no                        2  41,200,000              dashboard-key
+(1 more field hidden, use -W to show all or --output json for full data)
+```
+
+A representative response, with one query running and one parked between pages:
+
+```json
+{
+  "oid": "YOUR_OID",
+  "limit": 10,
+  "slotsHeld": 1,
+  "count": 2,
+  "truncated": false,
+  "queries": [
+    {
+      "queryId": "9f1c0a7e-3d51-4c8a-9f2b-7d6e5a4b3c21",
+      "state": "executing",
+      "holdsSlot": true,
+      "page": "b7c19f42",
+      "query": "-24h | * | NEW_PROCESS | event/FILE_PATH contains 'powershell'",
+      "stream": "event",
+      "startTime": "1753500000",
+      "endTime": "1753586400",
+      "submittedBy": "analyst@example.com",
+      "userAgent": "limacharlie-python/5.5.1",
+      "submittedAt": "2026-07-26T18:31:04Z",
+      "startedAt": "2026-07-26T18:33:12Z",
+      "runningForMs": 26400,
+      "lastActivityAt": "2026-07-26T18:33:10Z",
+      "pagesCompleted": 4,
+      "hasMorePages": true,
+      "batchesCompleted": 740,
+      "batchesInScope": 2000,
+      "progressPercent": 37,
+      "eventsScanned": 184320000,
+      "billedEvents": 184320000,
+      "slotExpiresAt": "2026-07-26T18:38:12Z",
+      "resumableUntil": "2026-07-27T18:31:04Z"
+    },
+    {
+      "queryId": "2b4d6f80-11ac-4e39-8a55-c0de1f2a3b44",
+      "state": "idle",
+      "holdsSlot": false,
+      "query": "-168h | plat == windows | WEL | event/EVENT/System/EventID == '4625'",
+      "stream": "event",
+      "startTime": "1752981600",
+      "endTime": "1753586400",
+      "submittedBy": "dashboard-key",
+      "userAgent": "curl/8.5.0",
+      "submittedAt": "2026-07-26T17:02:41Z",
+      "lastActivityAt": "2026-07-26T17:04:55Z",
+      "pagesCompleted": 2,
+      "batchesCompleted": 120,
+      "batchesInScope": 0,
+      "eventsScanned": 41200000,
+      "billedEvents": 39900000,
+      "resumableUntil": "2026-07-27T17:02:41Z"
+    }
+  ]
+}
+```
+
+Two queries are open, but only the executing one holds a slot - which is why `slotsHeld` is `1` while `count` is `2`. The envelope also carries `limit` (your organization's concurrent-query limit) and `truncated`. `truncated` is computed against the unfiltered listing, so a request filtered to `idle` can legitimately report `true` alongside an empty `queries` array.
+
+What each query entry means:
+
+| Field | Meaning |
+| --- | --- |
+| `queryId` | Identifier of the query. This is what you pass to the cancel endpoint below. |
+| `state` | `executing`, `queued`, `idle` or `unknown`, as described in the table above. |
+| `holdsSlot` | Whether this query is counted against the concurrency limit. It is `null` **only** when `state` is `unknown`, which means slot tracking is unavailable rather than that the query holds no slot. An `idle` query is always `false`. |
+| `page` | Which page holds the slot, for a paginated query past its first. A digest of the continuation token, never the token itself. |
+| `query`, `stream`, `startTime`, `endTime` | Echoed back as submitted, and absent once the query's record has expired. A long query is shortened by the server and marked with a trailing `...`. |
+| `submittedBy`, `userAgent` | The authenticated identity that submitted the query, and the client it arrived from. |
+| `submittedAt`, `startedAt`, `lastActivityAt` | When the query was submitted, when the current page started (absent when nothing is running), and when the server last finished producing a page. `lastActivityAt` is absent until one has completed, and polling for results does not move it. |
+| `runningForMs` | How long the current page has been running. Absent when nothing is running, so an idle query has no value here. |
+| `pagesCompleted` | Pages successfully produced, not pages a client collected. A failed page is not counted, and a page still executing counts only once it completes. |
+| `hasMorePages` | Whether more pages remain. **Absent until a page has completed**, because that is when the answer is known - absent means "not yet determined", not "no more pages". |
+| `batchesCompleted`, `batchesInScope` | The progress pair, both advancing at page boundaries. **`batchesInScope` of `0` means the scope estimate was unavailable**, so progress cannot be computed - it does not mean no work has been done. |
+| `progressPercent` | The pair above as a percentage, clamped to 0-100. Absent when there is no denominator to divide by. |
+| `eventsScanned`, `billedEvents` | The total scanned so far and the charged portion of it, both cumulative across pages. In practice the most actionable pair: the query worth cancelling is usually the one that has scanned the most. |
+| `slotExpiresAt` | When the concurrency slot is reclaimed if the query neither finishes nor is cancelled. Absent when no slot is held. |
+| `resumableUntil` | When the query's state expires and it can no longer be resumed. Unrelated to `slotExpiresAt`, which is why they are separate fields. |
+
+To free a slot, cancel the query with `DELETE /v1/search/{queryId}`, using the `queryId` from the listing. Cancelling is available through the REST API only; there is no CLI command for it.
+
+```bash
+curl -s -X DELETE "https://$SEARCH_HOST/v1/search/$QUERY_ID" \
+  -H "Authorization: Bearer $LC_JWT"
+```
+
+!!! note
+    `progressPercent` advances at page boundaries, so a query that returns everything in one response - any aggregation, which does not paginate - reports `0` for its whole life and then leaves the listing. It is absent entirely when the scope estimate was unavailable, which means progress cannot be computed rather than that no work has been done.
+
+## Reading Your Limits Directly
+
+Rather than discovering a limit by hitting it, ask for it. `GET /v1/search/{oid}/limits` reports the limits actually in effect for your organization: how many queries may run at once, the shape of a page, how long results stay resumable, and any enforced execution deadlines.
+
+!!! info "Prerequisites"
+    This endpoint requires an API key with the `insight.evt.get` permission. See [API Keys](../7-administration/access/api-keys.md) for setup. The REST example uses `$LC_JWT` for your JWT and `$SEARCH_HOST` for your organization's search endpoint; see [Search API Endpoint](index.md#search-api-endpoint) for how to discover the host once and reuse it.
+
+=== "CLI"
+
+    ```bash
+    limacharlie search limits
+    ```
+
+=== "Python SDK"
+
+    ```python
+    --8<-- "snippets/python/search_limits.py"
+    ```
+
+=== "Go SDK"
+
+    ```go
+    --8<-- "snippets/golang/search_limits/main.go"
+    ```
+
+=== "REST"
+
+    ```bash
+    curl -s "https://$SEARCH_HOST/v1/search/YOUR_OID/limits" \
+      -H "Authorization: Bearer $LC_JWT"
+    ```
+
+A representative response:
+
+```json
+{
+  "oid": "YOUR_OID",
+  "concurrency": { "maxConcurrentQueries": 10 },
+  "pagination": {
+    "resultsPerPage": 200,
+    "maxPageDurationSeconds": 30,
+    "maxCursorBytes": 4096
+  },
+  "retention": {
+    "resumableForSeconds": 86400,
+    "pageResultsForSeconds": 900
+  },
+  "execution": {
+    "maxQueryDurationSeconds": 480,
+    "maxAggregationDurationSeconds": 540,
+    "maxResponseBytes": null
+  },
+  "request": { "maxRequestBodyBytes": 102400 },
+  "capabilities": { "openQueryListing": true }
+}
+```
+
+What the groups mean:
+
+| Field | Meaning |
+| --- | --- |
+| `concurrency.maxConcurrentQueries` | How many queries may be **executing** at once. A paginated query parked between pages consumes nothing, so this is not a cap on how many you may have open. |
+| `pagination.resultsPerPage` | Events returned per page before you get a continuation token. |
+| `pagination.maxPageDurationSeconds` | How long the server spends on one page before returning what it has plus a token. Reaching it is normal for a broad query and does not mean the query failed. |
+| `pagination.maxCursorBytes` | The largest continuation token the server accepts back when you ask for the next page. |
+| `retention.resumableForSeconds` | How long a query can be resumed for, measured from when it was submitted and never extended by activity. Leave a paginated query paused longer than this and it cannot be continued. |
+| `retention.pageResultsForSeconds` | How long a page's results are kept. Can be shorter than the above, in which case re-reading an older page recomputes it rather than failing - a latency characteristic, not a deadline. |
+| `execution.maxQueryDurationSeconds` | The deadline for a non-aggregation query. |
+| `execution.maxAggregationDurationSeconds` | The deadline for an aggregation, which gets its own budget because it cannot return partial pages. |
+| `execution.maxResponseBytes` | The ceiling on a single response's accumulated size. The `null` above is the common case and means no ceiling is enforced, as described in the warning below. |
+| `request.maxRequestBodyBytes` | The largest request body accepted, which in practice bounds query length and how many sensors you may name. |
+| `capabilities.openQueryListing` | Whether the open-query listing above can report queries that are open but idle on your deployment. |
+
+!!! warning "`null` means unlimited, not zero"
+    A limit that is not enforced is reported as `null`, never `0`. In a document of limits a zero would read as "nothing allowed", which is the opposite. Treat `null` as "no limit applies", and treat a field you do not recognise as not applicable rather than as zero - the response is additive and gains fields over time.
+
 ## Query Timeouts
 
 A single query has a maximum execution time of roughly **8 to 9 minutes**. If a query exceeds this deadline it returns an error rather than partial results.
 
 **Paged queries (a stateless filter or a field-only projection).** Each page fetches a bounded number of events and returns quickly, so paged queries should effectively never reach the timeout. When you need more results, fetch the next page rather than trying to widen a single request.
 
-**Whole-timeline queries (sorting, aggregation, and stateful).** Sorting (`ORDER BY`), aggregations (`COUNT`, `COUNT_UNIQUE`, `GROUP BY`), and stateful filters (such as `with child`) must scan the entire selected time range before they can return results, because the outcome is only complete once every matching event has been evaluated. Over a very large time range or a high volume of data, the scan can exceed the timeout and the query returns an error. See [Query Types](#query-types) for the distinction.
+**Whole-timeline queries (sorting, aggregation, and stateful).** Sorting (`ORDER BY`), aggregations (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, `GROUP BY`), and stateful filters (such as `with child`) must scan the entire selected time range before they can return results, because the outcome is only complete once every matching event has been evaluated. Over a very large time range or a high volume of data, the scan can exceed the timeout and the query returns an error. See [Query Types](#query-types) for the distinction.
 
 !!! note "Working around whole-timeline timeouts"
     If a large aggregation times out, narrow the time range and split the work into several smaller queries that each cover an incremental slice of the range, then combine the results yourself.
@@ -55,9 +368,9 @@ A single query has a maximum execution time of roughly **8 to 9 minutes**. If a 
     plat == windows | WEL | event/EVENT/System/EventID == "4625" | COUNT(event) as FailedAttempts
     ```
 
-    Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `set_time`, or the API `startTime` / `endTime` parameters.
+    Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `--start` / `--end` flags, or the API `startTime` / `endTime` parameters.
 
-    Splitting and summing works for additive aggregations like `COUNT`; a `COUNT_UNIQUE` result cannot simply be added across windows. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
+    Splitting and summing works for additive aggregations like `COUNT` and `SUM`: add the per-window counts or totals together. `MIN` and `MAX` combine too: take the smallest or largest of the per-window results. A `COUNT_UNIQUE`, `AVG`, `SUM_UNIQUE` or `AVG_UNIQUE` result cannot be combined across windows: averaging the per-window averages is wrong whenever the windows hold different numbers of values, and a distinct value seen in two windows would count twice. For an exact average over a range that times out, narrow the scope (sensors, event type, filter) rather than splitting the time range. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
 
 ## Aggregation Limits
 
@@ -65,8 +378,12 @@ Aggregations build in-memory groupings as they scan, so very high-cardinality ag
 
 - `GROUP BY` distinct groups: keep well under **~1,000,000** distinct groups.
 - `COUNT_UNIQUE` distinct values per field per group: keep well under **~5,000,000** distinct values.
+- `SUM_UNIQUE` and `AVG_UNIQUE` keep every distinct value too, so the same guidance applies to them. When a group passes the limit on distinct values, a `SUM_UNIQUE` or `AVG_UNIQUE` fails the query with a `distinct value limit exceeded` error instead of returning a sum of only part of the values.
 
 The usual cause of blowing past these numbers is grouping by a near-unique field (see [Anti-patterns](#anti-patterns) below). Group by a coarser field, or narrow the scope, so the number of groups stays bounded.
+
+!!! warning "A LIMIT does not reduce the number of groups"
+    An aggregation builds every group before it applies the `LIMIT`. Grouping by a value that is different in nearly every event, such as `routing/this`, creates about as many groups as there are events, even with `LIMIT 10`. The same goes for the distinct values that `COUNT_UNIQUE`, `SUM_UNIQUE` and `AVG_UNIQUE` keep.
 
 !!! tip
     Add `ORDER BY(...) LIMIT N` to bound the output, and project only the fields you need to shrink each row. See [Writing Efficient and Performant Queries](#writing-efficient-and-performant-queries) below.
@@ -156,7 +473,7 @@ See [Run an LCQL Query](index.md#run-an-lcql-query) for how to discover `$SEARCH
 
 ## Writing Efficient and Performant Queries
 
-Query cost is measured by the amount of data churned (billed per 200,000 events evaluated), and speed tracks the same factor: the fewer events a query has to scan and the less data it has to return, the faster and cheaper it is. The patterns below reduce both.
+Query cost is measured by the amount of data churned (billed per 200,000 events evaluated, [[price:replay]] per million events at list price), and speed tracks the same factor: the fewer events a query has to scan and the less data it has to return, the faster and cheaper it is. The patterns below reduce both.
 
 ### Prefer Projections (Select Only the Fields You Need)
 
@@ -165,13 +482,13 @@ By default a query returns whole events. Adding a projection clause (the segment
 Non-aggregation query. Instead of returning every field of each matching event:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1000
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1000
 ```
 
 project just the two fields you actually care about:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1000 | event/IP_ADDRESS as IP event/PORT as Port
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1000 | event/DESTINATION/IP_ADDRESS as IP event/DESTINATION/PORT as Port
 ```
 
 Aggregation query. Projections also define what an aggregation emits. This returns only the source IP and its failed-logon count, sorted and capped:
@@ -201,21 +518,59 @@ When you do not know the IDs, select by attribute instead - for example `plat ==
 
 For "top N" style questions, always add `ORDER BY(...) LIMIT N` so the result set is capped instead of returning every matching row. See [Sorting and Limiting Results](lcql-examples.md#sorting-and-limiting-results) for the full syntax.
 
+This makes the result smaller, not the scan. See the next section for how to reduce what the query reads.
+
+### Make LIMIT Queries Scan Less
+
+`LIMIT` only shortens the scan of a query with no `ORDER BY`, no aggregation and no stateful filter such as `with child`. That query can stop soon after it has found enough events. Every other query reads and bills for its whole time range, whatever the `LIMIT`, because its answer is only known once every event has been read.
+
+**Leave out `ORDER BY` when any matching events will do.** To see a few examples of an event, this query reads the full 24 hours just to sort them:
+
+```lcql
+-24h | plat == windows | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" | event/FILE_PATH as Path event/COMMAND_LINE as CommandLine ORDER BY(Path asc) LIMIT 20
+```
+
+Without the sort, it can stop once it has 20:
+
+```lcql
+-24h | plat == windows | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" | event/FILE_PATH as Path event/COMMAND_LINE as CommandLine LIMIT 20
+```
+
+**Shorten the time range when you need a sort or an aggregation.** A smaller `LIMIT` does not make a "top N" query cheaper, but a shorter range does. Try the query on one hour first, then widen it once it returns what you want:
+
+```lcql
+-1h | plat == windows | WEL | event/EVENT/System/EventID == "4625" | event/EVENT/EventData/IpAddress as SourceIP COUNT(event) as FailedAttempts GROUP BY(SourceIP) ORDER BY(FailedAttempts desc) LIMIT 50
+```
+
+**Name the sensors and the event type.** This helps every query, with or without a `LIMIT`. See [Narrow the Scope Early](#narrow-the-scope-early).
+
+**Expect a rare match to read a lot.** A query that finds fewer than `N` events never reaches its `LIMIT`, so it reads the whole time range. Use a short range when you are not sure the event is there.
+
 ### Aggregate Instead of Pulling Raw Events
 
-When you only need counts or summaries, use `COUNT`, `COUNT_UNIQUE`, and `GROUP BY` rather than downloading raw events and counting them yourself. Aggregating in the query returns a small summary instead of a large event stream.
+When you only need counts or summaries, use `COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, and `GROUP BY` rather than downloading raw events and counting, adding up or comparing them yourself. Aggregating in the query returns a small summary instead of a large event stream.
 
 ### Split Large Aggregations
 
 If an aggregation over a wide time range is slow or times out, break it into smaller incremental time windows and combine the results, as described in [Working around whole-timeline timeouts](#query-timeouts) above.
+
+Leave the `LIMIT` out of each window when you split a "top N" aggregation, and pick the top `N` after you combine the results. A group can be just below the top `N` in every window and still belong in the top `N` overall.
+
+### Fetch Large Result Sets in Batch Mode
+
+When a search is not driven by a person waiting at a screen, ask for `batch` mode. Every page costs a fixed amount of work and one network round trip no matter how many rows it carries, so fewer and larger pages spend less of the run on that fixed cost and more of it on returning data. The saving grows with the number of pages you fetch, and it is largest when you page to the end of the result set. That makes the advice strongest for pulling a large result set out, where you page to the end.
+
+This changes throughput and the total time to complete the whole search, not the results. The rows and their order are identical; only the page boundaries move. See [Search Modes](#search-modes) for how to request the mode, when it applies, and what each page reports about the mode it ran as.
 
 ### Anti-patterns
 
 !!! warning "Avoid these patterns"
     - `*` sensor selector with no Event Type filter over a wide time range - this scans everything and is the slowest, most expensive shape of query.
     - Returning whole events when you only need a few fields - add a projection instead.
-    - Grouping by a near-unique field such as a full command line, a raw timestamp, or a per-event identifier - this produces millions of groups and blows past the aggregation guardrails. Group by a coarser field.
+    - Grouping by a near-unique field such as a full command line, a raw timestamp, or a per-event identifier - this produces millions of groups and blows past the [aggregation guardrails](#aggregation-limits), with or without a `LIMIT`. Group by a coarser field.
     - Unbounded aggregations with no `LIMIT` - cap the output with `ORDER BY(...) LIMIT N`.
+    - Counting on `LIMIT` to make a sorted or aggregated query cheaper - it still reads the whole time range. [Reduce what it scans](#make-limit-queries-scan-less) instead.
+    - Paging a large export to the end in `interactive` mode - every page pays the same fixed per-page cost, so a long pagination pays it far more often than it needs to. Use [batch mode](#search-modes) instead, the default when `mode` is omitted.
 
 ## Troubleshooting
 
@@ -236,11 +591,26 @@ If an aggregation over a wide time range is slow or times out, break it into sma
 
 ### The query is rejected as too busy or times out
 
-- **`HTTP 429` (too many concurrent queries).** You have reached the [concurrent-query limit](#concurrent-queries). Wait for an in-flight query to finish, then retry.
+- **`HTTP 429` (too many concurrent queries).** You have reached the [concurrent-query limit](#concurrent-queries). Confirm what that limit actually is with `limacharlie search limits` (see [Reading Your Limits Directly](#reading-your-limits-directly)), then list what is holding the slots with `limacharlie search queries --state executing` (see [Seeing What Is Using Your Limit](#seeing-what-is-using-your-limit)). Cancelling is available through the REST API only - there is no CLI command for it - so free a slot with a `DELETE` against a `queryId` from that listing:
+
+    ```bash
+    curl -s -X DELETE "https://$SEARCH_HOST/v1/search/$QUERY_ID" \
+      -H "Authorization: Bearer $LC_JWT"
+    ```
+
+    If nothing in the listing looks unexpected, nothing needs cancelling: wait for an in-flight query to finish and retry.
+
 - **Timeout.** Long-running aggregations over large ranges can hit the [query timeout](#query-timeouts). Narrow the range or split the query into smaller windows.
+
+### A paginated query cannot be resumed
+
+The continuation token stopped working, or the query disappeared from the open-query listing. A query stays resumable for a fixed window measured from when it was **submitted**, not from its last page, so one left paused long enough expires even if it was producing pages recently. Read the window with `limacharlie search limits` (`retention.resumableForSeconds`) and page through faster than it, or re-run the query.
+
+This is distinct from `retention.pageResultsForSeconds`, which is shorter on some deployments: re-reading a page whose results have aged out recomputes it rather than failing, so that shows up as a slow page, not a broken one.
 
 ## See Also
 
 - [LCQL Examples](lcql-examples.md)
+- [How to Keep a Year of Security Logs Searchable](keep-a-year-of-security-logs-searchable.md)
 - [Query Console UI](query-console-ui.md)
 - [Query with CLI](query-cli.md)

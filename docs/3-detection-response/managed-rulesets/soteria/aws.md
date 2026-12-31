@@ -27,6 +27,8 @@ To enable Soteria's AWS ruleset, navigate to the **Extensions** section of the *
 
 #### Please note: Pricing may reflect when the screenshot was taken, not the actual pricing
 
+The Soteria AWS rules cost [[price:soteria_aws_rules]] per organization per month, however many AWS accounts send events. That is the standard list price; the [Pricing API](../../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `soteria_aws_rules` product.
+
 Under the Organization dropdown, select a tenant (organization) you want to subscribe to **soteria-rules-aws** and click **Subscribe**.
 
 ![soteria aws 2](../../../assets/images/soteria-aws-2.png)

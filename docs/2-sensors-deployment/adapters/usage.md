@@ -11,12 +11,12 @@ Configurations can be provided to the adapter in one of three ways:
 
 1. By specifying a configuration file.
 2. By specifying the configurations via the command line in the format `config-name=config-value`.
-3. By specifying the configurations via the environment variables in the format `config-name=config-value`.
+3. By specifying the configurations via the environment variables in the format `config-name=config-value`. This complements the command line and does not replace it: environment variables are read only when at least two configurations are also given on the command line, and they override the command line. They are not read when you use a configuration file.
 
 Here's an example config as a config file for an adapter using the `file` method of collection:
 
 ```yaml
-file: // The root of the config is the adapter collection method.
+file: # The root of the config is the adapter collection method.
   client_options:
     identity:
       installation_key: e9a3bcdf-efa2-47ae-b6df-579a02f3a54d
@@ -77,7 +77,7 @@ file:
 
 The Adapter runtime supports some custom behaviors to make it more suitable for specific deployment scenarios:
 
-- `healthcheck`: an integer that specifies a port to start an HTTP server on that can be used for healthchecks.
+- `healthcheck`: an integer that specifies a port to start an HTTP server on that can be used for healthchecks. Set it at the top level of a configuration file, next to the adapter type and not inside it. It has no effect on the command line, or when the adapter runs as an installed Windows service.
 
 ## Core Configuration
 
@@ -127,21 +127,24 @@ Using a configuration file:
 
 ### Transformation Order
 
-Data sent via USP can be formatted in many different ways. Data is processed in a specific order as a pipeline:
+Data sent via USP can be formatted in many different ways. Data is processed in a specific order as a pipeline. If `events_path` is set, batched events are first [split out of their envelope](#splitting-batched-events), and each of them goes through the steps below:
 
 1. Regular Expression with named capture groups parsing a string into a JSON object.
 2. Built-in (in the cloud) LimaCharlie parsers that apply to specific `platform` values (like `carbon_black`).
 3. The various "extractors" defined, like `EventTypePath`, `EventTimePath`, `SensorHostnamePath` and `SensorKeyPath`.
-4. Custom `Mappings` directives provided by the client.
+4. The fields listed in `drop_fields` are removed.
+5. The `transform`, if there is one, is applied to what is left.
 
 ### Configurations
 
 The following configurations allow you to customize the way data is ingested by the platform, including mapping and redefining fields such as the event type path and time.
 
+- `client_options.mapping.events_path`: for senders that put several events in one JSON message, the path to the list of events. See [Splitting Batched Events](#splitting-batched-events).
 - `client_options.mapping.parsing_re`: regular expression with [named capture groups](https://github.com/StefanSchroeder/Golang-Regex-Tutorial/blob/master/01-chapter2.markdown#named-matches). The name of each group will be used as the key in the converted JSON parsing.
 - `client_options.mapping.parsing_grok:`  grok pattern parsing for structured data extraction from unstructured log messages. Grok patterns combine regular expressions with predefined patterns to simplify log parsing and field extraction.
-- `client_options.mapping.sensor_key_path`: indicates which component of the events represent unique sensor identifiers.
-- `client_options.mapping.sensor_hostname_path`: indicates which component of the event represents the hostname of the resulting Sensor in LimaCharlie.
+- `client_options.mapping.sensor_key_path`: indicates which component of the events represent unique sensor identifiers. Each distinct value creates its own Sensor, for example one per firewall when logs from several devices arrive through the same adapter. The online status of these Sensors follows the adapter and the flow of logs, not the devices; to be alerted when a device stops reporting, see [Alerting on sensors that stop sending data](../troubleshooting/non-responding-sensors.md). It also supports template strings based on each event. Some platforms set the sensor key in their parser; see [Using One Sensor for All Devices](#using-one-sensor-for-all-devices) to report all their events as a single Sensor.
+- `client_options.mapping.sensor_identity_type`: optionally declares the meaning of that sensor key: `email`, `username`, `github_login` or `device`. It overrides the built-in declaration only when `sensor_key_path` is also supplied. See [Sensor identity declarations](#sensor-identity-declarations).
+- `client_options.mapping.sensor_hostname_path`: indicates which component of the event represents the hostname of the resulting Sensor in LimaCharlie. It also supports template strings based on each event.
 - `client_options.mapping.event_type_path`: indicates which component of the event represents the Event Type of the resulting event in LimaCharlie. It also supports template strings based on each event.
 - `client_options.mapping.event_time_path`: indicates which component of the event represents the Event Time of the resulting event in LimaCharlie.
 - `client_options.mapping.event_time_timezone`: specifies the timezone for parsing timestamps that don't include timezone information. Uses IANA timezone names (e.g., `America/New_York`, `Europe/London`, `UTC`). If not specified, timestamps without timezone info are treated as UTC.
@@ -149,6 +152,95 @@ The following configurations allow you to customize the way data is ingested by 
 - `client_options.mapping.mappings`: *deprecated*
 - `client_options.mapping.transform`: a Transform to apply to events.
 - `client_options.mapping.drop_fields`: a list of field paths to be dropped from the data before being processed and retained.
+- `client_options.mapping.investigation_id_path`: indicates which component of the event holds the value to use as its Investigation ID.
+- `client_options.mapping.sid_replication_path`: indicates which component of the event holds a Sensor ID, or a list of them. The event is also copied to those Sensors, which must already exist in the same Organization. An event that names more than 64 Sensors is not copied to any of them.
+- `client_options.mappings`: a list of mappings, used instead of `client_options.mapping` when one adapter receives several text formats. Each one needs a `parsing_re` or `parsing_grok`. The first mapping whose expression matches a line is applied. If none matches, the first one in the list is used.
+
+### Splitting Batched Events
+
+Some senders put several events in one JSON message, wrapped in an envelope:
+
+```json
+{"jsonrpc": "2.0", "method": "addEvents", "params": {"events": [{"id": 1}, {"id": 2}, {"id": 3}]}, "id": 123}
+```
+
+By default the whole envelope is ingested as a single event. Set `events_path` to the location of the list, as object keys separated by `/`, to ingest each element of the list as its own event:
+
+```yaml
+client_options:
+  mapping:
+    events_path: params/events
+```
+
+It works with every Adapter that receives JSON. An Adapter you run yourself needs version 1.32.61 or later.
+
+- The rest of the mapping applies to the individual events, not to the envelope.
+- Each object in the list becomes an event. Each string is handled like a line of text from the same Adapter, so it goes through `parsing_re` or `parsing_grok` if there is one.
+- If a list mixes objects and strings, all the objects are ingested first, then all the strings.
+- The envelope is ingested unchanged when the path is missing, doesn't lead to a list, or leads to a list that is empty, too large, or holds anything other than objects and strings.
+- Keys are matched exactly. There are no wildcards and no list indexes. The path can have up to 10 keys and 512 bytes.
+- With a `client_options.mappings` list, set `events_path` on each entry of the list.
+
+### Sensor Identity Declarations
+
+!!! note "Availability"
+    Built-in parser declarations need no adapter change. A custom
+    `sensor_identity_type` requires adapter version 1.32.40 or later. Entity
+    associations require a Cloud Security subscription with
+    [Entities](../../cloud-security/entity-pivot.md#adapter-identities-and-external-actors).
+
+A multiplexed adapter creates a separate sensor for each sensor key. A declaration
+explains whether that sensor represents a user or a device, allowing Entities
+to associate its telemetry with the corresponding entity.
+
+| `sensor_identity_type` | Meaning of the sensor key |
+|---|---|
+| `email` | An email address identifying a user. |
+| `username` | A bare account name in the adapter's namespace. Names alone produce possible matches and never merge users. |
+| `github_login` | A mutable GitHub login, normalized to lowercase with a terminal `[bot]` suffix preserved. Built-in parser evidence links only when exactly one current collected GitHub identity holds the login; stable numeric IDs prevent renamed or reclaimed logins from joining different people. |
+| `device` | The vendor's device identifier. The sensor hostname supplies the device name; the vendor identifier does not link devices across providers. |
+
+Built-in parsers declare `github_login` for `github`, `email` for `1password`, and `device` for `crowdstrike`, `sentinel_one`, `carbon_black`, `msdefender`,
+`trend_worryfree` and `fortigate`. Other parsers leave the declaration empty unless
+configured explicitly. An empty declaration does not infer an identity from the
+platform or hostname.
+
+Built-in parser declarations record `identity_source: parser`. The GitHub parser
+also supplies the audit event's immutable numeric actor ID as `identity_id`,
+which becomes an authoritative `github_user_id` identifier in Entities.
+A login alone is corroborated evidence subject to the uniqueness guard, never an
+authoritative identifier. Device parsers can supply an immutable vendor device ID;
+it remains vendor evidence rather than a cross-provider identity link.
+
+Customer declarations record `identity_source: mapping`. **All identifiers from a
+customer mapping are possible and unconfirmed**, including the sensor ID. A
+free-form log field can be influenced by outsiders; declaring its type never
+merges entities or confirms a matching directory identity.
+
+To declare a custom sensor key, set `client_options.mapping.sensor_identity_type`
+next to `client_options.mapping.sensor_key_path`. Accepted nonempty values are
+exactly the four lowercase values above. Unsupported values fail configuration
+validation. A declaration without `sensor_key_path` does not override a parser's
+default. When a configured `sensor_key_path` supplies a nonempty custom key, also
+set `sensor_identity_type` to enable identity association; an omitted or empty
+type leaves that custom key undeclared. If the configured path is absent in an
+event, the parser's original key and identity declaration remain in use. An
+extractor that explicitly returns an empty string preserves the existing sensor-ID
+behavior for an empty key and omits the identity declaration. An empty template
+result leaves the parser's original key and declaration unchanged.
+
+For an identity declaration, the raw sensor key must be nonempty, valid UTF-8 and
+at most **512 UTF-8 bytes**, and must be valid for its declared type. An
+optional stable `identity_id` has the same byte bound and is also validated.
+An invalid or oversized key or ID is not truncated: its identity declaration is omitted
+while telemetry ingestion continues. This bound applies to the raw key before
+identity normalization, independently of the sensor's display hostname.
+
+The persisted declaration metadata consists of four additive fields:
+`identity_type`, raw `identity_key`, optional immutable `identity_id`, and
+`identity_source` (`parser` or `mapping`). Existing sensors pick up declarations
+on their **next connection**. There is no
+backfill of identities from old events or existing sensor names.
 
 ### Parsing
 
@@ -172,7 +264,7 @@ The grok pattern line must start with **message:** , followed by the patterns, a
 
 Custom patterns can be defined using the pattern name as a key
 
-This means that the patterns should not include extracted field names called message as it will conflict with the assumed root of the grok pattern called message.
+A pattern may still extract a field called `message`, for example with `%{GREEDYDATA:message}`. That field is left out of the event only when its value is the whole input line.
 
 ##### Built-in Patterns
 
@@ -398,12 +490,53 @@ This is the list of currently supported index types:
 - `user`
 - `service_name`
 - `package_name`
+- `email`
 
 ### Sensor IDs
 
-USP Clients generate LimaCharlie Sensors at runtime. The ID of those sensors (SID) is generated based on the Organization ID (OID) and the Sensor Seed Key.
+USP Clients generate LimaCharlie Sensors at runtime. The ID of those sensors (SID) is generated based on the Organization ID (OID), the Sensor Seed Key and, for adapters that create one sensor per sensor key, that sensor key.
 
 This implies that if want to re-key an IID (perhaps it was leaked), you may replace the IID with a new valid one. As long as you use the same OID and Sensor Seed Key, the generated SIDs will be stable despite the IID change.
+
+### Using One Sensor for All Devices
+
+Some platforms create a separate Sensor for each device, agent or user found in the logs, even when `sensor_key_path` is not set. Their built-in parser reads the sensor key and hostname from each event. For example, `fortigate` uses the `devid` and `devname` fields, and `cef` uses the CEF host. Other platforms that do this include `crowdstrike`, `sentinel_one`, `carbon_black`, `msdefender`, `github` and `1password`.
+
+When the logs of many devices pass through one collector, such as FortiAnalyzer or a syslog relay, you may want a single Sensor for the collector instead of one per device. Removing `sensor_key_path` does not do this, because the parser still sets the key. Instead, set both the sensor key and the hostname to a constant template:
+
+```yaml
+client_options:
+  platform: fortigate
+  mapping:
+    sensor_key_path: '{{ "fortianalyzer" }}'
+    sensor_hostname_path: '{{ "fortianalyzer" }}'
+```
+
+- The value must be a template, with the constant in quotes inside `{{ }}`. A plain value such as `fortianalyzer` is read as a field path. No event has that field, so the parser's own key is used and nothing changes.
+- Set `sensor_hostname_path` too. If you only set the key, the parser keeps setting the hostname from each event, and the single Sensor's hostname keeps changing between device names.
+- The parser still runs and the event data is not changed. The fields that identify each device, such as `devid` and `devname` for `fortigate`, stay in every event, so D&R rules, searches and Outputs can still tell devices apart.
+- Leave `sensor_identity_type` unset. A constant key does not identify a user or a device, so the parser's [identity declaration](#sensor-identity-declarations) is dropped.
+- The sensor key is part of the Sensor ID (see [Sensor IDs](#sensor-ids)), so the change creates a new Sensor. The per-device Sensors created before the change stop receiving data and show as offline. Delete them once the new Sensor is receiving events. They do not come back, because no event carries their key anymore.
+
+The single Sensor shows as online as long as logs from any device keep arriving, so its status no longer tells you whether one particular device is reporting. A per-sensor check like the one in [Alerting on sensors that stop sending data](../troubleshooting/non-responding-sensors.md) cannot tell devices apart once they share a Sensor. Base per-device monitoring on the device field in the events instead.
+
+To try the change without touching the adapter you use in production, run a second adapter with the new mapping and a different `sensor_seed_key`, and send it some of the same logs, or point it at a test organization. Confirm that only one Sensor appears, that its hostname is the constant you set, and that the device fields are still in its events. Then apply the same mapping to the production adapter.
+
+### Deleting an Adapter's Sensor
+
+Deleting a sensor that was created by an adapter does not stop the adapter. A deleted adapter sensor is not refused when it reconnects: every time an adapter connects for a sensor, LimaCharlie clears that sensor's deleted state. Because the SID is derived from the same inputs every time (see [Sensor IDs](#sensor-ids)), the adapter reconnects as the same sensor, and the sensor reappears in the sensor list with the same SID.
+
+In practice:
+
+- If the adapter is still running, deleting its sensor disconnects it, the adapter reconnects on its own and the sensor comes back shortly after. An adapter that creates a single sensor keeps that sensor connected even when its source has no new data, so this happens even if no new events arrive.
+- If the adapter was stopped first, the sensor stays deleted until that adapter, or another adapter with the same OID, Sensor Seed Key and sensor key, runs again and connects for that sensor. That can be days or months later.
+- For a multiplexed adapter, each sensor key comes back independently. A key that had events in the last few minutes comes back shortly after it is deleted; a key that has been idle comes back when its next event arrives.
+
+To remove an adapter sensor for good, stop the source first: uninstall or stop the on-prem adapter, or delete or disable the cloud sensor (Cloud Adapter) configuration. Then delete the sensor.
+
+Adapter sensors never produce the [`deleted_sensor`](../../8-reference/platform-events.md#deleted_sensor) deployment event, so an [`undelete sensor`](../../8-reference/response-actions.md#undelete-sensor) rule is not needed to bring them back.
+
+The tags of a deleted sensor are kept for 30 days after its deletion. An adapter that brings its sensor back later than that gets the sensor back without the tags it had before it was deleted, except tags in the reserved `acl:` namespace. Tags an installation key applies are applied when a sensor is first created, not when it comes back, so add the tags the sensor needs again.
 
 ### Discovering adapter types and finding an adapter's sensor
 
@@ -434,152 +567,125 @@ An empty result means the adapter has not delivered any events yet; the sensor m
 
 ## Validating Configurations
 
-Before deploying an adapter to production, you can validate your configuration and test parsing rules to ensure data will be correctly ingested.
-
-### Validating Adapter Configuration
-
-The adapter binary supports a `--validate` flag that checks your configuration without actually starting the adapter:
-
-```bash
-# Validate a YAML config file
-./lc_adapter --validate syslog config.yaml
-
-# Validate CLI parameters
-./lc_adapter --validate wel evt_sources=Security,System client_options.identity.oid=... client_options.identity.installation_key=... client_options.platform=wel
-```
-
-This will:
-
-1. Parse and validate the configuration structure
-2. Check for required fields (OID, installation key, platform, etc.)
-3. Report any configuration errors without connecting to LimaCharlie
-
-Exit codes:
-
-- `0`: Configuration is valid
-- `1`: Configuration has errors (details printed to stderr)
+Before deploying an adapter to production, test your parsing and mapping against sample data, then confirm the adapter itself starts and connects.
 
 ### Testing Parsing with Sample Data
 
-The adapter also supports a `--test-parsing` flag that sends sample data to the LimaCharlie validation API to verify your parsing rules work correctly:
+`limacharlie usp validate` sends sample data and a mapping to LimaCharlie, which runs them through the same parsing as live adapter data and returns the events it would produce. Nothing is ingested.
 
-```bash
-# Test parsing with a sample log file
-./lc_adapter --test-parsing sample.log syslog config.yaml
+Put the mapping and the sample data in one YAML or JSON file:
+
+- `mapping`: the same content as `client_options.mapping` in your adapter config. A `mapping` (or `mappings`) section with at least one setting is required.
+- `mappings`: a list of mappings, for configs that use `client_options.mappings`.
+- `text_input`: sample lines, one event per line. Use it for text-based platforms such as `text` or `cef`.
+- `json_input`: one sample object, or a list of them. Use it for JSON-based platforms such as `json`.
+- `indexing`: optional, the same content as `client_options.indexing`.
+- `hostname`: optional, the hostname to use when the mapping does not set one. Defaults to `validation-test`.
+
+Then run it with the platform the adapter uses (`client_options.platform`):
+
+=== "Text with a regular expression"
+
+    ```yaml
+    # test.yaml
+    mapping:
+      parsing_re: '^(?P<ts>\S+) (?P<host>\S+) (?P<action>\S+) (?P<msg>.*)$'
+      event_type_path: action
+      event_time_path: ts
+      sensor_hostname_path: host
+    text_input: |
+      2026-10-29T12:00:00Z fw01 DENY blocked 10.0.0.5 -> 8.8.8.8
+      2026-10-29T12:00:01Z fw01 ALLOW allowed 10.0.0.6 -> 1.1.1.1
+    ```
+
+    ```bash
+    limacharlie usp validate --platform text --input-file test.yaml --output yaml
+    ```
+
+=== "JSON"
+
+    ```yaml
+    # test.yaml
+    mapping:
+      event_type_path: action
+      event_time_path: ts
+      sensor_hostname_path: host
+    json_input:
+      - ts: 1793275200
+        host: web01
+        action: LOGIN
+        user: alice
+    ```
+
+    ```bash
+    limacharlie usp validate --platform json --input-file test.yaml --output yaml
+    ```
+
+=== "CEF"
+
+    ```yaml
+    # test.yaml
+    mapping:
+      event_type_path: _cef/evt_name
+    text_input: |
+      CEF:0|Security|threatmanager|1.0|100|worm successfully stopped|10|src=10.0.0.1 dst=2.1.2.2 spt=1232
+    ```
+
+    ```bash
+    limacharlie usp validate --platform cef --input-file test.yaml --output yaml
+    ```
+
+Each event in `results` shows what LimaCharlie would store. For the text example above:
+
+```yaml
+errors: []
+results:
+- event_time: 1793275200000
+  event_type: DENY
+  hostname: fw01
+  index_records: null
+  investigation_id: ''
+  json_payload:
+    action: DENY
+    host: fw01
+    msg: blocked 10.0.0.5 -> 8.8.8.8
+    ts: '2026-10-29T12:00:00Z'
+  sensor_key: ''
+  sid_ccs: null
+- ...
 ```
 
-This will:
+Things to check in the output:
 
-1. Read sample data from the specified file
-2. Send it to the LimaCharlie validation API with your mapping configuration
-3. Display the parsed events or any parsing errors
-4. Exit with error (code 1) if no events were parsed (likely misconfigured parsing rules)
-
-Exit codes:
-
-- `0`: Parsing successful, at least one event was parsed
-- `1`: Parsing failed (API errors) or no events were parsed
-
-Example successful output:
-
-```text
-starting
-loading config from file: config.yaml
-found 1 configs to run
-testing parsing with platform=text
-PARSING SUCCESSFUL
-
-Parsed 3 event(s):
-
-Event 1:
-  {
-    "event_type": "INFO",
-    "hostname": "server01",
-    "json_payload": {
-      "hostname": "server01",
-      "level": "INFO",
-      "message": "User login successful"
-    }
-  }
-```
-
-Example error output when no events are parsed (e.g., regex doesn't match):
-
-```text
-starting
-loading config from file: config.yaml
-found 1 configs to run
-testing parsing with platform=text
-PARSING FAILED
-
-WARNING: No events were parsed from the sample data.
-
-This usually indicates one of the following issues:
-  - The parsing_re regex does not match the input format
-  - The platform type does not match the data format
-  - The sample data is empty or contains only whitespace
-
-Suggestions:
-  - Verify your parsing_re regex matches the sample data
-  - Check that the platform matches your data format (text, json, cef, etc.)
-  - Ensure the sample file contains valid log data
-parsing test failed: no events parsed from sample data
-```
-
-**Note**: The config must contain a valid API key (not just an installation key) in `client_options.identity.installation_key` for API authentication.
-
-### Testing Parsing via Python CLI
-
-You can also test parsing using the LimaCharlie Python CLI:
-
-```bash
-# Validate with a text file containing sample logs
-limacharlie usp validate --platform text --mapping-file mapping.yaml --input-file sample.log
-
-# Validate CEF parsing with inline sample data
-limacharlie usp validate --platform cef --mapping-file cef-mapping.yaml --input "CEF:0|Security|threatmanager|1.0|100|worm|10|src=192.168.1.1"
-
-# Validate JSON parsing
-limacharlie usp validate --platform json --mapping-file mapping.yaml --input-file sample.json --json-input
-
-# Output parsed events as JSON for inspection
-limacharlie usp validate --platform text --mapping-file mapping.yaml --input-file sample.log --output-format json
-```
-
-The validation API processes your sample data through the actual parsing engine and returns:
-
-- **On success**: Parsed events showing how data will be transformed
-- **On failure**: Specific error messages indicating what went wrong
+- A line that `parsing_re` does not match is not rejected. It comes back with the whole line in `json_payload.text` and an empty `event_type`. If every result looks like that, the regular expression does not match your data.
+- `event_time: 0` means `event_time_path` is not set, or its value could not be parsed as a time. Live events in that case get the time at which the adapter read them.
+- `index_records` lists the values LimaCharlie indexes for searching, such as the IP addresses in the CEF example.
+- `errors` lists events that could not be processed at all, for example when a [Transform](#configurations) fails.
 
 ### Common Validation Issues
 
-| Issue | Cause | Solution |
-|-------|-------|----------|
-| `missing platform` | No `platform` field in client_options | Add `client_options.platform` (e.g., `text`, `json`, `cef`) |
-| `missing oid` | No organization ID configured | Add `client_options.identity.oid` |
-| `missing installation_key` | No installation key configured | Add `client_options.identity.installation_key` |
-| `regex pattern did not match` | Parsing regex doesn't match input format | Test regex against actual sample data |
-| `no events parsed from sample data` | Regex doesn't match, wrong platform, or empty input | Verify parsing_re matches your data, check platform type, ensure sample file has content |
+When the request itself is invalid, the command fails with `API error (400)` and a generic `BACKEND_ERROR`, without saying what is wrong. Check these causes:
+
+| Cause | Fix |
+|-------|-----|
+| No `mapping` or `mappings` section, or an empty one (`mapping: {}`) | Add a mapping with at least one setting, such as `event_type_path`. |
+| `parsing_re` or `parsing_grok` does not compile | Fix the expression. Unbalanced parentheses are the usual cause. |
+| No sample data, or both `text_input` and `json_input` | Provide exactly one of them. |
+| `--platform` is not a known platform | Use the same value as `client_options.platform`, for example `text`, `json` or `cef`. Validation refuses platforms that have no parser of their own, such as `wiz`, `bitwarden` or `zeek`, although adapters accept them. Validate those with `--platform json`. |
+
+### Checking the Adapter Configuration
+
+The adapter checks its configuration when it starts, and exits with an error if something is missing or invalid, for example `missing oid`, `missing installation_key` or `missing platform`. It has no dry-run mode. To check a new configuration, run the adapter in the foreground and look for:
+
+1. The `Configs in use` block, which shows the configuration the adapter actually loaded.
+2. A `usp-client connected` line, which means LimaCharlie accepted the connection.
+
+If the adapter exits or does not connect, see [Adapter Troubleshooting](../../8-reference/faq/adapter-troubleshooting.md) for the error messages and their fixes. To see which fields an adapter type accepts, use `limacharlie cloud-adapter schema --type <type>` (see [Discovering adapter types](#discovering-adapter-types-and-finding-an-adapters-sensor)).
 
 ### SDK Validation
 
-For programmatic validation, the Python SDK provides the `validateUSP` method:
+The Python SDK runs the same validation with `USP.validate()`:
 
 ```python
-from limacharlie import Manager
-
-manager = Manager()
-result = manager.validateUSP(
-    platform='text',
-    mapping={
-        'parsing_re': r'(?P<timestamp>\S+) (?P<message>.*)',
-        'event_type_path': 'event_type'
-    },
-    text_input='2024-01-01T12:00:00Z Test message\n2024-01-01T12:00:01Z Another message'
-)
-
-if result.get('errors'):
-    print('Validation failed:', result['errors'])
-else:
-    print('Parsed events:', result['results'])
+--8<-- "snippets/python/usp_validate.py"
 ```

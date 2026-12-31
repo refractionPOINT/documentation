@@ -17,6 +17,10 @@ The Chrome sensor is available in the Chrome Web Store.
 
 The installation key can also be pre-configured through the Managed Storage feature (key named `installation_key`) if you are using a managed Chrome deployment.
 
+## Chrome Sensors in Entity Pivot
+
+A Chrome sensor's hostname is the account the browser profile is signed in to, followed by `@` and an installation token. In [Entities](../../../cloud-security/entity-pivot.md#chrome-browser-profiles) (requires Cloud Security), a signed-in profile attaches to that person's User as a telemetry source rather than appearing as a Host. A profile with no signed-in account stays a Host. The account is the one the browser was signed in to when the extension started; it is not proof of who produced every event.
+
 ## Troubleshooting the Chrome Sensor
 
 If the Chrome extension is giving connectivity issues, the following may help.
@@ -31,10 +35,7 @@ If the extension continues to fail to connect, please provide the LimaCharlie su
 
 ![image.png](../../../assets/images/image(38).png)
 
-1. Click the `background.html` link in the LimaCharlie Sensor entry.
-
-![image.png](../../../assets/images/image(39).png)
-
-1. In the window that opens, click Console and provide us with a screenshot of what appears for analysis.
+1. In the LimaCharlie Sensor entry, click the **service worker** link next to **Inspect views**.
+2. In the window that opens, click Console and provide us with a screenshot of what appears for analysis.
 
 Please also include your Organization ID, which can be found within the LimaCharlie web interface in the REST API section under `OID`.

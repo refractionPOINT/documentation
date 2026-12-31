@@ -450,9 +450,9 @@ ad-hoc output, though less reliable than a Firehose for very large volumes.
 ### Configs
 
 ```bash
-limacharlie configs fetch --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca
+limacharlie configs fetch --all --use-infra-extension --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca
 
-limacharlie configs push --dry-run --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca
+limacharlie configs push --all --use-infra-extension --dry-run --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca
 ```
 
 `fetch` writes the organization's configuration to a config file (default
@@ -463,15 +463,18 @@ limacharlie configs push --dry-run --oid c82e5c17-d519-4ef5-a4ac-c454a95d31ca
 file. `--dry-run` simulates the sync and prints the changes that would be
 made.
 
-`--config` selects an alternate config file. `--api-key` reads the API key
-from a file on disk (or from STDIN if `-` is given).
+`--config` selects an alternate config file.
+
+`--use-infra-extension` is needed because the service used by default was
+retired. The organization must be subscribed to the Infrastructure extension
+(`ext-infrastructure`).
 
 These capabilities are also available directly through the
 `limacharlie.Configs` object.
 
-The sync covers the common configurable surfaces. Flags such as
-`--no-rules` and `--no-outputs` exclude individual sections; see
-`limacharlie configs --help` for the full list. The `include` directive
+Choose what to sync with flags such as `--rules`, `--fp`, `--outputs` and
+`--hive-dr-general`, or use `--all`; see `limacharlie configs --help` for
+the full list. The `include` directive
 lets you compose multiple config files together, which is convenient for
 managing large rule sets.
 

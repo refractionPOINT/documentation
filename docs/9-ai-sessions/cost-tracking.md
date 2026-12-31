@@ -81,7 +81,9 @@ Each profile has these fields:
 You can manage profiles two ways:
 
 - In the **AI Resolution & Savings** panel, use **Manage profiles** to add, edit, or remove them.
-- Directly as records in the **`ai_cost_model` Hive** (Infrastructure-as-Code, the API, or the [CLI](cli.md)).
+- Directly as records in the **`ai_cost_model` Hive** (Infrastructure-as-Code, the API, or the CLI: `limacharlie ai-cost-model set --key soc-l1 --input-file profile.yaml`).
+
+Viewing profiles requires the `ai_cost_model.get` permission, creating or changing them requires `ai_cost_model.set`, and deleting them requires `ai_cost_model.del`.
 
 A typical set of profiles for a managed SOC might look like:
 
@@ -122,9 +124,9 @@ graph TD
 Step by step:
 
 1. **Count the AI-handled cases.** That's the AI-only and AI+Human buckets combined — every case an agent touched.
-2. **Value each one at its cost to handle.** By default each case is valued at the cost profile matching its severity (see [Per-severity valuation](#per-severity-valuation)); when you select a single profile, the whole AI-handled caseload is valued at that profile. The result is the **analyst-equivalent value** — what it would have cost to do all that work by hand.
+2. **Value each one at its cost to handle.** By default each case is valued at the cost profile matching its severity (see [Per-severity valuation](#per-severity-valuation)); when you select a single profile, you see only the cases whose severity maps to that profile, with a proportional share of the AI spend. The result is the **analyst-equivalent value** — what it would have cost to do all that work by hand.
     - Note the crediting rule: **any case an AI agent worked is credited the full cost to handle it** — including AI+Human cases. We then subtract the human time that was actually spent (next step), rather than trying to estimate a split.
-3. **Subtract the human time that was still spent.** When an analyst logs time against a case (see below), that time is valued at the profile rate and subtracted. If no human time was logged, nothing is subtracted.
+3. **Subtract the human time that was still spent.** When an analyst logs time against a case (see [Logging human time on cases](#logging-human-time-on-cases)), that time is valued at the profile rate and subtracted. If no human time was logged, nothing is subtracted.
 4. **Subtract the AI spend.** What the agents cost to run over the period.
 5. **The result is net savings.** And **ROI** is the analyst-equivalent value divided by the AI spend.
 
@@ -179,7 +181,7 @@ For the selected time range, the **AI Resolution & Savings** panel shows:
 Beneath the headline figure the full arithmetic is shown (analyst-equivalent value − logged human time − AI spend = net savings), so nothing is hidden. You also get:
 
 - The **resolution mix** as a single bar with the counts beside it.
-- A **profile selector** if you've defined more than one cost profile, so you can value the same activity against different kinds of analyst work, or scope the view to one — e.g. *"how much did I save on Incident Responder cases?"*
+- A **profile selector** if you've defined more than one cost profile, so you can scope the savings to one of them — e.g. *"how much did I save on Incident Responder cases?"*
 - A **per-profile P&L** table breaking net savings down by cost profile.
 - A **cumulative net savings** chart showing how savings accrued over the range. It uses real daily AI spend with the period's analyst value distributed across days by AI activity — accrual, not a per-day measurement.
 - The **rate source note** from the selected profile, so anyone reading the figure can see where the rate came from.
@@ -190,11 +192,21 @@ If you haven't created a profile yet, the panel prompts you to add one. If there
 
 For AI+Human cases, the human still spent some time — and the only honest way to know how much is for the analyst to **record it on the case**. When time is logged on a case, it's subtracted from the analyst-equivalent value, so the savings figure reflects the work AI genuinely took off your team. Logged time can also be tagged with the cost profile it belongs to, so it's valued at the right rate.
 
+Log time with the CLI, in seconds. It requires the `investigation.set` permission:
+
+```bash
+limacharlie case log-time --case-number 42 --seconds 1800 --cost-profile soc-l1 --note "Containment"
+```
+
+`--cost-profile` (the key of a cost profile), `--assignee` and `--note` are optional. The REST equivalent is `POST /api/v1/cases/{case_number}/time-logs?oid=YOUR_OID` on the [Cases](../5-integrations/extensions/limacharlie/cases.md) API, with `billable_seconds` in the JSON body.
+
 If your team doesn't log time, the model still works — AI+Human cases are credited the full cost to handle them (the crediting rule above), and you simply won't see the human time netted out. Logging time makes the figure more precise; it's never required.
 
 ## AI spend
 
-The **AI spend** in the calculation is the Claude API token cost reported by the AI gateway for your agents' sessions over the selected period. This is what **Cost Analytics** charts and breaks down by model and trigger rule, and what the savings calculation nets out. Per-minute session runtime is billed separately on your invoice.
+The **AI spend** in the calculation is the AI token cost reported by the AI gateway for your agents' sessions over the selected period. This is what **Cost Analytics** charts and breaks down by model and trigger rule, and what the savings calculation nets out. Per-minute session runtime is billed separately on your invoice.
+
+Usage is attributed to the provider and model each session ran on, so sessions on [other AI providers](providers.md) show up in the same breakdowns. For OpenRouter sessions, the cost is OpenRouter's own billed cost for each request rather than a token-rate estimate, so it matches what OpenRouter charges your key.
 
 ## Exporting the data
 
@@ -208,7 +220,7 @@ Money is exported as plain USD numbers so the files drop straight into a spreads
 
 ## Fleet / MSSP rollup
 
-On the **Fleet Billing → AI Spend** tab, the **AI Savings (7d)** card sums savings across every managed organization that has a cost profile configured. It reports fleet net savings, ROI, analyst-equivalent value, analyst-hours and FTE-equivalent, and the fleet automation rate. Tenants without a cost profile are excluded from the rollup (and the card says how many of your AI tenants are counted). Per-tenant detail lives on each tenant's own AI Agents usage page.
+On the **AI Spend** tab of [Fleet Billing](../7-administration/billing/fleet-billing.md), the **AI Savings (7d)** card sums savings across every managed organization that has a cost profile configured. It reports fleet net savings, ROI, analyst-equivalent value, analyst-hours and FTE-equivalent, and the fleet automation rate. Tenants without a cost profile are excluded from the rollup (and the card says how many of your AI tenants are counted). Per-tenant detail lives on each tenant's own AI Agents usage page.
 
 ## Tuning it for trust
 
@@ -223,7 +235,7 @@ A note on precision: the **resolution mix is measured** from your Cases — it i
 
 ## Relationship to per-session budgets
 
-Cost Tracking is for measurement and reporting — it does **not** cap spend. To hard-limit what a single session can spend, set `max_budget_usd` on the session (see [D&R-Driven Sessions](dr-sessions.md) and [User Sessions](user-sessions.md)). The fleet view flags enabled agents that have no per-session budget cap, since those can spend without limit.
+Cost Tracking is for measurement and reporting — it does **not** cap spend. To hard-limit what a single session can spend, set `max_budget_usd` on the session (see [D&R-Driven Sessions](dr-sessions.md) and [User Sessions](user-sessions.md)). The fleet view flags enabled agents that have no per-session budget cap, since those can spend without limit. `max_budget_usd` also sets the token budget the model sees, so keep it well above a typical run or set `task_budget_tokens` (see [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works)).
 
 ## FAQ
 
@@ -237,7 +249,7 @@ Because both an agent and a person took action on it. The AI did work on the cas
 No. They're shown in the resolution mix as your manual baseline, but they contribute nothing to savings — AI wasn't involved.
 
 **My SOC has several analyst tiers with different rates. How do I model that?**
-Create a cost profile for each (e.g. L1, L2, IR), each with its own rate and handling time. With more than one profile, cases are valued per severity automatically; you can also select a single profile to value the whole caseload against one kind of work.
+Create a cost profile for each (e.g. L1, L2, IR), each with its own rate and handling time. With more than one profile, cases are valued per severity automatically; you can also select a single profile to see the savings on the cases that map to it.
 
 **Is this a bill or a charge?**
 No. The savings figure is an internal estimate of displaced analyst labor for your own reporting. It is not an invoice and nothing is charged based on it.
@@ -250,5 +262,4 @@ If AI spend (plus any logged human time) exceeds the value of the work displaced
 - [D&R-Driven Sessions](dr-sessions.md) — how agents are triggered to work cases automatically, and `max_budget_usd`.
 - [User Sessions](user-sessions.md) — interactive sessions and budgets.
 - [Tool Permissions & Profiles](tool-permissions.md) — what agents are allowed to do.
-- [Command Line Interface](cli.md) — manage Hive records, including `ai_cost_model`, from the CLI.
 - [Billing options](../7-administration/billing/options.md) — how LimaCharlie billing works overall.

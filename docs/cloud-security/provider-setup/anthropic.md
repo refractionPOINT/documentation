@@ -1,15 +1,18 @@
 # Anthropic
 
-!!! warning "Private Beta"
-    Cloud Security is currently in **Private Beta**. Features, APIs, and
-    configuration formats described here may change before general
-    availability. Contact us if you would like access.
+!!! tip "Connecting from the web app?"
+    Follow the prerequisites and credential creation instructions below, then
+    return to **Cloud Security → Settings → Providers → Add provider**. Enter
+    the provider IDs under **Configuration** and save the credential using
+    **New secret** under **Permissions**. Run **Test Provider**, fix required
+    failures, and save. The LimaCharlie CLI examples below are an alternative.
+    [First-time setup and verification](../getting-started.md) explains the full journey.
 
 Collects your Anthropic organization as an AI-security surface: the member
 directory (including pending invites — staged seats that have never logged in),
 workspaces, and API keys from the Console plane, plus — for Claude
 Enterprise organizations — enforced security settings and a per-key/per-user
-activity feed that powers dormancy findings.
+activity feed that supplies last-activity timestamps.
 
 **Auth model:** two independent credential planes, **either of which can stand
 alone**:
@@ -17,10 +20,28 @@ alone**:
 | Plane | Credential | Gives |
 |---|---|---|
 | **Console Admin API** | Admin key `sk-ant-admin01-…` | Members, workspaces, API keys |
-| **Enterprise Compliance API** | Compliance key `sk-ant-api01-…` with read-only scopes | Enforced-settings posture, activity feed (last-used per key/user) |
+| **Enterprise Compliance API** | Compliance key `sk-ant-api01-…` with read-only scopes | Enforced-settings posture, activity feed (last audited action per key/user) |
 
 Connect one or both. Findings degrade gracefully to whatever plane is
 connected.
+
+## What we check
+
+From the Console plane:
+
+- API keys older than 90 days.
+- Keys that are not limited to a workspace (default workspace keys).
+- Keys created by someone who is no longer a member of the organization.
+- Pending invites, listed as staged seats that have never signed in.
+
+With the Compliance key (Claude Enterprise):
+
+- SSO not enforced, directory sync (SCIM) off, no IP allowlist.
+- Data retention set to keep forever, no email domain capture.
+- Audit log not available.
+
+Not checked: key usage. A key that was never used is not flagged, and dormancy is
+not assessed.
 
 ## Prerequisites
 
@@ -66,7 +87,7 @@ Compliance scopes only, restricted to their own organization.
 | Scope | Unlocks |
 |---|---|
 | `read:compliance_org_data` | Enforced organization security settings |
-| `read:compliance_activities` | The activity feed — per-key and per-user last-used, which drives dormancy findings |
+| `read:compliance_activities` | The activity feed: the last audited action per key and per user. It does not include API usage, so it does not drive dormancy findings |
 
 Those two are the whole ask. Anthropic's `read:analytics` scope is **not used by
 this connector today** — no usage-analytics endpoint is called, so adding it
@@ -104,18 +125,20 @@ the Compliance API.
 ```
 
 Bare key strings are accepted for both and wrapped into these shapes
-automatically, so the simplest path is to store the key verbatim:
+automatically. Save the admin credential JSON above as `anthropic-admin.json`
+and the compliance credential JSON as `anthropic-compliance.json`, then run:
 
 ```bash
-limacharlie secret set --key anthropic-admin \
-    --value 'sk-ant-admin01-...' --enabled
-limacharlie secret set --key anthropic-compliance \
-    --value 'sk-ant-api01-...' --enabled
+jq -Rs '{secret: .}' anthropic-admin.json \
+  | limacharlie secret set --key anthropic-admin --enabled \
+  && rm -f anthropic-admin.json
+jq -Rs '{secret: .}' anthropic-compliance.json \
+  | limacharlie secret set --key anthropic-compliance --enabled \
+  && rm -f anthropic-compliance.json
 ```
 
-`secret set` wraps whatever you pass in `--value` into the secret record's
-`{"secret": "..."}` shape for you. Pass the JSON object above instead of a bare
-key when the secret needs a second field — see
+`jq -Rs` builds the outer secret-record envelope for stdin. Keep the JSON
+object form when the secret needs a second field — see
 [workload identity federation](#optional-workload-identity-federation-inventory).
 
 Keep the two planes in separate secrets — the provider record references them
@@ -171,7 +194,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `workspaces` | ✅ *(Console)* | Workspace inventory unreadable. |
 | `api_keys` | ✅ *(Console)* | API-key inventory unreadable. |
 | `compliance_settings` | ✅ only when Compliance is the **sole** plane | Enforced organization security-settings posture unavailable. |
-| `activity_feed` | — | Per-key/per-user last-used (dormancy) unavailable. |
+| `activity_feed` | — | Per-key/per-user last-activity timestamps unavailable. |
 | `console` | — | Informational: reports that the Console plane is not configured and what that costs. |
 | `compliance` | — | Informational: reports that the Compliance plane is not configured and what that costs. |
 
@@ -182,7 +205,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `auth` fails on the Console key | A workspace key (`sk-ant-api01-…`) was used as the Admin key | Create an Admin key (`sk-ant-admin01-…`) under *Claude Console → Settings → Admin keys* |
 | Compliance checks fail with 401/403 | The key lacks a required scope, the scope set is fixed at creation, or the Compliance API is not enabled for the organization | A 403 lists the scopes the key has and the scopes the endpoint needs; create a new key with the missing scope |
 | *"anthropic_org_uuid is required"* | Compliance-only connection with no org UUID | Set `anthropic_org_uuid` |
-| Dormancy findings never appear | The activity feed is unavailable, or covers only part of the window | Connect the Compliance plane. A partial feed never asserts "unused" — absence of data is treated as unknown, not as dormant |
+| Dormancy findings never appear | Expected. The activity feed holds audited actions, not API usage, so dormancy is not assessed for Anthropic | None needed |
 
 ## Optional: workload identity federation inventory
 

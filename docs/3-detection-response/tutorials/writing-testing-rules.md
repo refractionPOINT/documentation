@@ -9,6 +9,50 @@ on the simple case where it is applied to Sensor events.
 
 For a full list of all rule operators and detailed documentation see the [Detection and Response](../examples.md) section.
 
+## Using AI to build a detection
+
+Start with the behavior you want to detect and the event data your organization
+actually collects. Inspect the relevant event schemas and samples before asking
+for detection logic. If your organization defines a detection-engineering SOP,
+follow it as part of this workflow.
+
+Use `limacharlie ai generate-detection --description "..."` and
+`limacharlie ai generate-response --description "..."` for separate components,
+or `limacharlie ai generate-rule --prompt "..."` for a complete rule. Add
+`--oid <organization-uuid> --output yaml` to select the organization and output
+format. Use the specific command's `--ai-help` to check its flags.
+
+Generation returns a `response` field containing the generated content. Save
+that content, rather than the outer response envelope, in the component files.
+A null, empty, or unresolved result is not a usable detection. Preserve the
+original coverage requirements when retrying; if a requirement cannot be met,
+explain the gap and keep the result as a partial draft instead of enabling a
+weaker rule under the original threat name.
+
+Before deployment:
+
+1. Validate syntax with `limacharlie dr validate --detect detect.yaml --respond respond.yaml`.
+2. Test representative events that should match and legitimate events that should
+   not match. See [Rule Unit Tests](../unit-tests.md).
+3. Replay historical events where available. No matches alone do not prove that
+   the rule works; the required telemetry or behavior may be absent.
+4. Review coverage, false positives, alert confidence, and response actions. A
+   generic keyword match should not claim confirmed exploitation. When working
+   with an AI assistant, authorize deployment of the reviewed result; choosing
+   an organization or asking for a draft alone is not deployment approval.
+
+For an authorized deployment, create and enable from the reviewed components:
+
+```bash
+limacharlie dr set --key my-rule --detect detect.yaml --respond respond.yaml --enabled --oid <organization-uuid> --output yaml
+limacharlie hive get --hive-name dr-general --key my-rule --oid <organization-uuid> --output yaml
+```
+
+Verify the returned record's **top-level** `usr_mtd.enabled`. Hive metadata belongs
+alongside the `data` wrapper, never inside rule data. Keep the reviewed rule,
+tests, and coverage notes as durable artifacts so another session can inspect or
+continue the work.
+
 ## Life of a Rule
 
 D&R rules are generally applied on a per-event basis. When the rule is applied, the "detection"
@@ -268,8 +312,8 @@ Now validate the rule structure. Save the detect and respond components to separ
 
 `limacharlie dr validate --detect T1196_detect.yaml --respond T1196_respond.yaml`
 
-After a few seconds, you should see a response with `success: true` if the rule
-validates properly.
+After a few seconds, you should see `Rule validated successfully.` followed by the
+response. Check that the response has no `error`.
 
 ## Test rule
 
@@ -319,12 +363,12 @@ indicating the event matched (by actioning the `report`) like:
 
 ```json
 {
-  "num_evals": 4,
-  "eval_time": 0.00020599365234375,
-  "num_events": 1,
-  "responses": [
+  "did_match": true,
+  "results": [
     {
-      "report": {
+      "action": "report",
+      "data": {
+        "cat": "T1196",
         "source": "11111111-1111-1111-1111-111111111111.11111111-1111-1111-1111-111111111111.11111111-1111-1111-1111-111111111111.10000000.2",
         "routing": {
 ...
@@ -335,20 +379,23 @@ indicating the event did NOT match like:
 
 ```json
 {
-  "num_evals": 4,
-  "eval_time": 0.00011777877807617188,
-  "num_events": 1,
-  "responses": [],
-  "errors": []
-}
+  "did_match": false,
+  "results": [],
+  "stats": {
+    "n_proc": 1,
+    "n_eval": 4,
+...
 ```
+
+In `stats`, `n_proc` is the number of events processed and `n_eval` the number of operator evaluations.
 
 `limacharlie dr test --input-file T1196.rule --events negative-2.json` be the same as `negative-1.json`.
 
 ### Testing Historical Data
 
 The final test is to run the rule against historical data. If you are not using an
-organization on the free tier, note that the Replay API is billed on usage. In the
+organization on the free tier, note that the Replay API is billed on usage ([[price:replay]] per million events
+evaluated at list price). In the
 following step we will run against all historical data from the organization, so if
 your organization is not on the free tier and it is large, there may be non-trivial
 costs associated.
@@ -365,17 +412,66 @@ No matches should look like that:
 
 ```json
 {
-  "num_evals": 67354,
-  "eval_time": 1107.2150619029999,
-  "num_events": 222938,
-  "responses": [],
-  "errors": []
-}
+  "did_match": false,
+  "results": [],
+  "stats": {
+    "n_proc": 222938,
+    "n_eval": 67354,
+...
 ```
 
 ### Moving to Unit Tests
 
 Once your rule is done and you've evaluated various events for matches, you can move these to [D&R Rules Unit Tests](../unit-tests.md) so that the tests are run during rule update.
+
+## Test in the Web App
+
+You can do the same tests without the CLI. Go to **Automation > D&R Rules** and open a rule, or start a new one. The **Test rule** and **Historical scan** buttons work on what is in the editor, so you can test a change before you save it. Both also work on [false positive rules](../false-positives.md).
+
+You need the `insight.evt.get` permission to see the buttons.
+
+### Test Rule
+
+Use **Test rule** to check one event and to build the tests that are stored with the rule.
+
+1. Click **Test rule**.
+2. Under **Try an event**, paste an event as JSON or YAML, or click **Load example**. You can also paste a list of events.
+3. Click **Test event**. The result is **Matched** or **No match**.
+4. Read the evaluation trace to see which conditions were true, which were false and which were not evaluated. This is the quickest way to find out why a rule doesn't match.
+5. Click **Add as match test** or **Add as non-match test** to keep the event as a [unit test](../unit-tests.md).
+6. Under **Test suite**, click **Run all** to run every test of the rule.
+7. Save the rule. The tests are stored with the rule only when you save it.
+
+What to paste depends on the `target` of the rule:
+
+| Target | Paste |
+|--------|-------|
+| `detection` | A detection |
+| `audit` | An audit record as it is stored, with `etype` at the top level |
+| Any other target | An event, with its `routing` and `event` parts |
+
+### Historical Scan
+
+Use **Historical scan** to run the rule on data your organization already has, and see the detections it would have created. No detection is created and no response action runs.
+
+1. Click **Historical scan**.
+2. Choose the start and end of the period. The default is the last 24 hours.
+3. Optionally, set a **Sensor**, an **Event Limit** or an **Evaluation Limit** to scan less data.
+4. Click **Get Cost Estimate** to see what the scan would cost, or **Replay Rule** to run it.
+5. Review the results. Mark a good hit **Should match**, and a bad one **False positive**. Each is added to the tests of the rule. For a false positive rule, the choices are **Right to suppress** and **Should not be suppressed**.
+
+After you mark a hit as wrong, change the rule so it no longer matches that event. Until you do, the test fails and you can't save the rule.
+
+### When You Save
+
+- The tests stored with the rule run first. If one fails, the rule is not saved.
+- If an enabled rule looks very broad, the web app checks it against recent events. If it would create many detections, or if the check can't be done, you are asked to confirm with **Save anyway**.
+
+### Limits
+
+- Rules that use a `lookup` can't be tested in the web app, because Replay doesn't read the lookups of your organization. Use the API and send the lookup with the request. See [Lookups in Replay](../../5-integrations/services/replay.md#lookups-in-replay).
+- Rules with `target: billing` or `target: artifact` can't be tested in the web app.
+- Rules with [stateful operators](../stateful-rules.md) can't store tests. Use **Historical scan** to test them.
 
 ## Publish Rule
 

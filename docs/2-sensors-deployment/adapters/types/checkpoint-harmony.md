@@ -68,7 +68,7 @@ filter:
   - {attr: <saasAttrName>, op: <saasAttrOp>, value: "<saasAttrValue>"}
 ```
 
-`attr` is a Check Point [saasAttrName](https://sc1.checkpoint.com/documents/Harmony_Email_and_Collaboration_API_Reference/Topics-HEC-Avanan-API-Reference-Guide/Managing-Secured-Entities/Search-query.htm) (e.g. `entityPayload.subject`, `entityPayload.recipients`, `entityPayload.isRestoreRequested`). `op` is one of `is`, `isNot`, `contains`, `notContains`, `startsWith`, `isEmpty`, `isNotEmpty`, `greaterThan`, `lessThan`. `value` is a string; booleans are spelled as the string `"true"` / `"false"`. Unknown ops are rejected at startup so a typo fails loudly instead of silently matching nothing.
+`attr` is a Check Point [saasAttrName](https://sc1.checkpoint.com/documents/Harmony_Email_and_Collaboration_API_Reference/CP_Check_Point_Email_Security_API_Reference_Guide.pdf) (e.g. `entityPayload.subject`, `entityPayload.recipients`, `entityPayload.isRestoreRequested`). `op` is one of `is`, `isNot`, `contains`, `notContains`, `startsWith`, `isEmpty`, `isNotEmpty`, `greaterThan`, `lessThan`. `value` is a string; booleans are spelled as the string `"true"` / `"false"`. Unknown ops are rejected at startup so a typo fails loudly instead of silently matching nothing.
 
 #### Two cursor modes
 
@@ -143,22 +143,30 @@ Multiple queries can be listed under one source — each runs independently, wit
 
 ### CLI Deployment
 
-[Adapter downloads](../deployment.md) are available on the deployment page. The adapter accepts dot-notation flags for the nested `events.*` and `entities.*` fields; `entities.queries` is passed as a single JSON string.
+[Adapter downloads](../deployment.md) are available on the deployment page. The adapter accepts dot-notation flags for the nested `events.*` and `entities.*` fields. List items are passed one by one with an index, such as `events.cloud_services[0]` and `entities.queries[0].name`.
 
 ```bash
 chmod +x /path/to/lc_adapter
 
 /path/to/lc_adapter harmony client_options.identity.installation_key=$INSTALLATION_KEY \
 client_options.identity.oid=$OID \
-client_options.platform=json \
+client_options.platform=harmony \
 client_options.sensor_seed_key=$SENSOR_NAME \
 client_options.hostname=$SENSOR_NAME \
 client_id=$CHECKPOINT_CLIENT_ID \
 access_key=$CHECKPOINT_ACCESS_KEY \
 events.enabled=true \
-'events.cloud_services=Harmony Endpoint,Harmony Email & Collaboration' \
+'events.cloud_services[0]=Harmony Endpoint' \
+'events.cloud_services[1]=Harmony Email & Collaboration' \
 entities.enabled=true \
-'entities.queries=[{"name":"restore_requests","filter":[{"attr":"entityPayload.isRestoreRequested","op":"is","value":"true"}],"cursor_field":"entityPayload.restoreRequestTime","lookback":"360h","initial_lookback":"1h","poll_interval":"5m"}]'
+'entities.queries[0].name=restore_requests' \
+'entities.queries[0].filter[0].attr=entityPayload.isRestoreRequested' \
+'entities.queries[0].filter[0].op=is' \
+'entities.queries[0].filter[0].value=true' \
+'entities.queries[0].cursor_field=entityPayload.restoreRequestTime' \
+'entities.queries[0].lookback=360h' \
+'entities.queries[0].initial_lookback=1h' \
+'entities.queries[0].poll_interval=5m'
 ```
 
 ### Infrastructure as Code Deployment
@@ -180,11 +188,8 @@ harmony:
       oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
       installation_key: "YOUR_LC_INSTALLATION_KEY_HARMONY"
     hostname: "checkpoint-harmony-adapter"
-    platform: "json"
+    platform: "harmony"
     sensor_seed_key: "checkpoint-harmony-sensor"
-    mapping:
-      event_type_path: "_lc_harmony_source"
-      event_time_path: "time"
     indexing: []
   events:
     enabled: true
@@ -248,7 +253,7 @@ When ingested, Harmony events can be referenced directly in D&R rules. The adapt
 
 ```yaml
 # Detection — flag restore requests from the entities source
-event: harmony_record
+event: entities
 op: and
 rules:
   - op: is
@@ -298,7 +303,7 @@ Downstream rules / dashboards that filter on `_lc_harmony_source: emails` need t
 
 ## API Docs
 
-- Infinity Events (Logs-as-a-Service): [Check Point Infinity Events Reference](https://app.swaggerhub.com/apis-docs/Check-Point/infinity-events)
-- Harmony Email & Collaboration entity API: [HEC API Reference](https://sc1.checkpoint.com/documents/Infinity_Portal/WebAdminGuides/EN/Harmony-Email-and-Collaboration-Admin-Guide/Default.htm)
-- HEC `search/query` endpoint: [Search query reference](https://sc1.checkpoint.com/documents/Harmony_Email_and_Collaboration_API_Reference/Topics-HEC-Avanan-API-Reference-Guide/Managing-Secured-Entities/Search-query.htm)
-- Infinity Portal authentication: [Infinity Portal API Authentication](https://app.swaggerhub.com/apis-docs/Check-Point/infinity-portal-auth/1.0)
+- Infinity Events (Logs-as-a-Service): [Check Point Infinity Events Reference](https://app.swaggerhub.com/apis-docs/Check-Point/infinity-events-api/1.0.0)
+- Harmony Email & Collaboration entity API: [HEC API Reference](https://sc1.checkpoint.com/documents/Harmony_Email_and_Collaboration_API_Reference/CP_Check_Point_Email_Security_API_Reference_Guide.pdf)
+- HEC `search/query` endpoint: [Search query reference](https://sc1.checkpoint.com/documents/Harmony_Email_and_Collaboration_API_Reference/CP_Check_Point_Email_Security_API_Reference_Guide.pdf)
+- Infinity Portal authentication: [Infinity Portal API Authentication](https://app.swaggerhub.com/apis-docs/Check-Point/infinity-portal-api/1.0.5)

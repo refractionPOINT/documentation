@@ -53,7 +53,7 @@ respond:
 
 ## Target Types
 
-D&R rules can process eight different target types, each with unique characteristics and use cases.
+D&R rules can process nine different target types, each with unique characteristics and use cases.
 
 ### 1. EDR Target (Default)
 
@@ -86,9 +86,9 @@ value: ceo-laptop
 
 ### 3. Deployment Target
 
-**Purpose**: Process sensor lifecycle events.
-**Data Source**: Sensor enrollment, cloning, deletion, and quota events.
-**Event Types**: `enrollment`, `sensor_clone`, `sensor_over_quota`, `deleted_sensor`
+**Purpose**: Process events about sensors connecting to the cloud and about the state of the Organization's deployment.
+**Data Source**: Sensor enrollment, cloning, crash and quota events, cloud adapter errors, and Output drops.
+**Event Types**: `enrollment`, `sensor_clone`, `sensor_over_quota`, `deleted_sensor`, `sensor_crash`, `installation_key_exhausted`, `quota_changed`, `cloud_adapter_error`, `cloud_adapter_disabled`, `output_drop`
 
 ```yaml
 target: deployment
@@ -138,7 +138,7 @@ case sensitive: false
 ### 6. Schedule Target
 
 **Purpose**: Process time-based triggered events at various intervals.
-**Frequencies**: Both `_per_org` and `_per_sensor` variants are available for each interval: `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `168h` (7 days). For example: `1h_per_org`, `1h_per_sensor`, `24h_per_org`, `24h_per_sensor`, etc.
+**Frequencies**: `_per_org`, `_per_sensor` and `_per_cloud_adapter` variants are available for each interval: `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `168h` (7 days). For example: `1h_per_org`, `1h_per_sensor`, `24h_per_org`, `24h_per_sensor`, etc.
 
 ```yaml
 target: schedule
@@ -152,12 +152,23 @@ path: event
 **Purpose**: Process platform audit logs.
 **Data Source**: Tracks platform changes, tasking, replays, hive modifications, and other administrative actions.
 
+Audit events are not wrapped in a `routing` / `event` envelope. Paths start at the
+audit record's own top-level keys — `etype`, `oid`, `time`, `ident`, `origin`, `msg`,
+`entity` and `mtd` — with no `event/` prefix. The `event:` in the detect is matched
+against `etype`.
+
 ```yaml
 target: audit
+event: untag_sensor
 op: is
-path: event/action
-value: dr_rule_updated
+path: mtd/tags/?
+value: no_ai
 ```
+
+Because audit events carry no sensor routing, `op: is tagged`, `op: is platform`,
+`action: add tag`, `action: remove tag` and `{{ .routing.sid }}` do not work on this
+target — use `{{ .entity.sid }}` and dispatch sensor changes through an extension.
+See [Detection on Alternate Targets](../alternate-targets.md#target-audit).
 
 ### 8. Billing Target
 
@@ -171,6 +182,23 @@ op: is
 path: event/record/k
 value: ext-strelka:bytes_scanned
 ```
+
+### 9. Webhook Target
+
+**Purpose**: Accept or reject requests sent to a webhook adapter, before the sender gets an answer.
+**Data Source**: The body of the request, under `event/`, with no `routing`.
+**Response Actions**: `webhook accept`, `webhook reject`
+
+```yaml
+target: webhook
+op: is
+path: event/source
+value: billing-app
+not: true
+```
+
+Only webhooks with `dr_rules` enabled use these rules. See
+[Webhook Target](../alternate-targets.md#webhook-target).
 
 ---
 
@@ -675,7 +703,6 @@ Creates a detection (alert) that is sent to the detection output stream, the Det
 **Parameters:**
 
 - `name`: Detection name (supports template strings). Prefix with `__` to hide from Outputs but remain visible to chained rules.
-- `publish`: Boolean (default: true)
 - `priority`: Integer priority level
 - `metadata`: Free-form key-value data (appears as `detect_mtd` in the detection)
 - `detect_data`: Free-form field for extracting specific elements into a known format
@@ -758,7 +785,7 @@ Controls sensor network connectivity for containment. Isolation is persistent (s
 
 ### `seal` / `unseal` - Tamper Resistance
 
-Controls sensor tamper resistance. Sealing is persistent (survives reboots).
+Controls sensor tamper resistance on Windows, macOS and Linux. Sealing is persistent (survives reboots). See [Tamper Resistance](../../2-sensors-deployment/endpoint-agent/tamper-resistance.md).
 
 ```yaml
 - action: seal
@@ -771,6 +798,12 @@ Controls sensor tamper resistance. Sealing is persistent (survives reboots).
 ### `undelete sensor` - Sensor Recovery
 
 Restores a previously deleted sensor. Often used with the `deleted_sensor` deployment event.
+A sensor can be restored for 30 days after it was deleted; after that the action
+leaves it deleted. See [Restore window](../../8-reference/response-actions.md#restore-window).
+
+Note that `deleted_sensor` (lowercase -- the selector is case-sensitive) is
+normally emitted only once per sensor per 24-48 hours, so the rule must exist
+before the sensor is deleted.
 
 ```yaml
 - action: undelete sensor
@@ -785,8 +818,8 @@ Calls external extensions and integrations asynchronously.
   extension name: slack-alerts
   extension action: send_message
   extension request:
-    channel: '#security-alerts'
-    message: 'Detection: {{ .detect.name }}'
+    channel: '{{ "#security-alerts" }}'
+    message: 'Detection on {{ .routing.hostname }}: {{ .event.FILE_PATH }}'
 ```
 
 **Parameters:**
@@ -830,6 +863,7 @@ Spawns a Claude AI session for automated investigation and response. Supports tw
 - action: start ai agent
   prompt: "Investigate this detection and provide a summary..."
   anthropic_secret: hive://secret/my-anthropic-key
+  lc_api_key_secret: hive://secret/lc-api-key
 ```
 
 **Definition Mode:**
@@ -860,18 +894,18 @@ All response actions support `suppression` to manage repetitive or noisy alerts.
 
 **Parameters:**
 
-- `max_count`: Maximum action executions per period
-- `min_count`: Minimum threshold before executing (requires both `min_count` and `max_count`)
-- `period`: Time window using duration format (`ns`, `us`, `ms`, `s`, `m`, `h`)
-- `is_global`: `true` for organization-wide suppression, `false` for per-sensor
-- `keys`: List of strings that form the uniqueness key (supports templates)
+- `max_count`: Maximum action executions per period. One of `max_count` or `min_count` is required.
+- `min_count`: Minimum threshold before executing. Set `max_count` to the same value to execute once per period; without `max_count`, the action executes on every match from the threshold on.
+- `period` (required): Time window as a duration string from `1s` to `720h`, such as `30m`, `1h` or `168h` (units `ns`, `us`, `ms`, `s`, `m`, `h`; no `d`). Never a number: `period: 3600` is rejected, unlike `ttl` on `add tag`, which is seconds.
+- `is_global`: `true` for organization-wide suppression, `false` (default) for per-sensor
+- `keys` (required): Non-empty list of strings that form the uniqueness key (supports templates)
 - `count_path`: Path to an integer in the event for variable-count increments
 
 Key templates support three namespaces:
 
 - `{{ .event.* }}` — fields from the event payload
 - `{{ .routing.* }}` — routing metadata (sid, hostname, etc.)
-- `{{ .mtd.* }}` — metadata from lookup operators (e.g., GeoIP country)
+- `{{ .mtd.* }}` — metadata from lookup operators (e.g., GeoIP country), under a [name taken from the resource](../behavioral-detection.md#metadata-key-naming). Read a name that contains a hyphen with `index`: `{{ (index .mtd "api_ip-geo").country.iso_code }}`
 
 ---
 
@@ -954,10 +988,15 @@ Use suppression with `max_count: 1` and a long period to detect first occurrence
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: lookup
-  path: event/SOURCE_IP
-  resource: lcr://api/ip-geo
+  event: SSH_LOGIN                     # macOS endpoints only
+  op: and
+  rules:
+    - op: is
+      path: event/LOGIN_SUCCESSFUL     # refused attempts send 0
+      value: 1
+    - op: lookup
+      path: event/LOGIN_SOURCE_ADDRESS
+      resource: lcr://api/ip-geo
 
 respond:
   - action: report
@@ -968,8 +1007,8 @@ respond:
       is_global: true
       keys:
         - 'first-country'
-        - '{{ .event.USER_NAME }}'
-        - '{{ .mtd.lcr___api_ip_geo.country.iso_code }}'
+        - '{{ .event.LOGIN_USERNAME }}'
+        - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
 #### Threshold Activation
@@ -983,6 +1022,8 @@ Alert only after a certain number of occurrences using `min_count`:
     min_count: 3
     max_count: 3
     period: 24h
+    keys:
+      - 'high-alert-frequency'
 ```
 
 ### Template System
@@ -1741,11 +1782,15 @@ Adjust suppression periods based on detection criticality:
 suppression:
   period: 6h
   max_count: 10
+  keys:
+    - 'my-low-priority-rule'
 
 # Critical events — shorter suppression
 suppression:
   period: 15m
   max_count: 2
+  keys:
+    - 'my-critical-rule'
 ```
 
 ---
@@ -1832,7 +1877,8 @@ tests:
 
 - `match` contains tests that should trigger the rule.
 - `non_match` contains tests that should NOT trigger the rule.
-- Each test is a list of events (to support stateful rules with multiple events).
+- Each test is a list of events, evaluated independently: a `match` test passes if **any** of its events matches, a `non_match` test fails if **any** of them matches. The list is a set of alternatives, not an ordered chain.
+- **Stateful rules cannot have `tests`.** A rule using `with child`, `with descendant` or `with events` is rejected when it carries a `tests` block (`rule context does not support stateful operators`); use [Replay](../../5-integrations/services/replay.md) for those. See [Unit Tests](../unit-tests.md).
 - Events must include both `event` and `routing` objects.
 - Platform values in `routing/plat` are numeric (e.g., `268435456` for Windows).
 

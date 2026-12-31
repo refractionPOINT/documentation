@@ -1,10 +1,5 @@
 # Automation & Infrastructure-as-Code
 
-!!! warning "Private Beta"
-    Cloud Security is currently in **Private Beta**. Features, APIs, and
-    configuration formats described here may change before general
-    availability. Contact us if you would like access.
-
 Everything Cloud Security does is scriptable: configuration is Hive records,
 the query/triage surface is the [REST API](api-reference.md) and
 [CLI](cli.md), and findings flow through the standard event pipeline. This
@@ -51,7 +46,12 @@ limacharlie hive set --hive-name cloudsec_policy --key classification \
 
 ## Multi-tenant policy push
 
-The same records applied to N organizations is the MSSP fleet-policy story:
+The same records applied to N organizations is the MSSP fleet-policy story. The
+way to run it at scale is
+[Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture):
+keep the `cloudsec_*` records in one repository, include the shared files from
+each tenant's `index.yaml`, and turn on the matching `sync_hives` switches. Every
+scheduled pull then applies them. For a one-off push, loop over the tenants:
 
 ```bash
 for OID in $(cat tenant-oids.txt); do
@@ -65,7 +65,14 @@ done
     up across every org you manage — `limacharlie cloudsec fleet overview`
     (see the [CLI](cli.md)), the multi-org `fleet/overview` route (see the
     [API Reference](api-reference.md)), and the console's Cloud Security Fleet
-    view. It's the MSSP read half of the same fleet story.
+    view.
+
+    The console view also lists the rules that are open in more than one tenant.
+    **Apply across tenants** applies one action to the tenants you pick: suppress
+    the rule or remove that suppression, disposition its open findings, exclude
+    accounts from collection, or assign a compliance framework. A suppression
+    applied this way also covers critical findings. Every write is authorized
+    per organization, so a refusal in one tenant does not stop the others.
 
 ## Suppression rules (finding disposition policy)
 
@@ -99,6 +106,101 @@ The `account` matcher takes globs, including leading-`!` negation —
 }
 ```
 
+## Custom posture rules
+
+Your own CSPM detections are a `rules`-typed `cloudsec_policy` record, which
+makes them the easiest part of the product to keep in a git repository and push
+to a fleet. The full authoring contract — the detection format, the operator
+allowlist, `scope`, id stability, and the per-organization bounds — is in
+[Custom Posture Rules](custom-rules.md).
+
+```bash
+cat > rules.json <<EOF
+{
+  "policy_type": "rules",
+  "rules": {
+    "rules": [
+      {
+        "id": "custom-public-bucket-outside-cdn",
+        "resource_type": "DataStore",
+        "finding_class": "public_exposure",
+        "severity": "HIGH",
+        "title": "Storage bucket is readable by anyone on the internet",
+        "detect": {
+          "op": "and",
+          "rules": [
+            {"op": "is", "path": "event/store_kind", "value": "bucket"},
+            {"op": "is", "path": "event/is_public", "value": true},
+            {"op": "starts with", "path": "event/name", "value": "cdn-", "not": true}
+          ]
+        }
+      }
+    ],
+    "overrides": [
+      {"rule_id": "bucket-uniform-access-disabled", "disabled": true}
+    ]
+  }
+}
+EOF
+limacharlie hive set --hive-name cloudsec_policy --key my-rules \
+  --oid $OID --input-file rules.json --enabled
+```
+
+The write is validated synchronously — every `detect` block is compiled on the
+real detection engine — so a bad rule fails your pipeline loudly instead of
+saving and silently never matching. That makes `hive set` a usable CI gate: a
+non-zero exit is a rule that could not run.
+
+## Remediation SLAs
+
+An `sla`-typed record puts a due date on findings. There is no default one, so
+adopting an SLA is a single write — see [Remediation SLAs](remediation-sla.md).
+
+```bash
+cat > sla.json <<EOF
+{
+  "policy_type": "sla",
+  "sla": {
+    "default_due_days": { "CRITICAL": 7, "HIGH": 30, "MEDIUM": 90, "LOW": 180 }
+  }
+}
+EOF
+limacharlie hive set --hive-name cloudsec_policy --key sla \
+  --oid $OID --input-file sla.json --enabled
+```
+
+### Escalating an SLA breach
+
+The first projection pass that observes a finding past its due date emits
+`cloud_finding.sla_breached` — once per breach, never re-fired for the same
+deadline. The payload is flat: `finding_id`, `fingerprint`, `finding_class`,
+`severity`, `resource_urn`, `owner`, `ticket`, and `actor: "policy:sla"`.
+
+```yaml
+detect:
+  event: cloud_finding.sla_breached
+  op: exists
+  path: event/fingerprint
+respond:
+  - action: extension request
+    extension name: ext-cases
+    extension action: update_case
+    extension request:
+      detect_id: "{{ .event.fingerprint }}"
+      reopen_if_closed: true
+      note: '{{ "Remediation SLA breached, this finding is past its due date" }}'
+```
+
+Because the event carries `owner` and `severity`, the same hook routes just as
+well to a paging Output or a team channel: branch on `severity` for who gets
+woken up, and on `owner` for where it lands.
+
+!!! note "Breach webhooks are capped per pass"
+    A pass that newly breaches a very large number of findings pushes at most
+    **200** breach events, so an SLA adopted over an old backlog cannot flood
+    your stream on day one. Every breach is still reflected in the findings API
+    — read `sla_state` there when you need the complete set.
+
 ## Saved queries
 
 Save a graph query as a `cloudsec_query` record and it appears in every
@@ -120,7 +222,8 @@ shape.
 
 Add `?format=csv` to `findings`, `inventory`, `compliance`, or `query` to
 stream the result as a CSV attachment instead of JSON. Filter parameters apply;
-paging parameters are ignored, because the export owns its own walk:
+paging parameters are ignored unless you set `max_rows` (below), because the
+export owns its own walk:
 
 ```bash
 curl -H "Authorization: Bearer $JWT" \
@@ -128,9 +231,14 @@ curl -H "Authorization: Bearer $JWT" \
   -o findings.csv
 ```
 
+The `inventory` CSV ends with cryptography columns (`crypto_use`, `crypto_algorithm`, `pq_status` and more), empty on rows that carry none. See [Post-Quantum Readiness](pqc-readiness.md#crypto-inventory).
+
 **`findings` and `inventory`** are multi-page sets, so the server pages through
 the whole filtered set for you, capped at 100,000 rows with a trailing
-`#`-comment row as the truncation notice. **`compliance` and `query`** are
+`#`-comment row as the truncation notice. To export a larger set, add `max_rows`
+(1 to 100,000): the export stops after about that many rows and ends with a row
+that starts with `# next_cursor=<token>`. Repeat the request with the same filters,
+`max_rows` and `cursor=<token>` until no such row comes back. **`compliance` and `query`** are
 single-shot: one evaluation or one query execution produces the whole result, so
 there is nothing to walk and the CSV is exactly that result in row form.
 
@@ -150,7 +258,8 @@ than the JSON report (see [Compliance](compliance.md#auditor-export)).
 Cloud findings emit lifecycle events into the organization's own event
 stream (see the [`emission` policy](configuration.md#emission-the-event-feed)):
 `cloud_finding.created` (carries the full finding under `finding`),
-`cloud_finding.closed` (`{finding_id, fingerprint, finding_class}`), and
+`cloud_finding.closed` (`{finding_id, fingerprint, finding_class,
+closed_reason?}`), and
 `cloud_finding.still_open` (re-asserted at most once per day for open
 findings with a linked ticket). D&R rules match these like any event; the
 Cases extension actions close the loop.
@@ -158,7 +267,7 @@ Cases extension actions close the loop.
 !!! tip "You do not have to paste these by hand"
     All three rules below ship as an installable recipe: the Cases toggle in
     Cloud Security's settings writes them into your general D&R rule set for
-    you, byte-for-byte identical to what follows. Use the toggle for the
+    you, using the same rules as what follows. Use the toggle for the
     standard loop, and the YAML here when you want to review what it installs or
     fork it into something org-specific.
 
@@ -179,9 +288,15 @@ respond:
     extension request:
       detect_id: "{{ .event.finding.fingerprint }}"
       cat: "cloudsec:{{ .event.finding.rule_id }}"
-      source: cloudsec
-      detect: "{{ .event.finding }}"
+      source: '{{ "cloudsec" }}'
+      detect: event.finding
 ```
+
+A value without `{{ }}` is a path into the event and keeps its type, so
+`detect: event.finding` hands Cases the finding as an object. A value with
+`{{ }}` is rendered to text, which is why `{{ .event.finding }}` would arrive as
+a string and be refused, and why fixed strings such as `source` are written
+`{{ "cloudsec" }}`: a bare `cloudsec` would be read as a path and dropped.
 
 **Resolve the case when the sweep confirms the fix:**
 
@@ -196,9 +311,33 @@ respond:
     extension action: update_case
     extension request:
       detect_id: "{{ .event.fingerprint }}"
-      status: resolved
-      note: "Finding closed: condition no longer detected by sweep"
+      status: '{{ "resolved" }}'
+      note: '{{ "Finding closed: condition no longer detected by sweep" }}'
 ```
+
+This rule resolves the case on every `cloud_finding.closed`, whatever its
+`closed_reason`. One reason, `below_severity_floor`, can mean that a container
+image finding fell to a severity you get no
+[events](configuration.md#emission-the-event-feed) for, while it is still open in
+the console. To leave its case open, use this `detect` block instead:
+
+```yaml
+detect:
+  event: cloud_finding.closed
+  op: and
+  rules:
+    - op: exists
+      path: event/fingerprint
+    - op: is
+      path: event/closed_reason
+      value: below_severity_floor
+      not: true
+```
+
+The same reason is sent when you raise the
+[Code Security severity floor](code-security/policy.md#severity-floor), and those
+findings really are closed. The event does not tell the two apart, so with this
+variant you close the cases of those code findings by hand.
 
 **Reopen a case that was closed while the cloud wasn't actually fixed:**
 
@@ -214,7 +353,7 @@ respond:
     extension request:
       detect_id: "{{ .event.fingerprint }}"
       reopen_if_closed: true
-      note: "Linked cloud finding is still open — verified by latest sweep"
+      note: '{{ "Linked cloud finding is still open, verified by latest sweep" }}'
 ```
 
 `update_case` resolves the case through the detection index (`detect_id` =
@@ -241,14 +380,20 @@ operator/policy disposition).
       the verb, to tell "fixed" from "accepted". These are not only human
       actions: a `suppression` policy emits the same verbs with `actor` set to
       `policy:<rule-name>`.
+    - `cloud_finding.sla_breached` — an open finding passed the `due_at` its
+      [`sla` policy](remediation-sla.md) assigned, emitted exactly once per
+      breach. See [Escalating an SLA breach](#escalating-an-sla-breach).
     - `cloudsec.sync_completed` — the first-sync summary
       (`{total, by_class, by_severity}`) emitted once instead of a
       per-finding `created` flood, so onboarding a large estate is one event,
-      not thousands.
+      not thousands. It is only sent when there are findings: don't wait for
+      it to know that a clean organization has finished syncing.
     - `cloud_resource.created` / `.updated` / `.deleted` — inventory-level
       change events, gated by the [`emission`
       policy](configuration.md#emission-the-event-feed)'s `resource_events`
-      flag (**off by default**).
+      flag (**off by default**). `.deleted` fires when a resource has been
+      missing from two consecutive sweeps (see
+      [When a deleted resource disappears](providers.md#when-a-deleted-resource-disappears)).
     - `cloud_query.match` / `.resolved` / `.overbudget` — the
       [scheduled-query](configuration.md#scheduled-queries-any-saved-query-as-a-detection-source)
       feed: a saved graph query becomes a detection source, emitting per anchor

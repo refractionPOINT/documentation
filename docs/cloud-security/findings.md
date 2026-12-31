@@ -1,10 +1,5 @@
 # Findings & Triage
 
-!!! warning "Private Beta"
-    Cloud Security is currently in **Private Beta**. Features, APIs, and
-    configuration formats described here may change before general
-    availability. Contact us if you would like access.
-
 Everything Cloud Security detects lands in one place: a merged, risk-ranked
 findings worklist. CSPM misconfigurations, graph-derived attack paths, and
 identity (CIEM) risks are all findings with the same shape, the same triage
@@ -48,11 +43,27 @@ Each finding carries:
   same fingerprint across sweeps.
 - `finding_class` — one of `toxic_combination`, `public_exposure`,
   `ciem_risk`, `privilege_escalation`, `vulnerability`, `misconfig`,
-  `malware`, `secret`, `scan_finding`, `coverage_gap`, `device_posture`
-  (`malware`, `secret`, and `scan_finding` are reserved for capabilities not
-  yet enabled). Cloud-workload coverage findings additionally carry
-  `workload_coverage_gap`, which is not part of the class list offered by the
-  suppression rule picker.
+  `malware`, `secret`, `scan_finding`, `coverage_gap`, `device_posture`,
+  plus `license_risk`, `eol_runtime` and `code_weakness` (`scan_finding` is
+  reserved for a capability not yet enabled) and the six classes in the
+  table below. The suppression rule picker offers every class.
+
+    `secret`, `malware`, `license_risk`, `eol_runtime` and `code_weakness`, and
+    the `misconfig` findings whose rule id is an infrastructure-as-code check,
+    come from [Code Security](code-security/index.md). Those carry a `repo` key and a
+    `code` block with the file, the line range, the package and the fixed
+    version where one applies — and the **Repository** filter narrows the
+    worklist to one repository.
+
+    | Class | What it means |
+    |---|---|
+    | `workload_coverage_gap` | A cloud compute instance has no live LimaCharlie sensor on it while your coverage policy requires EDR for cloud instances. |
+    | `vuln_coverage_gap` | A native vulnerability scanner is off, enabled but not reporting, or could not be read, so there is no vulnerability data for that scope. Always on, no policy needed. |
+    | `authz_coverage_gap` | An authorization surface could not be read, for example the management group hierarchy, a scope's role assignments or PIM eligibility. Effective-access answers for that scope are a lower bound. Always on, no policy needed. |
+    | `iac_drift` | A live resource no longer matches the value its infrastructure-as-code declaration sets. See [Code Security](code-security/index.md). |
+    | `operational` | A problem in LimaCharlie's own response machinery, not your estate. For example, a temporary response control that could not be removed when its window ended. |
+    | `host_config` | A [Host Posture](../5-integrations/extensions/limacharlie/host-posture.md#cloud-security-integration) rule that at least one of your hosts fails. One finding per rule, not one per host. Needs both subscriptions. |
+
 - `severity` (`CRITICAL` … `INFO`), `lc_risk`, and the `risk_breakdown`
   above.
 - The affected resource (`resource_urn`, `resource_name`, `resource_type`,
@@ -64,6 +75,18 @@ Each finding carries:
   `epss`, `in_kev`.
 - Runtime context: `runtime_sids` — the LimaCharlie sensors running on the
   affected asset, when the fusion mapping resolves any.
+- Post-quantum labels: findings of `pqc-` rules, mail crypto rules and the rules the `pqc-readiness` framework grades carry a `crypto` object
+  (`crypto_use`, `pq_status`, `crypto_algorithm`). See
+  [Post-Quantum Readiness](pqc-readiness.md#crypto-labels-on-findings).
+- Remediation clock: `due_at`, `sla_source`, and the derived `sla_state` —
+  present once the organization has written an
+  [`sla` policy](remediation-sla.md); absent (and `sla_state: none`) until then.
+
+!!! tip "Your own rules land here too"
+    Detections you author yourself with a
+    [`rules` policy](custom-rules.md) produce ordinary findings: same worklist,
+    same ranking, same triage verbs, same events. Nothing about the rest of this
+    page treats them differently.
 
 Attack-path and `toxic_combination` findings headline the durable **workload
 group** rather than a single ephemeral node: a GKE/EKS/AKS node pool, a GCE
@@ -129,6 +152,11 @@ it does **not** accept `open` — reopen findings one at a time with
 ids; a larger batch is rejected outright rather than silently truncated, so
 split long lists into chunks of 500 yourself.
 
+A vulnerability finding can also have the resolution `not_affected`. You don't set
+it with `finding resolve`: it comes from a
+[`vex` policy](configuration.md#vex-vulnerabilities-that-do-not-affect-you), and the
+finding reopens when the statement is removed.
+
 In the console, the same dispositions are one-click buttons on a finding, plus
 the workflow actions built on top of them:
 
@@ -159,6 +187,20 @@ An operator's explicit disposition always wins over policy.
 !!! info "Permissions"
     Reading findings requires `cloudsec.get`; every disposition, owner,
     ticket, and chokepoint write requires `cloudsec.set`.
+
+## Due dates
+
+With an [`sla` policy](remediation-sla.md) written, every covered finding carries
+a `due_at` and a derived state — `breached`, `due_soon`, `on_track`, `exempt`, or
+`none` — so the worklist can be worked by deadline as well as by risk:
+
+```bash
+limacharlie cloudsec finding list --sla breached --sort due_at
+```
+
+In the console the **Risks** table gains a sortable **Due** column and the filter
+rail an **SLA** facet. There is no default SLA: with no policy record every
+finding reads `none`.
 
 ## Chokepoints — fix one thing
 
@@ -210,11 +252,19 @@ the world):
   finding became **reachable** (not reachable → reachable), or one of its CVEs
   entered **KEV** (not in KEV → in KEV). The payload names the `changed`
   fields, `old_severity`/`new_severity`, and carries the current `finding`.
-- `cloud_finding.closed` — the condition is gone; `{finding_id, fingerprint,
-  finding_class}`.
+- `cloud_finding.closed` — `{finding_id, fingerprint, finding_class,
+  closed_reason?}`. Without a `closed_reason`, the condition is gone. A
+  `closed_reason` names another cause, so nothing was fixed: for example
+  `below_severity_floor`, when the finding fell below the severity you get
+  [events](configuration.md#emission-the-event-feed) for, or when a
+  [Code Security policy](code-security/results.md) stopped recording it.
 - `cloud_finding.still_open` — re-asserted at most once per day for open
   findings that carry a linked ticket, the heartbeat that keeps a Case honest
   when the cloud was never actually fixed.
+- `cloud_finding.sla_breached` — emitted once, on the first projection pass that
+  observes an open finding past the `due_at` its
+  [`sla` policy](remediation-sla.md) assigned. Never re-fired for the same
+  breach of the same deadline.
 
 **Operator-disposition verbs** (flat payload
 `{finding_id, fingerprint, finding_class, actor, status, resolution, note?}`):
@@ -232,9 +282,12 @@ is removed or stops matching and releases its findings. Policy and human
 triage are therefore auditable through one stream, and the `actor` field is
 how you separate them.
 
-**Summary:** on the first-ever projection (or a rebuild) the platform emits a
-single `cloudsec.sync_completed` (`{total, by_class, by_severity}`) instead of
-a per-finding `created` flood — first-sync suppression.
+**Summary:** when an organization's inventory first lands (or its findings are
+rebuilt) and there are findings, the platform emits a single
+`cloudsec.sync_completed` (`{total, by_class, by_severity}`) instead of a
+per-finding `created` flood — first-sync suppression. An organization with no
+findings gets no summary. Once it has been synced and is clean, its next
+finding is announced as `cloud_finding.created`, like any other.
 
 !!! warning "The event feed is best-effort"
     Emission is at-most-once: events queue in a bounded buffer and the oldest

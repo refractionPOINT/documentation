@@ -1,9 +1,12 @@
 # 1Password
 
-!!! warning "Private Beta"
-    Cloud Security is currently in **Private Beta**. Features, APIs, and
-    configuration formats described here may change before general
-    availability. Contact us if you would like access.
+!!! tip "Connecting from the web app?"
+    Follow the prerequisites and credential creation instructions below, then
+    return to **Cloud Security → Settings → Providers → Add provider**. Enter
+    the provider IDs under **Configuration** and save the credential using
+    **New secret** under **Permissions**. Run **Test Provider**, fix required
+    failures, and save. The LimaCharlie CLI examples below are an alternative.
+    [First-time setup and verification](../getting-started.md) explains the full journey.
 
 Collects the 1Password account directory — users and groups with membership —
 into the identity graph, unified by email with your cloud and IdP identities.
@@ -12,6 +15,19 @@ Optionally, a **1Password Connect** server adds vault (secret-store) inventory.
 **Auth model:** the account's **SCIM bridge** and its **bearer token**. This is
 the same provisioning endpoint your identity provider uses; the collector reads
 it read-only.
+
+## What we check
+
+- The user and group directory is joined to your other identity sources by email,
+  so a 1Password user appears on the same identity as their cloud and IdP accounts.
+- With 1Password Connect, vaults appear as secret stores in the inventory and the
+  graph.
+- Identity attack paths that include these users and groups.
+
+There are no 1Password-specific posture checks.
+
+Not checked: MFA state and sign-in activity. SCIM does not carry them, so a
+1Password user is never reported as having MFA off.
 
 ## Prerequisites
 
@@ -89,12 +105,14 @@ Save the credential JSON as `op-secret.json`:
 | `org_domain` | — | The account's primary email domain. It is merged with the provider record's `internal_domains`, so directory members outside that set are classified as external collaborators. |
 
 ```bash
-limacharlie secret set --key onepassword-scim \
-    --value "$(cat op-secret.json)" --enabled
+jq -Rs '{secret: .}' op-secret.json \
+  | limacharlie secret set --key onepassword-scim --enabled \
+  && rm -f op-secret.json
 ```
 
-`secret set` wraps whatever you pass in `--value` into the secret record's
-`{"secret": "..."}` shape for you.
+`jq -Rs` reads the credential file as a string and builds the secret record's
+`{"secret": "..."}` envelope for stdin. Remove any other temporary copies after
+verifying the saved credential.
 
 ## Create the provider record
 

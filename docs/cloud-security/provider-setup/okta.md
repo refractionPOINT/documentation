@@ -1,9 +1,12 @@
 # Okta
 
-!!! warning "Private Beta"
-    Cloud Security is currently in **Private Beta**. Features, APIs, and
-    configuration formats described here may change before general
-    availability. Contact us if you would like access.
+!!! tip "Connecting from the web app?"
+    Follow the prerequisites and credential creation instructions below, then
+    return to **Cloud Security → Settings → Providers → Add provider**. Enter
+    the provider IDs under **Configuration** and save the credential using
+    **New secret** under **Permissions**. Run **Test Provider**, fix required
+    failures, and save. The LimaCharlie CLI examples below are an alternative.
+    [First-time setup and verification](../getting-started.md) explains the full journey.
 
 Collects the Okta directory as identity posture: users (with MFA factors and
 admin roles), groups and membership, application inventory and per-user app
@@ -15,6 +18,21 @@ client-credentials with **private-key JWT**. A user-owned **SSWS API token** is
 also supported, but the service app is strongly preferred — it has no owning
 person, no password/MFA lifecycle, and no 30-day-inactivity expiry.
 
+## What we check
+
+- Users without MFA enrolled.
+- Privileged accounts, those holding an admin role, with no sign-in for 90 days or
+  more.
+- API tokens older than 90 days, when the app has the optional token scope.
+- Identity attack paths. A user without MFA, or a dormant admin, starts an attack
+  path when the same person holds access to sensitive resources in a connected
+  cloud.
+- Federation: external identity providers that can assert identities into the org
+  are inventoried and joined to the graph.
+
+Not checked: sign-on policies, password policies and authenticator settings. Okta
+is read as a directory, not as a tenant configuration.
+
 ## Prerequisites
 
 - **Super Administrator** access to the Okta org (creating an API Services app
@@ -25,14 +43,14 @@ person, no password/MFA lifecycle, and no 30-day-inactivity expiry.
 ## Scopes
 
 Granted on the app's **Okta API Scopes** tab. The collector requests all five
-of these by default; the first four are required for the connection to be
-usable.
+of these by default; `okta.users.read`, `okta.groups.read` and `okta.roles.read`
+are required for the connection to be usable.
 
 | Scope | Required | Why | Preflight check |
 |---|:--:|---|---|
 | `okta.users.read` | ✅ | The user directory — the core identity inventory | `users` |
 | `okta.groups.read` | ✅ | Groups and membership | `groups` |
-| `okta.apps.read` | ✅ | Application inventory and assignments | `apps` |
+| `okta.apps.read` | — | Application inventory and assignments, and the Active Directory identifiers of users synced from AD. Leave it ungranted and only those are skipped | `apps` |
 | `okta.roles.read` | ✅ | Admin-role enrichment on every user | `roles` |
 | `okta.idps.read` | — | External identity providers (federation/social trust). Leave it ungranted and only that surface is skipped | `idps` |
 
@@ -117,12 +135,14 @@ domain. It is treated as an internal domain on top of the record's
 Store it:
 
 ```bash
-limacharlie secret set --key okta-credentials \
-    --value "$(cat okta-secret.json)" --enabled
+jq -Rs '{secret: .}' okta-secret.json \
+  | limacharlie secret set --key okta-credentials --enabled \
+  && rm -f okta-secret.json
 ```
 
-`secret set` wraps the value into the secret record's `{"secret": "..."}`
-envelope for you.
+`jq -Rs` builds the secret record's `{"secret": "..."}` envelope without
+putting the credential in process arguments. The temporary file is removed only
+after a successful write.
 
 ### Requesting extra scopes
 
@@ -175,7 +195,7 @@ limacharlie cloudsec provider test --input-file provider.yaml
 | `auth` | ✅ | The credential was rejected outright (bad key, wrong client ID, wrong org URL). Nothing else is probed. |
 | `users` | ✅ | `okta.users.read` denied — no identity inventory. |
 | `groups` | ✅ | `okta.groups.read` denied — no groups or membership edges. |
-| `apps` | ✅ | `okta.apps.read` denied — no application inventory or app-access edges. |
+| `apps` | — | `okta.apps.read` denied — no application inventory, app-access edges or Active Directory identifiers. Users, groups and roles are still collected. |
 | `roles` | ✅ | `okta.roles.read` denied — **no users are inventoried** (role enrichment is fatal to the user collector). |
 | `idps` | — | External identity-provider posture unavailable. |
 | `api_tokens` | — | Per-user API-token hygiene unavailable. |

@@ -2,81 +2,67 @@
 
 ## How can I add LimaCharlie traffic to an allow list?
 
-The tables below show the hostnames and IPs used to connect to LimaCharlie. All connections use TCP port 443 and TLS 1.2+
+The tables below show the hostnames and IPs used to connect to LimaCharlie. All connections use TCP port 443 and TLS 1.2+. Adapters also need to reach `api.limacharlie.io` on TCP port 443, where they look up your organization's datacenter.
+
+Each hostname has a primary IP and a **standby IP**. Allow **both** addresses for every hostname you use. The standby IPs are reserved for LimaCharlie and are not serving traffic yet; they will be brought into service after **2026-12-01**, and they let us make infrastructure changes later without asking you to update your allow list again. Add them now so nothing changes on your side when they become active.
 
 ## What Hostnames and IPs does LimaCharlie use for each region?
 
 ### Canada (Quebec)
 
-| Hostname | IP | Use |
-| --- | --- | --- |
-| aae67d7e76570ec1.lc.limacharlie.io | 35.203.33.203 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
-| aae67d7e76570ec1.edr.limacharlie.io | 35.201.82.57 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
-| aae67d7e76570ec1.wss.limacharlie.io | 35.201.96.199 | Chrome, Edge and Adapters |
-| aae67d7e76570ec1.ingest.limacharlie.io | 34.149.216.238 | Logs and Artifacts |
-| aae67d7e76570ec1.replay.limacharlie.io | 142.250.115.121 | Replay |
-| aae67d7e76570ec1.live.limacharlie.io | 34.120.175.14 | Live feed |
-| aae67d7e76570ec1.hook.limacharlie.io | 142.250.115.121 | Webhooks |
+| Hostname | IP | Standby IP | Use |
+| --- | --- | --- | --- |
+| aae67d7e76570ec1.lc.limacharlie.io | 35.203.33.203 | 35.203.50.233 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
+| aae67d7e76570ec1.edr.limacharlie.io | 35.201.82.57 | 34.160.182.247 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
+| aae67d7e76570ec1.wss.limacharlie.io | 35.201.96.199 | 136.69.18.7 | Chrome, Edge and Adapters |
+| aae67d7e76570ec1.ingest.limacharlie.io | 34.149.216.238 | 34.111.74.175 | Logs and Artifacts |
 
 ### US (Iowa)
 
-| Hostname | IP | Use |
-| --- | --- | --- |
-| 9157798c50af372c.lc.limacharlie.io | 35.194.62.236 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
-| 9157798c50af372c.edr.limacharlie.io | 34.149.165.165 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
-| 9157798c50af372c.wss.limacharlie.io | 34.102.223.182 | Chrome, Edge and Adapters |
-| 9157798c50af372c.ingest.limacharlie.io | 34.120.157.194 | Logs and Artifacts |
-| 9157798c50af372c.replay.limacharlie.io | 142.250.115.121 | Replay |
-| 9157798c50af372c.live.limacharlie.io | 34.120.123.4 | Live feed |
-| 9157798c50af372c.hook.limacharlie.io | 142.250.115.121 | Webhooks |
+| Hostname | IP | Standby IP | Use |
+| --- | --- | --- | --- |
+| 9157798c50af372c.lc.limacharlie.io | 35.194.62.236 | 136.114.237.150 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
+| 9157798c50af372c.edr.limacharlie.io | 34.149.165.165 | 34.160.195.229 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
+| 9157798c50af372c.wss.limacharlie.io | 34.102.223.182 | 34.36.103.38 | Chrome, Edge and Adapters |
+| 9157798c50af372c.ingest.limacharlie.io | 34.120.157.194 | 136.68.105.188 | Logs and Artifacts |
 
 ### India (Mumbai)
 
-| Hostname | IP | Use |
-| --- | --- | --- |
-| 4d897015b0815621.lc.limacharlie.io | 35.200.151.24 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
-| 4d897015b0815621.edr.limacharlie.io | 34.102.207.18 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
-| 4d897015b0815621.wss.limacharlie.io | 34.98.108.101 | Chrome, Edge and Adapters |
-| 4d897015b0815621.ingest.limacharlie.io | 34.149.161.19 | Logs and Artifacts |
-| 4d897015b0815621.replay.limacharlie.io | 142.250.115.121 | Replay |
-| 4d897015b0815621.live.limacharlie.io | 35.244.221.119 | Live feed |
-| 4d897015b0815621.hook.limacharlie.io | 142.250.115.121 | Webhooks |
+| Hostname | IP | Standby IP | Use |
+| --- | --- | --- | --- |
+| 4d897015b0815621.lc.limacharlie.io | 35.200.151.24 | 34.93.106.31 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
+| 4d897015b0815621.edr.limacharlie.io | 34.102.207.18 | 136.82.51.246 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
+| 4d897015b0815621.wss.limacharlie.io | 34.98.108.101 | 136.110.240.172 | Chrome, Edge and Adapters |
+| 4d897015b0815621.ingest.limacharlie.io | 34.149.161.19 | 136.82.51.223 | Logs and Artifacts |
 
 ### UK (London)
 
-| Hostname | IP | Use |
-| --- | --- | --- |
-| 70182cf634c346bd.lc.limacharlie.io | 35.242.152.114 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
-| 70182cf634c346bd.edr.limacharlie.io | 34.107.134.233 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
-| 70182cf634c346bd.wss.limacharlie.io | 35.244.147.201 | Chrome, Edge and Adapters |
-| 70182cf634c346bd.ingest.limacharlie.io | 34.149.56.238 | Logs and Artifacts |
-| 70182cf634c346bd.replay.limacharlie.io | 142.250.115.121 | Replay |
-| 70182cf634c346bd.live.limacharlie.io | 35.244.146.102 | Live feed |
-| 70182cf634c346bd.hook.limacharlie.io | 142.250.115.121 | Webhooks |
+| Hostname | IP | Standby IP | Use |
+| --- | --- | --- | --- |
+| 70182cf634c346bd.lc.limacharlie.io | 35.242.152.114 | 34.142.55.54 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
+| 70182cf634c346bd.edr.limacharlie.io | 34.107.134.233 | 34.149.229.135 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
+| 70182cf634c346bd.wss.limacharlie.io | 35.244.147.201 | 136.110.223.164 | Chrome, Edge and Adapters |
+| 70182cf634c346bd.ingest.limacharlie.io | 34.149.56.238 | 34.111.146.205 | Logs and Artifacts |
 
 ### Europe (Emshaven)
 
-| Hostname | IP | Use |
-| --- | --- | --- |
-| b76093c3662d5b4f.lc.limacharlie.io | 35.204.142.125 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
-| b76093c3662d5b4f.edr.limacharlie.io | 34.111.194.87 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
-| b76093c3662d5b4f.wss.limacharlie.io | 130.211.22.248 | Chrome, Edge and Adapters |
-| b76093c3662d5b4f.ingest.limacharlie.io | 34.120.5.160 | Logs and Artifacts |
-| b76093c3662d5b4f.replay.limacharlie.io | 142.250.115.121 | Replay |
-| b76093c3662d5b4f.live.limacharlie.io | 34.120.64.23 | Live feed |
-| b76093c3662d5b4f.hook.limacharlie.io | 142.250.115.121 | Webhooks |
+| Hostname | IP | Standby IP | Use |
+| --- | --- | --- | --- |
+| b76093c3662d5b4f.lc.limacharlie.io | 35.204.142.125 | 34.91.48.243 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
+| b76093c3662d5b4f.edr.limacharlie.io | 34.111.194.87 | 8.233.103.9 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
+| b76093c3662d5b4f.wss.limacharlie.io | 130.211.22.248 | 34.107.221.108 | Chrome, Edge and Adapters |
+| b76093c3662d5b4f.ingest.limacharlie.io | 34.120.5.160 | 136.68.118.4 | Logs and Artifacts |
 
 ### Australia (Sydney)
 
-| Hostname | IP | Use |
-| --- | --- | --- |
-| abc32764762fce67.lc.limacharlie.io | 34.151.84.52 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
-| abc32764762fce67.edr.limacharlie.io | 34.54.253.51 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
-| abc32764762fce67.wss.limacharlie.io | 34.96.104.54 | Chrome, Edge and Adapters |
-| abc32764762fce67.ingest.limacharlie.io | 35.241.63.128 | Logs and Artifacts |
-| abc32764762fce67.replay.limacharlie.io | 34.49.249.16 | Replay |
-| abc32764762fce67.live.limacharlie.io | 34.8.102.215 | Live feed |
-| abc32764762fce67.hook.limacharlie.io | 34.49.185.177 | Webhooks |
+| Hostname | IP | Standby IP | Use |
+| --- | --- | --- | --- |
+| abc32764762fce67.lc.limacharlie.io | 34.151.84.52 | 34.40.205.246 | Windows, Mac, & Linux EDR Agent  Note: Pinned SSL certificates (SSL interception unsupported) |
+| abc32764762fce67.edr.limacharlie.io | 34.54.253.51 | 34.120.95.254 | Windows, Mac, & Linux EDR Agent  Note: Non-Pinned SSL certificates (SSL interception supported) |
+| abc32764762fce67.wss.limacharlie.io | 34.96.104.54 | 34.120.252.59 | Chrome, Edge and Adapters |
+| abc32764762fce67.ingest.limacharlie.io | 35.241.63.128 | 136.68.176.145 | Logs and Artifacts |
+| abc32764762fce67.replay.limacharlie.io | 34.49.249.16 | — | Replay |
+| abc32764762fce67.hook.limacharlie.io | 34.49.185.177 | — | Webhooks |
 
 ## How much data does the LimaCharlie Sensor produce per day?
 
@@ -110,6 +96,7 @@ Via web browser, navigate to one of the below test URLs that corresponds to the 
 [Test URL - India Region](https://4d897015b0815621.lc.limacharlie.io/)
 [Test URL - Europe Region](https://b76093c3662d5b4f.lc.limacharlie.io/)
 [Test URL - Canada Region](https://aae67d7e76570ec1.lc.limacharlie.io/)
+[Test URL - Australia Region](https://abc32764762fce67.lc.limacharlie.io/)
 
 No website will open; you should get a "Your connection is not private" type of message instead.
 
@@ -130,26 +117,25 @@ If the SHA-1 and SHA-256 fingerprints you are seeing do not match what's listed 
 | India | 68 6F 08 3D 53 3F 08 E0 22 EB F6 67 0C 3C 41 08 75 D6 0E 67 03 88 D9 B6 E1 F8 19 6B DA 54 5A A3 | 37 57 DD 4E CF 2B 25 0B CA EA E2 E6 E3 B2 98 48 29 19 F3 6B |
 | Europe | EF B3 FA A7 78 AB F0 B0 41 00 CF A3 5F 44 3F 9A 4D 16 28 B9 83 22 85 E3 36 44 D5 DC F9 5C 78 5B | 07 72 B3 31 1A 89 D6 54 1D 71 C3 07 AD B5 8A 26 FD 30 7E 5D |
 | Canada | D3 40 8B 59 AE 5A 28 75 D1 65 71 50 52 2E 6F 45 26 EE E8 19 3A 9A 74 39 C1 64 60 B8 6A 92 15 47 | E3 EF AE 6A 0E 7F 18 83 15 FE F2 02 6C F3 2D 4E 59 95 4D 0A |
+| Australia | E6 C6 7C FE 6D 1A B1 8B EB 75 43 1D E0 7B EE 4E 3F 27 BB FF A2 1E 11 C5 19 D7 0B 1F 65 A2 D5 01 | 1B 16 85 4E F6 CE 04 C8 5F 74 4D 0A 7D DD 83 61 4F A0 2D 5C |
 
 ## What happens if a host is offline?
 
-When the host is offline, the Sensor will keep collecting telemetry and store it locally in a "ring buffer" (which limits the total possible size). The buffer is ~60mb, so the amount of time it will cover will vary based on how much telemetry the individual endpoint generates. e.g. A domain controller will likely be generating many more events than a regular end user workstation.
+When the host is offline, the Sensor will keep collecting telemetry and hold the events it would have sent in a queue in memory (which limits the total possible size). The queue holds at most about 50 MB of events, and at most 10,000 to 100,000 events depending on the memory of the host, or the memory limit of the container the Sensor runs in: 10,000 up to about 2 GB, 100,000 from about 19 GB (always 10,000 before sensor version 5.4.5). Once the queue is full, the oldest events are dropped to make room for new ones, so the amount of time it will cover will vary based on how much telemetry the individual endpoint generates. e.g. A domain controller will likely be generating many more events than a regular end user workstation. The queue is not written to disk: events still waiting in it are lost if the Sensor restarts or the host reboots before it reconnects.
 
-When the host is back online, the content of this buffer will be flushed to the cloud where detection and response rules will apply as usual.
+When the host is back online, the content of this queue will be flushed to the cloud where detection and response rules will apply as usual. If events were dropped in the meantime, the Sensor reports it with a [`DATA_DROPPED`](../platform-events.md#data_dropped) event.
 
-The same ring buffer is used when the Sensor runs normally, even if data is not sent to the cloud in real-time. The cloud can then retroactively request the full or partial content of the ring buffer, bringing your telemetry current.
+Events that are not selected to be sent to the cloud are kept in a separate, smaller cache in memory (the most recent 5,000 events, 10 MB at most), whether the Sensor is online or not. The cloud can retroactively request the full or partial content of this cache with the [`history_dump`](../endpoint-commands.md#history_dump) command.
 
 ## How can I tell which Installation Key was used to enroll a sensor?
 
 On occasion you may need to check which installation key was used to enroll a sensor. You can do so by comparing the sensors `Installer ID` with the Installation Key's `Adapter Key` value.
 
 1. Go to the Sensors section and click into the sensor in question to view its details page. Take note of the `Installer ID`.
-2. Go to the Install Sensors section.  Click the copy icon under the `Adapter Key`.
+2. Go to **Sensors > Installation Keys**. Click the copy icon under the `Adapter Key`.
 3. Compare these two values; the Installer ID on a sensor should be the same as the Adapter Key of the installation key used.
 
 If you need to check a large list of sensors, you can perform an export of all sensors from the main sensors list page, or use the LimaCharlie API.
-
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
 
 In LimaCharlie, an Organization represents a tenant within the Agentic SecOps Workspace, providing a self-contained environment to manage security data, configurations, and assets independently. Each Organization has its own sensors, detection rules, data sources, and outputs, offering complete control over security operations. This structure enables flexible, multi-tenant setups, ideal for managed security providers or enterprises managing multiple departments or clients.
 

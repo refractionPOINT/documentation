@@ -1,21 +1,38 @@
 # LimaCharlie
 
-!!! warning "Private Beta"
-    Cloud Security is currently in **Private Beta**. Features, APIs, and
-    configuration formats described here may change before general
-    availability. Contact us if you would like access.
+!!! tip "Connecting from the web app?"
+    Follow the prerequisites and credential creation instructions below, then
+    return to **Cloud Security → Settings → Providers → Add provider**. Enter
+    the provider IDs under **Configuration** and save the credential using
+    **New secret** under **Permissions**. Run **Test Provider**, fix required
+    failures, and save. The LimaCharlie CLI examples below are an alternative.
+    [First-time setup and verification](../getting-started.md) explains the full journey.
 
 Inventories your **own LimaCharlie tenancy** as an estate, like any other SaaS
 platform: org members as identities (with MFA state), API keys as machine
 identities, sensors as assets, installation keys, telemetry outputs, extension
-subscriptions, and configuration stores. Posture findings cover sign-in
-requirements, unrestricted privileged API keys, insecure telemetry-output
-transports, stale enrollment keys, config stores holding records that fail to
-apply, and non-expiring secrets.
+subscriptions, and configuration stores. Posture findings cover required MFA,
+unrestricted API keys, insecure telemetry-output transports, stale enrollment
+keys, config stores holding records that fail to apply, and non-expiring
+secrets.
 
 **Auth model:** a LimaCharlie **API key** — either an **org** key (one
 organization) or a **user** key (every organization that user can reach, which
 is the MSSP fleet case).
+
+## What we check
+
+- MFA not required at sign-in for the key owner's email domain.
+- API keys with no IP restriction.
+- Keys created by someone who has left the organization.
+- Telemetry outputs that send data over an unencrypted transport.
+- Installation keys older than 90 days with no enrolled sensors.
+- Configuration stores that hold records that fail to apply.
+- Stored secrets with no expiry.
+- Users without MFA enrolled.
+
+Not checked: API key age, because LimaCharlie keys have no expiry. SSO enforcement
+is read and shown on the account, but it does not raise a finding.
 
 ## Choose a key mode
 
@@ -61,7 +78,7 @@ Set these on the API key. Each maps to a preflight check of the same name.
 | Permission | Unlocks | Preflight check |
 |---|---|---|
 | `ext.conf.get` | Extension subscriptions as applications | `extensions` |
-| `replicant.get` | Extension configuration detail | `replicant` |
+| `replicant.get` | Nothing more is collected. It is a legacy permission that `provider test` still checks | `replicant` |
 | `billing.ctrl` | Sign-in requirement posture on the Account node *(user-key mode only)* | `billing` |
 
 !!! info "Several permissions satisfy the extension read"
@@ -75,7 +92,8 @@ Set these on the API key. Each maps to a preflight check of the same name.
 Each configuration store is inventoried separately and needs its own
 metadata-read permission. Grant only the stores you want inventoried — a store
 whose permission is missing is left out, with no effect on the rest of the
-sweep.
+sweep. The secret store is the exception: without `secret.get.mtd` it is
+reported as a collection failure on every sweep.
 
 | Store | Permission | Preflight check |
 |---|---|---|
@@ -142,16 +160,16 @@ interface.
 ```
 
 A bare key string is also accepted and wrapped automatically, so the key can go
-in directly:
+in directly. The example below stores the JSON form.
+Save the credential JSON shown above as `lc-secret.json`, then upload it via stdin:
 
 ```bash
-limacharlie secret set --key limacharlie-collector \
-    --value '<the-api-key>' --enabled
+jq -Rs '{secret: .}' lc-secret.json \
+  | limacharlie secret set --key limacharlie-collector --enabled \
+  && rm -f lc-secret.json
 ```
 
-`secret set` wraps the value into the secret record's `{"secret": "..."}`
-envelope for you. To store the JSON object form instead, pass
-`--value "$(cat lc-secret.json)"`.
+`jq -Rs` builds the outer secret-record envelope for stdin.
 
 ## Create the provider record
 
@@ -206,7 +224,7 @@ it passes or fails.
 | `auth` fails | Key revoked, mistyped, or an org key used in user mode (or vice versa) | Re-copy the key; confirm the mode matches the field you set |
 | `scope` fails | `limacharlie_oid` is not the org the key belongs to, or the user ID is wrong | Confirm the org UUID / user ID; the user ID is case-sensitive |
 | A permission check fails after granting it | Permission changes need the key's effective permissions to refresh | Re-run the test; re-issue the key if it persists |
-| `billing` fails in org-key mode | Expected — the sign-in posture is keyed on a user identity, so an org key cannot observe it | Use user-key mode if you want that posture |
+| `billing` fails in org-key mode | The key does not hold `billing.ctrl`. Granting it makes the check pass, but the sign-in posture is keyed on a user identity, so an org key still cannot observe it | Ignore it, or use user-key mode if you want that posture |
 | `billing` reports the permission as missing, yet the sign-in posture is collected | The check looks for `billing.ctrl` on the key, while the underlying read is gated on the user identity rather than that permission | Grant `billing.ctrl` if you want the check to pass cleanly |
 | A configuration store is missing from the inventory | Its metadata-read permission is not on the key, and most stores have no preflight check | Grant the store's permission from the [Configuration stores](#configuration-stores) table |
 | Only some orgs appear in user-key mode | The user does not have the required permissions in the missing orgs | Grant the same permission set in each org you want inventoried |
