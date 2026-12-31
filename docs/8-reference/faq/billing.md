@@ -8,7 +8,7 @@ Please note that our pricing is transparent, and is available via our [Pricing w
 
 ## How Can I Change My Quota/Upgrade to the Paid Tier?
 
-When you sign up for the LimaCharlie account, you will automatically be on a free tier, allowing you to create two organizations with two sensors each. All add-ons and additional services are free on this tier.
+When you sign up, new organizations start on the free tier: two sensors each, with all add-ons and additional services free. Separately, by default a user can create an organization only while they are a direct member of fewer than two. That limit belongs to the user, not to the tier, and support raises it on request. See [Organization limit](../../7-administration/org-lifecycle.md#organization-limit).
 
 To upgrade to paid tier, simply navigate to the Setup section of the Organization you are looking to upgrade and perform the following actions:
 
@@ -19,7 +19,7 @@ To upgrade to paid tier, simply navigate to the Setup section of the Organizatio
 
 ## What is the Cost of Deploying Payloads via LimaCharlie?
 
-Payload pricing is provided via our [pricing page](https://limacharlie.io/pricing). For example, assume deploying Payloads via LimaCharlie costs $0.19 per 1 GB of data sent. A 1GB payload sent to 10 endpoints will cost $1.9 (10GBs x  $0.19).
+Payload pricing is provided via our [pricing page](https://limacharlie.io/pricing) and the [Pricing API](../../7-administration/billing/pricing-api.md). For example, assume deploying Payloads via LimaCharlie costs [[price:payloads]] per 1 GB of data sent (the standard list price). A 1GB payload sent to 10 endpoints is 10 GB sent, billed at [[price:payloads]] per GB.
 
 This only impacts organizations that leverage Payloads functionality, as well as Atomic Red Team and Dumper services (they are running as Payloads in LC).
 
@@ -29,7 +29,7 @@ To understand the impact on your organization, check the **Metered Usage** secti
 
 ## What is Usage-Based Billing?
 
-Along with our predictable per endpoint pricing model, LimaCharlie offers a pure usage-based billing model for our Endpoint Detection & Response (EDR) capability. Pricing within this model is calculated solely on the time the Sensor is connected, events processed, and events stored. See [billing options](../../7-administration/billing/options.md) for more detail.
+Along with our predictable per endpoint pricing model, LimaCharlie offers a pure usage-based billing model for our Endpoint Detection & Response (EDR) capability. Pricing within this model is calculated solely on the time the Sensor is connected, events processed, and events stored: at list price, [[price:usage_sensor_time]] per sensor per 30 days connected, [[price:usage_events_processed]] per [[unit:usage_events_processed]] processed and [[price:usage_events_retained]] per [[unit:usage_events_retained]] retained. See [billing options](../../7-administration/billing/options.md) for more detail.
 
 We acknowledge that some might not need the entirety of available components all the time, and might benefit from having access to an Endpoint Agent on an ad-hoc basis. This approach enables the following:
 
@@ -40,11 +40,11 @@ We acknowledge that some might not need the entirety of available components all
 
 Some LimaCharlie Adapters are billed based on usage. Updated pricing details can be found on our [pricing page](https://limacharlie.io/pricing).
 
-For example, assume $0.15 per block of data of 1 GB (on the organizational level). This means that 10 adapters with less than 1 GB (total) in the same organization will be $0.15 total for that month.
+For example, the standard price is [[price:telemetry]] per block of data of 1 GB (on the organizational level; the [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `telemetry` product). This means that 10 adapters with less than 1 GB (total) in the same organization are one block, [[price:telemetry]] in total, for that month.
 
 ## How Do I Determine How Much I Need to Pay for an Org If It Was in Usage-Based Billing Mode?
 
-If the organization you are trying to assess has [1-year telemetry retention](https://app.limacharlie.io/add-ons/detail/insight) enabled, you could use the stats API to see the number of events retained:
+If the organization you are trying to assess has [telemetry retention](https://app.limacharlie.io/add-ons/detail/insight) enabled, you could use the stats API to see the number of events retained:
 
 `https://api.limacharlie.io/v1/usage/OID`
  or
@@ -58,7 +58,7 @@ There are two categories of Sensors: sensors billed on Quota set by the user (vS
 
 ### vSensors
 
-LimaCharlie has the concept of a vSensor. A vSensor is a virtual sensor used for the purpose of setting up quota and billing of Endpoint Agents. vSensor pricing matches that listed on our pricing page, and includes a year of full telemetry storage.
+LimaCharlie has the concept of a vSensor. A vSensor is a virtual sensor used for the purpose of setting up quota and billing of Endpoint Agents. A vSensor costs [[price:edr]] per month at list price (the [Pricing API](../../7-administration/billing/pricing-api.md) returns the price that applies to you as the `edr` product), and includes a year of full telemetry storage by default. Keeping data past 12 months is billed separately; see [Extended data retention](../../7-administration/extended-retention.md).
 
 Our transparent pricing and quota-based approach allows you to easily mix and match deployments, while staying within a certain price point.
 
@@ -73,6 +73,34 @@ If you set the quota to 100 vSensors, you can have concurrently:
 
 If the quota is maxed out when a sensor attempts to come online, the sensor will be given a message to go away for a period of time and then they can check again. A `sensor_over_quota` event will be emitted in the deployments stream as well enabling users to set up alerts and be notified about this happening. The amount of time sensors are told to go away for increases if they connect again and the organization is still over quota.
 
+## How Do I Check My Sensor Quota Usage?
+
+Two REST API endpoints report sensor counts for an organization, and they answer different questions:
+
+- `GET https://api.limacharlie.io/v1/online/{oid}` returns the number of sensors currently online.
+- `GET https://api.limacharlie.io/v1/quota_usage/{oid}` returns the **enforced** quota usage: the weighted vSensor count the platform compares against your sensor quota when deciding whether a sensor may come online.
+
+Both endpoints require the `sensor.list` permission on the organization.
+
+When sizing your sensor quota, use `/quota_usage`. Sensor categories are weighted differently for quota purposes — some consume a fraction of a vSensor each — and some categories that count toward enforcement are not included in the online count. As a result, `/quota_usage` can read higher than `/online`, and a quota sized off the online count alone can sit below the enforced usage and trigger `sensor_over_quota` events.
+
+A `/quota_usage` response contains the enforced usage, the currently configured quota, and a per-category breakdown:
+
+```json
+{
+  "usage": 53,
+  "quota": 100,
+  "breakdown": {
+    "windows": { "count": 50, "weight": 1.0, "quota": 50.0 },
+    "chromium": { "count": 30, "weight": 0.1, "quota": 3.0 }
+  }
+}
+```
+
+- `usage`: the enforced weighted vSensor count, truncated to an integer the same way enforcement truncates it. This is the value to compare against your configured quota.
+- `quota`: the sensor quota currently configured for the organization. This field is best-effort and may be absent.
+- `breakdown`: one entry per sensor category currently holding sensors, keyed by the platform or architecture name (for example `windows` or `chromium`) or by the sensor mode. Each entry reports `count`, the raw number of sensors in that category, `weight`, the vSensor cost of each sensor in that category, and `quota`, their weighted contribution to the usage total. Contributions are kept as floats so they sum to the pre-truncation total.
+
 ## When Will My Credit Card Be Charged?
 
 Quota-based items are charged a month ahead, while usage items are billed the month following, similar to most cellphone invoices (or hosting).
@@ -84,7 +112,5 @@ If you are using a credit card for payment and wish to change your address or ca
 In LimaCharlie, an Organization represents a tenant within the Agentic SecOps Workspace, providing a self-contained environment to manage security data, configurations, and assets independently. Each Organization has its own sensors, detection rules, data sources, and outputs, offering complete control over security operations. This structure enables flexible, multi-tenant setups, ideal for managed security providers or enterprises managing multiple departments or clients.
 
 Endpoint Detection & Response
-
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
 
 Endpoint Agents are lightweight software agents deployed directly on endpoints like workstations and servers. These sensors collect real-time data related to system activity, network traffic, file changes, process behavior, and much more.

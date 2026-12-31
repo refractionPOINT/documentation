@@ -1,23 +1,37 @@
 # macOS Agent Installation - Older Versions (macOS 10.15 Catalina to macOS 14 Sonoma)
 
-This document provides details of how to install, verify, and uninstall the LimaCharlie Endpoint Agent on macOS (versions 10.15 Catalina though to macOS 14 Sonoma). We also offer documentation for [macOS 10.14 and prior](installation-older.md), and [macOS 10.15 and newer](sequoia.md).
+This document provides details of how to install, verify, and uninstall the LimaCharlie Endpoint Agent on macOS (versions 10.15 Catalina though to macOS 14 Sonoma). We also offer documentation for [macOS 10.14](installation-older.md), and [macOS 15 and newer](sequoia.md).
+
+!!! note
+    In current sensor releases (5.4.4 and later), `RPHCP.app` and its system extension are built for macOS 12 Monterey and newer. macOS 10.15 Catalina and macOS 11 Big Sur are older than that minimum: before deploying a current sensor to them, confirm on a test machine that the system extension activates.
 
 ## Installer Options
 
 When running the installer from the command line, you can pass the following arguments:
 
 ```text
--v: display build version.
--q: quiet; do not display banner.
+-v: verbose logging output.
+-V: display the sensor build version.
 -d <INSTALLATION_KEY>: the installation key to use to enroll, no permanent installation.
 -i <INSTALLATION_KEY>: install executable as a service with deployment key.
 -r: uninstall executable as a service.
 -c: uninstall executable as a service and delete identity files.
+-H: verify sensor health and write a diagnostic report.
 -w: executable is running as a macOS service.
 -h: displays the list of accepted arguments.
 ```
 
+For the complete list of options, environment variables, and local files, see the [Agent CLI & Environment Reference](../cli-reference.md).
+
 ## Installation Flow
+
+The [install script](sequoia.md#install-script) replaces the first three steps below with one command:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://downloads.limacharlie.io/sensor/posix/install | sudo sh -s -- --install "YOUR_INSTALLATION_KEY"
+```
+
+To install step by step instead:
 
 1. Download the Sensor installer file. Installer for: [Intel Mac](https://downloads.limacharlie.io/sensor/mac/64) -or- [Apple Silicon Mac](https://downloads.limacharlie.io/sensor/mac/arm64).
 2. Add execute permission to the installer file via the command line
@@ -96,11 +110,11 @@ To uninstall the sensor:
 
 1. Run the installer via the command line. You'll pass the argument -c
 
-> sudo ./hcp\_osx\_x64\_release\_4.23.0 -c
+> sudo ./lc\_sensor -c
 
 ![Uninstall progress](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/images/Uninstallation/1-Uninstall_Progress.png)
 
-1. You will be prompted for credentials to modify system extensions. Enteryour password and press OK.
+1. You will be prompted for credentials to modify system extensions. Enter your password and press OK.
 
 ![Uninstall permissions](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/images/Uninstallation/2-Uninstaller_Permissions.png)
 

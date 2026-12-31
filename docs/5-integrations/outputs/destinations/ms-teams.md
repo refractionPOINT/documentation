@@ -1,11 +1,11 @@
 # Microsoft Teams
 
-Output detections and audit (only) to a Microsoft Teams channel via webhook.
+Output detections, audit, deployment, artifact and tailored records to a Microsoft Teams channel via webhook. This destination does not support the event stream.
 
 Messages are delivered as [Adaptive Cards](https://learn.microsoft.com/en-us/adaptive-cards/).
 
 - `webhook_url`: the Microsoft Teams Workflow webhook URL.
-- `message`: (optional) a template string for custom message formatting.
+- `message`: (optional) a template string for custom message formatting. It can use the `pivot` and `pivots` functions; see [Pivots in Rules and Outputs](../../../cloud-security/rule-pivots.md#outputs).
 
 Example:
 

@@ -4,15 +4,17 @@ LimaCharlie Cloud has a concept of API keys. Those are secret keys that can be c
 
 This allows construction of headless applications able to securely acquire time-restricted REST authentication tokens it can then use.
 
-The list of available permissions can be programmatically retrieved from this URL: <https://app.limacharlie.io/owner_permissions>
+The list of available permissions can be programmatically retrieved from the `permissions` field of the unauthenticated ontology endpoint: <https://api.limacharlie.io/v1/ontology>
 
 ## Managing
 
-The API Keys are managed through the Organization view of the <https://limacharlie.io> web interface.
+Organization API keys are managed from the Organization view of the web app, the REST API, or the CLI. See [Programmatic Management](#programmatic-management). Managing them requires the `apikey.ctrl` permission.
+
+Each key has a name, unique within the organization. The secret is shown once, when the key is created. Keys never expire, so rotate them on your own schedule, see [Rotating API Keys](#rotating-api-keys).
 
 ## Getting a JWT
 
-Issue an HTTP POST to `https://jwt.limacharlie.io` with the Organization ID and API key. The returned JWT is valid for one hour.
+Issue an HTTP POST to `https://jwt.limacharlie.io` with the Organization ID and API key. The returned JWT is valid for one hour by default. To change that, add an `expiry` form parameter holding the lifetime in seconds. The maximum is 48 hours (`172800`): a request for more still succeeds and returns a JWT valid for 48 hours. A zero, negative or non-numeric `expiry` is refused with a 400 error.
 
 === "REST API"
 
@@ -48,9 +50,11 @@ Issue an HTTP POST to `https://jwt.limacharlie.io` with the Organization ID and 
 === "CLI"
 
     ```bash
-    # Credentials are stored in ~/.limacharlie after login
+    # Credentials are stored in ~/.limacharlie.d/config.yaml after login
     limacharlie auth login
     ```
+
+A JWT carries a snapshot of permissions. To pick up changed permissions, request a new JWT. Some operations, like deleting an organization, check current permissions on every request.
 
 ### User API Keys
 
@@ -66,13 +70,23 @@ In some instances, the JWT resulting from a User API key may be to large for nor
 
 `curl -X POST "https://jwt.limacharlie.io" -H "Content-Type: application/x-www-form-urlencoded" -d "oid=<YOUR_OID>&uid=<YOUR_USER_ID>&secret=<YOUR_API_KEY>"`
 
-You may also use a User API Key to get the list of organizations available to it by querying the following REST endpoint:
+You may also use a User API Key to get the list of organizations available to it. Exchange the key for a JWT as shown above, then query the following REST endpoint with it:
 
-`https://app.limacharlie.io/user_key_info?secret=<YOUR_USER_API_KEY>&uid=<YOUR_USER_ID>&with_names=true`
+`curl "https://api.limacharlie.io/v1/user/orgs?fields=oid,name&limit=1000" -H "Authorization: Bearer <YOUR_JWT>"`
+
+The response is a JSON object with an `orgs` list, each entry carrying the requested `oid` and `name`. Use `offset` and `limit` to page through large lists.
+
+User API keys are managed from your user settings in the web app. The CLI and the REST routes documented here manage Organization API keys only. Rotate a user key the same way as an Organization key: create a new one, switch your clients over, delete the old one.
+
+A User API key cannot create other User API keys. Key creation needs a signed-in session: a request made with a JWT obtained from an API key (including the tokens AI Sessions give their agents) is refused with `HTTP 403`.
 
 #### Ingestion Keys
 
-The [artifact collection](../../5-integrations/extensions/limacharlie/artifact.md) in LC requires Ingestion Keys, which can be managed through the REST API section of the LC web interface. Access to manage these Ingestion Keys requires the `ingestkey.ctrl` permission.
+The [artifact collection](../../5-integrations/extensions/limacharlie/artifact.md) in LC requires Ingestion Keys. Managing them requires the `ingestkey.ctrl` permission. You can manage them with:
+
+- The REST API section of the LC web interface.
+- The CLI: `limacharlie ingestion-key list`, `limacharlie ingestion-key create --name <name>` and `limacharlie ingestion-key delete --name <name> --confirm`.
+- The REST API: `GET`, `POST` and `DELETE` on `https://api.limacharlie.io/v1/insight/YOUR_OID/ingestion_keys`.
 
 ## SDKs
 
@@ -94,7 +108,7 @@ Below is a list of privileges required for some common tasks.
 
 When "going Live" through the web UI, the following is required by the user:
 
-- `output.*`: for the creation of the real-time output via HTTP to the browser.
+- `live_stream.ctrl`: to open the real-time stream to the browser. `output.set` and `output.del` also work, but they give control over every output.
 - `sensor.task`: to send the commands (both manually for the console and to populate the various tabs) to the Sensor.
 
 ## Flair
@@ -108,7 +122,7 @@ Flairs are used to modify the behavior of an API key or provide some usage hints
 
 The following flairs are currently supported:
 
-- `bulk`: indicates to the REST API that this key is meant to do a large amount of calls, the API gateway tweaks the API call limits accordingly.
+- `bulk`: indicates to the REST API that this key is meant to do a large amount of calls, a bulk key can make 1,000 API calls per 60 seconds instead of 500. See [API Rate Limits](../../8-reference/api-rate-limits.md).
 - `segment`: indicates that only resources created by this key will be visible by this key. This is useful to provide access to a 3rd party in a limited fashion.
 
 ## Allowed IP Range
@@ -119,12 +133,10 @@ In LimaCharlie, an Organization represents a tenant within the Agentic SecOps Wo
 
 In LimaCharlie, an Organization ID is a unique identifier assigned to each tenant or customer account. It distinguishes different organizations within the platform, enabling LimaCharlie to manage resources, permissions, and data segregation securely. The Organization ID ensures that all telemetry, configurations, and operations are kept isolated and specific to each organization, allowing for multi-tenant support and clear separation between different customer environments.
 
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
-
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    Managing API keys programmatically requires an existing API key with the `apikey.ctrl` permission. See [Managing](#managing) for initial setup through the web interface.
+    Managing organization API keys needs a JWT with `apikey.ctrl`. A signed-in user with that permission can create the first key in the web app or through the API.
 
 ### List API Keys
 
@@ -209,6 +221,14 @@ Similar to agents, Sensors send telemetry to the LimaCharlie platform in the for
     limacharlie api-key create --name ci-key --permissions "dr.list,dr.set"
     ```
 
+    To mint the key and store its value in the [secret hive](../config-hive/secrets.md) in a single step, add `--store-secret`:
+
+    ```bash
+    limacharlie api-key create --name <name> --permissions "..." --store-secret <secret-name> [--store-secret-tag <tag>]
+    ```
+
+    This creates the key and writes its value to `hive://secret/<secret-name>`. The value is shown only once at creation, so storing it directly avoids having to capture and re-pipe it. If a secret with that name already exists, it is updated in place via its etag. The identity running this command needs the `secret.set` permission (to write the secret) in addition to the permission to create API keys.
+
 ### Delete an API Key
 
 === "REST API"
@@ -250,6 +270,24 @@ Similar to agents, Sensors send telemetry to the LimaCharlie platform in the for
     ```bash
     limacharlie api-key delete --key-hash KEY_HASH_TO_DELETE --confirm
     ```
+
+## Rotating API Keys
+
+There is no edit or rotate call. To rotate an Organization API key:
+
+1. Create a new key with a new name, the permissions it needs, and the same [allowed IP range](#allowed-ip-range) if the old key has one.
+2. Switch your clients to the new key. If the key lives in the [secret hive](../config-hive/secrets.md), `limacharlie api-key create --store-secret` writes it there in one step.
+3. Check that your clients use the new key, then delete the old one.
+
+Deleting a key does not cut off access instantly:
+
+- No new JWT can be minted from the key after about 10 seconds.
+- A JWT already issued stays valid until its own expiry: one hour by default, or up to 48 hours if it was minted with a custom `expiry`.
+- A call that sends the raw key in the `X-LC-API-KEY` header uses a JWT that is cached for up to 30 minutes. A deleted key can keep working that way for that long.
+
+Delete a leaked key immediately. The cached credentials above can still be accepted for a while after deletion, and JWTs minted from the key before then stay valid until their own expiry, which the caller chooses. Don't treat the one-hour default as a containment deadline. JWTs minted before the 48-hour maximum was introduced can be valid for much longer.
+
+The organization configuration format used by [Git Sync](../../5-integrations/extensions/limacharlie/git-sync.md) and Infrastructure as Code does not manage API keys. Create keys through the web app, API or CLI. If you store a key in the secret hive, exclude that hive from Git exports so the value is not written to your repository.
 
 ---
 

@@ -147,7 +147,7 @@ Sensor selectors use [bexpr](https://github.com/hashicorp/go-bexpr) syntax to fi
 
 **EDR Platforms:** `windows`, `linux`, `macos`, `ios`, `android`, `chrome`, `vpn`
 
-**Adapter/USP Platforms:** `text`, `json`, `gcp`, `aws`, `carbon_black`, `1password`, `office365`, `sophos`, `crowdstrike`, `msdefender`, `sentinel_one`, `okta`, `duo`, `github`, `slack`, `azure_ad`, `azure_monitor`, `entraid`, `zeek`, `cef`, `wel`, `xml`, `guard_duty`, `k8s_pods`, `wiz`, `proofpoint`, `box`, `cylance`, `fortigate`, `netscaler`, `paloalto_fw`, `iis`, `trend_micro`, `trend_worryfree`, `bitwarden`, `mimecast`, `hubspot`, `zendesk`, `pandadoc`, `falconcloud`, `sublime`, `itglue`, `canary_token`, `lc_event`, `email`, `mac_unified_logging`, `azure_event_hub_namespace`, `azure_key_vault`, `azure_kubernetes_service`, `azure_network_security_group`, `azure_sql_audit`, `otel`, `cortex_xdr`, `harmony`, `threatlocker`, `halopsa`
+**Adapter/USP Platforms:** `text`, `json`, `gcp`, `aws`, `carbon_black`, `1password`, `office365`, `sophos`, `crowdstrike`, `msdefender`, `sentinel_one`, `okta`, `duo`, `github`, `slack`, `azure_ad`, `azure_monitor`, `entraid`, `zeek`, `cef`, `wel`, `xml`, `guard_duty`, `k8s_pods`, `wiz`, `proofpoint`, `box`, `cylance`, `fortigate`, `netscaler`, `paloalto_fw`, `iis`, `trend_micro`, `trend_worryfree`, `bitwarden`, `mimecast`, `hubspot`, `zendesk`, `pandadoc`, `falconcloud`, `sublime`, `itglue`, `canary_token`, `lc_event`, `email`, `mac_unified_logging`, `azure_event_hub_namespace`, `azure_key_vault`, `azure_kubernetes_service`, `azure_network_security_group`, `azure_sql_audit`, `otel`, `cortex_xdr`, `harmony`, `threatlocker`, `halopsa`, `cato`, `gmail`
 
 ### Architecture Values (`arch`)
 
@@ -163,3 +163,26 @@ plat == linux and hostname contains "web" # Linux with "web" in hostname
 plat == windows and not isolated          # Non-isolated Windows
 ext_plat == windows                       # Carbon Black/Crowdstrike reporting Windows endpoints
 ```
+
+## Capability Index
+
+`docs/capabilities.md` is the one list of everything LimaCharlie can do. AI onboarding assistants read it at runtime instead of keeping their own product lists, so it must stay complete.
+
+- Any PR that adds a product, extension or capability, or changes what one requires, costs or is called, adds or updates its entry in `docs/capabilities.md` in the same PR.
+- Every entry keeps the fixed fields described on the page (What it does, Good fit for, Requires, optional Works with, You provide, Onboarding, Set up, optional Console and CLI, Pricing) and an explicit heading id. `tests/test_capabilities.py` enforces this.
+- **Requires** holds only true prerequisites, all of which are needed. Alternatives ("at least one of"), "such as" lists and per-part dependencies go in **Works with**, which assistants read as "pick what the customer has".
+- Check each **Requires** dependency against the product's own docs page (its Requirements section), not memory.
+- Never put a price on the page. **Pricing** names the product `key` from `GET https://api.limacharlie.io/v1/pricing`, or one of the forms the page defines.
+- Mark an entry `recommended` only when an onboarding assistant should propose it to every new customer who fits. Billing options and specialist billables (sleeper mode, usage-billed sensors, artifact export, payloads, replay, custom branding) are never `recommended`.
+
+## Documentation Snippet Accuracy
+
+When adding or editing documentation that includes code snippets or commands, verify them against authoritative, PUBLIC sources before publishing. Do not rely on memory.
+
+- **SDK snippets (Python, Go, and any other SDK):** Cross-check every module path, class, function/method name, and argument against the latest STABLE release of the corresponding public SDK - for example the `python-limacharlie` and `go-limacharlie` repositories on GitHub, or the `limacharlie` package on PyPI. Confirm signatures match the released version, not an older or in-development one.
+- **CLI commands and flags:** Cross-check subcommands, flags, and arguments against the latest stable `limacharlie` CLI (from PyPI or the public `python-limacharlie` repository). Use `limacharlie <command> --ai-help` or `--help` to confirm.
+- **LCQL queries and syntax:** Confirm operators, aggregation functions, field-path syntax, and query structure against the authoritative LCQL grammar, and validate example queries with `limacharlie search validate` before publishing.
+
+Runnable Python and Go SDK examples live in `snippets/` (`snippets/python/*.py`, `snippets/golang/*/main.go`) and are embedded into the docs with `pymdownx.snippets` (`--8<--`). They are compiled in CI (`.github/workflows/snippet-tests.yml`): Go snippets are built with `go build`, and Python snippets are byte-compiled with their SDK import paths verified. Add or edit runnable SDK examples there rather than inline, so CI keeps them from drifting out of sync with the SDKs.
+
+**Reminder:** This repository is PUBLIC. Only reference and link public sources; never include internal repository names, internal URLs, org IDs, or other non-public details in documentation or examples.

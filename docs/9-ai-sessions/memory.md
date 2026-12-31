@@ -2,6 +2,8 @@
 
 AI Memory is a per-agent key/value store for content that should outlive a single AI Session. Where [Skills](skills.md) capture *how* an agent works, memory captures *what it has learned* — facts about the environment, prior decisions, ongoing investigations, anything the agent should be able to recall the next time it runs.
 
+> Looking for the per-user equivalent for [User Sessions](user-sessions.md)? See [Profile Memory Bank](profile-memory.md), a smaller, profile-scoped store that mounts directly into the session workspace.
+
 Each agent owns one record, keyed by an agent identifier you pick. Inside that record, individual memories are addressed by filesystem-style names (`notes/today`, `cases/INC-123/timeline`, `runtime/last-seen-host`, …). Writes are partial: setting a single named memory does not require reading the rest of the record back, and concurrent writes against different memory names on the same agent do not need to coordinate.
 
 ## How writes merge
@@ -126,6 +128,29 @@ am.delete("triage-bot", "progress/step-1")
 # Wipe the agent record entirely.
 am.delete_record("triage-bot")
 ```
+
+## Profile memory bank
+
+AI Memory (above) is an **org-scoped, per-agent** store managed through the
+`ai_memory` Hive. There is a second, distinct kind of memory: the **profile memory
+bank**, which is **per-user and lifecycle-coupled to a [profile](user-sessions.md#session-profiles)**.
+
+When a session is launched from a profile, the bank's markdown files are mounted
+into the session workspace at `/workspace/.memory/<path>`, and edits the agent makes
+there during the session are synced back to the profile. It's useful for notes,
+runbooks, and reference material you want available in every session that uses a
+given profile, editable both by hand and by the agent.
+
+| | AI Memory (`ai_memory`) | Profile memory bank |
+|---|---|---|
+| Scope | Organization, per agent | A single user's profile |
+| Managed via | CLI / API / SDK (Hive) | Profile management, mounted into the session |
+| Mounted in session | No (the agent reads/writes via tools) | Yes, at `/workspace/.memory/` |
+| Limits | 1024 entries, 256-char names, 10 MB total | 100 entries, 64 KiB per entry, 5 MiB total |
+
+The bank is excluded from hibernation archives and re-mounted fresh on every start,
+so changes made through profile management while a session is dormant take effect on
+the next resume.
 
 ## Related
 

@@ -1,32 +1,35 @@
-# macOS Agent Installation - Older Versions (macOS 10.14 and prior)
+# macOS Agent Installation - Older Versions (macOS 10.14)
 
-This document provides details of how to install, verify, and uninstall the LimaCharlie sensor on macOS (versions 10.14 and prior). We also offer [documentation for macOS 10.15 and newer](installation.md).
+This document provides details of how to install, verify, and uninstall the LimaCharlie sensor on macOS 10.14 Mojave. Current sensor releases (5.4.4 and later) are built for macOS 10.14 as their oldest release, on Intel Macs, and are not built for earlier macOS releases. We also offer [documentation for macOS 10.15 and newer](installation.md).
 
 ## Installer Options
 
 When running the installer from the command line, you can pass the following arguments:
 
 ```text
--v: display build version.
--q: quiet; do not display banner.
+-v: verbose logging output.
+-V: display the sensor build version.
 -d <INSTALLATION_KEY>: the installation key to use to enroll, no permanent installation.
 -i <INSTALLATION_KEY>: install executable as a service with deployment key.
 -r: uninstall executable as a service.
 -c: uninstall executable as a service and delete identity files.
+-H: verify sensor health and write a diagnostic report.
 -w: executable is running as a macOS service.
 -h: displays the list of accepted arguments.
 ```
+
+For the complete list of options, environment variables, and local files, see the [Agent CLI & Environment Reference](../cli-reference.md).
 
 ## Installation Flow
 
 1. Download the [Sensor installer file](https://downloads.limacharlie.io/sensor/mac/64)
 2. Add execute permission to the installer file via the command line
 
-> chmod +x hcp\_osx\_x64\_release\_4.23.0
+> chmod +x lc\_sensor
 
 1. Run the installer via the command line. You'll pass the argument -i and your Installation Key.
 
-> sudo ./hcp\_osx\_x64\_release\_4.23.0 -i YOUR\_INSTALLATION\_KEY\_GOES\_HERE
+> sudo ./lc\_sensor -i YOUR\_INSTALLATION\_KEY\_GOES\_HERE
 
 ![Basic installation](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/images/Installation/01-Basic_installation.png)
 
@@ -87,7 +90,7 @@ To uninstall the sensor:
 
 You'll pass the argument -c
 
-> sudo ./hcp\_osx\_x64\_release\_4.23.0 -c
+> sudo ./lc\_sensor -c
 
 ![Uninstall progress](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/images/macOS_10.14/Installed_correctly.png)
 

@@ -21,7 +21,9 @@ This means that an icon showing a sensor as not online may be lagging behind the
 
 ### Reasons for Temporary Disconnect
 
-Sensors connect to the cloud via a semi-persistent SSL connection. In general, if a host has connectivity to the internet, the sensor should be online. There are, however, a few situations that result in the sensor temporarily disconnecting from the cloud for a few seconds. This means that if you notice a sensor is offline when you expect it to be online, give it 30 seconds, and in most situations it will come back online within 5 seconds.
+Sensors connect to the cloud via a semi-persistent SSL connection. In general, if a host has connectivity to the internet, the sensor should be online. There are, however, a few situations that result in the sensor temporarily disconnecting from the cloud for a few seconds. The most common one is routine: the cloud renews each endpoint agent's connection every 3 to 4 hours. This means that if you notice a sensor is offline when you expect it to be online, give it 30 seconds, and in most situations it will come back online within 10 seconds.
+
+Each of these produces a [`DISCONNECTED`](../edr-events.md#disconnected) event, so a rule that reports that event also reports the routine ones. To be alerted only when a sensor stays away, see [Alerting on sensors that stop sending data](../../2-sensors-deployment/troubleshooting/non-responding-sensors.md).
 
 ## Sensor Not Connecting
 
@@ -31,23 +33,39 @@ The sensor uses a pinned SSL certificate to talk to the cloud. This means that i
 
 If your network uses SSL inspection, we recommend you setup an exception for the LimaCharlie cloud domain relevant to you. Get in touch with us and we can provide you with the necessary information.
 
-Sensors since version 4.21.2 also generate a local log file able to be used to help pinpoint the level at which the connectivity fails. This log file is located:
+The installer reporting `Agent installed successfully!` means the service was installed and started. It does not mean the sensor has enrolled with the cloud yet. If the sensor does not appear in your Organization within a few minutes, use the steps below.
 
-- Windows: `c:\windows\system32\hcp.log`
-- MacOS: `/usr/local/hcp.log`
-- Linux: `./hcp.log`
+### Connection Log (`hcp.log`)
 
-This log provides a simple line for each basic step of connectivity to the cloud. It only logs the first connection attempted to the cloud and rolls over every time the sensor starts. A successful connection should look like:
+The sensor writes a local log file that shows how far its connection to the cloud got. Since sensor version 5.2.0 it is in the sensor data directory; older sensors wrote it to a legacy location:
+
+| Platform | Sensor 5.2.0 and newer | Older sensors |
+| --- | --- | --- |
+| Windows | `C:\ProgramData\limacharlie\hcp.log` | `C:\Windows\System32\hcp.log` |
+| macOS | `/Library/Application Support/limacharlie/hcp.log` | `/usr/local/hcp.log` |
+| Linux | `/opt/limacharlie/hcp.log` | `/etc/hcp.log` |
+
+`hcp.log` is a file, not a directory, so open it with a text viewer rather than `cd`. The data directory is restricted to administrators, so read it from an elevated prompt:
+
+- Windows (elevated PowerShell): `Get-Content C:\ProgramData\limacharlie\hcp.log`
+- macOS: `sudo cat "/Library/Application Support/limacharlie/hcp.log"`
+- Linux: `sudo cat /opt/limacharlie/hcp.log`
+
+The log has one line, prefixed with a timestamp, for each step of the connection to the cloud. It only covers the first few connection attempts and is reset every time the sensor starts. The first successful connection of a new sensor looks like:
 
 ```text
-hcp launched
-configs applied
-conn started
-connecting
-ssl connected
-headers sent
-channel up
+TS 1745889737: hcp launched
+TS 1745889737: bootstrap used
+TS 1745889737: conn started
+TS 1745889737: connecting
+TS 1745889738: ssl connected
+TS 1745889738: headers sent
+TS 1745889738: channel up
 ```
+
+A sensor that has already enrolled shows `local configs applied` instead of `bootstrap used`.
+
+### Troubleshooting Steps
 
 If you are having trouble getting your sensor connected to the cloud, we recommend that you attempt the following on the host:
 
@@ -57,14 +75,17 @@ If you are having trouble getting your sensor connected to the cloud, we recomme
    - The service process should be called `rphcp`.
 3. If the sensor still shows as not online, check the `hcp.log` file mentioned above:
 
-   - Check that the "configs applied" step is reached. If not, it may indicate the Installation Key provided is wrong or has a typo.
-   - Check that the proxy is mentioned in the log if you are using a proxy configuration.
-   - Check that the "ssl connected" step is reached. If not, this indicates a network configuration issue connecting to the cloud.
-   - Check that the "channel up" step is reached. If not, this could indicate one of a few things:
+   - Check that `bootstrap used` (new sensor) or `local configs applied` (enrolled sensor) is reached. `failed to apply bootstrap configs` or `no configs available` usually means the Installation Key provided is wrong, truncated or has a typo.
+   - Check that `using proxy` is in the log if you are using a proxy configuration.
+   - Check that the `ssl connected` step is reached. If you see `failed to tcp connect`, `failed to verify cert` or a `tls error` instead, this indicates a network configuration issue connecting to the cloud, such as a firewall blocking port 443 or SSL inspection (see above).
+   - Check that the `channel up` step is reached. If the log stops at `headers sent`, or shows `error receiving frame` or `contacted the cloud but did not receive a valid enrollment`, the cloud refused the sensor. This could indicate one of a few things:
 
      - Your sensor was deleted (through API or Web interface) from the org. If so, reinstall to get a new identity.
-     - Your Organization may be out-of-quota if more sensors than the maximum number you've set in the Billing section are trying to connect at once. Increase your quota and wait a few minutes to fix it.
+     - Your Organization may be out-of-quota if more sensors than the maximum number you've set in the Billing section are trying to connect at once. Increase your quota, or remove sensors you no longer use, and wait a few minutes to fix it. A quota refusal is also listed in the Platform Logs section under Errors, with the key `c2/enrollment/quota` and the message `sensor quota exhausted`.
      - If this is a brand new sensor install, make sure the Installation Key you're using still exists in your Org. Once deleted, an Installation Key cannot be used for NEW sensors, but old sensors that were installed using it will still work fine.
+     - If you manage several Organizations, make sure the Installation Key comes from the Organization you are looking at.
+4. If the log file does not exist at all, or the service keeps stopping, check whether antivirus, EDR or application-control software on the host is blocking or removing `rphcp.exe` (on Windows, check Defender's Protection History or run `Get-MpThreatDetection`). Add an exclusion for the sensor's install directory and reinstall.
+5. If none of the above explains it, run the [Sensor Troubleshooting Utility](#sensor-troubleshooting-utility) and send us the file it produces.
 
 ## Sensor Not Responding
 
@@ -76,7 +97,10 @@ When uninstalling, the `-r` mode leaves these identification files behind, so th
 
 If you uninstall with `-r` and re-enroll the sensor to a different Org, as can often happen during testing, the files on disk that include some cryptographic material will not match with what the cloud expects. This may result in taskings being refused by the sensor.
 
-To make sure this is not what's happening, uninstall the sensor with `-c`. Double-check that the local files `hcp`, `hcp_hbs` and `hcp_conf` are deleted before reinstalling. On Windows these should be in `c:\windows\system32` while on macOS they should be in `/usr/local`.
+To make sure this is not what's happening, uninstall the sensor with `-c`. Double-check that the identity files are deleted before reinstalling:
+
+- Sensor 5.2.0 and newer: `hcp.dat`, `hcp_conf.dat` and `hcp_hbs_config.dat` in the sensor data directory (`C:\ProgramData\limacharlie` on Windows, `/Library/Application Support/limacharlie` on macOS, `/opt/limacharlie` on Linux).
+- Older sensors: `hcp`, `hcp_hbs` and `hcp_conf` (with a `.dat` extension on Windows) in `C:\Windows\System32` on Windows, `/usr/local` on macOS and `/etc` on Linux.
 
 ## Sensor Duplication
 
@@ -87,15 +111,17 @@ However, in niche cases we have seen examples of:
 1. LimaCharlie unable to write it's own identity files to disk, causing a constant "new" sensor connection.
 2. Third-party security software on the system incorrectly categorizing LimaCharlie as malware, and killing the process before it can start.
 
-One method to troubleshoot and determine root cause is to utilize Sysinternals' [DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) to investigate the error caused during Sensor installaton/start-up.
+One method to troubleshoot and determine root cause is to utilize Sysinternals' [DebugView](https://learn.microsoft.com/en-us/sysinternals/downloads/debugview) to investigate the error caused during Sensor installaton/start-up. A release sensor sends nothing to DebugView unless logging is turned on: set `RPAL_LOG_LEVEL` in the service's environment first (see [Enabling Verbose and File Logging](#enabling-verbose-and-file-logging)).
 
-Another quick troubleshooting technique may be to determine whether the Sensor process `rphcp.exe`
+Another quick troubleshooting technique may be to determine whether the Sensor process `rphcp.exe` is running and stays running.
 
 ## Upgrading Sensors
 
-To ensure the sensor version is up-to-date, open the "Install Sensors" page in the web app (under "Setup") and navigate to the "Upgrading Sensors" section.
+To ensure the sensor version is up-to-date, open **Sensors > Deployed Versions** in the web app and go to the "Upgrading Sensors" section.
 
 Upgrading sensors is done transparently for you once you click the button in the web app interface. You do not need to re download installers (in fact the installer stays the same). The new version should be in effect across the organization within about 20 minutes.
+
+This upgrades the over-the-air core of the sensor, not the `rphcp` service installed on the host. The two are upgraded separately; see [Endpoint Agent Components: HCP and HBS](../../2-sensors-deployment/endpoint-agent/components.md).
 
 ## How can I tell which version of the sensor is running locally?
 
@@ -130,9 +156,13 @@ The log data is formatted similarly to the example below:
 
 In some cases we may ask you for sensor health information from an endpoint that is having issues. To get this information, run the LC sensor interactively in the terminal with the -H flag.
 
-On macOS run the command: `sudo /usr/local/bin/rphcp -H`
+Run it from an elevated prompt:
 
-The diagnostic information will be displayed on screen, and saved to a file. The location of the output file will be shown at the bottom of the message shown on screen (on macOS, typically at `/Library/Application Support/limacharlie/``).
+- Windows (elevated PowerShell): `& "C:\Program Files\limacharlie\rphcp.exe" -H` (on sensors older than 5.2.1, the binary is `C:\Windows\System32\rphcp.exe`)
+- macOS: `sudo /usr/local/bin/rphcp -H`
+- Linux: `sudo /bin/rphcp -H`
+
+The diagnostic information will be displayed on screen, and saved to a file. The location of the output file will be shown at the bottom of the message shown on screen. The report includes the `hcp.log` contents and a network test against the cloud, so it is usually the fastest way to see why a sensor is not connecting.
 
 Note that the Sensor Troubleshooting Utility requires sensor [version 4.33.6](https://community.limacharlie.com/t/release-agent-with-sensor-troubleshooting-tool-webapp-4-2-3/276) or newer to be installed on disk on the impacted endpoint.
 
@@ -339,11 +369,46 @@ The log data is formatted similarly to the example below:
 }
 ```
 
+## Enabling Verbose and File Logging
+
+By default a released sensor logs almost nothing, to keep it quiet on production
+hosts. When diagnosing an issue you can raise the verbosity and route the output
+to a file using environment variables on the sensor process (set them in your
+systemd unit, launchd plist, or the Windows service environment so the running
+service inherits them):
+
+| Variable | Effect |
+| --- | --- |
+| `RPAL_LOG_LEVEL` | Turns logging on and sets the verbosity. Accepted values: `off`, `error` (alias `critical`), `warning` (alias `warn`), `info`, `debug`. A release sensor logs nothing unless this variable is set (the `-v` flag is shorthand for `RPAL_LOG_LEVEL=warning`). A value that is empty or not recognized is treated as `warning`. |
+| `RPAL_LOG_FILE` | Path to a log file. It only names a destination and does not turn logging on: without `RPAL_LOG_LEVEL` (or `-v`) nothing is written and the file is not created. |
+
+!!! note
+    This describes sensor 5.3.9 and later, where `info` produces more output than `warning` on a release sensor. Older sensors are turned verbose with `LC_VERBOSE=1`, which 5.3.9 and later ignore; on them `RPAL_LOG_FILE` alone turns file logging on, and `warning` is the most verbose level.
+
+For example, to capture logs to a file while reproducing an issue:
+
+=== "Linux / macOS"
+
+    ```bash
+    sudo RPAL_LOG_FILE=/tmp/lc_sensor.log RPAL_LOG_LEVEL=warning ./rphcp -d -
+    ```
+
+=== "Windows"
+
+    ```bat
+    set RPAL_LOG_FILE=C:\Temp\lc_sensor.log
+    set RPAL_LOG_LEVEL=warning
+    rphcp.exe -d -
+    ```
+
+The log file can contain operational details about the host, so treat it as potentially sensitive and remove it once you are done troubleshooting.
+
+See the [Agent CLI & Environment Reference](../../2-sensors-deployment/endpoint-agent/cli-reference.md)
+for the full list of supported options.
+
 ## Additional Help
 
 If these steps do not help, get in touch with us, and we will help you figure out the issue. The best way of contacting us is via our [Community Site](https://community.limacharlie.com/), followed by `support@limacharlie.io`.
-
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
 
 Installation keys are Base64-encoded strings provided to Sensors and Adapters in order to associate them with the correct Organization. Installation keys are created per-organization and offer a way to label and control your deployment population.
 
