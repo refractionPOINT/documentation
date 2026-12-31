@@ -52,7 +52,7 @@ Rules named `pqc-` follow the order the [overview](../1-getting-started/post-qua
 
 The `short-curve` rules raise one finding per account, with the affected resources listed in it. A key or certificate is in one rule only: a P-256 KMS key is in `pqc-kms-short-curve-key` and not in `pqc-kms-classical-key-pq-available`.
 
-Both KMS rules skip AWS keys that are disabled or pending deletion. The state of a GCP key's versions is not read, so a GCP key is listed even when all its versions are disabled or destroyed.
+Both KMS rules skip keys that cannot be used: AWS keys that are disabled or pending deletion, and GCP keys with no enabled version. A GCP key is judged on its weakest enabled version, so after you move it to a new algorithm it stays listed until you disable the old versions. If the service account uses a custom role, give it `cloudkms.cryptoKeyVersions.list` (the required `roles/iam.securityReviewer` includes it). Without it, only the algorithm set for the key's next version is read.
 
 | Rule | Severity | Meaning |
 |---|---|---|
