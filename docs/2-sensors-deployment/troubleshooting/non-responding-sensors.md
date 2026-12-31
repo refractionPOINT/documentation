@@ -4,6 +4,8 @@ A sensor showing as online does not mean that data is arriving from it. To know 
 
 This page sets that up with a [Playbook](../../5-integrations/extensions/limacharlie/playbook.md) run by a scheduled [D&R rule](../../3-detection-response/index.md). It works for any sensor: endpoint agents, adapters, and the per-device sensors that an adapter creates for each firewall, switch or appliance it receives logs for.
 
+If you only need to know that an endpoint agent went offline, three D&R rules are enough, without a playbook. See [Alert when an endpoint agent goes offline](#alert-when-an-endpoint-agent-goes-offline).
+
 ## Why the online status is not enough
 
 The online status reflects the connection to LimaCharlie, not the data:
@@ -227,3 +229,65 @@ To see the alert path end to end, use a short `threshold_minutes` (such as `10`)
 - **Errors.** If checking or tagging a sensor fails, for example because it was deleted during the run or the API key lacks a permission, the playbook skips it and checks the other sensors. It raises a `sensor-data-check-error` detection listing the failures, so a broken check does not look like a quiet one. Unlike silent sensors, this detection is raised again on every run until the cause is fixed. When the same run also finds newly silent sensors, the failures are listed under `errors` in the `sensor-data-silent` detection instead. The sensor is checked again on the next run.
 - **Deleted sensors** are not checked.
 - **Removing a sensor from the watch list.** Remove its tag or change the selector. If the sensor still has the `data-silent` tag, remove that tag too.
+
+## Alert when an endpoint agent goes offline
+
+The cloud generates a [`DISCONNECTED`](../../8-reference/edr-events.md#disconnected) event when an endpoint agent's connection ends. Reporting that event directly is noisy, because the cloud renews every connection every 3 to 4 hours and the agent is back within seconds. These three rules instead report an agent that is still offline at the next 30-minute check.
+
+Mark the sensor when it disconnects:
+
+```yaml
+# Detect
+event: DISCONNECTED
+op: exists
+path: routing/sid
+
+# Respond
+- action: add tag
+  tag: sensor-offline
+```
+
+Remove the mark when it reconnects:
+
+```yaml
+# Detect
+event: CONNECTED
+op: exists
+path: routing/sid
+
+# Respond
+- action: remove tag
+  tag: sensor-offline
+```
+
+Report the sensors that still have the mark, and remove it so that one outage gives one detection:
+
+```yaml
+# Detect
+target: schedule
+event: 30m_per_sensor
+op: is tagged
+tag: sensor-offline
+
+# Respond
+- action: report
+  name: sensor-offline
+- action: remove tag
+  tag: sensor-offline
+```
+
+To watch only some sensors, for example servers, put a condition on their tag in the first rule:
+
+```yaml
+# Detect
+event: DISCONNECTED
+op: is tagged
+tag: server
+```
+
+What to expect:
+
+- **Delay.** The detection comes at the first check after the disconnection, so up to 30 minutes later. A host that loses its network or power without closing the connection can take a little over 10 more minutes to be seen as disconnected.
+- **Occasional false alerts.** A check that lands in the few seconds of a routine reconnection reports the sensor. So can a sensor that reconnects almost at once, for example when its service is restarted, because the mark may be saved too late for the second rule to remove it. Check whether the sensor is online before you act on the detection.
+- **No cause.** A laptop that is shut down or asleep looks the same as a network outage or a stopped agent. For hosts that are switched off every day, limit the rules to the ones that should always be on.
+- **Adapters** do not produce `DISCONNECTED`. Use the data-based check above for them.

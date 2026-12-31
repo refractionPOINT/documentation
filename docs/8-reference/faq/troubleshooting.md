@@ -21,7 +21,9 @@ This means that an icon showing a sensor as not online may be lagging behind the
 
 ### Reasons for Temporary Disconnect
 
-Sensors connect to the cloud via a semi-persistent SSL connection. In general, if a host has connectivity to the internet, the sensor should be online. There are, however, a few situations that result in the sensor temporarily disconnecting from the cloud for a few seconds. This means that if you notice a sensor is offline when you expect it to be online, give it 30 seconds, and in most situations it will come back online within 5 seconds.
+Sensors connect to the cloud via a semi-persistent SSL connection. In general, if a host has connectivity to the internet, the sensor should be online. There are, however, a few situations that result in the sensor temporarily disconnecting from the cloud for a few seconds. The most common one is routine: the cloud renews each endpoint agent's connection every 3 to 4 hours. This means that if you notice a sensor is offline when you expect it to be online, give it 30 seconds, and in most situations it will come back online within 10 seconds.
+
+Each of these produces a [`DISCONNECTED`](../edr-events.md#disconnected) event followed by a [`CONNECTED`](../edr-events.md#connected) event. To be alerted only when an endpoint agent stays offline, see [Alert when an endpoint agent goes offline](../../2-sensors-deployment/troubleshooting/non-responding-sensors.md#alert-when-an-endpoint-agent-goes-offline).
 
 ## Sensor Not Connecting
 

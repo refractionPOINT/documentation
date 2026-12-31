@@ -60,6 +60,6 @@ Every component the cloud sends to the sensor is cryptographically signed by Lim
 No local protection stops every attacker who has full control of a machine. Pair sealing with detection, so that an attempt is reported even when it succeeds:
 
 - alert on commands that stop, uninstall or block the sensor, its service or its files,
-- alert on sensors that [stop sending data](../troubleshooting/non-responding-sensors.md).
+- alert on sensors that [stop sending data](../troubleshooting/non-responding-sensors.md) or [go offline](../troubleshooting/non-responding-sensors.md#alert-when-an-endpoint-agent-goes-offline).
 
 Both alerts are raised in LimaCharlie's cloud, where an attacker on the host cannot erase them.
