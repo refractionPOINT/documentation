@@ -2,7 +2,7 @@
 
 !!! tip "Connecting from the web app?"
     Follow the prerequisites and credential creation instructions below, then
-    return to **Cloud Security → Settings → Providers → Add provider**. Enter
+    return to **Code Security → Settings → Source control → Add provider**. Enter
     the provider IDs under **Configuration** and save the credential using
     **New secret** under **Permissions**. Run **Test Provider**, fix required
     failures, and save. The LimaCharlie CLI examples below are an alternative.

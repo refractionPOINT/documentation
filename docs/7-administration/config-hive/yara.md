@@ -33,7 +33,7 @@ Yara rules can be create in the `yara` Hive. Those rules will then be available,
 !!! info "Prerequisites"
     All API and SDK examples require an API key with the appropriate permissions. See [API Keys](../access/api-keys.md) for setup instructions.
 
-YARA sources stored in the `yara` hive can be managed via the Hive API or through the dedicated YARA source CLI commands. The Go SDK also provides dedicated YARA methods on the Organization object.
+YARA sources stored in the `yara` hive are managed like any other hive record: with the Hive API, the generic `limacharlie hive` commands, or the hive clients of the Python and Go SDKs.
 
 ### List YARA Sources
 
@@ -77,9 +77,14 @@ YARA sources stored in the `yara` hive can be managed via the Hive API or throug
         }, nil)
         org, _ := limacharlie.NewOrganization(client)
 
-        sources, _ := org.YaraListSources()
-        for name, source := range sources {
-            fmt.Println(name, source.Content)
+        hc := limacharlie.NewHiveClient(org)
+
+        records, _ := hc.List(limacharlie.HiveArgs{
+            HiveName:     "yara",
+            PartitionKey: "YOUR_OID",
+        })
+        for name, record := range records {
+            fmt.Println(name, record.Data["rule"])
         }
     }
     ```
@@ -87,7 +92,7 @@ YARA sources stored in the `yara` hive can be managed via the Hive API or throug
 === "CLI"
 
     ```bash
-    limacharlie yara sources-list
+    limacharlie hive list --hive-name yara
     ```
 
 ### Get a YARA Source
@@ -131,15 +136,21 @@ YARA sources stored in the `yara` hive can be managed via the Hive API or throug
         }, nil)
         org, _ := limacharlie.NewOrganization(client)
 
-        content, _ := org.YaraGetSource("my-rule")
-        fmt.Println(content)
+        hc := limacharlie.NewHiveClient(org)
+
+        record, _ := hc.Get(limacharlie.HiveArgs{
+            HiveName:     "yara",
+            PartitionKey: "YOUR_OID",
+            Key:          "my-rule",
+        })
+        fmt.Println(record.Data["rule"])
     }
     ```
 
 === "CLI"
 
     ```bash
-    limacharlie yara source-get --name my-rule
+    limacharlie hive get --hive-name yara --key my-rule
     ```
 
 ### Create / Update a YARA Source
@@ -152,7 +163,8 @@ The data payload uses a `rule` key containing the YARA rule content.
     curl -s -X POST \
       "https://api.limacharlie.io/v1/hive/yara/YOUR_OID/my-rule/data" \
       -H "Authorization: Bearer $LC_JWT" \
-      -d '{"data": "{\"rule\": \"rule ExampleRule { strings: $s = \\\"suspicious\\\" condition: $s }\"}"}'
+      --data-urlencode 'data={"rule":"rule ExampleRule { strings: $s = \"suspicious\" condition: $s }"}' \
+      -d 'usr_mtd={"enabled":true}'
     ```
 
 === "Python"
@@ -202,8 +214,14 @@ The data payload uses a `rule` key containing the YARA rule content.
         condition:
             $s
     }`
-        org.YaraSourceAdd("my-rule", limacharlie.YaraSource{
-            Content: yaraContent,
+        enabled := true
+        hc := limacharlie.NewHiveClient(org)
+        hc.Add(limacharlie.HiveArgs{
+            HiveName:     "yara",
+            PartitionKey: "YOUR_OID",
+            Key:          "my-rule",
+            Data:         limacharlie.Dict{"rule": yaraContent},
+            Enabled:      &enabled,
         })
     }
     ```
@@ -211,11 +229,22 @@ The data payload uses a `rule` key containing the YARA rule content.
 === "CLI"
 
     ```bash
-    limacharlie yara source-add --name my-rule \
-      --source-file rules.yar
+    limacharlie hive set --hive-name yara --key my-rule \
+      --input-file rule.yaml --enabled
     ```
 
-    Where `rules.yar` contains your YARA rule content.
+    Where `rule.yaml` contains your YARA rule under `data.rule`:
+
+    ```yaml
+    data:
+      rule: |
+        rule ExampleRule {
+            strings:
+                $s = "suspicious"
+            condition:
+                $s
+        }
+    ```
 
 ### Delete a YARA Source
 
@@ -256,25 +285,42 @@ The data payload uses a `rule` key containing the YARA rule content.
         }, nil)
         org, _ := limacharlie.NewOrganization(client)
 
-        org.YaraSourceDelete("my-rule")
+        hc := limacharlie.NewHiveClient(org)
+
+        hc.Remove(limacharlie.HiveArgs{
+            HiveName:     "yara",
+            PartitionKey: "YOUR_OID",
+            Key:          "my-rule",
+        })
     }
     ```
 
 === "CLI"
 
     ```bash
-    limacharlie yara source-delete --name my-rule
+    limacharlie hive delete --hive-name yara --key my-rule --confirm
     ```
 
 ## Example
 
 Let's create a new Yara rule using the LimaCharlie CLI in a terminal.
-Assuming you have a Yara rule in the `rule.yara` file.
+First, create a `rule.yaml` file that holds the record, with your Yara rule under `data.rule`:
+
+```yaml
+data:
+  rule: |
+    rule ExampleRule {
+        strings:
+            $s = "suspicious"
+        condition:
+            $s
+    }
+```
 
 Load the rule in the LimaCharlie Hive via the CLI:
 
 ```bash
-limacharlie hive set yara --key my-rule --data rule.yara --data-key rule
+limacharlie hive set --hive-name yara --key my-rule --input-file rule.yaml --enabled
 ```
 
 You should get a confirmation that the rule was created, including metadata of the rule associated OID:

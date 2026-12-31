@@ -137,6 +137,7 @@ The sensor checks the process creation time before it stops a process, so a reus
 - Critical Windows processes, such as `csrss` and `wininit`, the sensor itself, and processes with a very low ID. With endpoint agent **5.6.0** and later, the sensor does not report itself either.
 - On macOS, Apple platform binaries.
 - A program that is refused only because no rule matched it, when the policy names installers. The lineage that would have allowed it is only held while the installer runs, so the sensor reports it and leaves it alone. This includes reason `13`. A deny rule still stops it.
+- On Windows, with endpoint agent **5.6.1** and later, a program that is refused only because no rule matched it, when the sensor could not open its file to check the signature. The sensor reports it and leaves it alone. A deny rule still stops it.
 
 With endpoint agent **5.6.0** and later, a running program that the sensor [cannot hash](#programs-the-sensor-cannot-hash) is judged too. In a policy without installer rules, `terminate` can therefore stop a large program that only a `sha256` rule was meant to allow.
 

@@ -8,10 +8,10 @@ LimaCharlie connects to external systems in three directions: outbound (sending 
 
 Destination categories:
 
-- **SIEM / streaming**: Splunk, Elastic, OpenSearch, Humio, Apache Kafka
+- **SIEM / streaming**: Splunk, Elastic, OpenSearch, Humio, Datadog, Apache Kafka
 - **Object storage**: Amazon S3, Azure Storage Blob, Google Cloud Storage, BigQuery, SCP, SFTP
-- **Messaging**: Slack, Microsoft Teams, Telegram, SMTP, Tines
-- **HTTP**: Webhook (single), Webhook (bulk)
+- **Messaging and automation**: Slack, Microsoft Teams, Telegram, SMTP, Tines, Torq
+- **HTTP**: Webhook (single), Webhook (bulk), WebSocket
 - **Cloud streaming**: Azure Event Hub, Google Pub/Sub, syslog
 
 See [Outputs](outputs/index.md) for the complete list and operational reference (testing, allowlisting, billing, stream structures).

@@ -163,7 +163,7 @@ every run needs an approval from one of those identities.
 
 | Action | What it does | Needs |
 |---|---|---|
-| `open_fix_pr` | Opens a pull request that upgrades a vulnerable dependency or base image. | The GitHub write permissions above. |
+| `open_fix_pr` | For a vulnerable package in a container image, opens a pull request that upgrades the matching dependency in the source repository. For a dependency finding on a repository, use [AutoFix](#autofix-is-a-remediation-run) instead. | The GitHub write permissions above. |
 | `notify_ticket` | Sends a notification or opens a ticket. | A `code-notify-ticket-v1` playbook. |
 | `temporary_detection` | Installs a detection rule that expires on its own. | A `code-temporary-detection-v1` playbook. |
 | `isolate_endpoint` | Network-isolates a sensor for a limited time. | A `code-isolate-endpoint-v1` playbook that lists the sensors it may act on. |
@@ -179,8 +179,9 @@ limacharlie cloudsec remediation approve rem_0123abcd --confirm <token>
 The approval binds to the run's current target and generation. If either
 changes after you reviewed it, the approval is refused and you review again.
 
-Limits: 100 active runs per organization and 10 per finding. A run waits at
-most 72 hours for approval and is monitored for up to 7 days after it acts.
+Limits: 100 active runs per organization and 10 per finding. At most 50 and 5 of
+those can be runs that open a pull request. A run waits at most 72 hours for
+approval and is monitored for up to 7 days after it acts.
 
 ### AutoFix is a remediation run
 

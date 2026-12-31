@@ -136,7 +136,7 @@ is restored automatically. See
     "event_time": 1561741553230
   },
   "event": {
-    "denied_for": "720h0m0s"
+    "denied_for": "37h0m0s"
   }
 }
 ```
@@ -217,6 +217,33 @@ A new artifact has been ingested.
   }
 }
 ```
+
+### installation_key_exhausted
+
+This event is emitted when a sensor is refused enrollment because its [installation key](../2-sensors-deployment/installation-keys.md) has used up its enrollment quota.
+
+**Sample Event:**
+
+```json
+{
+  "routing": {
+    "oid": "d9ae5c17-d519-4ef5-a4ac-c454a95d31ca",
+    "iid": "ca812425-5a36-4c73-a0a0-935a8ace6451",
+    "hostname": "linux-server-1",
+    "event_type": "installation_key_exhausted",
+    "event_time": 1561741553230
+  },
+  "event": {
+    "iid": "ca812425-5a36-4c73-a0a0-935a8ace6451",
+    "total_quota": 100,
+    "remaining_quota": -1
+  }
+}
+```
+
+### output_drop
+
+This event is emitted when an Output drops data. See [`output_drop` Events](../5-integrations/outputs/stream-structures.md#output_drop-events) for its fields and a sample.
 
 ### quota_changed
 
@@ -336,7 +363,7 @@ Enables performance mode in the kernel (e.g., disables file tracking on Windows)
 
 ### SYNC
 
-Internal event used as a heartbeat to the cloud. Sent by default every 10 minutes.
+Internal event used as a heartbeat to the cloud. Sent by default every 5 minutes.
 
 ### UNLOAD_KERNEL
 
@@ -403,7 +430,7 @@ Events that are emitted once per period per org. See [Schedule Events Reference]
 ```json
 {
   "event": {
-    "frequency": 86400
+    "frequency": 3600
   },
   "routing": {
     "event_id": "0f236fbb-31df-4d11-b6ab-c6b71a63a072",
@@ -441,8 +468,6 @@ Events that are emitted once per period per Sensor. See [Schedule Events Referen
   }
 }
 ```
-
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
 
 Endpoint Detection & Response
 

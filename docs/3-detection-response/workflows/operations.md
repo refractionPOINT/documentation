@@ -883,7 +883,7 @@ stays false. Runs in progress wait, and starts work again once the region is
 back on the newer engine.
 
 In the console, open a workflow and select **Health**. The labels show the
-time the numbers start from, such as **Starts since 9:00 AM**.
+time the numbers start from, such as **Events since 9:00 AM**.
 
 ### A run that a person denied
 

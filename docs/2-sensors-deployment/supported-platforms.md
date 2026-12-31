@@ -30,8 +30,8 @@ Notes on the matrix:
 | Platform | Formats |
 |---|---|
 | Windows | EXE and MSI, for x64, x86 and ARM64 |
-| macOS | Installer for Intel and for Apple Silicon |
-| Linux | Standalone binary, `.deb` and `.rpm`, for x86_64 and ARM64. A 32-bit standalone binary. An `alpine64` binary for musl. |
+| macOS | Installer for Intel and for Apple Silicon, and a `.pkg` |
+| Linux | Standalone binary, `.deb` and `.rpm`, for x86_64 and ARM64. A 32-bit standalone binary and `.deb`. An `alpine64` binary for musl. |
 | Containers | Docker image built from the Linux sensor, and a Kubernetes DaemonSet manifest |
 | Browsers | Chrome Web Store extension and Edge Add-on |
 
