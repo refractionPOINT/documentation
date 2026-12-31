@@ -76,6 +76,8 @@ Additional behavior to be aware of:
 - **Case-insensitive.** Both the configured value and the event field are lowercased before comparison, so `wininet.dll` and `WININET.DLL` match.
 - **String fields only.** Only string-typed event fields are evaluated; numeric fields at the configured `path` are skipped.
 - **Unknown operators are dropped silently.** A Watch Rule whose `operator` is anything other than the four values above will not match any event. Use one of the supported operators above (or combine multiple Watch Rules) to express the condition you need.
+- **At most 100 Watch Rules per sensor.** The limit counts the rules whose filters match the sensor. Rules over the limit are dropped without an error, so use `filters.platforms` and `filters.tags` to keep each sensor under it.
+- **At most 5 elements in a `path`.** A longer path is cut to its first 5 elements, so the rule does not match the field you meant.
 
 > Performance Rules
 >
@@ -92,26 +94,10 @@ Seeing event collection errors is a sign you may need to do one of the following
 1. Reduce the population of events collected.
 2. Reduce the number of  rules you run or rule complexity.
 3. Adopt a selective subset of events by utilizing Watch Rules that only bring back events with specific values.
-4. Enable the IR mode (below).
-
-#### Afterburner
-
-Before a backlogged queue is dropped, LimaCharlie attempts to increase performance by entering a special mode we call "afterburner." This mode tries to address one of the common scenarios that can lead to a large influx of data: spammy processes starting over and over. This happens in situations such as the building of software, in which executables like `devenv.exe` or `git` can be called hundreds of times per second. The afterburner mode attempts to (1) de-duplicate those processes and (2) assess only each one through the D&R rules and Outputs.
-
-#### IR Mode
-
-The afterburner mode does not address all possible causes or situations. To help with this, LimaCharlie offers "IR mode." This mode is enabled by tagging a LimaCharlie sensor with the tag `ir`. The goal of "IR mode" is to provide a solution for users who want to record a very large number of events, but do not need to run D&R rules over all of them. When enabled, "IR mode" will not de-duplicate events. Furthermore, D&R rules will *only* be run against the follow event types:
-
-1. `CODE_IDENTITY`
-2. `DNS_REQUEST`
-3. `NETWORK_CONNECTIONS`
-4. `NEW_PROCESS`
-
-IR mode is designed to give a balance between recording all events, while maintaining basic D&R rule capabilities.
 
 ## Configuration via Hive
 
-In addition to the web UI and the REST actions below, the full Exfil configuration is stored under the `extension_config` hive at the key `ext-exfil` and can be managed via [git-sync](git-sync.md) or directly with the LimaCharlie CLI.
+The full Exfil configuration is stored under the `extension_config` hive at the key `ext-exfil`. Besides the web UI, it can be managed via [git-sync](git-sync.md), the [REST API](#managing-rules-via-rest-api) or the LimaCharlie CLI.
 
 A complete, valid Watch Rule looks like:
 
@@ -133,6 +119,47 @@ exfil_rules:
 
 Note the YAML list form (`-`) used for `path`, `filters.platforms`, and `filters.tags`. See [Watch Rule Fields](#watch-rule-fields) for the full schema.
 
+Event Collection Rules go under `list`, and Performance Rules under `perf`. In this example, Windows sensors tagged `vip` also send their TCP connections, and Windows sensors tagged `sql` run in performance mode:
+
+```yaml
+exfil_rules:
+  list:
+    vip-network-events:
+      events:
+        - NEW_TCP4_CONNECTION
+        - NEW_TCP6_CONNECTION
+      filters:
+        platforms:
+          - windows
+        tags:
+          - vip
+  perf:
+    sql-servers:
+      filters:
+        tags:
+          - sql
+```
+
+`filters.platforms` is required for Event Collection Rules. Performance Rules have no `platforms`, because they apply only to Windows. In every rule type, a sensor must have all the tags listed under `filters.tags` to match.
+
+### Network crypto telemetry
+
+`NETWORK_CRYPTO` reports the cryptography that TLS and SSH connections negotiate on Linux and macOS hosts, for [post-quantum readiness](../../../1-getting-started/post-quantum-readiness.md). It is off by default and is switched on by an Event Collection Rule that names it. Sensors that match the rule start reading the unencrypted start of TLS and SSH connections; sensors that do not match run none of that capture. It needs endpoint agent 5.5.0 or later.
+
+```yaml
+exfil_rules:
+  list:
+    pqc-network-crypto:
+      events:
+        - NETWORK_CRYPTO
+      filters:
+        platforms:
+          - linux
+          - mac
+```
+
+On macOS the capture runs in the sensor's system extension and needs its network content filter enabled and approved on the host, for example by an MDM profile (see [macOS MDM profiles](../../../2-sensors-deployment/endpoint-agent/macos/mdm-profiles.md)). Add `tags` under `filters` to start with a subset of hosts. The event is deduplicated, one per process, destination and negotiated parameters per day, so its volume is small. See [NETWORK_CRYPTO](../../../8-reference/edr-events.md#network_crypto) for the fields and for a rule and queries to use with it.
+
 ### Validate Before Pushing
 
 If a hive `set` against `extension_config/ext-exfil` fails or times out without surfacing a clear error, the most likely cause is a schema-validation failure. You can dry-run any config against the live schema before writing it:
@@ -145,106 +172,10 @@ limacharlie hive validate \
   --output yaml
 ```
 
-An empty (`{}`) response means the record is valid and would be accepted by a subsequent `hive set`. Any other output is a description of the validation failure — fix the offending field and re-run `validate` until it returns empty.
+`valid: true` means a subsequent `hive set` would accept the record. Otherwise the command exits with an error that names the offending field, for example `cannot unmarshal string into Go struct field ExfilConfiguration.exfil_rules.watch.x.path of type []string` when `path` is not a list. Fix the field and run `validate` again.
 
 `validate` is read-only: it never modifies the stored configuration regardless of the result.
 
-## Actions via REST API
+## Managing Rules via REST API
 
-The following REST API actions can be sent to interact with the Exfil extension:
-
-### List Rules
-
-```json
-{
-  "action": "list_rules"
-}
-```
-
-### Event Collection Rules
-
-#### Add Event Collection Rule
-
-```json
-{
-  "action": "add_event_rule",
-  "name": "windows-vip",
-  "events": [
-    "NEW_TCP4_CONNECTION",
-    "NEW_TCP6_CONNECTION"
-  ],
-  "tags": [
-    "vip"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Event Collection Rule
-
-```json
-{
-  "action": "remove_event_rule",
-  "name": "windows-vip"
-}
-```
-
-### Watch Rules
-
-#### Add Watch Rule
-
-```json
-{
-  "action": "add_watch",
-  "name": "wininet-loading",
-  "event": "MODULE_LOAD",
-  "operator": "ends with",
-  "value": "wininet.dll",
-  "path": [
-    "FILE_PATH"
-  ],
-  "tags": [
-    "server"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Watch Rule
-
-```json
-{
-  "action": "remove_watch",
-  "name": "wininet-loading"
-}
-```
-
-### Performance Rules
-
-#### Add Performance Rule
-
-```json
-{
-  "action": "add_perf_rule",
-  "name": "sql-servers",
-  "tags": [
-    "sql"
-  ],
-  "platforms": [
-    "windows"
-  ]
-}
-```
-
-#### Remove Performance Rule
-
-```json
-{
-  "action": "remove_perf_rule",
-  "name": "sql-servers"
-}
-```
+The extension has no actions to list, add or remove single rules. To change rules over the REST API, read the `ext-exfil` record, edit it and write it back, as shown in [Extension Configuration CRUD](../using-extensions.md#extension-configuration-crud). A write replaces the whole configuration, so keep the rules that are already there. The format of the rules is in [Configuration via Hive](#configuration-via-hive).

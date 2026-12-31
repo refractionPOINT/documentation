@@ -15,7 +15,7 @@ It depends on where the adapter runs.
 | Docker | `docker logs -f <container>` |
 | Windows service | A service has no console. Only errors that stop the adapter from starting are kept, in `lc_adapter.log` in the service's working directory (usually `C:\Windows\System32`). To see the full logs, stop the service and run the same command line in a console. |
 
-**Cloud Adapters** have no console. LimaCharlie reports their errors in three places:
+**Cloud Adapters** have no console you can read. LimaCharlie reports their errors in three places:
 
 - **Platform Logs > Errors** in the web app, with the key `adapter/<adapter name>`. The CLI shows the same list with `limacharlie org errors`. Once you have fixed the cause, clear the entry with `limacharlie org dismiss-error --component adapter/<adapter name>`.
 - The `last_error` and `last_error_ts` fields in the `sys_mtd` section of the adapter record, which you can see with `limacharlie cloud-adapter get --key <adapter name>`.
@@ -28,7 +28,7 @@ It depends on where the adapter runs.
 An adapter that starts and connects prints something like this:
 
 ```text
-starting
+starting v1.32.78
 loading config from file: config.yaml
 found 1 configs to run
 starting adapter: syslog
@@ -42,8 +42,9 @@ Configs in use (syslog):
 FLO Oct 29 12:00:10: last_ack=Oct 29 12:00:09 last_pressure=Oct 29 12:00:00
 ```
 
+- The first line shows the adapter version. `lc_adapter --version` prints it too, since version 1.32.74.
 - `ERR`, `WRN` and `DBG` lines come from the adapter and its connection to LimaCharlie. Read the `ERR` lines first.
-- The adapter prints a `FLO` line every 10 seconds. `last_ack` is the last time LimaCharlie confirmed receiving data. If it stops moving while the source is producing data, the data is not reaching LimaCharlie. `last_pressure` is the last time the adapter had to wait because too much of its data was still waiting to be confirmed by LimaCharlie. If it moves on every line, the adapter is reading faster than it can send and is falling behind.
+- The adapter prints a `FLO` line every 10 seconds. `last_ack` is the last time LimaCharlie confirmed receiving data. If it stops moving while the source is producing data, the data is not reaching LimaCharlie. `last_pressure` is the last time the adapter had to wait because too much of its data was still waiting to be confirmed by LimaCharlie. If it moves on every line, the adapter is reading faster than it can deliver. Both start at the time the adapter started.
 - When LimaCharlie asks the adapter to slow down, the adapter logs `backing off N seconds`.
 - The `Configs in use` block is the configuration the adapter loaded, either from the file or from the command-line arguments and environment variables, depending on which you used. Check it when a setting seems to be ignored. It contains your installation key and any source credentials, so remove them before you share the log. An adapter in [cloud mode](#an-adapter-in-cloud-mode-does-not-pick-up-my-changes) does not print it unless you add `show_config=true`.
 
@@ -51,7 +52,7 @@ Since adapter version 1.32.50, an `ERR`, `WRN` or `DBG` message that repeats is 
 
 ## The adapter exits right after starting
 
-When an adapter can't start, it prints the error on stderr and exits with code 1. If the problem is with the arguments or the config file, it also prints the list of available options before the error.
+When an adapter can't start, it prints the error on stderr and exits with code 1. When it can't read its arguments or config file, it also prints the list of available options, so look for the error at the end.
 
 | Error | Fix |
 | --- | --- |
@@ -60,11 +61,15 @@ When an adapter can't start, it prints the error on stderr and exits with code 1
 | `os.Open(): ...` | The adapter could not read the config file. Check the path and its permissions. |
 | `decoding error: json=... yaml=...` | The config file is not valid YAML or JSON. Check the indentation. |
 | `error instantiating client: invalid mapping.parsing_re: ...` or `invalid mapping.parsing_grok: ...` | The parsing expression does not compile. |
-| `error instantiating client: client_options: missing oid` (or `missing installation_key`, `missing platform`) | A required setting is missing. Only some adapter types check this before connecting. The others connect anyway, and LimaCharlie refuses them with one of the [errors below](#errors-returned-by-limacharlie). |
+| `error instantiating client: client_options: missing oid` (or `missing installation_key`, `missing platform`) | A required setting is missing. Only some adapter types check this before connecting. |
+| `error instantiating client: open : no such file or directory` | `client_options.identity.oid` is missing, on an adapter type that does not make the check above. A missing installation key or platform is refused by LimaCharlie instead, with one of the [errors below](#errors-returned-by-limacharlie). |
+| `invalid client options: invalid OID: ...` | `client_options.identity.oid` is not a valid OID. Copy it again from the web app or `limacharlie org list`. |
 
-Other startup failures end with `error running adapter: ...` and the reason, for example a file the adapter can't read, a port already in use, or credentials the source refused.
+Other startup failures end with `error running adapter: ...` and the reason, for example a port already in use, or credentials the source refused.
 
-Problems with the connection to LimaCharlie also stop the adapter if they happen on its first connection. Under systemd or Docker, the service's restart policy starts it again (the [systemd unit](../../2-sensors-deployment/adapters/as-a-service.md#linux-systemd) in our guide uses `Restart=always`). A Windows service created with `-install` is not restarted automatically; to have Windows restart it, run `sc failure <service_name> reset= 86400 actions= restart/60000`. Once an adapter has connected, it reconnects on its own every 5 seconds after a disconnection, logging `error reconnecting: ...` as a warning while it can't.
+Problems with the connection to LimaCharlie also stop the adapter if they happen on its first connection. Under systemd or Docker, a restart policy starts it again (the [systemd unit](../../2-sensors-deployment/adapters/as-a-service.md#linux-systemd) in our guide uses `Restart=always`). A Windows service created with `-install` is not restarted automatically. If you need that, use a [scheduled task](../../2-sensors-deployment/adapters/cloud-managed.md#3-start-the-adapter-on-the-host) instead of a service.
+
+Once an adapter has connected, it reconnects on its own after a disconnection: right away, then with waits of 2 to 8 seconds between attempts. It logs `error reconnecting: ...` as a warning while it can't.
 
 ## The adapter does not connect to LimaCharlie
 
@@ -79,35 +84,36 @@ Adapters in `cloud` mode, which read their configuration from LimaCharlie, also 
 
 Errors that point to the network:
 
-- An error from the datacenter lookup: the adapter could not reach `api.limacharlie.io`.
-- `site url for org not found`: LimaCharlie answered, but has no ingestion endpoint for this OID. Check the OID.
+- An error that names `api.limacharlie.io`: the adapter could not reach it to look up your datacenter.
+- `unknown org site`: LimaCharlie answered, but does not know this OID. Check `client_options.identity.oid`.
 - `Dial(): ...`: the adapter could not open the connection to the ingestion endpoint. The text after it says why, for example a DNS failure, a timeout, or a refused connection.
 - `x509: certificate signed by unknown authority`: something on the network is intercepting TLS. See [TLS inspection](#tls-inspection).
 
 ### Proxies
 
-Since version 1.31.0, the adapter can send its data through an HTTP proxy that supports `CONNECT`:
+Since version 1.31.0, the adapter can connect to the ingestion endpoint through an HTTP proxy that supports `CONNECT`:
 
 ```yaml
 client_options:
   proxy:
-    url: http://proxy.corp.example:3128
+    url: http://proxy.corp.example:3128   # include the port
     username: lc-adapter   # optional
-    password: <password>   # optional, required if username is set
+    password: <password>   # required if username is set
 ```
 
-If `client_options.proxy` is not set, the adapter uses the standard `HTTPS_PROXY` and `NO_PROXY` environment variables for its data. It does not use the endpoint agent's `LC_PROXY`.
+If `client_options.proxy` is not set, the adapter uses the standard `HTTPS_PROXY` and `NO_PROXY` environment variables for this connection. It does not use the endpoint agent's `LC_PROXY`.
 
 Neither setting applies to the requests the adapter makes to `api.limacharlie.io`: the datacenter lookup, and the configuration fetch in `cloud` mode. Those connect directly. On a network where only the proxy can reach the internet:
 
 - Allow direct access to `api.limacharlie.io`, or
-- Skip the lookup by setting `client_options.dest_url` to `wss://<your lc_wss value>/usp`, for example `wss://0123456789abcdef.wss.limacharlie.io/usp`. This does not help an adapter in `cloud` mode, which still has to reach `api.limacharlie.io` for its configuration.
+- Skip the lookup by setting `client_options.dest_url` to `wss://<your lc_wss value>/usp`, for example `wss://0123456789abcdef.wss.limacharlie.io/usp`. This is not enough for an adapter in `cloud` mode, which still has to reach `api.limacharlie.io` for its configuration.
 
 Errors from the proxy:
 
-- `proxy returned status 407`: the proxy wants credentials. Put them in `client_options.proxy.username` and `client_options.proxy.password`. Credentials written inside the URL are ignored.
+- `proxy returned status 407`, or `Proxy Authentication Required` with `HTTPS_PROXY`: the proxy wants credentials. Put them in `client_options.proxy.username` and `client_options.proxy.password`, not in `client_options.proxy.url`: depending on the adapter type, credentials in that URL are ignored or refused with `proxy URL must not contain credentials`. With `HTTPS_PROXY`, credentials go in the URL.
 - `failed to connect to proxy`: the adapter could not reach the proxy itself.
-- With a proxy configured, the adapter tries each connection 3 times before reporting an error.
+
+With `client_options.proxy` set, the adapter tries each connection 3 times before reporting an error.
 
 ### TLS inspection
 
@@ -125,7 +131,7 @@ When LimaCharlie refuses the connection, the adapter prints the reason in an `ER
 | `unknown lc platform: <name>` | `client_options.platform` is missing (the name is empty) or is not a platform LimaCharlie knows. Check the spelling against the adapter type's documentation. |
 | `invalid timezone "<name>": ...` | `client_options.mapping.event_time_timezone` is not an IANA timezone name such as `America/New_York`. |
 | `only one of regex or grok can be set` | The mapping sets both `parsing_re` and `parsing_grok`. Keep one. |
-| `too many indexing desc: ...` | Your `indexing` section has more entries than allowed. Remove some. |
+| `too many indexing desc: ...` | Your `indexing` section has more than 40 entries. Remove some. |
 | `failed to register` | LimaCharlie could not register the sensor. Start the adapter again; contact support if it does not clear. |
 
 ## The adapter is running but no data shows up
@@ -134,9 +140,10 @@ Work from the source to LimaCharlie:
 
 1. **Is the adapter connected?** Look for `usp-client connected` in the logs, and check that `last_ack` in the `FLO` lines keeps moving.
 2. **Does a sensor exist?** The adapter's sensor appears on its first event, not when the adapter starts. `limacharlie cloud-adapter sensors --key <record>` (or `external-adapter sensors`) lists the sensors an adapter created. If there are none, no event has reached LimaCharlie yet.
-3. **Is the source producing data the adapter can read?** See [Errors from specific adapter types](#errors-from-specific-adapter-types). For cloud APIs (Okta, Microsoft 365, SentinelOne and so on), look for `ERR` lines from the adapter type. They usually show the HTTP status the vendor returned, for example 401 or 403 for credentials or permissions.
-4. **Is the organization on the free tier?** See [Some events are missing or dropped](#some-events-are-missing-or-dropped).
-5. **Are you looking at the right time range?** LimaCharlie stores events at their event time. If that time is wrong, the events are stored, just not where you are looking. See [Events have the wrong time](#events-have-the-wrong-time).
+3. **Is LimaCharlie receiving data?** In the web app, open **Sensors**, then **Adapter Analytics**. It lists the bytes and events received from each cloud and on-prem adapter over the last 7 days, and when each was last seen. Select a row to see the volume over time. A new adapter can take a few minutes to appear. The page needs the `externaladapter.get` permission.
+4. **Is the source producing data the adapter can read?** See [Errors from specific adapter types](#errors-from-specific-adapter-types). For cloud APIs (Okta, Microsoft 365, SentinelOne and so on), look for `ERR` lines from the adapter type. They usually show the HTTP status the vendor returned, for example 401 or 403 for credentials or permissions.
+5. **Is the organization on the free tier?** See [Some events are missing or dropped](#some-events-are-missing-or-dropped).
+6. **Are you looking at the right time range?** LimaCharlie stores events at their event time. If that time is wrong, the events are stored, just not where you are looking. See [Events have the wrong time](#events-have-the-wrong-time).
 
 ## Errors from specific adapter types
 
@@ -144,12 +151,12 @@ Work from the source to LimaCharlie:
 
 - Check that the device sends to the right port and protocol (`is_udp`), and that the host firewall lets the traffic in. In Docker, publish the port with the matching protocol, for example `-p 4404:4404/udp`.
 - `ssl cannot be enabled for udp`: TLS is only supported with TCP.
-- `tls handshake with <address> failed` warnings: a client tried to connect without TLS, or with a certificate the adapter does not accept.
+- `tls handshake with <address> failed`: a client tried to connect without TLS, or the TLS negotiation failed. With `mutual_tls_cert` set, this includes clients whose certificate the adapter does not accept.
 - Over UDP, nothing tells the device to slow down. When the adapter falls behind (`last_pressure` moving on every `FLO` line), messages can be lost before the adapter reads them. Use TCP for high volumes.
 
 ### File
 
-Check that the user running the adapter can read the file, and that new lines are being written to it.
+Check that the user running the adapter can read the file, and that new lines are being written to it. Files that already exist when the adapter starts are read from their end, so their existing content is not sent unless you set `backfill: true`. See [File](../../2-sensors-deployment/adapters/types/file.md).
 
 ### Windows Event Log
 
@@ -182,34 +189,37 @@ See [Parsing and Mapping](../../2-sensors-deployment/adapters/usage.md#parsing-a
 
 ## Events have the wrong time
 
-For most platforms, the time comes from the field named by `client_options.mapping.event_time_path`:
+You can choose the field the time comes from with `client_options.mapping.event_time_path`:
 
 - A number is read as milliseconds since the epoch, or as seconds if milliseconds gives an impossible date.
 - A string is parsed by recognizing common timestamp formats. If the string has no timezone, it is read as UTC unless you set `client_options.mapping.event_time_timezone`, for example `America/New_York`. Logs written in local time without a timezone appear shifted by your UTC offset until you set it.
 - A timestamp without a year, like the classic syslog `Oct 29 12:00:00`, is placed at the most recent past occurrence of that date.
 - A date before January 1st ten years ago, or after the end of next year, is rejected.
 
-If there is no `event_time_path`, the field is missing, or the value is rejected, the event keeps the time at which the adapter read it.
+Many platforms that match a specific product or format, such as `cef`, `okta`, `office365` and `sentinel_one`, also read the time from the record themselves. Their events have the record's own time without an `event_time_path`, and `event_time_path` replaces it when set.
 
-Some platforms read the time from the record themselves, for example `cef` and `sentinel_one`. For those, the event has the record's own time even without an `event_time_path`.
+If neither gives a valid time, the event normally keeps the time at which the adapter read it. The `text` and `json` platforms never read a time by themselves, so set `event_time_path` for them.
 
 ## Some events are missing or dropped
 
-**Events LimaCharlie could not process.** LimaCharlie drops the event and tells the adapter, which logs the cause in an `ERR` line right away. It also adds an entry under the key `usp/<adapter hostname>` in **Platform Logs > Errors**, at most once a minute per connection, for example `dropped 3 unprocessable record(s), last error: ...`. Test a sample of the failing data with `limacharlie usp validate` as shown above.
+**Events LimaCharlie could not process.** LimaCharlie drops the event and adds an entry under the key `usp/<adapter hostname>` in **Platform Logs > Errors**, at most once a minute per connection, for example `dropped 3 unprocessable record(s), last error: ...`. The error text names the cause. The adapter's own log usually does not show these errors. Test a sample of the failing data with `limacharlie usp validate` as shown above.
 
-**Lines a regular expression did not match.** These are not dropped: they are stored with the whole line in a `text` field and no event type. LimaCharlie reports them under `usp/<adapter hostname>` as `regex pattern did not match payload (sample: "...", payload_size: N)`, or `grok pattern ...` for grok.
+**Lines a regular expression did not match.** These are not dropped. With the `text` platform, they are stored with the whole line in a `text` field and the event type `unknown_event`. LimaCharlie reports them under `usp/<adapter hostname>` as `regex pattern did not match payload (sample: "...", payload_size: N)`, or `grok pattern ...` for grok, at most about once a minute.
 
-**Free tier throttling.** An organization on the free tier can only ingest a limited amount of adapter data per second. Above that, LimaCharlie slows the adapter down: the adapter logs `backing off N seconds`, and Platform Logs shows `adapter throttled to N bytes/s (free tier): data above this rate is held back at the source until the org is upgraded` under `usp/<adapter hostname>`. Data waits at the source while the adapter is held back. A source that can't wait, such as syslog over UDP, loses what it sends in the meantime. An adapter that ignores the slow-down is disconnected with `over throughput of N bytes/s for free tier, come back later`. Upgrading the organization lifts the limit.
+**Free tier throttling.** On the free tier, each adapter can only send a limited amount of data per second. Above that, LimaCharlie slows the adapter down: the adapter logs `backing off N seconds`, and **Platform Logs > Errors** shows `adapter throttled to N bytes/s (free tier): data above this rate is held back at the source until the org is upgraded` under `usp/<adapter hostname>`. Data waits at the source while the adapter is held back. A source that can't wait, such as syslog over UDP, loses what it sends in the meantime. An adapter that ignores the slow-down is disconnected with `over throughput of N bytes/s for free tier, come back later`. Upgrading the organization lifts the limit the next time the adapter connects, so restart the adapter after you upgrade.
 
-**Restarts.** Data the adapter has read but LimaCharlie has not yet confirmed is kept in memory. When the adapter is stopped normally (Ctrl-C, `systemctl stop`, `docker stop`), it waits up to a minute for that data to be confirmed before exiting. If the process is killed, or that minute runs out, the unconfirmed data is lost.
+**Restarts.** Data the adapter has read but LimaCharlie has not yet confirmed is kept in memory. When the adapter is stopped normally (Ctrl-C, `systemctl stop`, `docker stop`), it waits up to a minute for that data to be confirmed before exiting. If the process is killed, or that minute runs out, the unconfirmed data can be lost. Docker kills a container 10 seconds after `docker stop` by default, so give it more time with `docker stop -t 75 <container>`.
 
 ## A Cloud Adapter keeps failing or was disabled
 
-LimaCharlie retries a failing Cloud Adapter on its own. After a connection error, or when an adapter that was running fails, it retries about every 30 seconds. When an adapter fails to start for another reason, such as invalid credentials, the wait grows between attempts, up to about 5 minutes.
+LimaCharlie retries a failing Cloud Adapter on its own. When an adapter that was running fails, or an adapter can't connect to LimaCharlie, it retries about every 30 seconds. When an adapter fails to start for another reason, such as invalid credentials, the wait grows with each attempt, from under a minute to up to an hour. Saving the adapter, or a [secret](../../7-administration/config-hive/secrets.md) it uses, makes LimaCharlie try again without waiting.
 
-Every failed attempt updates the adapter's `last_error`, emits a `cloud_adapter_error` event and updates the entry in **Platform Logs > Errors**, unless the same error was recorded less than 30 seconds earlier. The exception is the connection errors that usually clear on their own, such as `Dial()` errors or `websocket: bad handshake`: they only appear in **Platform Logs > Errors** once they have lasted more than an hour. They still update `last_error` and emit the event.
+Every failed attempt updates the adapter's `last_error`, emits a `cloud_adapter_error` event and updates the entry in **Platform Logs > Errors**, unless the same error was recorded less than 30 seconds earlier. There are two exceptions:
 
-After 24 hours of continuous failure, LimaCharlie disables the adapter, emits a [`cloud_adapter_disabled`](../platform-events.md#cloud_adapter_disabled) deployment event and adds an `adapter_disabled` entry to the audit log. It does not disable an adapter whose configuration was edited while it was failing.
+- Connection errors that usually clear on their own, such as `Dial()` errors or `websocket: bad handshake`, only appear in **Platform Logs > Errors** once they have lasted more than an hour. They still update `last_error` and emit the event.
+- Some adapter types, such as `okta`, `office365`, `entraid` and `sentinel_one`, keep running through a long outage at the vendor and catch up afterwards. They report the outage only in **Platform Logs > Errors**. It does not count as a failure of the adapter.
+
+After 24 hours of continuous failure, LimaCharlie disables the adapter, emits a [`cloud_adapter_disabled`](../platform-events.md#cloud_adapter_disabled) deployment event and adds an `adapter_disabled` entry to the audit log. If you edit the configuration while the adapter is failing, the new configuration gets its own 24 hours.
 
 To bring it back, fix the cause in the configuration, then enable it in the web app or with:
 
@@ -257,11 +267,16 @@ The two events name the adapter in different fields: `event/adapter` for `cloud_
 
 ## An adapter in cloud mode does not pick up my changes
 
-An on-prem adapter started with `cloud conf_guid=... oid=...` checks its record in LimaCharlie every minute and restarts with the new configuration when it changes. The logs show `stopping previous adapter` and `starting new adapter` when it applies a change. If they don't:
+An on-prem adapter started with `cloud conf_guid=... oid=...` checks its record in LimaCharlie every minute and restarts with the new configuration when it changes. The logs show `stopping previous adapter`, `starting new adapter` and `cloud config update applied` when it applies a change. If they don't:
 
-- Check that `conf_guid` is the record's `GUID` from `sys_mtd`, and that `oid` is the organization the record is in.
+- Check that `conf_guid` is the record's `guid` from `sys_mtd`, and that `oid` is the organization the record is in. If the adapter can't get the record when it starts, it exits with `error creating conf update client: ...`.
 - Check that the adapter can reach `api.limacharlie.io` directly. It does not use a proxy for this, see [Proxies](#proxies).
 - The adapter does not print the configuration it received. Add `show_config=true` to its command line to see it.
+- `cloud config update refused` means the adapter could not use the new configuration, and goes on with the previous one. The rest of the line says why.
+- In versions before 1.32.70, changes to `sensor_type`, and options removed from the record, apply only after the adapter process restarts.
+- Disabling or deleting the record does not stop a running adapter. It keeps its last configuration.
+
+See [Cloud-Managed Adapters](../../2-sensors-deployment/adapters/cloud-managed.md) for how these adapters work.
 
 ## New sensors appear, or old ones go offline
 
@@ -273,7 +288,7 @@ An adapter sensor shows as online while the adapter is connected, even if its so
 
 ## The healthcheck says OK but no data arrives
 
-The `healthcheck` option starts an HTTP server that answers `{"status": "ok"}` while the adapter process is running. It does not check the connection to LimaCharlie or to the source. Use it to restart a crashed container, and use the `FLO` lines or a [data-based alert](../../2-sensors-deployment/troubleshooting/non-responding-sensors.md) to know whether data is flowing.
+The `healthcheck` option starts an HTTP server that answers `{"status":"ok"}` while the adapter process is running. It does not check the connection to LimaCharlie or to the source. Use it to restart a crashed container, and use the `FLO` lines or a [data-based alert](../../2-sensors-deployment/troubleshooting/non-responding-sensors.md) to know whether data is flowing.
 
 ## Additional help
 

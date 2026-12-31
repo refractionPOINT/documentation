@@ -2,6 +2,8 @@
 
 This page describes the operational limits that apply to Query Console and LCQL searches - how many queries you can run at once and how long a query may run - along with guidance on how large an aggregation can reasonably get and how to write efficient queries that stay within those limits and cost less. It also covers the different query types, since how a query executes determines how it behaves against these limits, and the search modes that decide how a paginated query's pages are shaped.
 
+A single search covers at most 1 year of data. With [extended retention](../7-administration/extended-retention.md), search older periods one year at a time.
+
 ## Query Types
 
 How a query executes - and therefore how it behaves against the limits below - depends on what it does. LCQL queries fall into four kinds:
@@ -10,7 +12,7 @@ How a query executes - and therefore how it behaves against the limits below - d
 |------------|--------------|-----------|
 | **Stateless** | Evaluates each event independently against the filter and returns the matching events. This is the default. | Paged: results come back a page at a time, and you fetch more on demand. |
 | **Projection** | Adds a projection clause at the end of the query to return only selected or renamed fields instead of whole events. | Paged, as long as it only selects or renames fields; `GROUP BY`, `ORDER BY`, or an aggregation function make it whole-timeline. |
-| **Aggregation** | Uses aggregation functions in the projection (`COUNT`, `COUNT_UNIQUE`, `GROUP BY`, and similar) to summarize matching events. | Whole timeline: the entire selected time range is scanned before any result is returned. |
+| **Aggregation** | Uses aggregation functions in the projection (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, `GROUP BY`, and similar) to summarize matching events. | Whole timeline: the entire selected time range is scanned before any result is returned. |
 | **Stateful** | Uses a filter that correlates across events, such as `with child`, so a match depends on more than one event. | Whole timeline: the entire selected time range is scanned before any result is returned. |
 
 **Paged** queries (a stateless filter, or a projection that only selects fields) stream results incrementally and rarely run long. **Whole-timeline** queries (anything that sorts, groups, aggregates, or correlates across events) must scan the full range before returning, so they consume the most resources and are the ones that can reach the [query timeout](#query-timeouts).
@@ -33,8 +35,8 @@ A paginated search returns its results a page at a time, and the size of those p
 
 | `mode` | Optimizes for | Page shape |
 |--------|---------------|------------|
-| `interactive` | Time to first results. This is what a request defaults to when `mode` is omitted. | Smaller pages, so data starts arriving sooner. |
-| `batch` | Total throughput across the whole result set. | Fewer, larger pages, so the full result set arrives after fewer round trips. |
+| `interactive` | Time to first results. | Smaller pages, so data starts arriving sooner. |
+| `batch` | Total throughput across the whole result set. This is what a request defaults to when `mode` is omitted. | Fewer, larger pages, so the full result set arrives after fewer round trips. |
 
 `mode` declares how you intend to consume the search, not how much data you want. You never send a row count: the server decides the page size, and the mode tells it which to favor. Results and their ordering are identical in both modes. The only thing that changes is where the page boundaries fall.
 
@@ -48,7 +50,7 @@ Use `batch` for:
 - **Any query you read all the way to the end,** meaning you keep fetching pages until there is no continuation token left. Exports, bulk retrieval, backfills, and feeding results into another system all have this shape.
 - **Any case where what you care about is how quickly the full result set arrives,** rather than how quickly the first rows appear.
 
-Keep the `interactive` default for:
+Ask for `interactive` mode for:
 
 - **User-facing search in an interface,** where someone is waiting to see the first rows.
 - **Queries you sample rather than exhaust,** where you need only the first page and will not page to the end.
@@ -69,7 +71,7 @@ curl -s -X POST "https://$SEARCH_HOST/v1/search" \
   -H "Content-Type: application/json" \
   -d '{
     "oid": "YOUR_OID",
-    "query": "event/FILE_PATH ends with .exe",
+    "query": "* | * | event/FILE_PATH ends with \".exe\"",
     "startTime": "'"$START"'",
     "endTime": "'"$END"'",
     "stream": "event",
@@ -83,7 +85,7 @@ The field is safe to send unconditionally. An unrecognized value, a differently-
 
 - **The server may select the mode itself.** A search can run in batch mode without asking for it, and a search that asked for batch mode can run as `interactive`. This applies whether you sent `mode` or omitted it.
 - **What that selection is based on is server-side, and can change.** It may take into account your organization's configuration, the shape of the query, and how much data the search scans, with the aim of returning your complete result set faster. Do not depend on a given search running in a given mode.
-- **Batch mode is enabled per organization.** Where it is not enabled, asking for it has no effect: the search runs in whatever mode the server would have chosen had you not asked, which is usually `interactive`.
+- **A paginated search that names no mode normally runs in batch mode.** Send `"mode": "interactive"` if you want smaller, faster first pages. Requests from some API clients, including the `limacharlie` CLI and Python SDK, can run in batch mode even when they ask for `interactive`.
 - **Batch mode applies only to a paginated search.** A non-paginated search is unaffected, and so is any query that must process all of the data before it can return anything: a `GROUP BY`, an `ORDER BY`, or an aggregation over all records. Those are the whole-timeline queries in [Query Types](#query-types) above, and they return a single response with no pages.
 
 Asking for a mode you do not get is not an error. No response field explains why a mode was chosen, so read the mode that was applied from the page itself, as [What Each Page Reports](#what-each-page-reports) describes.
@@ -222,7 +224,7 @@ A representative response, with one query running and one parked between pages:
       "queryId": "2b4d6f80-11ac-4e39-8a55-c0de1f2a3b44",
       "state": "idle",
       "holdsSlot": false,
-      "query": "-7d | plat == windows | WEL | event/EVENT/System/EventID == '4625'",
+      "query": "-168h | plat == windows | WEL | event/EVENT/System/EventID == '4625'",
       "stream": "event",
       "startTime": "1752981600",
       "endTime": "1753586400",
@@ -355,7 +357,7 @@ A single query has a maximum execution time of roughly **8 to 9 minutes**. If a 
 
 **Paged queries (a stateless filter or a field-only projection).** Each page fetches a bounded number of events and returns quickly, so paged queries should effectively never reach the timeout. When you need more results, fetch the next page rather than trying to widen a single request.
 
-**Whole-timeline queries (sorting, aggregation, and stateful).** Sorting (`ORDER BY`), aggregations (`COUNT`, `COUNT_UNIQUE`, `GROUP BY`), and stateful filters (such as `with child`) must scan the entire selected time range before they can return results, because the outcome is only complete once every matching event has been evaluated. Over a very large time range or a high volume of data, the scan can exceed the timeout and the query returns an error. See [Query Types](#query-types) for the distinction.
+**Whole-timeline queries (sorting, aggregation, and stateful).** Sorting (`ORDER BY`), aggregations (`COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, `GROUP BY`), and stateful filters (such as `with child`) must scan the entire selected time range before they can return results, because the outcome is only complete once every matching event has been evaluated. Over a very large time range or a high volume of data, the scan can exceed the timeout and the query returns an error. See [Query Types](#query-types) for the distinction.
 
 !!! note "Working around whole-timeline timeouts"
     If a large aggregation times out, narrow the time range and split the work into several smaller queries that each cover an incremental slice of the range, then combine the results yourself.
@@ -366,9 +368,9 @@ A single query has a maximum execution time of roughly **8 to 9 minutes**. If a 
     plat == windows | WEL | event/EVENT/System/EventID == "4625" | COUNT(event) as FailedAttempts
     ```
 
-    Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `set_time`, or the API `startTime` / `endTime` parameters.
+    Each one-hour window stays well under the timeout. Set the time range per run using the Console time picker (absolute from/to), the CLI `--start` / `--end` flags, or the API `startTime` / `endTime` parameters.
 
-    Splitting and summing works for additive aggregations like `COUNT`; a `COUNT_UNIQUE` result cannot simply be added across windows. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
+    Splitting and summing works for additive aggregations like `COUNT` and `SUM`: add the per-window counts or totals together. `MIN` and `MAX` combine too: take the smallest or largest of the per-window results. A `COUNT_UNIQUE`, `AVG`, `SUM_UNIQUE` or `AVG_UNIQUE` result cannot be combined across windows: averaging the per-window averages is wrong whenever the windows hold different numbers of values, and a distinct value seen in two windows would count twice. For an exact average over a range that times out, narrow the scope (sensors, event type, filter) rather than splitting the time range. For stateful queries (`with child`), narrow the scope instead, since splitting can miss correlations that span a window boundary.
 
 ## Aggregation Limits
 
@@ -376,8 +378,12 @@ Aggregations build in-memory groupings as they scan, so very high-cardinality ag
 
 - `GROUP BY` distinct groups: keep well under **~1,000,000** distinct groups.
 - `COUNT_UNIQUE` distinct values per field per group: keep well under **~5,000,000** distinct values.
+- `SUM_UNIQUE` and `AVG_UNIQUE` keep every distinct value too, so the same guidance applies to them. When a group passes the limit on distinct values, a `SUM_UNIQUE` or `AVG_UNIQUE` fails the query with a `distinct value limit exceeded` error instead of returning a sum of only part of the values.
 
 The usual cause of blowing past these numbers is grouping by a near-unique field (see [Anti-patterns](#anti-patterns) below). Group by a coarser field, or narrow the scope, so the number of groups stays bounded.
+
+!!! warning "A LIMIT does not reduce the number of groups"
+    An aggregation builds every group before it applies the `LIMIT`. Grouping by a value that is different in nearly every event, such as `routing/this`, creates about as many groups as there are events, even with `LIMIT 10`. The same goes for the distinct values that `COUNT_UNIQUE`, `SUM_UNIQUE` and `AVG_UNIQUE` keep.
 
 !!! tip
     Add `ORDER BY(...) LIMIT N` to bound the output, and project only the fields you need to shrink each row. See [Writing Efficient and Performant Queries](#writing-efficient-and-performant-queries) below.
@@ -467,7 +473,7 @@ See [Run an LCQL Query](index.md#run-an-lcql-query) for how to discover `$SEARCH
 
 ## Writing Efficient and Performant Queries
 
-Query cost is measured by the amount of data churned (billed per 200,000 events evaluated), and speed tracks the same factor: the fewer events a query has to scan and the less data it has to return, the faster and cheaper it is. The patterns below reduce both.
+Query cost is measured by the amount of data churned (billed per 200,000 events evaluated, [[price:replay]] per million events at list price), and speed tracks the same factor: the fewer events a query has to scan and the less data it has to return, the faster and cheaper it is. The patterns below reduce both.
 
 ### Prefer Projections (Select Only the Fields You Need)
 
@@ -476,13 +482,13 @@ By default a query returns whole events. Adding a projection clause (the segment
 Non-aggregation query. Instead of returning every field of each matching event:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1000
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1000
 ```
 
 project just the two fields you actually care about:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1000 | event/IP_ADDRESS as IP event/PORT as Port
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1000 | event/DESTINATION/IP_ADDRESS as IP event/DESTINATION/PORT as Port
 ```
 
 Aggregation query. Projections also define what an aggregation emits. This returns only the source IP and its failed-logon count, sorted and capped:
@@ -512,13 +518,43 @@ When you do not know the IDs, select by attribute instead - for example `plat ==
 
 For "top N" style questions, always add `ORDER BY(...) LIMIT N` so the result set is capped instead of returning every matching row. See [Sorting and Limiting Results](lcql-examples.md#sorting-and-limiting-results) for the full syntax.
 
+This makes the result smaller, not the scan. See the next section for how to reduce what the query reads.
+
+### Make LIMIT Queries Scan Less
+
+`LIMIT` only shortens the scan of a query with no `ORDER BY`, no aggregation and no stateful filter such as `with child`. That query can stop soon after it has found enough events. Every other query reads and bills for its whole time range, whatever the `LIMIT`, because its answer is only known once every event has been read.
+
+**Leave out `ORDER BY` when any matching events will do.** To see a few examples of an event, this query reads the full 24 hours just to sort them:
+
+```lcql
+-24h | plat == windows | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" | event/FILE_PATH as Path event/COMMAND_LINE as CommandLine ORDER BY(Path asc) LIMIT 20
+```
+
+Without the sort, it can stop once it has 20:
+
+```lcql
+-24h | plat == windows | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" | event/FILE_PATH as Path event/COMMAND_LINE as CommandLine LIMIT 20
+```
+
+**Shorten the time range when you need a sort or an aggregation.** A smaller `LIMIT` does not make a "top N" query cheaper, but a shorter range does. Try the query on one hour first, then widen it once it returns what you want:
+
+```lcql
+-1h | plat == windows | WEL | event/EVENT/System/EventID == "4625" | event/EVENT/EventData/IpAddress as SourceIP COUNT(event) as FailedAttempts GROUP BY(SourceIP) ORDER BY(FailedAttempts desc) LIMIT 50
+```
+
+**Name the sensors and the event type.** This helps every query, with or without a `LIMIT`. See [Narrow the Scope Early](#narrow-the-scope-early).
+
+**Expect a rare match to read a lot.** A query that finds fewer than `N` events never reaches its `LIMIT`, so it reads the whole time range. Use a short range when you are not sure the event is there.
+
 ### Aggregate Instead of Pulling Raw Events
 
-When you only need counts or summaries, use `COUNT`, `COUNT_UNIQUE`, and `GROUP BY` rather than downloading raw events and counting them yourself. Aggregating in the query returns a small summary instead of a large event stream.
+When you only need counts or summaries, use `COUNT`, `COUNT_UNIQUE`, `SUM`, `AVG`, `MIN`, `MAX`, `SUM_UNIQUE`, `AVG_UNIQUE`, and `GROUP BY` rather than downloading raw events and counting, adding up or comparing them yourself. Aggregating in the query returns a small summary instead of a large event stream.
 
 ### Split Large Aggregations
 
 If an aggregation over a wide time range is slow or times out, break it into smaller incremental time windows and combine the results, as described in [Working around whole-timeline timeouts](#query-timeouts) above.
+
+Leave the `LIMIT` out of each window when you split a "top N" aggregation, and pick the top `N` after you combine the results. A group can be just below the top `N` in every window and still belong in the top `N` overall.
 
 ### Fetch Large Result Sets in Batch Mode
 
@@ -531,9 +567,10 @@ This changes throughput and the total time to complete the whole search, not the
 !!! warning "Avoid these patterns"
     - `*` sensor selector with no Event Type filter over a wide time range - this scans everything and is the slowest, most expensive shape of query.
     - Returning whole events when you only need a few fields - add a projection instead.
-    - Grouping by a near-unique field such as a full command line, a raw timestamp, or a per-event identifier - this produces millions of groups and blows past the aggregation guardrails. Group by a coarser field.
+    - Grouping by a near-unique field such as a full command line, a raw timestamp, or a per-event identifier - this produces millions of groups and blows past the [aggregation guardrails](#aggregation-limits), with or without a `LIMIT`. Group by a coarser field.
     - Unbounded aggregations with no `LIMIT` - cap the output with `ORDER BY(...) LIMIT N`.
-    - Paging a large export to the end in the default `interactive` mode - every page pays the same fixed per-page cost, so a long pagination pays it far more often than it needs to. Ask for [batch mode](#search-modes) instead, where it is available.
+    - Counting on `LIMIT` to make a sorted or aggregated query cheaper - it still reads the whole time range. [Reduce what it scans](#make-limit-queries-scan-less) instead.
+    - Paging a large export to the end in `interactive` mode - every page pays the same fixed per-page cost, so a long pagination pays it far more often than it needs to. Use [batch mode](#search-modes) instead, the default when `mode` is omitted.
 
 ## Troubleshooting
 
@@ -574,5 +611,6 @@ This is distinct from `retention.pageResultsForSeconds`, which is shorter on som
 ## See Also
 
 - [LCQL Examples](lcql-examples.md)
+- [How to Keep a Year of Security Logs Searchable](keep-a-year-of-security-logs-searchable.md)
 - [Query Console UI](query-console-ui.md)
 - [Query with CLI](query-cli.md)

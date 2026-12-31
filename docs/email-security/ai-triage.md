@@ -30,7 +30,7 @@ reference bundle you copy.
 
     A **passive** agent — one that investigates and explains but never moves mail — is
     simply an agent whose key lacks `mailsec.act`. If it tries to act anyway, the API
-    refuses server-side and writes an audit row; the agent cannot talk its way past it.
+    refuses server-side; the agent cannot talk its way past it.
     **Do not rely on the prompt for this.** A prompt is a request, not a control.
 
 ## The two halves: substrate vs recipe
@@ -92,7 +92,7 @@ agent passive or active. Create the key, then store it as a secret too.
 
     A passive agent investigates and explains. It reads the queue, the parsed message
     model, sender history, campaigns and the audit trail, and it writes a conclusion — but
-    it cannot move mail. If it tries, the API returns a refusal and audits the attempt.
+    it cannot move mail. If it tries, the API returns a refusal.
 
     ```bash
     limacharlie api-key create --oid "$OID" \
@@ -163,7 +163,7 @@ data:
   lc_api_key_secret: hive://secret/mailsec-triage-key
   anthropic_secret: hive://secret/mailsec-triage-anthropic
 
-  name: "Email triage: {{ .msg_uuid }}{{ .report_id }}"
+  name: "Email triage"
   prompt: |
     You are an email security analyst triaging one LimaCharlie Email Security
     message or user report. You receive trigger data containing oid and either
@@ -172,13 +172,14 @@ data:
 
   data:
     oid: routing.oid
-  debounce_key: "mailsec-triage-{{ .msg_uuid }}{{ .report_id }}"
+  # debounce_key is set on each rule in Step 4, because the rules use different IDs.
 
   plugins:
     - lc-essentials
 
   max_turns: 20
   max_budget_usd: 0.50
+  task_budget_tokens: 200000
   ttl_seconds: 180
   one_shot: true
   permission_mode: bypassPermissions
@@ -200,9 +201,10 @@ What the non-obvious fields buy you:
 | `lc_api_key_secret` | The key from Step 2 — the agent's permission ceiling. Passive or active is decided here, not in the prompt. |
 | `anthropic_secret` | The provider key from Step 1. To run on a different provider, reference that provider's credential instead — see [AI Sessions providers](../9-ai-sessions/providers.md). |
 | `plugins: [lc-essentials]` | Puts the `limacharlie` CLI in the session. Without it the agent has no way to reach anything. |
-| `max_budget_usd` | A per-run ceiling enforced by AI Sessions. This is the real cost control — a run that reaches it stops. There is no separate Email Security budget to keep in sync. |
+| `max_budget_usd` | A per-run ceiling enforced by AI Sessions. This is the real cost control — a run that reaches it stops. There is no separate Email Security budget to keep in sync. It also sets the token budget the model sees, so a value that leaves little room after the agent's starting context (roughly $0.40 to $1.20 on the default model) can make it skip tool calls; see [How the Token Budget Works](../9-ai-sessions/dr-sessions.md#how-the-token-budget-works). |
+| `task_budget_tokens` | The token budget the model sees. Without it, a low `max_budget_usd` such as `0.50` becomes a budget smaller than the agent's own starting context, and the agent skips tool calls. Set it well above 60,000 and let `max_budget_usd` stay the hard spending cap. |
 | `max_turns`, `ttl_seconds` | Bound how long a single run can go round and how long it can live. |
-| `debounce_key` | One session per work item. A redelivered notification or a second rule firing on the same message queues behind the first instead of paying twice for the same conclusion. |
+| `debounce_key` (on each rule in Step 4) | One session per work item. A redelivered notification or a second rule firing on the same message queues behind the first instead of paying twice for the same conclusion. |
 | `one_shot` | The session ends when the task is done rather than idling. |
 
 The reference record ships **disabled** (`usr_mtd.enabled: false`), so installing it starts
@@ -380,7 +382,7 @@ The system prompt has to carry that rule, and the one below does.
 lc_api_key_secret: hive://secret/mailsec-triage-key
 anthropic_secret: hive://secret/mailsec-triage-anthropic
 
-name: "Mail triage: {{ .msg_uuid }}"
+name: "Mail triage"
 prompt: |
   You are an email security analyst reviewing one message that the detection
   engine rated suspicious. The trigger data gives you the organization id (oid)
@@ -416,6 +418,7 @@ plugins:
 
 max_turns: 15
 max_budget_usd: 0.30
+task_budget_tokens: 200000
 ttl_seconds: 180
 one_shot: true
 permission_mode: bypassPermissions

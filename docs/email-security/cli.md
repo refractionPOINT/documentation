@@ -48,14 +48,15 @@ outcomes for bulk jobs. See [enforcement](messages.md#enforcement).
 
 ## Permissions
 
-Four, rather than the usual get/set pair, because Email Security asks to be
-trusted with four separable things — plus one command that is not any of them:
+Five, rather than the usual get/set pair, because Email Security asks to be
+trusted with five separable things — plus one command that is not any of them:
 
 | Permission | Covers |
 |---|---|
 | `mailsec.get` | Read the product's own view: queue, drawer, campaigns, senders, audit trail |
 | `mailsec.set` | Change triage state — resolving a user report |
 | `mailsec.act` | Remediate live mail at the provider; submit and withdraw samples |
+| `mailsec.detonate` | Request link detonation for a stored message through the [API](api-reference.md#writes); requires `mailsec.get` as well. `mailsec.act` also allows it |
 | `mailsec.get.eml` | Download the original bytes of a message; requires a logged justification |
 | `mailsec.act` **and** `billing.ctrl` **and** `user.ctrl` | `tenant purge`, in both its preview and its destructive form. Owner-level authority, the same trio deleting the organization requires — there is no separate "owner" permission |
 
@@ -81,9 +82,14 @@ limacharlie mailsec message list --lane backfill            # historical analysi
 limacharlie mailsec message list --exclude-state spam       # leave out mail filed as junk by the provider
 limacharlie mailsec message list --link-domain evil.example # IOC pivot
 limacharlie mailsec message list --attachment-sha256 <sha>  # IOC pivot
+limacharlie mailsec message list --sender-domain evil.example --direction inbound
+limacharlie mailsec message list --severity high --severity critical --state delivered
+limacharlie mailsec message list --min-score 60 --disposition none      # high scores nobody has triaged
+limacharlie mailsec message list --search "invoice overdue" --since 2026-09-01T00:00:00Z
+limacharlie mailsec message list --group-id <group_id>      # every recipient copy of one message
 limacharlie mailsec message get <msg_uuid>
 limacharlie mailsec message similar <msg_uuid>              # who else got it
-limacharlie mailsec message eml <msg_uuid> --justification "INC-4471"
+limacharlie mailsec message eml <msg_uuid> --justification "INC-4471 credential harvest" --out-file suspect.eml
 
 # Re-judging a message, and reading how its verdict moved
 limacharlie mailsec message revise <msg_uuid> --verdict malicious --rationale "confirmed credential harvest"
@@ -98,6 +104,14 @@ limacharlie mailsec message bulk-action --action quarantine_message --input-file
 limacharlie mailsec message bulk-action --action quarantine_message --input-file uuids.txt --confirm <token> --reason "INC-4471"
 limacharlie mailsec message bulk-status <bulk_id>
 
+# Message groups: every recipient copy of one message, handled together
+limacharlie mailsec group list --severity high --severity critical --disposition none
+limacharlie mailsec group list --all --since 2026-09-01T00:00:00Z          # include groups that were not flagged
+limacharlie mailsec group get <group_id>
+limacharlie mailsec group preview <group_id> --action quarantine_message --reason "INC-4471"
+limacharlie mailsec group status <job_id>
+limacharlie mailsec group confirm <job_id> --confirmation <token>
+
 # Sample submission (opt-in): copy ONE message to LimaCharlie, list it, withdraw it
 limacharlie mailsec message submit-sample <msg_uuid> --category missed_threat --reason "credential phish we did not flag"
 limacharlie mailsec message withdraw-sample <msg_uuid>
@@ -108,6 +122,7 @@ limacharlie mailsec submission withdraw <submission_id>
 # Campaigns: one attack, triaged once
 limacharlie mailsec campaign list --min-members 3
 limacharlie mailsec campaign get <campaign_id>
+limacharlie mailsec campaign members <campaign_id> --limit 200
 limacharlie mailsec campaign action <campaign_id> --action quarantine_message              # preview
 limacharlie mailsec campaign action <campaign_id> --action quarantine_message --confirm <token>
 
@@ -126,10 +141,16 @@ limacharlie mailsec report reopen <report_id>
 limacharlie mailsec rule validate --file rule.json --rule-id custom-lookalike
 limacharlie mailsec rule backtest --file rule.json --since 2026-08-01
 
+# Warning banner: render a candidate without saving it
+limacharlie mailsec banner preview --file banner.json --verdict malicious
+
 # Analysis and setup
 limacharlie mailsec analyze --file suspect.eml --org-domain corp.example
+limacharlie mailsec analyze --file suspect.eml --org-domain corp.example --with-org-context
+limacharlie mailsec analyze --file sent.eml --direction outbound
 limacharlie mailsec connection test gws-exp
 limacharlie mailsec onboarding --provider gworkspace
+limacharlie mailsec onboarding --provider imap
 limacharlie mailsec onboarding --provider gworkspace \
   --project-id "$GCP_PROJECT" --sa-email "$SERVICE_ACCOUNT_EMAIL" \
   --topic mailsec-gmail-push --subscription mailsec-gmail-push-sub
@@ -140,14 +161,21 @@ limacharlie mailsec tenant purge
 
 `--window-days` accepts 1-35 (the platform's maximum message retention) and cannot be combined with an explicit `--since`/`--until`. Out-of-range values for `--limit`, `--min-score` and `--min-members` are refused with an error naming the flag rather than silently clamped or ignored.
 
-The `--lane`, explicit coverage-window and personalized-onboarding flags are
-development additions. Check the command's `--help`; an older development
-checkout may lack them. They are tracked in the
-[public SDK update](https://github.com/refractionPOINT/python-limacharlie/pull/408);
-until it is merged, `master` does not include every new flag. Use the equivalent query parameters in the
-[API reference](api-reference.md#reads) with `limacharlie api` until you update.
 `--lane` cannot be combined with `--mailbox`, `--sender-email` or `--campaign-id`;
 it filters where a message was judged, not its threat verdict.
+
+`--search` needs a bound: `--since`, a single `--verdict`, or an exact filter such as
+`--mailbox` or `--sender-email`. The API refuses a search over the whole index.
+
+`group confirm` must run with the same login or API key that ran `group preview`. The
+job covers the copies that existed when the preview was made. See
+[Message Groups](groups.md#from-the-command-line).
+
+`analyze` scores a file without storing it or changing any sender history. By default it
+uses only the file. `--with-org-context` also reads your organization's sender profiles,
+domain age, thread history and VIP lists, and that read is audited. Attachment
+scanning and link detonation do not run in either case, so the score can differ from the
+one a delivered message gets. The output lists the evidence that was not available.
 
 ## Things worth knowing before you script this
 
@@ -200,10 +228,8 @@ job's own identity, so the attempt is part of what it names, while a sweep's
 token authorizes a member set and nothing else. Repeat a bulk `--attempt` on the
 execute; add or change a sweep's freely.
 
-`--attempt` on a campaign sweep needs the beta CLI from `master`; an older
-one refuses the flag as unknown, and the field can be sent directly to the API
-in the meantime (see
-[Campaigns](campaigns.md#repeating-a-sweep-and-asking-for-a-second-one-on-purpose)).
+For when to use `--attempt` on a campaign sweep, see
+[Campaigns](campaigns.md#repeating-a-sweep-and-asking-for-a-second-one-on-purpose).
 
 ```bash
 limacharlie mailsec campaign action "$CAMPAIGN" \
@@ -242,8 +268,8 @@ limacharlie mailsec message list --no-user-reported   # only unreported mail
 ### The EML download is audited
 
 `message eml` requires `--justification`, and it is written to the access audit
-with your identity. There is no way to fetch raw mail without leaving a record
-of why.
+with your identity. It must be 12 to 1,024 bytes long. There is no way to fetch
+raw mail without leaving a record of why.
 
 ```bash
 limacharlie mailsec message eml <msg_uuid> \

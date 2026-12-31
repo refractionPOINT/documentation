@@ -10,7 +10,7 @@ inspect the full YAML/JSON, edit, enable, disable or delete any rule. Reading ta
 The catalog shows each rule’s human name alongside its record ID, class, authored
 severity, and scoring strength. Weight is scaled by confidence before matching
 signals contribute to the verdict. Response automations are configured separately
-under **Policy → Response automations**.
+under **Policies → Response automations**.
 
 ## Default rules and ownership
 
@@ -81,6 +81,9 @@ Pass `--enabled` when creating a rule that should run.
 `limacharlie sync pull` and `sync push` support `--hive-dr-mail` and
 `--hive-mailsec-policy`, and include both with `--all`. This lets version-controlled
 configuration own the exact same execution set visible in the console.
+[Git Sync](../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture)
+applies the same records from a repository to every organization on a schedule,
+with its `dr-mail` and `mailsec_policy` switches.
 
 ## Choose where the rule runs
 
@@ -134,7 +137,7 @@ limacharlie hive set --hive-name dr-mail --key vendor-bank-change \
 | `phase` | ✅ | `pre_verdict` or `post_verdict` — see below |
 | `detect` | ✅ | A standard D&R detect block over the MDM |
 | `class` | — | `signal` (default), `detection` or `graymail` |
-| `weight` | ✅ for `signal` and `detection` | 1–100 for `signal` and `detection`. **Omit the field for `graymail`**, including an explicit zero; the Hive rejects any supplied weight for that class |
+| `weight` | ✅ for `signal` and `detection` | 1–100 for `signal` and `detection` (`0` only for an [inspection-only rule](rule-reference.md#limits)). **Omit the field for `graymail`**; the Hive rejects any weight other than `0` for that class |
 | `confidence` | — | 0–100, **default 100**. An author who does not express a confidence means "when this fires, it is right" |
 | `shared_fact` | — | Optional group for overlapping scoring signals. Only the strongest weighted contribution in the group counts; not allowed on graymail or response rules |
 | `respond` | — | Native responses, `post_verdict` only |
@@ -227,14 +230,17 @@ the record key as the ID and omitting graymail `weight`.
 | Phase | Sees | May do |
 |---|---|---|
 | `pre_verdict` | The message and its enrichments, before the verdict exists | Contribute weighted evidence to the verdict. **No `respond` block** — there is no verdict yet to respond to, and a rule with one is refused |
-| `post_verdict` | The whole message *and* its verdict | `respond` — dispatch a mail action, or raise a detection |
+| `post_verdict` | The whole message *and* its verdict | `respond` — dispatch a mail action |
 
 ### What a `post_verdict` rule may respond with
 
 | Action | |
 |---|---|
 | `extension request` naming `ext-email-security` | The way a rule reaches remediation. The typed action goes to the same executor every other action uses, which is where `alert_only` / `enforce` is decided |
-| `report` | Raise a detection into the platform's detection stream |
+
+No other response action is accepted, including `report`. To raise a detection,
+write a `dr-general` rule on the `EMAIL_MESSAGE` or `EMAIL_VERDICT` event. See
+[Events & Automation](automation.md).
 
 ```yaml
 # hive: dr-mail, record name: custom-quarantine-cfo-malicious
@@ -294,17 +300,18 @@ behind a message, and remediation goes through `extension request`.
 
 ## Matching one link, not any two links
 
-`dr-mail` rules use `scope` to walk arrays of objects. The Hive rejects paths
-containing `?` or `*`, even though those paths work in ordinary platform D&R
-rules. This restriction applies to every `dr-mail` record, including defaults.
+`dr-mail` rules can walk a list with a literal `?` path segment, such as
+`attachments/?/explode/yara_matches/?`, and use `scope` when several conditions must
+describe the same element. The Hive rejects `*` and other glob segments, even though
+they work in ordinary platform D&R rules. This applies to every `dr-mail` record,
+including defaults.
 
 ### `?` walks a list and compares values
 
-In `dr-general`, `?` is a path segment that matches any element. Two conditions
-using it may match two different elements. For example, a condition on
-`event/links/?/href_url/domain/root` and another on
-`event/links/?/mismatched` need not describe the same link. Use `scope` when the
-conditions must describe one element. In `dr-mail`, use `scope` for either case.
+`?` is a path segment that matches any element. Two conditions using it may match
+two different elements. For example, a condition on `links/?/href_url/domain/root`
+and another on `links/?/mismatched` need not describe the same link. Use `scope`
+when the conditions must describe one element.
 
 ### `scope` re-roots a whole sub-rule onto one element
 
@@ -353,8 +360,8 @@ rule:
 
 A `dr-mail` record is validated at **write time**: required fields, supported
 operators, path restrictions, and budgets are checked, and the `detect` block is
-compiled on the real engine. The `respond` block is checked for shape and size;
-full response compilation happens when the collector loads it. Validation does
+compiled on the real engine. The `respond` block is checked for shape, size and
+allowed actions, and is compiled too. Validation does
 not prove that a field will be present or that a response will succeed.
 
 Validate a candidate before saving it. The API calls the same validator as the
@@ -442,9 +449,11 @@ A `post_verdict` rule is refused: this backtest does not compute a new verdict o
 execute responses. Backtest the `pre_verdict` conditions instead.
 
 The service re-parses stored EMLs and restores `direction` and `mailbox/address`
-from the index. It does **not** reconstruct the original pipeline's sender
-history, VIP matches, domain-age enrichments, attachment scanner results, or
-detonation results. Zero matches on a rule that requires those fields does not
+from the index. For a rule that reads `enrichments/lookalike` (VIP matches and
+lookalike domain distances), it uses the facts stored with each message's latest
+judgement, and `rows_without_judged_facts` counts the messages that had none. It
+does **not** reconstruct the original pipeline's sender history, domain-age
+enrichments, attachment scanner results, or detonation results. Zero matches on a rule that requires those fields does not
 prove that the rule would never match live mail. Use representative enriched
 message fixtures for those conditions and inspect live matches before relying
 on them for remediation.
@@ -471,7 +480,7 @@ examines at most 2,000 messages. Check `coverage_note`, skip counts, and
 | Resource | Only `hive://lookup/<name>` is accepted |
 | Count | At most four `lookup` operators per rule |
 | Existence | Checked on save and by `rule validate` when the API's Hive metadata access is configured |
-| Arrays | Use `scope` and an element-relative path; wildcard paths are rejected in `dr-mail` |
+| Arrays | Use `scope` and an element-relative path, or a literal `?` list segment. `*` and other glob segments are rejected in `dr-mail` |
 
 Create and populate the lookup before validating or saving the rule. A missing
 record is reported by name when the metadata lookup succeeds. If that lookup
@@ -479,6 +488,89 @@ fails, the existence check is skipped; a successful validation therefore does
 not prove that the lookup was resolved. Existence validation also does not prove
 that the lookup is enabled, populated, or fresh; inspect the record and test a known
 indicator. See [IOC & Reputation Feeds](ioc-feeds.md#changing-the-verdict-instead-of-raising-a-detection).
+
+## Scanning attachments with your own YARA rules
+
+Email Security scans attachments with the YARA rules in your organization's
+[`yara` hive](../7-administration/config-hive/yara.md). A record is used when it
+is enabled, has not expired, and either its key starts with `email-security` or it
+carries the tag `email-security`. Other `yara` records are ignored, so rules you
+keep for endpoint scans do not run on mail. A record can hold many rules, and a
+change normally applies within a few minutes.
+
+Rules run against each attachment and against every file extracted from it, at any
+depth. The rule names that matched are listed in `explode/yara_matches` on the
+attachment, which describes the whole tree of that attachment. A match is evidence
+on the message and nothing more. It changes a verdict only when a rule you wrote
+reads it, and no default rule does.
+
+Create a record from a rule file. The record's data has one key, `rule`:
+
+```yaml
+# rule.yaml
+rule: |
+  rule Invoice_Dropper
+  {
+      strings:
+          $a = "Please enable content to view this invoice" ascii wide
+      condition:
+          $a
+  }
+```
+
+```bash
+limacharlie hive set --hive-name yara --key email-security-invoice-dropper \
+  --input-file rule.yaml --enabled --oid $OID
+```
+
+If you have no mail YARA rules, the console offers a starter pack when you open
+Email Security. It adds a source named `email-security` to the
+[YARA Manager](../5-integrations/extensions/limacharlie/yara-manager.md)
+configuration, which writes one `yara` record with that key. The pack is a pinned
+copy of the `core` package of the public
+[YARA Forge](https://github.com/YARAHQ/yara-forge) project. If you add a source
+yourself, keep `split` set to `false`. Splitting writes one record per rule under
+other keys, and none of them match the selection rule above.
+
+To make a match count toward the verdict, write a `dr-mail` rule that reads it.
+`yara_matches` is a list of strings, so the path ends in `?`:
+
+```yaml
+# hive: dr-mail, record name: attachment-yara-invoice-dropper
+name: Attachment matches the Invoice_Dropper YARA rule
+phase: pre_verdict
+class: detection
+weight: 90
+confidence: 90
+severity: high
+tags: [malware, yara]
+fp_notes: >
+  Only as good as the YARA rule. A rule that matches a common library or
+  template fires on ordinary mail.
+detect:
+  op: is
+  path: attachments/?/explode/yara_matches/?
+  value: Invoice_Dropper
+```
+
+To match any rule in your set, test that an element exists instead:
+
+```yaml
+detect:
+  op: exists
+  path: attachments/?/explode/yara_matches/?
+```
+
+If your rules were not loaded yet when a message arrived, its attachments are
+rescanned once they load. The message is then judged again with your `dr-mail`
+rules, so a rule like the one above still counts, and a changed verdict is filed as
+a [revision](detections.md#revising-a-verdict). A platform D&R rule on the
+`EMAIL_MESSAGE` event does not see rescan results, because that event is emitted
+once at ingest and never rewritten. Use a `dr-mail` rule for YARA. See
+[Knowing when initial analysis has finished](pipeline.md#knowing-when-initial-analysis-has-finished).
+
+An attachment that was not scanned has no `explode/yara_matches`, and neither does
+one that was scanned without a match. Check `explode/scanners` to tell the two apart.
 
 ## Tuning rules
 
@@ -534,12 +626,13 @@ fields that distinguish them:
 
 | To match | Add |
 |---|---|
+| Only incoming mail, on the first verdict or a later update | `path: event/direction`, `value: inbound`. Older events may omit direction; empty or unfamiliar values do not establish incoming mail |
 | Only the rule pack's own decision | `path: event/revision/seq`, `value: 0` |
 | Only overrides | `op: is greater than`, `path: event/revision/seq`, `value: 0` |
 | Only what a signed-in person decided | `path: event/revision/mode`, `value: analyst` |
 | Only what an API key decided, including an agent or a D&R rule | `path: event/revision/mode`, `value: api` |
 | Only a *change* to malicious | `path: event/revision/prior/verdict`, `op: is`, `not: true`, `value: malicious` |
-| A specific rule that fired | `op: is`, `path: event/revision/top_signals/?/rule_id`, `value: ms-link-credentials-in-url` — the `?` matches any element of the list (`seq 0` only; an override carries no signals) |
+| A specific rule that fired | `op: is`, `path: event/revision/top_signals/?/rule_id`, `value: ms-link-credentials-in-url` — the `?` matches any element of the list (`seq 0` and `detonation` revisions; an analyst or API override carries no signals) |
 
 !!! warning "Overrides go both ways"
     An override can also clear a verdict. A rule that quarantines on

@@ -26,7 +26,7 @@ claude mcp add \
   -- /absolute/path/to/lc-mcp-server
 ```
 
-Build with the Go version required by the server's `go.mod` (currently 1.27.1).
+Build with the Go version required by the server's `go.mod`.
 `/mcp` in a session lists the server and its tools. The command follows the
 [Claude Code MCP setup](https://code.claude.com/docs/en/mcp).
 

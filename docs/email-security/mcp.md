@@ -19,7 +19,7 @@ inspect the returned tools and any server-wide profile override. An unrecognized
 profile endpoint can return 404. Keep the key's permissions read-only too.
 
 For a local [Claude Code client](https://code.claude.com/docs/en/mcp), build the
-public server with the Go version in its `go.mod` (currently Go 1.27.1):
+public server with the Go version required by its `go.mod`:
 
 ```bash
 git clone https://github.com/refractionPOINT/lc-mcp-server
@@ -56,8 +56,8 @@ First subscribe to `ext-email-security` through the console, CLI or administrati
 profile's `subscribe_to_extension`. Every MailSec endpoint, including onboarding
 instructions, requires the extension subscription.
 
-Then use `mailsec_get_onboarding` with `provider: "m365"` or `"gworkspace"` to read
-current setup requirements. Workspace parameters `project_id`, `sa_email`,
+Then use `mailsec_get_onboarding` with `provider: "m365"`, `"gworkspace"` or
+`"imap"` to read current setup requirements. Workspace parameters `project_id`, `sa_email`,
 `topic` and `subscription` fill customer-specific instructions; the tool creates
 no resources. Follow [Getting Started](getting-started.md) or
 [Setup with the CLI](setup-cli.md) to provision credentials and save an enabled

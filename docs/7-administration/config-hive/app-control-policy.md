@@ -20,13 +20,15 @@ Both hives are partitioned by organization, like the other Config Hive types. Ea
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `priority` | No | Integer, default `0`. A lower number is evaluated first. Policies with the same priority are ordered by record name, ascending. |
-| `platforms` | No | List of `windows` and `macos`. A sensor matches if it runs any one of them. Empty or omitted means every supported platform. |
+| `priority` | No | Integer from `-2147483648` to `2147483647`, default `0`. A lower number is evaluated first. Policies with the same priority are ordered by record name, ascending. |
+| `platforms` | No | List of `windows`, `macos` and `linux`, with no duplicates. A sensor matches if it runs any one of them. `linux` needs endpoint agent 5.4.4 or later; an older Linux sensor ignores the policy. Empty or omitted means Windows and macOS; a Linux sensor is matched only by a policy that names `linux`. |
 | `tags` | No | List of sensor tags. A sensor matches only if it carries all of them. Empty or omitted matches any sensor. At most 64 tags, each at most 256 bytes, with no duplicates and no leading or trailing whitespace. |
 | `mode` | Yes | `off`, `permissive`, `permissive_sync` or `enforcing`. See [Modes](#modes). |
 | `stance` | Yes | `allowlist` or `blocklist`. There is no default, so you always choose one on purpose. See [Stance](#stance). |
-| `trust_os_vendor` | No | Boolean, default `true`. When `true`, binaries signed by the operating system vendor are implicitly allowed: Apple platform binaries on macOS and Microsoft-signed binaries on Windows. Deny rules still win. |
+| `trust_os_vendor` | No | Boolean, default `true`. When `true`, binaries signed by the operating system vendor are implicitly allowed: Apple platform binaries on macOS, the binaries of Windows itself on Windows and, on Linux, files installed by a package the distribution signed (see [package provenance](../../5-integrations/extensions/limacharlie/app-control/linux.md#os-vendor-trust-package-provenance)). Other software that Microsoft signs is not covered and needs an allow rule of its own, such as a `signer` or `path` rule. Deny rules still win. On a Linux host whose package index lists no platform package, an `enforcing` `allowlist` with `trust_os_vendor: true` runs as `permissive_sync` until it does (see [When the host has no package information](../../5-integrations/extensions/limacharlie/app-control/linux.md#when-the-host-has-no-package-information)). |
 | `on_enable` | No | `leave`, `report` or `terminate`. What the sensor does about programs that are already running when the policy arrives. When omitted, the sensor reports them. A blank value is refused. See [Programs that are already running](#programs-that-are-already-running). |
+| `notify_users` | No | Boolean, default `false`. When `true`, the sensor shows each block it enforces as a desktop notification to the user who started the program, on Windows and macOS. Permissive modes never notify, since nothing is blocked, and neither does a block outside a user's session, such as a service's. No effect on Linux. |
+| `show_tray_icon` | No | Boolean, default `false`. When `true`, the sensor shows its tray icon, which opens the history of the notifications shown, on Windows and macOS. Independent of `notify_users`: notifications are shown with or without the icon. No effect on Linux. |
 
 Keywords are case-sensitive and must be lowercase exactly as shown. Unknown fields are refused when you save the record.
 
@@ -38,7 +40,7 @@ Keywords are case-sensitive and must be lowercase exactly as shown. Unknown fiel
 A sensor receives one policy. LimaCharlie takes the enabled policies, orders them by `priority` and then by record name, and gives the sensor the first one whose `platforms` and `tags` both match. Policies later in the order are ignored for that sensor.
 
 - A sensor that matches no policy is left alone.
-- A policy with no `platforms` and no `tags` matches every Windows and macOS sensor. Give it the highest `priority` number so that narrower policies are checked first.
+- A policy with no `platforms` and no `tags` matches every Windows and macOS sensor. A Linux sensor is matched only by a policy that names `linux`, so a fleet with Linux hosts has at least one such policy. Give a broad policy the highest `priority` number so that narrower policies are checked first.
 - Disabled records are skipped.
 
 Because the first match wins, you stage a rollout by putting narrow policies (a pilot tag) ahead of a broad one. See [Staged rollout by tag](#staged-rollout-by-tag).
@@ -46,8 +48,8 @@ Because the first match wins, you stage a rollout by putting narrow policies (a 
 !!! note "Reserved policy names: `install-mode` and `lockdown`"
     The web console uses two policy names for temporary, per-host states. Keep both enabled and do not use the names for anything else.
 
-    - `install-mode` backs [install mode](../../5-integrations/extensions/limacharlie/app-control.md#install-mode), a window in which a host only reports. It matches the tag `appctl-install-mode`, is `permissive`, and has a `priority` below every other policy except `lockdown`.
-    - `lockdown` backs [lockdown](../../5-integrations/extensions/limacharlie/app-control.md#lockdown), containment of a host. It matches the tag `appctl-lockdown`, is `enforcing`, and has a `priority` below every other policy, including `install-mode`.
+    - `install-mode` backs [install mode](../../5-integrations/extensions/limacharlie/app-control.md#install-mode), a window in which a host only reports. It matches the tag `appctl-install-mode`, is `permissive`, and has a `priority` below every other policy except `lockdown`. It lists Windows, macOS and Linux; an empty list covers Windows and macOS only.
+    - `lockdown` backs [lockdown](../../5-integrations/extensions/limacharlie/app-control.md#lockdown), containment of a host. It matches the tag `appctl-lockdown`, is `enforcing`, and has a `priority` below every other policy, including `install-mode`. It lists Windows, macOS and Linux; an empty list covers Windows and macOS only.
 
 ## Which policy produced an event
 
@@ -75,10 +77,11 @@ The stance sets the answer for a program that no rule matches.
 
 The sensor works through the policy in a fixed order and stops at the first answer:
 
-1. Deny rules. A matching deny rule always blocks.
+1. Deny rules. A matching deny rule always blocks, with one exception: on Windows and macOS, the sensor allows its own binaries, recognized by their code signature, before it checks any rule.
 2. Allow rules.
 3. OS vendor trust, if `trust_os_vendor` is `true`.
-4. The stance.
+4. Installer rules: a process started by a trusted installer, or a file one wrote.
+5. The stance.
 
 ## Programs that are already running
 
@@ -114,7 +117,7 @@ All examples use the CLI generic hive commands. Pass `--oid <oid>` if your CLI i
 
 ### A Windows allowlist policy
 
-Save this as `windows-allowlist.json`. It covers every Windows sensor, evaluates but does not block, and trusts Microsoft-signed binaries.
+Save this as `windows-allowlist.json`. It covers every Windows sensor, evaluates but does not block, and trusts the binaries of Windows itself.
 
 ```json
 {

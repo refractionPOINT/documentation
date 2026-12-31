@@ -9,6 +9,15 @@ It assumes the organization is already subscribed to the `ext-cloud-security`
 extension (step 1 of
 [Getting Started](../getting-started.md#1-enable-cloud-security)).
 
+!!! note "Free tier"
+    On the free tier a connection covers a single AWS account, Google Cloud
+    project, Azure subscription or Oracle Cloud compartment, and limits apply
+    across all connections. Where a guide below describes an AWS Organization, a
+    Google Cloud organization or folder, several Azure subscriptions or a whole
+    Oracle Cloud tenancy, that scope needs a paid plan: name one account,
+    project, subscription or compartment, and only that one syncs. A connection scoped to a Google Cloud organization or folder is
+    refused. See [free tier and limits](../free-tier.md).
+
 ## Pick your platform
 
 | Platform | Surface | What onboarding takes |
@@ -16,12 +25,18 @@ extension (step 1 of
 | [Google Cloud](gcp.md) | Cloud infra | Service account + Viewer & Security Reviewer at the org/folder/project |
 | [Amazon Web Services](aws.md) | Cloud infra | IAM user that assumes a read-only role, external-ID gated |
 | [Microsoft Azure](azure.md) | Cloud infra | App registration + Reader on the subscription + Graph consent |
+| [Oracle Cloud (OCI)](oci.md) | Cloud infra | Read-only IAM user with an API signing key + one read-only policy in the root compartment |
 | [Microsoft Entra ID](entra.md) | Identity | App registration + Graph consent (directory only, no Azure needed) |
+| [Microsoft US Government clouds](microsoft-government-clouds.md) | Identity / cloud infra | The Microsoft cloud setting for Azure and Entra tenants in GCC, GCC High or DoD |
 | [Okta](okta.md) | Identity | API Services app (private-key JWT) + 5 read scopes + a read-only admin role |
 | [Google Workspace](google-workspace.md) | Identity | Service account with domain-wide delegation impersonating a super admin |
 | [1Password](onepassword.md) | Identity | SCIM bridge URL + bearer token (optionally a Connect server) |
 | [Auth0](auth0.md) | Identity | M2M application authorized on the Management API with read scopes |
 | [Cloudflare](cloudflare.md) | SaaS | One scoped read-only API token + the account ID |
+| [ServiceNow](servicenow.md) | SaaS | OAuth client limited to reading the Table API, acting as a read-only integration user |
+| [SAP BTP](sap-btp.md) | SaaS | Cloud Management service key + one read-only API credential per subaccount to assess |
+| [CrowdStrike Falcon](crowdstrike.md) | EDR settings | An API client with only **Read** scopes, plus the cloud and the customer ID |
+| [SentinelOne](sentinelone.md) | EDR settings | API token of a service user with a view-only role |
 | [GitHub](github.md) | Source control | A GitHub App installed on the org, read-only by default (write access optional, for pull-request checks and AutoFix) |
 | [GitLab](gitlab.md) | Source control | A group/project access token with `read_api` + `read_repository` |
 | [Bitbucket Cloud](bitbucket.md) | Source control | An Atlassian API token with three read scopes; the account must be a workspace member |
@@ -30,7 +45,7 @@ extension (step 1 of
 | [LimaCharlie](limacharlie.md) | LimaCharlie | An org or user API key with read permissions |
 
 [Connecting Providers](../providers.md) is the conceptual overview of the same
-fifteen connectors — what each collects and why.
+twenty connectors — what each collects and why.
 
 ## Use these guides with the wizard
 
@@ -66,7 +81,7 @@ account. Replace placeholders and define variables before running commands;
 `$SA_PROJECT`, for example, means the project that owns a service account.
 
 For Google Cloud you can use Cloud Shell in the Google Cloud console. For Azure,
-you can use Azure Cloud Shell. If you cannot create identities or grant roles,
+you can use Azure Cloud Shell. For Oracle Cloud, you can use OCI Cloud Shell. If you cannot create identities or grant roles,
 ask the provider administrator to perform those steps, then return to the wizard.
 
 ## Advanced: the stored configuration
@@ -110,10 +125,11 @@ jq -Rs '{secret: .}' credential.json \
     guarantee of secure erasure on SSDs, snapshots, or backups.
 
 !!! tip "Bare keys are accepted for single-key providers"
-    For [OpenAI](openai.md), [Anthropic](anthropic.md), and
-    [LimaCharlie](limacharlie.md) you may store the raw key string instead of a
-    JSON object — it is wrapped into the documented shape automatically. Every
-    other provider needs the JSON object exactly as its page documents.
+    For [OpenAI](openai.md), [Anthropic](anthropic.md),
+    [LimaCharlie](limacharlie.md), [GitLab](gitlab.md) and
+    [Bitbucket](bitbucket.md) you may store the raw key or token string instead
+    of a JSON object. Every other provider needs the JSON object exactly as its
+    page documents.
 
 ### Always preflight before saving
 
@@ -148,9 +164,10 @@ limacharlie hive set --hive-name cloudsec_provider --key <name> \
 
 ### The two checks every provider reports first
 
-Before any provider-specific probe runs, the report always contains these two
-**required** checks. They are identical for every connector, which is
-why the per-provider tables in this section start at `auth`:
+Before any provider-specific probe runs, the test makes these two **required**
+checks. They are identical for every connector, which is why the per-provider
+tables in this section start at `auth`. The report lists `credential` only when
+it fails, so a passing report shows `config` and then the provider's own checks:
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
@@ -202,13 +219,20 @@ Only once both pass does `auth` actually reach the platform.
 | [Google Cloud](gcp.md) | The service-account key JSON |
 | [AWS](aws.md) | `{"access_key_id": "...", "secret_access_key": "..."}` |
 | [Azure](azure.md) | `{"client_id": "...", "client_secret": "..."}` |
+| [Oracle Cloud (OCI)](oci.md) | `{"private_key": "-----BEGIN PRIVATE KEY-----…", "passphrase": "..."}` *(passphrase only for an encrypted key)* |
 | [Entra ID](entra.md) | `{"client_id": "...", "client_secret": "..."}` |
 | [Okta](okta.md) | `{"org_url": "...", "client_id": "...", "private_key": {…JWK…}}`, or `{"org_url": "...", "api_token": "..."}` |
 | [Google Workspace](google-workspace.md) | `{"service_account_json": {…SA key…}, "admin_email": "...", "domain": "..."}` |
 | [1Password](onepassword.md) | `{"scim_url": "...", "scim_token": "..."}` *(optional `connect_url`, `connect_token`)* |
 | [Auth0](auth0.md) | `{"client_id": "...", "client_secret": "..."}` |
 | [Cloudflare](cloudflare.md) | `{"api_token": "..."}` *(optional `user_api_token`)* |
+| [ServiceNow](servicenow.md) | `{"client_id": "...", "client_secret": "..."}`, or `{"username": "...", "password": "..."}` |
+| [SAP BTP](sap-btp.md) | `{"cis": {…service key…}, "global_account": {…API credential…}, "subaccounts": [{…API credential…}]}` *(only `cis` is required)* |
+| [CrowdStrike Falcon](crowdstrike.md) | `{"client_id": "...", "client_secret": "..."}` |
+| [SentinelOne](sentinelone.md) | `{"api_token": "..."}` |
 | [GitHub](github.md) | `{"private_key": "-----BEGIN RSA PRIVATE KEY-----…"}` |
+| [GitLab](gitlab.md) | `{"token": "..."}` |
+| [Bitbucket](bitbucket.md) | `{"token": "..."}` |
 | [OpenAI](openai.md) | `{"admin_api_key": "sk-admin-..."}` |
 | [Anthropic](anthropic.md) | `{"admin_api_key": "sk-ant-admin01-..."}` and/or `{"compliance_api_key": "sk-ant-api01-..."}` |
 | [LimaCharlie](limacharlie.md) | `{"api_key": "..."}` |

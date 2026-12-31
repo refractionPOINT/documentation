@@ -8,7 +8,7 @@ tenant onboarding and fleet-wide policy a script, not a UI workflow (see
 | Hive | Records | Purpose |
 |---|---|---|
 | `cloudsec_provider` | one per cloud / IdP / SaaS / AI connection | what to collect and with which credential |
-| `cloudsec_policy` | many, discriminated by `policy_type` | classification, coverage, emission, exclusions, suppression, compliance assignments, custom posture rules, remediation SLAs |
+| `cloudsec_policy` | many, discriminated by `policy_type` | classification, coverage, emission, exclusions, suppression, compliance assignments, custom posture rules, remediation SLAs, code scanning, container registry credentials, image provenance trust, response playbooks, endpoint agent vulnerabilities, vulnerability exceptions (VEX) |
 | `cloudsec_query` | one per saved query | shared saved graph queries |
 | `cloudsec_code_rule` | one per static-analysis rule file | the rules code scanning runs, LimaCharlie's defaults included |
 
@@ -31,7 +31,7 @@ Common fields (all provider types):
 
 | Field | Meaning |
 |---|---|
-| `provider_type` | `gcp` \| `aws` \| `azure` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
+| `provider_type` | `gcp` \| `aws` \| `azure` \| `oci` \| `okta` \| `entra` \| `google_workspace` \| `1password` \| `auth0` \| `cloudflare` \| `servicenow` \| `sap_btp` \| `crowdstrike` \| `sentinelone` \| `github` \| `gitlab` \| `bitbucket` \| `openai` \| `anthropic` \| `limacharlie` |
 | `credentials` | A `hive://secret/<name>` reference. The credential itself lives in the secret Hive — it is **not** stored inline. |
 | `compliance_credentials` | Optional second `hive://secret/<name>` reference for providers with a second credential plane (today: Anthropic's compliance/analytics key). |
 | `internal_domains` | Your own email domains (bare domains, no `@`) beyond the discoverable primary — human identities outside this set are classified external. |
@@ -44,14 +44,19 @@ Per-provider scope fields:
 | `provider_type` | Fields |
 |---|---|
 | `gcp` | `gcp_scope`: `projects/{id}`, `folders/{id}`, or `organizations/{id}` (optional `gcp_project`) |
-| `aws` | `aws_role_arn` (the read-only role to assume), `aws_external_id`, optional `aws_regions`, optional `aws_member_role_name` — the role *name* assumed in each member account of an AWS Organization (defaults to the name in `aws_role_arn`) |
-| `azure` | `azure_tenant_id`, `azure_client_id`, `azure_subscription_id` (service-principal auth) |
+| `aws` | `aws_role_arn` (the read-only role to assume), `aws_external_id`, optional `aws_regions` (limits scanning on purpose; with SCP region locks, the core inventory collectors work without it), optional `aws_member_role_name` — the role *name* assumed in each member account of an AWS Organization (defaults to the name in `aws_role_arn`), optional `aws_role_session_name` — the role session name used on every `AssumeRole` call, shown in your CloudTrail logs (2-64 characters: letters, digits and `_+=,.@-`; defaults to `lc-<organization ID>`). See [Name shown in your CloudTrail logs](provider-setup/aws.md#name-shown-in-your-cloudtrail-logs) |
+| `azure` | `azure_tenant_id`, `azure_client_id`, `azure_subscription_id` (service-principal auth); optional `microsoft_cloud` — `commercial` (the default, same as empty), `gcc`, `gcc_high` or `dod`, see [Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md) |
+| `oci` | `oci_tenancy_id` (`ocid1.tenancy.…`) and `oci_region` (the tenancy's **home** region identifier, like `us-ashburn-1`) are required, plus `oci_user_id` (`ocid1.user.…`) and `oci_fingerprint` (the API key's 16 colon-separated hex bytes) for an API key connection; optional `oci_regions` (region identifiers to scan, each subscribed; empty = every subscribed region) and `oci_compartment_id` (collect only this compartment's subtree; empty or the tenancy OCID = whole tenancy). The free tier requires a compartment OCID, not the tenancy. The credential is the API signing key's PEM private key, `{"private_key": "...", "passphrase": "..."}`. A keyless connection sets `oci_auth_mode: keyless`, `oci_domain_url` and `oci_client_id` instead of `oci_user_id` and `oci_fingerprint`, and its credential is `{"client_secret": "..."}`. See [Oracle Cloud](provider-setup/oci.md). Every `oci_*` field is rejected on another `provider_type` |
 | `okta` | `okta_org_url` — the org base URL; the credential is an SSWS API token or an API Services app (client credentials) |
-| `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth |
+| `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth; optional `entra_auth_mode` — `secret` (the default, same as empty) or `certificate`, see [Authentication modes](provider-setup/entra.md#authentication-modes); optional `microsoft_cloud`, same values as `azure`; optional `entra_audit_name` — the name LimaCharlie shows in your Microsoft 365 audit logs and on its certificate (2-64 characters: letters, digits, spaces and `_+=,.@-`, no leading or trailing space; defaults to LimaCharlie's own names). Works in both certificate and client-secret mode. See [Name shown in your audit logs](provider-setup/entra.md#name-shown-in-your-audit-logs) |
 | `google_workspace` | `workspace_customer_id` — `my_customer` or an explicit customer id; the credential is a service-account key with domain-wide delegation plus the admin subject to impersonate |
 | `1password` | `onepassword_scim_url` — the SCIM bridge URL; the credential is the SCIM bearer token |
 | `auth0` | `auth0_domain` — the canonical tenant domain (`*.auth0.com`); the credential is an M2M app authorized for the Management API |
 | `cloudflare` | `cloudflare_account_id` — the 32-hex account id |
+| `servicenow` | `servicenow_instance` — the instance's own host name (`*.service-now.com`, or `*.servicenowservices.com` for the US government cloud), not a custom URL. The credential is an OAuth client or an integration user |
+| `sap_btp` | `sap_btp_global_account` — the GUID of the global account. The credential holds the Cloud Management service key and the read-only API credentials |
+| `crowdstrike` | `crowdstrike_cloud` — `us-1`, `us-2`, `eu-1`, `us-gov-1` or `us-gov-2` — and `crowdstrike_cid`, the customer ID (32 hexadecimal characters, with or without the checksum). The credential is an API client with read scopes |
+| `sentinelone` | `sentinelone_console` — the console host name (`*.sentinelone.net`). The credential is the API token of a service user |
 | `github` | `github_org`, `github_app_id`, `github_installation_id` — a GitHub App installed on the org; the App private key is the credential. Optional `github_actions_app_id`, `github_actions_installation_id` and `actions_credentials`, set together, name a separate GitHub App for Code Security's writes (pull-request checks and AutoFix); without them the connection's own App is used |
 | `gitlab` | `gitlab_namespace` — the group's full path (or a user namespace); optional `gitlab_base_url` — the https root of a self-managed instance. The credential is an access token with `read_api` + `read_repository` |
 | `bitbucket` | `bitbucket_workspace` — the Bitbucket Cloud workspace slug. The credential is an Atlassian API token with `read:repository:bitbucket`, `read:workspace:bitbucket` and `read:user:bitbucket` |
@@ -159,7 +164,7 @@ not accept is **rejected when you save** rather than silently ignored:
 | `content_class` | data stores only — and not yet populated, see the caveat above. |
 | `label` / `label_key_present` | resources carrying cloud labels. Not honored on `classification.identities`. |
 | `services` / `resource_types` | collection exclusions only. |
-| `region` | accepted on collection exclusions, where it is judged on each row. |
+| `region` / `resource_type` | `classification`, `coverage`, and the `exclusions` collection and scanning lists. On collection exclusions, `region` is judged on each row. |
 | account / name / provider matchers | every surface, including the `exclusions` emission list — which honors *only* these. |
 
 The console's policy editors enforce this per surface and offer live value
@@ -247,8 +252,33 @@ Controls which Cloud Security events reach the organization's event stream:
 | `resource_events` | `cloud_resource.*` inventory change events | off |
 | `finding_events` | `cloud_finding.*` lifecycle events | on |
 | `ops_events` | operational events — `cloudsec.sweep_failed` and the [Code Security events](code-security/reference.md#events) | off |
-| `severity_floor` | drop finding events below this severity (`CRITICAL` … `INFO`); the first-sync summary still counts the whole estate | none |
+| `severity_floor` | drop `cloud_finding.created` and `.updated` events below this severity (`CRITICAL` … `INFO`); `.closed` is always sent, and the first-sync summary still counts the whole estate | none; for container image findings, see the table below |
 | `suppress_first_sync` | emit one summary instead of a per-finding flood on the first / rebuild sweep | on |
+
+Which finding events you get for each `severity_floor`:
+
+| `severity_floor` | Container image findings | All other findings |
+|---|---|---|
+| not set | every severity, or critical and high only where the default limit below applies | every severity |
+| `INFO` | every severity | every severity |
+| `LOW`, `MEDIUM`, `HIGH` or `CRITICAL` | that severity and above | that severity and above |
+
+- **Where the default limit applies:** in some organizations with more than about
+  131,000 open container image findings. LimaCharlie turns it on for an
+  organization together with its complete image findings list. It never turns on
+  by itself when your number of findings grows.
+- **A value you set always wins over the default limit.** Set `INFO` to get every
+  event, including those of medium and low image findings.
+- **With several `emission` records, the highest floor applies.** `INFO` is the
+  lowest, so it has no effect next to a record that sets `HIGH`.
+- **`cloud_finding.closed` is always sent under a floor you set**, whatever the
+  severity, so a finding you were told about never stays open in your tools.
+- **Under the default limit,** an image finding that rises to high arrives as `cloud_finding.created`. One that
+  falls to medium or low arrives as `cloud_finding.closed` with
+  `closed_reason: below_severity_floor`, although it is still open. If a rule
+  resolves cases on that event, see
+  [the variant that skips it](automation.md#findings-cases-automation).
+- **The floor affects events only.** Every finding stays in the console and in the API.
 
 See [Findings are events too](findings.md#findings-are-events-too) for the full
 event taxonomy.
@@ -267,10 +297,13 @@ has no effect on the others. At least one list must be non-empty:
 | `emission` | Matching events are dropped before delivery to the event stream. Only account/name/provider matchers are honored here — an emission rule constrained on labels or tags can never be satisfied by a lean event and so never drops one. |
 
 !!! warning "A collection exclusion deletes the inventory it excludes"
-    Collection exclusion is not just "stop collecting from here". On the next
+    Collection exclusion is not just "stop collecting from here". From the next
     sweep the excluded scope is reported as *covered with zero rows*, so the
-    authoritative diff **deletes the scope's existing inventory rows** (the
-    resulting delete storm is kept out of the event feed). This is deliberate —
+    authoritative diff **deletes the scope's existing inventory rows**, under
+    the same [two-sweep rule](providers.md#when-a-deleted-resource-disappears)
+    as any missing resource: the first sweep under the exclusion keeps them, the
+    second removes them (the resulting delete storm is kept out of the event
+    feed). This is deliberate —
     an excluded scope disappears instead of lingering as stale rows — but it
     means excluding a scope you still want recorded loses that inventory until
     you remove the exclusion and let a sweep repopulate it.
@@ -291,7 +324,8 @@ How a `collection` rule is judged:
   its relationships, so a bucket-name rule removes that bucket's access grants.
   Containers are the exception: a project-name rule does not remove grants made
   at the project level.
-- **A fully excluded type is removed even when the pass was partial or failed.**
+- **A fully excluded type is removed even when the pass was partial or failed**
+  (on the second sweep under the exclusion, as above).
 - **Only deletes the exclusion caused are kept out of the event feed.** A
   resource that is really deleted in the cloud still emits
   `cloud_resource.deleted`.
@@ -340,6 +374,111 @@ rule that could never run is rejected while you can still read the error. Rules
 use a [closed operator
 allowlist](custom-rules.md#the-operator-allowlist), and per-organization bounds
 apply (200 rules, 25 per resource type, 1000 overrides, 512 KiB composed).
+
+### `agent_vulnerabilities` — vulnerabilities on endpoints
+
+Matches the packages your sensors report against known CVEs and records
+`vulnerability` findings: `HIGH` and above, plus any CVE in the CISA Known
+Exploited Vulnerabilities catalog. Off until you create the record, whose body has
+no settings: `{"policy_type": "agent_vulnerabilities", "agent_vulnerabilities": {}}`.
+It needs two things:
+
+- **At least one enabled provider connection.** Matching runs after a
+  connection's collection, at most once every 24 hours per organization.
+- **A recent package inventory.** The policy does not ask sensors for one. It uses
+  the `os_packages` reports of the last 48 hours, which the
+  [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md)
+  extension collects daily by default.
+
+```bash
+cat > endpoint-vulns.json <<EOF
+{"policy_type": "agent_vulnerabilities", "agent_vulnerabilities": {}}
+EOF
+
+limacharlie hive set --hive-name cloudsec_policy --key endpoint-vulns \
+  --oid $OID --input-file endpoint-vulns.json --enabled
+```
+
+The record's `enabled` flag is the only switch. Any key inside the body is
+rejected when you save.
+
+### `vex`: vulnerabilities that do not affect you
+
+A scanner reports a CVE because a vulnerable package is present. Sometimes the CVE
+cannot be exploited in your product, for example because the vulnerable code never
+runs. A `vex` record says so in [OpenVEX](https://openvex.dev/), a standard format,
+with an author and a reason. The matching findings move to the resolution
+`not_affected`. They stay in Cloud Security with the statement as evidence, and
+reopen when you remove the statement.
+
+Use `vex` for "this CVE does not apply". To accept a real risk for a while, use
+[a disposition](findings.md#dispositions) or a `suppression` policy.
+
+```bash
+cat > vex.yaml <<'EOF'
+policy_type: vex
+vex:
+  documents:
+    - name: lodash-template
+      format: openvex
+      document: |
+        {
+          "@context": "https://openvex.dev/ns/v0.2.0",
+          "@id": "https://example.com/vex/2026-001",
+          "author": "security@example.com",
+          "timestamp": "2026-12-01T00:00:00Z",
+          "version": 1,
+          "statements": [
+            {
+              "vulnerability": {"name": "CVE-2021-23337"},
+              "products": [
+                {"@id": "pkg:npm/lodash"}
+              ],
+              "status": "not_affected",
+              "justification": "vulnerable_code_not_in_execute_path",
+              "impact_statement": "None of our code calls the template function."
+            }
+          ]
+        }
+EOF
+
+limacharlie hive set --hive-name cloudsec_policy --key vex-lodash \
+  --oid $OID --input-file vex.yaml --enabled
+```
+
+| Field | Meaning |
+|---|---|
+| `documents` | The VEX documents, from 1 to 64 per record. Statements from all your enabled `vex` records are combined, up to 25,000 per organization. |
+| `documents[].name` | Optional label, unique in the record. |
+| `documents[].format` | `openvex`, or leave it out. CSAF is rejected when you save. |
+| `documents[].document` | The OpenVEX document as JSON text, up to 512 KiB. The whole record can hold 1 MiB. |
+
+How statements apply:
+
+- **Each statement needs a vulnerability, a product, a status and an author.** The
+  author can be set on the document. A statement that lacks one of them is ignored.
+- **Only `not_affected` changes a finding's resolution.** `affected`, `fixed` and
+  `under_investigation` show on the finding as a note.
+- **A statement applies to every finding with that CVE and product**, in the whole
+  organization, not to one finding. To limit it to one resource, use the resource's
+  URN as the product and list the package under that product's `subcomponents`.
+- **The product must match exactly.** Use the package name as it appears on the
+  finding, a package URL (purl), or a resource URN. The version in a purl is
+  ignored. A purl does not match a finding that only has a package name. Operating
+  system packages in container images have no purl, so use the package name there.
+- **A finding that covers several resources or packages** is resolved only when
+  statements cover all of them. Otherwise it stays open for the rest.
+- **The newest statement wins** when several cover the same CVE and product.
+- **Your own triage wins.** A finding that a person or a `suppression` policy already
+  resolved keeps that resolution.
+
+The save checks that the document is valid JSON within the size limit. It does not
+check that it is OpenVEX. A JSON document that is not OpenVEX saves without an error
+and has no effect.
+
+Changes take about 5 to 10 minutes to reach the findings. In the console, use the
+**VEX** tab of **Policies**, or choose **Mark not affected (VEX)…** on a finding to
+have the statement written for you.
 
 ### `sla` — remediation due dates
 

@@ -11,12 +11,12 @@ Configurations can be provided to the adapter in one of three ways:
 
 1. By specifying a configuration file.
 2. By specifying the configurations via the command line in the format `config-name=config-value`.
-3. By specifying the configurations via the environment variables in the format `config-name=config-value`.
+3. By specifying the configurations via the environment variables in the format `config-name=config-value`. This complements the command line and does not replace it: environment variables are read only when at least two configurations are also given on the command line, and they override the command line. They are not read when you use a configuration file.
 
 Here's an example config as a config file for an adapter using the `file` method of collection:
 
 ```yaml
-file: // The root of the config is the adapter collection method.
+file: # The root of the config is the adapter collection method.
   client_options:
     identity:
       installation_key: e9a3bcdf-efa2-47ae-b6df-579a02f3a54d
@@ -77,7 +77,7 @@ file:
 
 The Adapter runtime supports some custom behaviors to make it more suitable for specific deployment scenarios:
 
-- `healthcheck`: an integer that specifies a port to start an HTTP server on that can be used for healthchecks.
+- `healthcheck`: an integer that specifies a port to start an HTTP server on that can be used for healthchecks. Set it at the top level of a configuration file, next to the adapter type and not inside it. It has no effect on the command line, or when the adapter runs as an installed Windows service.
 
 ## Core Configuration
 
@@ -127,17 +127,19 @@ Using a configuration file:
 
 ### Transformation Order
 
-Data sent via USP can be formatted in many different ways. Data is processed in a specific order as a pipeline:
+Data sent via USP can be formatted in many different ways. Data is processed in a specific order as a pipeline. If `events_path` is set, batched events are first [split out of their envelope](#splitting-batched-events), and each of them goes through the steps below:
 
 1. Regular Expression with named capture groups parsing a string into a JSON object.
 2. Built-in (in the cloud) LimaCharlie parsers that apply to specific `platform` values (like `carbon_black`).
 3. The various "extractors" defined, like `EventTypePath`, `EventTimePath`, `SensorHostnamePath` and `SensorKeyPath`.
-4. Custom `Mappings` directives provided by the client.
+4. The fields listed in `drop_fields` are removed.
+5. The `transform`, if there is one, is applied to what is left.
 
 ### Configurations
 
 The following configurations allow you to customize the way data is ingested by the platform, including mapping and redefining fields such as the event type path and time.
 
+- `client_options.mapping.events_path`: for senders that put several events in one JSON message, the path to the list of events. See [Splitting Batched Events](#splitting-batched-events).
 - `client_options.mapping.parsing_re`: regular expression with [named capture groups](https://github.com/StefanSchroeder/Golang-Regex-Tutorial/blob/master/01-chapter2.markdown#named-matches). The name of each group will be used as the key in the converted JSON parsing.
 - `client_options.mapping.parsing_grok:`  grok pattern parsing for structured data extraction from unstructured log messages. Grok patterns combine regular expressions with predefined patterns to simplify log parsing and field extraction.
 - `client_options.mapping.sensor_key_path`: indicates which component of the events represent unique sensor identifiers. Each distinct value creates its own Sensor, for example one per firewall when logs from several devices arrive through the same adapter. The online status of these Sensors follows the adapter and the flow of logs, not the devices; to be alerted when a device stops reporting, see [Alerting on sensors that stop sending data](../troubleshooting/non-responding-sensors.md). It also supports template strings based on each event. Some platforms set the sensor key in their parser; see [Using One Sensor for All Devices](#using-one-sensor-for-all-devices) to report all their events as a single Sensor.
@@ -150,6 +152,34 @@ The following configurations allow you to customize the way data is ingested by 
 - `client_options.mapping.mappings`: *deprecated*
 - `client_options.mapping.transform`: a Transform to apply to events.
 - `client_options.mapping.drop_fields`: a list of field paths to be dropped from the data before being processed and retained.
+- `client_options.mapping.investigation_id_path`: indicates which component of the event holds the value to use as its Investigation ID.
+- `client_options.mapping.sid_replication_path`: indicates which component of the event holds a Sensor ID, or a list of them. The event is also copied to those Sensors, which must already exist in the same Organization. An event that names more than 64 Sensors is not copied to any of them.
+- `client_options.mappings`: a list of mappings, used instead of `client_options.mapping` when one adapter receives several text formats. Each one needs a `parsing_re` or `parsing_grok`. The first mapping whose expression matches a line is applied. If none matches, the first one in the list is used.
+
+### Splitting Batched Events
+
+Some senders put several events in one JSON message, wrapped in an envelope:
+
+```json
+{"jsonrpc": "2.0", "method": "addEvents", "params": {"events": [{"id": 1}, {"id": 2}, {"id": 3}]}, "id": 123}
+```
+
+By default the whole envelope is ingested as a single event. Set `events_path` to the location of the list, as object keys separated by `/`, to ingest each element of the list as its own event:
+
+```yaml
+client_options:
+  mapping:
+    events_path: params/events
+```
+
+It works with every Adapter that receives JSON. An Adapter you run yourself needs version 1.32.61 or later.
+
+- The rest of the mapping applies to the individual events, not to the envelope.
+- Each object in the list becomes an event. Each string is handled like a line of text from the same Adapter, so it goes through `parsing_re` or `parsing_grok` if there is one.
+- If a list mixes objects and strings, all the objects are ingested first, then all the strings.
+- The envelope is ingested unchanged when the path is missing, doesn't lead to a list, or leads to a list that is empty, too large, or holds anything other than objects and strings.
+- Keys are matched exactly. There are no wildcards and no list indexes. The path can have up to 10 keys and 512 bytes.
+- With a `client_options.mappings` list, set `events_path` on each entry of the list.
 
 ### Sensor Identity Declarations
 
@@ -234,7 +264,7 @@ The grok pattern line must start with **message:** , followed by the patterns, a
 
 Custom patterns can be defined using the pattern name as a key
 
-This means that the patterns should not include extracted field names called message as it will conflict with the assumed root of the grok pattern called message.
+A pattern may still extract a field called `message`, for example with `%{GREEDYDATA:message}`. That field is left out of the event only when its value is the whole input line.
 
 ##### Built-in Patterns
 
@@ -460,6 +490,7 @@ This is the list of currently supported index types:
 - `user`
 - `service_name`
 - `package_name`
+- `email`
 
 ### Sensor IDs
 
@@ -505,6 +536,8 @@ To remove an adapter sensor for good, stop the source first: uninstall or stop t
 
 Adapter sensors never produce the [`deleted_sensor`](../../8-reference/platform-events.md#deleted_sensor) deployment event, so an [`undelete sensor`](../../8-reference/response-actions.md#undelete-sensor) rule is not needed to bring them back.
 
+The tags of a deleted sensor are kept for 30 days after its deletion. An adapter that brings its sensor back later than that gets the sensor back without the tags it had before it was deleted, except tags in the reserved `acl:` namespace. Tags an installation key applies are applied when a sensor is first created, not when it comes back, so add the tags the sensor needs again.
+
 ### Discovering adapter types and finding an adapter's sensor
 
 The CLI can enumerate the supported adapter types, describe their configuration schema, and locate the sensor an adapter produced. These commands work for both `cloud-adapter` (the hosted set) and `external-adapter` (the on-prem set); the examples below use `cloud-adapter`.
@@ -549,7 +582,7 @@ Put the mapping and the sample data in one YAML or JSON file:
 - `indexing`: optional, the same content as `client_options.indexing`.
 - `hostname`: optional, the hostname to use when the mapping does not set one. Defaults to `validation-test`.
 
-A request can contain up to 10 MB of sample data (at most 1000 events), 100 mappings and 50 indexing rules, and must be processed within 30 seconds.
+The file can hold up to 10 MB, 1000 sample events, 100 mappings and 50 indexing rules, and processing it must take less than 30 seconds.
 
 Then run it with the platform the adapter uses (`client_options.platform`):
 
@@ -640,11 +673,11 @@ When the request itself is invalid, the command fails with `API error (400)` and
 | No `mapping` or `mappings` section, or an empty one (`mapping: {}`) | Add a mapping with at least one setting, such as `event_type_path`. |
 | `parsing_re` or `parsing_grok` does not compile | Fix the expression. Unbalanced parentheses are the usual cause. |
 | No sample data, or both `text_input` and `json_input` | Provide exactly one of them. |
-| `--platform` is not a known platform | Use the same value as `client_options.platform`, for example `text`, `json` or `cef`. |
+| `--platform` is not a known platform | Use the same value as `client_options.platform`, for example `text`, `json` or `cef`. Validation refuses platforms that have no parser of their own, such as `wiz`, `bitwarden` or `zeek`, although adapters accept them. Validate those with `--platform json`. |
 
 ### Checking the Adapter Configuration
 
-The adapter checks its configuration when it starts, and exits with an error if something is missing or invalid, for example `missing oid`, `missing installation_key` or `missing platform`. It has no dry-run mode. To check a new configuration, run the adapter in the foreground and look for:
+The adapter has no dry-run mode. When it starts with a missing or invalid setting, it exits with an error, either from its own checks or from LimaCharlie refusing the connection. To check a new configuration, run the adapter in the foreground and look for:
 
 1. The `Configs in use` block, which shows the configuration the adapter actually loaded.
 2. A `usp-client connected` line, which means LimaCharlie accepted the connection.

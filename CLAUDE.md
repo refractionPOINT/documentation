@@ -164,6 +164,17 @@ plat == windows and not isolated          # Non-isolated Windows
 ext_plat == windows                       # Carbon Black/Crowdstrike reporting Windows endpoints
 ```
 
+## Capability Index
+
+`docs/capabilities.md` is the one list of everything LimaCharlie can do. AI onboarding assistants read it at runtime instead of keeping their own product lists, so it must stay complete.
+
+- Any PR that adds a product, extension or capability, or changes what one requires, costs or is called, adds or updates its entry in `docs/capabilities.md` in the same PR.
+- Every entry keeps the fixed fields described on the page (What it does, Good fit for, Requires, optional Works with, You provide, Onboarding, Set up, optional Console and CLI, Pricing) and an explicit heading id. `tests/test_capabilities.py` enforces this.
+- **Requires** holds only true prerequisites, all of which are needed. Alternatives ("at least one of"), "such as" lists and per-part dependencies go in **Works with**, which assistants read as "pick what the customer has".
+- Check each **Requires** dependency against the product's own docs page (its Requirements section), not memory.
+- Never put a price on the page. **Pricing** names the product `key` from `GET https://api.limacharlie.io/v1/pricing`, or one of the forms the page defines.
+- Mark an entry `recommended` only when an onboarding assistant should propose it to every new customer who fits. Billing options and specialist billables (sleeper mode, usage-billed sensors, artifact export, payloads, replay, custom branding) are never `recommended`.
+
 ## Documentation Snippet Accuracy
 
 When adding or editing documentation that includes code snippets or commands, verify them against authoritative, PUBLIC sources before publishing. Do not rely on memory.

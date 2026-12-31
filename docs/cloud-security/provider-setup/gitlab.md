@@ -2,7 +2,7 @@
 
 !!! tip "Connecting from the web app?"
     Follow the prerequisites and credential creation instructions below, then
-    return to **Cloud Security → Settings → Providers → Add provider**. Enter
+    return to **Code Security → Settings → Source control → Add provider**. Enter
     the provider IDs under **Configuration** and save the credential using
     **New secret** under **Permissions**. Run **Test Provider**, fix required
     failures, and save. The LimaCharlie CLI examples below are an alternative.
@@ -22,6 +22,16 @@ findings land in the same worklist.
 
 **Auth model:** a GitLab **access token** (group, project or personal) with two read scopes.
 The connector only ever reads: every API call is a `GET`, and a scan's clone is a fetch.
+
+## What we check
+
+- The inventory of projects, for [Code Security](../code-security/index.md).
+- When the connection is a group, whether the group enforces two-factor
+  authentication.
+
+Not checked: group members, tokens, CI/CD variables, protected branches and other
+group or project settings. The branch protection checks that run on GitHub do not
+run on GitLab projects.
 
 ## Prerequisites
 

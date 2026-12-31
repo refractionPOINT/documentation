@@ -16,7 +16,7 @@ Build custom detection logic with automated response actions.
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    You need a valid API key with `dr.list` and `dr.set` permissions.
+    You need a valid API key with `dr.list` and `dr.set` permissions. Deleting a rule also needs `dr.del`, and testing or replaying one through the Replay API needs `insight.evt.get`.
     See [API Keys](../7-administration/access/api-keys.md) for setup instructions.
 
 ### List D&R Rules
@@ -236,7 +236,8 @@ Build custom detection logic with automated response actions.
         Key:          "my-rule",
     })
     enabled := false
-    hc.Add(limacharlie.HiveArgs{
+    // Update without Data changes the metadata only.
+    if _, err := hc.Update(limacharlie.HiveArgs{
         HiveName:     "dr-general",
         PartitionKey: org.GetOID(),
         Key:          "my-rule",
@@ -244,7 +245,9 @@ Build custom detection logic with automated response actions.
         Tags:         existing.UsrMtd.Tags,
         Expiry:       &existing.UsrMtd.Expiry,
         Comment:      &existing.UsrMtd.Comment,
-    })
+    }); err != nil {
+        panic(err)
+    }
     ```
 
 === "CLI"
@@ -263,12 +266,20 @@ Build custom detection logic with automated response actions.
 === "REST API"
 
     ```bash
-    curl -s -X POST "https://api.limacharlie.io/v1/rules/YOUR_OID/test" \
+    # Rules are tested on your organization's Replay host.
+    REPLAY_HOST=$(curl -s "https://api.limacharlie.io/v1/orgs/YOUR_OID/url" \
+      -H "Authorization: Bearer $LC_JWT" | jq -r '.url.replay')
+
+    curl -s -X POST "https://$REPLAY_HOST/" \
       -H "Authorization: Bearer $LC_JWT" \
       -H "Content-Type: application/json" \
       -d '{
-        "rule_name": "my-detection-rule",
-        "events": [{"event": {"FILE_PATH": "c:\\temp\\test.bat"}, "routing": {}}]
+        "oid": "YOUR_OID",
+        "rule_source": {"rule_name": "my-detection-rule"},
+        "event_source": {
+          "stream": "event",
+          "events": [{"event": {"FILE_PATH": "c:\\temp\\test.bat"}, "routing": {"event_type": "NEW_PROCESS"}}]
+        }
       }'
     ```
 
@@ -279,7 +290,7 @@ Build custom detection logic with automated response actions.
 
     replay = Replay(org)
     results = replay.scan_events(
-        events=[{"event": {"FILE_PATH": "c:\\temp\\test.bat"}, "routing": {}}],
+        events=[{"event": {"FILE_PATH": "c:\\temp\\test.bat"}, "routing": {"event_type": "NEW_PROCESS"}}],
         rule_name="my-detection-rule",
         trace=True,
     )
@@ -314,13 +325,21 @@ Build custom detection logic with automated response actions.
 === "REST API"
 
     ```bash
-    curl -s -X POST "https://api.limacharlie.io/v1/rules/YOUR_OID/replay" \
+    REPLAY_HOST=$(curl -s "https://api.limacharlie.io/v1/orgs/YOUR_OID/url" \
+      -H "Authorization: Bearer $LC_JWT" | jq -r '.url.replay')
+
+    curl -s -X POST "https://$REPLAY_HOST/" \
       -H "Authorization: Bearer $LC_JWT" \
-      -H "Content-Type: application/x-www-form-urlencoded" \
-      -d "rule_name=my-detection-rule" \
-      -d "start=1700000000" \
-      -d "end=1700086400" \
-      -d "dry_run=true"
+      -H "Content-Type: application/json" \
+      -d '{
+        "oid": "YOUR_OID",
+        "rule_source": {"rule_name": "my-detection-rule"},
+        "event_source": {
+          "stream": "event",
+          "sensor_events": {"start_time": 1700000000, "end_time": 1700086400}
+        },
+        "is_dry_run": true
+      }'
     ```
 
 === "Python"
@@ -440,6 +459,25 @@ Build custom detection logic with automated response actions.
     limacharlie dr import --input-file rules.yaml --dry-run
     limacharlie dr import --input-file rules.yaml
     ```
+
+---
+
+## When a Rule Matches Too Often
+
+A rule that matches 12,000 times within a minute on one LimaCharlie server is paused on that server. Events handled by that server are no longer checked by this rule. Your other rules keep running, and so does this rule on the other servers, so it may still produce some detections. It stays paused there until you save it again or that server restarts, which can take hours. Rules that use the `output` action have no such limit, because they are made to forward many events.
+
+Rules on [scheduled events](../8-reference/schedule-events.md) (`target: schedule`) have a different limit, because those events come in bursts. Such a rule is paused on a server once it has acted on 1,230,000 scheduled events there within an hour, however fast they came. An event for which suppression holds back all of the rule's actions does not count.
+
+When this happens to a rule you wrote, an error appears in the web app, next to the rule and under **Platform Logs** > **Errors**. You can also list it with `limacharlie org errors`. The mark next to the rule disappears after 30 minutes, although the rule can stay paused for hours. The error under **Platform Logs** stays longer, so check there.
+
+To fix it:
+
+1. **Make the rule narrower.** Add conditions so that it matches only what you want to act on: a path, a command line, a tag, or an exclusion for the program that sets it off.
+2. **Save the rule.** That turns it back on right away. For a rule on scheduled events, detections can take up to an hour to come back. If it is still too wide, it is paused again and the error comes back with a new time.
+
+[Suppression](../8-reference/response-actions.md#suppression) does not lower the count of matches per minute. It limits how often a rule's actions run, and a match counts even when its actions are suppressed. Rules on scheduled events are the exception: there, adding suppression to each of the rule's actions does lower the count.
+
+The error does not clear when you save the rule. Dismiss it under **Platform Logs** > **Errors**, or let it expire 7 days after it was last reported.
 
 ---
 

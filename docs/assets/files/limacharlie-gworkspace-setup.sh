@@ -36,6 +36,7 @@ SCRIPT_NAME="limacharlie-gworkspace-setup.sh"
 SCOPE_DIRECTORY="https://www.googleapis.com/auth/admin.directory.user.readonly"
 SCOPE_MAIL_MODIFY="https://www.googleapis.com/auth/gmail.modify"
 SCOPE_MAIL_FULL="https://mail.google.com/"
+SCOPE_GROUP_MEMBERS="https://www.googleapis.com/auth/admin.directory.group.member.readonly"
 GMAIL_PUSH_SA="gmail-api-push@system.gserviceaccount.com"
 
 PROJECT=""
@@ -44,6 +45,7 @@ SA_NAME="limacharlie-mail"
 TOPIC="mailsec-gmail-push"
 SUBSCRIPTION="mailsec-gmail-push-sub"
 BANNERS=""
+GROUP_SCOPE=""
 KEY_FILE="limacharlie-gworkspace-credential.json"
 OID="${LC_OID:-}"
 SECRET_NAME="gws-mail"
@@ -69,6 +71,8 @@ Google Cloud:
   --subscription NAME    Pub/Sub pull subscription (default: $SUBSCRIPTION)
   --banners              Also request https://mail.google.com/ (warning banners
                          and reporter replies). Broader access; optional.
+  --groups               Also request admin.directory.group.member.readonly, needed
+                         only when the connection is scoped by include_groups.
   --key-file PATH        Where the credential JSON is written
                          (default: ./$KEY_FILE)
   --allow-policy-exception
@@ -114,6 +118,7 @@ while [ $# -gt 0 ]; do
     --topic) TOPIC="${2:-}"; shift 2 ;;
     --subscription) SUBSCRIPTION="${2:-}"; shift 2 ;;
     --banners) BANNERS=1; shift ;;
+    --groups) GROUP_SCOPE=1; shift ;;
     --key-file) KEY_FILE="${2:-}"; shift 2 ;;
     --oid) OID="${2:-}"; shift 2 ;;
     --secret-name) SECRET_NAME="${2:-}"; shift 2 ;;
@@ -246,6 +251,7 @@ TOPIC_PATH="projects/$PROJECT/topics/$TOPIC"
 SUB_PATH="projects/$PROJECT/subscriptions/$SUBSCRIPTION"
 SCOPES="$SCOPE_DIRECTORY,$SCOPE_MAIL_MODIFY"
 [ -n "$BANNERS" ] && SCOPES="$SCOPES,$SCOPE_MAIL_FULL"
+[ -n "$GROUP_SCOPE" ] && SCOPES="$SCOPES,$SCOPE_GROUP_MEMBERS"
 
 WORKDIR="$(mktemp -d)"
 

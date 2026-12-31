@@ -23,16 +23,25 @@ collected data; an empty findings list does not by itself prove collection worke
   connections if those actions are unavailable. Subscribing requires
   `billing.ctrl` and `user.ctrl`; testing requires `cloudsec.set`.
 
-!!! info "Free trial"
-    Free-tier organizations can connect up to **2 providers** for a **14-day**
-    collection trial, starting when Cloud Security is enabled. Prepare provider
-    access first. At trial expiry, or when exceeding the connection limit,
-    affected collection pauses. Review the status in **Settings → Providers**
-    and the trial information in Overview before expanding your setup.
+!!! info "Free tier: no trial, no expiry"
+    Free-tier organizations (a configured sensor quota of **2 or less**) use
+    Cloud Security for free, forever, within limits that apply across all
+    connections: **10 user accounts**, **250 other resources** and **5
+    connections**, each connection covering a single AWS account, Google Cloud
+    project, Azure subscription or Oracle Cloud compartment. It is enough for a home lab or learning
+    environment. A connection that would go over a limit is paused rather than
+    partly synced, and the reason is shown on the connection. Review the status
+    in **Settings → Providers** and the usage shown in Overview before expanding
+    your setup. See
+    [free tier and limits](free-tier.md).
 
 ## 1. Enable Cloud Security
 
-Open **Extensions → Cloud Security** and select **Subscribe**. Then open
+Open **Extensions → Cloud Security** and select **Subscribe**. On a paid
+organization, subscribing is the purchase: [[price:cloud_security]] per
+organization per month at list price (see
+[security product billing](../7-administration/billing/security-products.md)).
+Then open
 **Cloud Security** from your organization's sidebar. You may also arrive here
 through Cloud Security signup after creating your organization.
 
@@ -61,6 +70,7 @@ and how to fix provider-specific errors. Common starting points:
 | AWS resources in an account | [AWS](provider-setup/aws.md) |
 | Resources in a Google Cloud project | [Google Cloud](provider-setup/gcp.md) |
 | Resources in an Azure subscription | [Azure](provider-setup/azure.md) |
+| Resources in an Oracle Cloud (OCI) tenancy or compartment | [Oracle Cloud](provider-setup/oci.md) |
 | Microsoft directory users and access, without an Azure subscription | [Microsoft Entra ID](provider-setup/entra.md) |
 | Google Workspace users and configuration | [Google Workspace](provider-setup/google-workspace.md) |
 | GitHub repositories and organization | [GitHub](provider-setup/github.md) |
@@ -138,7 +148,7 @@ to inspect **Status**, **Resources**, and **Last sync**.
 |---|---|
 | Queued or in progress | Allow time for collection. Large accounts take longer than small ones. |
 | Failed | Read the provider error, edit the connection or grants, and run Test Provider again. |
-| Trial/limit pause | Check your trial standing and provider count. Re-entering credentials will not remove a plan limit. |
+| Paused over a free-tier limit | Read the message on the connection (a user or resource limit, a scope that spans several accounts, projects or subscriptions, or more than 5 connections) and check your usage against the [free-tier limits](free-tier.md). Re-entering credentials will not remove a plan limit. Upgrading resumes the connection within about 15 minutes. |
 | Completed, with resources | Open Inventory and confirm a resource you recognize. |
 | Completed, but no expected resources | Check account/project IDs, scope, and optional permission failures. A successful credential check does not guarantee access to everything you intended. |
 

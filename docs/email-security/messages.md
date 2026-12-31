@@ -46,7 +46,7 @@ scope to its default.
 
 | Filter | Notes |
 |---|---|
-| `verdict` | Repeatable: `malicious`, `suspicious`, `graymail`, `benign`, `unknown` |
+| `verdict` | Repeatable: `malicious`, `suspicious`, `graymail`, `benign`, `unknown`, `error` |
 | `severity` | Repeatable threat severity: `informational`, `low`, `medium`, `high`, `critical` |
 | `disposition` | Repeatable analyst disposition: `malicious`, `spam`, `graymail`, `benign`, `simulation`; `none` selects copies without a disposition |
 | `state` | Repeatable: `delivered`, `quarantined`, `trashed`, `restored`, `bannered`, `spam`. `spam` is a message in the provider's spam folder: one the provider had already filed there when it was collected, or one moved there by `move_to_spam` |
@@ -58,7 +58,6 @@ scope to its default.
 | `sender_root_domain` | One sender registrable domain |
 | `campaign_id` | The members of one campaign |
 | `group_id` | Every indexed recipient copy of one hardened message group |
-| `severity` | Repeatable threat severity: `informational`, `low`, `medium`, `high`, `critical` |
 | `link_domain` | Messages linking to this **registrable root** domain (`evil.example`, not `login.evil.example`) |
 | `attachment_sha256` | Messages carrying an attachment with this hash |
 | `user_reported` | Tri-state — see below |
@@ -242,6 +241,19 @@ Opening a row shows what the engine decided and why:
   and recipients, authentication results, the links table with display/href
   mismatches highlighted, attachments and their explosion tree, and the thread
   segmentation.
+- **Transport & signing crypto** — the cryptography the message reports about
+  itself, for [post-quantum readiness](../1-getting-started/post-quantum-readiness.md).
+  It lists each relay hop with its transport (TLS, plaintext or unknown), the TLS
+  version, cipher and key-exchange group the hop's header reports, and each DKIM
+  and ARC signature with its algorithm and key size, beside a roll-up of the
+  weakest hop and signature. Anything `legacy` (plaintext SMTP, TLS older than
+  1.2, a SHA-1 signature, an RSA key under 2048 bits) is highlighted. The section
+  says the values are as reported by headers: a hop or signature is what a
+  header claims, not something LimaCharlie measured. Messages stored before the
+  fields existed show a "not recorded" state instead. It is informational: it
+  never changes the verdict, and it is not a queue filter. Read the same data in
+  the [`crypto` object](rule-reference.md#crypto) of the message model, in rules
+  and through the API.
 - **The sender profile card** — this organization's history with the sender.
 - **The action timeline** — every audited action on this message.
 - **Remediation controls**, driven by the message's current placement: the
@@ -292,12 +304,12 @@ messages" only means something alongside the window it looked at.
 
 ## Actions
 
-Six typed actions apply to a single message. Each is idempotent, performed at the
+Seven typed actions apply to a single message: the six below and [`release_message`](#release-a-message). Each is idempotent, performed at the
 provider, and audited.
 
 | Action | Effect |
 |---|---|
-| `quarantine_message` | Out of the inbox into a product-owned quarantine location, restorable. On Microsoft 365 the location is a hidden folder, so the user does not see the message. On Google Workspace it is a visible `LC Quarantine` label, so the user can still find the message under that label |
+| `quarantine_message` | Out of the inbox into a product-owned quarantine location, restorable. On Microsoft 365 the location is a hidden folder, so the user does not see the message. On Google Workspace it is a visible `LC Quarantine` label, so the user can still find the message under that label. On IMAP mailboxes it is an `LC Quarantine` folder (a label on Gmail), visible to the user |
 | `trash_message` | To the provider's recoverable trash |
 | `move_to_spam` | To the provider's junk/spam location |
 | `restore_message` | Back to where it was before we moved it, falling back to the Inbox when that is unknown or was the provider's spam folder |
@@ -314,7 +326,8 @@ The per-provider mechanics differ and are documented in
     in the label list and in message lists, so the user can open the label and
     read the message. If your process assumes the recipient cannot reach a
     quarantined message, that holds for Microsoft 365 mailboxes only. On
-    Workspace, treat quarantine as "out of the inbox", and use `trash_message`
+    Workspace and IMAP mailboxes (where the folder or label is also visible),
+    treat quarantine as "out of the inbox", and use `trash_message`
     if you need the message out of the user's normal view.
 
 ```bash
@@ -326,7 +339,7 @@ Actions require `mailsec.act`.
 
 Two more actions, `submit_sample` and `withdraw_sample`, do not touch the message's
 placement: they copy it to LimaCharlie to help improve detection, or delete that copy.
-They are opt-in, only a person can run them, and alert-only mode does not withhold them. See
+They are opt-in, only a person or an API key can run them, and alert-only mode does not withhold them. See
 [Sample Submission](sample-submission.md).
 
 To act on many messages at once — a filtered page of this queue, or a selection
@@ -475,7 +488,7 @@ nothing here. A refused download is still recorded in the action audit and as an
 | `entity.mailbox_address` | The mailbox the message was read from |
 | `mtd.content` | `mdm` or `eml` |
 | `mtd.actor_kind` | The kind of credential behind `ident`: `user` for an interactive session, `user_api_key` for a user's personal API key, `org_api_key` for an organization API key, or `unknown` when the request carried no identity |
-| `mtd.provider` | `m365` or `gworkspace`, as indexed for the message |
+| `mtd.provider` | `m365`, `gworkspace` or `imap`, as indexed for the message |
 | `mtd.verdict` | The message's verdict at the time of the read |
 | `mtd.mdm_source` | `mdm` reads only: `stored` for the model the engine judged with, `eml_reparse` for a fresh parse of the raw copy. See [Which model you are looking at](#which-model-you-are-looking-at) |
 | `mtd.bytes` | `eml` reads only: the size of the download |
@@ -490,7 +503,8 @@ tell an analyst's console session apart from an automation or an
 ### Finding the events
 
 Reading the audit log needs the `audit.get` permission. In the web console, open
-**Audit Logs** in the organization and filter on the event type. From the CLI:
+**Platform Logs** in the organization, then the **Audit** tab, and filter on the
+event type. From the CLI:
 
 ```bash
 limacharlie audit list --event-type mailsec_message_content_read \
