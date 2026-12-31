@@ -51,7 +51,7 @@ No. The quota counts sensors that are connected at the same time, and any sensor
 
 ### What happens when the quota is full?
 
-A sensor that tries to connect while the quota is full is told to wait and try again later. Nothing is uninstalled. The platform emits a [`sensor_over_quota`](../../8-reference/platform-events.md) event each time, which you can alert on. Raise the quota and the waiting sensors connect on their next attempt.
+A sensor that tries to connect while the quota is full is told to wait and try again later. The wait grows each time it retries while the organization is still over quota. Nothing is uninstalled. The platform emits a [`sensor_over_quota`](../../8-reference/platform-events.md) event each time, which you can alert on. Raise the quota and the waiting sensors connect on their next attempt, which can take a while if they have been waiting for some time.
 
 ### Which sensors count toward the quota?
 

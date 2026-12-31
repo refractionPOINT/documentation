@@ -19,8 +19,6 @@ An Organization that is already on a paid plan changes its quota in the **Sensor
 
 There are no licenses to assign, and the two free sensors are not added on top of a paid quota: for 50 endpoints, set the quota to 50. See [Upgrade to a Paid Plan](../../7-administration/billing/upgrade.md) for pricing, what you pay and when, and how the quota works.
 
-![billing 1](../../assets/images/billing-1.png)
-
 ## What is the Cost of Deploying Payloads via LimaCharlie?
 
 Payload pricing is provided via our [pricing page](https://limacharlie.io/pricing) and the [Pricing API](../../7-administration/billing/pricing-api.md). For example, assume deploying Payloads via LimaCharlie costs [[price:payloads]] per 1 GB of data sent (the standard list price). A 1GB payload sent to 10 endpoints is 10 GB sent, billed at [[price:payloads]] per GB.
