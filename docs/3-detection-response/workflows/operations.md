@@ -67,7 +67,8 @@ request. No run is in this list and in that of `--state failed_any`. With
 that the run waits for, the first to expire first. They include approvals
 inside a map or a group, and those of the child runs it waits for, at any
 depth. An approval of a child run has `run_id`: read and decide it with that
-ID. `more_approvals: true` says that the run waits for more than the list
+ID. An approval of an `extension.request@1` has `extension` and `action`, what
+it would call. `more_approvals: true` says that the run waits for more than the list
 holds. These fields are absent when they are not known. Absent never means
 zero or no.
 
@@ -379,7 +380,9 @@ oldest first. A write that went out again after a lost reply is still one item.
 
 `target_label` is what the write acts on, as the approval showed it, and
 `target_sensor` the sensor. Without `workflow.approve`, a change has
-`targets_withheld: true` instead. `ai_asks` names the
+`targets_withheld: true` instead. A change of an `extension.request@1` has
+`extension` and `action`, what it called. The author wrote both into the
+workflow, so they are no target and stay there with `targets_withheld`. `ai_asks` names the
 [AI questions](requests.md#ask-an-ai-agent) whose answer the change may depend
 on. `counts` are those of the whole run, the same on every page. Counting
 stops after 10,000 rows of writes, where the promise to undo a write is a row
@@ -522,7 +525,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `gateway_refused`, `request_refused` | The API gateway or the extension is older than the engine and does not take the action yet. Nothing was written. | Wait until the region updates it, then start again |
 | `unknown` | A read got no usable answer. A [`w.poll`](language.md#ask-until-it-is-ready) ends so when none of its checks got one in time. | Start again, or [recover the step](#recover-a-failed-run) |
 | `not_ready` | A `w.poll` ran out of time, and no answer met its condition | Give the poll more time, or check the service |
-| `http_refused` | An outside service answered a [`http.get@1`, `http.query@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page shows what the service said. Fix the request or the account, and start again |
+| `http_refused` | An outside service answered a [`http.get@1`, `http.query@1` or `http.send@1`](http.md#outcomes) with a 4xx status | The run page and `run io` show what the service said, when the policy allows [step values](data.md#step-values). Fix the request or the account, and start again |
 | `redirect_refused` | An `http.get@1` or `http.query@1` got a redirect, which is never followed | Point the connection or the path at the final address |
 | `address_refused`, `no_ipv4_address` | The host resolves to an address that is [not public](http.md#where-it-connects), or has no IPv4 address. Nothing was sent. | Check the host and its DNS |
 | `capacity_busy` | The organization's or the host's [call limit](http.md#limits), or that of [extension calls](extensions.md#limits), stayed full until the step's time ran out, or, with the `detail_code` `service_asked_to_wait`, the service had [asked to wait](http.md#when-the-service-says-429) for longer than that. Nothing was sent. | Start again later, or give the step more time |
@@ -640,8 +643,9 @@ needs a resolution if there is one, then a cancelled one, then one that is
 still going. A step whose jobs all completed has no `reason`, even if one was
 retried or recovered.
 
-`run io` returns a step's input and output, when the policy allows it; see
-[Step values](data.md#step-values). With `--step-id`, it reads another step of
+`run io` returns a step's input and output, when the policy allows it, and
+for a step that ended `http_refused` or `extension_refused` what the service
+or the extension said (`response`); see [Step values](data.md#step-values). With `--step-id`, it reads another step of
 the same job. To review the plan before deploying, render it offline with [`workflow graph`](testing.md#render-the-plan).
 
 ## Health
@@ -1478,13 +1482,32 @@ This works for every deployed workflow, without a new build.
 
 When the flow reads fields of the action's answer later, enter them.
 `limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID" --state needs_resolution`
-shows them. The job's `answer_fields` lists them, with `pointer`, `required` and a JSON
-`schema`. An empty list means `applied` needs no answer. Both sides of a
-branch count. A field the flow reads with `.get()` is not required. A flow
-that passes the whole answer on, reads more than 32 fields, or reads it in
-ways that can each pick another part (one value from more than 64 places of
-the answer, or more than 4,096 member names in one step), needs all of it, with the pointer `""`. Give the answer with `--answer`, or
-in a file with `--answer-file`:
+shows them. The job's `answer_fields` lists them, with `pointer`, `required`,
+`some_paths` and a JSON `schema`. An empty list means `applied` needs no
+answer. Nobody has to make up a value that the action didn't give them:
+
+| Field | The flow reads it | An answer without it |
+| --- | --- | --- |
+| `required` | without a default, on every path from here to an end of the flow | is refused |
+| `some_paths` | without a default, and at least one path to an end does not | is taken, and the receipt's `answer_missing` names the field |
+| neither | only with a default (`.get()`) | is taken: the flow uses its default |
+
+Workflows looks at the plan, not at the way the run will take. A path goes
+along the plan from the step's success to an end of the flow, or of the
+`w.map` or `w.group` that the step is in. Both sides of a branch count, and so
+do the ways to a handler (`except Failed`, a denial, a timeout). An end by
+`raise` reads no return value. The right side of an `and` or `or` is read on
+some paths only.
+
+When the run later takes a path that reads a field in `answer_missing`, that
+step fails as it would with an answer of the service that lacks the field:
+`invalid_input`, and `detail` names it.
+
+A flow that passes the whole answer on needs all of it, with the pointer `""`.
+So does one that reads more than 32 fields, or reads it in ways that can each
+pick another part (one value from more than 64 places of the answer, or more
+than 4,096 member names in one step). Give the answer with `--answer`, or in
+a file with `--answer-file`:
 
 ```bash
 limacharlie --oid "$OID" workflow run reconcile --run-id "$RUN_ID" --outcome applied \
@@ -1520,7 +1543,7 @@ run has `findings`, with `count` and `contradicted`.
   gets an event at the step.
 - An action that another run sent under the same operation key is settled
   in that run, and the refusal names it. The runs that wait for it then go
-  on by themselves. A run that reads a field nobody entered waits with
+  on by themselves. A run that requires a field nobody entered waits with
   `answer_needed`: enter what is missing there, and what is known already
   stays. It waits until the deadline of its run or its map. Then, or when it
   is cancelled, it ends by itself, and the action counts as applied.
@@ -1669,7 +1692,9 @@ nothing of it is held, although its last action may have gone out. It has
 ### Decide what to send
 
 `workflow held list` shows the held actions. Those that would reconnect an
-isolated host come first: the host stays isolated until you decide.
+isolated host come first: the host stays isolated until you decide. A held
+`extension.request@1` has `extension` and `action`, as in
+[`run changes`](#see-what-a-run-changed).
 
 ```bash
 limacharlie --oid "$OID" workflow held list

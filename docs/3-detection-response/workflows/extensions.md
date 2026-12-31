@@ -271,7 +271,7 @@ nothing reached the extension.
 | Reason | Meaning |
 | --- | --- |
 | `extension_refused` | The extension says that it did nothing. `response.message` has its words. |
-| `extension_not_found` | The organization is not subscribed to such an extension. |
+| `extension_not_found` | The organization is not subscribed to such an extension, or the extension was deleted. |
 | `extension_action_unknown` | The extension has no such action any more. |
 | `extension_parameter_unknown` | The action has no such parameter, or lacks one that it needs. |
 | `extension_secret_refused` | A parameter has a Secret where none may be, or lacks its reference; see [Secrets](#secrets). |
@@ -313,7 +313,8 @@ so that workflows can call it with `extension.read@1`.
 A release is refused with `REFERENCE_INVALID` on `extensions` when a check
 fails, and with `ENGINE_UNAVAILABLE` when the subscriptions or a schema
 cannot be read just then. Before a send, what cannot be read makes the step
-wait with `destination_busy`. Nothing goes out unchecked.
+wait with `destination_busy`, except for an extension that was deleted: its
+step ends at once with `extension_not_found`. Nothing goes out unchecked.
 
 ## Limits
 
@@ -333,6 +334,12 @@ parameters, the names of its Secrets, whether it reads (`read`) or needs an
 approval (`approval`), and `run_chooses` or `code_chooses` where the run or an
 activity's code fills `data`. The history of a run has the action, the sizes
 and the time, and nothing of `data` or of the answer.
+
+The lists of approvals that wait (`pending_approvals`), of what a run changed
+(`run changes`) and of [held actions](operations.md#decide-what-to-send) name
+the `extension` and the `action` of each request. The author wrote both, so
+they stay there when the targets are withheld. What the extension said when it
+refused a step is in [`run io`](data.md#step-values).
 
 ## Tests
 
