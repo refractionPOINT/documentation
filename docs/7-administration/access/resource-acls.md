@@ -205,6 +205,7 @@ acl_scopes:
 - Changing `acl_scopes` requires `acl.set` or membership in every scope in the new list. Removing all scopes requires `acl.set`.
 - Editing other parts of the rule does not require membership, as long as `acl_scopes` is unchanged. Include `acl_scopes` whenever you rewrite the whole rule. `limacharlie dr set --detect ... --respond ...` writes only `detect` and `respond`, which counts as removing every scope.
 - The rule's scopes are forwarded to the extension, which uses them to decide what the request may reach.
+- A workflow that a rule starts reads with its own API key, which needs membership in the scope to read the sensor's content. Its run stays [restricted to the scope](../../3-detection-response/workflows/operations.md#restricted-runs): others who may read the workflow's runs see that it ran, not what it is about.
 - `report` and `task` actions are not affected. Their results go through channels that are already gated.
 - A refused action does not disable the rule. The refusal shows up as a rate-limited org error naming the rule, the action and the scope, and the rule keeps running for the sensors it is allowed to act on.
 
