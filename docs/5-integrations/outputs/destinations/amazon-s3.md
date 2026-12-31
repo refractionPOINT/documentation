@@ -15,7 +15,7 @@ If you have your own visualization stack, or you just need the data archived, yo
 - `dir`: the directory prefix
 - `is_no_sharding`: with `is_indexing`, do not add a shard directory at the root of the files generated.
 - `is_json_list`: if set to "true", each file is a JSON list instead of newline-separated JSON.
-- `is_force_path_style`: if set to "true", use path-style URLs (`https://endpoint/bucket/key`). Some S3-compatible services set through `endpoint_url` need it.
+- `is_force_path_style`: if set to "true" or "1", use path-style URLs (`https://endpoint/bucket/key`). Some S3-compatible services set through `endpoint_url` need it.
 
 Example:
 

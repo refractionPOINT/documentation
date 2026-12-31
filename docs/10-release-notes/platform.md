@@ -11,7 +11,7 @@ Release notes for platform announcements, the command line interface and the SDK
 
 Some output settings could be saved but did nothing. They now work, so an output that has one of them changes what it sends.
 
-#### What changes in your outputs
+#### Breaking Changes
 
 - **Azure Storage Blob**: an output with a `dir` now writes its files into that folder. Before, it wrote them to the root of the container.
 - **Slack**: an output with a `custom_transform` now shows the result of the transform in the message's attachment. Before, it showed the whole record.
