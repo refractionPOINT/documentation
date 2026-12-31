@@ -144,9 +144,10 @@ limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
 returned: `{"flag": true}`. Add `--step-id` to read another step.
 
 Start another run with
-`{"flag": false}` and check that it takes `skip`. In the console, open the
-workflow in **All workflows** and select **Canvas** to see the plan. Open the run in
-**Runs** to see the same plan with a state on each step.
+`{"flag": false}` and check that it takes `skip`: `workflow run graph` shows
+the `skip` step. Once Workflows opens, the console shows the same: open the
+workflow in **All workflows** and select **Canvas** to see the plan, and open
+the run in **Runs** to see the plan with a state on each step.
 
 ## Next steps
 

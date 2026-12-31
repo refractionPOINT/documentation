@@ -5,7 +5,8 @@ description: Write automation as a tested Python project, deploy it as two Hive 
 # Workflows (experimental)
 
 Workflows is in development and not yet open to customers. Its console pages
-are hidden, and no role includes its permissions.
+are hidden, and no role includes its permissions. The console steps in these
+pages apply once it opens.
 
 Use Workflows to automate a response that spans several steps or needs to
 wait. A workflow can batch the detections of one host for 15 minutes, score
