@@ -11,7 +11,12 @@ Supported providers:
 | Google Gemini | `google` | Google AI Studio API key, or a Vertex AI service account | `gemini-3.7-flash` |
 | OpenRouter | `openrouter` | OpenRouter API key | `openai/gpt-5-mini` |
 
-Everything on this page applies to **user sessions** (the AI Terminal and user-owned chats). Organization-owned agents started from D&R rules or `ai_agent` Hive records run on Claude by default; the [`ai start-session`](cli.md#limacharlie-ai-start-session) CLI's `--provider` and `--credential` overrides can launch a record's agent on any of the providers above, while storing the provider choice on the record itself is still rolling out. See [D&R-Driven Sessions](dr-sessions.md), and [Alternative AI Providers](alternative-providers.md) for running Claude through AWS Bedrock or Google Cloud Vertex AI.
+The managed Claude default is Claude Opus 5.6. SOC Bots with no model set use it too. On AWS Bedrock the [default can differ](alternative-providers.md#default-opus-model-on-bedrock).
+
+!!! note "Anthropic API keys with zero data retention"
+    Claude Opus 5.6 requires 30-day data retention at Anthropic, unless Anthropic has approved your organization to use it with zero data retention. Without that approval, sessions that name no model or use `opus` fail with an error from Anthropic. Set the model to `claude-opus-5-5`, which does not have this requirement.
+
+Everything on this page applies to **user sessions** (the AI Terminal and user-owned chats). Organization-owned agents started from D&R rules or `ai_agent` Hive records run on Claude by default. To run one on another provider, set `provider` and `credentials` on the record. The [`ai start-session`](cli.md#limacharlie-ai-start-session) CLI's `--provider` and `--credential` options override them for a single run. See [D&R-Driven Sessions](dr-sessions.md), and [Alternative AI Providers](alternative-providers.md) for running Claude through AWS Bedrock or Google Cloud Vertex AI.
 
 Credentials are bring-your-own-key: LimaCharlie stores them encrypted, bound to your user identity, and uses them only to run your sessions. You are billed directly by the provider. You can connect several providers at the same time and pick one per session profile.
 
@@ -162,7 +167,7 @@ Where to set it:
 - On a [session profile](user-sessions.md#profile-options) (`effort`), used by every session started from that profile.
 - On a single user session, with `effort` on [`POST /v1/sessions`](api-reference.md#create-session) or `--effort` on [`limacharlie ai chat`](cli.md#limacharlie-ai-chat). This overrides the profile's level for that session.
 - On a [SOC bot](soc-bots.md#your-own-bots-and-groups), in its **Advanced configuration**.
-- On an API session, as `effort` inside the inline `profile` of `POST /v1/api/sessions`, or with `--effort` on [`limacharlie ai start-session`](cli.md#limacharlie-ai-start-session).
+- On an API session, as `effort` inside the inline `profile` of [`POST /v1/api/sessions`](api-reference.md#create-organization-session), or with `--effort` on [`limacharlie ai start-session`](cli.md#limacharlie-ai-start-session).
 - On an [`ai_agent` Hive record](dr-sessions.md#ai-agent-record-fields) (`effort`), used by every session started from the record: the [`start ai agent`](dr-sessions.md#the-start-ai-agent-action) D&R action in definition mode, `limacharlie ai start-session --definition`, and the console's agent runs. An [inline profile](dr-sessions.md#inline-profile) in a D&R rule takes `effort` as well. A record with any other value is refused when you save it. The `ask ai` operator ignores the field.
 
 The level is fixed for the session's life: a session resumed from hibernation keeps it. A [fork](api-reference.md#fork-session) takes its level from the same place as its model, which is the fork's profile for Claude sessions and the source session for other providers.
@@ -186,7 +191,8 @@ When you set no effort, the model runs at its own default. AI Sessions run Claud
 | Model | Default effort |
 |-------|----------------|
 | Claude Fable 5 and Fable 5.1 | `high` |
-| Claude Opus 5.5 (the `opus` alias) | `medium` |
+| Claude Opus 5.6 (the `opus` alias) | `medium` |
+| Claude Opus 5.5 | `medium` |
 | Claude Opus 5 | `high` |
 | Claude Opus 4.8 | `high` |
 | Claude Opus 4.7 | `xhigh` |

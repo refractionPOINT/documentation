@@ -113,7 +113,7 @@ Workflow once the groups exist:
 Some permissions are sensitive enough that nobody should hold them all the time. `sensor.task`, which sends commands to sensors, is the usual example. An Organization Group makes a good break-glass mechanism for it:
 
 1. Create the `active-responders` group with `sensor.task` as its only permission, and add every customer org to it.
-2. Leave its member list empty. Leave `sensor.task` out of the `analysts` group too, or the group grants nothing new. Narrower tasking permissions such as `sensor.task.read` are separate; leave them out as well if responders should be the only ones who send commands to sensors.
+2. Leave its member list empty. Leave `sensor.task` out of the `analysts` group too, or the group grants nothing new.
 3. When an incident starts, a group owner adds the responder to the group. When the engagement ends, the owner removes them.
 
 Each addition and removal is recorded in the group's activity log (`limacharlie group logs --gid <group_id>`, or **Activity Logs** on the group's page), which gives you an audit trail of who could task sensors and when. What the responder did is in each organization's audit log.

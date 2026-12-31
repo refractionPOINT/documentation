@@ -9,7 +9,7 @@ limacharlie deception config get --output yaml --oid "$OID" > ext-deception.yaml
 limacharlie deception config set --input-file ext-deception.yaml --oid "$OID"
 ```
 
-`config get` prints the whole record: the configuration under `data`, its metadata and its etag. Edit `data` and give the file back to `config set`: the etag makes the save a compare-and-set, refused without overwriting anything if someone saved the record since you read it. `config set` also takes a file holding only the configuration (`schema_version`, `policies`, `templates`, ...). These commands are in the LimaCharlie CLI from version 5.14.0; with an older CLI, use `limacharlie extension config-get --name ext-deception` and `limacharlie extension config-set --name ext-deception --input-file <file>`.
+`config get` prints the whole record: the configuration under `data`, its metadata and its etag. Edit `data` and give the file back to `config set`: the etag makes the save a compare-and-set, refused without overwriting anything if someone saved the record since you read it. `config set` also takes a file holding only the configuration (`schema_version`, `policies`, `templates`, ...). These commands are in the LimaCharlie CLI from version 5.15.0; with an older CLI, use `limacharlie extension config-get --name ext-deception` and `limacharlie extension config-set --name ext-deception --input-file <file>`.
 
 You can also edit the record in the web app: the **Policies** tab edits policies (a policy's mode is in the policy editor), the **Templates** tab edits templates and copies them from the Template library, and the **Settings** tab edits the reader allowlists and link previews, and copies the whole record as YAML with the CLI lines that apply it. A save from the web app keeps every field the page does not show (`schema_version`, `key_sources`, `drops`, `custom_domains`, and any field a newer release adds). Tokens made in the **Tokens** tab are not part of the record; tokens you declare under `drops` are. The extension validates a save the same way, and a save that conflicts with a newer version is refused without overwriting it.
 
@@ -193,8 +193,8 @@ This is the complete `kubeconfig-backup` library template. Every name written in
 | `file_name` | A generated name (`{{vocab "key"}}`) or, for Windows only, a fixed name under a generated folder. |
 | `directories` | Keyed by `default`, `windows`, `linux`, `macos`, `linux-server`. `~` is the user's home. Never a tool's default path. A folder with a fixed name must already exist on the host. A folder with a generated name (taken from a vocabulary entry) is created by the extension and removed again with its last decoy; the extension never creates a tool's default folder such as `~/.aws`. See [File names and paths](decoys.md#file-names-and-paths). |
 | `alerts` | `read`, `use`, or both. `use` needs at least one secret in the file. Only the alerts listed here raise a hit: a decoy whose template leaves out `use` raises nothing when its secret is used, and one that leaves out `read` raises nothing when the file is read, changed or deleted. The template's current `alerts` decide, so adding `use` to a template makes its decoys already on hosts alert on use, with no redeployment. |
-| `secrets` | Up to 12. Each has a `name`, a `type` (`bearer_token`, `url_token`, `aws_access_key`, `password`, `username`) and for tokens an optional `style` (`jwt`, `hex40`, `hex32`, `b62_40`, `vault`, `npm`, `git_pat`). Every secret must be used in `content`. |
-| `content` | A restricted Go template, up to the extension's size limit. Functions: `secret`, `aws_secret`, `collector`, `vocab`, `home`, `user`, `hostname`, `domain`, `guid`, `timestamp`, plus escapers `xml`, `json`, `csv`, `ini`. |
+| `secrets` | Up to 12. Each has a `name`, a `type` (`bearer_token`, `url_token`, `aws_access_key`, `password`, `username`) and for tokens an optional `style` (`jwt`, `hex40`, `hex32`, `b62_40`, `vault`, `npm`, `git_pat`, `anthropic` for an Anthropic API key, `openai_proj` for an OpenAI project key). Every secret must be used in `content`. |
+| `content` | A restricted Go template, at most 32 KB. Functions: `secret`, `aws_secret`, `collector`, `vocab`, `home`, `user`, `hostname`, `domain`, `guid`, `uuid`, `timestamp`, `hex16`, `hex32`, the wallet values `seed_phrase`, `electrum_wallet` and `eth_address`, the helpers `b64`, `lower`, `upper`, `urlquery`, `printf` and `bytelen`, and the escapers `xml`, `json`, `csv` and `ini`. |
 | `mode` | POSIX mode as four digits, default `0600`. |
 | `mtime_days_min`, `mtime_days_max` | Backdate the file so it looks like a leftover. Default 30 to 400 days. |
 | `max_users` | User homes per host, 1 to 3, default 1. |
@@ -203,7 +203,7 @@ This is the complete `kubeconfig-backup` library template. Every name written in
 
 Content must not mention `limacharlie`. A template is checked by rendering it once at write time. Write your own templates the same way as the library ones: take every name you put in or on a file from `{{vocab "..."}}` rather than typing a fixed word, because a fixed word is the same in every organization that copies it.
 
-The `hostname` kind adds `form` (`registry` or `internal`), `hosts` and `zone` (`resolved`, the default, or `unresolved`: names that answer "does not exist", used by `win-desktop-ini-folder` so that Windows stops at the lookup and never connects), and holds a `file` spec for the file that names the hosts. The `document` kind takes the `file` placement fields (`platforms`, `file_name`, `directories`, `alerts`, `mode`, `mtime_days_*`, `max_users`) and, instead of `content`, a `document` block: `format` (`docx` or `svg`), `title`, `lines` (1 to 20) and optionally `author` and `company`. Each of those is a template limited to `vocab`, `user`, `hostname`, `guid` and `timestamp` (not `domain`, `collector` or `home`). `alerts` must include `use` (`[use]` or `[read, use]`), because a document always carries its beacon. The file name must end in the format's extension. Its `use` layer is the document being opened, or its link followed (see [Documents](drops.md#documents) for which viewers fire). The `phantom_account` kind adds `form` (`upn` or `ad`), `source` (`any`, `entra`, `okta`, UPN form only), `upn_domain`, `ad_domain` and a `file` spec; its content uses `{{account}}` and `{{password}}`. Copy these from the default library, or read the schema from `list_kinds`. The library is built into the extension and ships with each release. A template you copy from it is stored in your configuration and is yours to edit: a later release does not change your copy, and the library itself is never changed. In the web app, **Templates** > **Add from library** copies templates for you, and the template viewer and editor edit your own templates as a form or as JSON. Library templates are read-only in the editor: customize a copy.
+The `hostname` kind adds `form` (`registry` or `internal`), `hosts` and `zone` (`resolved`, the default, or `unresolved`: names that answer "does not exist", used by `win-desktop-ini-folder` so that Windows stops at the lookup and never connects), and holds a `file` spec for the file that names the hosts. `hosts` lists up to 4 names of your choice (default `host`), and the file's `content` writes each one with `{{decoy_host "name"}}`, which becomes a decoy host name. That `file` spec takes no `secrets`, and its `alerts` is `[read]` or empty, because the use alert is always on. The `document` kind takes the `file` placement fields (`platforms`, `file_name`, `directories`, `alerts`, `mode`, `mtime_days_*`, `max_users`) and, instead of `content`, a `document` block: `format` (`docx` or `svg`), `title`, `lines` (1 to 20) and optionally `link_text`, `author` and `company`. A document's default `mode` is `0644`. Each of those text fields is a template limited to `vocab`, `user`, `hostname`, `guid` and `timestamp` (not `domain`, `collector` or `home`). `alerts` must include `use` (`[use]` or `[read, use]`), because a document always carries its beacon. The file name must end in the format's extension. Its `use` layer is the document being opened, or its link followed (see [Documents](drops.md#documents) for which viewers fire). The `phantom_account` kind adds `form` (`upn` or `ad`), `source` (`any`, `entra`, `okta`, UPN form only), `upn_domain`, `ad_domain` and a `file` spec; its content uses `{{account}}` (the full sign-in name), `{{account_name}}` and `{{password}}`. `upn_domain` is used when it is one of your organization's known sign-in domains, or when none is known. Otherwise a known domain is used. Copy these from the default library, or read the schema from `list_kinds`. The library is built into the extension and ships with each release. A template you copy from it is stored in your configuration and is yours to edit: a later release does not change your copy, and the library itself is never changed. In the web app, **Templates** > **Add from library** copies templates for you, and the template viewer and editor edit your own templates as a form or as JSON. Library templates are read-only in the editor: customize a copy.
 
 The `internal` hostname form and the `ad` phantom-account form are accepted but not available: nothing is placed for them. Use the `registry` hostname form and the `upn` phantom-account form.
 
@@ -255,8 +255,9 @@ An allowlist entry approves a reader of decoys. It is never matched by process n
 ```yaml
 reader_allowlist:
   - platform: windows
-    image_path: 'C:\Windows\System32\SearchIndexer.exe'
-    signer: 'C=US, S=Washington, L=Redmond, O=Microsoft Corporation, CN=Microsoft Windows'
+    image_path: 'C:\Windows\System32\SearchProtocolHost.exe'
+    match: path
+    user: 'NT AUTHORITY\SYSTEM'
     comment: Windows Search
   - platform: linux
     image_path: /usr/libexec/tracker-miner-fs-3
@@ -265,9 +266,9 @@ reader_allowlist:
 ```
 
 - `image_path` is a full absolute path with no wildcards.
-- Windows entries need the code `signer`, written the way LimaCharlie renders a certificate subject (take it from `list_readers`). A macOS entry is a `match: path` entry: a macOS read names its reader by path only, with no signer, so a `signer` entry approves no macOS reader (see [macOS program paths](#macos-program-paths)).
+- A Windows entry is either `match: path`, for a program in `System32` or `SysWOW64` (see [Windows program paths](#windows-program-paths)), or the code `signer`, written the way LimaCharlie renders a certificate subject. A Windows file read names its reader by path and user, with no signer, so a `signer` entry approves no file read today, even when it holds the signer a `CODE_IDENTITY` event shows for that program. A macOS entry is a `match: path` entry: a macOS read names its reader by path only, with no signer, so a `signer` entry approves no macOS reader (see [macOS program paths](#macos-program-paths)).
 - A Linux entry is either `match: path` or the image's SHA-256 in `file_hash` (Linux has no code signer). No Linux event carries the image's hash, so a `file_hash` entry approves no Linux read today: use `match: path`.
-- `match: path` (Linux and macOS; [macOS program paths](#macos-program-paths) has the macOS rule, and the rest of this bullet and the next are the Linux rule) approves a program by its exact path (on Linux, case-sensitive), with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader, never a process the sensor reports in a container, and only on hosts whose sensor release reports the reading process.
+- `match: path` ([Windows program paths](#windows-program-paths) and [macOS program paths](#macos-program-paths) have their own rules, and the rest of this bullet and the next are the Linux rule) approves a program by its exact path (on Linux, case-sensitive), with no hash and no `signer`. The program must be in a root-owned system folder (`/usr/bin`, `/usr/sbin`, `/usr/libexec`, `/usr/lib`, `/usr/lib32`, `/usr/lib64`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, or inside a vendor's folder: `/opt/<vendor>/…/<program>`), written in canonical form (no `.`, `..`, `//` or trailing `/`, at most 255 characters), and it must not be a shell, an interpreter, the dynamic loader, a program runner, a browser or editor, a file or web server, or a general-purpose tool: the entry approves every run of the program, by anyone. `user` may narrow it; `package` and `ancestry` are refused. It matches only a read whose file event names the reader, never a process the sensor reports in a container, and only on hosts whose sensor release reports the reading process.
 - A path entry trusts the path the sensor reports. A local user can sometimes make their own program report an approved path (with user-space mounts, or user namespaces where ordinary users may create them), and code injected into an approved program is approved with it. Approve only programs you would trust with the file. A program that reads files named on its command line, such as a backup tool, should carry a `user`. For a path under `/opt`, make sure the program and every folder above it are root-owned and not writable by group, others or the vendor's service account.
 - A shared interpreter (Python, Node, a shell, PowerShell and similar) is only approved when you also set `user` and `ancestry`, the image paths of at least one required ancestor (the service that launches it). An ancestry entry may not itself be a shared interpreter.
 - `package` (Linux), `user` and `ancestry` narrow the match further. Every field you set must match.
@@ -279,7 +280,28 @@ The organization-wide `reader_allowlist` applies to every decoy. A policy's `rea
 
 An approved reader's read or modification is dropped, in either mode, and never becomes a hit. A decoy **use** is never dropped by the allowlist.
 
-**An entry can only match what the event names.** On Windows a reader is approved by its code signer, and many sensor file events carry the acting process's path and user but no signer. On Linux and macOS a reader is approved by its path (`match: path`); on Linux only when the file event names it. Reads that carry nothing an entry can match cannot be approved by any entry: they keep alerting, and `list_readers` shows them with the reason (`not_approvable_reason`). A plain file-read event that names no process at all is never approvable.
+**An entry can only match what the event names.** Sensor file events carry the acting process's path and user, but no signer or hash, so a reader is approved by its path (`match: path`); on Linux only when the file event names it. On Windows that covers programs in `System32` and `SysWOW64`: a program anywhere else, such as Microsoft Defender or a backup agent, needs a `signer` entry, and its file reads keep alerting until the event names the signer. Reads that carry nothing an entry can match cannot be approved by any entry: they keep alerting, and `list_readers` shows them with the reason (`not_approvable_reason`). A plain file-read event that names no process at all is never approvable.
+
+### Windows program paths
+
+A Windows entry with `match: path` approves a Windows program by its path, ignoring case:
+
+```yaml
+reader_allowlist:
+  - platform: windows
+    image_path: 'C:\Windows\System32\SearchProtocolHost.exe'
+    match: path
+    user: 'NT AUTHORITY\SYSTEM'
+    comment: Windows Search
+```
+
+- The program must be an `.exe` directly in `C:\Windows\System32` or `C:\Windows\SysWOW64`, where writing takes administrator rights. Subfolders are refused, because users can write to some of them, and so are other drives. The file name holds only letters, digits and `. _ + -` (no space).
+- **Set `user`** to the account the program runs as. Anyone can start a System32 program under their own account and control it, and without `user` those reads are approved too. Windows Search reads files as `NT AUTHORITY\SYSTEM`. The name is compared, ignoring case, with the one the sensor reports: if Windows names the account differently on your hosts, use the `user` shown on the hit.
+- `signer`, `file_hash`, `package` and `ancestry` are refused with `match: path`.
+- A program is refused when it is a shell or interpreter (`cmd.exe`, `rundll32.exe`), when it hosts or starts other code (`svchost.exe`, `dllhost.exe`, `mmc.exe`), or when it reads, copies, searches or sends a file a user names (`findstr.exe`, `certutil.exe`, `robocopy.exe`, `notepad.exe`). Approve only a program that reads files on its own, such as an indexer.
+- Windows Search is in the [starter list](#starter-list-of-benign-readers). For a Windows reader whose event names no signer, `list_readers` offers a ready path entry only when the starter list holds that path. Otherwise it says why, and you write the entry by hand.
+
+A Windows path entry trusts the path and user the sensor reports. It does not cover an administrator on the host.
 
 ### macOS program paths
 
@@ -312,8 +334,7 @@ An approved read or modification is recorded as a `deception_read_allowed` event
   "oid": "…", "decoy_id": "…", "kind": "file", "template": "aws-credentials-backup", "policy": "workstations",
   "layer": "read", "sid": "…", "hostname": "ws-17", "platform": "windows",
   "reader_key": "r_…",
-  "process": {"image_path": "C:\\Windows\\System32\\SearchIndexer.exe", "signer": "C=US, …", "sha256": "…",
-              "user": "SYSTEM", "ancestry": ["C:\\Windows\\System32\\services.exe"]},
+  "process": {"image_path": "C:\\Windows\\System32\\SearchProtocolHost.exe", "user": "NT AUTHORITY\\SYSTEM"},
   "allowed_by": {"scope": "policy", "policy": "workstations", "index": 0, "comment": "Windows Search"},
   "day": "2026-11-20",
   "time": "2026-11-20T14:03:11.512Z"
@@ -345,10 +366,11 @@ backup-agent-linux:
   image_path: /opt/backup/bin/agent
   match: path
   comment: nightly backup, folder checked root-owned
-av-scanner-windows:
+windows-search:
   platform: windows
-  image_path: C:\Program Files\AV\scanner.exe
-  signer: <signer as list_readers shows it>
+  image_path: C:\Windows\System32\SearchProtocolHost.exe
+  match: path
+  user: NT AUTHORITY\SYSTEM
 ```
 
 - A reference sets `lookup` (letters, digits and `. _ : -`, starting with a letter or digit, up to 128 characters) and an optional `comment`, and nothing else. At most 8 references per allowlist, each Lookup once.
@@ -363,8 +385,8 @@ av-scanner-windows:
 
 ### Starter list of benign readers
 
-`list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`, with entries ready to paste), Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). It also holds macOS Spotlight as [program path entries](#macos-program-paths), under `/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/`: `mds` (the metadata server), `mds_stores` (the index store) and `mdworker_shared` (the importer worker). Spotlight reads the files of every indexed folder, the home folder included, so it reads the decoys planted there. These Linux and macOS paths are the only path entries `list_readers` offers; any other Linux or macOS program is written by hand. A Windows reader that has a signer is offered a signer entry.
+`list_kinds` returns `benign_readers`, a starter list of well-known benign readers to copy into your `reader_allowlist`. It is never applied automatically. It holds Windows Search (`SearchIndexer.exe`, `SearchProtocolHost.exe`) as [program path entries](#windows-program-paths) for the `NT AUTHORITY\SYSTEM` account, Microsoft Defender (`MsMpEng.exe`, `MpCmdRun.exe`, whose path carries the platform version: take the exact path from `list_readers`; it needs a `signer` entry, which approves no file read today), and the Linux desktop indexers as `match: path` entries: the GNOME Tracker and LocalSearch miners (`/usr/libexec/tracker-miner-fs-3`, `/usr/libexec/localsearch-3`, `/usr/lib/localsearch-3`) and KDE Baloo (`baloo_file` and `baloo_file_extractor` at their distributions' paths). It also holds macOS Spotlight as [program path entries](#macos-program-paths), under `/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/`: `mds` (the metadata server), `mds_stores` (the index store) and `mdworker_shared` (the importer worker). Spotlight reads the files of every indexed folder, the home folder included, so it reads the decoys planted there. These paths are the only path entries `list_readers` offers; an entry for any other program is written by hand. A Windows reader whose event does name a signer is offered a signer entry.
 
-Approving `mdworker_shared` carries a risk the other two do not: importer plugins run inside it, a user-installed one included, and read as it (see [macOS program paths](#macos-program-paths)). Approve `mds` and `mds_stores` only if that matters to you. On current sensors an `mdworker_shared` entry approves nothing yet, because the sensor reports the worker's reads under `/usr/libexec/xpcproxy` (see [Limitations](limitations.md)).
+Approving `mdworker_shared` carries a risk the other two do not: importer plugins run inside it, a user-installed one included, and read as it (see [macOS program paths](#macos-program-paths)). Approve `mds` and `mds_stores` only if that matters to you.
 
 OneDrive, Dropbox and backup agents are not in the list, because their signers or paths could not be verified: find them with `list_readers`.

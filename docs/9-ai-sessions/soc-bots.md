@@ -15,6 +15,18 @@ Bots act as your own user. They can see and change only what your LimaCharlie pe
 
 Bots run on the AI provider you set up for AI Sessions. See [AI Providers](providers.md) and [Cost Tracking & Savings](cost-tracking.md).
 
+### Change the Claude account
+
+To move your bots to another Claude account, for example from a personal account to a company one:
+
+1. Click your profile button at the top right and open **Settings → AI Terminal**.
+2. On the **Claude Code** row, click **Remove credentials** and confirm.
+3. Click **Connect** on the same row and sign in with the other account, or enter its API key.
+
+These credentials are yours, not the organization's, so the change does not affect other users. It applies to all your bots that use Claude, from the next message you send them, and to the Claude sessions you start afterwards.
+
+While Claude is connected, connecting OpenAI, Google Gemini or OpenRouter on the same page does not move your bots to that provider. To switch a bot, connect the provider first, then choose it under **Provider** in the bot's **Advanced configuration**. The bot then [continues in a new session](#what-a-bot-remembers).
+
 ## Ready-made teams
 
 The quickest way to start is a ready-made team. Pick one on the welcome screen, in **Create group** while you have fewer than two bots, or under **Add a ready-made team** in the corner chat. LimaCharlie creates its bots and their group in one step. Each team comes with suggested first tasks that fill the message box for you to edit and send.
@@ -76,6 +88,40 @@ To make a group, choose **Create group**, pick two or more bots and choose a coo
 - Mention a bot by its handle, such as `@threat-hunter`, to send a message straight to it.
 - Bots added to a group can read its existing history.
 
+### Bedrock routing
+
+To run the main model in London, first [connect AWS Bedrock](alternative-providers.md#uk-london-setup) with AWS Region `eu-west-2`. The region comes from your saved credentials. A bot export contains the model selection and can be imported by someone using a different AWS region.
+
+1. Create or edit a bot. Open **Advanced configuration** and choose **Anthropic** under **Provider**.
+2. In **Model**, enter `claude-opus-5-5`. Under **Bedrock routing**, select **In-region (eu-west-2)**. Check that **Model** now reads `anthropic.claude-opus-5-5`. You can also paste this full ID directly.
+3. Save the bot and send a test message. Check the requested model ID in AWS if access is denied.
+
+| Routing for the main model | Example saved model | Where inference can run |
+|---|---|---|
+| Automatic (Claude) | `claude-opus-5-5` | Claude chooses the route and can select the EU profile even from London. |
+| In-region | `anthropic.claude-opus-5-5` | London for this model and region. |
+| Geographic (EU) | `eu.anthropic.claude-opus-5-5` | Several European regions, including regions outside the UK. |
+| Global | `global.anthropic.claude-opus-5-5` | Across supported regions worldwide. |
+
+The selector suggests routes for recognized models when you use Bedrock credentials. Check [AWS availability for Opus 5.5](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html) and your account permissions. SOC Bots accept supported model and inference-profile IDs. Application inference profile ARNs are unsupported. If your console does not yet show routing or rejects the full ID, keep your existing in-region setup until the update reaches your account. Removing `anthropic.` changes the route.
+
+**This setting applies only to the main model.** A background task or subagent can use another model. Review separate model and region overrides and keep your [AWS IAM restrictions](alternative-providers.md#iam-permissions) in place if you require UK-only inference.
+
+## What a bot remembers
+
+A bot keeps its conversation, its working files and its saved notes between messages, however long you leave it. Behind the scenes, LimaCharlie restarts the session a bot runs in from time to time: after it has run for a while, or when you change the bot's configuration or a group's members. The bot carries on with the same conversation and files after a restart.
+
+- **It can look back.** When something was said too long ago for the bot to have it at hand, for example after its history was [summarized](#idle-compaction), it can search the earlier messages of the current chat.
+- **New chat starts clean.** The bot keeps its configuration and saved notes, but not the previous conversation. You can still read past chats.
+- **A turn limit stops the reply, not the conversation.** If you set a maximum number of turns in the bot's usage limits and the bot reaches it, its reply ends there. Your next message continues the same conversation, and the bot starts counting turns from zero again.
+- **You are told when it could not carry on.** If the earlier session cannot be restored, for example after a crash or when you move the bot to another AI provider, a line in the conversation says it continued in a new session. The bot then works from the messages in the conversation, its saved notes and the shared files.
+
+## Commands and long jobs
+
+Bots run commands and scripts themselves, in their own session, with your permissions. Depending on the bot's settings, you are asked to approve them first. A bot hands a script to you only when it can't run it, for example on a system it has no access to, and it tells you what is missing.
+
+A bot can leave a long job running in the background and report when it finishes. Its session stays up for the job for up to 8 hours, and that time counts as [session runtime](index.md#billing). If a job runs longer than that, it is stopped and the bot says so.
+
 ## Idle compaction
 
 A bot keeps its whole conversation between messages. Claude reads that history from a prompt cache that lasts one hour after the bot's last model call. Reading from the cache costs about a tenth of the normal input price. When the cache has expired, the next message writes the whole history to it again, at twice the input price. For a bot with a long history that sits idle for more than an hour, that rewrite is often the largest part of what its next reply costs on your AI provider's bill.
@@ -90,7 +136,7 @@ The idle compaction setting chooses what happens to such a bot:
 What to expect with the default:
 
 - **Lower cost.** The summary costs a cached read of the history plus the summary itself. The next message then costs far less than a full rewrite. Bots with shorter histories are left alone, because for them letting the cache expire costs less.
-- **Older details become a summary.** The bot keeps its instructions, its [memory](memory.md), the shared files, and a summary of the earlier conversation. Exact wording and fine detail from long ago may no longer be available to it. Choose `off` for a bot whose work depends on recalling long conversations word for word.
+- **Older details become a summary.** The bot keeps its instructions, its [memory](memory.md), the shared files, and a summary of the earlier conversation. For exact wording, it can search the earlier messages of the chat. The full output of commands it ran long ago may no longer be available to it. Choose `off` for a bot whose work depends on recalling long conversations word for word.
 - **It never gets in your way.** It only runs while the bot is idle, with nothing queued or waiting for your answer. If you send a message while it runs, your message wins: the summary is abandoned and your message is answered from the full history.
 - **It shows in the conversation.** A line says the bot's earlier conversation was summarized. Its cost appears in the bot's usage like any reply.
 

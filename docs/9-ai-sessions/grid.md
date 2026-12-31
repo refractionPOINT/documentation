@@ -148,10 +148,11 @@ Grid never leaves you guessing about what it changed.
 - **The story map** shows the full graph of what an FDE owns — the supervisor,
   its workers, the triggers, the data sources, the playbooks — and how they
   connect. It's the picture of your automation, kept current as the FDE builds.
-- **One-tag rollback.** Every single resource an FDE creates or touches is
-  tagged with that FDE's name. Removing an FDE and its *entire* footprint —
-  every worker, rule, and secret it ever made — is a single tag query. There's
-  no orphaned configuration left behind, and nothing you can't undo.
+- **One-tag rollback.** The Hive records an FDE creates or changes (workers,
+  rules, playbooks, secrets, adapters) are tagged with that FDE's name, so one
+  tag query finds them all. That query does not find API keys, outputs or
+  extension subscriptions. When you remove an FDE, also delete the API keys and
+  outputs it created.
 
 ## Talking to your FDE
 

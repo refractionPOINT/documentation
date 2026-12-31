@@ -132,7 +132,7 @@ of them.
 | `event/revision/mode` | `auto`, `analyst`, `api` or `detonation`. Older records can also read `ai`. See [Who is recorded](#who-is-recorded) |
 | `event/revision/verdict`, `event/revision/score` | The decision |
 | `event/revision/rationale` | The reasons, strongest first. For an override these are what the analyst or agent wrote; for `seq 0` they are the names of the signals that fired — so it is **absent** on a benign message that matched nothing, which is the common case |
-| `event/revision/top_signals`, `event/revision/engine_version` | `seq 0` only — the rule ids that fired and the engine that decided (rule-pack version plus the library build it ran with). An override has neither: nothing *matched*, somebody decided |
+| `event/revision/top_signals`, `event/revision/engine_version` | The rule ids that fired, and the engine that decided (rule-pack version plus the library build it ran with). `seq 0` carries both. A `detonation` revision carries `top_signals`, because rules matched on the new evidence. An `analyst` or `api` override has neither: nothing *matched*, somebody decided |
 | `event/revision/actor` | Who decided. Empty on `seq 0`: the rule pack is not a person, and `engine_version` is what identifies it |
 | `event/revision/prior` | What the override displaced — verdict, score, mode and engine version. On `seq 0` it is present but empty (`verdict: ""`, `score: 0`), because the engine's first call displaced nothing — so match on `revision/seq` or `revision/mode` to tell the two apart, not on `prior` |
 
@@ -320,7 +320,7 @@ rules:
     msg_uuid: '{{ .event.msg_uuid }}'
 ```
 
-The typed actions available to `extension request` are the same six the console
+The typed actions available to `extension request` are the same seven the console
 and the CLI use: `quarantine_message`, `trash_message`, `move_to_spam`,
 `restore_message`, `release_message`, `banner_message`, `unbanner_message`. They route to the same
 executor, so the organization's `alert_only` / `enforce` mode, the audit row and
@@ -356,14 +356,14 @@ respond:
     extension action: banner_message
     extension request:
       msg_uuid: '{{ .event.msg_uuid }}'
-      text: "Payment details changed in this message. Confirm by phone before paying."
+      text: '{{ "Payment details changed in this message. Confirm by phone before paying." }}'
 ```
 
 A `text` that contains markup, control characters or is over 512 characters is
 **dropped** and the banner goes out with the organization's own wording, because
 a rule's values are usually templated from the message and a sender must not be
 able to decide whether the warning appears. `text` on any action other than
-`banner_message` is ignored. Because `text` replaces the organization's
+`banner_message` is refused, and the action is not performed. Because `text` replaces the organization's
 wording, avoid templating sender-controlled fields (the display name, the
 subject) into it: whatever you put there is shown to the recipient as part of
 the warning. The `enabled` switch on the
@@ -387,7 +387,7 @@ The same actions requested by a person or an API key through
 `extension request` run with **that caller's own permissions**: they need
 `mailsec.act` (in addition to `ext.request`), and the audit row names them.
 Campaign actions (`quarantine_campaign`, `trash_campaign`, `restore_campaign`)
-need a person and cannot be driven by a rule. In a rule, write a `reason` as a
+need a person or an API key and cannot be driven by a rule. In a rule, write a `reason` as a
 template. A plain string is read as a path into the event and dropped unless it
 matches one, so a fixed reason is written `'{{ "Reviewed by rule" }}'`. See
 [Writing the request](#writing-the-request).
@@ -613,7 +613,7 @@ mail posture is a directory of YAML:
 |---|---|
 | `secret` | The provider credential |
 | `mailsec_provider` | The connection |
-| `mailsec_policy` | Automations, exclusions, VIPs, thresholds, banners, retention, reporter replies |
+| `mailsec_policy` | Automations, exclusions, VIPs, thresholds, banners, retention, reporter replies, sample submission, clustering, threat feeds, quarantine target |
 | `dr-mail` | Custom mail rules |
 | `lookup` | VIP lists referenced by `vips.list_refs` |
 | `dr-general` | The D&R rules on `EMAIL_*` events |
@@ -819,6 +819,7 @@ top-level fixed string: `verdict`, `disposition`, `note` and `reason`.
 | `verdict` | Required on `revise_verdict`. `benign`, `graymail`, `suspicious`, `malicious` or `unknown`. `unknown` is an honest abstention that escalates to a human queue. `error` is not accepted, because it means the engine failed to judge |
 | `rationale` | Required on `revise_verdict`. A list of short strings, at least one non-blank. A person gets up to 10 bullets of 280 characters, and more is refused. A rule gets 9 of its own, because the rule name takes the first of the 10. A rule that goes over is not refused: extra bullets and extra characters are clipped, and the revision is marked `rationale_truncated` |
 | `score` | Optional integer from 0 to 100. Leave it out to keep the engine's score beside the new verdict |
+| `expected_revision_seq` | Optional on `revise_verdict`. A whole number, 0 or more: the revision you decided from. If the message was revised since, by a link detonation, a person or another rule, the request is refused and nothing is written. In a rule on `EMAIL_VERDICT`, write the path with no braces, `expected_revision_seq: event.revision.seq`, so the number is sent as a number; `'{{ .event.revision.seq }}'` becomes text and is refused. If the path matches nothing in the event, the field is left out and the write is unconditional, so check the rule with a real `EMAIL_VERDICT` and look at the revision history. See [Only if nothing changed](api-reference.md#only-if-nothing-changed) |
 | `disposition` | `malicious`, `spam`, `graymail`, `benign` or `simulation`. Leave it out when clearing |
 | `clear` | `true` removes the current disposition. Send it instead of `disposition`, never with it |
 | `note` | Text, at most 1024 characters including the rule prefix. A person who goes over is refused. A rule's note is clipped and ends in `[truncated]` |
@@ -902,6 +903,7 @@ rules:
   extension action: revise_verdict
   extension request:
     msg_uuid: '{{ .event.msg_uuid }}'
+    expected_revision_seq: event.revision.seq
     verdict: '{{ "malicious" }}'
     rationale:
       - Engine rated the message suspicious
@@ -910,6 +912,9 @@ rules:
 
 The revision is recorded with mode `api`, names the rule in its first rationale
 bullet, and emits an `EMAIL_VERDICT` at the next `revision/seq`.
+`expected_revision_seq: event.revision.seq` makes the escalation apply only if
+nobody revised the message after the verdict that triggered the rule, so it
+never replaces an analyst's or a link detonation's later decision.
 
 Record a disposition on mail from a sender you know is your own phishing
 simulation:

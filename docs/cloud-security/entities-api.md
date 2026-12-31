@@ -168,9 +168,9 @@ come before external actors.
 ### Activity
 
 `GET .../activity` returns `entity_id`, `index_ready`, `since`, `until`,
-`sources` (one object per requested source) and optional `redirect_to` and
-`sightings`. Each source object has `source`, `status`, `items`, `truncated` and
-`link`, where `link` is the route of the full view. Each source returns at most
+`sources` (one object per requested source) and optional `redirect_to`,
+`sightings` and `acl_limited`. Each source object has `source`, `status`, `items`,
+`truncated`, `link` and optional `targets`, where `link` is the route of the full view. Each source returns at most
 100 items. When the index is not ready or the entity has no card, the route
 returns the card response shape (`card: null`) instead.
 
@@ -183,6 +183,16 @@ returns the card response shape (`card: null`) instead.
 
 For the `status` values, see
 [Readiness](entity-pivot.md#readiness-history-and-incomplete-results).
+
+- `targets` is how many of the entity's email addresses, sensors or cloud records
+  were selected for the search, at most 10. With `status: "ok"` and `truncated: false`,
+  `targets: 0` means that there was nothing to search, such as a User without a confirmed
+  address. It is not "searched, and found nothing". The field is absent when nothing was
+  selected, for example because a permission or the subscription is missing. With
+  `sightings: "forbidden"`, sensors known only from recent activity are not counted.
+- `acl_limited: true` means that an `acl:` tag may have hidden something from the caller,
+  on the card or in a source. It isn't proof that something is hidden. Treat the answer as
+  one that can't be confirmed complete.
 
 ### Readiness and freshness fields
 

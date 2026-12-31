@@ -119,41 +119,41 @@ The `[[variable_name]]` syntax works with these operators:
 
 ### Basic Example
 
-**Rule 1** — When a process accesses a sensitive file, remember the file path:
+**Rule 1** — When a process starts from a temporary directory, remember its path:
 
 ```yaml
 # Detect
-event: FILE_TYPE_ACCESSED
+event: NEW_PROCESS
 op: starts with
 path: event/FILE_PATH
-value: /etc/shadow
+value: /tmp/
 ```
 
 ```yaml
 # Respond
 - action: add var
-  name: sensitive-files-accessed
+  name: temp-processes
   value: <<event/FILE_PATH>>
   ttl: 120
 ```
 
-**Rule 2** — Detect a network connection from a process that recently accessed a sensitive file:
+**Rule 2** — Detect network activity from a program that recently started from there:
 
 ```yaml
 # Detect
-event: NEW_TCP4_CONNECTION
+event: NETWORK_CONNECTIONS
 op: is
 path: event/FILE_PATH
-value: '[[sensitive-files-accessed]]'
+value: '[[temp-processes]]'
 ```
 
 ```yaml
 # Respond
 - action: report
-  name: Network Activity After Sensitive File Access
+  name: Network Activity From Temporary Directory
 ```
 
-When Rule 2 evaluates, `[[sensitive-files-accessed]]` resolves to the set of file paths stored by Rule 1. If the current event's `FILE_PATH` matches any of them, the rule fires.
+When Rule 2 evaluates, `[[temp-processes]]` resolves to the set of file paths stored by Rule 1. If the current event's `FILE_PATH` matches any of them, the rule fires.
 
 ### Empty Variables
 

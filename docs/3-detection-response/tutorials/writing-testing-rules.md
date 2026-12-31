@@ -312,8 +312,8 @@ Now validate the rule structure. Save the detect and respond components to separ
 
 `limacharlie dr validate --detect T1196_detect.yaml --respond T1196_respond.yaml`
 
-After a few seconds, you should see a response with `success: true` if the rule
-validates properly.
+After a few seconds, you should see `Rule validated successfully.` followed by the
+response. Check that the response has no `error`.
 
 ## Test rule
 
@@ -363,12 +363,12 @@ indicating the event matched (by actioning the `report`) like:
 
 ```json
 {
-  "num_evals": 4,
-  "eval_time": 0.00020599365234375,
-  "num_events": 1,
-  "responses": [
+  "did_match": true,
+  "results": [
     {
-      "report": {
+      "action": "report",
+      "data": {
+        "cat": "T1196",
         "source": "11111111-1111-1111-1111-111111111111.11111111-1111-1111-1111-111111111111.11111111-1111-1111-1111-111111111111.10000000.2",
         "routing": {
 ...
@@ -379,13 +379,15 @@ indicating the event did NOT match like:
 
 ```json
 {
-  "num_evals": 4,
-  "eval_time": 0.00011777877807617188,
-  "num_events": 1,
-  "responses": [],
-  "errors": []
-}
+  "did_match": false,
+  "results": [],
+  "stats": {
+    "n_proc": 1,
+    "n_eval": 4,
+...
 ```
+
+In `stats`, `n_proc` is the number of events processed and `n_eval` the number of operator evaluations.
 
 `limacharlie dr test --input-file T1196.rule --events negative-2.json` be the same as `negative-1.json`.
 
@@ -410,17 +412,66 @@ No matches should look like that:
 
 ```json
 {
-  "num_evals": 67354,
-  "eval_time": 1107.2150619029999,
-  "num_events": 222938,
-  "responses": [],
-  "errors": []
-}
+  "did_match": false,
+  "results": [],
+  "stats": {
+    "n_proc": 222938,
+    "n_eval": 67354,
+...
 ```
 
 ### Moving to Unit Tests
 
 Once your rule is done and you've evaluated various events for matches, you can move these to [D&R Rules Unit Tests](../unit-tests.md) so that the tests are run during rule update.
+
+## Test in the Web App
+
+You can do the same tests without the CLI. Go to **Automation > D&R Rules** and open a rule, or start a new one. The **Test rule** and **Historical scan** buttons work on what is in the editor, so you can test a change before you save it. Both also work on [false positive rules](../false-positives.md).
+
+You need the `insight.evt.get` permission to see the buttons.
+
+### Test Rule
+
+Use **Test rule** to check one event and to build the tests that are stored with the rule.
+
+1. Click **Test rule**.
+2. Under **Try an event**, paste an event as JSON or YAML, or click **Load example**. You can also paste a list of events.
+3. Click **Test event**. The result is **Matched** or **No match**.
+4. Read the evaluation trace to see which conditions were true, which were false and which were not evaluated. This is the quickest way to find out why a rule doesn't match.
+5. Click **Add as match test** or **Add as non-match test** to keep the event as a [unit test](../unit-tests.md).
+6. Under **Test suite**, click **Run all** to run every test of the rule.
+7. Save the rule. The tests are stored with the rule only when you save it.
+
+What to paste depends on the `target` of the rule:
+
+| Target | Paste |
+|--------|-------|
+| `detection` | A detection |
+| `audit` | An audit record as it is stored, with `etype` at the top level |
+| Any other target | An event, with its `routing` and `event` parts |
+
+### Historical Scan
+
+Use **Historical scan** to run the rule on data your organization already has, and see the detections it would have created. No detection is created and no response action runs.
+
+1. Click **Historical scan**.
+2. Choose the start and end of the period. The default is the last 24 hours.
+3. Optionally, set a **Sensor**, an **Event Limit** or an **Evaluation Limit** to scan less data.
+4. Click **Get Cost Estimate** to see what the scan would cost, or **Replay Rule** to run it.
+5. Review the results. Mark a good hit **Should match**, and a bad one **False positive**. Each is added to the tests of the rule. For a false positive rule, the choices are **Right to suppress** and **Should not be suppressed**.
+
+After you mark a hit as wrong, change the rule so it no longer matches that event. Until you do, the test fails and you can't save the rule.
+
+### When You Save
+
+- The tests stored with the rule run first. If one fails, the rule is not saved.
+- If an enabled rule looks very broad, the web app checks it against recent events. If it would create many detections, or if the check can't be done, you are asked to confirm with **Save anyway**.
+
+### Limits
+
+- Rules that use a `lookup` can't be tested in the web app, because Replay doesn't read the lookups of your organization. Use the API and send the lookup with the request. See [Lookups in Replay](../../5-integrations/services/replay.md#lookups-in-replay).
+- Rules with `target: billing` or `target: artifact` can't be tested in the web app.
+- Rules with [stateful operators](../stateful-rules.md) can't store tests. Use **Historical scan** to test them.
 
 ## Publish Rule
 
