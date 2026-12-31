@@ -399,7 +399,9 @@ A release with `earlier_version: true` was made before the connection's
 the same name. It cannot use the connection any more: each of its open runs
 ends `blocked` with `authorization_revoked` at its next call through it. A
 release that pins a child made from an earlier version is marked too, with
-the child in `via_child`.
+the child in `via_child`. To let such a workflow use the connection again,
+save its policy again, which makes a new release. Before you change a
+connection's record, look at `active_runs`: those runs end there.
 
 A table works the same way: list the uses of its `workflow_table` record with
 `--selector table` and the GUID of the record. No revocation names a table
