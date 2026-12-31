@@ -620,6 +620,8 @@ An unknown age never matches. If the domain cannot be placed (not a domain, no e
 
 The operator accepts no `case sensitive`, `file name` or `sub domain` modifier.
 
+[Replay](../5-integrations/services/replay.md) does not look up domain ages. An event whose evaluation reaches the operator is not a match there, also under `not: true`, and the response stats count it in `events_domain_age_not_evaluated`.
+
 On a match, the result for the youngest matching value is attached to the detection's `mtd` under `domain_age`, where `mtd` is available to report templates:
 
 | Field | Meaning |
