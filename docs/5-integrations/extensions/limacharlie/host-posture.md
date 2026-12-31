@@ -178,16 +178,16 @@ See the [Linux catalog](host-posture-rule-reference.md#linux) for the values you
 
 ## Post-quantum readiness rules
 
-Seventeen rules of the default pack are the host side of LimaCharlie's [post-quantum cryptography readiness](../../../1-getting-started/post-quantum-readiness.md) inventory. They carry the rule tag `threat-pack:pqc-readiness` and cover two areas:
+Nineteen rules of the default pack are the host side of LimaCharlie's [post-quantum cryptography readiness](../../../1-getting-started/post-quantum-readiness.md) inventory. They carry the rule tag `threat-pack:pqc-readiness` and cover two areas:
 
-- **Servers** (13 rules). They read the configuration of the SSH server, nginx and Apache, and the SSH host keys. They report settings and keys that are weak today, and settings that switch off the post-quantum methods current software offers by default.
-- **Trusted certificate authorities** (4 rules). They read the certificates each host trusts and report authorities with weak or small keys. These rules also run on Windows.
+- **Servers** (14 rules). They read the configuration of the SSH server, nginx and Apache, and the SSH host keys. They report settings and keys that are weak today, settings that switch off the post-quantum methods current software offers by default, and which host keys to replace first.
+- **Trusted certificate authorities** (5 rules). They read the certificates each host trusts and report authorities with weak or small keys. These rules also run on Windows.
 
 Each failing instance carries evidence fields from the [shared vocabulary](../../../1-getting-started/post-quantum-readiness.md#shared-vocabulary): `crypto_use`, `pq_status` and `crypto_algorithm`. Two SSH rules carry fewer: `pq-signatures-removed` has no `crypto_algorithm`, and `warn-weak-crypto-off` has only `crypto_use`. For the rules that judge a server setting, the algorithm shown is representative of the finding (for example `X25519`) or a joined label (`RC4/3DES/CBC-SHA1`), not read from the file. For the rules that judge a key or a certificate, it is the algorithm of that key. Each rule also carries what it judged as evidence, such as the settings or the certificates, and every rule's remediation text says what to change.
 
-### Server rules
+The `legacy` rules are the priority: they are weak today. The `classical` ones are quantum-vulnerable, and [NIST's dates](../../../1-getting-started/post-quantum-readiness.md#nists-dates) say how long each algorithm stays allowed. Rules about keys on elliptic curves under 384 bits (P-256, Ed25519) also carry the tag `pqc:short-curve`: NIST deprecated those curves on 30 December 2026 and disallows new signatures with them after 31 December 2027, so they come before RSA and P-384 keys.
 
-The `legacy` rules are the priority: they are weak today. The `classical` ones are quantum-vulnerable but acceptable until you upgrade.
+### Server rules
 
 | Rule | Severity | Platforms | `pq_status` | What it reports |
 | --- | --- | --- | --- | --- |
@@ -197,7 +197,8 @@ The `legacy` rules are the priority: they are weak today. The `classical` ones a
 | `lc.app.sshd.no-pq-kex` | low | Linux, macOS | `classical` | `KexAlgorithms` is a fixed list with no `mlkem768x25519-sha256` or `sntrup761x25519-sha512`, or it removes them from the defaults. |
 | `lc.app.sshd.pq-kex-unavailable` | info | Linux | `classical` | No `KexAlgorithms` replacement line, and the installed OpenSSH has no hybrid in its defaults: older than 8.9, or older than 9.9 with a `-` line that removes its only hybrid. |
 | `lc.app.sshd.weak-rsa-host-key` | medium | Linux, macOS | `legacy` | A host public key in `/etc/ssh` is an RSA key under 2048 bits. |
-| `lc.app.sshd.no-pq-host-key` | info | Linux, macOS | `classical` | None of the host public keys in `/etc/ssh` is a post-quantum key. OpenSSH 10.6 and later support one (`ssh-mldsa44-ed25519`), so on most hosts the first step is an upgrade. |
+| `lc.app.sshd.short-curve-host-key` | info | Linux, macOS | `classical` | The host public keys in `/etc/ssh` include an Ed25519 or ECDSA P-256 key, and none is a post-quantum key. Tagged `pqc:short-curve`. |
+| `lc.app.sshd.no-pq-host-key` | info | Linux, macOS | `classical` | None of the host public keys in `/etc/ssh` is a post-quantum key, and none is Ed25519 or P-256 either: they are all RSA, P-384 or P-521. |
 | `lc.app.sshd.pq-signatures-removed` | low | Linux | `classical` | OpenSSH is 10.6 or later, but `HostKeyAlgorithms` or `PubkeyAcceptedAlgorithms` leaves out `ssh-mldsa44-ed25519`. |
 | `lc.app.sshd.warn-weak-crypto-off` | low | Linux, macOS | None | `WarnWeakCrypto` is off, so the SSH server no longer logs the clients that connect without a post-quantum key exchange. You need that log to find old clients. |
 | `lc.app.nginx.no-pq-tls` | low | Linux | `classical` | `ssl_protocols` leaves out TLSv1.3, or `ssl_ecdh_curve` or `ssl_conf_command Groups` pins a list with no ML-KEM hybrid. |
@@ -207,22 +208,25 @@ The `legacy` rules are the priority: they are weak today. The `classical` ones a
 
 OpenSSH offers `sntrup761x25519-sha512` by default from 8.9, prefers it from 9.0, adds `mlkem768x25519-sha256` in 9.9 and makes it the default in 10.0 ([OpenSSH release notes](https://www.openssh.com/releasenotes.html)). OpenSSL 3.5 and later add the hybrid TLS groups `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` to their default group list ([OpenSSL 3.5 notes](https://www.openssl.org/news/openssl-3.5-notes.html)). So for the `no-pq` rules, the usual fix is to delete the pinned line and upgrade the software. If you must keep a list, name the hybrid first, as each rule's remediation shows.
 
+The host key rules read only the public halves of the keys (`/etc/ssh/ssh_host_*_key.pub`), never the private keys. `short-curve-host-key` and `no-pq-host-key` never report the same server. OpenSSH creates an Ed25519 and a P-256 host key by default, so expect `short-curve-host-key` on almost every SSH server: it is an inventory of which servers to move, not an alarm. Adding a post-quantum host key (`ssh-mldsa44-ed25519`, OpenSSH 10.6 or later) closes either one, even while the old keys stay for older clients. On most hosts the first step is an OpenSSH upgrade.
+
 ### Trusted certificate authority rules
 
-These four rules run on Linux, Windows and macOS and need evaluator 1.4 (sensor 5.5.0 or later). An older sensor reports them `unsupported`. Each trust store with a matching authority is one instance, and its evidence lists the certificates by subject and SHA-256. Expired certificates are not reported.
+These five rules run on Linux, Windows and macOS and need evaluator 1.4 (sensor 5.5.0 or later). An older sensor reports them `unsupported`. Each trust store with a matching authority is one instance, and its evidence lists the certificates by subject and SHA-256. Expired certificates are not reported.
 
 | Rule | Severity | `pq_status` | What it reports |
 | --- | --- | --- | --- |
 | `lc.trust.roots.legacy-crypto-admin` | medium | `legacy` | An authority your side added has weak cryptography: an RSA key under 2048 bits, a DSA key, an elliptic-curve key under 256 bits, or, when it is not self-signed, an MD2, MD4, MD5 or SHA-1 signature. |
 | `lc.trust.roots.legacy-crypto-vendor` | low | `legacy` | The same weaknesses, in an authority the operating system or a runtime such as Java ships. |
-| `lc.trust.roots.small-key-admin` | low | `classical` | An authority your side added is not weak today, but its key is smaller than RSA-3072 or P-384, for example RSA-2048. Plan its replacement. |
-| `lc.trust.roots.p256-vendor` | info | `classical` | An authority the operating system or a runtime ships has an ECDSA P-256 key. |
+| `lc.trust.roots.short-curve-admin` | low | `classical` | An authority your side added is not weak today, but its key is on an elliptic curve under 384 bits, such as P-256 or Ed25519. Replace it before the end of 2027. Tagged `pqc:short-curve`. |
+| `lc.trust.roots.small-key-admin` | low | `classical` | An authority your side added is not weak today, but its RSA key is under 3072 bits, for example RSA-2048. Plan its replacement. |
+| `lc.trust.roots.p256-vendor` | info | `classical` | An authority the operating system or a runtime ships has an ECDSA P-256 key. Tagged `pqc:short-curve`. |
 
-An authority **your side added** is a file in a CA anchor directory on Linux, an admin trust setting on macOS, or a certificate in a Group Policy or Active Directory enterprise store on Windows. Start with those two rules: you own the authority, and every host that trusts it has to learn its replacement. The `vendor` rules are an inventory. The usual fix is to keep the operating system, its CA package and your runtimes up to date.
+An authority **your side added** is a file in a CA anchor directory on Linux, an admin trust setting on macOS, or a certificate in a Group Policy or Active Directory enterprise store on Windows. Start with the three `admin` rules: you own the authority, and every host that trusts it has to learn its replacement. The `vendor` rules are an inventory. The usual fix is to keep the operating system, its CA package and your runtimes up to date.
 
 ### Standards mapping
 
-Only three of the 17 rules map to a [standards](#standards) control, all PCI DSS 4.0: `lc.app.sshd.legacy-kex` and `lc.app.sshd.legacy-host-keys` cite requirement 2.2.7 (non-console administrative access is encrypted with strong cryptography), and `lc.app.apache.legacy-tls` cites 4.2.1. The cipher and MAC rules (`lc.app.sshd.legacy-ciphers-macs`, `lc.app.apache.legacy-ciphers`) and all the other rules carry no standards reference. A rule with no mapping never shows up in the Standards view.
+Only three of the 19 rules map to a [standards](#standards) control, all PCI DSS 4.0: `lc.app.sshd.legacy-kex` and `lc.app.sshd.legacy-host-keys` cite requirement 2.2.7 (non-console administrative access is encrypted with strong cryptography), and `lc.app.apache.legacy-tls` cites 4.2.1. The cipher and MAC rules (`lc.app.sshd.legacy-ciphers-macs`, `lc.app.apache.legacy-ciphers`) and all the other rules carry no standards reference. A rule with no mapping never shows up in the Standards view.
 
 ### An existing nginx rule that changed
 
@@ -234,14 +238,14 @@ Only three of the 17 rules map to a [standards](#standards) control, all PCI DSS
 
 ### Getting the rules
 
-The rules are part of the default pack. If [automatic updates](#keeping-the-pack-up-to-date) are on, rules released after you installed the pack are added for you, and an unedited `lc.app.nginx.legacy-tls` is updated. Otherwise, `limacharlie host-posture install-defaults` creates the ones your organization does not have yet, whether or not it installed the pack before. To also replace an unedited `lc.app.nginx.legacy-tls` with the current version, add `--update`. See [The default rule pack](#the-default-rule-pack) for what is left alone. There is nothing else to configure.
+The rules are part of the default pack. If [automatic updates](#keeping-the-pack-up-to-date) are on, rules released after you installed the pack are added for you, and rules you have not edited are updated. Otherwise, `limacharlie host-posture install-defaults` creates the ones your organization does not have yet, whether or not it installed the pack before. To also bring unedited rules to their current version, add `--update`. Do this when you add the `pqc:short-curve` rules: an earlier version of `lc.app.sshd.no-pq-host-key` or `lc.trust.roots.small-key-admin` still reports the same servers and authorities as they do. See [The default rule pack](#the-default-rule-pack) for what is left alone. There is nothing else to configure.
 
 ### Limits to know about
 
 - **`Include` is not followed.** The sshd probe reads `/etc/ssh/sshd_config`, `/usr/etc/ssh/sshd_config` and the `.conf` files of `/etc/ssh/sshd_config.d` and `/usr/etc/ssh/sshd_config.d`, and it never follows an `Include` outside those directories. The effective value across files is not computed: only the first global line of each keyword in each file is judged, and `Match` blocks are ignored. For `no-pq-kex`, a hybrid method named in any file makes the rule pass.
 - **Wildcards are not expanded** in sshd lists.
 - **Red Hat and Fedora crypto-policies are not read.** `/etc/crypto-policies` is a set of symlinks out of the tree the sensor reads, so a `LEGACY` policy is not seen by the sshd rules, and the legacy-TLS rules keep reporting every Red Hat family host because they cannot see whether a policy lowers the security level.
-- **Package versions decide `pq-kex-unavailable`.** It uses the upstream OpenSSH version in the package, since the sensor does not run `sshd`. A distribution that backports a hybrid method into an older OpenSSH is still reported: check with `sshd -T | grep kexalgorithms` before acting. A source-built OpenSSH is not seen.
+- **Package versions decide `pq-kex-unavailable` and `pq-signatures-removed`.** They use the upstream OpenSSH version in the package, since the sensor does not run `sshd`. For `pq-kex-unavailable`, a distribution that backports a hybrid method into an older OpenSSH is still reported: check with `sshd -T | grep kexalgorithms` before acting. A source-built OpenSSH is not seen.
 - **The OpenSSL version behind nginx and Apache is not read** by the `no-pq-tls` rules. Removing the pinned directive is not enough on an OpenSSL older than 3.5: the library must be upgraded too.
 - **Alpine is unsupported by the legacy-TLS rules.** They decide from the installed OpenSSL packages, and the sensor cannot read Alpine's package manager. This differs from a host whose package manager is readable but has no OpenSSL package: that host is still reported.
 - **macOS.** The sshd rules run on macOS, except `pq-kex-unavailable` and `pq-signatures-removed`, which are Linux only: there is no package probe for OpenSSH on macOS and no verified source for which hybrid methods Apple's build offers. The nginx and Apache rules are Linux only.
