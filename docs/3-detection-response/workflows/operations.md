@@ -532,7 +532,7 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 | `restored` | The region was restored from a backup, and the action may have gone out before that. It is held. | [Send it or drop it](#after-a-restore) after you checked the target |
 | `restored_unclear` | A held action was dropped, nobody decided in time, its run ended first, or it was sent again and that had no effect. Nobody knows whether the first one happened. | Check the target. Start a new run if the action is still needed. |
 | `operation_conflict` | The same `operation_key` was already used for a different change, through a [connection that changed since](actions.md#business-keys-and-receipts), or for a change that the service refused without a reason (`conflict`) | Nothing was sent now. Check the destination. Build the key from the event that this change handles, and use a new key for a new change. |
-| `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the `w.intent` |
+| `invalid_operation` | The `operation_key` is empty or over 256 bytes, the arguments do not fit the operation, or a required approval is missing | Fix the action in the code: the `w.effect`, or the `w.intent` it sends |
 | `operation_unavailable` | The region does not offer this operation now | Check the [catalog](connectors.md) |
 
 ### Permissions and policy

@@ -292,7 +292,7 @@ projection = ["/enabled", "/version"]
 max_calls = 1
 ```
 
-`effects` lists every operation a `w.intent` names, and `approvals` the step
+`effects` lists every operation a `w.effect` or `w.intent` names, and `approvals` the step
 ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
 `projection` holds the only fields the code sees, sorted and without
 duplicates. A field can be a whole list or object, such as `/items`.

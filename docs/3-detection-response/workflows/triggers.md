@@ -390,11 +390,10 @@ from limacharlie.workflow import workflow
 
 @workflow
 async def main(w, alert):
-    page = w.intent("page", "http.send@1", connection="pager", target=alert["host"],
-                    args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
-                    operation_key=alert["detect_id"])
     if w.branch("fresh", trigger["late_ms"] < 600000):
-        await w.effect("page_on_call", page, timeout_s=300)
+        await w.effect("page_on_call", "http.send@1", connection="pager", target=alert["host"],
+                       args={"method": "POST", "path": "/v1/pages", "json": {"host": alert["host"]}},
+                       operation_key=alert["detect_id"], timeout_s=300)
     return {"paged": trigger["late_ms"] < 600000}
 ```
 
