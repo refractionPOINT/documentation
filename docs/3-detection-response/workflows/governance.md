@@ -325,7 +325,7 @@ limacharlie --oid "$OID" workflow policy preview-revocation \
 | Field | Meaning |
 | --- | --- |
 | `affected_workflows`, `affected_releases`, `active_runs` | Totals for the whole scope, not for the page. `active_runs` does not count runs in `needs_resolution`. |
-| `items` | The releases covered, also ones that are no longer live. `via_child` names the child workflow that a release is covered through. |
+| `items` | The releases covered, also ones that are no longer live, and also those of workflows whose policy an access tag hides from you: a revocation stops them too. `via_child` names the child workflow that a release is covered through. |
 | `incomplete` | The organization has more than a preview reads, so the totals are lower bounds |
 | `denied` | Whether the scope is revoked now |
 | `generation` | What the next `clear` of this scope needs. `0` if it was never revoked. |
@@ -386,7 +386,10 @@ disabled or expired record still lists the releases bound to it, which says
 who used it, not that its calls work: they are refused while it is disabled
 or expired.
 A deleted record has no list, because its GUID leads to no record. A workflow whose policy an `acl:` tag hides
-from you counts in the totals and is not listed, so a page can be short and
+from you counts in the totals and is not listed, and no `via_child` names it
+either. So a release that uses the record only through such a child is in
+the totals alone, and one that uses the record itself says nothing of such a
+child made from an earlier version. A page can be short, even empty, and
 still have a `cursor`. `incomplete: true` says that the organization has more
 than one list reads, so the totals are lower bounds.
 

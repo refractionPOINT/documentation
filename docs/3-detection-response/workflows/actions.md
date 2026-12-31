@@ -1913,6 +1913,11 @@ connection:
   - `form_only`: the Secret has the right form, and nobody was asked whether the
     service takes it. This is so for every other connection.
 
+An answer of `unavailable` without a `code` says nothing about the connection:
+Workflows could not check it at that moment, for example because the calls to
+its host had all their places in use. Try again. A check that only reads the
+Secret needs no place.
+
 A check is refused while an [emergency stop](governance.md#emergency-stop)
 holds the workflow, while the workflow is paused, and while an update
 [waits for its review](releases.md#while-an-update-waits-for-its-review).

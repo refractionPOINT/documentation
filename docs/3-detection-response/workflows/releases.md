@@ -435,6 +435,12 @@ changes (`update_waits`, `running_version_loses`), and `status list` doesn't
 have any. They are absent for a policy that is turned off or has expired, and
 when they could not be read in time, so their absence proves nothing.
 
+So whoever holds `workflow_policy.get` learns through these warnings whether
+Feedback has a channel of a name in the policy, whether a Lookup of a name in
+the package exists, and which Secrets of the workflow can't be read, by name,
+also without a permission for extensions, Lookups or Secrets. The same is
+true for whoever writes a policy. No warning holds the value of a Secret.
+
 One warning names at most four fields, and counts the others. A client that
 does not know a code shows its message. No warning does not prove that a
 channel exists: the service cannot always look. The channel and

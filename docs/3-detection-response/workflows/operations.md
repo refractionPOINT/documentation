@@ -85,7 +85,10 @@ known. Absent never means
 zero or no.
 
 A run with a step that waits to be tried again, after a failure or a busy
-service, has `next_try_ms`: when the first of those steps is tried. A child
+service, has `next_try_ms`: when the first of those steps is tried. A
+`w.poll` that looks again later doesn't count. A run keeps track of 32 such
+steps, so while more wait at once, as in a large `map`, the field can be later
+than the first of them, or absent although some still wait. A child
 run whose parent waits for its end has `ends_with_parent: true`: it is
 cancelled when the parent run ends. `run get` also has `step_data`, which
 says whether the inputs and outputs of the steps are kept for
@@ -333,6 +336,8 @@ organizations, with `--longest-wait` the one that has waited longest first.
 `run get` also has `sandbox_wait_ms`: how long, so far, at least one step of
 the run waited for a sandbox. Two steps that waited side by side count once,
 and the steps of its child runs don't count. It is absent when no step waited.
+It is read from the run's history, so a run with more than 5,000 events may
+show less.
 
 - Waiting does not use up the step's timeout or a retry attempt. The timeout
   starts when the sandbox has the code and its input.
@@ -1591,7 +1596,9 @@ it made on stderr: pass it with `--idempotency-key` to send the same request
 again.
 A job that can be looked up this way has `can_check_again: true`, also an
 action that is held after a restore. It is absent for an action that has no
-lookup, such as `http.send@1`, and when the package of the run is gone.
+lookup, such as `http.send@1`, and when the package of the run is gone. When
+another run is sending the same action again at that moment, the lookup is
+still refused with `STATE_CHANGED`, and the message says what to wait for.
 `can_go_on: true` says that once somebody settles the action, the run goes on
 from this step, if its policy still allows it. Without it, the answer is only
 recorded: the run was stopped or cancelled, it has no time left, or the group
