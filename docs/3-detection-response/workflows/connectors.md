@@ -33,7 +33,9 @@ an operation.
 | `ioc.prevalence@1` | Read | Count the hosts that saw an indicator, in four time windows |
 | `ip.locate@1` | Read | [Tell where IP addresses are](actions.md#where-ip-addresses-are) and whose network they belong to, for up to 1,000 addresses in one read |
 | `lookup.get@1` | Read | Read one entry of a lookup |
-| `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |
+| `entity.resolve@2` | Read | [Find the person or machine](actions.md#people-and-machines) behind an email address, hostname, IP address, sensor, account or cloud ID |
+| `entity.get@1` | Read | Read what belongs to a person or machine: addresses, sensors, logons, cloud records, MFA and admin roles |
+| `entity.activity@1` | Read | Read the recent flagged email, detections, sensors and open findings of a person or machine |
 | `mail.message@2` | Read | Get a message identity, verdict, mailbox and update time from Email Security, and `found: false` for a message the organization does not have, or has no longer |
 | `mail.message@3` | Read | The same as `mail.message@2`, with the sender and the subject as the message claims them |
 | `mail.copies@1` | Read | [List up to 200 copies](actions.md#quarantine-every-copy-of-an-email) of one email in the organization's mailboxes |
@@ -80,30 +82,6 @@ limits, permissions and refusals of each one.
 
 An operation keeps its version. A change of what an operation does comes as
 a new version next to the old one, and a project picks one of them.
-
-## Resolve a host
-
-Use `entity.resolve@1` with Cloud Security enabled and an identity that has
-`cloudsec.get`. Pass one identifier, such as `{"type":"hostname","value":"desk-42"}`.
-For `sensor_id`, use the sensor's lowercase UUID.
-
-Include `index_ready`, `match_count`, `possible_count`, `entity_id` and
-`observed_at_ms` in your read projection. You get an entity ID only when
-the index is ready and exactly one strong match exists. Possible matches
-never supply an ID. If a later observation has an empty ID, your workflow
-can keep the last known identity and record the new observation separately.
-
-Use `confidence` (`direct`, `corroborated` or `none`) and `approximate` to
-decide whether to act. `stale_source_count` covers all contributing sources,
-including those for possible matches. A failed lookup means the evidence
-is unavailable. A successful lookup with zero matches means the index
-returned no strong candidate.
-
-The lookup uses current data, even for older events. Keep the event time
-and whether it came from a backfill in your workflow input. If you count
-backfills separately, use the event time for those counts and store the
-prior identity in your own workflow state. Replaying a
-captured read preserves its original lookup time in `observed_at_ms`.
 
 ## Read a catalog entry
 
