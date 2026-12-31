@@ -14,7 +14,7 @@ In HaloPSA, create an API application (under **Configuration → Integrations �
 - **Login Type:** Log on as **Agent** — pick the HaloPSA agent that should own the tickets, actions, and assets this extension creates.
 - **Permissions:** grant `edit:tickets`, `edit:assets`, `read:customers`
 
-These three scopes are the verified least-privilege set for the six actions below:
+These three scopes are the verified least-privilege set for the first six actions below (`get_ticket` and `mirror_case` follow after the list):
 
 - `edit:tickets` covers `create_ticket`, `update_ticket`, `search_tickets`, and `add_action`. Actions are a HaloPSA ticket sub-resource — there is no separate `read:actions` or `edit:actions` scope (the HaloPSA token endpoint rejects them as `invalid_scope`).
 - `edit:assets` covers asset lookup and the create-if-missing path in `link_asset_to_ticket`.
@@ -23,6 +23,8 @@ These three scopes are the verified least-privilege set for the six actions belo
 If you'd rather not enumerate scopes, the extension's default of `all` also works.
 
 `get_ticket` and `mirror_case` also read and write the ticket's External Links. HaloPSA does not document which scope covers them, so keep the default `all` for case mirroring: the permissions of the API application then decide.
+
+For `mirror_case`, and `create_ticket` with an `external_reference`, the agent and role of the API application must be able to view the tickets it creates, not only add them. Otherwise a request that HaloPSA refused can lead to a second ticket when it is sent again; see [When HaloPSA refuses a new ticket](#when-halopsa-refuses-a-new-ticket).
 
 Copy the **Client ID** and **Client Secret** — you will need them in the next step. Refer to HaloPSA's own product documentation for the current UI path; the labels above may differ slightly across HaloPSA versions.
 
@@ -82,8 +84,9 @@ Open a new ticket. Only `summary` is required.
 | `asset_ids` | list of int | Asset ids to attach. |
 | `customfields` | list of object | Each entry `{name\|id, value}`. |
 | `extra` | object | Raw HaloPSA ticket fields to merge into the request — escape hatch for fields not modeled above. |
+| `external_reference` | string | What the ticket is about, such as the id of a detection: letters, digits, spaces and `. _ : / # @ + = -`, at most 100 characters. When a ticket with this reference exists, it is returned and nothing is created. |
 
-Returns the created ticket, including its assigned `id`.
+Returns the created ticket, including its assigned `id`. With `external_reference`, the answer has `created` (`true` or `false`), `ticket_id` and the `ticket`, so a repeated request does not create a second ticket.
 
 ### `update_ticket`
 
@@ -204,6 +207,15 @@ Create a ticket for a LimaCharlie Case, or update the one that exists.
 - Clients, ticket types, statuses and priorities are given by exact name or id. A name that matches nothing, or more than one, is an error before anything is written.
 - HaloPSA has no unique field, so two first calls for one case at the same moment can both create a ticket. The later one then answers with an error that names both.
 - When an error says that the outcome is not known, check in HaloPSA before you send the request again.
+
+#### When HaloPSA refuses a new ticket
+
+When HaloPSA refuses to create a ticket of `mirror_case`, or of `create_ticket` with an `external_reference`, it does not say that nothing was saved. So the extension looks for the ticket by its external link and among the 100 newest tickets:
+
+- **No ticket found:** the error starts with HaloPSA's own words and says that no new ticket was found. Correct what it names and send the request again.
+- **A ticket found, or the search failed:** the error says which ticket it is or what could not be checked. Check in HaloPSA before you send the request again.
+
+This search relies on the API application being able to view the tickets it creates.
 
 The [`halopsa-tickets` starter](#workflows) of Workflows calls `mirror_case` and `get_ticket` for you. Don't also call `mirror_case` from a D&R rule for the same cases.
 
