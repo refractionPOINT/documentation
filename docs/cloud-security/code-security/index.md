@@ -86,7 +86,8 @@ see [AI data handling](data-handling.md#ai).
 
 ## Where to find it
 
-In the console, open **Cloud Security → Code security**. It has four tabs:
+In the console, open **Code Security → Overview**. The page appears in the menu
+once a provider is connected. It has four tabs:
 
 | Tab | What it shows |
 |---|---|

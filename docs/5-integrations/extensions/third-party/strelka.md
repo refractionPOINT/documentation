@@ -34,7 +34,7 @@ value: zeek-extract
 
 ## Usage
 
-If you use the LimaCharlie [Zeek](zeek.md) extension, a good use case would be to trigger a Zeek analysis upon ingestion of a PCAP artifact, which will generate the necessary Zeek artifacts to trigger the Strelka extension in the above example.
+The LimaCharlie [Zeek](zeek.md) extension does not create `zeek-extract` artifacts: it sends its logs as events to the `ext-zeek` sensor. To use the rule above, extract the files from the network capture yourself and upload them as artifacts of type `zeek-extract`. The rule below only runs Zeek on each ingested PCAP, next to Strelka.
 
 **Detect:**
 

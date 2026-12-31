@@ -1,6 +1,6 @@
 # Tines
 
-Output events and detections to [Tines](https://tines.io/).
+Output detections, audit, deployment, artifact and tailored records to [Tines](https://tines.io/). This destination does not support the event stream.
 
 - `dest_host`: the Tines-provided `Webhook URL`
 
@@ -10,7 +10,7 @@ Example:
 dest_host: https://something.tines.com/webhook/de2314c5f6246d17e82bf7b5742c9eaf/2d2dbcd2ab3845e9592d33c0526bc123
 ```
 
-Detections or events sent to Tines via an output can be used to subsequently create cases, or take other actions within Tines.
+Detections and other records sent to Tines via an output can be used to subsequently create cases, or take other actions within Tines.
 
 ![image.png](../../../assets/images/image(251).png)
 

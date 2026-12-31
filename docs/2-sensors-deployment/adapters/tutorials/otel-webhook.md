@@ -54,7 +54,7 @@ echo '{
       "sensor_seed_key": "otel-webhook"
     }
   }
-}' | limacharlie hive set cloud_sensor --key otel-hook --data -
+}' | limacharlie hive set --hive-name cloud_sensor --key otel-hook --enabled
 ```
 
 ### 2. Get Your Webhook URL
@@ -212,17 +212,18 @@ For `gauge` and `sum` types, the `value` field contains the numeric value. For `
 
 OTel events flow through the same D&R rule evaluation as regular webhook events. You can write rules that target the `otel_type` field or any other field in the event.
 
-Example D&R rule to detect error-level OTel logs:
+Example D&R rule that rejects error-level OTel logs. Rules with `target: webhook` run only when `dr_rules.enabled` is `true` in the webhook's configuration:
 
 ```yaml
 detect:
   target: webhook
-  event: json/otel_type
-  op: is
-  value: log
+  op: and
   rules:
-    - event: json/severity_text
-      op: is
+    - op: is
+      path: event/otel_type
+      value: log
+    - op: is
+      path: event/severity_text
       value: ERROR
 respond:
   - action: webhook reject

@@ -57,6 +57,8 @@ If both are disabled, all detections in the org group into one case during the w
 
 **Reopening closed cases** -- `auto_grouping_reopen_closed` (default `true`) controls whether a matching detection can reopen an already `resolved` or `closed` case. When true, the case is reopened and a `case_reopened` event with `source=auto_grouping` is added to its audit trail. When false, a matching detection against a closed case creates a new case instead.
 
+These settings group at most 1,000 detections into one case. After that, the next matching detection opens a new case.
+
 When a detection is grouped into an existing case:
 
 - The case's `detection_count` increments
@@ -77,9 +79,10 @@ stateDiagram-v2
     resolved --> closed: close
     resolved --> in_progress: auto-group reopen
     closed --> in_progress: reopen
+    closed --> new: auto-group reopen (never acknowledged)
 ```
 
-Manual updates can move a case from `resolved` only to `closed`. Auto-grouping (when `auto_grouping_reopen_closed` is enabled) can additionally reopen a `resolved` or `closed` case directly back to `in_progress` when a matching detection arrives. When an auto-grouping reopen happens, the stale `resolved_at` / `closed_at` timestamps and `ttr_seconds` are cleared so that re-resolution recalculates TTR correctly.
+Manual updates can move a case from `resolved` only to `closed`. Auto-grouping (when `auto_grouping_reopen_closed` is enabled) can additionally reopen a `resolved` or `closed` case when a matching detection arrives. The case goes back to `in_progress`, or to `new` if it was closed without ever being acknowledged. When an auto-grouping reopen happens, the stale `resolved_at` / `closed_at` timestamps and `ttr_seconds` are cleared so that re-resolution recalculates TTR correctly.
 
 ### Status Definitions
 
@@ -138,7 +141,7 @@ Default SLA targets:
 | `low` | 100 minutes | ~47 hours |
 | `info` | 8 hours | 7 days |
 
-SLA breaches are tracked in the dashboard and reporting views.
+In the web UI, the case list and the case page show each case's times against these targets, and mark the ones that are over or close to them. The [summary report](#summary-report) compares the average times with the targets.
 
 ## Configuration
 
@@ -163,7 +166,7 @@ The following settings are available through the REST API (`GET/PUT /api/v1/conf
 | `sla_config.low.mttr_minutes` | int | `2800` | MTTR target for low cases (minutes) |
 | `sla_config.info.mtta_minutes` | int | `480` | MTTA target for info cases (minutes) |
 | `sla_config.info.mttr_minutes` | int | `10080` | MTTR target for info cases (minutes) |
-| `retention_days` | int | `90` | Days to keep a case after it is created before it is permanently deleted (1–3650) |
+| `retention_days` | int | `90` | Days to keep a case after someone last worked on it, or after it was opened if nobody did, before it is permanently deleted (1–3650). See [Data Retention](#data-retention) |
 | `auto_close_resolved_after_days` | int | `7` | Automatically close resolved cases after this many days. Set to `0` to disable |
 | `auto_grouping_enabled` | bool | `true` | Enable auto-grouping of related detections into single cases (see [Auto-Grouping](#auto-grouping)) |
 | `auto_grouping_include_sensor` | bool | `true` | Only applies when auto-grouping is enabled. When true, only detections from the same sensor group together |
@@ -174,7 +177,9 @@ The following settings are available through the REST API (`GET/PUT /api/v1/conf
 
 Auto-grouping is enabled by default; an organization's saved configuration may disable it.
 
-The following settings are managed through the extension configuration page in the LimaCharlie web UI (not through the REST API):
+To manage these settings as code, use the `ext-cases` record of the `extension_config` hive. The names are the same as above, except for severity mapping, which is flat: `severity_mapping_critical_min`, `severity_mapping_high_min` and `severity_mapping_medium_min`. Include every setting you changed: saving the record resets a setting it leaves out to its default. SLA targets are not in the record and are left as they are. Set them in the web UI or through the REST API.
+
+The following setting is only in the extension configuration (the web UI or the `extension_config` record), not in the REST API:
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
@@ -232,10 +237,13 @@ The following settings are managed through the extension configuration page in t
 === "CLI"
 
     ```bash
+    # Save the current configuration to a file and edit it
+    limacharlie case config-get --output yaml > config.yaml
+    # Then write it back
     limacharlie case config-set --input-file config.yaml
-    # Or pipe from stdin
-    echo '{"retention_days": 60}' | limacharlie case config-set
     ```
+
+An update replaces the whole configuration, so always send every setting, not only the ones you change.
 
 ## Working with Cases
 
@@ -298,12 +306,12 @@ Available query parameters:
 
 | Parameter | Description |
 |-----------|-------------|
-| `oids` | Organization IDs (comma-separated, required) |
+| `oids` | Organization IDs (comma-separated). Optional: by default, every organization you can view cases for. |
 | `status` | Filter by status (comma-separated: `new`, `in_progress`, `resolved`, `closed`) |
 | `severity` | Filter by severity (comma-separated: `critical`, `high`, `medium`, `low`, `info`) |
 | `classification` | Filter by classification (comma-separated: `pending`, `true_positive`, `false_positive`) |
 | `assignee` | Filter by assigned analyst email |
-| `search` | Search text (matches against detection category and hostname across linked detections) |
+| `search` | Search text (matches the case number, case ID and summary, and the detection category and hostname of linked detections) |
 | `sid` | Filter to cases with detections from this SID |
 | `tag` | Filter by tags (comma-separated, AND logic: all specified tags must be present) |
 | `sort` | Sort field (`created_at`, `severity`, `case_number`) |
@@ -425,7 +433,9 @@ Update multiple cases at once, useful for bulk-closing false positives or reassi
     limacharlie case bulk-update --input-file case_numbers.txt --status resolved
     ```
 
-Up to 200 cases can be updated in a single bulk operation. Bulk updates support only `status` and `classification` fields. For other fields (severity, assignees, tags, etc.), update cases individually.
+Up to 200 cases can be updated in a single bulk operation. The CLI sets only `status` and `classification`.
+
+In the REST API, `update` also takes `assignees` and `tags`. They are added to those each case already has, or replace them with `"remove_existing": true`. A `note` object next to `update` (`content`, and optionally `note_type` and `is_public`) adds the same note to every case. For other fields, such as severity, update cases individually.
 
 ### Tags
 
@@ -538,7 +548,7 @@ Each case is created from a detection and can have additional detections linked 
         "detection": {
           "detect_id": "DETECTION_ID",
           "cat": "lateral-movement",
-          "source": "dr-general",
+          "source": "YOUR_OID.7d23bee6-aaaa-aaaa-aaaa-c8e8cca132a1.550e8400-e29b-41d4-a716-446655440000.10000000.2",
           "routing": {
             "sid": "550e8400-e29b-41d4-a716-446655440000",
             "hostname": "DESKTOP-001"
@@ -843,6 +853,26 @@ After a note is created, you can toggle its `is_public` flag:
 
 The `EVENT_ID` is the `event_id` returned when the note was created.
 
+#### Editing and Redacting Notes
+
+You can edit or redact a saved note from the case page, the CLI or the API. Both need `investigation.set`.
+
+```bash
+limacharlie case edit-note --case-number 42 --event-id EVENT_ID --content "Corrected text"
+limacharlie case redact-note --case-number 42 --event-id EVENT_ID --confirm
+```
+
+- **Edit** replaces the text and keeps the earlier versions in the case history, with who changed them and when. A note holds up to 8192 bytes and can be edited 100 times.
+- **Redact** cannot be undone. It replaces the text with `[redacted]` and deletes the earlier versions and the attached images. A redacted note can no longer be edited. Copies that were already sent or downloaded, such as webhook notifications, are not recalled, and the text can stay in backups for up to 30 days.
+
+In the API, use `PUT /api/v1/cases/{case_number}/notes/{event_id}/content?oid=YOUR_OID` with `{"content": "..."}`, and `POST /api/v1/cases/{case_number}/notes/{event_id}/redact?oid=YOUR_OID`.
+
+#### Images in Notes
+
+Paste, drop or pick images while you write a note on the case page. PNG, JPEG, GIF and WebP are accepted. Animated WebP is refused, and a GIF keeps only its first frame. Metadata such as the GPS location is removed from the file.
+
+Limits: 10 MB per image, 10 images per note, 200 images and 500 MB per case, and 10 GB per organization. An uploaded image that is never attached to a note is deleted after 24 hours.
+
 ## Case Merging
 
 Related cases can be merged when multiple detections are part of the same incident. Merging consolidates the investigation into a single primary case.
@@ -895,7 +925,7 @@ List all unique assignee emails across your accessible organizations. Useful for
 
 ## Subscribed Organizations
 
-List all organizations subscribed to the Cases extension that you have access to.
+List all organizations subscribed to the Cases extension that you have access to. From the CLI, run `limacharlie case orgs`.
 
 ```bash
 curl -s -X GET \
@@ -1008,7 +1038,8 @@ Returns:
 
 - Case counts by status
 - Case counts by severity
-- SLA breach counts (cases exceeding MTTA or MTTR targets)
+
+For average times against the SLA targets, use the [summary report](#summary-report).
 
 ## Reporting
 
@@ -1039,10 +1070,10 @@ Query parameters:
 | `from` | Start of reporting period (RFC 3339 timestamp) |
 | `to` | End of reporting period (RFC 3339 timestamp) |
 
-The summary report includes per-organization and aggregate metrics:
+The summary report gives one set of metrics for all the organizations in the request. A report on more than one organization uses the default SLA targets, not each organization's own:
 
-- **MTTA** -- Average and median time to acknowledge, with SLA compliance
-- **MTTR** -- Average and median time to resolve, with SLA compliance
+- **MTTA** -- Average time to acknowledge per severity, with the SLA target and whether the average is within it
+- **MTTR** -- Average time to resolve per severity, with the SLA target and whether the average is within it
 - **Volume** -- Total case counts, true positives, and false positives. `volume.dropped_detections` is how many detections in the period did not become cases because the organization was over its [detection limit](#detection-limit) (counted to the hour; `0` when none, and absent if the count could not be read). When it is not zero, the other figures describe only the detections that did become cases.
 - **Classification rates** -- True positive vs false positive percentages
 
@@ -1054,7 +1085,7 @@ Events forwarded via webhook include: case creation, status changes, assignments
 
 Each webhook payload includes:
 
-- `action` -- The event type (e.g. `created`, `status_changed`, `assigned`)
+- `action` -- The event type, one of the names in [Audit Trail](#audit-trail) (e.g. `case_created`, `case_status_changed`, `case_assigned`)
 - `case_id` -- The affected case ID
 - `case_number` -- The human-readable case number
 - `oid` -- The organization ID
@@ -1070,7 +1101,7 @@ To connect:
 
 1. Open a WebSocket connection to `wss://cases.limacharlie.io/api/v1/ws`
 2. Authenticate by sending `{"type": "auth", "token": "<LC_JWT>"}`
-3. Subscribe to case updates by sending `{"type": "subscribe", "case_id": "<CASE_ID>"}`
+3. Subscribe to case updates by sending `{"type": "subscribe", "oid": "<OID>", "case_id": "<CASE_ID>"}`
 
 The server pushes `case_event` messages as changes occur, including status transitions, assignments, notes, and investigation updates. Presence tracking shows which users are currently viewing a case.
 
@@ -1145,6 +1176,10 @@ Tracked event types:
 | `case_reopened` | Closed case reopened |
 | `case_note_added` | Note added to case |
 | `case_note_visibility_changed` | Note public visibility toggled |
+| `case_note_edited` | Note text edited |
+| `case_note_redacted` | Note irreversibly redacted |
+| `case_attachment_removed` | Image removed from a note |
+| `case_time_logged` | Time spent on the case logged |
 | `case_detection_added` | Detection grouped into case |
 | `case_detection_removed` | Detection removed from case |
 | `case_severity_upgraded` | Severity increased by a higher-severity detection or a merge |
@@ -1166,9 +1201,9 @@ Tracked event types:
 
 ## Data Retention
 
-Cases are kept for the configured `retention_days`, counted from when each case was created. The default is 90 days, and any value from 1 to 3650 (10 years) is accepted. A maintenance job runs hourly and permanently deletes every case older than the retention period, whatever its status, along with its timeline, notes, detections, entities, telemetry and artifacts.
+Cases are kept for the configured `retention_days`, counted from the last time someone worked on the case (status, notes, assignment, verdict), or from when it was opened if nobody did. New detections and changes made by D&R rules do not count as work. A worked case is still deleted one year after it was opened, or after `retention_days` if that is longer. The default is 90 days, and any value from 1 to 3650 (10 years) is accepted. A maintenance job runs hourly and permanently deletes every expired case, whatever its status, along with its timeline, notes, detections, entities, telemetry and artifacts.
 
-Deleted cases are not archived and cannot be recovered. If you need cases as evidence for audits or compliance, set `retention_days` to cover that period before your oldest cases reach it.
+Deleted cases are not archived and cannot be recovered. If you need cases as evidence for audits or compliance, set `retention_days` to cover that period before your oldest cases reach it. Do not rely on working on a case to keep it.
 
 Each retention run that removes cases emits a `cases_deleted` audit event with the number of cases deleted and the cutoff time. The extension also forwards every case action to an audit adapter in your organization, so a copy of each case's audit trail remains in your organization's event data after the case itself is deleted. That copy follows your organization's data retention, not `retention_days`.
 

@@ -139,6 +139,7 @@ permissions decide what a caller can do.
 | Read activation status, release history and fleet status | `workflow_policy.get` |
 | Approve, deny or revoke a release (only when the policy sets `require_review`), also your own change. For a second person, give `workflow.approve` only to people who don't edit workflows; see [Who may approve an update](releases.md#who-may-approve-an-update). | `workflow.approve` |
 | Start a run | `workflow.exec` |
+| Answer a run's question or send it a signal | `workflow.run.get`, `workflow.exec` |
 | Save a D&R rule that starts a workflow | `workflow.exec` in the rule's organization, and in the home organization when the rule sets `org` |
 | Read runs, jobs, history, key queues and health | `workflow.run.get` |
 | Read step input and output values | `workflow.run.get`, `workflow.evidence.get` |

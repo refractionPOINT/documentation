@@ -2,7 +2,7 @@
 
 You can enable real-time MacOS Unified Logs (MUL) ingestion using the LimaCharlie EDR Sensor.
 
-First, navigate to the Exfil Control section of LimaCharlie and ensure that `MUL` events are enabled for your Mac rules.
+First, go to `Sensors > Event Collection` in LimaCharlie and ensure that `MUL` events are enabled for your Mac rules. The entry appears when the Exfil extension is enabled for the organization.
 
 ![ingest mac 1](../../assets/images/ingest-mac-1.png)
 

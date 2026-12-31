@@ -118,7 +118,7 @@ Detections include the original event's routing, the triggering event data, and 
 ```json
 {
   "cat": "Suspicious PowerShell Execution",
-  "source": "dr-general",
+  "source": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd.7d23bee6-aaaa-aaaa-aaaa-c8e8cca132a1.bb4b30af-aaaa-aaaa-aaaa-f014ada33345.10000000.2",
   "routing": {
     "oid": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
     "sid": "bb4b30af-aaaa-aaaa-aaaa-f014ada33345",
@@ -129,9 +129,20 @@ Detections include the original event's routing, the triggering event data, and 
     "parent": "42217cb0326ca254999554a862c333c6"
   },
   "detect": {
-    "FILE_PATH": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-    "COMMAND_LINE": "powershell.exe -enc SGVsbG8gV29ybGQ=",
-    "PROCESS_ID": 5124
+    "routing": {
+      "oid": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
+      "sid": "bb4b30af-aaaa-aaaa-aaaa-f014ada33345",
+      "event_type": "NEW_PROCESS",
+      "event_time": 1656959942437,
+      "hostname": "workstation-01",
+      "this": "a443f9c48bef700740ef27e062c333c6",
+      "parent": "42217cb0326ca254999554a862c333c6"
+    },
+    "event": {
+      "FILE_PATH": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "COMMAND_LINE": "powershell.exe -enc SGVsbG8gV29ybGQ=",
+      "PROCESS_ID": 5124
+    }
   },
   "detect_id": "f1e2d3c4-aaaa-aaaa-aaaa-123456789abc",
   "namespace": "production",
@@ -147,7 +158,7 @@ Detections include the original event's routing, the triggering event data, and 
     "encoded_command": "SGVsbG8gV29ybGQ=",
     "process_hash": "a443f9c48bef700740ef27e062c333c6"
   },
-  "link": "https://docs.company.com/playbooks/powershell-investigation",
+  "link": "https://app.limacharlie.io/orgs/8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd/sensors/bb4b30af-aaaa-aaaa-aaaa-f014ada33345/timeline?time=1656959942&selected=a443f9c48bef700740ef27e062c333c6",
   "author": "security-team",
   "source_rule": "detect-encoded-powershell",
   "rule_tags": ["windows", "powershell", "encoded"],
@@ -160,16 +171,16 @@ Detections include the original event's routing, the triggering event data, and 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `cat` | string | Yes | Detection name/category |
-| `source` | string | Yes | Rule source (`dr-general`, `dr-managed`, `fp`) |
+| `source` | string | Yes | The sensor the event came from, as `OID.IID.SID.PLATFORM.ARCHITECTURE`, with the platform and architecture in hexadecimal. The rule that matched is in `source_rule` |
 | `routing` | object | Yes | Inherited from triggering event |
-| `detect` | object | Yes | Copy of event data that triggered detection |
+| `detect` | object | Yes | Copy of the whole event that triggered the detection, with its `routing` and `event` objects |
 | `detect_id` | string (UUID) | Yes | Unique detection identifier |
 | `namespace` | string | No | Organizational namespace |
 | `priority` | integer | No | Detection priority (0-10) |
 | `mtd` | object | No | General metadata |
 | `detect_mtd` | object | No | Detection-specific metadata |
 | `detect_data` | object | No | **Structured IOCs extracted from event** |
-| `link` | string | No | URL to playbook/documentation |
+| `link` | string | No | Web app address of the triggering event in the sensor's Timeline |
 | `author` | string | No | Rule author |
 | `source_rule` | string | No | Rule name that generated this |
 | `rule_tags` | array[string] | No | Tags from the rule |
@@ -230,21 +241,16 @@ Audit logs track actions within the LimaCharlie platform:
 ```json
 {
   "oid": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
-  "ts": "2024-06-05T14:23:18Z",
-  "etype": "config_change",
-  "msg": "D&R rule created",
-  "origin": "api",
-  "time": 1656959942,
+  "ts": "2024-06-05 14:23:18",
+  "etype": "hive_set",
+  "msg": "hive set on dr-general : detect-encoded-powershell in 8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
+  "origin": "user@company.com",
+  "time": 1717597398000,
   "ident": "user@company.com",
   "entity": {
-    "type": "dr_rule",
-    "name": "detect-encoded-powershell",
-    "hive": "dr-general"
-  },
-  "mtd": {
-    "action": "create",
-    "source_ip": "203.0.113.10",
-    "user_agent": "limacharlie-cli/2.0.0"
+    "hive_name": "dr-general",
+    "hive_partition": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
+    "hive_record_name": "detect-encoded-powershell"
   }
 }
 ```
@@ -254,14 +260,14 @@ Audit logs track actions within the LimaCharlie platform:
 | Field | Type | Description |
 |-------|------|-------------|
 | `oid` | string (UUID) | Organization ID |
-| `ts` | string | ISO 8601 timestamp string |
-| `etype` | string | Event type (config_change, api_call, user_action, error) |
+| `ts` | string | UTC timestamp formatted as `YYYY-MM-DD HH:MM:SS` |
+| `etype` | string | Event type, for example `hive_set`, `hive_del`, `tag_sensor`, `add_user` or `output_enabled` |
 | `msg` | string | Human-readable audit message |
-| `origin` | string | Origin of action (api, ui, cli, system) |
-| `time` | integer | Unix timestamp in seconds |
+| `origin` | string | Where the action came from, usually the same identity as `ident`. Not set on every record |
+| `time` | integer | Unix timestamp in milliseconds |
 | `ident` | string | Identity performing the action (email, API key name) |
 | `entity` | object | Object the action was performed on |
-| `mtd` | object | Action characteristics (action type, source IP, etc.) |
+| `mtd` | object | Characteristics of the action, such as `tags` for tag changes. Not set on every record |
 | `component` | string | Component name (for error messages) |
 | `error` | string | Error message (if applicable) |
 
@@ -271,9 +277,9 @@ Audit logs track actions within the LimaCharlie platform:
 
 ```json
 "entity": {
-  "type": "dr_rule",
-  "name": "detect-lateral-movement",
-  "hive": "dr-general"
+  "hive_name": "dr-general",
+  "hive_partition": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
+  "hive_record_name": "detect-lateral-movement"
 }
 ```
 
@@ -281,9 +287,7 @@ Audit logs track actions within the LimaCharlie platform:
 
 ```json
 "entity": {
-  "type": "sensor",
-  "sid": "bb4b30af-aaaa-aaaa-aaaa-f014ada33345",
-  "hostname": "workstation-01"
+  "sid": "bb4b30af-aaaa-aaaa-aaaa-f014ada33345"
 }
 ```
 
@@ -291,9 +295,7 @@ Audit logs track actions within the LimaCharlie platform:
 
 ```json
 "entity": {
-  "type": "output",
-  "name": "splunk-events",
-  "stream": "event"
+  "output_name": "splunk-events"
 }
 ```
 
@@ -314,27 +316,26 @@ Audit logs track actions within the LimaCharlie platform:
 
 ### Structure
 
-Deployment events track sensor installations, removals, and updates:
+Deployment events track sensors connecting to the cloud and changes to the state of the Organization's deployment:
 
 ```json
 {
   "routing": {
     "oid": "8cbe27f4-aaaa-aaaa-aaaa-138cd51389cd",
-    "sid": "bb4b30af-aaaa-aaaa-aaaa-f014ada33345",
-    "event_type": "sensor_installed",
-    "event_time": 1656959942437,
-    "hostname": "workstation-01",
     "iid": "7d23bee6-aaaa-aaaa-aaaa-c8e8cca132a1",
-    "did": "b97e9d00-aaaa-aaaa-aaaa-27c3468d5901",
+    "sid": "bb4b30af-aaaa-aaaa-aaaa-f014ada33345",
     "plat": 268435456,
-    "arch": 2
+    "arch": 2,
+    "ext_ip": "203.0.113.10",
+    "int_ip": "10.0.0.12",
+    "hostname": "workstation-01",
+    "event_type": "enrollment",
+    "event_time": 1656959942000
   },
   "event": {
-    "action": "install",
-    "sensor_version": "4.25.0",
-    "installation_method": "msi",
-    "tags": ["production", "finance-dept"],
-    "installer_user": "Administrator"
+    "public_ip": "203.0.113.10",
+    "internal_ip": "10.0.0.12",
+    "host_name": "workstation-01"
   }
 }
 ```
@@ -343,10 +344,15 @@ Deployment events track sensor installations, removals, and updates:
 
 | Event Type | Description | Example Event Data |
 |------------|-------------|-------------------|
-| `sensor_installed` | New sensor deployment | `action`, `sensor_version`, `tags` |
-| `sensor_uninstalled` | Sensor removal | `action`, `reason`, `uninstall_time` |
-| `sensor_upgraded` | Sensor version update | `old_version`, `new_version`, `upgrade_method` |
-| `sensor_checkin` | Periodic sensor heartbeat | `last_seen`, `connectivity_status` |
+| `enrollment` | A sensor enrolled for the first time | `public_ip`, `internal_ip`, `host_name` |
+| `sensor_clone` | A sensor ID may have been cloned | `previous_hostname`, `new_hostname` |
+| `deleted_sensor` | A sensor that was deleted tried to connect | `denied_for` |
+| `sensor_over_quota` | A sensor was refused because the Organization's sensor quota was reached | `public_ip`, `internal_ip`, `host_name` |
+| `sensor_crash` | A sensor reported a crash | `crash_context` |
+| `installation_key_exhausted` | An enrollment was refused because the installation key's quota is used up | `iid`, `total_quota`, `remaining_quota` |
+| `quota_changed` | The Organization's sensor quota changed | `new_quota`, `old_quota` |
+| `cloud_adapter_error` | A cloud adapter failed with an error | `adapter_name`, `error` |
+| `cloud_adapter_disabled` | A cloud adapter was disabled after failing for a long time | `adapter`, `error` |
 | `output_drop` | One or more records were dropped by an output that could not keep up or whose retries were exhausted | `output`, `module`, `stream`, `count`, `bytes` |
 
 ### `output_drop` Events
@@ -369,7 +375,7 @@ output about once a minute.
   },
   "event": {
     "output": "splunk-events",
-    "module": "webhook",
+    "module": "webhook_bulk",
     "stream": "event",
     "count": 1742,
     "bytes": 9483120
@@ -411,8 +417,7 @@ for example to page on-call when a high-value output starts losing data.
 
 - **Asset Tracking**: Monitor endpoint agent deployment status
 - **Compliance**: Ensure all required endpoints have sensors
-- **Lifecycle Management**: Track sensor versions and upgrades
-- **Alerting**: Detect unexpected sensor removals
+- **Alerting**: Detect sensor crashes, cloned sensors, exhausted quotas and failing cloud adapters
 - **Output Health**: Catch outputs that are dropping data (`output_drop`) before users notice missing telemetry downstream
 
 ---
@@ -438,7 +443,7 @@ module: slack
 type: detect  # Detection stream
 slack_api_token: xoxb-your-slack-token
 slack_channel: security-alerts
-cat: high-priority  # Category filter for high-priority detections
+cat: Suspicious PowerShell Execution  # Only detections with this exact name
 ```
 
 ### Audit Logs to S3
@@ -484,17 +489,17 @@ event_black_list: |
 
 ### Category Filtering
 
-Filter detections by category:
+Filter detections by category, which is the detection's name (`cat`):
 
 ```yaml
-# Only send specific detection categories
+# Only send detections with these exact names
 cat_white_list: |
-  high-priority
-  critical
+  Suspicious PowerShell Execution
+  Encoded Command Line
 
-# Or exclude certain categories
+# Or exclude detections with these exact names
 cat_black_list: |
-  informational
+  New Service Installed
 ```
 
 ### Tag-Based Filtering
@@ -564,9 +569,9 @@ Audit logs are critical for compliance and should be stored in tamper-proof, lon
 
 Use deployment events to track sensor health and detect:
 
-- Unexpected uninstalls (potential evasion)
-- Sensors stuck on old versions (patch management)
-- Gaps in coverage (missing sensors)
+- Cloned sensors (`sensor_clone`) and deleted sensors that still connect (`deleted_sensor`)
+- Sensors refused because a quota is used up (`sensor_over_quota`, `installation_key_exhausted`)
+- Sensor crashes (`sensor_crash`) and failing cloud adapters (`cloud_adapter_error`, `cloud_adapter_disabled`)
 
 ---
 

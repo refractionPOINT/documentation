@@ -194,7 +194,7 @@ ai_agent:
 | `AWS_SESSION_TOKEN` | *(optional)* STS/SSO temporary session token. |
 | `AWS_BEARER_TOKEN_BEDROCK` | *(optional)* Bedrock API bearer token, alternative to access keys. |
 
-> When using the manual environment-variable form, the schema still requires `anthropic_secret` to be set on the record. Point it at a `hive://secret/<name>` containing any non-empty placeholder — the runner ignores it once `CLAUDE_CODE_USE_BEDROCK=1` is in the environment.
+> When using the manual environment-variable form, you must still set `anthropic_secret` on the record. The record saves without it, but its sessions do not start (`no credentials configured`). Point it at a `hive://secret/<name>` containing any non-empty placeholder — the runner ignores it once `CLAUDE_CODE_USE_BEDROCK=1` is in the environment.
 
 ## Google Cloud Vertex AI
 

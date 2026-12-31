@@ -163,8 +163,8 @@ hives:
 **`workflow/<name>`** is the draft. It names the package and up to 32
 named profiles. A profile holds non-secret `config` (checked against the
 package's config schema), and maps the package's aliases to this
-organization's resources: `connections`, `tables`, `targets` and
-`children`. Credentials stay in Secrets and are referenced by name.
+organization's resources: `connections`, `tables`, `targets`, `children` and
+`agents`. Credentials stay in Secrets and are referenced by name.
 Editing the draft alone never changes what runs. A profile is at most
 64 KiB, and the whole record at most 3 MiB.
 
@@ -425,8 +425,8 @@ the policy, the author reads `unknown`, and anybody with `workflow.approve`
 can still approve the release. Live controls (`paused`,
 `max_active`, `max_starts_per_hour`, `max_events_per_hour`,
 `max_events_per_source_hour`, `queue`, `source_orgs`, `keep_releases`,
-`owner`, `monitor`, `approvers`) are not part of the release. Changing them applies at
-once and never creates a new release or a new review.
+`max_start_delay_seconds`, `owner`, `monitor`, `approvers`) are not part of the
+release. Changing them applies at once and never creates a new release or a new review.
 
 ### Update a policy with `hive set`
 

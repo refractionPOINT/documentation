@@ -64,10 +64,10 @@ The runner is a Debian Bookworm slim image. The agent process runs as a non-root
 The container ships an activated Python virtual environment at `/opt/venv` (placed first on `PATH` for the `claude` user). It pre-installs:
 
 - `claude-agent-sdk` — the SDK the runner orchestrator drives.
-- `limacharlie` — the LimaCharlie Python SDK and `limacharlie` command, from the `cli-v2` branch.
+- `limacharlie` — the LimaCharlie Python SDK and `limacharlie` command, from a published PyPI release.
 - `chkp-harmony-endpoint-management-cli` and `sublime-cli` — installed in dedicated pipx-managed venvs and exposed via `/usr/local/bin/` symlinks (see the security tooling table above).
 
-Plain `pip install <pkg>` from inside an agent session installs into `/opt/venv` and is immediately importable.
+The agent runs as an unprivileged user and cannot write to `/opt/venv`, so a plain `pip install <pkg>` fails. To install extra packages during a session, create a virtual environment in the workspace with `python3 -m venv /workspace/venv`, install with `/workspace/venv/bin/pip install <pkg>`, and run your scripts with `/workspace/venv/bin/python`.
 
 ## Reference data on disk
 
@@ -79,7 +79,7 @@ Plain `pip install <pkg>` from inside an agent session installs into `/opt/venv`
 
 ## Stability of this list
 
-The runner image is rebuilt and re-tagged on every release of `ai-sessions`. CLI tools are pinned to specific versions in the Dockerfile and only change when that pin is bumped — they will not silently disappear or get downgraded between sessions on the same image tag. Adding a new CLI to the runner is a code change in the runner image's Dockerfile and ships in the next image build.
+The runner image is rebuilt with every AI Sessions release. Tools do not change between sessions that run on the same image. Some tools are pinned to a specific version. Others, such as `gcloud`, `aws` and `claude`, move to the current version when the image is rebuilt, so check a tool's version at run time if your agent depends on it.
 
 ## See also
 

@@ -1,9 +1,12 @@
 # Slack
 
-Output detections and audit (only) to a Slack community and channel.
+Output detections, audit, deployment, artifact and tailored records to a Slack community and channel. This destination does not support the event stream.
 
 - `slack_api_token`: the Bot User OAuth Token from your Slack App.
-- `slack_channel`: the channel to output to within the community (e.g. `#detections`).
+- `slack_channel`: the channel to output to within the community (e.g. `#detections`). Defaults to `#general`.
+- `message`: (optional) a [template string](../../../4-data-queries/template-strings.md) for the text of the message.
+- `attachment_text`: (optional) a template string for the text of the message's attachment. By default, the attachment is the record as JSON, or only its message for audit records.
+- `color`: (optional) the color of the message's attachment: `good`, `warning`, `danger` or a hex value such as `#439FE0`.
 
 Example:
 

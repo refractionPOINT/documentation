@@ -93,7 +93,7 @@ Credentials are resolved in priority order (highest first):
 1. Explicit parameters passed to `Client()`
 2. `LC_OID`, `LC_API_KEY`, `LC_UID` environment variables
 3. Named environment from `LC_CURRENT_ENV` (or 'default')
-4. Default credentials in `~/.limacharlie` config file
+4. Default credentials in the config file: `~/.limacharlie.d/config.yaml`, or `%APPDATA%\limacharlie\config.yaml` on Windows (the older `~/.limacharlie` is still read)
 
 ### API Key Authentication
 
@@ -130,7 +130,7 @@ org = Organization(client)
 
 ### Configuration File Format
 
-Create a file at `~/.limacharlie` or specify with `LC_CREDS_FILE` environment variable:
+Create a file at `~/.limacharlie.d/config.yaml` or specify with `LC_CREDS_FILE` environment variable:
 
 ```yaml
 # Default credentials
@@ -198,7 +198,7 @@ client = Client(oid='ORG_ID', api_key='API_KEY')
 
 # As context manager
 with Client(oid='ORG_ID', api_key='API_KEY') as client:
-    data = client.request("GET", "sensors")
+    data = client.request("GET", f"sensors/{client.oid}")
 ```
 
 ### Compressed Responses
@@ -524,7 +524,8 @@ rules = dr.list()
 # Get a rule
 rule = dr.get("my-rule")
 
-# Create a rule
+# Create a rule. It is created disabled: enable it afterwards, or create it
+# with Hive.set(HiveRecord(..., enabled=True)) as shown above.
 dr.create("my-rule", {
     "detect": {"event": "NEW_PROCESS", "op": "exists", "path": "event/FILE_PATH"},
     "respond": [{"action": "report", "name": "process-detected"}]
@@ -544,7 +545,8 @@ fp = FPRules(org)
 # List FP rules
 fp_rules = fp.list()
 
-# Create an FP rule
+# Create an FP rule. It is created disabled: enable it afterwards, or create it
+# in the "fp" Hive with enabled=True.
 fp.create("my-fp-rule", {
     "op": "is",
     "path": "detect/event/FILE_PATH",
@@ -639,8 +641,10 @@ result = artifacts.list(sid='SENSOR_ID', start=start_time, end=end_time)
 for artifact in result.get('artifacts', []):
     print(artifact)
 
-# Get download URL for an artifact
-url = artifacts.get_url('ARTIFACT_ID')
+# Get an artifact
+result = artifacts.get_url('ARTIFACT_ID')
+url = result.get('export')       # signed download URL, for larger artifacts
+payload = result.get('payload')  # inline data, for small artifacts
 ```
 
 ## Hive Operations
@@ -733,7 +737,7 @@ start = end - 3600  # 1 hour ago
 
 # Execute a query (returns generator)
 for result in search.execute(
-    query="event.FILE_PATH ends with .exe",
+    query='* | * | event/FILE_PATH ends with ".exe"',
     start_time=start,
     end_time=end,
     stream="event",
@@ -743,7 +747,7 @@ for result in search.execute(
 
 # Validate a query
 validation = search.validate(
-    query="event.FILE_PATH ends with .exe",
+    query='* | * | event/FILE_PATH ends with ".exe"',
     start_time=start,
     end_time=end,
     stream="event",
@@ -751,7 +755,7 @@ validation = search.validate(
 
 # Estimate query cost
 estimate = search.estimate(
-    query="event.FILE_PATH ends with .exe",
+    query='* | * | event/FILE_PATH ends with ".exe"',
     start_time=start,
     end_time=end,
     stream="event",
@@ -762,7 +766,7 @@ from limacharlie.sdk.hive import Hive, HiveRecord
 query_hive = Hive(org, "query")
 query_hive.set(HiveRecord(
     name="my-query",
-    data={"query": "event.FILE_PATH ends with .exe", "stream": "event"},
+    data={"query": '* | * | event/FILE_PATH ends with ".exe"', "stream": "event"},
     enabled=True,
 ))
 saved = query_hive.list()
@@ -839,19 +843,24 @@ See [Email Security API reference](../../email-security/api-reference.md) and
 
 ## Infrastructure as Code
 
+Choose what to sync. Nothing is selected by default.
+
 ```python
 from limacharlie.sdk.configs import Configs
 
 configs = Configs(org)
 
+# What to sync
+what = {"sync_hives": {"dr-general": True, "fp": True}, "sync_outputs": True}
+
 # Pull organization configuration to a local file
-configs.fetch_to_file(file_path='lc_conf.yaml')
+configs.fetch_to_file(file_path='lc_conf.yaml', **what)
 
 # Push configuration from a local file (dry run)
-configs.push_from_file(file_path='lc_conf.yaml', is_dry_run=True)
+configs.push_from_file(file_path='lc_conf.yaml', is_dry_run=True, **what)
 
 # Push with force (remove resources not in config)
-configs.push_from_file(file_path='lc_conf.yaml', is_force=True)
+configs.push_from_file(file_path='lc_conf.yaml', is_force=True, **what)
 ```
 
 ## Error Handling

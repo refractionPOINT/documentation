@@ -12,6 +12,6 @@ Use the Agentic SecOps Workspace to gain comprehensive visibility, control, and 
 ## LimaCharlie's solution
 
 - **Unified Visibility and Response:** Consolidate FIM with other endpoint detection and response (EDR) capabilities within LimaCharlie, eliminating the need for separate platforms and streamlining security operations.
-- **Continuous Monitoring and Alerting:** LimaCharlie's FIM capability continuously monitors designated files and registry keys for any modifications, generating real-time alerts to security teams for immediate action.
+- **Continuous Monitoring and Alerting:** LimaCharlie's FIM capability continuously monitors designated files and registry keys and generates a `FIM_HIT` event in real time when one is modified. Add a D&R rule on `FIM_HIT` to raise a detection or alert your team. See the [Integrity extension](../../5-integrations/extensions/limacharlie/integrity.md).
 - **Granular Configuration and Rules:** Define specific files, directories, and registry paths to monitor based on your unique security needs, ensuring focused protection for critical assets.
 - **Historical Data Storage and Analysis:** LimaCharlie stores one year of historical FIM data, enabling in-depth investigations, threat hunting, and identification of potential attack patterns that might have been missed initially.

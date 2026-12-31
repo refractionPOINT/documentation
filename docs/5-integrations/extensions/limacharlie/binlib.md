@@ -38,13 +38,21 @@ Sample Output:
 ```json
 {
   "data": {
-    "found": true,
-    "md5": "e977bded5d4198d4895ac75150271158",
-    "sha1": "9e2b05f142c35448c9bc48c40a732d632485c719",
-    "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb"
+    "results": [
+      {
+        "found": true,
+        "hash": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
+        "md5": "e977bded5d4198d4895ac75150271158",
+        "sha1": "9e2b05f142c35448c9bc48c40a732d632485c719",
+        "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
+        "tags": ["google"]
+      }
+    ]
   }
 }
 ```
+
+`results` has one entry for each hash you asked about, and `hash` is the value you gave. An entry for a hash that was not found has only `found` and `hash`.
 
 ### get_hash_data
 
@@ -54,18 +62,26 @@ Sample Output:
 
 LimaCharlie does not filter the binaries observed by your organization. You must exercise caution if downloading a malicious file. We recommend downloading potential malicious binaries to an isolated analysis system.
 
-The `get_hash_data` operation provides a link to the raw data for the hash of interest, allowing you to download the resulting binary file (if previously observed within your environment).
+The `get_hash_data` operation provides a link to the raw data for the hash of interest, allowing you to download the resulting binary file (if previously observed within your environment). The link is valid for 10 minutes.
+
+Downloads are limited to approved users: contact LimaCharlie support to request access. The operation uses your identity, so it needs a user login or a user API key, and it cannot be run by a D&R rule.
 
 Sample Output:
 
 ```json
 {
   "data": {
-    "download_url": "https://storage.googleapis.com/lc-library-bin/b_2f5d0c...",
-    "found": true,
-    "md5": "e977bded5d4198d4895ac75150271158",
-    "sha1": "9e2b05f142c35448c9bc48c40a732d632485c719",
-    "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb"
+    "results": [
+      {
+        "download_url": "https://storage.googleapis.com/lc-library-bin/b_2f5d0c...",
+        "found": true,
+        "hash": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
+        "md5": "e977bded5d4198d4895ac75150271158",
+        "sha1": "9e2b05f142c35448c9bc48c40a732d632485c719",
+        "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
+        "tags": ["google"]
+      }
+    ]
   }
 }
 ```
@@ -79,24 +95,30 @@ The `get_hash_metadata` operation obtains the metadata for a hash of interest, i
 ```json
 {
   "data": {
-    "found": true,
-    "md5": "e977bded5d4198d4895ac75150271158",
-    "metadata": {
-      "imp_hash": "c105252faa9163fd63fb81bb334c61bf",
-      "res_company_name": "Google LLC",
-      "res_file_description": "Google Chrome Installer",
-      "res_product_name": "Google Chrome Installer",
-      "res_product_version": "113.0.5672.127",
-      "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
-      "sig_authentihash": "028f24e2c1fd42a3edaf0dcf8a59afe39201fa7d3bb5804dca8559fde41b3f34",
-      "sig_issuer": "US, DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1",
-      "sig_serial": "0e4418e2dede36dd2974c3443afb5ce5",
-      "sig_subject": "US, California, Mountain View, Google LLC, Google LLC",
-      "size": 5155608,
-      "type": "pe"
-    },
-    "sha1": "9e2b05f142c35448c9bc48c40a732d632485c719",
-    "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb"
+    "results": [
+      {
+        "found": true,
+        "hash": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
+        "md5": "e977bded5d4198d4895ac75150271158",
+        "metadata": {
+          "imp_hash": "c105252faa9163fd63fb81bb334c61bf",
+          "res_company_name": "Google LLC",
+          "res_file_description": "Google Chrome Installer",
+          "res_product_name": "Google Chrome Installer",
+          "res_product_version": "113.0.5672.127",
+          "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
+          "sig_authentihash": "028f24e2c1fd42a3edaf0dcf8a59afe39201fa7d3bb5804dca8559fde41b3f34",
+          "sig_issuer": "US, DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1",
+          "sig_serial": "0e4418e2dede36dd2974c3443afb5ce5",
+          "sig_subject": "US, California, Mountain View, Google LLC, Google LLC",
+          "size": 5155608,
+          "type": "pe"
+        },
+        "sha1": "9e2b05f142c35448c9bc48c40a732d632485c719",
+        "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
+        "tags": ["google"]
+      }
+    ]
   }
 }
 ```
@@ -114,10 +136,12 @@ Searchable fields include:
 - res_product_version
 - sha256
 - sig_authentihash
-- sig_hash
 - sig_issuer
+- sig_serial
 - sig_subject
 - size
+- tag (`=` and `!=` only)
+- tlsh_hash
 - type
 
 Note that search criteria are ANDed. Binaries must meet ALL criteria to be returned.
@@ -206,16 +230,20 @@ The below example Tags the Google Installer with the `google` tag.
 
 ![binlib 4](../../../assets/images/binlib-4.png)
 
-Successful tagging yields an `updated` event:
+In the reply, `updated` is `true` when a tag was added, and `false` when the hash already had it. Tags are stored in lower case:
 
 ```json
 {
   "data": {
-    "found": true,
-    "md5": "e977bded5d4198d4895ac75150271158",
-    "sha1": "9e2b05f142c35448c9bc48c40a732d632485c719",
-    "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
-    "updated": true
+    "results": [
+      {
+        "found": true,
+        "md5": "e977bded5d4198d4895ac75150271158",
+        "sha1": "9e2b05f142c35448c9bc48c40a732d632485c719",
+        "sha256": "2f5d0c6159b194d6f0f2eae0b7734708368a23aebf9af4db9293865b57ffcaeb",
+        "updated": true
+      }
+    ]
   }
 }
 ```
@@ -231,7 +259,7 @@ YARA scans are billed per file scanned, at [[price:binlib]] per 1,000 files (the
 The `yara_scan` operation lets you run YARA scans across observed files. Scans require:
 
 - Criteria or hash to filter files to be scanned
-- [Rule name(s)](../../../7-administration/config-hive/yara.md) or rule(s)
+- [Rule name(s)](../../../7-administration/config-hive/yara.md) of YARA rules stored in your organization
 
 You also have the option to tag hits on match.
 
@@ -245,39 +273,35 @@ Here are some examples of useful rules that could be used to automate interactio
 
 ### Scan all acquired files with Yara
 
-This rule will automatically scan all acquired files in binlib with a Yara rule:
+This rule automatically runs a Yara rule on every file that BinLib acquires from a host. A binary that BinLib already holds is not acquired again: it only produces a `first_seen` event with `needs_fetch` set to `false`. To scan those too, add a second rule on that event.
 
 ```yaml
 detect:
-
-event: acquired
-op: is tagged
-tag: ext:binlib
+  event: acquired
+  op: is tagged
+  tag: ext:binlib
 
 respond:
-
-- action: report
-  name: binlib-test
-- action: extension request
-  extension action: yara_scan
-  extension name: binlib
-  extension request:
-    hash: '{{ .event.sha256 }}'
-    rule_names:
-      - yara_rule_name_here
+  - action: report
+    name: binlib-test
+  - action: extension request
+    extension action: yara_scan
+    extension name: binlib
+    extension request:
+      hash: '{{ .event.sha256 }}'
+      rule_names:
+        - yara_rule_name_here
 ```
 
 and this rule will alert on matches:
 
 ```yaml
 detect:
-
-event: yara_scan
-op: exists
-path: event/matches/hash
+  event: yara_scan
+  op: exists
+  path: event/matches/hash
 
 respond:
-
-- action: report
-  name: YARA Match via Binlib
+  - action: report
+    name: YARA Match via Binlib
 ```

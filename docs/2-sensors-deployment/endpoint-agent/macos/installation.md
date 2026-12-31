@@ -102,11 +102,11 @@ To uninstall the sensor:
 
 1. Run the installer via the command line. You'll pass the argument -c
 
-> sudo ./hcp\_osx\_x64\_release\_4.23.0 -c
+> sudo ./lc\_sensor -c
 
 ![Uninstall progress](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/images/Uninstallation/1-Uninstall_Progress.png)
 
-1. You will be prompted for credentials to modify system extensions. Enteryour password and press OK.
+1. You will be prompted for credentials to modify system extensions. Enter your password and press OK.
 
 ![Uninstall permissions](https://storage.googleapis.com/limacharlie-io/doc/sensor-installation/macOS/images/Uninstallation/2-Uninstaller_Permissions.png)
 

@@ -62,7 +62,7 @@ limacharlie cloudsec data-security facets
 
 # Inventory & graph
 limacharlie cloudsec inventory list --type <resource-type> --provider gcp -q prod --limit 50
-limacharlie cloudsec inventory list --all-accounts --limit 50   # drop per-account scoping
+limacharlie cloudsec inventory list --account-empty --limit 50   # only resources with no cloud account
 limacharlie cloudsec inventory facets
 limacharlie cloudsec resource get "lcrn:..."
 limacharlie cloudsec graph neighbors "lcrn:..." --limit 200
@@ -75,6 +75,12 @@ limacharlie cloudsec compliance report --framework cis-gcp
 limacharlie cloudsec compliance report --assignment prod-cis
 limacharlie cloudsec compliance frameworks
 limacharlie cloudsec compliance assignments
+limacharlie cloudsec compliance run --assignment prod-cis                             # assess now and save the result
+limacharlie cloudsec compliance runs --assignment prod-cis --framework cis-gcp
+limacharlie cloudsec compliance export --run-id <run_id> --format pdf -o run.pdf
+limacharlie cloudsec compliance events --assignment prod-cis --days 30                # control results that changed
+limacharlie cloudsec compliance attestations --assignment prod-cis --framework cis-gcp
+limacharlie cloudsec compliance attest --assignment prod-cis --framework cis-gcp --input-file attestation.json
 
 # Sensors <-> cloud assets
 limacharlie cloudsec resolve sensors $SID1 $SID2
@@ -237,7 +243,7 @@ usage; the corresponding REST selectors are in the [API reference](api-reference
 |---|---|
 | `cloudsec image list` | Repeatable `--lineage-status` (`verified`, `asserted`, `inferred`, `ambiguous`, `unknown`). Stale lineage counts as unknown. |
 | `cloudsec image repo-facets` | `--lineage-facet` adds digest-level lineage counts; these counts are separate from registry placement counts. |
-| `cloudsec caasm assets` | Repeatable `--kind`, `--source`, `--encryption`, `--screen-lock`, `--compromised`, `--managed`, plus `--sort urn` or `--sort last_seen`. For a posture dimension, an empty value selects unreported state. |
+| `cloudsec caasm assets` | Repeatable `--kind`, `--source`, `--posture-encryption`, `--posture-screen-lock`, `--posture-compromised`, `--posture-managed`, plus `--sort urn` or `--sort last_seen`. For a posture dimension, an empty value selects unreported state. |
 | `cloudsec export findings`, `cloudsec export inventory` | `--max-rows` bounds a CSV chunk; `--cursor` resumes it. A trailing `# next_cursor=...` comment carries the continuation token when more rows remain. Keep all selectors unchanged when resuming. |
 | `cloudsec provider m365-certificate` | Generates and stores an Entra connection key pair and returns only its public certificate. See [certificate setup](provider-setup/entra.md#without-the-web-app). |
 

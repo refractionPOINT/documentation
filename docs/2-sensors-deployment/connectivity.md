@@ -1,8 +1,8 @@
 # Sensor Connectivity
 
-The network connection required by the LimaCharlie Sensor is very simple. It requires a single TCP connection over port 443 to a specific domain, and optionally another destination for the [Artifact Collection](../4-data-queries/events/index.md) service.
+The network connection required by the LimaCharlie Sensor is very simple. It requires a single TCP connection over port 443 to a specific domain, and optionally another destination for the [Artifact Collection](../5-integrations/extensions/limacharlie/artifact.md) service.
 
-The specific domains are listed in the Sensor Downloads section of your Organization's dashboard. They will vary depending on the datacenter you chose to create your organization in. To find yours, see the screenshots below.
+The specific domains are listed in the web app on the **Sensors > Installation Keys** page, in the **Connectivity** section. They vary depending on the datacenter you chose to create your organization in.
 
 The sensor can connect through an unauthenticated HTTP CONNECT proxy, as described under [Proxy Tunneling](#proxy-tunneling). Proxies that require authentication or that intercept TLS are not supported, but since LimaCharlie requires a single connection to a single dedicated domain, it makes creating a single exception safe and easy.
 

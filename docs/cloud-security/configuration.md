@@ -8,7 +8,7 @@ tenant onboarding and fleet-wide policy a script, not a UI workflow (see
 | Hive | Records | Purpose |
 |---|---|---|
 | `cloudsec_provider` | one per cloud / IdP / SaaS / AI connection | what to collect and with which credential |
-| `cloudsec_policy` | many, discriminated by `policy_type` | classification, coverage, emission, exclusions, suppression, compliance assignments, custom posture rules, remediation SLAs |
+| `cloudsec_policy` | many, discriminated by `policy_type` | classification, coverage, emission, exclusions, suppression, compliance assignments, custom posture rules, remediation SLAs, code scanning, container registry credentials, image provenance trust, response playbooks, endpoint agent vulnerabilities, vulnerability exceptions (VEX) |
 | `cloudsec_query` | one per saved query | shared saved graph queries |
 | `cloudsec_code_rule` | one per static-analysis rule file | the rules code scanning runs, LimaCharlie's defaults included |
 
@@ -48,7 +48,7 @@ Per-provider scope fields:
 | `azure` | `azure_tenant_id`, `azure_client_id`, `azure_subscription_id` (service-principal auth); optional `microsoft_cloud` — `commercial` (the default, same as empty), `gcc`, `gcc_high` or `dod`, see [Microsoft US Government clouds](provider-setup/microsoft-government-clouds.md) |
 | `oci` | `oci_tenancy_id` (`ocid1.tenancy.…`) and `oci_region` (the tenancy's **home** region identifier, like `us-ashburn-1`) are required, plus `oci_user_id` (`ocid1.user.…`) and `oci_fingerprint` (the API key's 16 colon-separated hex bytes) for an API key connection; optional `oci_regions` (region identifiers to scan, each subscribed; empty = every subscribed region) and `oci_compartment_id` (collect only this compartment's subtree; empty or the tenancy OCID = whole tenancy). The free tier requires a compartment OCID, not the tenancy. The credential is the API signing key's PEM private key, `{"private_key": "...", "passphrase": "..."}`. A keyless connection sets `oci_auth_mode: keyless`, `oci_domain_url` and `oci_client_id` instead of `oci_user_id` and `oci_fingerprint`, and its credential is `{"client_secret": "..."}`. See [Oracle Cloud](provider-setup/oci.md). Every `oci_*` field is rejected on another `provider_type` |
 | `okta` | `okta_org_url` — the org base URL; the credential is an SSWS API token or an API Services app (client credentials) |
-| `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth; optional `microsoft_cloud`, same values as `azure`; optional `entra_audit_name` — the name LimaCharlie shows in your Microsoft 365 audit logs and on its certificate (2-64 characters: letters, digits, spaces and `_+=,.@-`, no leading or trailing space; defaults to LimaCharlie's own names). Works in both certificate and client-secret mode. See [Name shown in your audit logs](provider-setup/entra.md#name-shown-in-your-audit-logs) |
+| `entra` | `entra_tenant_id`, `entra_client_id` — a standalone Entra directory connection (no Azure subscription); service-principal auth; optional `entra_auth_mode` — `secret` (the default, same as empty) or `certificate`, see [Authentication modes](provider-setup/entra.md#authentication-modes); optional `microsoft_cloud`, same values as `azure`; optional `entra_audit_name` — the name LimaCharlie shows in your Microsoft 365 audit logs and on its certificate (2-64 characters: letters, digits, spaces and `_+=,.@-`, no leading or trailing space; defaults to LimaCharlie's own names). Works in both certificate and client-secret mode. See [Name shown in your audit logs](provider-setup/entra.md#name-shown-in-your-audit-logs) |
 | `google_workspace` | `workspace_customer_id` — `my_customer` or an explicit customer id; the credential is a service-account key with domain-wide delegation plus the admin subject to impersonate |
 | `1password` | `onepassword_scim_url` — the SCIM bridge URL; the credential is the SCIM bearer token |
 | `auth0` | `auth0_domain` — the canonical tenant domain (`*.auth0.com`); the credential is an M2M app authorized for the Management API |
@@ -164,7 +164,7 @@ not accept is **rejected when you save** rather than silently ignored:
 | `content_class` | data stores only — and not yet populated, see the caveat above. |
 | `label` / `label_key_present` | resources carrying cloud labels. Not honored on `classification.identities`. |
 | `services` / `resource_types` | collection exclusions only. |
-| `region` | accepted on collection exclusions, where it is judged on each row. |
+| `region` / `resource_type` | `classification`, `coverage`, and the `exclusions` collection and scanning lists. On collection exclusions, `region` is judged on each row. |
 | account / name / provider matchers | every surface, including the `exclusions` emission list — which honors *only* these. |
 
 The console's policy editors enforce this per surface and offer live value
@@ -374,6 +374,21 @@ rule that could never run is rejected while you can still read the error. Rules
 use a [closed operator
 allowlist](custom-rules.md#the-operator-allowlist), and per-organization bounds
 apply (200 rules, 25 per resource type, 1000 overrides, 512 KiB composed).
+
+### `agent_vulnerabilities` — vulnerabilities on endpoints
+
+Matches the packages your sensors report against known CVEs and records
+`vulnerability` findings: `HIGH` and above, plus any CVE in the CISA Known
+Exploited Vulnerabilities catalog. Off until you create the record, whose body has
+no settings: `{"policy_type": "agent_vulnerabilities", "agent_vulnerabilities": {}}`.
+It needs two things:
+
+- **At least one enabled provider connection.** Matching runs after a
+  connection's collection, at most once every 24 hours per organization.
+- **A recent package inventory.** The policy does not ask sensors for one. It uses
+  the `os_packages` reports of the last 48 hours, which the
+  [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md)
+  extension collects daily by default.
 
 ### `sla` — remediation due dates
 

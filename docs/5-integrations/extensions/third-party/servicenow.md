@@ -66,7 +66,7 @@ In **Extensions → ext-servicenow → Configuration**, fill in:
 | `mirror_state_map` | no | Override of case-status→record-state mapping, e.g. `{"new":1,"in_progress":2,"resolved":6,"closed":7}`. Used in both directions. |
 | `mirror_severity_map` | no | Override of case-severity→`{urgency,impact}` mapping, e.g. `{"critical":{"urgency":1,"impact":1}}`. |
 
-Only `instance_url` is strictly required; the credential fields are validated at request time against the selected `auth_mode`. The extension is stateless — mirroring state lives in ServiceNow (`correlation_id`) and the returned `watermark`, so there is no database to provision.
+`instance_url` and the credential fields of the selected `auth_mode` are required: a configuration without them is refused when you save it. Whether the credentials work is only checked when a request is made. The extension is stateless — mirroring state lives in ServiceNow (`correlation_id`) and the returned `watermark`, so there is no database to provision.
 
 ## Actions
 
@@ -272,7 +272,7 @@ A bidirectional, fully-configurable recipe that keeps a [LimaCharlie Case](../li
 | --- | --- | --- |
 | `case_id` | string | **Required.** LimaCharlie case id (stored as `correlation_id`). |
 | `case_number` | int | LimaCharlie case number (used in the record subject, `LimaCharlie Case #N: …`). |
-| `status` | enum | `new`, `in_progress`, `resolved`, `closed`. Maps to `state` (configurable via `mirror_state_map`). |
+| `status` | enum | `new`, `in_progress`, `resolved`, `closed`. Maps to `state` (configurable via `mirror_state_map`). Pass it on every call: without it, the record is set to New. |
 | `severity` | enum | `critical`, `high`, `medium`, `low`, `info`. Maps to `urgency`/`impact` (configurable via `mirror_severity_map`; ServiceNow derives `priority`). |
 | `classification` | string | Case classification (`true_positive`, `false_positive`, `pending`); appended to the description. |
 | `summary` | string | Case summary (becomes the record subject — first line, truncated to 160 chars — and description). |
@@ -289,11 +289,11 @@ Default mappings applied (all overridable via config):
 - Status → `state`: `new` → 1, `in_progress` → 2, `resolved` → 6, `closed` → 7. Terminal states (Resolved/Closed) also set `close_code` (from config) and `close_notes`.
 - Severity → `urgency`/`impact`: `critical` → 1/1, `high` → 1/2, `medium` → 2/2, `low` and `info` → 3/3.
 
-Returns `{ "created": bool, "sys_id": "...", "number": "...", "incident": {...} }`.
+Returns `{ "created": bool, "table": "...", "sys_id": "...", "number": "...", "record": {...} }`.
 
 #### `pull_incident_changes`
 
-**ServiceNow → LC.** Return records (on the mirror table, scoped to this integration's `correlation_display`) updated at/after a watermark, normalized to `{case_id, case_status, …}` ready to apply back to LC Cases. It **excludes changes made by the `integration_user`** to break echo loops, and returns a fresh `watermark` to drive the next pull. Drive it from a D&R `schedule` rule (e.g. every 12h per org) and pass the watermark back as rule state.
+**ServiceNow → LC.** Return records (on the mirror table, scoped to this integration's `correlation_display`) updated at/after a watermark, normalized to `{case_id, case_status, …}` ready to apply back to LC Cases. It **excludes changes made by the `integration_user`** to break echo loops, and returns a fresh `watermark` to drive the next pull. Call it on a schedule from a [Playbook](../limacharlie/playbook.md) or an AI agent, which can read the response, apply the changes and store the watermark for the next run. A D&R rule alone can't do this, because it never sees the response.
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -307,10 +307,10 @@ Returns `{ "count": N, "changes": [...], "watermark": "YYYY-MM-DD HH:MM:SS" }`. 
 
 #### Wiring up the bidirectional sync
 
-Both directions are driven from D&R rules — the extension holds no schedule of its own:
+The extension holds no schedule of its own, so you drive each direction:
 
 - **LC → ServiceNow**: a D&R rule on Case events calls `mirror_case` with the case fields, pushing changes as they happen.
-- **ServiceNow → LC**: a scheduled D&R rule periodically calls `pull_incident_changes`, passing back the watermark from the previous run, and applies the returned changes to Cases.
+- **ServiceNow → LC**: a scheduled D&R rule starts a Playbook or an AI agent. The Playbook or agent calls `pull_incident_changes` with the watermark it stored on the previous run, applies the returned changes to Cases, and stores the new watermark.
 
 Because `pull_incident_changes` excludes the integration user's own writes, the LC → SN → LC round trip does not re-import what the extension itself mirrored.
 
@@ -323,12 +323,14 @@ Example response action that opens a ServiceNow incident for a detection:
   extension action: create_incident
   extension name: ext-servicenow
   extension request:
-    short_description: '{{ .cat }} - {{ .routing.hostname }}'
+    short_description: 'LimaCharlie alert - {{ .routing.hostname }}'
     description: '{{ .event }}'
     urgency: 2
     impact: 2
     table: '{{ "incident" }}'
 ```
+
+In a rule that targets detections (`target: detection`), use `{{ .cat }}` for the detection name and `{{ .detect.event }}` instead of `{{ .event }}`.
 
 > **Wrap literal strings in `{{ "..." }}`.**
 > Values under `extension request` are evaluated as templates. A bare string without `{{ }}` is interpreted as a [gjson](https://github.com/tidwall/gjson) path against the event and, if it doesn't resolve, the key is silently dropped from the payload.

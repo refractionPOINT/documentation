@@ -11,7 +11,9 @@ The procedures on this page upgrade the **on-disk agent** only. This is useful w
 
 The upgrade process stops the running service, replaces the binary with the new version, and restarts the service. If the service cannot be started on the new version, an automatic rollback to the previous version occurs. The rollback is best effort. It acts on a start that is reported as failed when the upgrade restarts the service, not on a new version that starts and then stops later. On Linux and macOS it also cannot run when restarting the service ends the process that performs the upgrade, which can happen when the upgrade was started by the running sensor.
 
-!!! note "Prerequisites" - The command must be run with **root** (Linux/macOS) or **Administrator** (Windows) privileges. - No installation key is required for upgrades.
+!!! note "Prerequisites"
+    - The command must be run with **root** (Linux/macOS) or **Administrator** (Windows) privileges.
+    - No installation key is required for upgrades.
 
 ## Upgrade to Latest Version
 
@@ -34,7 +36,7 @@ The upgrade process stops the running service, replaces the binary with the new 
 The `--version` flag can be used to move to any available sensor version, whether newer or older than the currently installed version. This is useful for rolling back to a known-good version or pinning to a specific release.
 
 !!! note
-The `--version` flag requires sensor version **4.33.28 or later**.
+    The `--version` flag requires sensor version **4.33.28 or later**.
 
 === "Linux / macOS"
 
@@ -55,7 +57,7 @@ If you have already downloaded a sensor binary, you can upgrade the installed se
 The `LC_UPGRADE_SKIP_VERSION_CHECK` environment variable, which older sensors accepted to skip the version comparison, is ignored by sensor 5.3.3 and later.
 
 !!! note
-The `-u` flag requires sensor version **4.33.28 or later**.
+    The `-u` flag requires sensor version **4.33.28 or later**.
 
 === "Linux / macOS"
 
@@ -85,7 +87,7 @@ Optional flags:
 - `--version`: pin the exact release to install (e.g. `5.3.3`) instead of the latest; downgrades are allowed.
 
 !!! note
-The `upgrade_core` command requires sensor version **5.3.3 or later**. Sensors running an older version silently drop the request and no upgrade takes place.
+    The `upgrade_core` command requires sensor version **5.3.3 or later**. Sensors running an older version silently drop the request and no upgrade takes place.
 
 See the [endpoint commands reference](../../8-reference/endpoint-commands.md#upgrade_core) for more detail.
 

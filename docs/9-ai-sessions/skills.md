@@ -65,7 +65,7 @@ data:
   content: |
     # Triage a lateral-movement detection
 
-    1. Pull the process tree for the source host with `lc events`.
+    1. Pull the process events for the source host with `limacharlie event list`.
     2. Cross-reference the destination host against the asset inventory.
     3. Run `scripts/check_lateral.sh` to summarise authentication anomalies
        on both hosts.

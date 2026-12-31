@@ -317,9 +317,10 @@ aws_role_session_name: acme-security-audit
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the AWS-specific checks follow.
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The AWS-specific checks follow.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
@@ -362,14 +363,21 @@ sits in the organization tree and every **service control policy** and
 itself, plus each organizational unit above it, plus the root. The policy
 documents are stored verbatim, each labelled with the level it is attached at.
 
-!!! warning "Collected, not yet applied"
-    These policies are **inventory today, not part of the access calculation**.
-    Permission and attack-path answers are still the union of the permissions
-    that were *granted*, without subtracting what an SCP forbids — so they can
+!!! note "How the policies are applied"
+    These policies are part of the access calculation. A grant no longer counts
+    as access or admin when an applicable SCP or RCP denies everything it allows,
+    or when an allow-list never permits it. The grant stays visible with its
+    verdict and the policy that decided it. Role-assumption links are not
+    narrowed by these policies.
+
+    Only policies that were read in full are applied. Where the organization
+    chain cannot be read, or a policy document is too large to store, access
+    answers stay the union of the permissions that were *granted*, so they can
     over-state access. If the collection role cannot read the policies at all,
     that is reported as a finding ("effective-permission analysis is
-    unconstrained") rather than left implicit. The one place the policies are
-    used today is deciding which regions and services to skip, described in
+    unconstrained") rather than left implicit.
+
+    The policies also decide which regions and services to skip, described in
     [Organization policies that block reads](#organization-policies-that-block-reads).
 
 Collecting them uses these read-only actions on the role named by
@@ -439,6 +447,8 @@ policy denies:
 - API Gateway REST, HTTP and WebSocket APIs
 - SageMaker endpoints
 - Bedrock agents, AgentCore runtimes and Q Business applications
+- ECS services and the task definitions they run
+- Inspector findings
 
 Some of these also read a related service for detail, such as the security
 groups and WAF associations of a load balancer, or the IAM role of a Lambda
@@ -450,11 +460,10 @@ So in an account locked to `eu-north-1`, these are read in `eu-north-1`. Before,
 a refused first region could stop the whole service, and the allowed region was
 never read.
 
-Everything else behaves as before. Other collectors and checks (ECS and
-Inspector findings, for example) still try every region. A refusal there still shows as
-a failed check under **Needs attention**, even when an SCP you recognize is the
-cause. Adding a permission to the role only fixes a refusal that is a real
-permission gap.
+Everything else behaves as before. Other collectors and checks still try every
+region. A refusal there still shows as a failed check under **Needs attention**,
+even when an SCP you recognize is the cause. Adding a permission to the role only
+fixes a refusal that is a real permission gap.
 
 A policy shape Cloud Security cannot interpret blocks nothing. The scan then
 behaves as it did without this feature. The organization's management account
@@ -491,10 +500,12 @@ Only the first is fixed by adding a permission.
 - **Other regions are unaffected.** A service denied in one region is still
   read in every allowed region.
 
-**Current limitation.** In an account locked to some regions, a resource
-deleted in an allowed region is not removed from the inventory yet. It stays as
-last seen while the lock is in place. Once the lock is lifted, removal follows
-[the two-sweep rule](../providers.md#when-a-deleted-resource-disappears).
+**Deleted resources.** In an account locked to some regions, a resource deleted
+in an allowed region is removed from the inventory under
+[the two-sweep rule](../providers.md#when-a-deleted-resource-disappears), as
+long as the sweep read that region completely and nothing else in the same
+collector failed. Resources in a blocked region, and items that are not tied to
+a region, stay as last seen while the lock is in place.
 
 ### Account-wide reads
 

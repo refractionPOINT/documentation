@@ -43,8 +43,7 @@ You can submit a file or URL to the REnigma extension for processing in one of 2
         extension name: "ext-renigma"
         extension action: "upload_file"
         extension request:
-            file_id: '{{ .routing.log_id }}'
-            disable_internet: false
+            artifact_id: '{{ .routing.log_id }}'
       ```
 
 LimaCharlie Extensions allow users to expand and customize their security environments by integrating third-party tools, automating workflows, and adding new capabilities. Organizations subscribe to Extensions, which are granted specific permissions to interact with their infrastructure. Extensions can be private or public, enabling tailored use or broader community sharing. This framework supports scalability, flexibility, and secure, repeatable deployments.

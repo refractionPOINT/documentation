@@ -312,8 +312,8 @@ Now validate the rule structure. Save the detect and respond components to separ
 
 `limacharlie dr validate --detect T1196_detect.yaml --respond T1196_respond.yaml`
 
-After a few seconds, you should see a response with `success: true` if the rule
-validates properly.
+After a few seconds, you should see `Rule validated successfully.` followed by the
+response. Check that the response has no `error`.
 
 ## Test rule
 
@@ -363,12 +363,12 @@ indicating the event matched (by actioning the `report`) like:
 
 ```json
 {
-  "num_evals": 4,
-  "eval_time": 0.00020599365234375,
-  "num_events": 1,
-  "responses": [
+  "did_match": true,
+  "results": [
     {
-      "report": {
+      "action": "report",
+      "data": {
+        "cat": "T1196",
         "source": "11111111-1111-1111-1111-111111111111.11111111-1111-1111-1111-111111111111.11111111-1111-1111-1111-111111111111.10000000.2",
         "routing": {
 ...
@@ -379,13 +379,15 @@ indicating the event did NOT match like:
 
 ```json
 {
-  "num_evals": 4,
-  "eval_time": 0.00011777877807617188,
-  "num_events": 1,
-  "responses": [],
-  "errors": []
-}
+  "did_match": false,
+  "results": [],
+  "stats": {
+    "n_proc": 1,
+    "n_eval": 4,
+...
 ```
+
+In `stats`, `n_proc` is the number of events processed and `n_eval` the number of operator evaluations.
 
 `limacharlie dr test --input-file T1196.rule --events negative-2.json` be the same as `negative-1.json`.
 
@@ -410,12 +412,12 @@ No matches should look like that:
 
 ```json
 {
-  "num_evals": 67354,
-  "eval_time": 1107.2150619029999,
-  "num_events": 222938,
-  "responses": [],
-  "errors": []
-}
+  "did_match": false,
+  "results": [],
+  "stats": {
+    "n_proc": 222938,
+    "n_eval": 67354,
+...
 ```
 
 ### Moving to Unit Tests

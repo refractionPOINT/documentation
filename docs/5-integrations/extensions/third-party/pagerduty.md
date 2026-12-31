@@ -1,6 +1,6 @@
 # PagerDuty
 
-The PagerDuty Extension allows you to trigger events within PagerDuty. It requires you to setup the PagerDuty access token in the Integrations section of your Organization.
+The PagerDuty Extension allows you to trigger events within PagerDuty. It requires a PagerDuty integration key, set as `integration_key` in the extension's configuration.
 
 See PagerDuty's [Events API v2 trigger reference](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/) for more detail.
 
@@ -28,7 +28,7 @@ On the PagerDuty side, you need to configure your PagerDuty service to receive t
 3. Give it a name, like "LimaCharlie".
 4. In the "Integration Type" section, select the radio button "Use our API directly" and select "Events API v2" from the dropdown.
 5. Click "Add integration".
-6. Back in the "Integrations" page, you should see your new integration in the list. Copy the "Integration Key" to your clipboard and add it in the "Integrations" section of LimaCharlie for PagerDuty.
+6. Back in the "Integrations" page, you should see your new integration in the list. Copy the "Integration Key" to your clipboard and set it as `integration_key` in the configuration of the `ext-pagerduty` extension in LimaCharlie. You can enter the key directly, or store it as a [secret](../../../7-administration/config-hive/secrets.md) and reference it as `hive://secret/<secret-name>`.
 
 From this point on, you may use a rule to trigger a PagerDuty event. For example the following rule "response":
 
@@ -42,7 +42,7 @@ From this point on, you may use a rule to trigger a PagerDuty event. For example
        severity: '{{ "critical" }}'
        source: '{{ "LimaCharlie" }}'
        component: '{{ "dr-creds-theft" }}'
-       summary: '{{ .routing.hostname }} - {{ .routing.sid }} - {{ .cat }}'
+       summary: 'LimaCharlie alert - {{ .routing.hostname }} - {{ .routing.sid }}'
        details: '{{ .event }}'
 ```
 
@@ -90,28 +90,6 @@ Example with a clickable link back to LimaCharlie and a dedup key tied to the de
       - '{{ .cat }}'
     max_count: 30
     period: 1h
-```
-
-### Migrating D&R Rule from legacy Service to new Extension
-
-***Note: LimaCharlie has migrated from Services to Extensions. Legacy services are no longer supported.***
-
-The [Python CLI](https://github.com/refractionPOINT/python-limacharlie) gives you a direct way to assess if any rules reference legacy PagerDuty service, preview the change and execute the conversion required in the rule "response".
-
-Command line to preview PagerDuty rule conversion:
-
-```bash
-limacharlie extension convert_rules --name ext-pagerduty
-```
-
-A dry-run response (default) will display the rule name being changed, a JSON of the service request rule and a JSON of the incoming extension request change.
-
-To execute the change in the rule, explicitly set `--dry-run` flag to `--no-dry-run`
-
-Command line to execute PagerDuty rule conversion:
-
-```bash
-limacharlie extension convert_rules --name ext-pagerduty --no-dry-run
 ```
 
 LimaCharlie Extensions allow users to expand and customize their security environments by integrating third-party tools, automating workflows, and adding new capabilities. Organizations subscribe to Extensions, which are granted specific permissions to interact with their infrastructure. Extensions can be private or public, enabling tailored use or broader community sharing. This framework supports scalability, flexibility, and secure, repeatable deployments.

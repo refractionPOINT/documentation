@@ -1,6 +1,6 @@
 # Cost Effective SIEM Alternative
 
-LimaCharlie's Agentic SecOps Workspace provides a cost-effective and flexible alternative or supplement to traditional Security Information and Event Management (SIEM) offering essential capabilities while addressing the challenges of high costs, vendor lock-in, and complexity. By leveraging LimaCharlie's interoperability, automation, and detection and response () capabilities, security teams can optimize their operations and maintain a robust posture without the high costs and limitations of legacy SIEM solutions.
+LimaCharlie's Agentic SecOps Workspace provides a cost-effective and flexible alternative or supplement to traditional Security Information and Event Management (SIEM) offering essential capabilities while addressing the challenges of high costs, vendor lock-in, and complexity. By leveraging LimaCharlie's interoperability, automation, and detection and response (D&R) capabilities, security teams can optimize their operations and maintain a robust posture without the high costs and limitations of legacy SIEM solutions.
 
 ## SIEM problems
 

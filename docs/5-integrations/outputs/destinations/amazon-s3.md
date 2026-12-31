@@ -14,6 +14,8 @@ If you have your own visualization stack, or you just need the data archived, yo
 - `endpoint_url`: optionally specify a custom endpoint URL, usually used with region\_name to output to S3-compatible 3rd party services.
 - `dir`: the directory prefix
 - `is_no_sharding`: do not add a shard directory at the root of the files generated.
+- `is_json_list`: if set to "true", each file is a JSON list instead of newline-separated JSON.
+- `is_force_path_style`: if set to "true", use path-style URLs (`https://endpoint/bucket/key`). Some S3-compatible services set through `endpoint_url` need it.
 
 Example:
 

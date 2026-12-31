@@ -128,7 +128,7 @@ In LimaCharlie, an Organization represents a tenant within the Agentic SecOps Wo
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    All programmatic examples require an API key with `sensor.tag` permissions. See [API Keys](../7-administration/access/api-keys.md) for setup instructions.
+    Adding and removing tags requires an API key with the `sensor.tag` permission. Reading a sensor's tags requires `sensor.get`. Listing the organization's tags and finding sensors by tag require `sensor.list`. The mass operations require both `sensor.list` and `sensor.tag`. See [API Keys](../7-administration/access/api-keys.md) for setup instructions.
 
 ### List All Organization Tags
 

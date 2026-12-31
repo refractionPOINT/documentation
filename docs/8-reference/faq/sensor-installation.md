@@ -2,7 +2,7 @@
 
 ## How can I add LimaCharlie traffic to an allow list?
 
-The tables below show the hostnames and IPs used to connect to LimaCharlie. All connections use TCP port 443 and TLS 1.2+
+The tables below show the hostnames and IPs used to connect to LimaCharlie. All connections use TCP port 443 and TLS 1.2+. Adapters also need to reach `api.limacharlie.io` on TCP port 443, where they look up your organization's datacenter.
 
 Each hostname has a primary IP and a **standby IP**. Allow **both** addresses for every hostname you use. The standby IPs are reserved for LimaCharlie and are not serving traffic yet; they will be brought into service after **2026-12-01**, and they let us make infrastructure changes later without asking you to update your allow list again. Add them now so nothing changes on your side when they become active.
 
@@ -111,12 +111,13 @@ The SHA-1 and SHA-256 fingerprints should match the values below that correspond
 If the SHA-1 and SHA-256 fingerprints you are seeing do not match what's listed below, that's an indicator of the SSL interception.
 
 | Region | SHA-256 Fingerprint | SHA-1 Fingerprint |
-| --- | --- | --- | --- |
+| --- | --- | --- |
 | US | 14 44 8C B6 A1 19 A5 BE 18 AE 28 07 E3 D6 BD 55 B8 7A 5E 0C 3F 2D 78 03 6E 7C 6A 2A AA 45 8F 60 | 1A 72 67 08 D0 83 7D A9 62 85 39 55 A1 12 1B 10 B0 F4 56 1A |
 | UK | 49 49 B0 41 D6 14 F3 3B 86 BF DF 14 24 F8 BD 2F E1 98 39 41 5A 99 E6 F1 C7 A2 C8 AB 34 0C FE 1D | 2E 49 00 DB F8 3A 2A 88 E0 15 76 D5 C5 4F 8F F3 7D 27 77 DD |
 | India | 68 6F 08 3D 53 3F 08 E0 22 EB F6 67 0C 3C 41 08 75 D6 0E 67 03 88 D9 B6 E1 F8 19 6B DA 54 5A A3 | 37 57 DD 4E CF 2B 25 0B CA EA E2 E6 E3 B2 98 48 29 19 F3 6B |
 | Europe | EF B3 FA A7 78 AB F0 B0 41 00 CF A3 5F 44 3F 9A 4D 16 28 B9 83 22 85 E3 36 44 D5 DC F9 5C 78 5B | 07 72 B3 31 1A 89 D6 54 1D 71 C3 07 AD B5 8A 26 FD 30 7E 5D |
 | Canada | D3 40 8B 59 AE 5A 28 75 D1 65 71 50 52 2E 6F 45 26 EE E8 19 3A 9A 74 39 C1 64 60 B8 6A 92 15 47 | E3 EF AE 6A 0E 7F 18 83 15 FE F2 02 6C F3 2D 4E 59 95 4D 0A |
+| Australia | E6 C6 7C FE 6D 1A B1 8B EB 75 43 1D E0 7B EE 4E 3F 27 BB FF A2 1E 11 C5 19 D7 0B 1F 65 A2 D5 01 | 1B 16 85 4E F6 CE 04 C8 5F 74 4D 0A 7D DD 83 61 4F A0 2D 5C |
 
 ## What happens if a host is offline?
 
@@ -131,7 +132,7 @@ Events that are not selected to be sent to the cloud are kept in a separate, sma
 On occasion you may need to check which installation key was used to enroll a sensor. You can do so by comparing the sensors `Installer ID` with the Installation Key's `Adapter Key` value.
 
 1. Go to the Sensors section and click into the sensor in question to view its details page. Take note of the `Installer ID`.
-2. Go to the Install Sensors section.  Click the copy icon under the `Adapter Key`.
+2. Go to **Sensors > Installation Keys**. Click the copy icon under the `Adapter Key`.
 3. Compare these two values; the Installer ID on a sensor should be the same as the Adapter Key of the installation key used.
 
 If you need to check a large list of sensors, you can perform an export of all sensors from the main sensors list page, or use the LimaCharlie API.

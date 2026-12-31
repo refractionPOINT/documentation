@@ -17,19 +17,19 @@ All API requests require a valid LimaCharlie JWT token in the Authorization head
 Authorization: Bearer <LC-JWT>
 ```
 
-For WebSocket connections, you can also pass the token as a query parameter:
+A browser cannot set that header on a WebSocket connection. Pass the token in the `Sec-WebSocket-Protocol` header instead:
 
 ```text
-wss://ai.limacharlie.io/v1/sessions/{sessionId}/ws?token=<LC-JWT>
+Sec-WebSocket-Protocol: access_token, <LC-JWT>
 ```
 
 ## Rate Limits
 
 | Operation | Limit |
 |-----------|-------|
-| Registration | 10 requests/minute per user |
-| Session creation | 10 requests/minute per user |
-| WebSocket messages | 100 messages/second per connection |
+| API requests | 10 requests/second per user, with bursts of up to 20 |
+
+A request over the limit returns `429 rate_limit_exceeded`.
 
 ---
 
@@ -54,11 +54,11 @@ Register the authenticated user for the AI Sessions platform.
 }
 ```
 
+Registering again is safe. It returns `200` with the original `registered_at`.
+
 **Error Responses:**
 
 - `401`: Invalid or missing JWT token
-- `403`: Email domain not in allowed list
-- `409`: User already registered
 
 #### Deregister User
 
@@ -91,7 +91,7 @@ GET /v1/sessions
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `status` | string | Filter by status: `starting`, `running`, `ended` |
-| `limit` | integer | Max results (default 50, max 200) |
+| `limit` | integer | Max results (default 100, max 200) |
 | `cursor` | string | Pagination cursor |
 
 ##### Response: 200 OK
@@ -177,10 +177,6 @@ GET /v1/sessions/{sessionId}
     "region": "us-central1",
     "created_at": "2025-01-15T10:30:00Z",
     "started_at": "2025-01-15T10:30:05Z",
-    "terminated_at": null,
-    "end_reason": null,
-    "exit_code": null,
-    "error_message": null,
     "model": "claude-sonnet-4-6",
     "effort": "high",
     "resolved_model": "claude-sonnet-4-6",
@@ -197,6 +193,8 @@ GET /v1/sessions/{sessionId}
   }
 }
 ```
+
+An ended session also has `terminated_at`, `end_reason` and, when they apply, `exit_code` and `end_error` (why it ended abnormally). These fields are absent until they are set.
 
 `effort` is the reasoning effort the session was created with. It is absent when the session uses the model's default.
 
@@ -274,7 +272,7 @@ Delete a terminated session from history. Only sessions in the `ended` state can
 
 ```json
 {
-  "deleted": true
+  "removed": true
 }
 ```
 
@@ -349,10 +347,9 @@ Returns the new session object, the same shape as [Create Session](#create-sessi
 | Status | Meaning |
 |--------|---------|
 | `403` | Forking an org-owned session without the `ai_agent.set` permission. |
-| `409` | Source is not in a forkable state, or a create/fork/resume is already in progress. |
+| `409` | Source is not in a forkable state, a create/fork/resume is already in progress, or the maximum number of concurrent sessions is reached (`max_sessions_reached`). |
 | `410` | Source workspace archive is no longer available. |
 | `412` | Source uses MCP servers missing from the fork profile; acknowledge them via `acknowledge_missing_tools`. |
-| `429` | Maximum concurrent sessions reached. |
 
 ---
 
@@ -380,7 +377,7 @@ GET /v1/org/sessions
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `status` | string | Filter by status: `starting`, `running`, `hibernating`, `dormant`, `resuming`, `ended` |
-| `limit` | integer | Max results (default 50, max 200) |
+| `limit` | integer | Max results (default 100, max 200) |
 | `cursor` | string | Pagination cursor from the previous response |
 
 ##### Response: 200 OK
@@ -394,7 +391,7 @@ GET /v1/org/sessions
       "name": "investigate-ws-042",
       "agent_name": "detection-investigator",
       "created_at": "2026-12-01T10:30:00Z",
-      "trigger_source": "dr_rule",
+      "trigger_source": "dr-rule",
       "trigger_rule": "encoded-powershell-command",
       "model": "claude-sonnet-4-6",
       "resolved_model": "claude-sonnet-4-6",
@@ -427,7 +424,7 @@ GET /v1/org/sessions
 GET /v1/org/sessions/{sessionId}
 ```
 
-Returns one session in the same shape as an entry of the list. Returns `404` when the session does not exist or is past retention.
+Returns `{"session": {...}}`, where `session` has the same shape as an entry of the list. Returns `404` when the session does not exist or is past retention.
 
 #### Terminate Organization Session
 
@@ -490,6 +487,17 @@ The link is valid for 15 minutes. The file is gzip-compressed JSON of the form `
 
 - `404`: No such session, the session is past the 90 day retention, or it has no history
 - `409 session_running`: The session has not ended yet (it is running or waiting)
+
+#### Organization Usage
+
+```text
+GET /v1/org/usage/identities
+GET /v1/org/usage/identities/{identity}
+GET /v1/org/usage/agents
+GET /v1/org/usage/agents/{agent}
+```
+
+Returns usage by the identity that started the sessions, such as an API key (`identities`), or by agent name (`agents`). The first route of each pair returns the names that have data, as `{"identities": [...]}` or `{"agents": [...]}`. The second returns `usage`, a list of hourly points for the last 7 days, each with `hour` (`YYYYMMDDHH`), `input_tokens`, `output_tokens` and `cost_usd`. Needs `ai_agent.get`.
 
 ---
 
@@ -602,13 +610,15 @@ GET /v1/profiles/{profileId}
 PUT /v1/profiles/{profileId}
 ```
 
+The request replaces the whole profile. Send every field you want to keep. A field you leave out is cleared, except `provider`, which keeps its value.
+
 #### Delete Profile
 
 ```text
 DELETE /v1/profiles/{profileId}
 ```
 
-> Note: The default profile cannot be deleted.
+> Note: You can delete the default profile. You then have no default profile until you set another one.
 
 #### Set Default Profile
 
@@ -955,7 +965,7 @@ POST   /v1/credentials/openrouter     # OpenRouter API key
 DELETE /v1/credentials/openrouter
 ```
 
-Storing a credential replaces any previous credential for that provider. `DELETE` removes it immediately.
+Storing a credential replaces any previous credential for that provider. `DELETE` removes it immediately. You can store only one Vertex AI service account at a time: storing one for Gemini removes a Vertex credential stored for Claude, and the reverse.
 
 ---
 
@@ -1029,14 +1039,16 @@ POST /v1/io/sessions/{sessionId}/download
 }
 ```
 
-##### Response: 200 OK
+##### Response: 202 Accepted
 
 ```json
 {
-  "download_url": "https://storage.googleapis.com/...",
-  "expires_at": "2025-01-15T11:30:00Z"
+  "accepted": true,
+  "message": "Download request accepted. URL will be sent via WebSocket."
 }
 ```
+
+The signed URL arrives as a [`download_url`](#download_url) message on the session's WebSocket, so connect to it before you send this request.
 
 ---
 
@@ -1047,25 +1059,29 @@ POST /v1/io/sessions/{sessionId}/download
 **Endpoint:**
 
 ```text
-wss://ai.limacharlie.io/v1/sessions/{sessionId}/ws
+wss://ai.limacharlie.io/v1/ws/sessions/{sessionId}
 ```
 
 **Authentication:**
 
 - Header: `Authorization: Bearer <JWT>`
-- Query parameter: `?token=<JWT>`
+- Header, for browsers: `Sec-WebSocket-Protocol: access_token, <JWT>`
 
 ### Connection Errors
 
-| Code | Description |
-|------|-------------|
-| 4001 | Invalid or missing authentication |
-| 4003 | Session belongs to different user |
-| 4004 | Session not found |
-| 4009 | Session not running |
-| 4100 | Session ended |
-| 4101 | Connection reset |
-| 4500 | Internal error |
+When a connection is refused, the error is an HTTP response sent before the WebSocket opens:
+
+| Status | Description |
+|--------|-------------|
+| `401` | Invalid or missing authentication |
+| `403` | Session belongs to a different user |
+| `404` | Session not found |
+| `409` | Session cannot be resumed (`session_not_resumable`) |
+| `421` | Session is served by another region (`session_wrong_region`). Connect again. |
+| `500` | Internal error |
+| `503`, `504` | Session could not be recovered right now. Try again. |
+
+Connecting to a session that has ended works. The server sends the session's `history` and a `session_end` message, then closes the connection.
 
 ### Message Format
 
@@ -1135,18 +1151,7 @@ Request a signed URL for file upload.
 
 #### upload_complete
 
-Notify that file upload has completed.
-
-```json
-{
-  "type": "upload_complete",
-  "payload": {
-    "request_id": "req_123",
-    "filename": "data.csv",
-    "path": "/workspace/uploads/data.csv"
-  }
-}
-```
+Do not send this message to finish an upload: the session cannot fetch the file from it. After you upload the file to the signed URL, call [`POST /v1/io/sessions/{sessionId}/upload/complete`](#notify-upload-complete) with the `upload_id` from the [`upload_url`](#upload_url) message. The file reaches the session only after that call.
 
 #### download_request
 
@@ -1304,22 +1309,23 @@ Session has ended.
   "type": "session_end",
   "timestamp": "2025-01-15T10:35:00Z",
   "payload": {
-    "reason": "completed",
-    "exit_code": 0
+    "reason": "The session runner stopped responding."
   }
 }
 ```
 
-**End Reasons:**
+`reason` is a sentence to show to a person, and its text can change. For a value to test in code, read `end_reason` from [Get Session](#get-session).
+
+**Values of `end_reason`:**
 
 - `completed`: Session completed normally
 - `failed`: Session encountered an execution error
-- `job_completed`: Session runner process exited
+- `job_deleted`: The session runner was stopped unexpectedly
 - `user_requested`: User terminated the session
 - `org_api_requested`: Session was terminated via the org API
 - `max_duration_exceeded`: Session exceeded its maximum duration
 - `startup_timeout`: Session failed to start within the allowed time
-- `heartbeat_stale`: Lost connection to the session runner
+- `heartbeat_missing`: The session runner stopped responding
 - `idle_not_resumable`: A session started through the API or by a D&R rule went idle and ended, because its credentials are not kept and it cannot resume
 
 #### session_error
@@ -1346,19 +1352,24 @@ General error message.
   "type": "error",
   "timestamp": "2025-01-15T10:35:00Z",
   "payload": {
-    "message": "Rate limit exceeded",
-    "code": "rate_limited"
+    "message": "Invalid message format",
+    "code": "invalid_message"
   }
 }
 ```
 
-**Error Codes:**
+`code` can be absent. The most common codes are:
 
-- `session_not_found`: Session no longer exists
-- `session_not_running`: Session is not in running state
-- `session_crashed`: Session process crashed
 - `invalid_message`: Malformed message received
-- `rate_limited`: Too many messages sent
+- `forbidden`: This connection is read-only and cannot send commands or transfer files
+- `publish_failed`: The message could not be sent to the session
+- `runner_unavailable`: The session runner is not connected
+- `upload_failed`: The upload URL could not be created, for example because the file is too large
+- `file_not_found`: The download request was refused, for example because the path is not under `/workspace` or `/tmp`
+- `history_error`: The session's history could not be read
+- `session_not_resumable`: The session cannot be resumed
+- `resume_failed`, `resume_timeout`: The session did not resume. Connect again to retry.
+- `max_sessions_reached`: The session cannot resume because you are at your concurrent session limit
 
 #### upload_url
 
@@ -1450,7 +1461,8 @@ while (status === 'starting') {
 
 // 3. Connect via WebSocket
 const ws = new WebSocket(
-  `wss://ai.limacharlie.io/v1/sessions/${session.id}/ws?token=${jwt}`
+  `wss://ai.limacharlie.io/v1/ws/sessions/${session.id}`,
+  ['access_token', jwt]
 );
 
 // 4. Set up heartbeat

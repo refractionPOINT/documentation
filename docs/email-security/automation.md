@@ -132,7 +132,7 @@ of them.
 | `event/revision/mode` | `auto`, `analyst`, `api` or `detonation`. Older records can also read `ai`. See [Who is recorded](#who-is-recorded) |
 | `event/revision/verdict`, `event/revision/score` | The decision |
 | `event/revision/rationale` | The reasons, strongest first. For an override these are what the analyst or agent wrote; for `seq 0` they are the names of the signals that fired — so it is **absent** on a benign message that matched nothing, which is the common case |
-| `event/revision/top_signals`, `event/revision/engine_version` | `seq 0` only — the rule ids that fired and the engine that decided (rule-pack version plus the library build it ran with). An override has neither: nothing *matched*, somebody decided |
+| `event/revision/top_signals`, `event/revision/engine_version` | The rule ids that fired, and the engine that decided (rule-pack version plus the library build it ran with). `seq 0` carries both. A `detonation` revision carries `top_signals`, because rules matched on the new evidence. An `analyst` or `api` override has neither: nothing *matched*, somebody decided |
 | `event/revision/actor` | Who decided. Empty on `seq 0`: the rule pack is not a person, and `engine_version` is what identifies it |
 | `event/revision/prior` | What the override displaced — verdict, score, mode and engine version. On `seq 0` it is present but empty (`verdict: ""`, `score: 0`), because the engine's first call displaced nothing — so match on `revision/seq` or `revision/mode` to tell the two apart, not on `prior` |
 
@@ -320,7 +320,7 @@ rules:
     msg_uuid: '{{ .event.msg_uuid }}'
 ```
 
-The typed actions available to `extension request` are the same six the console
+The typed actions available to `extension request` are the same seven the console
 and the CLI use: `quarantine_message`, `trash_message`, `move_to_spam`,
 `restore_message`, `release_message`, `banner_message`, `unbanner_message`. They route to the same
 executor, so the organization's `alert_only` / `enforce` mode, the audit row and
@@ -356,14 +356,14 @@ respond:
     extension action: banner_message
     extension request:
       msg_uuid: '{{ .event.msg_uuid }}'
-      text: "Payment details changed in this message. Confirm by phone before paying."
+      text: '{{ "Payment details changed in this message. Confirm by phone before paying." }}'
 ```
 
 A `text` that contains markup, control characters or is over 512 characters is
 **dropped** and the banner goes out with the organization's own wording, because
 a rule's values are usually templated from the message and a sender must not be
 able to decide whether the warning appears. `text` on any action other than
-`banner_message` is ignored. Because `text` replaces the organization's
+`banner_message` is refused, and the action is not performed. Because `text` replaces the organization's
 wording, avoid templating sender-controlled fields (the display name, the
 subject) into it: whatever you put there is shown to the recipient as part of
 the warning. The `enabled` switch on the
@@ -387,7 +387,7 @@ The same actions requested by a person or an API key through
 `extension request` run with **that caller's own permissions**: they need
 `mailsec.act` (in addition to `ext.request`), and the audit row names them.
 Campaign actions (`quarantine_campaign`, `trash_campaign`, `restore_campaign`)
-need a person and cannot be driven by a rule. In a rule, write a `reason` as a
+need a person or an API key and cannot be driven by a rule. In a rule, write a `reason` as a
 template. A plain string is read as a path into the event and dropped unless it
 matches one, so a fixed reason is written `'{{ "Reviewed by rule" }}'`. See
 [Writing the request](#writing-the-request).
@@ -613,7 +613,7 @@ mail posture is a directory of YAML:
 |---|---|
 | `secret` | The provider credential |
 | `mailsec_provider` | The connection |
-| `mailsec_policy` | Automations, exclusions, VIPs, thresholds, banners, retention, reporter replies |
+| `mailsec_policy` | Automations, exclusions, VIPs, thresholds, banners, retention, reporter replies, sample submission, clustering, threat feeds, quarantine target |
 | `dr-mail` | Custom mail rules |
 | `lookup` | VIP lists referenced by `vips.list_refs` |
 | `dr-general` | The D&R rules on `EMAIL_*` events |

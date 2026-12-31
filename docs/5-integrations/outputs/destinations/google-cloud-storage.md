@@ -13,6 +13,7 @@ If you already use Google Chronicle, we make it easy to send telemetry you've co
 - `is_indexing`: if set to "true", files are written under a time-based directory structure (`year/month/day/hour/`) instead of flat files with random names. See [File organization](#file-organization) below.
 - `dir`: the directory prefix where to output the files on the remote host.
 - `is_no_sharding`: do not add a shard directory at the root of the files generated.
+- `is_json_list`: if set to "true", each file is a JSON list instead of newline-separated JSON.
 
 Example:
 

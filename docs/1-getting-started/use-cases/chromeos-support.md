@@ -10,7 +10,7 @@ Gain visibility in your Chrome fleet and enhance ChromeOS security to unify endp
 
 ## LimaCharlie's solution
 
-- **Comprehensive endpoint protection:** LimaCharlie's Chrome Sensor delivers endpoint detection and response (EDR) capabilities directly on Chromebooks and for ChromeOS, providing deep visibility into network activity, installed packages, and downloaded files.
+- **Comprehensive endpoint protection:** LimaCharlie's Chrome Sensor delivers endpoint detection and response (EDR) capabilities directly on Chromebooks and for ChromeOS, providing visibility into the browser's network activity (DNS and HTTP requests) and its installed extensions.
 - **Centralized management and insights:** Integrate ChromeOS devices seamlessly into your existing security ecosystem, gain centralized telemetry and threat detection across all endpoints, and simplify management through policies and rules.
 - **Advanced detection and threat hunting:** Utilize LimaCharlie's advanced analytics and threat intelligence to proactively identify suspicious activities, hunt for hidden threats, and respond effectively to evolving cyber threats.
 

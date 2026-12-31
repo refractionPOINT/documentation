@@ -328,7 +328,9 @@ what you don't need: `workflow render` refuses the file while it still has
 the placeholders. The console's activation form does not set an alert: a
 workflow activated there tells nobody when a run fails until its policy has
 `monitor.failures` and `monitor.channel`. In the console, **Settings** >
-**Monitors** shows which workflows have alerts. A message goes out only when
+**Monitors** shows which workflows have alerts. Select a workflow there to turn
+on **Alert on failed runs** and choose a **Notification channel (optional)**:
+without a channel, no message goes out. A message goes out only when
 the channel, the identity and the Feedback grant are all set, and Feedback can
 deliver to the channel. Health has `failure_alert_configured` for it. That flag checks neither the secret that the identity names nor the output
 behind the channel, so keep both in place: without them, no message goes out.

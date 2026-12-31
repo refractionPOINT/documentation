@@ -131,7 +131,7 @@ A probe name is the variable your conditions use.
 
 ## Probes
 
-A probe is one read on the host. A probe spec is a map with exactly one probe type key, plus optional `optional: true`. The hive checks that key, but **not the keys inside it**, except in `code_signature` and `yara` probes, whose keys it checks in full:
+A probe is one read on the host. A probe spec is a map with exactly one probe type key, plus optional `optional: true`. The hive checks that key, but **not the keys inside it**, except in `code_signature`, `user_registry` and `yara` probes, whose keys it checks in full:
 
 ```yaml
 probes:
@@ -156,7 +156,7 @@ probes:
 | [`yara`](#yara) | all | YARA rules over files, a directory tree or process memory. From sensor 5.4.5. |
 
 !!! warning "Misspelled keys inside a probe"
-    A misspelled key inside a probe other than `code_signature` and `yara` saves without complaint. On the host it is ignored: a `config` probe written with `path:` instead of `paths:`, or `selector:` instead of `selectors:`, reads no file at all, and the rule can **pass** on a host that has the problem. An unknown `format`, or a `discover` entry without `dir` or `file_regex`, saves and then reports `unsupported` on every host. Copy probe specs from this page or from the [examples](host-posture-rule-examples.md), and give every rule a test with a file entry `status: ok` and a found match.
+    A misspelled key inside a probe other than `code_signature`, `user_registry` and `yara` saves without complaint. On the host it is ignored: a `config` probe written with `path:` instead of `paths:`, or `selector:` instead of `selectors:`, reads no file at all, and the rule can **pass** on a host that has the problem. An unknown `format`, or a `discover` entry without `dir` or `file_regex`, saves and then reports `unsupported` on every host. Copy probe specs from this page or from the [examples](host-posture-rule-examples.md), and give every rule a test with a file entry `status: ok` and a found match.
 
 Off its platform, `registry`, `registry_values`, `user_registry`, `user_right`, `code_signature` on Linux and a catalog item of another platform read as `unsupported`, which makes the rule `unsupported`. So do `packages` on Windows and `yara` everywhere on sensors older than 5.4.5. But `sysctl`, `modules` and the `linux.sysctl.*` catalog items read as `unreadable` with `reason: mount_missing` on Windows and macOS, which makes the rule `error`. List each rule's real platforms in `platforms`, so that it is only sent where it can run.
 

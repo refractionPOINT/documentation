@@ -11,7 +11,7 @@ LimaCharlie's Agentic SecOps Workspace transforms Windows Event Log monitoring b
 ### LimaCharlie's solution
 
 - **Real-time WEL ingestion:** LimaCharlie's Sensor enables direct, real-time importation of WEL data, eliminating the need for complex forwarding infrastructure and reducing costs and management overhead.
-- **Powerful Detection & Response (****) engine**: Ingested WEL data is automatically indexed against common indicators of compromise (IoCs) and processed through LimaCharlie's advanced Detection and Response engine, enabling rapid detection of malicious activity.
+- **Powerful Detection & Response (D&R) engine:** Ingested WEL data is automatically indexed against common indicators of compromise (IoCs) and processed through LimaCharlie's advanced Detection and Response engine, enabling rapid detection of malicious activity.
 - **Flexible and customizable rule creation:** With WEL data structured as JSON, security teams can easily create custom D&R rules to detect and respond to specific Windows events as they occur, tailoring the monitoring process to their unique needs and environment.
 - **Historical log analysis:** Import historical event log data from disk, empowering teams to conduct in-depth investigations and gain valuable context around endpoint activity.
 

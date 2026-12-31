@@ -29,24 +29,21 @@ There are three "sub-categories" within detection and response rules contained i
 
 ## Command-Line Usage
 
-```yaml
-usage: limacharlie hive [-h] [-k KEY] [-d DATA] [-pk PARTITIONKEY] [--etag ETAG] [--expiry EXPIRY] [--enabled ENABLED] [--tags TAGS] action hive_name
+```bash
+# The D&R shortcut, for the dr-general hive:
+limacharlie dr list
+limacharlie dr get --key my-rule
+limacharlie dr set --key my-rule --input-file rule.yaml --enabled
+limacharlie dr delete --key my-rule --confirm
 
-positional arguments:
-  action                the action to take, one of: list, list_mtd, get, get_mtd, set, update, remove
-  hive_name             the hive name
-
-options:
-  -h, --help            show this help message and exit
-  -k KEY, --key KEY     the name of the key.
-  -d DATA, --data DATA  file containing the JSON data for the record, or "-" for stdin.
-  -pk PARTITIONKEY, --partition-key PARTITIONKEY
-                        the partition key to use instead of the default OID.
-  --etag ETAG           the optional previous etag expected for transactions.
-  --expiry EXPIRY       a millisecond epoch timestamp when the record should expire.
-  --enabled ENABLED     whether the record is enabled or disabled.
-  --tags TAGS           comma separated list of tags.
+# The generic hive commands, for any hive:
+limacharlie hive list --hive-name dr-managed
+limacharlie hive get --hive-name dr-managed --key my-rule
+limacharlie hive disable --hive-name dr-managed --key my-rule
+limacharlie hive enable --hive-name dr-managed --key my-rule
 ```
+
+Run `limacharlie hive set --help` to see every option. `--expiry` is a Unix timestamp in seconds.
 
 ## Usage
 
@@ -82,7 +79,7 @@ options:
 ## Programmatic Management
 
 !!! info "Prerequisites"
-    You need a valid API key with `dr.list` and `dr.set` permissions.
+    You need a valid API key with `dr.list` and `dr.set` permissions. Deleting a rule also needs `dr.del`.
     See [API Keys](../access/api-keys.md) for setup instructions.
 
 The D&R rules hive is named `dr-general`. Managed rules use `dr-managed`.
@@ -134,7 +131,7 @@ The D&R rules hive is named `dr-general`. Managed rules use `dr-managed`.
 === "CLI"
 
     ```bash
-    limacharlie hive list dr-general
+    limacharlie hive list --hive-name dr-general
     # Or use the D&R shortcut:
     limacharlie dr list
     ```
@@ -171,7 +168,7 @@ The D&R rules hive is named `dr-general`. Managed rules use `dr-managed`.
 === "CLI"
 
     ```bash
-    limacharlie hive get dr-general --key my-detection-rule
+    limacharlie hive get --hive-name dr-general --key my-detection-rule
     # Or use the D&R shortcut:
     limacharlie dr get --key my-detection-rule
     ```
@@ -274,7 +271,7 @@ The D&R rules hive is named `dr-general`. Managed rules use `dr-managed`.
 === "CLI"
 
     ```bash
-    limacharlie hive remove dr-general --key my-rule
+    limacharlie hive delete --hive-name dr-general --key my-rule --confirm
     # Or use the D&R shortcut:
     limacharlie dr delete --key my-rule --confirm
     ```
@@ -320,7 +317,8 @@ The D&R rules hive is named `dr-general`. Managed rules use `dr-managed`.
         Key:          "my-rule",
     })
     enabled := false
-    hc.Add(limacharlie.HiveArgs{
+    // Update without Data changes the metadata only.
+    if _, err := hc.Update(limacharlie.HiveArgs{
         HiveName:     "dr-general",
         PartitionKey: org.GetOID(),
         Key:          "my-rule",
@@ -328,7 +326,9 @@ The D&R rules hive is named `dr-general`. Managed rules use `dr-managed`.
         Tags:         existing.UsrMtd.Tags,
         Expiry:       &existing.UsrMtd.Expiry,
         Comment:      &existing.UsrMtd.Comment,
-    })
+    }); err != nil {
+        panic(err)
+    }
     ```
 
 === "CLI"

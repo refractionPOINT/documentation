@@ -7,6 +7,8 @@ Output events and detections over SCP (SSH file transfer).
 - `username`: the SSH username to log in with.
 - `password`: optional password to use to login with.
 - `secret_key`: the optional SSH private key to authenticate with.
+- `sec_per_file`: the number of seconds after which a file is cut and uploaded (default 120, maximum 3600).
+- `is_json_list`: if set to "true", each file is a JSON list instead of newline-separated JSON.
 
 Example:
 

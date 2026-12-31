@@ -86,9 +86,9 @@ value: ceo-laptop
 
 ### 3. Deployment Target
 
-**Purpose**: Process sensor lifecycle events.
-**Data Source**: Sensor enrollment, cloning, deletion, and quota events.
-**Event Types**: `enrollment`, `sensor_clone`, `sensor_over_quota`, `deleted_sensor`
+**Purpose**: Process events about sensors connecting to the cloud and about the state of the Organization's deployment.
+**Data Source**: Sensor enrollment, cloning, crash and quota events, cloud adapter errors, and Output drops.
+**Event Types**: `enrollment`, `sensor_clone`, `sensor_over_quota`, `deleted_sensor`, `sensor_crash`, `installation_key_exhausted`, `quota_changed`, `cloud_adapter_error`, `cloud_adapter_disabled`, `output_drop`
 
 ```yaml
 target: deployment
@@ -138,7 +138,7 @@ case sensitive: false
 ### 6. Schedule Target
 
 **Purpose**: Process time-based triggered events at various intervals.
-**Frequencies**: Both `_per_org` and `_per_sensor` variants are available for each interval: `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `168h` (7 days). For example: `1h_per_org`, `1h_per_sensor`, `24h_per_org`, `24h_per_sensor`, etc.
+**Frequencies**: `_per_org`, `_per_sensor` and `_per_cloud_adapter` variants are available for each interval: `30m`, `1h`, `3h`, `6h`, `12h`, `24h`, `168h` (7 days). For example: `1h_per_org`, `1h_per_sensor`, `24h_per_org`, `24h_per_sensor`, etc.
 
 ```yaml
 target: schedule
@@ -686,7 +686,6 @@ Creates a detection (alert) that is sent to the detection output stream, the Det
 **Parameters:**
 
 - `name`: Detection name (supports template strings). Prefix with `__` to hide from Outputs but remain visible to chained rules.
-- `publish`: Boolean (default: true)
 - `priority`: Integer priority level
 - `metadata`: Free-form key-value data (appears as `detect_mtd` in the detection)
 - `detect_data`: Free-form field for extracting specific elements into a known format
@@ -802,8 +801,8 @@ Calls external extensions and integrations asynchronously.
   extension name: slack-alerts
   extension action: send_message
   extension request:
-    channel: '#security-alerts'
-    message: 'Detection: {{ .detect.name }}'
+    channel: '{{ "#security-alerts" }}'
+    message: 'Detection on {{ .routing.hostname }}: {{ .event.FILE_PATH }}'
 ```
 
 **Parameters:**
@@ -879,7 +878,7 @@ All response actions support `suppression` to manage repetitive or noisy alerts.
 **Parameters:**
 
 - `max_count`: Maximum action executions per period. One of `max_count` or `min_count` is required.
-- `min_count`: Minimum threshold before executing (requires both `min_count` and `max_count`)
+- `min_count`: Minimum threshold before executing. Set `max_count` to the same value to execute once per period; without `max_count`, the action executes on every match from the threshold on.
 - `period` (required): Time window as a duration string from `1s` to `720h`, such as `30m`, `1h` or `168h` (units `ns`, `us`, `ms`, `s`, `m`, `h`; no `d`). Never a number: `period: 3600` is rejected, unlike `ttl` on `add tag`, which is seconds.
 - `is_global`: `true` for organization-wide suppression, `false` (default) for per-sensor
 - `keys` (required): Non-empty list of strings that form the uniqueness key (supports templates)
@@ -972,10 +971,15 @@ Use suppression with `max_count: 1` and a long period to detect first occurrence
 
 ```yaml
 detect:
-  event: USER_LOGIN
-  op: lookup
-  path: event/SOURCE_IP
-  resource: lcr://api/ip-geo
+  event: SSH_LOGIN                     # macOS endpoints only
+  op: and
+  rules:
+    - op: is
+      path: event/LOGIN_SUCCESSFUL     # refused attempts send 0
+      value: 1
+    - op: lookup
+      path: event/LOGIN_SOURCE_ADDRESS
+      resource: lcr://api/ip-geo
 
 respond:
   - action: report
@@ -986,7 +990,7 @@ respond:
       is_global: true
       keys:
         - 'first-country'
-        - '{{ .event.USER_NAME }}'
+        - '{{ .event.LOGIN_USERNAME }}'
         - '{{ (index .mtd "api_ip-geo").country.iso_code }}'
 ```
 
@@ -1001,6 +1005,8 @@ Alert only after a certain number of occurrences using `min_count`:
     min_count: 3
     max_count: 3
     period: 24h
+    keys:
+      - 'high-alert-frequency'
 ```
 
 ### Template System
@@ -1759,11 +1765,15 @@ Adjust suppression periods based on detection criticality:
 suppression:
   period: 6h
   max_count: 10
+  keys:
+    - 'my-low-priority-rule'
 
 # Critical events — shorter suppression
 suppression:
   period: 15m
   max_count: 2
+  keys:
+    - 'my-critical-rule'
 ```
 
 ---

@@ -4,7 +4,7 @@ One option to export data from LimaCharlie is via SMTP, allowing you to send ema
 
 To utilize SMTP output, you will need:
 
-- An SMTP server that utilizes SSL
+- An SMTP server that supports TLS or STARTTLS
 - Username and password to send through the SMTP server (if applicable)
 - A destination email, to receive output
 
@@ -12,7 +12,7 @@ To utilize SMTP output, you will need:
 
 ![smtp](../../../assets/images/smtp(1).png)
 
-Output individually each event, detection, audit, deployment or log through an email.
+Output individually each detection, audit, deployment or log through an email. This destination does not support the event stream.
 
 - `dest_host`: the IP or DNS (and optionally port) of the SMTP server to use to send the email.
 - `dest_email`: one or more email addresses to send the email to. Multiple addresses can be provided comma-separated (for example `soc@corp.com, oncall@corp.com`), and display names are supported (for example `SOC <soc@corp.com>`). Every address receives a copy and appears in the `To:` header.
@@ -21,11 +21,12 @@ Output individually each event, detection, audit, deployment or log through an e
 - `from_email`: the email address set in the From field.
 - `username`: the username (if any) used to authenticate to the SMTP server.
 - `password`: the password (if any) used to authenticate to the SMTP server.
-- `secret_key`: an arbitrary shared secret used to compute an HMAC (SHA256) signature of the email to verify authenticity. This is a required field. See "Webhook Details" section below.
+- `secret_key`: (optional) an arbitrary shared secret used to compute an HMAC (SHA256) signature of the email to verify authenticity. The signature is in the body of the email.
 - `is_readable`: if 'true' the email format will be HTML and designed to be readable by a human instead of a machine.
-- `is_starttls`: if 'true', use the Start TLS method of securing the connection instead of pure SSL.
+- `is_starttls`: no longer has any effect. LimaCharlie connects with TLS first, and switches to STARTTLS on its own when the server's port uses it.
 - `is_authlogin`: if 'true', authenticate using `AUTH LOGIN` instead of `AUTH PLAIN`.
 - `subject`: is specified, use this as the alternate "subject" line. It can use the `pivot` and `pivots` functions; see [Pivots in Rules and Outputs](../../../cloud-security/rule-pivots.md#outputs).
+- `template`: (optional) a [template string](../../../4-data-queries/template-strings.md) for the body of the email. With `is_readable` set to 'true', write it as HTML.
 
 Example:
 
@@ -37,7 +38,6 @@ username: lc
 password: password-for-my-lc-email-user
 secret_key: this-is-my-secret-shared-key
 is_readable: true
-is_starttls: false
 is_authlogin: false
 subject: LC Detection- <Name>
 ```

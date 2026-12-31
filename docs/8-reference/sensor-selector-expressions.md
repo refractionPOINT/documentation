@@ -18,6 +18,8 @@ The following fields are available in this evaluation:
 - `int_ip` the last internal IP
 - `isolated`: a boolean True if the sensor's network is isolated
 - `should_isolate`: a boolean True if the sensor is marked to be isolated
+- `sealed`: a boolean True if the sensor is sealed
+- `should_seal`: a boolean True if the sensor is marked to be sealed
 - `kernel`: a boolean True if the sensor has some sort of "kernel" enhanced visibility
 - `did`: the Device ID the sensor belongs to
 - `tags`: the list of tags the sensor currently has
@@ -37,7 +39,7 @@ Here are some examples:
 - all sensors with the test tag: `test in tags`
 - all windows boxes with an internal IP starting in 10.3.x.x: `` plat == windows and int_ip matches `^10\.3\..*` ``
 - all 1password sensors, strings starting with a number need to be quoted with a backtick: `` plat == `1password` ``
-- all linux with network isolation or evil tag: `plat == linux or (isolated == true or evil in tags)`
+- all linux with network isolation or evil tag: `plat == linux and (isolated == true or evil in tags)`
 - all azure related platforms: `plat contains "azure"`
 
 In LimaCharlie, a Sensor ID is a unique identifier assigned to each deployed endpoint agent (sensor). It distinguishes individual sensors across an organization's infrastructure, allowing LimaCharlie to track, manage, and communicate with each endpoint. The Sensor ID is critical for operations such as sending commands, collecting telemetry, and monitoring activity, ensuring that actions and data are accurately linked to specific devices or endpoints.
