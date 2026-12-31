@@ -1,5 +1,8 @@
 # Billing Options
 
+!!! tip "Looking for how to pay or add endpoints?"
+    See [Upgrade to a Paid Plan](upgrade.md) for the steps to add a payment method and raise your sensor quota.
+
 LimaCharlie users have multiple billing options available to them, depending on their unique needs. We'll walk through these two options, *Default Billing* and *Unified Billing*, below.
 
 ## Data retention
