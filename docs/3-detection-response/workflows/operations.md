@@ -575,8 +575,8 @@ An item that failed in a `map` is a `failed` job of its own, also when the map
 
 A job in `needs_resolution` can also show what was recorded last:
 `late_receipt` (a late reply is saved, use `lookup`), `answer_needed` (a
-person found the action applied in the run that sent it, and this step reads
-a field of its answer that nobody entered: [enter it here](#settle-it-as-applied-or-not-applied))
+person found the action applied in the run that sent it, and this step
+requires a field of its answer that nobody entered: [enter it here](#settle-it-as-applied-or-not-applied))
 or `reservation_released` (a person released the
 [hold](#release-a-hold-for-future-changes)). Older jobs can show
 `operator_finding`, a finding that did not move the run. Answer them again.
@@ -1489,7 +1489,7 @@ answer. Nobody has to make up a value that the action didn't give them:
 | Field | The flow reads it | An answer without it |
 | --- | --- | --- |
 | `required` | without a default, on every path from here to an end of the flow | is refused |
-| `some_paths` | without a default, and at least one path to an end does not | is taken, and the receipt's `answer_missing` names the field |
+| `some_paths` | without a default, and at least one path to an end does not | is taken, and `answer_missing` in the answer of `run reconcile` names the field |
 | neither | only with a default (`.get()`) | is taken: the flow uses its default |
 
 Workflows looks at the plan, not at the way the run will take. A path goes

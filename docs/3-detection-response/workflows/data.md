@@ -186,8 +186,9 @@ place of `output`: what the service or the extension said, in the form that a
 [handler gets it](failures.md#what-the-handler-gets) as `failure.get("response")`,
 with the same fields kept and left out. It is there for the step that ended
 the job, and for a step whose handler took over, for its last attempt. The
-rules of `output` hold for it too: the same permissions, window, audit, 64 KiB
-(`response_truncated`) and hidden credentials. Such a step is not
+rules of `output` hold for it too: the same permissions, window, audit and
+64 KiB (`response_truncated`). The console hides likely credentials in it as
+in `output`, and the CLI and API return the exact value. Such a step is not
 `not_evaluated`.
 
 `run io`, evidence, table records and read samples hold the exact values,
