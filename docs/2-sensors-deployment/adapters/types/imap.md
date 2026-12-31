@@ -16,7 +16,7 @@ Adapter Type: `imap`
 - `is_insecure`: do NOT connect using SSL.
 - `from_zero`: collect all existing emails in the inbox.
 - `include_attachments`: send attachment data to LimaCharlie, used to generate attachment hashes in the cloud.
-- `max_body_size`: only send attachments below this many bytes to LimaCharlie.
+- `max_body_size`: the largest attachment, in bytes, to upload as an artifact. Larger ones are skipped with a warning in the adapter log. The email itself is always sent whole.
 - `attachment_ingest_key`: if specified, an [Ingestion Key](../../../7-administration/access/api-keys.md) used to ingest attachment as Artifacts into LimaCharlie.
 - `attachment_retention_days`: the number of days to retain Artifact attachment for.
 
@@ -25,19 +25,16 @@ Adapter Type: `imap`
 ```yaml
 imap:
   server: "imap.yourmailserver.com:993"
-  username: "hive://secret/imap-username"
-  password: "hive://secret/imap-password"
+  # In a cloud-to-cloud configuration, these two can be hive://secret/<secret-name> references
+  username: "YOUR_IMAP_USERNAME"
+  password: "YOUR_IMAP_PASSWORD"
   client_options:
     identity:
       oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
       installation_key: "YOUR_LC_INSTALLATION_KEY_IMAP"
     hostname: "imap-email-collector"
-    platform: "json"
+    platform: "email"
     sensor_seed_key: "imap-sensor-001"
-    mapping:
-      sensor_hostname_path: "headers.X-Originating-IP"
-      event_type_path: "headers.Subject"
-      event_time_path: "headers.Date"
     indexing: []
   # Optional IMAP-specific configuration
   inbox_name: "INBOX"                    # Default: "INBOX"
@@ -46,7 +43,7 @@ imap:
   include_attachments: true              # Default: false
   max_body_size: 102400                  # Default: 0 (no limit)
   attachment_ingest_key: "attachments_data"      # Default: empty
-  attachment_retention_days: 30          # Default: 0 (no retention)
+  attachment_retention_days: 30          # Default: 0 (kept for 30 days)
 ```
 
 ## Use Cases

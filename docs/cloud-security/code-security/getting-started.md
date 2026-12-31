@@ -54,15 +54,15 @@ This is the fastest path. The console creates a GitHub App in your GitHub
 organization with the right permissions, its webhook, and the rules that react
 to pushes and pull requests. Nobody has to configure a webhook by hand.
 
-1. Go to **Cloud Security → Settings → Providers → Add provider → GitHub** and
+1. Go to **Code Security → Settings → Source control → Add provider → GitHub** and
    choose **Create a GitHub App for me (recommended)**.
 2. Name the connection, then enter the GitHub **organization** slug and a name
    for the App. The App name defaults to `LimaCharlie <organization>` and must be
    unique on GitHub.
 3. Choose the options:
     - **Allow AutoFix to open fix pull requests** gives the App **Contents: Read
-      and write**. Leave it off unless you want
-      [AutoFix pull requests](autofix.md). You can grant it later.
+      and write**. Leave it off: [AutoFix](autofix.md) is not available yet, and
+      you can grant the permission later.
     - **Turn on code scanning with pull-request checks** creates a
       [starter policy](#the-starter-policy). It is offered, and ticked, only when
       the organization has no code-scanning policy yet.
@@ -90,9 +90,11 @@ starts on the next pass, usually within minutes. Skip to
     Without all of them, the wizard opens on **I already have a GitHub App** and
     names what is missing.
 
-    Installing the push and pull-request rules also needs `dr.list` and `dr.set`.
-    Without them the connection is still saved, and you can install the rules
-    later from the **Code security** page.
+    The push and pull-request rules are normally installed when the organization
+    subscribes to `ext-cloud-security`. The setup adds any that are missing if you
+    also have `ext.request` and `dr.set`. Without those two, the connection is
+    still saved, and the rules can be
+    [installed later](pull-requests.md#webhook-status).
 
 ??? info "What the App is created with"
     | Permission | Access | Used for |
@@ -121,8 +123,8 @@ starts on the next pass, usually within minutes. Skip to
     - **A later step failed.** Once the key is saved, the setup can be resumed for
       7 days from the same browser. Choose **Retry**, or come back to the page.
     - **The webhook or the rules could not be set.** The connection is still
-      saved. Finish from the **GitHub webhooks** section on the **Code security**
-      Overview tab. See [Webhook status](pull-requests.md#webhook-status).
+      saved. Finish from **Manage webhooks** on the **Code Security** Overview
+      tab. See [Webhook status](pull-requests.md#webhook-status).
 
 ### The starter policy
 
@@ -136,7 +138,7 @@ is saved. It:
 - publishes pull-request checks that report findings without blocking merges
   (`pr_checks: true`, no `gating.fail_on`), and posts no pull-request comments.
 
-Edit it any time under **Cloud Security → Policies → Code scanning**. See
+Edit it any time under **Code Security → Settings → Code scanning**. See
 [Scan policy](policy.md).
 
 ## GitHub: use an App you already have
@@ -170,12 +172,12 @@ is nothing extra to grant.
 
 GitLab code scanning works for **GitLab.com** only. A self-managed GitLab
 instance can be connected for inventory, but its projects cannot be scanned.
-Pull-request checks, push rescans and AutoFix are GitHub-only. GitLab and
+Pull-request checks and push rescans are GitHub-only. GitLab and
 Bitbucket repositories are scanned on the policy's schedule.
 
 ## Create a policy
 
-In the console, open **Cloud Security → Policies → Code scanning**:
+In the console, open **Code Security → Settings → Code scanning**:
 
 1. Turn on **Enable code scanning**.
 2. Under **Repositories → Include**, add the repositories to scan, as
@@ -213,7 +215,7 @@ the nested `code_scanning.enabled: true` are both required. Static analysis is n
 
 ## Check that it worked
 
-Open **Cloud Security → Code security → Repositories**. Each selected repository
+Open **Code Security → Overview → Repositories**. Each selected repository
 shows **Scanned** once the first pass reaches it, with the time of the scan.
 Large organizations take longer on the first pass.
 
@@ -237,4 +239,4 @@ If a repository stays unscanned, see [Troubleshooting](troubleshooting.md).
 
 - [Working with results](results.md): triage what the first scan found.
 - [Pull-request checks and push rescans](pull-requests.md): catch problems before they merge.
-- [AutoFix pull requests](autofix.md): have LimaCharlie open dependency upgrades.
+- [AutoFix pull requests](autofix.md): have LimaCharlie open dependency upgrades. Not available yet.

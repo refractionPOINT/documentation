@@ -1,17 +1,17 @@
 # Host Posture: Writing Rules
 
-A [Host Posture](host-posture.md) rule is a YAML document in the `lc-posture/v1` language. It says what to read on a host (the **probes**), when the host has the problem (the **violation**), what to report (the **evidence**), and how to check the rule itself (the **tests**). The sensor runs the reads and evaluates the rule on the host. A rule only reads: it cannot run a command or change anything.
+A [Host Posture](host-posture.md) rule is a YAML document in the `lc-posture/v1` language. It says what to read on a host (the **probes**), when the host has the problem (the **violation**), what to report (the **evidence**), and how to check the rule itself (the **tests**). The sensor runs the reads and evaluates the rule on the host. A rule only reads: it cannot name or choose a command to run, and it cannot change anything. The sensor does start processes of its own for a scan: its evaluator, `posture_eval`, as a separate process, and, where a rule needs them, fixed system tools (`rpm` for a `packages` probe on a host with an RPM database, and `fdesetup`, `socketfilterfw` and `profiles` for the macOS FileVault, firewall and MDM enrollment [catalog items](host-posture-rule-reference.md#macos)).
 
 This page walks through writing one rule from start to finish. Two other pages go with it:
 
 - [Rule language reference](host-posture-rule-reference.md): every field, probe, result shape, function, error reason and limit.
 - [Rule examples](host-posture-rule-examples.md): seventeen complete, tested rules, one per probe type and pattern.
 
-Every rule is equally trusted. A rule you write can do everything a rule of LimaCharlie's default pack can do, and the same safety rules apply to both: reads only, bounded in time and memory, and a [deny list](host-posture-rule-reference.md#the-deny-list) that keeps secrets out of findings.
+Every rule is equally trusted. A rule you write can do everything a rule of LimaCharlie's default pack can do, and the same safety rules apply to both: reads only, bounded in time and, on Linux and Windows, in memory, and a [deny list](host-posture-rule-reference.md#the-deny-list) that keeps secrets out of findings.
 
 ## Before you start
 
-- **Sensors 5.4.4 or later.** Older sensors do not run rules from your hive correctly. Rules with a `yara` probe, or a `packages` probe on Windows, need sensor 5.4.5 or later, and the Windows policy checks of [CIS-style Windows policy checks](#cis-style-windows-policy-checks) need a sensor whose evaluator is 1.5. See [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions).
+- **Sensors 5.4.4 or later.** Older sensors do not run rules from your hive correctly. Rules with a `yara` probe, or a `packages` probe on Windows, need sensor 5.4.5 or later, and the Windows policy checks of [CIS-style Windows policy checks](#cis-style-windows-policy-checks) need a sensor whose evaluator is 1.5 (1.6 for per-user `HKCU` checks). Linux root encryption and firewall checks need evaluator 1.7. See [Sensor and evaluator versions](host-posture-rule-reference.md#sensor-and-evaluator-versions).
 - **Permissions.** Saving a rule needs `host_posture.set` and `sensor.task`. Scanning a host and reading results go through the extension and need `ext.request`.
 - **CLI 5.14.0 or later** for the commands on this page (`pip install --upgrade limacharlie`). You can also write rules in the web app: on the Host Posture page, open **Rules** and choose **Create rule**. The editor takes the same YAML, and saving runs the same checks.
 - **The default pack as a model.** `limacharlie host-posture install-defaults --disabled` writes LimaCharlie's rules into your hive without turning them on, and `limacharlie host-posture rules get --key <id>` shows one. Reading two or three that check something close to your question is the fastest way to learn the patterns.
@@ -348,10 +348,12 @@ Find `acme.linux.sshd.max-auth-tries` in the host's results. A `fail` shows the 
 | `expression:violation:no such key: valeu` | The condition read a field that is not in the result: a misspelled field, or `matches` of a file entry that is not `ok`. | Fix the field name or the guard, and add a test that reaches it. |
 | `expression:violation:no such overload: string < int` | A string compared with an integer. | Use `num()`. |
 | `evaluator_timeout` | The scan ran out of time before this rule. | Look for a rule that reads too much. |
+| `evaluator_protocol` | The sensor rejected what the evaluator returned, for this rule and the rules evaluated with it. A rule result over 64 KiB does this. | Look for a rule with large `evidence`, and make it smaller. |
+| `reply_truncated` | The scan's reply reached its 1 MB cap before this result. | Make the evidence of the failing rules smaller. |
 
-`unsupported` means the host cannot run the rule: a platform not in `platforms`, sensor 5.4.2, a `requires.evaluator` above the sensor's (`evaluator_version`), a probe type the platform or sensor lacks (`code_signature` on Linux, `yara` or Windows `packages` on a sensor older than 5.4.5), or a probe spec the sensor cannot parse. Sensors older than 5.4.2 send nothing and show as not assessed. On sensor 5.4.3, a rule whose `id` does not start with `lc.` can report `error` or `not_applicable` where 5.4.4 reports `pass`.
+`unsupported` means the host cannot run the rule: a platform not in `platforms`, a `requires.evaluator` above the sensor's (`evaluator_version`), a probe type the platform or sensor lacks (`code_signature` on Linux, `yara` or Windows `packages` on a sensor older than 5.4.5), or a probe spec the sensor cannot parse. Sensors older than 5.4.4 are not scanned, so they return no result for any rule. See [Why a host has no results](host-posture.md#why-a-host-has-no-results).
 
-Results arrive a few seconds after the scan. Scheduled sweeps then check every host the rule applies to on the extension's schedule, daily by default. Rule changes reach the next sweep within about a minute. If a change enables, disables or edits the `standards` of rules, the Standards view re-counts hosts as scans reply and every 30 minutes; the view says so while counts are updating. See [How fast counts converge](host-posture.md#how-fast-counts-converge).
+Results arrive when the sensor has finished the scan, in one reply for all the rules of a request. A scan is given at most five minutes, and the first one after a sensor is installed or upgraded may also wait for the evaluator to download. Scheduled sweeps then check every host the rule applies to on the extension's schedule, daily by default. Rule changes reach the next sweep within about a minute. If a change enables, disables or edits the `standards` of rules, the Standards view re-counts hosts as scans reply and every 30 minutes; the view says so while counts are updating. See [How fast counts converge](host-posture.md#how-fast-counts-converge).
 
 ### 8. Change it later
 
@@ -359,7 +361,7 @@ Raise `version` whenever you change the probes or the conditions. Open findings 
 
 ## CIS-style Windows policy checks
 
-Benchmarks such as the CIS Windows benchmarks ask about settings that are not all registry values under the roots rules could read before. Evaluator 1.5 covers them. Every rule below needs `requires: {evaluator: "1.5"}`. A sensor with an older evaluator reports such a rule `unsupported` (`evaluator_version`), never `error` and never `pass`, so you can enable these rules on a mixed fleet: the older sensors show up in the coverage report until they update.
+Benchmarks such as the CIS Windows benchmarks ask about settings that are not all registry values under the roots rules could read before. Evaluator 1.5 covers them. Every rule below needs `requires: {evaluator: "1.5"}`, except the per-user rule at the end, which needs `"1.6"`. A sensor with an older evaluator reports such a rule `unsupported` (`evaluator_version`), never `error` and never `pass`, so you can enable these rules on a mixed fleet: the older sensors show up in the coverage report until they update.
 
 Each check reads the policy the host **enforces**, whatever set it: Group Policy, Intune or a local change.
 
@@ -427,31 +429,44 @@ evidence:
 absent_is_pass: [gpo, mdm]   # one source not set: the other decides; neither set is the fail above
 ```
 
-Test each of these with the mocks of [step 4](#4-find-the-bugs-the-tests-catch-them): an `ok` mock of an account or audit item carries its `value` in the item's encoding, and a `user_right` mock lists SIDs sorted and without duplicates.
+**A per-user setting.** Some benchmark settings ("User Configuration") live in each user's `HKCU` hive. `user_registry` reads them for the users logged on at the scan, and only for them: it does not read a user who is logged off, so a host with nobody logged on is `absent` and the rule below is `not_applicable` by absence, which closes no finding. A rule needs evaluator `"1.6"` (sensor 5.6.0 and later), and an older sensor reports it `unsupported`:
+
+```yaml
+requires:
+  evaluator: "1.6"
+probes:
+  ss: { user_registry: { key: 'HKCU\Software\Policies\Microsoft\Windows\Control Panel\Desktop', value: ScreenSaverIsSecure } }
+applies_when: '!absent(ss)'
+violation: 'ss.users.filter(u, absent(u) || (ok(u) && u.value != "1")).map(u, u.sid)'
+```
+
+The instances are the SIDs of the users that fail. A user whose value could not be read is never counted as passing: the rule reports `error` if no other user fails. See [`user_registry`](host-posture-rule-reference.md#user_registry) for which users are read and the keys it accepts.
+
+Test each of these with the mocks of [step 4](#4-find-the-bugs-the-tests-catch-them): an `ok` mock of an account or audit item carries its `value` in the item's encoding, a `user_right` mock lists SIDs sorted and without duplicates, and a `user_registry` mock lists its users sorted by `sid` and without duplicates.
 
 ## Checklist
 
 Use this list when you write a rule, or when you ask an AI assistant to write one. It covers what the hive checks and what it cannot.
 
 1. `apiVersion: lc-posture/v1`, `kind: Signature`, an `id` of at least two lowercase parts under your own prefix (`acme.linux.sshd.max-auth-tries`), `version`, `title`, `severity`, `platforms`, `probes` and `violation`.
-2. `requires: {evaluator: "1.1"}`, or `"1.2"` with a `code_signature` probe, or `"1.3"` with a `yara` probe or a Windows `packages` probe, or `"1.4"` with a `certs` algorithm field, or `"1.5"` with a `user_right` probe, a `windows.account.*` or `windows.audit.*` item, or a registry key under a root evaluator 1.5 added. Never above `"1.5"`.
-3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe other than `code_signature` and `yara`, and a misspelled one can make a rule pass without reading anything. `code_signature` runs on Windows and macOS only, and `user_right` on Windows only. `yara` and Windows `packages` run on sensor 5.4.5 and later. Probe names in lowercase.
-4. Sysctl keys under `kernel.`, `fs.`, `net.`, `user.`, `vm.` or `dev.`. Registry keys under the [allowed roots](host-posture-rule-reference.md#registry). Catalog names copied from the [catalog](host-posture-rule-reference.md#catalog). The hive does not check these three for `registry`, `registry_values` and `state`, but it does check the `key` roots of a `code_signature` probe, and the names under `windows.account.` and `windows.audit.`, when you save.
+2. `requires: {evaluator: "1.1"}`, or `"1.2"` with a `code_signature` probe, or `"1.3"` with a `yara` probe or a Windows `packages` probe, or `"1.4"` with a `certs` algorithm field, or `"1.5"` with a `user_right` probe, a `windows.account.*` or `windows.audit.*` item, or a registry key under a root evaluator 1.5 added, or `"1.6"` with a `user_registry` probe. Use `"1.7"` for `linux.root.dm_crypt` and `linux.firewall.input_active`. Never go above `"1.7"`.
+3. Only the probe types of the [reference](host-posture-rule-reference.md#probes), with their keys spelled exactly as there (`paths`, `selectors`, `discover`, `file_regex`). The hive does not check keys inside a probe other than `code_signature`, `user_registry` and `yara`, and a misspelled one can make a rule pass without reading anything. `code_signature` runs on Windows and macOS only, and `user_right` and `user_registry` on Windows only. `yara` and Windows `packages` run on sensor 5.4.5 and later. Probe names in lowercase.
+4. Sysctl keys under `kernel.`, `fs.`, `net.`, `user.`, `vm.` or `dev.`. Registry keys under the [allowed roots](host-posture-rule-reference.md#registry). Catalog names copied from the [catalog](host-posture-rule-reference.md#catalog). The hive does not check these three for `registry`, `registry_values` and `state`, but it does check the `key` roots of a `code_signature` probe, the `key` roots of a `user_registry` probe (the [`HKCU` roots](host-posture-rule-reference.md#user_registry), not the `registry` ones), the names under `linux.root.`, `linux.firewall.`, `windows.account.` and `windows.audit.`, and the minimum evaluator version for `linux.root.dm_crypt` and `linux.firewall.input_active` when you save.
 5. At most 32 files per `config` probe on a host, and a `discover` `max` above the number of files a real host has.
 6. A status check before every value: `!absent(p) && p.value == "1"`, or `ok(f)` / `!absent(f)` on file entries as [explained above](#4-find-the-bugs-the-tests-catch-them).
 7. Strings compared with strings: `p.value == "1"`, `num(p.value) >= 2`. Never `p.value == 1`.
 8. `has()` before a field that can be missing (`context`, `blocks`, `value` in `registry_values`), and a `null` check before `has()` on a helper's result (`innermost(m) != null && has(innermost(m).args)`). Never read `truncated` or `value_truncated`.
 9. Literals only for `matches()` patterns, `split()` separators, selectors in `found`/`first`/`last`/`global_first`, rule names in `yara_hit`/`yara_paths`, and probe indexes.
-10. Windows program versions checked with `p.version.matches("^[0-9]+(\\.[0-9]+)*$")` before `version_cmp`, which is an error on an empty or non-numeric version. On Windows, a signer is judged by an issuing authority in `chain`, not by `subject`.
+10. Windows program versions checked with `p.version.matches("^[0-9]+(\\.[0-9]+)*$")` before `version_cmp`, which is an error on an empty version or one with a space. Letters are not an error under `generic`: a letter component sorts after any number, so `v100` compares as newer than `131.0`. On Windows, a signer is judged by an issuing authority in `chain`, not by `subject`.
 11. `absent_is_pass` for each probe whose absence really means "not exposed", and nowhere else.
 12. Instances that stay the same across scans (paths, hashes), at most 64.
-13. Small evidence, never a secret.
+13. Small evidence, never a secret. A rule result over 64 KiB turns that result and those of the rules evaluated with it into `error` (`evaluator_protocol`).
 14. Tests: a `fail`, a `pass`, an `error` with a probe `unreadable`, a `not_applicable` when there is an `applies_when`, and an `instances` check when `violation` returns a list. Every probe mocked in every test, every value quoted.
 15. `hive validate` before saving.
 
 ## Writing rules with an AI assistant
 
-In the web app, the **Create with AI** button on the Rules tab of the Host Posture page does this for you. It opens an AI session that reads these pages, asks what you want to detect, writes the rule with its tests, validates it and saves it. See [Create with AI](host-posture.md#create-a-rule-with-ai).
+In the web app, the **Create with AI** button on the **Host Posture > Rules** page does this for you. It opens an AI session that reads these pages, asks what you want to detect, writes the rule with its tests, validates it and saves it. See [Create with AI](host-posture.md#create-a-rule-with-ai).
 
 With your own assistant, the principle is the same: an assistant writes good rules when it has the language in front of it. Give it the [reference](host-posture-rule-reference.md), one or two [examples](host-posture-rule-examples.md) close to your question, and the four answers of [step 1](#1-write-down-the-question). Ask it to follow the [checklist](#checklist) and to include the tests. Then run `limacharlie hive validate` on what it returns and paste back any problem it reports. The problems name the field or test at fault, which is usually enough for the assistant to fix the rule.
 

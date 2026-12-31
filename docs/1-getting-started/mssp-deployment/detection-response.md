@@ -1,5 +1,5 @@
 ---
-description: How an MSSP should build, tune, test and roll out detection and response across many tenants, with managed rulesets, false-positive rules, replay, shared threat intel, Cases as the shared queue, response actions and the Investigation Engine.
+description: How an MSSP should build, tune, test and roll out detection and response across many tenants, with managed rulesets, false-positive rules, replay, shared threat intel, Cases as the shared queue and response actions.
 ---
 
 # Detection and Response
@@ -91,9 +91,10 @@ What feeds the queue:
 | Application Control | Four managed alert rules, off by default |
 | Vulnerability Reporting | A rule you write on `vuln_finding.*` events |
 | Host Posture (coming soon) | A shipped rule that reports each finding |
-| Deception (coming soon) | A shipped rule pack. A qualifying live decoy hit is priority 10, a critical case under the default severity mapping, filed on the endpoint that held the decoy; token hits are cases with no sensor |
+| Deception | A shipped rule pack. A qualifying live decoy hit is priority 10, a critical case under the default severity mapping, filed on the endpoint that held the decoy; token hits are cases with no sensor |
+| Mitigations | A shipped rule that raises `mitigation-event` for most per-host events, filed under the host and the mitigation |
 
-Cases has severity mapping, SLA targets, assignees, merging, notes, a dashboard and a summary report. Set the severity mapping, SLAs and `retention_days` in your onboarding script. Cases sends case events (creation, status changes, assignments, notes) to the organization's webhook adapter. Add that adapter in your template, and a D&R rule can react to a new case: start an AI agent, run a playbook, notify a channel. See [Webhook notifications](../../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
+Cases has severity mapping, SLA targets, assignees, merging, notes, a dashboard and a summary report. Set the severity mapping and `retention_days` in the `ext-cases` record of your template, and the SLA targets through the Cases API in your onboarding script. Cases sends case events (creation, status changes, assignments, notes) to the organization's webhook adapter. Add that adapter in your template, and a D&R rule can react to a new case: start an AI agent, run a playbook, notify a channel. See [Webhook notifications](../../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
 
 Two limits to plan around: Cases accepts up to 100 detections per minute per organization (fewer on the free tier), and a case's entities are added by people, agents or the API, not extracted automatically. [Cross-case entity search](../../5-integrations/extensions/limacharlie/cases.md#cross-case-entity-search) finds only what was attached.
 
@@ -114,7 +115,6 @@ flowchart LR
     RULE --> PB["Playbook<br/>(extension request)"]
     RULE --> AI["AI agent<br/>(start ai agent)"]
     RULE --> OUT["Tailored output<br/>(chat, webhook)"]
-    RULE --> IE["Investigation Engine<br/>(coming soon)"]
     RULE -->|"destructive step"| FB["Feedback extension<br/>asks a person in chat"]
     FB --> HAND["Playbook or handler<br/>checks for approved"]
     HAND --> DEST["Destructive step"]
@@ -135,24 +135,3 @@ The [response actions](../../8-reference/response-actions.md) an MSSP uses most:
 Response actions act on the sensor the event came from. For an event from a mailbox, a firewall or the Cloud Security adapter, that is not the machine you want to act on. [What the products do together](synergy.md) shows how to reach the right host.
 
 For destructive steps, put a person in the loop. The [Feedback extension](../../5-integrations/extensions/limacharlie/feedback.md) sends an approval request to chat and forwards the answer to a playbook or another handler. The handler receives every answer, a denial and the timeout choice included, so it must check for `approved` before it takes the destructive step. See [Human-in-the-loop response](../../5-integrations/tutorials/human-in-the-loop-response.md).
-
-## Investigation Engine (coming soon)
-
-The Investigation Engine is not generally available yet, and most of its documentation is not published.
-
-<!-- TODO(link): Investigation Engine -> ../../investigation-engine/index.md -->
-
-It investigates a detection or a case by following a plan template: it runs the plan's checks, in parallel where it can, stops when a rule in the template decides, and writes the result to the case. The rules your team writes make the decisions. AI answers focused questions inside the plan, and decides alone only where your policy allows it.
-
-What it may do is declared in an [`investigation_policy` record](../../7-administration/config-hive/investigation-policy.md). Each class of action has one of four modes:
-
-| Mode | Behaviour |
-| --- | --- |
-| `off` | The engine does not propose it |
-| `suggest` | The engine records what it would do and does nothing |
-| `approve` | The engine asks for approval and acts only on a yes before the deadline |
-| `auto` | The engine acts when the policy's limits, confidence, permissions and evidence checks pass; otherwise it holds the action as a suggestion |
-
-Nothing in the engine changes these modes on its own: no history, score or sampling promotes an action. The console's pause writes a policy record that caps every class at `approve`: investigations keep running, and nothing acts without a person's yes. Policies and plan templates are records, so Git Sync rolls them out; see [Investigation policies and plans](../../5-integrations/extensions/limacharlie/git-sync.md#investigation-policies-and-plans). An investigation starts without a person only from a D&R rule.
-
-For a new tenant, start with `close.false_positive` on `suggest` and every eradication action on `approve`, read what the engine would have done on real cases, then move the classes you trust to `auto`.

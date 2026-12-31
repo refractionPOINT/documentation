@@ -11,7 +11,7 @@ end = int(time.time())
 start = end - 3600
 
 result = Search(org).estimate(
-    query="event/FILE_PATH ends with .exe",
+    query='* | * | event/FILE_PATH ends with ".exe"',
     start_time=start,
     end_time=end,
 )

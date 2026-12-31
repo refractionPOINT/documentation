@@ -52,10 +52,11 @@ pubsub:
     platform: "json"
     sensor_seed_key: "gcp-pubsub-sensor"
     mapping:
-      # Map Pub/Sub message to sensor fields
-      sensor_hostname_path: "attributes.hostname"
-      event_type_path: "attributes.eventType"
-      event_time_path: "publishTime"
+      # Paths are relative to the JSON in the message data, separated by "/".
+      # Pub/Sub attributes and the publish time are not ingested.
+      sensor_hostname_path: "hostname"
+      event_type_path: "eventType"
+      event_time_path: "timestamp"
     indexing: []
   # Optional configuration
   max_ps_buffer: 1048576  # 1MB buffer (optional)

@@ -33,12 +33,21 @@ limacharlie deception drops create --form url --label "finance wiki: payroll pag
 
 The answer holds the token (`drop`) and what to put where it goes (`paste`): `url` for the url and qr forms, `qr_svg` for a QR code, `hostname`, or `document` (`filename`, `content_type`, `content_b64`, `sha256`). These three requests (`create_drop`, `get_drop`, `rotate_drop`) are the only ones that return a secret value, because the value is what you paste. `list_drops` never returns it.
 
+To choose what a document says, use `--title`, `--line` (repeat it for each paragraph), `--link-text`, `--author` and `--file-name`, or put the fields in a YAML or JSON file and pass `--document-file`. `--save` also writes the document to disk:
+
+```bash
+limacharlie deception drops create --form document --format docx --label "file share: finance" \
+  --title "VPN access, new starters" --line "Use the link below to get your profile." \
+  --link-text "Open the VPN portal" --save vpn.docx --oid "$OID"
+```
+
 | Field | Meaning |
 | --- | --- |
 | `form` | `url`, `qr`, `hostname` or `document`. Fixed once the token exists. |
 | `label` | Where you put it, at most 128 characters (and 253 bytes), one line. The case for a hit shows it where a host name usually is. It is never written into the token, its page or the document. |
 | `memo` | Notes for the analyst, at most 1,024 characters. |
 | `format` | Documents only: `docx` or `svg`. |
+| `document` | Documents only: what the document says. `file_name` (at most 100 characters, ending in the format's extension, with none of `/ \ : * ? " < >` or a vertical bar), `title` (120), `lines` (at most 20 of 200 characters each; an empty line is a blank paragraph), `link_text` (60) and `author` (64). A field you leave out is generated, except `author`, which is then empty. |
 | `domain` | One of LimaCharlie's decoy domains. Default: the first. |
 | `redirect_url` | url and qr only. See [Redirects](#redirects). |
 | `mode` | `live` (default) or `observe`. See [Observe mode for tokens](#observe-mode-for-tokens). |
@@ -86,7 +95,7 @@ The list holds at most 10,000 entries; the record's 1 MB size limit is usually r
 
 | Limit | Value | Refusal code |
 | --- | --- | --- |
-| Tokens per organization (active and disabled) | 100,000 | `drop_cap` |
+| Tokens per organization (active and disabled) | 10 on the [free tier](../deception.md#free-tier-limits), otherwise 100,000 | `drop_cap` |
 | Token creations per organization per hour | 10,000 | `drop_rate` |
 | Unexpired values per token (the current one and rotated ones) | 4 | `drop_rotations` |
 | Redirect target checks per organization | 10,000 an hour, 1,000 a minute | `target_check_rate_hour`, `target_check_rate_minute` |
@@ -111,7 +120,7 @@ Chat apps and mail gateways fetch every link they see before a person does. Thos
 | Classification | When | Default rule |
 | --- | --- | --- |
 | `scanner-likely` | A known scanner User-Agent or scanner network. | `deception-drop-preview`, priority 3 |
-| `link-preview-likely` | A known link unfurler or link checker (Slack, Teams, LinkedIn, Discord, Telegram, WhatsApp, Bing and Google previewers, among others), an entry of your own `drop_preview_match`, or, for url and qr tokens, a `HEAD` request or a request without the headers a browser sends when a person navigates. | `deception-drop-preview`, priority 3 |
+| `link-preview-likely` | A known link unfurler or link checker (Slack, Teams, LinkedIn, Discord, Telegram, WhatsApp, Bing and Google previewers, among others), an entry of your own `drop_preview_match`, or, for url and qr tokens, a request that claims to come from a browser but is a `HEAD` request, or lacks the headers a browser sends when a person navigates. A User-Agent that names a script, an AI client or a headless browser is never downgraded this way. | `deception-drop-preview`, priority 3 |
 | `human-likely` with `details.proxied: true` | An image proxy such as Gmail's fetched a document's image for a person who opened the email. The source address is the proxy's. | `deception-drop-alert`, priority 10 |
 | Otherwise | `ai-agent-likely`, `automated`, `human-likely` or `unknown`, as for decoys on hosts. | `deception-drop-alert`, priority 10 |
 
@@ -167,14 +176,33 @@ There is no machine to isolate: a token hit arrives on the extension's adapter o
 
 | Action | Request | Effect |
 | --- | --- | --- |
-| Edit | `update_drop` with `drop_id` and the `version` you read | Label, memo, redirect, state, mode. A stale version is refused (`drop_version_conflict`): read the token again. |
+| Edit | `update_drop` with `drop_id` and the `version` you read | Label, memo, redirect, state, mode, and a document's content. `document` replaces the content, and an empty `document` (`--reset-document` in the CLI) generates it again. Copies already handed out keep what they say and keep alerting. A stale version is refused (`drop_version_conflict`): read the token again. |
 | Disable | `update_drop` with `state: disabled` | Hits are not recorded and the token answers exactly as before, so an attacker learns nothing. It still counts toward the limit. |
 | Rotate | `rotate_drop` with `drop_id` and `version` | A new value to paste. The old one keeps alerting for 90 days, because it was handed out. |
 | Delete | `delete_drop` with `drop_id` | Its values stop alerting at once and its redirect goes. The record stays 90 days, so past hits keep their label. Not reversible, except by a configuration entry coming back (above). |
 
 The token stays wherever you put it. Deleting it stops the alerts. Remove it from the wiki, ticket or share too.
 
-Page through tokens with `list_drops` (filters `forms`, `states`, `text`, `name`, `managed_by` (`config` or `api`) and `include_test`, newest first). Every token carries `managed_by` and, for a declared token, its `name`, and `hit_count_7d`: its real hits over the last 7 days, live and observe, link previews and scanners included, test hits excluded.
+Page through tokens with `list_drops` (filters `forms`, `states`, `text`, `name`, `managed_by` (`config` or `api`) and `include_test`, newest first). `sort: last_hit` lists the tokens hit most recently first, then those never hit. `last_hit` keeps the tokens never hit (`never`), hit at or after `last_hit_since` (`since`), or not hit since then (`not_since`, never-hit tokens included); `last_hit_since` is an RFC 3339 time. `since` and `not_since` list by last hit when `sort` is left out, and are refused with an explicit `sort: created`. Neither works with deleted tokens. The first page has `total` (`total_capped` when it is a lower bound). Every token carries `managed_by` and, for a declared token, its `name`, and `hit_count_7d`: its real hits over the last 7 days, live and observe, link previews and scanners included, test hits excluded. **Last hit** (`last_hit_at`) records non-test activity in either mode and updates at most once per minute. For example, if a new token is used once in Observe mode and then tested twice, its count stays at one and **Last hit** still shows the Observe visit. Check the mode on the individual hit before treating it as a Live alert.
+
+## Export or change many tokens at once
+
+In the web app, the menu next to **Create token** on the **Tokens** tab acts on every token that matches the current filters and search, not only the rows on screen. To retire old tokens, for example, set **Last hit** to **Never hit**, search for the label they share, then open the menu.
+
+| Menu item | What it does |
+| --- | --- |
+| **Export** | Downloads a CSV with one row per token. |
+| **Disable all…** | Disables every matching token. Hits are not recorded until you enable the tokens again. |
+| **Delete all…** | Deletes every matching token. They stop alerting at once, and you cannot undo it. You type the number of tokens to confirm. |
+
+- **Disable all…** and **Delete all…** stay off until you set a filter or a search, so you cannot change every token by mistake. **Export** also works on the whole list.
+- The web app counts the matching tokens first and shows the exact number before you confirm.
+- Tokens declared in the [configuration](#declare-tokens-in-the-configuration) are left as they are. Change their entries in the `drops` list instead.
+- Each token is changed on its own. One failure does not stop the others, and you can download the failed tokens with their reasons as a CSV. **Stop** sends no more changes, but it does not undo the ones already made.
+
+The CSV columns are `id`, `name`, `managed_by`, `form`, `format`, `label`, `memo`, `state`, `mode`, `domain`, `redirect_url`, `created_at`, `updated_at` and `last_hit_at`. The file never holds the value to paste. Read that one token at a time with `get_drop`. A label or memo that starts like a spreadsheet formula gets a leading `'`, so a spreadsheet shows it as text.
+
+Deleting tokens does not remove them from the pages, emails and badges where you put them. Remove those copies too.
 
 ## Testing and coverage
 

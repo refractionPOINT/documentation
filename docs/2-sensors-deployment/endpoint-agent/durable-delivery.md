@@ -24,12 +24,9 @@ confirmation does not come. It does this within the limits listed under
 The mode is turned on per organization by LimaCharlie. There is nothing to
 configure on the sensor and no setting in the web application.
 
-It also needs a sensor version that supports it. Support is part of an
-upcoming sensor release; the
-[release notes](../../10-release-notes/endpoint-agent.md) will list the first
-version that has it. Sensors that do not support it keep working exactly as
-before, and sensors that do support it stay idle until the mode is on for
-the organization.
+It also needs sensor version 5.4.5 or later. Sensors on an older version,
+which do not support it, keep working exactly as before, and sensors that do
+support it stay idle until the mode is on for the organization.
 
 When the mode is turned off for an organization, its sensors leave it within
 about five minutes, which is the interval at which sensors report their state.

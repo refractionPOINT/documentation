@@ -52,6 +52,8 @@ Paths are relative to `https://api.limacharlie.io/v1`.
 | `/insight/{oid}/traffic/breakdown`<br>`/insight/{oid}/traffic/stats`<br>`/insight/{oid}/detections/breakdown`<br>`/insight/{oid}/detections/stats`<br>`/insight/{oid}/online/stats`<br>`/usage/{oid}` | 120 per hour for each endpoint | Credential, per organization. Each endpoint has its own budget. |
 | `/insight/event_count/{oid}/{sid}` | 60 per hour | Credential, per organization |
 | `/orgs/{oid}/name` (rename an organization) | 3 per hour | Credential, per organization |
+| `/orgs/{oid}/domain-intel/{name}` ([domain details](../4-data-queries/domain-details.md)) | 300 per hour | Credential, per organization |
+| `/orgs/{oid}/domain-intel/{name}` | 2,000 per day | Organization, shared by all its keys and users |
 
 Going over one of these returns `HTTP 429` with a JSON body like this, with no `Retry-After` header:
 
@@ -80,7 +82,7 @@ A search that is both a wildcard scan and a custom time range counts against the
 Some features have their own limits, described on their pages:
 
 - Search and LCQL queries have a [concurrent query limit](../4-data-queries/query-limits-and-performance.md#concurrent-queries).
-- See the [AI Sessions rate limits](../9-ai-sessions/api-reference.md#rate-limits) for registration, interactive session creation and per-connection WebSocket limits. Organization API session creation has a separate organization-level limit.
+- AI Sessions has [its own rate limits](../9-ai-sessions/api-reference.md#rate-limits).
 - Email Security limits the number of raw message downloads. See the [Email Security API reference](../email-security/api-reference.md).
 
 ## SDK behavior

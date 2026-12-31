@@ -9,12 +9,24 @@ This is accomplished by a combination of a few techniques:
 3. LC runs with the `NET_NS` environment variable pointing to the host's directory listing network namespaces.
 4. Running the container with the required flags and mounts to make sure it can have proper access.
 
+## View running containers
+
+Open **Sensors**, select an online Linux endpoint, and go to **Overview**. With `sensor.task` permission and an active live connection, **Running containers** requests a snapshot from the sensor when you open the page. Select **Refresh** to request another snapshot. This requires sensor version 5.3.9 or later with the [container_list command](../../../8-reference/endpoint-commands.md#container_list) available.
+
+The list covers the selected host. It shows each container's ID, runtime, state and process ID when available. Select the shortened ID to copy the full value. Docker and Podman can also supply names and image references.
+
+On Kubernetes nodes, sensors that support Kubernetes metadata can show **Namespace**, **Pod**, **Name** (the container within the pod) and **Image**. Use the namespace and pod to distinguish replicas, and the name to distinguish containers in the same pod. Columns appear only when at least one row has that information.
+
+A row named `POD` represents the pod sandbox, the infrastructure process that holds the pod's shared namespaces. A workload can show **Partial** even when its name and image are visible if the runtime did not supply a manifest digest.
+
+The sensor looks up running containers locally through containerd or CRI-O. If the runtime is unavailable, the sensor can still recover names from symlinks in the host's `/var/log/containers` directory. It reads only the filenames and needs no Kubernetes API credentials. These rows remain **Partial**. Older sensors and hosts without either source may show only IDs and process details. See the [response event](../../../8-reference/edr-events.md#container_list_rep) for field names and runtime limitations.
+
 ## Building the Container Image
 
 Build your own sensor image and push it to a registry your cluster nodes can pull from. Building the image yourself guarantees you get the latest sensor version and lets you control the base distribution.
 
 !!! warning "eBPF requires a glibc-based image"
-    Kernel-level telemetry on Linux is delivered by an eBPF component that is only available for **glibc-based x64 sensors**. The `alpine64` (musl) sensor build does **not** receive the eBPF component and will always operate in usermode acquisition. If you want kernel-level visibility (real-time process, file, network and DNS events from eBPF), your container must use a glibc-based distribution (Debian, Ubuntu, RHEL/Rocky, etc.) with the `linux/64` sensor binary — do not use Alpine.
+    Kernel-level telemetry on Linux is delivered by an eBPF component that is only available for **glibc-based sensors**, on arm64 as well as x64. The `alpine64` (musl) sensor build does **not** receive the eBPF component and will always operate in usermode acquisition. If you want kernel-level visibility (real-time process, file, network and DNS events from eBPF), your container must use a glibc-based distribution (Debian, Ubuntu, RHEL/Rocky, etc.) with a glibc sensor binary, such as the `linux/64` (x64) one the sample below downloads — do not use Alpine.
 
 This is a sample `Dockerfile` for a glibc-based sensor container:
 
@@ -48,7 +60,7 @@ Rebuild this image regularly (or on a schedule in your CI) so new deployments pi
 On a host running dockerd, start the container like:
 
 ```bash
-docker run --privileged --net=host \
+docker run --privileged --net=host --pid=host \
   -v /:/rootfs:ro \
   -v /var/run/docker/netns:/netns:ro \
   --env HOST_FS=/rootfs \
@@ -61,7 +73,7 @@ Note that `/var/run/docker/netns` is specific to dockerd. On hosts using contain
 
 ## Kubernetes DaemonSet (eBPF)
 
-The recommended deployment on Kubernetes is a `DaemonSet` so that one sensor runs on every node. The manifest below is suitable for clusters with modern kernels (5.8+) supporting eBPF, and has been validated on GKE.
+The recommended deployment on Kubernetes is a `DaemonSet` so that one sensor runs on every node. The manifest below is suitable for clusters whose node kernels support eBPF and expose BTF (the sensor checks for BTF, not for a kernel version), and has been validated on GKE.
 
 Requirements for the eBPF path, all handled by the manifest below:
 
@@ -260,8 +272,10 @@ On nodes whose own root file system is read-only by design (Amazon Bottlerocket,
 
 ## Kubernetes DaemonSet (no eBPF)
 
-For clusters with older kernels (before 5.8) or where the eBPF prerequisites cannot be met, deploy the same DaemonSet without the `/sys/kernel/debug`, `/sys/kernel/btf` and `/lib/modules` mounts. The sensor will automatically operate in usermode acquisition (process events via the kernel's process-events netlink connector, plus periodic state snapshots); `privileged`, `hostPID`, `hostNetwork` and the `HOST_FS` / `NET_NS` mounts are still required for host-level visibility.
+For clusters whose node kernels do not expose BTF (no `/sys/kernel/btf/vmlinux` on the node) or where the other eBPF prerequisites cannot be met, deploy the same DaemonSet without the `/sys/kernel/debug`, `/sys/kernel/btf` and `/lib/modules` mounts. The sensor will automatically operate in usermode acquisition (process events via the kernel's process-events netlink connector, plus periodic state snapshots); `privileged`, `hostPID`, `hostNetwork` and the `HOST_FS` / `NET_NS` mounts are still required for host-level visibility.
+
+An older kernel version alone is not a reason to remove the mounts: the sensor checks for BTF, not for a kernel version, and uses eBPF on older kernels that expose it, such as Ubuntu's 5.4 and RHEL 8's 4.18.
 
 ## SELinux
 
-On some hardened versions of Linux, certain file paths are prevented from loading `.so` (Shared Object) files. LimaCharlie requires a location where it can write `.so` files and load them. To enable this on hardened versions of Linux, you can specify a `LC_MOD_LOAD_LOC` environment variable containing a path to a valid directory for loading, like `/lc` for example. This environment variable needs to be set for the sensor executable (`rphcp`) at runtime.
+On some hardened versions of Linux, certain file paths are prevented from loading `.so` (Shared Object) files. LimaCharlie requires a location where it can write `.so` files and load them. The sensor first uses its data directory (`/opt/limacharlie`, or the directory named by `LC_DATA_DIRECTORY`). If a module cannot be loaded from there, it tries again from `/tmp`. To enable this on hardened versions of Linux where neither location allows it, you can specify a `LC_MOD_LOAD_LOC` environment variable containing a path to a valid directory for loading, like `/lc` for example: it is used in place of `/tmp`. This environment variable needs to be set for the sensor executable (`rphcp`) at runtime.

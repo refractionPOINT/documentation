@@ -6,7 +6,7 @@ Every AI Session runs a Claude Agent SDK process inside a managed sandbox. What 
 - `denied_tools`
 - `permission_mode`
 
-These three settings map directly to the corresponding options on `ClaudeAgentOptions` in the Claude Agent SDK, so the matching semantics are exactly those documented in the upstream [Claude Code permissions reference](https://code.claude.com/docs/en/permissions). This page explains how LimaCharlie surfaces them, the full tool-name grammar, and how the bridge evaluates patterns at tool-call time.
+The two lists use the pattern syntax of the upstream [Claude Code permissions reference](https://code.claude.com/docs/en/permissions), and `permission_mode` takes one of its permission modes. LimaCharlie evaluates the patterns with its own matcher, so some details differ from upstream. This page explains how LimaCharlie surfaces them, the full tool-name grammar, and how the bridge evaluates patterns at tool-call time.
 
 ## Organization permissions versus tool approvals
 
@@ -17,7 +17,7 @@ not grant additional LimaCharlie API permissions.
 
 The credentials used by an agent need `ai_agent.operate` on each organization it
 works with, plus the usual permissions for its tasks. Separately,
-`ai_agent.exec` authorizes a caller to launch an existing agent through a UI action.
+`ai_agent.exec` authorizes a caller to launch an existing agent through a [UI action](ui-actions.md).
 The caller and the agent can use different credentials. See
 [AI agent permissions](../8-reference/permissions.md#ai_agentexec-launch-a-configured-agent)
 for the distinction, example permission sets, and troubleshooting.
@@ -91,12 +91,13 @@ Bash(kubectl get:*)    # read-only kubectl verbs
 
 ### 3. MCP tool pattern
 
-MCP server tools are exposed to Claude under a mangled name of the form `mcp__<server_name>__<tool_name>`. You can deny or allow them with either the full name or a scoped pattern.
+MCP server tools are exposed to Claude under a mangled name of the form `mcp__<server_name>__<tool_name>`. In `allowed_tools`, list the full name of each tool. A bare server name does not match there. In `denied_tools`, use the full name of a tool, or `mcp__<server_name>` to block every tool of that server.
 
 ```yaml
-# Allow every tool exposed by the VirusTotal MCP server
+# Allow two tools of the VirusTotal MCP server (use the tool names your server exposes)
 allowed_tools:
-  - mcp__virustotal
+  - mcp__virustotal__get_file_report
+  - mcp__virustotal__get_ip_report
 
 # Deny one specific tool from the VirusTotal MCP server
 denied_tools:
@@ -111,7 +112,7 @@ Both lists are seeded into the bridge's own pattern sets at session start and ev
 
 1. **Deny check first.** If any `denied_tools` pattern matches under the deny semantics, the call is blocked and Claude receives a deny result. Deny always wins.
 2. **Allow check second.** Otherwise, if the call is fully covered by an `allowed_tools` pattern under the allow semantics, it is auto-approved without a prompt.
-3. **Fallback on no match.** If neither list matches, `permission_mode` decides what happens: `acceptEdits` auto-approves file-edit tools and prompts the user for everything else, `plan` keeps the session read-only, and `bypassPermissions` auto-approves the call.
+3. **Fallback on no match.** If neither list matches, `permission_mode` decides what happens: `acceptEdits` auto-approves file reads and edits and prompts the user for most other calls (see [`permission_mode`](#permission_mode)), `plan` keeps the session read-only, and `bypassPermissions` auto-approves the call.
 4. **Both lists empty.** Nothing is pre-authorised and nothing is pre-blocked; every tool call falls through to `permission_mode`.
 
 > A practical mental model: `allowed_tools` is the positive intent ("these are the things this agent should be able to do without asking"), `denied_tools` is the backstop ("even if a looser allow rule would cover it, never let the agent do this"). For unattended D&R-driven agents, a tight `allowed_tools` plus `permission_mode: bypassPermissions` replaces the interactive approval flow entirely.
@@ -122,7 +123,7 @@ Both lists are seeded into the bridge's own pattern sets at session start and ev
 
 | Value | Behaviour |
 |---|---|
-| `acceptEdits` (default) | File-editing tools (`Write`, `Edit`, `NotebookEdit`, `MultiEdit`) are auto-approved; every other tool call triggers an approval prompt. Best for human-in-the-loop user sessions. |
+| `acceptEdits` (default) | File-editing tools (`Write`, `Edit`, `NotebookEdit`, `MultiEdit`) and read-only tools (`Read`, `Glob`, `Grep`) are auto-approved. On Claude, shell commands that Claude Code itself accepts in this mode also run without a prompt. Other tool calls trigger an approval prompt. To block a tool or command, put it in `denied_tools`. Best for human-in-the-loop user sessions. |
 | `plan` | Claude is kept in plan-only mode: it can read and reason but cannot execute any mutating tool without explicit approval. Useful for review/preview flows. |
 | `bypassPermissions` | All tool calls are auto-approved (subject to `denied_tools` still taking effect). Use it for unattended D&R-driven agents that need tools beyond their `allowed_tools`: without it, those tool calls are denied (see [Unattended sessions](#unattended-sessions)). |
 
@@ -141,7 +142,7 @@ To let an unattended agent run a tool without asking, add the tool to its `allow
 
 ## Session-scoped approvals (interactive sessions)
 
-In user sessions that go through the approval prompt, the operator can answer `session` instead of `y` or `n`. That choice stores a **session-scoped pattern** derived from the actual tool call — typically a `Bash(<prefix>:*)` for shell commands, or the plain tool name for everything else — and auto-approves future matching calls for the rest of the session without asking again.
+In user sessions that go through the approval prompt, the operator can answer `session` instead of `y` or `n`. That choice stores a **session-scoped pattern** derived from the actual tool call — typically a `Bash(<prefix>:*)` for shell commands, or the plain tool name for everything else — and auto-approves future matching calls for the rest of the session without asking again. The CLI offers `session` for tools other than Bash only.
 
 Session-scoped patterns share a single pattern store with the Profile-supplied `allowed_tools`, so they share the hardened matcher and all its guarantees. These patterns are ephemeral: they vanish when the session ends and are never promoted into the Profile automatically — to persist a session's configuration, snapshot it with `POST /v1/sessions/{sessionId}/capture-profile` (see the [capture-profile endpoint](api-reference.md#profiles)).
 
@@ -149,7 +150,7 @@ Session-scoped patterns share a single pattern store with the Profile-supplied `
 
 The first time a user registers for AI Sessions, two profiles are provisioned automatically:
 
-- **Default** — a read-only safe baseline. `permission_mode: acceptEdits`, no `denied_tools`, and `allowed_tools` limited to:
+- **Default** — a baseline for interactive use. `permission_mode: acceptEdits` (so file edits are auto-approved too), no `denied_tools`, and `allowed_tools` limited to:
 
     ```text
     Read
@@ -160,13 +161,13 @@ The first time a user registers for AI Sessions, two profiles are provisioned au
 
 - **Full Permissions** — `permission_mode: bypassPermissions`, both lists empty. Lets Claude use any tool without prompting; use only when you're comfortable granting that blast radius.
 
-The Default profile is marked `is_default: true` and is what the web UI starts with unless the user picks another one. The Default profile cannot be deleted; you can edit it, mark another profile as default, or create additional profiles up to the 10-per-user limit.
+The Default profile is marked `is_default: true` and is what the web UI starts with unless the user picks another one. You can edit or delete it, mark another profile as default, or create additional profiles up to the 10-per-user limit. If you delete the default profile, you have no default until you set another one.
 
 ## Examples
 
 ### Read-only investigation profile
 
-Good baseline for interactive triage — Claude can inspect workspace files and common read-only shell utilities, but never writes or edits, and any non-read tool still requires an approval prompt.
+Good baseline for interactive triage: Claude can inspect workspace files and use common shell utilities, and the file-editing tools are blocked. Patterns match a command by its prefix, so an allowed command is approved with all of its options, including any that write or delete files. Leave out commands whose write options you do not want to approve.
 
 ```json
 {
@@ -203,11 +204,12 @@ ai_agent:
 
 ### Scoping MCP tools to a single server
 
-Let the agent call the VirusTotal MCP server for enrichment, but nothing else — and specifically block the one tool that would submit local files to the service. Any other MCP server the session inherits is still subject to the normal approval flow (or denied outright under `permission_mode: plan`).
+Let the agent call chosen tools of the VirusTotal MCP server for enrichment, and specifically block the one tool that would submit local files to the service. List each allowed tool by its full name. Any other MCP tool the session inherits is still subject to the normal approval flow (or denied outright under `permission_mode: plan`).
 
 ```yaml
 allowed_tools:
-  - mcp__virustotal
+  - mcp__virustotal__get_file_report
+  - mcp__virustotal__get_ip_report
 denied_tools:
   - mcp__virustotal__upload_file
 ```
@@ -235,4 +237,4 @@ denied_tools:
 - [D&R-Driven Sessions](dr-sessions.md#session-profiles) — attaching these fields to an `ai_agent` Hive record or to an inline `profile:` block on a `start ai agent` action.
 - [Command Line Interface](cli.md#limacharlie-ai-start-session) — per-run overrides for `--allowed-tools`, `--denied-tools`, and `--permission-mode` when starting a session from a Hive template.
 - [API Reference](api-reference.md#profiles) — the REST shape of the Profile resource.
-- [Claude Code permissions (upstream)](https://code.claude.com/docs/en/permissions) — the source of truth for the pattern grammar.
+- [Claude Code permissions (upstream)](https://code.claude.com/docs/en/permissions): the upstream pattern grammar.
