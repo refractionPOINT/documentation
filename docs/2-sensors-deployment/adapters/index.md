@@ -19,7 +19,9 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 - [AWS GuardDuty](types/aws-guardduty.md)
 - [AWS S3](types/s3.md)
 - [AWS SQS](types/sqs.md)
+- [AWS SQS Files](types/sqs-files.md)
 - [Azure Event Hub](types/azure-event-hub.md)
+- [GCP BigQuery](types/bigquery.md)
 - [GCP Pub/Sub](types/google-cloud-pubsub.md)
 - [GCP Storage](types/google-cloud-storage.md)
 
@@ -57,6 +59,7 @@ Adapters enable log ingestion from external sources into LimaCharlie. They trans
 ### IT & Business Platforms
 
 - [Microsoft 365](types/microsoft-365.md)
+- [Microsoft Graph](types/ms-graph.md)
 - [Slack Audit](types/slack-audit-logs.md)
 - [Google Workspace](types/google-workspace.md)
 - [Gmail](types/gmail.md)

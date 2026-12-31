@@ -77,7 +77,8 @@ Code findings appear in the main worklist on **Risks**. Use the **Repository**
 filter for one repository, and **Code source** to separate **Hosted** scans
 from **Pushed** results (see [Bring your own scanner](bring-your-own-scanner.md)).
 
-A dependency finding's detail page has an **Open AutoFix PR** button. See
+A dependency finding's detail page has an **Open AutoFix PR** button. AutoFix is
+not available yet, so the button returns `503 disabled`. See
 [AutoFix pull requests](autofix.md).
 
 ## From the CLI

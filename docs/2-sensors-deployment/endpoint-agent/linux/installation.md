@@ -44,6 +44,31 @@ On distributions this old, expect reduced kernel telemetry: RHEL / CentOS 6 ship
 
 Run `ldd --version` to check the glibc version on a host.
 
+### Install Script
+
+The install script is the quickest way to install the sensor on one host. It detects the architecture, including Alpine / musl on x86_64, downloads the matching sensor and installs it as a service:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://downloads.limacharlie.io/sensor/posix/install | sudo sh -s -- --install "YOUR_INSTALLATION_KEY"
+```
+
+The script must run as root. It accepts these options:
+
+| Option | Description |
+|--------|-------------|
+| `--install [KEY]` | Install the sensor. Without a key on the command line, the script reads it from the `LC_INSTALLATION_KEY` environment variable, then from a file named `lc_installation_key.txt` in the current directory. |
+| `--upgrade` | Replace the installed service with the latest version. See [Service Upgrades](../service-upgrades.md). |
+| `--uninstall` | Remove the service and the sensor's identity files. |
+| `--version VERSION` | Use a specific sensor version instead of the latest one, for example `--install "YOUR_INSTALLATION_KEY" --version 5.6.1`. Not available on Alpine and other musl-based distributions, where the script can only use the latest version. |
+
+To keep the key out of the script's arguments, pass it in the environment:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://downloads.limacharlie.io/sensor/posix/install | sudo LC_INSTALLATION_KEY="YOUR_INSTALLATION_KEY" sh -s -- --install
+```
+
+The script installs the sensor directly, not as a `.deb` or `.rpm` package, so the package manager doesn't list it. If you manage software with packages, use one of the packages below instead, and remove the sensor with the same package manager.
+
 ### Deb Package
 
 If you are deploying on a Debian Linux system, we recommend using the `.deb` package. The download links for the Debian packages are at the end of this section.

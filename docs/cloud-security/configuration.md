@@ -390,6 +390,96 @@ It needs two things:
   [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md)
   extension collects daily by default.
 
+```bash
+cat > endpoint-vulns.json <<EOF
+{"policy_type": "agent_vulnerabilities", "agent_vulnerabilities": {}}
+EOF
+
+limacharlie hive set --hive-name cloudsec_policy --key endpoint-vulns \
+  --oid $OID --input-file endpoint-vulns.json --enabled
+```
+
+The record's `enabled` flag is the only switch. Any key inside the body is
+rejected when you save.
+
+### `vex`: vulnerabilities that do not affect you
+
+A scanner reports a CVE because a vulnerable package is present. Sometimes the CVE
+cannot be exploited in your product, for example because the vulnerable code never
+runs. A `vex` record says so in [OpenVEX](https://openvex.dev/), a standard format,
+with an author and a reason. The matching findings move to the resolution
+`not_affected`. They stay in Cloud Security with the statement as evidence, and
+reopen when you remove the statement.
+
+Use `vex` for "this CVE does not apply". To accept a real risk for a while, use
+[a disposition](findings.md#dispositions) or a `suppression` policy.
+
+```bash
+cat > vex.yaml <<'EOF'
+policy_type: vex
+vex:
+  documents:
+    - name: lodash-template
+      format: openvex
+      document: |
+        {
+          "@context": "https://openvex.dev/ns/v0.2.0",
+          "@id": "https://example.com/vex/2026-001",
+          "author": "security@example.com",
+          "timestamp": "2026-12-01T00:00:00Z",
+          "version": 1,
+          "statements": [
+            {
+              "vulnerability": {"name": "CVE-2021-23337"},
+              "products": [
+                {"@id": "pkg:npm/lodash"}
+              ],
+              "status": "not_affected",
+              "justification": "vulnerable_code_not_in_execute_path",
+              "impact_statement": "None of our code calls the template function."
+            }
+          ]
+        }
+EOF
+
+limacharlie hive set --hive-name cloudsec_policy --key vex-lodash \
+  --oid $OID --input-file vex.yaml --enabled
+```
+
+| Field | Meaning |
+|---|---|
+| `documents` | The VEX documents, from 1 to 64 per record. Statements from all your enabled `vex` records are combined, up to 25,000 per organization. |
+| `documents[].name` | Optional label, unique in the record. |
+| `documents[].format` | `openvex`, or leave it out. CSAF is rejected when you save. |
+| `documents[].document` | The OpenVEX document as JSON text, up to 512 KiB. The whole record can hold 1 MiB. |
+
+How statements apply:
+
+- **Each statement needs a vulnerability, a product, a status and an author.** The
+  author can be set on the document. A statement that lacks one of them is ignored.
+- **Only `not_affected` changes a finding's resolution.** `affected`, `fixed` and
+  `under_investigation` show on the finding as a note.
+- **A statement applies to every finding with that CVE and product**, in the whole
+  organization, not to one finding. To limit it to one resource, use the resource's
+  URN as the product and list the package under that product's `subcomponents`.
+- **The product must match exactly.** Use the package name as it appears on the
+  finding, a package URL (purl), or a resource URN. The version in a purl is
+  ignored. A purl does not match a finding that only has a package name. Operating
+  system packages in container images have no purl, so use the package name there.
+- **A finding that covers several resources or packages** is resolved only when
+  statements cover all of them. Otherwise it stays open for the rest.
+- **The newest statement wins** when several cover the same CVE and product.
+- **Your own triage wins.** A finding that a person or a `suppression` policy already
+  resolved keeps that resolution.
+
+The save checks that the document is valid JSON within the size limit. It does not
+check that it is OpenVEX. A JSON document that is not OpenVEX saves without an error
+and has no effect.
+
+Changes take about 5 to 10 minutes to reach the findings. In the console, use the
+**VEX** tab of **Policies**, or choose **Mark not affected (VEX)…** on a finding to
+have the statement written for you.
+
 ### `sla` — remediation due dates
 
 The organization's remediation clock: how long a finding may stay open before it

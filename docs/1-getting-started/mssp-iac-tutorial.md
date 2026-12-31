@@ -335,7 +335,7 @@ limacharlie hive validate --hive-name extension_config --key ext-integrity \
   --input-file /tmp/ext-integrity.yaml --oid "$CONTROL_OID"
 ```
 
-Add the extension list, an output and the installation keys. The output password is a secret reference. Create that secret in every org that pulls this file, or the output cannot authenticate:
+Add the extension list, an output and the installation keys. The output logs in with an SSH private key, stored as a secret. Create that secret in every org that pulls this file, or the output cannot authenticate:
 
 ```yaml title="global/extensions.yaml"
 version: 3
@@ -353,7 +353,7 @@ outputs:
     dir: /srv/lc-output/
     for: event
     module: scp
-    password: hive://secret/northwind-scp-password
+    secret_key: hive://secret/northwind-scp-key
     username: lc-export
 ```
 
@@ -646,7 +646,7 @@ echo "Merge the pull request, then run:"
 echo "  limacharlie extension request --name ext-git-sync --action apply --oid $OID"
 ```
 
-Until the pull request is merged, a pull fails with `organization not found in the repository`, so merge first. Create any secrets the global files refer to (such as `northwind-scp-password`) in the new org before the first pull.
+Until the pull request is merged, a pull fails with `organization not found in the repository`, so merge first. Create any secrets the global files refer to (such as `northwind-scp-key`) in the new org before the first pull.
 
 ## Troubleshooting
 

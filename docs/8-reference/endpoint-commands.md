@@ -44,10 +44,10 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [history\_dump](#history_dump) | [HISTORY\_DUMP\_REP](edr-events.md#history_dump_rep) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [hollowed\_module\_scan](#hollowed_module_scan) | MODULE\_MEM\_DISK\_MISMATCH | ☑️ | ☑️ | ☑️ |  |  |
 | [log\_get](#log_get) | [LOG\_GET\_REP](edr-events.md#log_get_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| logoff | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ |  |  |  |
+| [logoff](#logoff) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ |  |  |  |
 | [mem\_find\_handle](#mem_find_handle) | [MEM\_FIND\_HANDLE\_REP](edr-events.md#mem_find_handle_rep) |  | ☑️ |  |  |  |
 | [mem\_find\_string](#mem_find_string) | [MEM\_FIND\_STRING\_REP](edr-events.md#mem_find_string_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| mem\_handles | [MEM\_HANDLES\_REP](edr-events.md#mem_handles_rep) |  | ☑️ |  |  |  |
+| [mem\_handles](#mem_handles) | [MEM\_HANDLES\_REP](edr-events.md#mem_handles_rep) |  | ☑️ |  |  |  |
 | [mem\_map](#mem_map) | [MEM\_MAP\_REP](edr-events.md#mem_map_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [mem\_read](#mem_read) | [MEM\_READ\_REP](edr-events.md#mem_read_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [mem\_strings](#mem_strings) | [MEM\_STRINGS\_REP](edr-events.md#mem_strings_rep) | ☑️ | ☑️ | ☑️ |  |  |
@@ -60,35 +60,35 @@ For commands which emit a report/reply event type from the agent, the correspond
 | [os\_resume](#os_resume) | [OS\_RESUME\_REP](edr-events.md#os_resume_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [os\_services](#os_services) | [OS\_SERVICES\_REP](edr-events.md#os_services_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [os\_suspend](#os_suspend) | [OS\_SUSPEND\_REP](edr-events.md#os_suspend_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| os\_users | [OS\_USERS\_REP](edr-events.md#os_users_rep) |  | ☑️ |  |  |  |
+| [os\_users](#os_users) | [OS\_USERS\_REP](edr-events.md#os_users_rep) |  | ☑️ |  |  |  |
 | [os\_version](#os_version) | [OS\_VERSION\_REP](edr-events.md#os_version_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [pcap\_ifaces](#pcap_ifaces) | [PCAP\_LIST\_INTERFACES\_REP](edr-events.md#pcap_list_interfaces_rep) |  |  | ☑️ |  |  |
-| put | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
+| [put](#put) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [reboot](#reboot) | [RECEIPT](edr-events.md#receipt) (not guaranteed) | ☑️ | ☑️ |  |  |  |
 | [reg\_get](#reg_get) | [REGISTRY\_GET\_REP](edr-events.md#registry_get_rep) |  | ☑️ |  |  |  |
 | [reg\_list](#reg_list) | [REGISTRY\_LIST\_REP](edr-events.md#registry_list_rep) |  | ☑️ |  |  |  |
 | [rejoin\_network](#rejoin_network) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
 | [repair\_core\_config](#repair_core_config) | SERVICE\_CONFIG\_REPAIR\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [repo\_list](#repo_list) | [REPO\_LIST\_REP](edr-events.md#repo_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
-| restart | N/A | ☑️ | ☑️ | ☑️ |  |  |
+| [restart](#restart) | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [restart\_core](#restart_core) | SERVICE\_RESTART\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [run](#run) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [seal](#seal) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
 | [segregate\_network](#segregate_network) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ | ☑️ | ☑️ |
-| [set\_performance\_mode](#set_performance_mode) | [RECEIPT](edr-events.md#receipt) |  | ☑️ |  |  |  |
-| shutdown | [RECEIPT](edr-events.md#receipt) (not guaranteed) | ☑️ | ☑️ |  |  |  |
+| [set\_performance\_mode](#set_performance_mode) | [RECEIPT](edr-events.md#receipt) | ☑️ | ☑️ | ☑️ |  |  |
+| [shutdown](#shutdown) | [RECEIPT](edr-events.md#receipt) (not guaranteed) | ☑️ | ☑️ |  |  |  |
 | [toaster\_notify](#toaster_notify) | [TOASTER\_NOTIFY\_REP](edr-events.md#toaster_notify_rep) | ☑️ | ☑️ |  |  |  |
 | [uninstall](#uninstall) | SERVICE\_UNINSTALL\_REP (with `--native`) | ☑️ | ☑️ | ☑️ |  |  |
 | [usb\_list\_devices](#usb_list_devices) | [USB\_DEVICE\_LIST\_REP](edr-events.md#usb_device_list_rep) | ☑️ | ☑️ | ☑️ |  |  |
 | [usb\_list\_keys](#usb_list_keys) | USB\_KEY\_LIST\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [upgrade\_core](#upgrade_core) | SERVICE\_UPGRADE\_REP | ☑️ | ☑️ | ☑️ |  |  |
 | [yara\_scan](#yara_scan) | [YARA\_DETECTION](edr-events.md#yara_detection) | ☑️ | ☑️ | ☑️ |  |  |
-| yara\_update | N/A | ☑️ | ☑️ | ☑️ |  |  |
+| [yara\_update](#yara_update) | N/A | ☑️ | ☑️ | ☑️ |  |  |
 | [varist\_scan](../5-integrations/extensions/limacharlie/varist.md#varist_scan) | VARIST\_SCAN\_FILE\_REP, VARIST\_SCAN\_REP |  | ☑️ | ☑️ |  |  |
 | [varist\_start](../5-integrations/extensions/limacharlie/varist.md#varist_start) | VARIST\_START\_REP |  | ☑️ | ☑️ |  |  |
 | [varist\_status](../5-integrations/extensions/limacharlie/varist.md#varist_status) | VARIST\_STATUS\_REP |  | ☑️ | ☑️ |  |  |
 | [varist\_stop](../5-integrations/extensions/limacharlie/varist.md#varist_stop) | VARIST\_STOP\_REP |  | ☑️ | ☑️ |  |  |
-| [epp\_status](../5-integrations/extensions/limacharlie/epp.md#endpoint-protection-commands) | EPP\_STATUS\_REP | ☑️ | ☑️ |  |  |  |
+| [epp\_status](#epp_status) | EPP\_STATUS\_REP | ☑️ | ☑️ |  |  |  |
 | [epp\_scan](#epp_scan) | EPP\_SCAN\_REP |  | ☑️ |  |  |  |
 | [epp\_list\_exclusions](#epp_list_exclusions) | EPP\_LIST\_EXCLUSIONS\_REP |  | ☑️ |  |  |  |
 | [epp\_add\_exclusion](#epp_add_exclusion) | EPP\_ADD\_EXCLUSION\_REP |  | ☑️ |  |  |  |
@@ -474,7 +474,7 @@ limacharlie task send --sid <SID> --task 'crash_dump_info --file-path "C:\\Windo
 
 ### deny_tree
 
-Kill a process and all its running descendants, and keep killing any new process started in that tree. The sensor drops the block after about 10 minutes without a new process to kill.
+Kill a process and all its running descendants, and keep killing any new process started in that tree. The sensor drops the block after about 10 minutes without a new process to kill. The block is held in memory, so it also ends when the sensor restarts.
 
 **Platforms:** macOS | Windows | Linux
 
@@ -673,7 +673,9 @@ Retrieve a previously cached document from the sensor's local cache.
 
 - `-f, --file_pattern` (optional): Pattern to match on the path and name of the document, with the wildcards `*` and `?`
 
-Without a pattern, the reply holds every document in the cache.
+The reply holds one document: the oldest one in the cache that matches the pattern, or the oldest one of all without a pattern. Use a precise pattern to get the document you want.
+
+On macOS, the sensor's default configuration caches no documents, so the reply is empty.
 
 **Response Event:** GET_DOCUMENT_REP
 
@@ -1382,6 +1384,26 @@ For continuous collection of Windows Event Logs (`wel://<Channel>:<filter>`) or 
 
 ---
 
+### logoff
+
+Log every user off the host. Programs the users have open are closed, so unsaved work can be lost. The sensor does it by running a script on the host, the way [run](#run) does.
+
+**Platforms:** macOS | Windows
+
+**Parameters:**
+
+- `--is-confirmed` (required): Must be specified as a confirmation that you want to log the users off
+
+**Response Event:** [RECEIPT](edr-events.md#receipt), as for `run`.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'logoff --is-confirmed'
+```
+
+---
+
 ### mem_find_string
 
 Search process memory for specific string patterns.
@@ -1423,6 +1445,27 @@ Every process is searched. To list the handles of one process, use `mem_handles 
 
 ```bash
 limacharlie task send --sid <SID> --task 'mem_find_handle "malware.exe"'
+```
+
+---
+
+### mem_handles
+
+List the open handles (files, registry keys, processes and other objects) of one process, or of every process, on Windows. To search for a handle by name instead, use [mem_find_handle](#mem_find_handle).
+
+**Platforms:** Windows
+
+**Parameters:**
+
+- `-p, --pid` (optional): Process ID to list the handles of. Without it, or with `0`, the handles of every process are listed
+- `-a, --processatom` (optional): Atom of the process to list the handles of, used instead of `--pid`
+
+**Response Event:** [MEM_HANDLES_REP](edr-events.md#mem_handles_rep). `HANDLES` has one entry per handle, with its `HANDLE_NAME`, `HANDLE_TYPE`, `HANDLE_VALUE` and `PROCESS_ID`.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'mem_handles --pid 1234'
 ```
 
 ---
@@ -1729,6 +1772,24 @@ limacharlie task send --sid <SID> --task 'os_drivers'
 
 ---
 
+### os_users
+
+List the user accounts Windows reports for the host. On a member of a domain, these are the host's local accounts.
+
+**Platforms:** Windows (64-bit)
+
+**Parameters:** None
+
+**Response Event:** [OS_USERS_REP](edr-events.md#os_users_rep). `USERS` has one entry per account, with its `USER_NAME` and what Windows records about it, such as `SECURITY_ID` (the account's SID), `FULL_NAME`, `HOME_DIR`, `PASSWORD_AGE` (in seconds) and `LAST_LOGON`.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'os_users'
+```
+
+---
+
 ### os_version
 
 Get detailed operating system version information.
@@ -1762,6 +1823,32 @@ limacharlie task send --sid <SID> --task 'os_version'
 ```
 
 The sample is from Windows 11. The fields differ by platform: on Linux, `VERSION_MAJOR` and `VERSION_MINOR` are the kernel's release and version as text, beside `DISTRIBUTION`. From sensor version 5.6.0, a Windows reply can also hold `DOTNET_FRAMEWORK` (the .NET Framework's patch level) and `DEFENDER` (Microsoft Defender's engine, platform and signature versions).
+
+---
+
+### put
+
+Copy a [payload](../2-sensors-deployment/endpoint-agent/payloads.md) to the host without running it. Use it to place a tool or a configuration file that another command, or the user, will use later. To run a payload, use [run](#run) with `--payload-name`. To place a file and check later that it is still there, see the [file placement commands](#file-placement-commands-file_place-file_verify-file_remove).
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:**
+
+- `--payload-name` (required): Name of the payload to copy
+- `--payload-path` (optional): Full path to write the file to, including its name. A file already there is replaced. Without it, the file stays in the sensor's temporary directory under a generated name
+- `--is-ignore-cert` (optional): Ignore SSL certificate mismatches when downloading the payload
+
+On macOS and Linux, `--payload-path` must be on the same file system as the sensor's temporary directory. If it isn't, the `RECEIPT` says in `ERROR_MESSAGE` that the payload was downloaded but could not be moved.
+
+The file is not removed afterwards. Delete it with [file_del](#file_del) when you no longer need it.
+
+**Response Event:** [RECEIPT](edr-events.md#receipt). `ERROR` is `200` on success, not `0`, and `FILE_PATH` is where the file is on the host.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'put --payload-name my-tool.exe --payload-path "C:\\Windows\\Temp\\my-tool.exe"'
+```
 
 ---
 
@@ -1921,9 +2008,30 @@ limacharlie task send --sid <SID> --task 'repo_list -r "C:\\Users\\jdoe\\src" -r
 
 ---
 
+### restart
+
+Tell the sensor process to stop, so that its service manager starts it again. Use [restart_core](#restart_core) instead on sensor version 5.3.10 and later: it first checks that the sensor will come back and that the host is not isolated, and it says why when it refuses. `restart` checks neither, and is mostly useful on older sensors.
+
+- Don't use it on a sensor that runs in the foreground (started with `-d`) or in any other way without a service manager: nothing starts it again.
+- Don't use it on a host that is isolated from the network. See the note under [restart_core](#restart_core).
+
+**Platforms:** macOS | Windows | Linux
+
+**Parameters:** None
+
+**Response Event:** None. To confirm the restart, check that the sensor reconnects. If the sensor is offline, the command fails with `sensor not online`.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'restart'
+```
+
+---
+
 ### restart_core
 
-Restart the sensor process. The sensor shuts down exactly as it would for an administrative stop, and its service manager (systemd, launchd, or the Windows Service Control Manager) starts it again. This restarts the sensor itself, unlike `restart`, which only restarts its connection to the cloud.
+Restart the sensor process. The sensor shuts down exactly as it would for an administrative stop, and its service manager (systemd, launchd, or the Windows Service Control Manager) starts it again. Unlike [restart](#restart), it refuses when the restart is not safe, and says why.
 
 The sensor refuses the command when nothing would bring it back, such as a sensor running in the foreground rather than as a service, so it cannot take a host offline permanently.
 
@@ -2032,22 +2140,48 @@ limacharlie task send --sid <SID> --task 'segregate_network'
 
 ### set_performance_mode
 
-Turn performance mode on or off. In performance mode, a Windows sensor stops collecting file, named pipe and document events, which lowers its cost on servers with heavy disk activity.
+Turn performance mode on or off. In performance mode, the sensor stops collecting file and named pipe events, which lowers its cost on servers with heavy disk activity. What is built from file events stops too: [NEW_DOCUMENT](edr-events.md#new_document), [FILE_TYPE_ACCESSED](edr-events.md#file_type_accessed) and the file hits of [File Integrity Monitoring](edr-events.md#fim_hit).
 
-If the organization uses the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md), the extension's next update to the sensor sets the mode its Performance Rules call for. Use those rules for a lasting change, or to set the mode on many sensors.
+The mode is held in memory. It lasts until you send the command again without `--is-enabled`, or until the sensor restarts. On macOS and Linux, some file events from that time can still arrive when the mode ends. For a lasting change on Windows sensors, use the Performance Rules of the [Exfil extension](../5-integrations/extensions/limacharlie/exfil.md).
 
-**Platforms:** Windows
+**Platforms:** macOS | Windows | Linux
 
 **Parameters:**
 
 - `--is-enabled` (optional): Turn performance mode on. Without it, the command turns performance mode off
 
-**Response Event:** [RECEIPT](edr-events.md#receipt)
+**Response Event:** two [RECEIPT](edr-events.md#receipt) events. One, with `ERROR` `0`, confirms that file event collection was turned off or back on. The other is the answer of the Windows kernel driver, which also stops or resumes its own file monitoring:
+
+| `ERROR` | Meaning |
+| --- | --- |
+| `0` | The driver changed mode |
+| `50` | The driver did not change mode: it was already in the mode you asked for, or it has to keep monitoring files for Application Control or a mitigation. This is also the normal answer on macOS and Linux |
+| `110` | The sensor's kernel component is not available |
 
 **Usage Example:**
 
 ```bash
 limacharlie task send --sid <SID> --task 'set_performance_mode --is-enabled'
+```
+
+---
+
+### shutdown
+
+Shut the host down immediately. The sensor runs the operating system's own command (`shutdown /s /t 0` on Windows, `shutdown -h now` on macOS), the way [run](#run) does. The host stays off, and out of reach of LimaCharlie, until someone turns it back on. To restart it instead, use [reboot](#reboot).
+
+**Platforms:** macOS | Windows
+
+**Parameters:**
+
+- `--is-confirmed` (required): Must be specified as a confirmation that you want to shut the host down
+
+**Response Event:** [RECEIPT](edr-events.md#receipt), as for `run`. No reply is guaranteed: the host may go down before the sensor sends it.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'shutdown --is-confirmed'
 ```
 
 ---
@@ -2312,6 +2446,31 @@ If a rule does not compile, the task is not sent and the error names the rule ar
 
 ---
 
+### yara_update
+
+Give the sensor a set of YARA rules to scan with continuously. The sensor then scans the memory of the running processes, one at a time, and the programs and modules it sees being loaded. To scan one target once, use [yara_scan](#yara_scan).
+
+Each `yara_update` replaces the whole set, so pass every rule you want in one command. The set is held in memory and is lost when the sensor restarts. To put it back, send the command again, for example from a D&R rule on the [CONNECTED](edr-events.md#connected) event. To run one-time scans across many sensors, use the [YARA extension](../5-integrations/extensions/third-party/yara.md).
+
+**Platforms:** macOS | Windows | Linux
+
+**Syntax:** `yara_update <rule> [<rule> ...]`
+
+**Parameters:**
+
+- `rule` (positional, at least one): A rule, in any of the forms [yara_scan](#yara_scan) accepts: `hive://yara/<name>`, an `https://` URL, an [Authenticated Resource Locator](authentication-resource-locator.md), or the rule text, literal or in base64
+- `--is-no-validation` (optional): Skip the backend check that the rules compile before the task is sent. If the sensor cannot compile them, it keeps the set it had
+
+**Response Event:** None. Matches arrive as [YARA_DETECTION](edr-events.md#yara_detection) events.
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'yara_update hive://yara/malware-rule hive://yara/yara-webshells'
+```
+
+---
+
 ### pcap_ifaces
 
 List available network interfaces for packet capture.
@@ -2370,6 +2529,29 @@ Fetch a single named value from a Windows registry key. Complements `reg_list`, 
 
 ```bash
 limacharlie task send --sid <SID> --task 'reg_get "hklm\\software\\microsoft\\windows\\currentversion\\run" "OneDrive"'
+```
+
+---
+
+### epp_status
+
+Get the state of the antivirus on the host:
+
+- **Windows:** the status of Microsoft Defender. When it cannot be read, the reply lists the antivirus products registered with Windows Security Center instead. Windows Server has no Security Center, so only client editions of Windows give that list.
+- **macOS:** the version of XProtect, and whether it is running.
+
+See [Endpoint Protection](../5-integrations/extensions/limacharlie/epp.md) for how to manage Defender across an organization.
+
+**Platforms:** macOS | Windows
+
+**Parameters:** None
+
+**Response Event:** EPP_STATUS_REP
+
+**Usage Example:**
+
+```bash
+limacharlie task send --sid <SID> --task 'epp_status'
 ```
 
 ---

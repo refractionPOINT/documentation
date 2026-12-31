@@ -141,7 +141,7 @@ When `--interactive` is set:
 - `/interrupt` → sends a WebSocket `interrupt` message, cancelling the agent's current turn.
 - `/quit` → closes the WebSocket and exits.
 - **Ctrl+C** → clean disconnect.
-- **Tool approval requests** → interactive `Approve? [y/n/session]` prompt. Choosing `session` auto-approves matching invocations for the rest of the session.
+- **Tool approval requests** → interactive `Approve? [y/n/session]` prompt. `session` approves every later call of that tool until the session ends. It isn't offered for Bash: each command needs its own approval.
 - **`ask_user_question` messages** → if the question has options, you get a numbered menu; otherwise a free-text prompt.
 
 ### Output format

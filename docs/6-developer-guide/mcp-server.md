@@ -298,7 +298,7 @@ configured profile can override the URL profile.
 `ai_agent.operate` must be granted to the API key or user authenticated to MCP,
 even for read-only investigation. Add it to each permission set below. It does
 not grant the operation-specific permissions by itself. `ai_agent.exec` is a
-separate permission for launching configured agent UI actions; it is not required
+separate permission for launching configured agent [UI actions](../9-ai-sessions/ui-actions.md); it is not required
 merely to call MCP investigation tools. See the
 [AI agent permissions reference](../8-reference/permissions.md#ai_agentexec-launch-a-configured-agent)
 for examples and troubleshooting.

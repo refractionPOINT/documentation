@@ -154,7 +154,7 @@ These permissions are reserved for LimaCharlie. You cannot give them to a user, 
 
 #### `ai_agent.exec`: launch a configured agent
 
-Grant `ai_agent.exec` to the **user or API key invoking an AI agent UI action**.
+Grant `ai_agent.exec` to the **user or API key invoking an AI agent [UI action](../9-ai-sessions/ui-actions.md)**.
 It authorizes execution of an existing `ai_agent` Hive record. Reading, editing,
 and deleting that configuration use the separate `.get`, `.set`, and `.del`
 permissions above; those permissions do not substitute for `.exec`.

@@ -47,7 +47,7 @@ When a respondent answers, the extension dispatches the response to the configur
 |-------------|----------|
 | `case` | Adds a note to the specified case via ext-cases. Requires a `case_id`. |
 | `playbook` | Triggers the specified playbook via ext-playbook with the response data. Requires a `playbook_name`. To act on sensors or change anything in the organization, the playbook also needs [`playbook_credentials`](#playbook-credentials). |
-| `ai_agent` | Starts an AI agent session with the response data appended to the agent's prompt. Requires an `ai_agent_name` referencing an `ai_agent` hive record. |
+| `ai_agent` | Starts an AI agent session with the response data appended to the agent's prompt. Requires an `ai_agent_name` referencing an `ai_agent` hive record. The session uses the LimaCharlie API key named in that record. |
 
 ### Response Content
 

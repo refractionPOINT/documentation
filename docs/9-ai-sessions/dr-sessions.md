@@ -46,9 +46,7 @@ respond:
 | `debounce_key` | Serializes sessions: only one active session per key. New requests queue behind the active session and re-fire when it ends. Supports template strings. |
 | `data` | Extract event data fields to include in the prompt as JSON, inside a block [marked as untrusted](#untrusted-event-data). |
 | `profile` | Inline session configuration (tools, model, limits, etc.). |
-| `profile_name` | Reference a saved profile by name. Currently only supported for user sessions; for D&R sessions, use inline `profile` instead. |
-
-> Note: You can specify either `profile` (inline) or `profile_name` (reference), but not both.
+| `profile_name` | Has no effect on sessions that a D&R rule starts. Use an inline `profile` instead. |
 
 ### Definition Mode
 
@@ -218,6 +216,8 @@ Unlike `idempotent_key` which silently drops duplicates, `debounce_key` guarante
 # Serialize per sensor — one active investigation per endpoint
 debounce_key: "investigate-{{ .routing.sid }}"
 ```
+
+A field that the event doesn't have becomes the text `<no value>`, so all the events without that field share one key.
 
 > **Debounce vs Idempotent**: Use `idempotent_key` when the same event should never create more than one session. Use `debounce_key` when each event should be processed, but sequentially rather than in parallel.
 
@@ -701,7 +701,7 @@ The same record can also supply a one-shot model call from the [`ask ai` detecti
 | `environment` | map | No | Environment variables (values can use `hive://secret/`). |
 | `mcp_servers` | map | No | External/third-party MCP server configurations. Not needed for LimaCharlie access (handled by the auto-installed CLI). |
 | `registry_mcp_servers` | list | No | MCP servers from the public MCP registry, resolved when the session starts. Each entry has a `server_name` and, optionally, `version`, `headers`, `env` and `variables`. At most 50. See [Registry MCP Server](#registry-mcp-server). |
-| `debounce_key` | string | No | Runs one session at a time for this key. See [Debounced Sessions](#debounced-sessions). Not templated: for a key per sensor or host, set `debounce_key` on the rule's action. |
+| `debounce_key` | string | No | Runs one session at a time for this key. See [Debounced Sessions](#debounced-sessions). Supports template strings. |
 
 ## Best Practices
 

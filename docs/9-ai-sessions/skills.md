@@ -1,16 +1,42 @@
 # AI Skills
 
-AI Skills let you store reusable [Claude Code skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) definitions in your LimaCharlie organization. A skill is a self-contained instruction set — a `SKILL.md` document plus optional supporting files — that Claude can load on demand when its description matches the work at hand. Storing skills in LimaCharlie means every AI Session your organization runs (D&R-driven, CLI-launched, or interactive) starts out with the same library of operational know-how, without having to bake it into individual prompts or session profiles.
+AI Skills are written procedures that you store in your LimaCharlie organization and that AI agents can fetch when a task calls for one. A skill is a `SKILL.md` document plus optional supporting files, in the [Claude Code skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview) format.
+
+LimaCharlie does not install these skills into a session. The agent fetches them itself with the `limacharlie` CLI, so it needs the permission to do that and a reason to look. See [How an agent uses a skill](#how-an-agent-uses-a-skill).
 
 Each skill record is a one-to-one mapping of an on-disk Claude Code skill directory: the `SKILL.md` body lives in the record's `content` field, the YAML frontmatter is broken out into typed fields with the same names as the official spec, and any bundled scripts or reference docs go under a `files` map keyed by their path relative to the skill root.
 
 ## When to use a skill
 
-- **Codify operating procedures.** Capture "how we triage lateral-movement detections" or "how we close a phishing case" once and have every analyst session pick it up automatically.
-- **Bundle helper scripts and reference material.** A skill can ship its own shell helpers, queries, or markdown notes alongside the instructions; the agent reads them in when it loads the skill.
+- **Codify operating procedures.** Capture "how we triage lateral-movement detections" or "how we close a phishing case" once, and name that skill in each prompt that needs it.
+- **Bundle helper scripts and reference material.** A skill can ship its own shell helpers, queries, or markdown notes alongside the instructions. They come with the record when the agent fetches it.
 - **Keep prompts terse.** Prompts and `ai_agent` records can stay focused on *what* to do; the *how* lives in the skill, where it can be reused.
 
-For the underlying skill model — when Claude decides to load a skill, the trigger budget for `description` + `when_to_use`, the `allowed-tools` grammar, etc. — see the upstream [Claude Code Skills documentation](https://docs.claude.com/en/docs/agents-and-tools/agent-skills/overview). The LimaCharlie store mirrors that schema verbatim.
+## How an agent uses a skill
+
+When a session starts, LimaCharlie checks the permissions of the LimaCharlie identity the agent works with.
+
+- **With `ai_skill.get`**, the agent is told that the organization may have skills, and which commands read them. It is asked not to list them up front. It looks only when it has a concrete reason: the prompt names a skill, the prompt refers to a runbook kept there, or the job is a recurring one that probably has a procedure.
+- **Without `ai_skill.get`**, the agent is told that it cannot read skills.
+- **With no LimaCharlie identity**, the agent is told nothing about skills.
+
+The agent then runs these commands in its session:
+
+```bash
+# Find a skill. The agent reads name, description and when_to_use.
+limacharlie ai-skill list --output json
+
+# Fetch one skill.
+limacharlie ai-skill get --key triage-lateral --output json
+```
+
+It follows `content` as its instructions for the rest of the task. If the skill has `files`, it writes them to a working directory, such as `/workspace/.skills/triage-lateral/`, before it uses them.
+
+To make sure a skill is used:
+
+1. Give the agent's API key `ai_skill.get`, plus the permissions the procedure itself needs.
+2. Name the skill in the prompt, for example: `Follow the triage-lateral skill from the ai_skill hive.`
+3. In a session that runs unattended, allow the CLI and any script the skill runs in the session's `allowed_tools`, for example `Bash(limacharlie:*)`. See [Tool Permissions & Profiles](tool-permissions.md).
 
 ## Record format
 
@@ -20,9 +46,11 @@ A skill record has one required field, `content`, plus the optional frontmatter 
 
 | Field | Type | Description |
 |---|---|---|
-| `content` | string | The `SKILL.md` body — the markdown instructions Claude reads when the skill loads. |
+| `content` | string | The `SKILL.md` body — the markdown instructions the agent follows once it has fetched the skill. |
 
 ### Frontmatter
+
+In an AI Session, these fields are guidance. The agent is asked to respect them, but the session does not enforce them. In particular, `allowed-tools` does not approve any tool and `model` does not change the session's model. Set those on the [session profile or `ai_agent` record](tool-permissions.md). The descriptions below are what each field means in Claude Code.
 
 | Field | Type | Description |
 |---|---|---|
@@ -58,7 +86,7 @@ File paths must be relative, use forward slashes, be canonical (no `./` or `../`
 
 ## Example
 
-A minimal skill that walks Claude through a triage workflow and ships one helper script:
+A minimal skill that walks the agent through a triage workflow and ships one helper script:
 
 ```yaml
 data:
@@ -89,9 +117,9 @@ usr_mtd:
   enabled: true
 ```
 
-Disabled skills (`enabled: false` in `usr_mtd`) remain stored but are skipped when the session enumerates available skills.
-
 ## Permissions
+
+The person or API key that manages skills needs these permissions. An agent that only uses skills needs `ai_skill.get`.
 
 | Operation | Permission |
 |---|---|
@@ -114,7 +142,7 @@ limacharlie ai-skill get --key triage-lateral
 
 # Create or replace a skill from a YAML file. New hive records are
 # disabled by default, so pass --enabled (or include usr_mtd.enabled:
-# true in the file) if you want the skill picked up by AI sessions.
+# true in the file).
 limacharlie ai-skill set --key triage-lateral --input-file triage.yaml --enabled
 
 # Or pipe it in.
@@ -158,8 +186,7 @@ client = Client(oid="YOUR_OID", api_key="YOUR_API_KEY")
 org = Organization(client)
 hive = Hive(org, "ai_skill")
 
-# enabled=True so the skill is picked up by AI sessions immediately —
-# new hive records are disabled by default.
+# New hive records are disabled by default, so pass enabled=True.
 hive.set(HiveRecord("triage-lateral", data={
     "content": "...SKILL.md body...",
     "description": "Triage a lateral-movement detection end to end.",
@@ -172,7 +199,8 @@ hive.set(HiveRecord("triage-lateral", data={
 
 ## Related
 
-- [User Sessions](user-sessions.md) — interactive sessions that pick up the org's skill library.
-- [D&R-Driven Sessions](dr-sessions.md) — automated sessions; the same skills apply.
-- [AI Memory](memory.md) — companion store for per-agent state that should persist across runs.
-- [Tool Permissions & Profiles](tool-permissions.md) — grammar for `allowed-tools` entries.
+- [D&R-Driven Sessions](dr-sessions.md): name a skill in the prompt of an automated session.
+- [User Sessions](user-sessions.md): name a skill in an interactive session.
+- [SOPs](sops.md): procedures for your team and its agents.
+- [AI Memory](memory.md): companion store for per-agent state that should persist across runs.
+- [Tool Permissions & Profiles](tool-permissions.md): what a session may run without asking.

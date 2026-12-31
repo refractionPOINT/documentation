@@ -10,6 +10,7 @@ Data sent by outputs is billed at [[price:outputs]] per GB at list price, except
 - [Output Billing](billing.md) - Billing and usage
 - [Output Delivery Guarantees](delivery.md) - Retries, drops and how to detect them
 - [Output Stream Structures](stream-structures.md) - Data format specifications
+- [Common Options](stream-structures.md#common-options) - Filters, sampling and format options that work on almost every destination
 - [Testing Outputs](testing.md) - Testing output configurations
 - [Pivots in Rules and Outputs](../../cloud-security/rule-pivots.md#outputs) - Adding Entity data, such as a host's owner, to output records
 

@@ -152,6 +152,11 @@ it does **not** accept `open` — reopen findings one at a time with
 ids; a larger batch is rejected outright rather than silently truncated, so
 split long lists into chunks of 500 yourself.
 
+A vulnerability finding can also have the resolution `not_affected`. You don't set
+it with `finding resolve`: it comes from a
+[`vex` policy](configuration.md#vex-vulnerabilities-that-do-not-affect-you), and the
+finding reopens when the statement is removed.
+
 In the console, the same dispositions are one-click buttons on a finding, plus
 the workflow actions built on top of them:
 

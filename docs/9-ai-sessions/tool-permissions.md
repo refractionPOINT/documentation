@@ -17,7 +17,7 @@ not grant additional LimaCharlie API permissions.
 
 The credentials used by an agent need `ai_agent.operate` on each organization it
 works with, plus the usual permissions for its tasks. Separately,
-`ai_agent.exec` authorizes a caller to launch an existing agent through a UI action.
+`ai_agent.exec` authorizes a caller to launch an existing agent through a [UI action](ui-actions.md).
 The caller and the agent can use different credentials. See
 [AI agent permissions](../8-reference/permissions.md#ai_agentexec-launch-a-configured-agent)
 for the distinction, example permission sets, and troubleshooting.
@@ -142,7 +142,7 @@ To let an unattended agent run a tool without asking, add the tool to its `allow
 
 ## Session-scoped approvals (interactive sessions)
 
-In user sessions that go through the approval prompt, the operator can answer `session` instead of `y` or `n`. That choice stores a **session-scoped pattern** derived from the actual tool call — typically a `Bash(<prefix>:*)` for shell commands, or the plain tool name for everything else — and auto-approves future matching calls for the rest of the session without asking again.
+In user sessions that go through the approval prompt, the operator can answer `session` instead of `y` or `n`. That choice stores a **session-scoped pattern** derived from the actual tool call — typically a `Bash(<prefix>:*)` for shell commands, or the plain tool name for everything else — and auto-approves future matching calls for the rest of the session without asking again. The CLI offers `session` for tools other than Bash only.
 
 Session-scoped patterns share a single pattern store with the Profile-supplied `allowed_tools`, so they share the hardened matcher and all its guarantees. These patterns are ephemeral: they vanish when the session ends and are never promoted into the Profile automatically — to persist a session's configuration, snapshot it with `POST /v1/sessions/{sessionId}/capture-profile` (see the [capture-profile endpoint](api-reference.md#profiles)).
 

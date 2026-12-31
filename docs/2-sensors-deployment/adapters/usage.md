@@ -127,7 +127,7 @@ Using a configuration file:
 
 ### Transformation Order
 
-Data sent via USP can be formatted in many different ways. Data is processed in a specific order as a pipeline:
+Data sent via USP can be formatted in many different ways. Data is processed in a specific order as a pipeline. If `events_path` is set, batched events are first [split out of their envelope](#splitting-batched-events), and each of them goes through the steps below:
 
 1. Regular Expression with named capture groups parsing a string into a JSON object.
 2. Built-in (in the cloud) LimaCharlie parsers that apply to specific `platform` values (like `carbon_black`).
@@ -139,6 +139,7 @@ Data sent via USP can be formatted in many different ways. Data is processed in 
 
 The following configurations allow you to customize the way data is ingested by the platform, including mapping and redefining fields such as the event type path and time.
 
+- `client_options.mapping.events_path`: for senders that put several events in one JSON message, the path to the list of events. See [Splitting Batched Events](#splitting-batched-events).
 - `client_options.mapping.parsing_re`: regular expression with [named capture groups](https://github.com/StefanSchroeder/Golang-Regex-Tutorial/blob/master/01-chapter2.markdown#named-matches). The name of each group will be used as the key in the converted JSON parsing.
 - `client_options.mapping.parsing_grok:`  grok pattern parsing for structured data extraction from unstructured log messages. Grok patterns combine regular expressions with predefined patterns to simplify log parsing and field extraction.
 - `client_options.mapping.sensor_key_path`: indicates which component of the events represent unique sensor identifiers. Each distinct value creates its own Sensor, for example one per firewall when logs from several devices arrive through the same adapter. The online status of these Sensors follows the adapter and the flow of logs, not the devices; to be alerted when a device stops reporting, see [Alerting on sensors that stop sending data](../troubleshooting/non-responding-sensors.md). It also supports template strings based on each event. Some platforms set the sensor key in their parser; see [Using One Sensor for All Devices](#using-one-sensor-for-all-devices) to report all their events as a single Sensor.
@@ -154,6 +155,31 @@ The following configurations allow you to customize the way data is ingested by 
 - `client_options.mapping.investigation_id_path`: indicates which component of the event holds the value to use as its Investigation ID.
 - `client_options.mapping.sid_replication_path`: indicates which component of the event holds a Sensor ID, or a list of them. The event is also copied to those Sensors, which must already exist in the same Organization. An event that names more than 64 Sensors is not copied to any of them.
 - `client_options.mappings`: a list of mappings, used instead of `client_options.mapping` when one adapter receives several text formats. Each one needs a `parsing_re` or `parsing_grok`. The first mapping whose expression matches a line is applied. If none matches, the first one in the list is used.
+
+### Splitting Batched Events
+
+Some senders put several events in one JSON message, wrapped in an envelope:
+
+```json
+{"jsonrpc": "2.0", "method": "addEvents", "params": {"events": [{"id": 1}, {"id": 2}, {"id": 3}]}, "id": 123}
+```
+
+By default the whole envelope is ingested as a single event. Set `events_path` to the location of the list, as object keys separated by `/`, to ingest each element of the list as its own event:
+
+```yaml
+client_options:
+  mapping:
+    events_path: params/events
+```
+
+It works with every Adapter that receives JSON. An Adapter you run yourself needs version 1.32.61 or later.
+
+- The rest of the mapping applies to the individual events, not to the envelope.
+- Each object in the list becomes an event. Each string is handled like a line of text from the same Adapter, so it goes through `parsing_re` or `parsing_grok` if there is one.
+- If a list mixes objects and strings, all the objects are ingested first, then all the strings.
+- The envelope is ingested unchanged when the path is missing, doesn't lead to a list, or leads to a list that is empty, too large, or holds anything other than objects and strings.
+- Keys are matched exactly. There are no wildcards and no list indexes. The path can have up to 10 keys and 512 bytes.
+- With a `client_options.mappings` list, set `events_path` on each entry of the list.
 
 ### Sensor Identity Declarations
 

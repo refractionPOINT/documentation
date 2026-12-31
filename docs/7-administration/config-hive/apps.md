@@ -50,7 +50,7 @@ As defense in depth, the iframe's network egress is also allowlisted via the ifr
 | `required_permissions` | No | LimaCharlie permissions the app's JS needs. The iframe JWT is scoped to the intersection of this set and the viewer's own permissions. Each entry must be a real, non-root, JWT-issuable permission that the author already holds. May be empty for a purely static app (the safest kind). Max 64. |
 | `allowed_origins` | No | Allowlist of external `https` origins the app's JS may contact. Each must be scheme + host only (no path, query, fragment, or credentials). Empty means "LimaCharlie only". Max 32. |
 | `required_services` | No | First-party LimaCharlie services the app needs to reach beyond `api.limacharlie.io`. Valid values: `search`, `replay`, `cases`, `ai`. Max 16. |
-| `locations` | No | Where the app may be surfaced in the UI: `standalone`, `within_a_sensor`, `within_a_detection`, `within_a_case`, `within_a_dr_rule`. Max 8. |
+| `locations` | No | Where the app may be surfaced in the UI: `standalone`, `within_a_sensor`, `within_a_detection`, `within_a_case`, `within_a_dr_rule`. Max 8. For a button that starts an AI agent or a playbook, use a [UI Action](../../9-ai-sessions/ui-actions.md). |
 | `expected_context` | No | Context keys the app expects when embedded (e.g. `sid`, `atom`, `detection_id`), so the host passes the right identifiers from the surrounding object into the iframe. Max 32. |
 
 Records use a strict unmarshal: unknown fields are rejected. The maximum record size is 10 MB; larger documents are rejected.

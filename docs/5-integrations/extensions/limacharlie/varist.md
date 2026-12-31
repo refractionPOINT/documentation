@@ -259,7 +259,7 @@ All three actions are available over the REST API and the CLI.
 | `flag` | enum | | One of `MALICIOUS`, `HIGH RISK`, `MEDIUM RISK`, `LOW RISK`, `NO RISK`. Matches only scans whose report carries a flag. Many reports do not (their `rating_flag` is empty), so use `rating_min` instead. |
 | `sensor_id` | string | | Restrict to one sensor. |
 
-Returns `items` — rows of `analysis_id`, `sensor_id`, `hostname`, `platform`, `file_name`, `sha256`, `object_type`, `size`, `rating`, `rating_flag`, `scan_duration_ms`, `ts_ms` and `event_atom`.
+Returns `items` — rows of `analysis_id`, `sensor_id`, `hostname`, `platform`, `file_name`, `sha256`, `object_type`, `size`, `rating`, `rating_flag`, `scan_duration_ms`, `ts_ms` and `event_atom`. `platform` is the operating system of the sensor, such as `windows` or `linux`.
 
 One call returns at most 500 rows and there is no paging. To see more, call again with a different or narrower `start`/`end` window. `rating_min`, `flag` and `sensor_id` are applied after the scans are fetched. A filtered call looks at four times `limit` scans, and never more than 500, so over a busy window it can miss matching scans. Set `limit` to 125 or more to look at the full 500.
 

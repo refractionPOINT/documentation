@@ -16,7 +16,7 @@ Adapter Type: `imap`
 - `is_insecure`: do NOT connect using SSL.
 - `from_zero`: collect all existing emails in the inbox.
 - `include_attachments`: send attachment data to LimaCharlie, used to generate attachment hashes in the cloud.
-- `max_body_size`: only send attachments below this many bytes to LimaCharlie.
+- `max_body_size`: the largest attachment, in bytes, to upload as an artifact. Larger ones are skipped with a warning in the adapter log. The email itself is always sent whole.
 - `attachment_ingest_key`: if specified, an [Ingestion Key](../../../7-administration/access/api-keys.md) used to ingest attachment as Artifacts into LimaCharlie.
 - `attachment_retention_days`: the number of days to retain Artifact attachment for.
 

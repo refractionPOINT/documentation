@@ -949,8 +949,10 @@ limacharlie cloudsec compliance report --framework cis-oci-v3-1
 
 - **Automated** controls are graded from what LimaCharlie reads.
 - **Partly automated** controls can FAIL from what is read, but a PASS also
-  needs your attestation. Without one they report NOT_ASSESSED.
-- **Manual** controls are NOT_ASSESSED until you attest.
+  needs your [attestation](../compliance.md#attest-a-manual-control). Without one
+  they report NOT_ASSESSED.
+- **Manual** controls are NOT_ASSESSED until you attest. Attestations count in
+  [saved runs](../compliance.md#saved-runs), not in `compliance report`.
 - A control whose data was not read, for example because a policy statement is
   missing, reports NOT_ASSESSED and names what was missing.
 

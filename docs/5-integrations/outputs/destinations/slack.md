@@ -6,7 +6,7 @@ Output detections, audit, deployment, artifact and tailored records to a Slack c
 - `slack_channel`: the channel to output to within the community (e.g. `#detections`). Defaults to `#general`.
 - `message`: (optional) a [template string](../../../4-data-queries/template-strings.md) for the text of the message.
 - `attachment_text`: (optional) a template string for the text of the message's attachment. By default, the attachment is the record as JSON, or only its message for audit records.
-- `color`: (optional) the color of the message's attachment: `good`, `warning`, `danger` or a hex value such as `#439FE0`.
+- `color`: (optional) the color of the message's attachment: `good`, `warning`, `danger` or a hex value such as `#439FE0`. By default it depends on the record: `danger` for detections, `good` for audit and deployment records, `warning` for artifacts.
 
 Example:
 

@@ -10,7 +10,7 @@ Outputs fall into two groups, and they fail differently.
 
 | Group | Outputs | How records are sent |
 |-------|---------|----------------------|
-| Streaming | Syslog, Webhook, Kafka, Google Pub/Sub, Azure Event Hub, Slack, Microsoft Teams, Telegram, SMTP and similar | The output accepts records one at a time. Some destinations, such as Google Pub/Sub, group them for transmission. |
+| Streaming | Syslog, Webhook, WebSocket, Kafka, Google Pub/Sub, Azure Event Hub, Slack, Microsoft Teams, Telegram, SMTP, Tines, Torq and Datadog | The output accepts records one at a time. Some destinations, such as Google Pub/Sub, group them for transmission. |
 | Batch | Amazon S3, Google Cloud Storage, Azure Storage Blob, SFTP, SCP, BigQuery, Elastic, OpenSearch, Humio and Webhook Bulk | Records are buffered locally and uploaded together as a batch. |
 
 Webhook, SMTP, Slack, Microsoft Teams, Telegram, Tines and Torq outputs send one message per record, so they cannot be used with the `event` stream: creating one is refused with `not supported for type: event`. To send all events over HTTP, use [Webhook (Bulk)](destinations/webhook-bulk.md). To send only chosen events to one of these destinations, use the `tailored` stream with a D&R [`output`](../../8-reference/response-actions.md#output) action.

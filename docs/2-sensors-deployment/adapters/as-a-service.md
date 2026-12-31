@@ -25,6 +25,8 @@ Remember, adapter configurations can be provided via two methods:
 - In the command line, as part of a list of flags
 - Via a YAML config file
 
+**Note:** From v1.32.78, `-install` supports the `cloud` method of a [cloud-managed adapter](cloud-managed.md#3-start-the-adapter-on-the-host). With an older version, use a scheduled task.
+
 **Note:** The service will point to `lc_adapter.exe` based on its path at the creation of the service. If you wish to move the adapter to a permanent location, please do so before creating the service.
 
 ### Linux / systemd

@@ -25,6 +25,14 @@ For the complete list of options, environment variables, and local files, see th
 
 ## Installation Flow
 
+The [install script](sequoia.md#install-script) replaces the first three steps below with one command:
+
+```bash
+curl -L --proto '=https' --tlsv1.2 -sSf https://downloads.limacharlie.io/sensor/posix/install | sudo sh -s -- --install "YOUR_INSTALLATION_KEY"
+```
+
+To install step by step instead:
+
 1. Download the Sensor installer file. Installer for: [Intel Mac](https://downloads.limacharlie.io/sensor/mac/64) -or- [Apple Silicon Mac](https://downloads.limacharlie.io/sensor/mac/arm64).
 2. Add execute permission to the installer file via the command line
 

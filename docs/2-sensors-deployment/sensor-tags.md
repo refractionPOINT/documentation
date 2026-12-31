@@ -121,7 +121,46 @@ When you tag a sensor with lc:limit-update, the sensor will not update the versi
 
 When you tag a sensor with *lc:sleeper*, the sensor will keep its connection to the LimaCharlie Cloud, but will disable all other functionality to avoid any impact on the system. To wake up sensors from sleeper mode, set your organization's Quota to accommodate the number of sensors you want to activate, then remove the `lc:sleeper` tag from those sensors. For more details, see [Sleeper Deployments](endpoint-agent/sleeper.md).
 
-Similar to agents, Sensors send telemetry to the LimaCharlie platform in the form of EDR telemetry or forwarded logs. Sensors are offered as a scalable, serverless solution for securely connecting endpoints of an organization to the cloud.
+### lc:usage
+
+When you tag a sensor with `lc:usage`, the sensor is billed on usage instead of counting against the organization's Quota. It turns nothing off: the sensor collects the same telemetry and accepts the same commands as before. See [What is Usage-Based Billing?](../8-reference/faq/billing.md#what-is-usage-based-billing).
+
+### lc:epp
+
+When you tag a Windows, macOS or Linux sensor with `lc:epp`, the sensor keeps its protection and log features and turns off EDR telemetry. Use it on hosts where you want to manage protection without collecting what runs on them.
+
+| Still works | Turned off |
+| --- | --- |
+| [Endpoint Protection](../5-integrations/extensions/limacharlie/epp.md), [Application Control](../5-integrations/extensions/limacharlie/app-control.md), [Network Control](../5-integrations/extensions/limacharlie/network-control.md) and mitigations | Process, network, DNS, file, module, registry, user, code identity and document events |
+| Windows Event Logs, macOS Unified Logs and [artifact collection](../5-integrations/extensions/limacharlie/artifact.md) | File Integrity Monitoring, YARA scanning and USB device control |
+| `run`, `put`, `artifact_get`, `log_get`, `reboot`, `shutdown` and `logoff` | The file, memory and operating system commands (such as `file_get`, `dir_list`, `mem_map` and `os_processes`), `netstat` and `deny_tree` |
+| Network isolation, and the commands that upgrade, restart or uninstall the sensor | [Deception](../5-integrations/extensions/limacharlie/deception/decoys.md) decoys |
+
+D&R rules that look for the events in the right column don't match anything on these sensors.
+
+### lc:response
+
+When you tag a Windows, macOS or Linux sensor with `lc:response`, the sensor sends no live telemetry and stays ready for an investigation. Use it on hosts you want to be able to examine and isolate during an incident.
+
+| Still works | Turned off |
+| --- | --- |
+| The file, memory and operating system commands (such as `file_get`, `dir_list`, `mem_map` and `os_processes`), and the Windows registry commands | Process, network, DNS, file, module and user events |
+| YARA scanning | File Integrity Monitoring and USB device control |
+| Network isolation, and the commands that upgrade, restart or uninstall the sensor | Windows Event Logs, macOS Unified Logs and artifact collection |
+| Mitigations | Endpoint Protection, Application Control and Network Control |
+| | `run`, `put`, `artifact_get`, `log_get`, `reboot`, `shutdown`, `logoff`, `netstat` and `deny_tree` |
+
+Because `run` and `put` don't work in this mode, remove the tag first if you need to run a command or a payload on the host.
+
+### Changing the mode of a sensor
+
+`lc:sleeper`, `lc:usage`, `lc:epp` and `lc:response` each set the mode of the sensor. Use only one of them on a sensor at a time: with several, only one applies. Adding or removing one makes the sensor reconnect, and the new mode applies from then on, without a reboot. To deploy sensors that start in a mode, put the tag on their [Installation Key](installation-keys.md).
+
+### lc:nodeviceid
+
+LimaCharlie gives sensors that appear to be on the same device a shared [Device ID](../8-reference/id-schema.md#device-ids). When you tag a sensor with `lc:nodeviceid`, LimaCharlie doesn't link it to other sensors from what it observes. Use it when unrelated sensors end up with the same Device ID.
+
+The tag does not remove a Device ID the sensor already has, so set it on the Installation Key when you know in advance that you want it. Put it on every sensor you want to keep apart.
 
 In LimaCharlie, an Organization represents a tenant within the Agentic SecOps Workspace, providing a self-contained environment to manage security data, configurations, and assets independently. Each Organization has its own sensors, detection rules, data sources, and outputs, offering complete control over security operations. This structure enables flexible, multi-tenant setups, ideal for managed security providers or enterprises managing multiple departments or clients.
 

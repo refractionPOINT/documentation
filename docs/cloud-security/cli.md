@@ -109,7 +109,7 @@ limacharlie cloudsec code fixes
 limacharlie cloudsec code capabilities
 limacharlie cloudsec code sbom --repo acme/api -o api-sbom.json.gz
 limacharlie cloudsec code rescan acme/api
-limacharlie cloudsec code autofix fnd_...
+limacharlie cloudsec code autofix fnd_...                 # AutoFix is not available yet
 limacharlie cloudsec code scan . --repo acme/api --ingest
 limacharlie cloudsec code ingest --repo acme/api --source sarif --file results.sarif
 
@@ -130,6 +130,11 @@ limacharlie cloudsec export query --named public_data_stores -o data-stores.csv
 limacharlie cloudsec fleet overview --oid $OID1 --oid $OID2 --trend-days 30
 limacharlie cloudsec fleet overview --group <GROUP_ID> --limit 100
 ```
+
+`compliance report` grades the live estate and saves nothing. `run`, `runs`,
+`events` and `export` work on [saved runs](compliance.md#saved-runs), and `attest`
+records your answer for a control LimaCharlie cannot grade. See
+[Attest a manual control](compliance.md#attest-a-manual-control).
 
 The `entity` subgroup resolves an identifier to a User or Host and reads its
 card, sightings and activity; `entity pivot` does the resolve and card fetch in

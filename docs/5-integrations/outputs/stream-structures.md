@@ -236,7 +236,7 @@ Example `detect_data` for different detection types:
 
 ### Structure
 
-Audit logs track actions within the LimaCharlie platform:
+Audit logs track actions within the LimaCharlie platform. For the list of events and their fields, see [Audit Events](../../8-reference/audit-events.md).
 
 ```json
 {
@@ -538,6 +538,64 @@ rule_tag_black_list: |
 
 **Use Case**: Rule tags help organize detections by threat type, compliance requirement, or confidence level.
 
+### Common Options
+
+These options work the same way on almost every destination, next to the destination's own settings. The [exceptions](#exceptions) are listed below. Write the values as strings, for example `is_flat: "true"`.
+
+These options choose which records are sent:
+
+| Option | Applies to | What it does |
+|--------|------------|--------------|
+| `sid` | Every stream except `audit` | Only send records from the sensor with this Sensor ID |
+| `cat` | `detect` | Only send detections with this exact name |
+| `inv_id` | `event`, `detect` | Only send records with this [investigation ID](../../8-reference/routing.md). If the record's investigation ID contains a `/`, only the part before the first `/` is compared |
+| `sample_rate` | All streams | Send 1 record out of this many. For example, `10` sends one record in 10. The other records are not sent |
+
+`sample_rate` counts records before any filter is applied. With `sample_rate: "10"` and an `event_white_list` for `DNS_REQUEST`, LimaCharlie takes one record in 10 of the whole stream, then sends those that are `DNS_REQUEST` events.
+
+These options change the format of the records:
+
+| Option | Applies to | What it does |
+|--------|------------|--------------|
+| `is_prefix_data` | `event` | Wrap each event in an object whose only key is the event type: `{"NEW_PROCESS": {"routing": {...}, "event": {...}}}` |
+| `is_no_routing` | Records with an `event` part: `event`, `deployment`, `log`, `billing` | Send only the content of `event`, without `routing`. Detections and audit records are not changed |
+| `is_flat` | All streams | Flatten the record to a single level. Nested keys are joined with `/` and list items get a `_` and their position, for example `event/PARENT/FILE_PATH` and `routing/tags_0` |
+| `is_payload_as_string` | `event`, `detect` | Send the content of `event`, or of `detect` for detections, as a string of JSON instead of an object |
+
+They are applied in the order of the table, and a [`custom_transform`](../../4-data-queries/template-transforms.md) is applied last. This matters when you combine them:
+
+- With `is_prefix_data`, `is_no_routing` and `is_payload_as_string` have no effect on events.
+- With `is_no_routing`, `is_payload_as_string` has no effect on events.
+- With `is_flat`, `is_payload_as_string` has no effect.
+- With `is_flat`, a `custom_transform` sees the flattened keys.
+
+For example, this output sends one in 10 of a single sensor's `DNS_REQUEST` events, as flat records:
+
+```yaml
+name: dns-sample
+module: s3
+type: event
+bucket: my-bucket-name
+key_id: YOUR-ACCESS-KEY
+secret_key: YOUR-SECRET-KEY
+sid: bb4b30af-aaaa-aaaa-aaaa-f014ada33345
+event_white_list: DNS_REQUEST
+sample_rate: "10"
+is_flat: "true"
+```
+
+#### Exceptions
+
+| Destination | Difference |
+|-------------|------------|
+| Tines, Torq | `is_flat`, `is_prefix_data` and [`is_delete_on_failure`](delivery.md#after-a-failure) are not accepted |
+| Datadog | `is_delete_on_failure` is not accepted |
+| Slack | `is_flat` is not accepted. The other format options and `custom_transform` have no effect: use `message` and `attachment_text` |
+| Microsoft Teams, Telegram | `is_flat` is not accepted. The other format options have no effect when `message` is set |
+| SMTP | The format options have no effect when `is_readable` or `template` is set |
+
+LimaCharlie refuses to save an output with an option its destination does not accept, with the error `invalid output parameter`.
+
 ---
 
 ## Best Practices
@@ -555,7 +613,7 @@ Event streams can be high-volume. Consider:
 
 - Filtering by `event_type` to send only relevant events
 - Using separate outputs for different event types
-- Sampling high-frequency events if full fidelity isn't needed
+- Sampling high-frequency events with [`sample_rate`](#common-options) if full fidelity isn't needed
 
 ### 3. Parse Detection IOCs
 

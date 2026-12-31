@@ -495,6 +495,8 @@ Claude: Here's how to create a D&R rule for detecting PowerShell
 | API requests | 10/second per user, with bursts of up to 20 |
 | Maximum concurrent sessions | 10 per user |
 
+These are the same limits as in the [API reference](api-reference.md#rate-limits).
+
 ## Troubleshooting
 
 ### Cannot Register

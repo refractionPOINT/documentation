@@ -185,6 +185,25 @@ The token stays wherever you put it. Deleting it stops the alerts. Remove it fro
 
 Page through tokens with `list_drops` (filters `forms`, `states`, `text`, `name`, `managed_by` (`config` or `api`) and `include_test`, newest first). `sort: last_hit` lists the tokens hit most recently first, then those never hit. `last_hit` keeps the tokens never hit (`never`), hit at or after `last_hit_since` (`since`), or not hit since then (`not_since`, never-hit tokens included); `last_hit_since` is an RFC 3339 time. `since` and `not_since` list by last hit when `sort` is left out, and are refused with an explicit `sort: created`. Neither works with deleted tokens. The first page has `total` (`total_capped` when it is a lower bound). Every token carries `managed_by` and, for a declared token, its `name`, and `hit_count_7d`: its real hits over the last 7 days, live and observe, link previews and scanners included, test hits excluded. **Last hit** (`last_hit_at`) records non-test activity in either mode and updates at most once per minute. For example, if a new token is used once in Observe mode and then tested twice, its count stays at one and **Last hit** still shows the Observe visit. Check the mode on the individual hit before treating it as a Live alert.
 
+## Export or change many tokens at once
+
+In the web app, the menu next to **Create token** on the **Tokens** tab acts on every token that matches the current filters and search, not only the rows on screen. To retire old tokens, for example, set **Last hit** to **Never hit**, search for the label they share, then open the menu.
+
+| Menu item | What it does |
+| --- | --- |
+| **Export** | Downloads a CSV with one row per token. |
+| **Disable all…** | Disables every matching token. Hits are not recorded until you enable the tokens again. |
+| **Delete all…** | Deletes every matching token. They stop alerting at once, and you cannot undo it. You type the number of tokens to confirm. |
+
+- **Disable all…** and **Delete all…** stay off until you set a filter or a search, so you cannot change every token by mistake. **Export** also works on the whole list.
+- The web app counts the matching tokens first and shows the exact number before you confirm.
+- Tokens declared in the [configuration](#declare-tokens-in-the-configuration) are left as they are. Change their entries in the `drops` list instead.
+- Each token is changed on its own. One failure does not stop the others, and you can download the failed tokens with their reasons as a CSV. **Stop** sends no more changes, but it does not undo the ones already made.
+
+The CSV columns are `id`, `name`, `managed_by`, `form`, `format`, `label`, `memo`, `state`, `mode`, `domain`, `redirect_url`, `created_at`, `updated_at` and `last_hit_at`. The file never holds the value to paste. Read that one token at a time with `get_drop`. A label or memo that starts like a spreadsheet formula gets a leading `'`, so a spreadsheet shows it as text.
+
+Deleting tokens does not remove them from the pages, emails and badges where you put them. Remove those copies too.
+
 ## Testing and coverage
 
 The first time your organization creates a token of a form, the extension makes a hidden test token of that form, and the daily self-check fires each one. `test_fire` with a `drop_id` fires one token now (the web app's **Send a test hit**). Test hits are marked `synthetic: true`: they show in the token's hits as test hits and never open a case.

@@ -14,7 +14,7 @@ The playbooks themselves are managed in the playbook Hive Configurations and can
 
 The execution of a playbook can be triggered through the following means:
 
-1. Interactively in the web app by going to the Extensions section for the Playbook extension.
+1. Interactively in the web app by going to the Extensions section for the Playbook extension, or with a [UI Action](../../../9-ai-sessions/ui-actions.md), a button you add to detections, cases, sensors or D&R rules.
 2. By issuing an `extension request` action through a [D&R rule](../../../3-detection-response/examples.md).
 3. By issuing an extension request on the API directly: <https://api.limacharlie.io/static/swagger/#/Extensions/createExtensionRequest>
 4. By issuing an extension request through the Python CLI/SDK or Golang SDK.

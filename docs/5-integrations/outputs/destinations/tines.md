@@ -3,6 +3,7 @@
 Output detections, audit, deployment, artifact and tailored records to [Tines](https://tines.io/). This destination does not support the event stream.
 
 - `dest_host`: the Tines-provided `Webhook URL`
+- `auth_header_name` and `auth_header_value`: (optional) the name and value of an HTTP header to add to each request, if your Tines webhook checks one. The value can refer to a [secret](../../../7-administration/config-hive/secrets.md) as `hive://secret/<name>`.
 
 Example:
 

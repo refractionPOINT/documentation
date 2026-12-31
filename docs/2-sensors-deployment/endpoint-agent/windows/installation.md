@@ -151,101 +151,27 @@ Options explained:
 
 ### Method 3: PowerShell Script (Automated)
 
-This script automates the download and installation process. It detects your system architecture and downloads the correct installer.
-
-> **Note:** This script requires PowerShell 3.0 or later. Windows 7 and Server 2008 R2 ship with PowerShell 2.0 by default; you may need to install [Windows Management Framework 3.0+](https://www.microsoft.com/en-us/download/details.aspx?id=34595) first.
-
-Save this script as `Install-LimaCharlie.ps1`:
+LimaCharlie hosts a PowerShell script that detects the architecture, downloads the matching EXE and installs it as a service. Run this line in PowerShell as Administrator:
 
 ```powershell
-#Requires -RunAsAdministrator
-<#
-.SYNOPSIS
-    Downloads and installs the LimaCharlie sensor.
-.DESCRIPTION
-    This script detects the system architecture, downloads the appropriate
-    LimaCharlie sensor installer, and installs it as a Windows service.
-.PARAMETER InstallationKey
-    The LimaCharlie installation key for enrollment.
-#>
-
-param(
-    [Parameter(Mandatory=$true)]
-    [string]$InstallationKey
-)
-
-# Determine system architecture using WMI for accurate detection
-$CpuArch = (Get-CimInstance -ClassName Win32_Processor).Architecture
-# Architecture values: 0 = x86, 9 = x64, 12 = ARM64
-$Arch = switch ($CpuArch) {
-    0  { "32" }
-    9  { "64" }
-    12 { "arm64" }
-    default { if ([Environment]::Is64BitOperatingSystem) { "64" } else { "32" } }
-}
-
-Write-Host "Detected architecture: $Arch" -ForegroundColor Cyan
-
-# Set download URL and local path
-$InstallerUrl = "https://downloads.limacharlie.io/sensor/windows/$Arch"
-$TempDownload = Join-Path $env:TEMP "lc_sensor_download.exe"
-$InstallerPath = Join-Path $env:TEMP "rphcp.exe"
-
-# Download the installer (filename from server varies, so we normalize it)
-Write-Host "Downloading LimaCharlie sensor..." -ForegroundColor Cyan
-try {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -Uri $InstallerUrl -OutFile $TempDownload -UseBasicParsing
-    # Rename to consistent filename
-    Move-Item -Path $TempDownload -Destination $InstallerPath -Force
-    Write-Host "Download complete." -ForegroundColor Green
-} catch {
-    Write-Host "Error downloading installer: $_" -ForegroundColor Red
-    Remove-Item $TempDownload -Force -ErrorAction SilentlyContinue
-    exit 1
-}
-
-# Install the sensor
-Write-Host "Installing LimaCharlie sensor..." -ForegroundColor Cyan
-try {
-    $process = Start-Process -FilePath $InstallerPath -ArgumentList "-i", $InstallationKey -Wait -PassThru -NoNewWindow
-    if ($process.ExitCode -eq 0) {
-        Write-Host "Installation successful!" -ForegroundColor Green
-    } else {
-        Write-Host "Installation may have encountered issues. Exit code: $($process.ExitCode)" -ForegroundColor Yellow
-    }
-} catch {
-    Write-Host "Error during installation: $_" -ForegroundColor Red
-    exit 1
-}
-
-# Verify installation
-Write-Host "Verifying installation..." -ForegroundColor Cyan
-$service = Get-Service -Name "rphcpsvc" -ErrorAction SilentlyContinue
-if ($service -and $service.Status -eq "Running") {
-    Write-Host "LimaCharlie sensor is installed and running." -ForegroundColor Green
-} else {
-    Write-Host "Warning: Service may not be running. Please check manually." -ForegroundColor Yellow
-}
-
-# Clean up
-Remove-Item $InstallerPath -Force -ErrorAction SilentlyContinue
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm https://downloads.limacharlie.io/sensor/windows/install.ps1 | iex; Install-LCSensor -License "YOUR_INSTALLATION_KEY_GOES_HERE"
 ```
 
-**To run the script:**
+The first command sets TLS 1.2 because older versions of Windows PowerShell may default to an older TLS version. The script prints `Installation completed successfully` when it is done, and stops with an error if the download or the installation fails.
 
-1. Open PowerShell as Administrator
-2. If you haven't already, allow script execution:
+> **Note:** This line requires PowerShell 3.0 or later. Windows 7 and Server 2008 R2 ship with PowerShell 2.0 by default; you may need to install [Windows Management Framework 3.0+](https://www.microsoft.com/en-us/download/details.aspx?id=34595) first.
 
-    ```powershell
-    Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-    ```
+Loading the script adds these commands to the PowerShell session:
 
-3. Run the script with your Installation Key:
+| Command | Description |
+|---------|-------------|
+| `Install-LCSensor -License "KEY"` | Install the sensor. Without `-License`, the command reads the key from the `LC_INSTALLATION_KEY` environment variable, then from a file named `lc_installation_key.txt` in the current directory. |
+| `Upgrade-LCSensor` | Replace the installed service with the latest version. See [Service Upgrades](../service-upgrades.md). |
+| `Uninstall-LCSensor` | Remove the service and the sensor's identity files. |
 
-    ```powershell
-    .\Install-LimaCharlie.ps1 -InstallationKey "YOUR_INSTALLATION_KEY_GOES_HERE"
-    ```
+Each command uses the latest sensor version. To use a specific one, add `-Version`, for example `Install-LCSensor -License "KEY" -Version "5.6.1"`.
+
+To uninstall a sensor that was installed with the MSI, use [the MSI](#using-the-msi) instead of `Uninstall-LCSensor`, which does not unregister the MSI product.
 
 ## Verifying Installation
 

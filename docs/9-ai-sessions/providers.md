@@ -167,7 +167,7 @@ Where to set it:
 - On a [session profile](user-sessions.md#profile-options) (`effort`), used by every session started from that profile.
 - On a single user session, with `effort` on [`POST /v1/sessions`](api-reference.md#create-session) or `--effort` on [`limacharlie ai chat`](cli.md#limacharlie-ai-chat). This overrides the profile's level for that session.
 - On a [SOC bot](soc-bots.md#your-own-bots-and-groups), in its **Advanced configuration**.
-- On an API session, as `effort` inside the inline `profile` of `POST /v1/api/sessions`, or with `--effort` on [`limacharlie ai start-session`](cli.md#limacharlie-ai-start-session).
+- On an API session, as `effort` inside the inline `profile` of [`POST /v1/api/sessions`](api-reference.md#create-organization-session), or with `--effort` on [`limacharlie ai start-session`](cli.md#limacharlie-ai-start-session).
 - On an [`ai_agent` Hive record](dr-sessions.md#ai-agent-record-fields) (`effort`), used by every session started from the record: the [`start ai agent`](dr-sessions.md#the-start-ai-agent-action) D&R action in definition mode, `limacharlie ai start-session --definition`, and the console's agent runs. An [inline profile](dr-sessions.md#inline-profile) in a D&R rule takes `effort` as well. A record with any other value is refused when you save it. The `ask ai` operator ignores the field.
 
 The level is fixed for the session's life: a session resumed from hibernation keeps it. A [fork](api-reference.md#fork-session) takes its level from the same place as its model, which is the fork's profile for Claude sessions and the source session for other providers.

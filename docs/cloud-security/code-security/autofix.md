@@ -4,6 +4,21 @@ For a vulnerable dependency with a published fixed version, Code Security can
 open the GitHub pull request that upgrades it. You review and merge it like any
 other pull request.
 
+!!! warning "Not available yet"
+    AutoFix is not available in any LimaCharlie region yet. **Open AutoFix PR**
+    and `limacharlie cloudsec code autofix` return `503 disabled`, even when the
+    GitHub App has the write permissions listed below. You cannot turn it on
+    yourself. Leave the write permissions off until this notice is gone.
+
+    `fix_pull_requests: available` in `limacharlie cloudsec code capabilities`
+    only confirms that the App has the permissions AutoFix needs. It does not
+    mean that AutoFix is available.
+
+    In the meantime, `limacharlie cloudsec code fixes` works and lists the
+    dependency upgrades that close the most findings.
+
+    The rest of this page describes how AutoFix works once it is available.
+
 The walkthrough below uses GitHub. AutoFix supports **npm** (including yarn and
 pnpm projects), **pip**, **Go modules** and **Maven**. GitLab.com and Bitbucket
 Cloud workflow support is deployment-dependent: confirm workflow availability
@@ -28,7 +43,7 @@ AutoFix needs:
 There is no separate policy switch. Once the permissions are granted, the
 **Code Security** Overview tab stops showing **Automated fixes** as needing
 setup, and `limacharlie cloudsec code capabilities` reports `fix_pull_requests`
-as `available`.
+as `available`. Both check the App's permissions only.
 
 ## Open a fix
 
