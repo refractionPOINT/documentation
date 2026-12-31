@@ -444,10 +444,11 @@
       ],
       "version": "1"
     },
-    "cases.create@1": {
+    "cases.create@2": {
       "adapter": "cases",
       "approval": false,
-      "description": "Open a case, or return the case that already holds the detection.",
+      "description": "Open a case, or return the case that already holds the detection. The case shows the detection as the workflow gave it: it is not compared with the stored one.",
+      "extension": "ext-cases/create_case",
       "inputs": "CaseInput",
       "kind": "effect",
       "lookup": "cases.receipt@2",
@@ -456,6 +457,14 @@
         "ext.request"
       ],
       "receipt": "atomic",
+      "refusals": [
+        "ambiguous_detection",
+        "destination_busy",
+        "gateway_refused",
+        "operation_conflict",
+        "request_refused",
+        "tenant_inactive"
+      ],
       "version": "1"
     },
     "cases.find_by_entity@1": {
@@ -566,6 +575,7 @@
         "public"
       ],
       "description": "Add a note to a case, once. A merged case is refused, and the refusal names the one that is left. A public note, which a customer reads, needs an approval by default.",
+      "extension": "ext-cases/add_case_note",
       "inputs": "CaseNoteInput",
       "kind": "effect",
       "lookup": "cases.note_receipt@2",
@@ -590,6 +600,7 @@
       "adapter": "cases",
       "approval": false,
       "description": "Read the receipt of a case note by its operation key. found: false when nothing is stored under the key now.",
+      "extension": "ext-cases/get_case_note_receipt",
       "inputs": "CaseLookup",
       "kind": "read",
       "outputs": "CaseNoteReceiptRecord",
@@ -626,6 +637,7 @@
       "adapter": "cases",
       "approval": false,
       "description": "Read the receipt of a case creation by its operation key. found: false when nothing is stored under the key now.",
+      "extension": "ext-cases/get_create_case_receipt",
       "inputs": "CaseLookup",
       "kind": "read",
       "outputs": "CaseReceiptRecord",
@@ -667,7 +679,7 @@
     "detection.get@1": {
       "adapter": "lc",
       "approval": false,
-      "description": "Read a detection by its ID.",
+      "description": "Read a detection by its ID, with the event that the rule matched (detect). detect_omitted: too_large says that the event was left out: it has over 48 KiB, or the answer would pass 64 KiB.",
       "inputs": "DetectionRef",
       "kind": "read",
       "outputs": "Detection",
@@ -677,17 +689,77 @@
       "receipt": "none",
       "version": "1"
     },
-    "entity.resolve@1": {
+    "entity.activity@1": {
       "adapter": "lc",
       "approval": false,
-      "description": "Resolve a hostname or sensor ID to one host entity, with how sure the match is.",
-      "inputs": "EntityInput",
+      "description": "Read recent flagged email, detections, sensors and open findings of a user or host. complete: all that is known of it was looked at, not that it is clean. hidden_by_scope: some may be hidden.",
+      "inputs": "EntityActivityInput",
       "kind": "read",
-      "outputs": "EntityResult",
+      "optional_permissions": {
+        "insight.det.get": "Without it, detections has the status no_permission.",
+        "insight.evt.get": "Without it, sensors and detections leave out the sensors known only from logons.",
+        "mailsec.get": "Without it, email has the status no_permission.",
+        "sensor.get": "Without it, sensors has the status no_permission."
+      },
+      "outputs": "EntityActivity",
       "permissions": [
         "cloudsec.get"
       ],
       "receipt": "none",
+      "refusals": [
+        "access_denied",
+        "cloud_security_not_enabled",
+        "destination_busy",
+        "entity_too_large",
+        "invalid_request"
+      ],
+      "version": "1"
+    },
+    "entity.get@1": {
+      "adapter": "lc",
+      "approval": false,
+      "description": "Read what belongs to a user or host: addresses, sensors, logons, cloud and directory records. left_out counts what did not fit. With hidden_by_scope, something may be hidden.",
+      "inputs": "EntityGetInput",
+      "kind": "read",
+      "optional_permissions": {
+        "insight.evt.get": "Without it there are no logons, and logons_status is no_permission."
+      },
+      "outputs": "EntityCard",
+      "permissions": [
+        "cloudsec.get"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "access_denied",
+        "cloud_security_not_enabled",
+        "destination_busy",
+        "entity_too_large",
+        "invalid_request"
+      ],
+      "version": "1"
+    },
+    "entity.resolve@2": {
+      "adapter": "lc",
+      "approval": false,
+      "description": "Find the user or host behind an email, hostname, IP, sensor, account or cloud ID. outcome says if it is sure; of several it picks none. With hidden_by_scope, something may be hidden.",
+      "inputs": "EntityResolveInput",
+      "kind": "read",
+      "optional_permissions": {
+        "insight.evt.get": "Without it, logons_status is no_permission: an IP address matches only what the inventory says of it now, short account names match less, and at_ms is refused."
+      },
+      "outputs": "EntityResolved",
+      "permissions": [
+        "cloudsec.get"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "access_denied",
+        "cloud_security_not_enabled",
+        "destination_busy",
+        "invalid_request",
+        "time_needs_permission",
+        "too_many_candidates"
+      ],
       "version": "1"
     },
     "event.around@2": {
@@ -710,8 +782,26 @@
     "http.get@1": {
       "adapter": "http",
       "approval": false,
-      "description": "GET a path of a host the policy lists, with the credential of a shared connection. A 404 is an answer, with its status.",
+      "description": "GET a path of a host the policy lists, with the credential of a shared connection. A 404 is an answer, with its status. A redirect is refused.",
       "inputs": "HttpGetInput",
+      "kind": "read",
+      "outputs": "HttpResponse",
+      "receipt": "none",
+      "refusals": [
+        "address_refused",
+        "capacity_busy",
+        "http_refused",
+        "invalid_request",
+        "no_ipv4_address",
+        "redirect_refused"
+      ],
+      "version": "1"
+    },
+    "http.query@1": {
+      "adapter": "http",
+      "approval": false,
+      "description": "POST a search or another read that a shared connection lists under reads. The step gives only what the entry leaves free. Sent again when no answer comes. A 404 is an answer, with its status.",
+      "inputs": "HttpQueryInput",
       "kind": "read",
       "outputs": "HttpResponse",
       "receipt": "none",
@@ -728,7 +818,7 @@
     "http.send@1": {
       "adapter": "http",
       "approval": false,
-      "description": "POST, PUT, PATCH or DELETE to a host the policy lists, with a shared connection's credential. A lost reply is resent only if the connection names an idempotency_header.",
+      "description": "POST, PUT, PATCH or DELETE json, text or a form to a host the policy lists, with a shared connection's credential. A lost reply is resent only if the connection has an idempotency_header.",
       "inputs": "HttpSendInput",
       "kind": "effect",
       "outputs": "HttpResponse",
@@ -756,6 +846,40 @@
       "receipt": "none",
       "version": "1"
     },
+    "ip.locate@1": {
+      "adapter": "lc",
+      "approval": false,
+      "description": "Tell where IP addresses are and their network, one result per address in order; what is not known is left out. Up to 1,000 per read with few fields, 100 with all.",
+      "inputs": "IpLocateInput",
+      "kind": "read",
+      "limits": {
+        "addresses": 1000,
+        "as_org_bytes": 120,
+        "asn_bytes": 20,
+        "city_bytes": 100,
+        "continent_code_bytes": 25,
+        "country_bytes": 80,
+        "country_code_bytes": 20,
+        "ip_bytes": 50,
+        "is_eu_bytes": 15,
+        "latitude_bytes": 40,
+        "longitude_bytes": 40,
+        "region_bytes": 90,
+        "request_bytes": 65536,
+        "results_bytes": 62000,
+        "scope_bytes": 20
+      },
+      "outputs": "IpLocateResult",
+      "permissions": [
+        "org.get"
+      ],
+      "receipt": "none",
+      "refusals": [
+        "ip_data_not_loaded",
+        "too_many_addresses"
+      ],
+      "version": "1"
+    },
     "jira.inspect@1": {
       "adapter": "jira",
       "approval": false,
@@ -763,6 +887,9 @@
       "inputs": "TicketLink",
       "kind": "read",
       "outputs": "TicketPlan",
+      "permissions": [
+        "investigation.get"
+      ],
       "receipt": "none",
       "version": "1"
     },
@@ -770,9 +897,15 @@
       "adapter": "jira",
       "approval": true,
       "description": "Copy a case's status or comment to its linked Jira issue, once.",
+      "extension": "ext-cases/add_case_note",
       "inputs": "TicketSync",
       "kind": "effect",
       "outputs": "TicketReceipt",
+      "permissions": [
+        "ext.request",
+        "investigation.get",
+        "investigation.set"
+      ],
       "receipt": "none",
       "version": "1"
     },
@@ -923,6 +1056,7 @@
       "adapter": "feedback",
       "approval": false,
       "description": "Send a fixed notice that a workflow needs attention in one or more organizations, with a link to the page of all organizations.",
+      "extension": "ext-feedback/send_notification",
       "inputs": "NotifyFleetInput",
       "kind": "effect",
       "outputs": "NotifyResult",
@@ -942,6 +1076,7 @@
       "adapter": "feedback",
       "approval": false,
       "description": "Send a fixed notice with a link to this run to a feedback channel. It holds no text of yours, so it reaches channels that do not allow workflow text; for your own text take notify.person@2.",
+      "extension": "ext-feedback/send_notification",
       "inputs": "NotifyInput",
       "kind": "effect",
       "outputs": "NotifyResult",
@@ -961,6 +1096,7 @@
       "adapter": "feedback",
       "approval": false,
       "description": "Send the workflow's own text, marked as written by it, with a link to this run, to a feedback channel that allows it. Links in it cannot be clicked.",
+      "extension": "ext-feedback/send_notification",
       "inputs": "NotifyMessageInput",
       "kind": "effect",
       "outputs": "NotifyResult",
@@ -1024,18 +1160,23 @@
       "receipt": "none",
       "version": "1"
     },
-    "search.query@1": {
+    "search.query@2": {
       "adapter": "lc",
       "approval": false,
-      "description": "Run a search over a time window, only when it costs nothing; a search that would be billed is refused before it starts.",
-      "inputs": "SearchInput",
+      "description": "Read one page (up to 100 rows) of a search over a time window; pass the cursor back for the next. missing counts what could not be read. A search that would be billed is refused before it starts.",
+      "inputs": "SearchInput2",
       "kind": "read",
-      "outputs": "SearchResult",
+      "outputs": "SearchResult2",
       "permissions": [
         "insight.evt.get"
       ],
       "receipt": "none",
       "refusals": [
+        "access_denied",
+        "cursor_expired",
+        "destination_busy",
+        "invalid_request",
+        "query_refused",
         "search_not_free"
       ],
       "version": "1"

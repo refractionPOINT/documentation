@@ -25,9 +25,24 @@ Use an approval for one change to another service:
 change = w.intent("suspend", "okta.suspend@1", connection="okta",
                   target=event["user_id"], args=event["request"],
                   operation_key=event["event_id"])
-ok = await w.approval("ask", change, timeout_s=86400)
+ok = await w.approval("ask", change, timeout_s=28800)
 done = await w.effect("apply", change, approval=ok, timeout_s=10)
 ```
+
+The step returns the approval, which the effect takes as `approval=`.
+`ok["approved_by"]` lists all who approved, in the order of their votes,
+each as `user:<user ID>` or `apikey:<key ID>`, never an email address. They
+are the people that the run's history names for that decision, and whoever
+may read the run's data may read them. A flow that reads a field the approval
+doesn't have fails the build. Pass `ok` itself to `approval=`: an object that
+the flow builds, a copy or one of its members fails the build too. Who denied
+an approval is in the denial: see
+[Continue after a denial or no answer](language.md#continue-after-a-denial-or-no-answer).
+
+Let a wait end before the run does. A run ends after
+[24 hours by default](governance.md#run-limits), whatever the `timeout_s` of its
+steps, and then nothing in the flow handles that nobody answered. For a longer
+wait, raise `run_seconds` in the policy.
 
 The person sees the operation, the target, the arguments and the business key.
 The approval is valid for this change in this run only. If they deny it, the
@@ -58,7 +73,7 @@ The person must use the console, the CLI or the API with their own account.
 The person sees what the change is. `reason` tells them why the run wants it:
 
 ```python
-ok = await w.approval("ask", change, timeout_s=86400,
+ok = await w.approval("ask", change, timeout_s=28800,
                       reason="Suspend {user}: {count} sign-ins from new countries in an hour.",
                       facts={"user": event["login"], "count": judged["count"]})
 ```
@@ -79,19 +94,27 @@ ok = await w.approval("ask", change, timeout_s=86400,
 
 ### Choose who may approve
 
-By default everybody with `workflow.approve` may decide, except the person who
-started the run or gave it input. `approvers` in the policy narrows that to
+By default everybody with `workflow.approve` may decide; see
+[Who can decide](operations.md#who-can-decide), which also says how to have a
+second person look at each action. `approvers` in the policy narrows that to
 named people:
 
 ```json
-{"approvers": ["lead@example.com", "oncall@example.com", "key:3f2a9c"]}
+{"approvers": ["lead@example.com", "oncall@example.com",
+  "key:0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"]}
 ```
 
 - An entry is a user's email address, or `key:<id>` for an API key of the
   organization, up to 32. Addresses match in any case. A user's address also
-  covers the API keys of that user.
-- The list only narrows. Each person still needs `workflow.approve`, and the
-  person who started the run is still refused.
+  covers the API keys of that user, so name a user's own key by the address.
+- For `key:<id>`, run `limacharlie auth whoami` with that API key and use its
+  `key_id`: `key:<key_id>`. `GET /v1/who` gives the same. `key_hash` from the
+  list of API keys is another value: the policy takes it without a word, and
+  that key can then never decide.
+- To check an entry, open a waiting approval with that key or as that person:
+  [`may_decide`](operations.md#whether-you-may-decide) says whether they may,
+  and why not.
+- The list only narrows. Each person still needs `workflow.approve`.
 - Nothing checks the entries. A misspelled address, or a person without
   `workflow.approve`, cannot decide, and the approval runs out.
 - It is a live control: a change needs no new release or review, and holds for
@@ -106,9 +129,11 @@ named people:
   child's list can let in people whom the parent's list does not name.
 - When the list has fewer entries than the approval needs votes, the step ends
   with `too_few_approvers`, and nobody is asked.
-- Somebody not on the list is refused with `DECIDER_NOT_ALLOWED`. The
-  approval's `deciders` lists who may decide, and says whether you may now
-  (`may_decide`).
+- Somebody not on the list is refused with `DECIDER_NOT_ALLOWED` and the
+  `cannot_decide` reason `not_listed`. The approval's `deciders` lists who may
+  decide, and says
+  [whether you may now, and if not, why](operations.md#whether-you-may-decide).
+  `run list --waits-on caller` leaves out the approvals that are not yours.
 
 ```bash
 limacharlie --oid "$OID" workflow policy update contain-host \
@@ -170,7 +195,8 @@ LimaCharlie user, so nobody can decide from the chat.
   for a valid `monitor`. `approval_channel` sends these messages to another
   channel.
 - It is a live setting: changing it in the policy needs no new release, and
-  applies to runs already under way. A paused policy sends no message.
+  applies to runs already under way. A pause changes nothing here: the run
+  waits all the same, and the message goes out.
 - Without a `channel`, there is no message. Workflows still records a
   `workflow_monitor_alert` event and a monitor entry with the reason
   `approval`.
@@ -237,8 +263,8 @@ LimaCharlie user, so nobody can decide from the chat.
   `questions`. Set them in the policy file, or pass the whole `monitor` with
   `policy update --file`.
 - Each message goes out at most once, and only while the approval waits. While
-  the policy is paused nothing goes out, and what falls due then is skipped.
-  Disabling the policy, or turning `approvals` off, ends the reminders and the
+  the policy is paused the run still waits, so reminders and the escalation
+  go out. Disabling the policy, or turning `approvals` off, ends the reminders and the
   escalation of what waits.
 - Reminders that fall due together, for example after an outage, are one
   message. An escalation replaces a reminder due at the same time in the same
@@ -265,11 +291,30 @@ the flow waits for (`question_unknown`).
 Use a signal when the workflow needs a value and not a permission:
 
 ```python
-answer = await w.signal("ask_owner", "owner_answer", timeout_s=86400)
+answer = await w.signal("ask_owner", "owner_answer", timeout_s=28800)
 ```
 
-The step returns the JSON value that was sent. The sender can send any value,
-so pass it to an activity, where the input schema checks it. A signal does not
+The step returns an object with two fields:
+
+- `value`: the JSON value that was sent, such as `answer["value"]["owner"]`.
+- `answered_by`: who sent it, as `user:<user ID>` or `apikey:<key ID>`, or
+  `None` when it came through the policy's
+  [webhook secret](#answer-from-another-system), which proves only that the
+  sender knows the secret. An answer of `null` has `value` `None` and still
+  names who sent it.
+
+A field of an output schema has one type, so a flow can't return
+`answered_by` as it is when it may be `None`. Branch on it instead:
+
+```python
+if w.branch("nobody_named", answer["answered_by"] is None):
+    who = "webhook"
+else:
+    who = answer["answered_by"]
+```
+
+A flow that reads any other field of `answer` fails the build. The sender can
+send any value, so pass it to an activity, where the input schema checks it. A signal does not
 replace an approval. See [Send a signal](operations.md#send-a-signal).
 
 ## Answer from another system
@@ -291,7 +336,7 @@ async def main(w, event):
         update = await w.signal("wait_ticket", "ticket_update", timeout_s=14400)
     except NoAnswer:
         return {"state": "no update"}
-    return {"state": update.get("state", "")}
+    return {"state": update["value"].get("state", "")}
 ```
 
 `await w.reference(id, kind, value)`, or with `kind=` and `value=`, binds
@@ -391,9 +436,7 @@ observation. A `reference` observation with
 another run holds.
 
 **What it cannot do.** An answer never decides an approval: that needs a
-person with their own account. An answer is a signal, so once the run uses
-an answer sent with your key, [you cannot approve](operations.md#who-can-decide)
-the run's changes.
+person with their own account.
 
 ## Ask someone to look at a run
 
@@ -566,10 +609,11 @@ The policy allows the question:
   is enough to ask each question once. `limacharlie workflow validate` says
   what is missing.
 - The release pins the record as it is then. When somebody changes the record
-  in any way, tags and comment included, or recreates it, the release is
-  `blocked` with `STALE_REFERENCES` until the policy is written again, so a
-  reviewed workflow never runs on another model without a new release. A
-  disabled record blocks it until somebody enables it again. A run under way
+  in any way, tags and comment included, or recreates it, the next start makes
+  a [new release](releases.md#when-to-write-the-policy-again). With
+  `require_review` that release waits for its approval, so a reviewed workflow
+  never runs on another model without a new review. A disabled record blocks
+  the workflow until somebody enables it again. A run under way
   ends at the question with `agent_changed` or `agent_disabled`.
 
 **The answer is data**, like the answer of an HTTP call. Your code decides

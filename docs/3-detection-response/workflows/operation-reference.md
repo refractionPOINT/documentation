@@ -10,7 +10,7 @@ This page lists every operation of the catalog: what a step passes in `args`,
 what the step's value holds, and the limits of each field. It is generated
 from the catalog that ships with the `limacharlie` Python package. The type
 names in parentheses are those that `limacharlie workflow schema TYPE` prints, and
-`limacharlie workflow schema cases.create@1` prints one operation offline. See
+`limacharlie workflow schema cases.create@2` prints one operation offline. See
 [Operation catalog](connectors.md) for what each operation is for, and
 [Actions and connectors](actions.md) for how to declare and grant one.
 
@@ -18,7 +18,8 @@ names in parentheses are those that `limacharlie workflow schema TYPE` prints, a
   *optional* may be absent, never `null`: read it with `.get()`.
 - **Permissions** are those the policy's `identity` needs. Operations of
   `http@1`, `okta@1` and `jira@1` use the credential of a
-  [connection](actions.md#connections) instead.
+  [connection](actions.md#connections) instead. `jira@1` also uses the
+  policy's `identity`, for the LimaCharlie case.
 - **Refusals** are the reasons the destination may give when it refuses for
   good. The step fails at once, and its retry does not apply. A
   `Fault("failed", code)` in a test takes only these codes. See
@@ -261,6 +262,8 @@ Returns (`CaseNotesPage`):
 | `notes[].text` | yes | text, 1 to 8,192 characters |
 | `notes[].type` | yes | one of `general`, `analysis`, `remediation`, `recommendation`, `escalation`, `handoff`, `to_stakeholder`, `from_stakeholder` |
 | `notes[].workflow` | optional | object |
+| `notes[].workflow.run_id` | yes | text, 1 to 128 characters |
+| `notes[].workflow.workflow` | yes | text, 1 to 64 characters |
 
 ### `cases.receipt@2`
 
@@ -294,7 +297,7 @@ Returns (`CaseReceiptRecord`):
 
 ### `detection.get@1`
 
-Read a detection by its ID.
+Read a detection by its ID, with the event that the rule matched (detect). detect_omitted: too_large says that the event was left out: it has over 48 KiB, or the answer would pass 64 KiB.
 
 - Kind: Read
 - Adapter: `lc@1`
@@ -311,7 +314,9 @@ Returns (`Detection`):
 | Field | Always there | Value |
 | --- | --- | --- |
 | `cat` | yes | text |
+| `detect` | optional | object |
 | `detect_mtd` | yes | object |
+| `detect_omitted` | optional | `"too_large"` |
 | `detection_id` | yes | text, 1 to 128 characters |
 | `found` | yes | true or false |
 | `priority` | yes | whole number, 0 or more |
@@ -320,38 +325,202 @@ Returns (`Detection`):
 | `source` | yes | text |
 | `ts_ms` | yes | whole number, 0 or more |
 
-### `entity.resolve@1`
+### `entity.activity@1`
 
-Resolve a hostname or sensor ID to one host entity, with how sure the match is.
+Read recent flagged email, detections, sensors and open findings of a user or host. complete: all that is known of it was looked at, not that it is clean. hidden_by_scope: some may be hidden.
 
 - Kind: Read
 - Adapter: `lc@1`
 - Permissions: `cloudsec.get`
+- Optional permission `insight.det.get`: without it, detections has the status no_permission.
+- Optional permission `insight.evt.get`: without it, sensors and detections leave out the sensors known only from logons.
+- Optional permission `mailsec.get`: without it, email has the status no_permission.
+- Optional permission `sensor.get`: without it, sensors has the status no_permission.
+- Refusals: `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `entity_too_large`, `invalid_request`
 
-Takes (`EntityInput`):
+Takes (`EntityActivityInput`):
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `type` | yes | one of `hostname`, `sensor_id` |
-| `value` | yes | text, 1 to 1,024 characters |
+| `entity_id` | yes | text |
+| `since_ms` | no | whole number, 1,000 to 253,402,300,799,000 |
+| `sources` | no | list of one of `email`, `detections`, `sensors`, `findings` (at least 1, up to 4) |
+| `until_ms` | no | whole number, 1,000 to 253,402,300,799,000 |
 
-Returns (`EntityResult`):
+Returns (`EntityActivity`):
 
 | Field | Always there | Value |
 | --- | --- | --- |
-| `ambiguous` | yes | true or false |
-| `approximate` | yes | true or false |
-| `confidence` | yes | one of `none`, `direct`, `corroborated` |
-| `entity_id` | yes | text |
-| `index_ready` | yes | true or false |
-| `input` | yes | object |
-| `input.type` | yes | one of `hostname`, `sensor_id` |
-| `input.value` | yes | text, 1 to 1,024 characters |
-| `match_count` | yes | whole number, 0 to 16 |
+| `complete` | yes | true or false |
+| `detections` | optional | object |
+| `detections.items` | optional | list of objects (up to 25) |
+| `detections.items[].cat` | yes | text, 1 to 256 characters |
+| `detections.items[].detection_id` | yes | text, 1 to 128 characters |
+| `detections.items[].hostname` | optional | text, 1 to 128 characters |
+| `detections.items[].priority` | yes | whole number, 0 or more |
+| `detections.items[].sid` | yes | UUID, lower case |
+| `detections.items[].ts_ms` | yes | whole number, 0 or more |
+| `detections.more` | yes | true or false |
+| `detections.status` | yes | one of `ok`, `partial`, `nothing_to_search`, `no_permission`, `not_enabled`, `timed_out`, `unavailable` |
+| `email` | optional | object |
+| `email.items` | optional | list of objects (up to 25) |
+| `email.items[].direction` | optional | one of `inbound`, `internal`, `outbound` |
+| `email.items[].disposition` | optional | one of `malicious`, `spam`, `graymail`, `benign`, `simulation` |
+| `email.items[].msg_uuid` | yes | UUID, lower case |
+| `email.items[].ts_ms` | yes | whole number, 0 or more |
+| `email.items[].verdict` | yes | one of `malicious`, `suspicious`, `graymail`, `benign`, `unknown`, `error` |
+| `email.more` | yes | true or false |
+| `email.status` | yes | one of `ok`, `partial`, `nothing_to_search`, `no_permission`, `not_enabled`, `timed_out`, `unavailable` |
+| `entity_id` | optional | text |
+| `findings` | optional | object |
+| `findings.items` | optional | list of objects (up to 20) |
+| `findings.items[].finding_id` | yes | text, 1 to 128 characters |
+| `findings.items[].known_exploited` | optional | true or false |
+| `findings.items[].resource_urn` | yes | text, 1 to 512 characters |
+| `findings.items[].severity` | yes | one of `critical`, `high`, `medium`, `low`, `info` |
+| `findings.items[].title` | yes | text, 1 to 256 characters |
+| `findings.more` | yes | true or false |
+| `findings.status` | yes | one of `ok`, `partial`, `nothing_to_search`, `no_permission`, `not_enabled`, `timed_out`, `unavailable` |
+| `hidden_by_scope` | optional | true or false |
+| `logons_status` | yes | one of `ok`, `no_permission` |
+| `merged` | optional | true or false |
 | `observed_at_ms` | yes | time in milliseconds since 1970 |
-| `possible_count` | yes | whole number, 0 to 16 |
-| `source_count` | yes | whole number, 0 to 32 |
-| `stale_source_count` | yes | whole number, 0 to 32 |
+| `outcome` | yes | one of `found`, `none`, `not_ready` |
+| `sensors` | optional | object |
+| `sensors.items` | optional | list of objects (up to 10) |
+| `sensors.items[].hostname` | optional | text, 1 to 128 characters |
+| `sensors.items[].online` | optional | true or false |
+| `sensors.items[].platform` | yes | text |
+| `sensors.items[].sid` | yes | UUID, lower case |
+| `sensors.more` | yes | true or false |
+| `sensors.status` | yes | one of `ok`, `partial`, `nothing_to_search`, `no_permission`, `not_enabled`, `timed_out`, `unavailable` |
+| `since_ms` | optional | whole number, 0 or more |
+| `until_ms` | optional | whole number, 0 or more |
+
+### `entity.get@1`
+
+Read what belongs to a user or host: addresses, sensors, logons, cloud and directory records. left_out counts what did not fit. With hidden_by_scope, something may be hidden.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `cloudsec.get`
+- Optional permission `insight.evt.get`: without it there are no logons, and logons_status is no_permission.
+- Refusals: `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `entity_too_large`, `invalid_request`
+
+Takes (`EntityGetInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `entity_id` | yes | text |
+| `logon_days` | no | whole number, 1 to 365 |
+
+Returns (`EntityCard`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `cloud` | optional | list of objects (up to 10) |
+| `cloud[].exposed` | optional | true or false |
+| `cloud[].open_findings` | optional | whole number, 0 or more |
+| `cloud[].type` | yes | text, 1 to 128 characters |
+| `cloud[].urn` | yes | text, 1 to 512 characters |
+| `directory` | optional | list of objects (up to 3) |
+| `directory[].admin_roles` | yes | list of text, 1 to 64 characters (up to 10) |
+| `directory[].department` | optional | text, 1 to 256 characters |
+| `directory[].job_title` | optional | text, 1 to 256 characters |
+| `directory[].manager_email` | optional | text, 1 to 320 characters |
+| `directory[].mfa` | yes | one of `on`, `off`, `unknown` |
+| `directory[].source` | yes | text, 1 to 128 characters |
+| `directory[].status` | optional | text, 1 to 256 characters |
+| `emails` | optional | list of text, 1 to 320 characters (up to 10) |
+| `entity_id` | optional | text |
+| `external` | optional | true or false |
+| `freshness` | yes | list of objects (up to 16) |
+| `freshness[].last_success_ms` | optional | whole number, 0 or more |
+| `freshness[].source` | yes | text, 1 to 128 characters |
+| `freshness[].stale` | yes | true or false |
+| `hidden_by_scope` | optional | true or false |
+| `identifiers` | optional | list of objects (up to 30) |
+| `identifiers[].confidence` | yes | one of `authoritative`, `corroborated`, `possible` |
+| `identifiers[].last_seen_ms` | optional | whole number, 0 or more |
+| `identifiers[].type` | yes | text |
+| `identifiers[].value` | yes | text, 1 to 256 characters |
+| `kind` | optional | one of `user`, `host` |
+| `left_out` | optional | object |
+| `left_out.admin_roles` | optional | whole number, 0 or more |
+| `left_out.cloud` | optional | whole number, 0 or more |
+| `left_out.directory` | optional | whole number, 0 or more |
+| `left_out.emails` | optional | whole number, 0 or more |
+| `left_out.identifiers` | optional | whole number, 0 or more |
+| `left_out.logons` | optional | whole number, 0 or more |
+| `left_out.related` | optional | whole number, 0 or more |
+| `left_out.sensor_ids` | optional | whole number, 0 or more |
+| `logons` | optional | list of objects (up to 20) |
+| `logons[].account` | yes | text, 1 to 200 characters |
+| `logons[].confidence` | yes | one of `authoritative`, `corroborated`, `possible` |
+| `logons[].entity_id` | optional | text |
+| `logons[].first_ms` | yes | whole number, 0 or more |
+| `logons[].hostname` | optional | text, 1 to 128 characters |
+| `logons[].last_ms` | yes | whole number, 0 or more |
+| `logons[].rel` | yes | one of `logged_on`, `active_on` |
+| `logons[].sid` | yes | UUID, lower case |
+| `logons_status` | yes | one of `ok`, `no_permission`, `incomplete` |
+| `merged` | optional | true or false |
+| `name` | optional | text, 1 to 200 characters |
+| `observed_at_ms` | yes | time in milliseconds since 1970 |
+| `outcome` | yes | one of `found`, `none`, `not_ready` |
+| `platform` | optional | text |
+| `related` | optional | list of objects (up to 20) |
+| `related[].confidence` | yes | one of `authoritative`, `corroborated`, `possible` |
+| `related[].direction` | yes | one of `in`, `out` |
+| `related[].entity_id` | yes | text |
+| `related[].kind` | yes | one of `user`, `host` |
+| `related[].name` | optional | text, 1 to 200 characters |
+| `related[].rel` | yes | one of `owns`, `logged_on`, `active_on` |
+| `sensor_ids` | optional | list of UUID, lower case (up to 20) |
+
+### `entity.resolve@2`
+
+Find the user or host behind an email, hostname, IP, sensor, account or cloud ID. outcome says if it is sure; of several it picks none. With hidden_by_scope, something may be hidden.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `cloudsec.get`
+- Optional permission `insight.evt.get`: without it, logons_status is no_permission: an IP address matches only what the inventory says of it now, short account names match less, and at_ms is refused.
+- Refusals: `access_denied`, `cloud_security_not_enabled`, `destination_busy`, `invalid_request`, `time_needs_permission`, `too_many_candidates`
+
+Takes (`EntityResolveInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `at_ms` | no | whole number, 1,000 to 253,402,300,799,000 |
+| `type` | no | one of `email`, `github_user_id`, `github_login`, `entra_object_id`, `okta_user_id`, `gws_user_id`, `aws_arn`, `windows_sid`, `ad_account`, `ad_account_short`, `username`, `sensor_id`, `device_id`, `cloud_instance_id`, `graph_urn`, `serial`, `mac`, `hostname`, `fqdn`, `ip` |
+| `value` | yes | text, 1 to 1,024 characters |
+
+Returns (`EntityResolved`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `approximate` | optional | true or false |
+| `candidates` | yes | list of objects (up to 20) |
+| `candidates[].approximate` | yes | true or false |
+| `candidates[].confidence` | yes | one of `authoritative`, `corroborated`, `possible` |
+| `candidates[].entity_id` | yes | text |
+| `candidates[].kind` | yes | one of `user`, `host` |
+| `candidates[].name` | optional | text, 1 to 200 characters |
+| `candidates[].via_type` | yes | text |
+| `confidence` | optional | one of `authoritative`, `corroborated` |
+| `confirmed_count` | yes | whole number, 0 or more |
+| `entity_id` | optional | text |
+| `freshness` | yes | list of objects (up to 16) |
+| `freshness[].last_success_ms` | optional | whole number, 0 or more |
+| `freshness[].source` | yes | text, 1 to 128 characters |
+| `freshness[].stale` | yes | true or false |
+| `hidden_by_scope` | optional | true or false |
+| `kind` | optional | one of `user`, `host` |
+| `logons_status` | yes | one of `ok`, `no_permission` |
+| `observed_at_ms` | yes | time in milliseconds since 1970 |
+| `outcome` | yes | one of `matched`, `ambiguous`, `possible`, `none`, `not_ready` |
+| `possible_count` | yes | whole number, 0 or more |
 
 ### `event.around@2`
 
@@ -389,7 +558,7 @@ Returns (`EventWindow2`):
 
 ### `http.get@1`
 
-GET a path of a host the policy lists, with the credential of a shared connection. A 404 is an answer, with its status.
+GET a path of a host the policy lists, with the credential of a shared connection. A 404 is an answer, with its status. A redirect is refused.
 
 - Kind: Read
 - Adapter: `http@1`
@@ -410,9 +579,42 @@ Returns (`HttpResponse`):
 | --- | --- | --- |
 | `content_type` | optional | text, up to 256 characters |
 | `json` | optional | any JSON value |
-| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep` |
+| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
+
+### `http.query@1`
+
+POST a search or another read that a shared connection lists under reads. The step gives only what the entry leaves free. Sent again when no answer comes. A 404 is an answer, with its status.
+
+- Kind: Read
+- Adapter: `http@1`
+- Refusals: `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused`
+
+Takes (`HttpQueryInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `entry` | yes | text |
+| `form` | no | object of value, up to 256 entries |
+| `headers` | no | object of text, up to 1,024 characters, up to 8 entries |
+| `json` | no | object |
+| `params` | no | object of text, up to 1,024 characters, up to 16 entries |
+| `query` | no | object of text, up to 1,024 characters, up to 32 entries |
+
+Returns (`HttpResponse`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `content_type` | optional | text, up to 256 characters |
+| `json` | optional | any JSON value |
+| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
+| `status` | yes | whole number, 100 to 599 |
+| `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `ioc.prevalence@1`
 
@@ -439,12 +641,51 @@ Returns (`IocPrevalence`):
 | `hosts_7_30d` | yes | whole number, 0 or more |
 | `seen` | yes | true or false |
 
+### `ip.locate@1`
+
+Tell where IP addresses are and their network, one result per address in order; what is not known is left out. Up to 1,000 per read with few fields, 100 with all.
+
+- Kind: Read
+- Adapter: `lc@1`
+- Permissions: `org.get`
+- Refusals: `ip_data_not_loaded`, `too_many_addresses`
+
+Takes (`IpLocateInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `fields` | no | list of one of `ip`, `scope`, `country_code`, `country`, `continent_code`, `is_eu`, `region`, `city`, `latitude`, `longitude`, `asn`, `as_org` (at least 1, up to 12) |
+| `ips` | yes | list of text |
+
+Returns (`IpLocateResult`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `attribution` | yes | object |
+| `attribution.text` | yes | text, 1 to 120 characters |
+| `attribution.url` | yes | text, 1 to 120 characters |
+| `data_version` | yes | text |
+| `results` | yes | list of objects (up to 1000) |
+| `results[].as_org` | optional | text, 1 to 120 characters |
+| `results[].asn` | optional | whole number, 0 or more |
+| `results[].city` | optional | text, 1 to 120 characters |
+| `results[].continent_code` | optional | text, 1 to 120 characters |
+| `results[].country` | optional | text, 1 to 120 characters |
+| `results[].country_code` | optional | text, 1 to 120 characters |
+| `results[].ip` | optional | text, 1 to 120 characters |
+| `results[].is_eu` | optional | true or false |
+| `results[].latitude` | optional | number |
+| `results[].longitude` | optional | number |
+| `results[].region` | optional | text, 1 to 120 characters |
+| `results[].scope` | optional | one of `public`, `private`, `reserved`, `invalid` |
+
 ### `jira.inspect@1`
 
 Compare a case with its linked Jira issue and plan the next sync step.
 
 - Kind: Read
 - Adapter: `jira@1`
+- Permissions: `investigation.get`
 
 Takes (`TicketLink`):
 
@@ -705,32 +946,42 @@ Returns (`QuotaPlanResult`):
 | `revision` | yes | whole number written as text |
 | `usage` | yes | whole number, 0 to 2,147,483,647 |
 
-### `search.query@1`
+### `search.query@2`
 
-Run a search over a time window, only when it costs nothing; a search that would be billed is refused before it starts.
+Read one page (up to 100 rows) of a search over a time window; pass the cursor back for the next. missing counts what could not be read. A search that would be billed is refused before it starts.
 
 - Kind: Read
 - Adapter: `lc@1`
 - Permissions: `insight.evt.get`
-- Refusals: `search_not_free`
+- Refusals: `access_denied`, `cursor_expired`, `destination_busy`, `invalid_request`, `query_refused`, `search_not_free`
 
-Takes (`SearchInput`):
+Takes (`SearchInput2`):
 
 | Field | Required | Value |
 | --- | --- | --- |
+| `cursor` | no | text, up to 6,144 characters |
 | `end_ms` | yes | time in milliseconds since 1970 |
 | `limit` | no | whole number, 1 to 100 |
 | `query` | yes | text, 1 to 8,192 characters |
 | `start_ms` | yes | time in milliseconds since 1970 |
 | `stream` | no | one of `event`, `detect`, `audit` |
 
-Returns (`SearchResult`):
+Returns (`SearchResult2`):
 
 | Field | Always there | Value |
 | --- | --- | --- |
 | `count` | yes | whole number, 0 or more |
-| `partial` | yes | true or false |
+| `cursor` | yes | text, up to 6,144 characters |
+| `missing` | yes | object |
+| `missing.large_events` | yes | whole number, 0 or more |
+| `missing.large_rows` | yes | whole number, 0 or more |
+| `missing.other` | yes | whole number, 0 or more |
+| `missing.other_reasons` | yes | list of text (up to 8) |
+| `missing.read_errors` | yes | whole number, 0 or more |
+| `missing.too_slow` | yes | whole number, 0 or more |
+| `missing.unreadable` | yes | whole number, 0 or more |
 | `rows` | yes | list of objects (up to 100) |
+| `stopped` | yes | one of `end`, `limit`, `time`, `cut` |
 
 ### `sensor.count@1`
 
@@ -921,23 +1172,30 @@ Returns (`CaseEntityResult`):
 | `value` | yes | text, 1 to 1,024 characters and 4,096 bytes |
 | `verdict` | optional | one of `malicious`, `suspicious`, `benign`, `unknown`, `informational` |
 
-### `cases.create@1`
+### `cases.create@2`
 
-Open a case, or return the case that already holds the detection.
+Open a case, or return the case that already holds the detection. The case shows the detection as the workflow gave it: it is not compared with the stored one.
 
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `ext.request`
 - A lost reply is looked up with `cases.receipt@2`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `ambiguous_detection`, `destination_busy`, `gateway_refused`, `operation_conflict`, `request_refused`, `tenant_inactive`
 
 Takes (`CaseInput`):
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `ai_client` | no | text |
-| `ai_session_id` | no | text |
+| `ai_client` | no | text, up to 256 characters |
+| `ai_session_id` | no | text, up to 256 characters and 1,024 bytes |
 | `detection` | no | object |
-| `severity` | no | text |
+| `detection.cat` | yes | text, 1 to 512 characters and 2,048 bytes |
+| `detection.detection_id` | yes | text, 1 to 128 characters |
+| `detection.hostname` | no | text, up to 512 characters and 2,048 bytes |
+| `detection.priority` | no | whole number, 0 to 2,147,483,647 |
+| `detection.sid` | no | text, up to 128 characters and 512 bytes |
+| `detection.source` | no | text, up to 256 characters and 1,024 bytes |
+| `severity` | no | one of `critical`, `high`, `medium`, `low`, `info` |
 | `summary` | yes | text |
 
 Returns (`CaseCreateResult`):
@@ -1081,7 +1339,7 @@ Returns (`CaseUpdateResult`):
 
 ### `http.send@1`
 
-POST, PUT, PATCH or DELETE to a host the policy lists, with a shared connection's credential. A lost reply is resent only if the connection names an idempotency_header.
+POST, PUT, PATCH or DELETE json, text or a form to a host the policy lists, with a shared connection's credential. A lost reply is resent only if the connection has an idempotency_header.
 
 - Kind: Write
 - Adapter: `http@1`
@@ -1092,6 +1350,7 @@ Takes (`HttpSendInput`):
 
 | Field | Required | Value |
 | --- | --- | --- |
+| `form` | no | object of value, up to 256 entries |
 | `headers` | no | object of text, up to 1,024 characters, up to 8 entries |
 | `json` | no | any JSON value |
 | `method` | yes | one of `POST`, `PUT`, `PATCH`, `DELETE` |
@@ -1106,9 +1365,11 @@ Returns (`HttpResponse`):
 | --- | --- | --- |
 | `content_type` | optional | text, up to 256 characters |
 | `json` | optional | any JSON value |
-| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep` |
+| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `jira.sync@1`
 
@@ -1116,6 +1377,7 @@ Copy a case's status or comment to its linked Jira issue, once.
 
 - Kind: Write, needs approval
 - Adapter: `jira@1`
+- Permissions: `ext.request`, `investigation.get`, `investigation.set`
 - A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`TicketSync`):

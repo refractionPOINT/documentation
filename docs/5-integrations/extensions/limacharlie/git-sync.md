@@ -76,7 +76,10 @@ records, so Git Sync deploys them like any other hive. Turn on the hives you
 keep in Git: `workflow` (drafts naming a package and its profiles),
 `workflow_policy` (grants and live controls), `workflow_table`,
 `workflow_connection` and `workflow_library`. All default to off, in both
-`sync_hives` and `export_hives`.
+`sync_hives` and `export_hives`. To pull a new or changed
+`workflow_connection`, the Git Sync key must be able to read every Secret
+that the connection names; see
+[Shared connections](../../../3-detection-response/workflows/governance.md#shared-connections).
 
 **Writing an enabled `workflow_policy` activates the workflow.** No other
 call is needed. Publish the package to each organization before the pull
@@ -115,6 +118,12 @@ rule. It also warns when an emergency stop keeps a workflow it synced from
 running, and gives the stop ID to lift. The warnings, at most 20, are in the
 reply to the sync and in its `apply` event, as `warnings`. They do not fail
 the sync.
+
+Git Sync cannot create or change a D&R rule that starts a workflow in another
+organization (`org` in the `start workflow` action): its key works in one
+organization only. It leaves such a rule alone when it is already saved with
+the same content. Push the rule with the CLI first. See
+[Save the rule in each tenant](../../../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant).
 
 ## Repository structure
 
@@ -333,7 +342,7 @@ A pull or push you run by hand returns its outcome to you: a toast in the web ap
 
 `status` is `ok` on `apply` and `export`, `failed` on a failure, and `partial` on an `apply_failed` whose pull applied every record it could but not all of them (see [Records the platform refuses](#records-the-platform-refuses)).
 
-An `apply` event has two lists. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
+An `apply` event has two lists of records. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
 
 A failure event carries the same error text a caller would get, plus where the run failed. It never contains the SSH key. `error` is the message, and `stage` is one of:
 

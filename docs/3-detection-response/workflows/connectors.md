@@ -4,17 +4,17 @@ description: Discover the exact versioned provider operations supported by a Wor
 
 # Operation catalog
 
-In **Workflows**, open **All workflows**, then the **More actions** menu (three
-dots), and select **Operation catalog**. Search for an operation and check
-its inputs, outputs, approval requirement and receipt support before adding it
-to a project.
+In **Workflows**, open **All workflows**, select **More actions** and then
+**Operation catalog**. Search for an
+operation and check its inputs, outputs, approval requirement and receipt
+support before adding it to a project.
 
 `limacharlie workflow catalog` prints the same list, with the limits of your
 region. Without an account, or with `--offline`, it prints the catalog that
-ships with the CLI. `limacharlie workflow schema cases.create@1` shows one
+ships with the CLI. `limacharlie workflow schema cases.create@2` shows one
 operation offline: its inputs and outputs, the permissions of the API key,
 the extension that the policy must grant, its limits, refusals and failures.
-Without `@1` it shows the newest version. See [Actions and connectors](actions.md) for how to declare and grant
+Without `@2` it shows the newest version. See [Actions and connectors](actions.md) for how to declare and grant
 an operation.
 
 ## Native operations
@@ -27,12 +27,15 @@ an operation.
 | `sensor.isolate@1` | Write, needs approval | [Isolate a sensor](actions.md#isolate-and-tag-a-sensor) from the network |
 | `sensor.rejoin@1` | Write | Return an isolated sensor to the network |
 | `sensor.tag@1` | Write, needs approval for `acl:` and `lc:` tags | Add or remove tags on a sensor |
-| `detection.get@1` | Read | [Read a detection](actions.md#detections-events-and-searches) by its ID |
+| `detection.get@1` | Read | [Read a detection](actions.md#detections-events-and-searches) by its ID, with the event that the rule matched |
 | `event.around@2` | Read | [Read the sensor's events closest to a detection](actions.md#detections-events-and-searches), and how far they reach |
-| `search.query@1` | Read | Run a search over a time window, only when it is free |
+| `search.query@2` | Read | Read a search over a time window page by page, only when it is free |
 | `ioc.prevalence@1` | Read | Count the hosts that saw an indicator, in four time windows |
+| `ip.locate@1` | Read | [Tell where IP addresses are](actions.md#where-ip-addresses-are) and whose network they belong to, for up to 1,000 addresses in one read |
 | `lookup.get@1` | Read | Read one entry of a lookup |
-| `entity.resolve@1` | Read | Look up a hostname or sensor ID in the organization's current Cloud Security index through `lc@1` |
+| `entity.resolve@2` | Read | [Find the person or machine](actions.md#people-and-machines) behind an email address, hostname, IP address, sensor, account or cloud ID |
+| `entity.get@1` | Read | Read what belongs to a person or machine: addresses, sensors, logons, cloud records, MFA and admin roles |
+| `entity.activity@1` | Read | Read the recent flagged email, detections, sensors and open findings of a person or machine |
 | `mail.message@2` | Read | Get a message identity, verdict, mailbox and update time from Email Security, and `found: false` for a message the organization does not have, or has no longer |
 | `mail.message@3` | Read | The same as `mail.message@2`, with the sender and the subject as the message claims them |
 | `mail.copies@1` | Read | [List up to 200 copies](actions.md#quarantine-every-copy-of-an-email) of one email in the organization's mailboxes |
@@ -51,7 +54,7 @@ an operation.
 | `okta.suspend@1` | Write, needs approval | [Request an account suspension](actions.md#review-an-account-suspension) after approval |
 | `jira.inspect@1` | Read | Compare one status or public comment on a linked case and Jira issue |
 | `jira.sync@1` | Write, needs approval | [Apply an approved change](actions.md#sync-a-linked-case-and-jira-issue) in the selected direction |
-| `cases.create@1` | Write | Create a case once per business key |
+| `cases.create@2` | Write | Create a case once per business key, with what the workflow knows of the detection |
 | `cases.receipt@2` | Read | Look up a case created earlier with a business key, with `found: false` for a key without a receipt |
 | `cases.list@1` | Read | List one page of the cases created in a time range |
 | `cases.find_by_entity@1` | Read | List up to 100 cases that hold an entity, such as an IP, a hash or a user |
@@ -68,39 +71,18 @@ an operation.
 | `notify.fleet@1` | Write | Send a notice that a workflow needs attention, with a link to the page of all organizations |
 | `ai.ask@1` | Read | [Ask an AI agent](requests.md#ask-an-ai-agent) of the organization one question, with `w.ask` |
 | `http.get@1` | Read | [Read from an outside HTTPS service](http.md) with a shared connection's credential |
+| `http.query@1` | Read | [Send a search or another read by `POST`](http.md#reads-sent-by-post) that the connection lists as an entry |
 | `http.send@1` | Write | [Send to an outside HTTPS service](http.md): `POST`, `PUT`, `PATCH` or `DELETE` |
 
 These are all the operations there are today. A credential for another service
-does not add one: reach other services with `http.get@1` and `http.send@1`. The
+does not add one: reach other services with `http.get@1`, `http.query@1` and
+`http.send@1`. The
 [operation reference](operation-reference.md) lists the arguments, results,
 limits, permissions and refusals of each one.
 
-An operation keeps its version. A change of what an operation does comes as
-a new version next to the old one, and a project picks one of them.
-
-## Resolve a host
-
-Use `entity.resolve@1` with Cloud Security enabled and an identity that has
-`cloudsec.get`. Pass one identifier, such as `{"type":"hostname","value":"desk-42"}`.
-For `sensor_id`, use the sensor's lowercase UUID.
-
-Include `index_ready`, `match_count`, `possible_count`, `entity_id` and
-`observed_at_ms` in your read projection. You get an entity ID only when
-the index is ready and exactly one strong match exists. Possible matches
-never supply an ID. If a later observation has an empty ID, your workflow
-can keep the last known identity and record the new observation separately.
-
-Use `confidence` (`direct`, `corroborated` or `none`) and `approximate` to
-decide whether to act. `stale_source_count` covers all contributing sources,
-including those for possible matches. A failed lookup means the evidence
-is unavailable. A successful lookup with zero matches means the index
-returned no strong candidate.
-
-The lookup uses current data, even for older events. Keep the event time
-and whether it came from a backfill in your workflow input. If you count
-backfills separately, use the event time for those counts and store the
-prior identity in your own workflow state. Replaying a
-captured read preserves its original lookup time in `observed_at_ms`.
+A change of what an operation does comes as a new version, such as
+`entity.resolve@2`. The catalog lists the versions that the service offers
+now, and a project names the version it uses.
 
 ## Read a catalog entry
 
@@ -111,17 +93,22 @@ Each entry in the catalog has:
 - `receipt`: whether a write can be looked up after a lost reply, and with
   which operation,
 - `permissions`: what the identity needs,
+- `limits`, for some operations: sizes that the operation keeps to, such as
+  the bytes of each field in an answer of `ip.locate@1`; see
+  [Where IP addresses are](actions.md#where-ip-addresses-are),
 - `refusals`: the reasons the destination may give when it refuses the read
   or the write. See [When a destination refuses](actions.md#when-a-destination-refuses).
 
 `lc@1`, `cases@1` and `feedback@1` use the policy's `identity`. `okta@1`,
 `jira@1` and `http@1` use a [shared connection](actions.md#connections).
+`jira@1` needs the policy's `identity` as well: without it, the policy is
+refused with `REFERENCE_INVALID` on `identity`.
 
 ## Use another service
 
 An activity has no network access, and a policy cannot add an operation.
-To reach another HTTPS service, use [`http.get@1` and `http.send@1`](http.md)
-with a connection the policy grants. You can also involve another system
+To reach another HTTPS service, use [`http.get@1`, `http.query@1` and
+`http.send@1`](http.md) with a connection the policy grants. You can also involve another system
 without calling it:
 
 - **It starts the workflow.** Send a [signed webhook](triggers.md#signed-webhooks)
@@ -130,4 +117,4 @@ without calling it:
   [send the signal](operations.md#send-a-signal) with an API key, or
   [answer by its own reference](requests.md#answer-from-another-system).
 - **It acts on the result.** Write the result to a [table](data.md#shared-tables)
-  and read it with the API, or create a case with `cases.create@1`.
+  and read it with the API, or create a case with `cases.create@2`.

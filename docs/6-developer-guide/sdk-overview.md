@@ -52,13 +52,13 @@ See [Compressed Responses](sdks/python-sdk.md#compressed-responses) in the Pytho
 
 ## Docker Image
 
-The CLI is also available as a Docker image on DockerHub (<https://hub.docker.com/r/refractionpoint/limacharlie>). Use the tag `5` for the newest version 5, or a full version such as `5.26.0`. The tag `latest` is still version 4.11.3, which takes the [v4 commands](sdks/python-sdk-v4.md), not the commands on this page.
+The CLI is also available as a Docker image on DockerHub (<https://hub.docker.com/r/refractionpoint/limacharlie>). Use the tag `5` for the newest version 5, or a full version such as `5.38.0`. The tag `latest` is still version 4.11.3, which takes the [v4 commands](sdks/python-sdk-v4.md), not the commands on this page.
 
 ```bash
 docker run --rm -e LC_OID -e LC_API_KEY refractionpoint/limacharlie:5 auth whoami
 
 # Using a specific version (the Docker image tag matches the CLI version)
-docker run --rm -e LC_OID -e LC_API_KEY refractionpoint/limacharlie:5.26.0 auth whoami
+docker run --rm -e LC_OID -e LC_API_KEY refractionpoint/limacharlie:5.38.0 auth whoami
 
 # If you already have a credential file locally, you can mount it inside the Docker container
 docker run --rm -v ${HOME}/.limacharlie.d/config.yaml:/root/.limacharlie.d/config.yaml:ro refractionpoint/limacharlie:5 auth whoami
@@ -86,7 +86,7 @@ When you know the group, add `--help` to it to list its commands, for example `l
 
 ## Command index
 
-These are the main command groups, as of version 5.26.0. Run `limacharlie --version` to see which version you have, and `limacharlie --help` for the full list.
+These are the main command groups, as of version 5.38.0. Run `limacharlie --version` to see which version you have, and `limacharlie --help` for the full list.
 
 ### Account and setup
 
@@ -143,6 +143,7 @@ These are the main command groups, as of version 5.26.0. Run `limacharlie --vers
 | `case` | Work on cases | [Cases](../5-integrations/extensions/limacharlie/cases.md) |
 | `feedback` | Ask a person to approve, acknowledge or answer | [Feedback](../5-integrations/extensions/limacharlie/feedback.md) |
 | `playbook` | Manage playbooks | [Playbooks](../5-integrations/extensions/limacharlie/playbook.md) |
+| `workflow` | Create, test, publish and inspect workflows | [Workflows](../3-detection-response/workflows/index.md) |
 
 ### Protection products
 
@@ -151,6 +152,7 @@ These are the main command groups, as of version 5.26.0. Run `limacharlie --vers
 | `app-control` | Control which applications can run | [App Control](../5-integrations/extensions/limacharlie/app-control.md) |
 | `network-control` | Manage the host firewall policies and rules | [Network Control](../5-integrations/extensions/limacharlie/network-control.md) |
 | `mitigation` | Apply and revert mitigations on hosts | [Mitigations](../5-integrations/extensions/limacharlie/mitigations.md) |
+| `host-posture` | Check hosts for misconfigurations, and manage the rules | [Host Posture](../5-integrations/extensions/limacharlie/host-posture.md) |
 | `deception` | Manage decoys and read their hits | [Deception](../5-integrations/extensions/limacharlie/deception.md) |
 | `vulnerability` | Read vulnerabilities by CVE or by host, and start a scan | [Vulnerability Reporting](../5-integrations/extensions/limacharlie/vulnerability-reporting.md) |
 | `cloudsec` | Cloud Security: findings, inventory, entities and code security | [Cloud Security CLI](../cloud-security/cli.md) |

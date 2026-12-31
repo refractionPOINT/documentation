@@ -430,6 +430,7 @@ nav:
       - Overview: 3-detection-response/workflows/index.md
       - Quickstart: 3-detection-response/workflows/quickstart.md
       - Workflow Projects: 3-detection-response/workflows/projects.md
+      - Python Packages: 3-detection-response/workflows/packages.md
       - Write a Workflow: 3-detection-response/workflows/language.md
       - When a Step Fails: 3-detection-response/workflows/failures.md
       - Tests & Local Runs: 3-detection-response/workflows/testing.md

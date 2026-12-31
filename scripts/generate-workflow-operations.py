@@ -53,7 +53,7 @@ This page lists every operation of the catalog: what a step passes in `args`,
 what the step's value holds, and the limits of each field. It is generated
 from the catalog that ships with the `limacharlie` Python package. The type
 names in parentheses are those that `limacharlie workflow schema TYPE` prints, and
-`limacharlie workflow schema cases.create@1` prints one operation offline. See
+`limacharlie workflow schema cases.create@2` prints one operation offline. See
 [Operation catalog](connectors.md) for what each operation is for, and
 [Actions and connectors](actions.md) for how to declare and grant one.
 
@@ -61,7 +61,8 @@ names in parentheses are those that `limacharlie workflow schema TYPE` prints, a
   *optional* may be absent, never `null`: read it with `.get()`.
 - **Permissions** are those the policy's `identity` needs. Operations of
   `http@1`, `okta@1` and `jira@1` use the credential of a
-  [connection](actions.md#connections) instead.
+  [connection](actions.md#connections) instead. `jira@1` also uses the
+  policy's `identity`, for the LimaCharlie case.
 - **Refusals** are the reasons the destination may give when it refuses for
   good. The step fails at once, and its retry does not apply. A
   `Fault("failed", code)` in a test takes only these codes. See
@@ -166,11 +167,11 @@ def rows(defs, schema, prefix="", depth=0):
         path = f"{prefix}{field}"
         out.append((path, field in required, describe(defs, sub)))
         _, inner = resolve(defs, sub)
-        if inner.get("type") == "object" and "properties" in inner and depth < 1:
+        if inner.get("type") == "object" and "properties" in inner and depth < 2:
             out += rows(defs, sub, path + ".", depth + 1)
         if inner.get("type") == "array":
             _, item = resolve(defs, inner.get("items", {}))
-            if item.get("type") == "object" and "properties" in item and depth < 1:
+            if item.get("type") == "object" and "properties" in item and depth < 2:
                 out += rows(defs, inner["items"], path + "[].", depth + 1)
     return out
 
@@ -208,6 +209,8 @@ def generate():
             facts = [f"- Kind: {kind(op)}", f"- Adapter: `{op['adapter']}@1`"]
             if op.get("permissions"):
                 facts.append("- Permissions: " + ", ".join(f"`{p}`" for p in op["permissions"]))
+            for permission, without in sorted(op.get("optional_permissions", {}).items()):
+                facts.append(f"- Optional permission `{permission}`: {without[0].lower()}{without[1:]}")
             if op["kind"] == "effect":
                 if op.get("lookup"):
                     facts.append(f"- A lost reply is looked up with `{op['lookup']}`, see {RECONCILE}")

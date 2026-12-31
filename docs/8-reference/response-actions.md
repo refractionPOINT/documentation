@@ -582,7 +582,7 @@ For detailed configuration options, see [D&R-Driven AI Sessions](../9-ai-session
 
 ### start workflow
 
-Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md), or queues the event for the run that owns its key. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL cannot start a workflow. Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
+Experimental. Starts one run of a [workflow](../3-detection-response/workflows/index.md), or queues the event for the run that owns its key. It needs no `report` and works on every target. The workflow's policy must list this rule in `dr_rules`, and the rule's writer needs `workflow.exec`. A match on an event restricted by a resource ACL starts a workflow only when the rule's `acl_scopes` covers every scope on it, by name or with `*` through the scopes of the rule's author; otherwise the start is refused with `acl_restricted`. Content that couldn't be read for its scopes never starts one; see [From a D&R rule](../3-detection-response/workflows/triggers.md#from-a-dr-rule). Where the action is disabled, saving the rule fails with `start workflow is not enabled in this environment`.
 
 ```yaml
 - action: start workflow
@@ -602,9 +602,9 @@ Experimental. Starts one run of a [workflow](../3-detection-response/workflows/i
 | `key` | Batches events per entity: the event joins the run that owns this key in the source organization, or starts one. 1 to 256 bytes with no control characters, used exactly as rendered. A key that renders empty fails the action. Saving the rule fails when the key's fixed text can never be valid, such as the newline a YAML `\|` block adds. |
 | `delay` | `0s` to `168h` in whole seconds. A new keyed run waits this long while its queue fills. White space around the value is ignored. |
 | `flush` | `true`, `false`, or a template rendering `true`, `false` or nothing. The start is due now and wakes the owner of its key. |
-| `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, and the home policy must list the rule's organization in `source_orgs`. |
+| `org` | A literal organization ID. Starts the workflow in that home organization, in the same region, instead of the rule's own. The writer needs `workflow.exec` there too, so an organization API key cannot save the rule: see [Save the rule in each tenant](../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant). The home policy must list the rule's organization in `source_orgs`. |
 
-On `target: detection` the detection's fields are at the top level (`.priority`, `.routing.hostname`, `.detect_id`, `$path: priority`), and its original event is under `detect/`. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
+On `target: detection` the detection's fields are at the top level (`.priority`, `.routing.hostname`, `.detect_id`, `$path: priority`), and its original event is under `detect/`. A detection has `priority` only when its rule set it, and a `$path` has no default. So put this example in a rule that matches only such detections, with `op: exists` and `path: priority`. Otherwise the start is refused with `inputs_missing`. See [Workflow triggers](../3-detection-response/workflows/triggers.md#from-a-dr-rule).
 
 ---
 

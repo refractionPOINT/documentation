@@ -37,9 +37,9 @@ async def main(w, event):
                             "json": {"title": event["title"], "host": event["host"]}},
                       operation_key=event["detect_id"])
     try:
-        await w.effect("open_ticket", ticket, timeout_s=60)
+        await w.effect("open_ticket", ticket, timeout_s=300)
     except Failed as failure:
-        case = w.intent("describe_case", "cases.create@1", connection="cases", target=event["host"],
+        case = w.intent("describe_case", "cases.create@2", connection="cases", target=event["host"],
                         args={"severity": "high", "summary": event["title"]},
                         operation_key=w.run_id)
         opened = await w.effect("open_case", case, timeout_s=30)
@@ -127,7 +127,7 @@ Any other reason ends the run as it does without a handler.
 | What happened | What happens instead |
 | --- | --- |
 | A write may have happened: a timeout, 3xx, 408 or 5xx after sending, a lost connection, a refused resend | The step waits for a person (`needs_resolution`) |
-| A person denied the change | `except Denied`, or `blocked` |
+| A person denied the change | `except Denied`, or `blocked`. Always `blocked` when the [policy no longer allows the run](operations.md#when-the-policy-changed-while-the-run-waited). |
 | A person denied the same change earlier in the run (`denied_by_person`) | The run fails |
 | A person denied, or cancelled a child, somewhere below a map, group or child | The run ends as it would without a handler. A parent cannot ask again for what a person refused in a child. |
 | Nobody answered an approval, signal or collect, or a child timed out | `except NoAnswer`, or `timed_out` |
@@ -188,7 +188,7 @@ async def ask_reputation(w, alert):
     try:
         found = await w.read("reputation", "reputation",
                              args={"path": "/v1/ip/{ip}", "params": {"ip": alert["ip"]}},
-                             timeout_s=30, retry={"max_attempts": 3, "backoff_s": 5})
+                             timeout_s=120, retry={"max_attempts": 3, "backoff_s": 5})
     except Failed as failure:
         return {"known": False, "missing": failure.reason, "answer": {}}
     return {"known": True, "missing": "", "answer": found}
@@ -196,9 +196,9 @@ async def ask_reputation(w, alert):
 
 @workflow
 async def main(w, alert):
-    reputation = await w.group("ask_reputation", fn=ask_reputation, inputs=alert, timeout_s=180)
+    reputation = await w.group("ask_reputation", fn=ask_reputation, inputs=alert, timeout_s=600)
     verdict = await w.activity("decide", "decide", {"alert": alert, "reputation": reputation})
-    case = w.intent("describe_case", "cases.create@1", connection="cases", target=alert["host"],
+    case = w.intent("describe_case", "cases.create@2", connection="cases", target=alert["host"],
                     args={"severity": verdict["severity"], "summary": verdict["summary"]},
                     operation_key=w.run_id)
     opened = await w.effect("open_case", case, timeout_s=30)
@@ -300,9 +300,13 @@ A run that handled a failure ends `completed`, not plain green:
 A failure that no handler catches ends the run. Two things report it:
 
 - Every top-level run that ends `failed`, `timed_out` or `blocked` emits
-  `workflow_run_failed` into the `deployment` stream, with no setting. A
+  `workflow_run_failed` into the `deployment` stream, with no setting. A run
+  that a person denied is [no failure](operations.md#a-run-that-a-person-denied)
+  and emits nothing. A
   child's failure shows in its parent. A run whose action has an outcome that
-  nobody knows has not failed: it emits `workflow_run_unclear`.
+  nobody knows has not failed: it emits `workflow_run_unclear`. A ready D&R
+  rule on these and the other events is in
+  [Hear about failures without a channel](operations.md#hear-about-failures-without-a-channel).
 - With `monitor.failures` and `monitor.channel` in the policy, one message
   per failed run goes to a [Feedback](../../5-integrations/extensions/limacharlie/feedback.md)
   channel. The policy also needs `identity`, and
@@ -311,19 +315,28 @@ A failure that no handler catches ends the run. Two things report it:
   See [Monitors](governance.md#monitors-and-health-thresholds).
 
 Set both the handler and the alert. The alert reports what no handler can
-catch: a denial, a revoked permission, an unknown outcome, and a failure in
-the handler itself. `limacharlie workflow init` writes
+catch: a revoked permission, an unknown outcome, and a failure in the
+handler itself. A denial by a person is
+[no failure](operations.md#a-run-that-a-person-denied) and sends nothing:
+handle it with `except Denied` where a handler can catch it. A denial below
+a map, group or child, or one made after the policy changed, ends the run
+`blocked` with `denied`, and no handler sees it. Find such runs with
+`workflow run list --state blocked`. `limacharlie workflow init` writes
 `deployment/grants.json`, a start for the policy with `monitor.failures`,
 `monitor.approvals` and the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
 what you don't need: `workflow render` refuses the file while it still has
-the placeholders. In the console, under **Workflows**, open **Settings**, then
-**Monitors**, and select the workflow. Turn on **Alert on failed runs** and
-choose a **Notification channel (optional)**: without a channel, no message
-goes out. A workflow shows "nobody is told when this fails" unless
-a message would really go out: the channel, the identity and the Feedback
-grant are all set, and Feedback can deliver to the channel. Health has
-`failure_alert_configured` for it. That flag does not check the secret that the identity names, so keep that secret in
-place: without it, no message goes out.
+the placeholders. The console's activation form does not set an alert: a
+workflow activated there tells nobody when a run fails until its policy has
+`monitor.failures` and `monitor.channel`. In the console, **Settings** >
+**Monitors** shows which workflows have alerts. Select a workflow there to turn
+on **Alert on failed runs** and choose a **Notification channel (optional)**:
+without a channel, no message goes out. A message goes out only when
+the channel, the identity and the Feedback grant are all set, and Feedback can
+deliver to the channel. Health has `failure_alert_configured` for it. That flag checks neither the secret that the identity names nor the output
+behind the channel, so keep both in place: without them, no message goes out.
+A D&R rule on
+[`workflow_message_undelivered`](operations.md#when-a-message-to-somebody-is-lost)
+tells you when an alert reached nobody.
 
 The handler's own message has no rate limit: during an outage, it sends one
 message per run. The policy alert has one.
@@ -381,6 +394,6 @@ fails nothing. See [Tests and local runs](testing.md).
 
 ## Older packages
 
-To use `except Failed` in a workflow built before it existed, lock and build
-it again with a current `limacharlie` CLI. Until then, the old package keeps
-running as it is.
+To use `except Failed` in a workflow built before it existed, run
+`limacharlie workflow lock --upgrade` with a current CLI and build it again.
+Until then, the old package keeps running as it is.

@@ -126,9 +126,9 @@ gets fixed values, so its expected outputs stay the same.
   reads the key `"0"`.
 
 Older packages keep the rules they were built with and keep running. To use
-these rules, lock and build the project again with a current `limacharlie` CLI.
-A `workflow-tool` that you installed from files must be replaced first with
-[`workflow tool install`](projects.md#set-up).
+these rules, [update the project](projects.md#update-a-project) with
+`limacharlie workflow lock --upgrade` and build it again. If you installed `workflow-tool` from files, first
+[install the newest one](projects.md#without-downloads).
 
 ## Step types
 
@@ -153,7 +153,10 @@ A `workflow-tool` that you installed from files must be replaced first with
 `timeout_s` is a literal number of seconds, 1 to 2,592,000 (30 days). Reads,
 effects, flags and table steps default to 10 seconds. `w.ask` defaults to 60,
 its most. An activity defaults to
-its `timeout_seconds` in `workflow.toml` and cannot be given more. Every other
+its `timeout_seconds` in `workflow.toml` and cannot be given more. How fast an
+activity computes depends on what else runs on the same machine, so set its
+`timeout_seconds` to at least three times what it takes when it runs alone,
+such as in a test. Every other
 step that waits needs one. The run's own deadline still applies, 24 hours unless
 the policy sets [`limits.run_seconds`](governance.md#run-limits). The step ID is
 what you see in run history, the canvas, `run io`, test failures and suite
@@ -228,6 +231,8 @@ the files of the package works.
 | `ctx.log(level, message, fields)` | Write a log line. It is kept only when the policy captures `activity.log`. |
 | `ctx.clock` | The time at which the step was scheduled, in milliseconds since 1970 |
 | `ctx.random` | A Python `random.Random` with its own seed for each run, step and `map` item |
+| `ctx.utc(ms=None)` | `ctx.clock`, or another time in milliseconds, as text such as `2026-12-30T05:40:12Z` |
+| `ctx.printable(text, max_bytes=None, *, quote=False)` | Text that others wrote, made safe for people to read |
 
 **Time and random numbers.** Use `ctx.clock` and `ctx.random` instead of `time`,
 `datetime.now` and `random`. A test and a replay then get the same values again.
@@ -237,11 +242,39 @@ the files of the package works.
   when that item started. Waiting for a sandbox does not change it.
 - A retry gets a new `ctx.clock`, but the same random numbers. An ID that you
   make with `ctx.random` stays the same when the step runs again.
+- `ctx.utc()` writes `ctx.clock` as UTC text, and `ctx.utc(ms)` writes another
+  time. Fractions of a second are dropped. A time outside the years 1 to 9999,
+  such as microseconds passed by mistake, a bool or a text raises
+  `ValueError`.
 - The sandbox runs in UTC and has no system time zone data. For
   `zoneinfo.ZoneInfo("Europe/Paris")`, add the `tzdata` package to the
   project's [dependencies](projects.md#dependencies): `zoneinfo` reads it
   when the system has none. A local test uses your machine's data, so it
   passes without `tzdata` and the release then fails.
+
+**Text that others wrote.** A command line, a file name or an email subject
+can hide characters that turn the text around or that nobody sees.
+`ctx.printable(text)` makes such text safe to put in a message or a case:
+
+- Each character that nobody sees, or that changes the direction of the text,
+  becomes a space. Letters of every language and emoji stay.
+- The result is one line. With `quote=True` it keeps its lines and starts each
+  with `>` and a space, so the text reads as a quote in Markdown.
+- `max_bytes`, a whole number of at least 16, is the most UTF-8 bytes of the
+  whole result. Any other value raises `ValueError`. A longer result ends in
+  `(cut)`, and no character is cut in half.
+- It removes characters, nothing more: Markdown and links in the text still
+  work where you show it.
+
+```python
+note = "Command line:\n" + ctx.printable(cmd, 2000, quote=True)
+```
+
+Only an activity has `ctx`, so a flow can't call `ctx.utc` or
+`ctx.printable`. They call nothing and count toward no limit. They
+give the same result in a replay and in a test. The one exception: a local
+test on another Python version can treat a very new Unicode character
+differently from the sandbox.
 
 **Reads.** `key` names a read within the step, so a retry of the step reuses the
 result it already has. Always use a key with the same `args`. The result of one
@@ -258,7 +291,7 @@ refusal's reason, such as `access_denied`, and `retry` does not apply.
 | --- | --- |
 | `ctx.read` and `ctx.log` calls in one attempt | 65 together, at most 16 of them reads |
 | Keys in one step | 8, and at most the `max_calls` of each read. A key counts once, however many attempts use it. |
-| One read | A key of 1 to 128 bytes, and `args` of 8 KiB |
+| One read | A key of 1 to 128 bytes, and `args` of 8 KiB, or 64 KiB for `ip.locate@1` |
 | `level` of a log line | `debug`, `info`, `warning` or `error` |
 | `message` of a log line | 16 KiB |
 | `fields` of a log line | 64 fields. A value is text, a number, a boolean or `None`, not a list or a dict. A name is at most 64 bytes and does not say that it holds a secret, such as `password` or `token`. |
@@ -269,11 +302,10 @@ Log one summary, not one line per item: a recording keeps only
 
 ### Page through a list
 
-`sensor.list@2`, `adapter.list@1` and `cases.notes@1` return one page at a
-time. A flow cannot loop, so read the pages in an activity with `ctx.read`
-and pass each page's `cursor` back until it is empty. `search.query@1` has no
-cursor: it returns at most 100 rows, and `partial: true` says that more
-matched. Narrow the query or the time window instead.
+`sensor.list@2`, `adapter.list@1`, `cases.notes@1` and `search.query@2`
+return one page at a time. A flow cannot loop, so read the pages in an
+activity with `ctx.read` and pass each page's `cursor` back until it is empty.
+See [Read a search in pages](actions.md#read-a-search-in-pages).
 
 ```toml
 [reads.sensors]
@@ -346,7 +378,7 @@ What an activity step reports, and when it is retried:
 | The destination refused a `ctx.read` | `failed`, the [refusal's reason](actions.md#when-a-destination-refuses) | never |
 | The sandbox was lost while the code ran, and again on the platform's reruns | `failed`, `lease_expired` | `lost` |
 | Three sandboxes in a row failed to start, and again on the platform's reruns | `failed`, `infrastructure` | `lost` |
-| The code ran out of memory (`MemoryError`) | `failed`, `oom` | never |
+| The code used more memory than its class has: Python raised `MemoryError`, or the sandbox was stopped for it | `failed`, `oom` | never |
 | The code ran past its timeout | `failed`, `timeout` | never |
 | The run reached its deadline first | `timed_out`, `deadline` | never |
 
@@ -369,12 +401,18 @@ with the same attempt number, the same inputs, the same `ctx.clock` and
 random numbers, and the answers to the reads that the lost attempt already
 made. A read that was still under way can be sent again. Only a step whose
 code had not delivered its result yet runs again: a delivered result counts
-once. It does this at most twice per step,
-after 1 minute and then after 2 more, and only when that still fits before the step's and the
-run's deadlines. These reruns don't count against `max_attempts` or the
+once. It does this at most twice per step: the first time at once, the
+second after 1 minute, and only when that still fits before the step's and
+the run's deadlines. These reruns don't count against `max_attempts` or the
 policy's `max_activity_attempts`. The run's history shows them as `ready` with
 the reason `platform_rerun`. If the reruns are lost too, the step fails as the
 table says, and your `retry` applies.
+
+Code that ends its own process, with `os._exit` or a crash in a package in C,
+is not lost: the step fails with `user_error` and the class `ProcessEnded`, and
+the platform doesn't run it again. See
+[Why a run failed](operations.md#why-a-run-failed). When the platform can't
+tell whether the code ended by itself, it treats the step as lost.
 
 The platform never reruns what your code did: an exception, a `MemoryError`, a
 timeout, an output that is too large, a module that did not import, or a
@@ -417,7 +455,7 @@ async def main(w, event):
     submit = w.intent("submit", "http.send@1", connection="sandbox", target=event["sha256"],
                       args={"method": "POST", "path": "/v1/jobs", "json": {"sha256": event["sha256"]}},
                       operation_key=event["detect_id"])
-    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=30)
+    job = await w.effect("submit_file", submit, projection=["/json/id", "/status"], timeout_s=300)
     try:
         report = await w.poll("wait_for_verdict", "job",
                               args={"path": "/v1/jobs/{id}", "params": {"id": job["json"]["id"]}},
@@ -550,6 +588,11 @@ operations = ["notify.person@1"]
   its retries, also when the last try got an error answer and the step is
   `failed`. A destination that refuses the read fails the step. Catch
   that with [`except Failed`](failures.md).
+- `except Denied as denial:` gives the handler the denial: `denial["denied_by"]`
+  is who denied, and `denial["approved_by"]` the list of those who had
+  approved before, often empty, each as `user:<user ID>` or `apikey:<key ID>`. Only
+  `Denied` and [`Failed`](failures.md) take a name: `except NoAnswer as x`
+  fails the build.
 - A handler may `return`. Inside a handler, the step's name has no value.
   Using `ok` there fails the build: "`ok` has no value here: the step `ask`
   did not answer." After the `try`, the name has a value only when every
@@ -560,6 +603,9 @@ operations = ["notify.person@1"]
   that assigns a new name, such as `why = "denied"`, builds.
 - Without the matching `except`, the step ends as before: `blocked` with
   `denied`, or `timed_out`.
+- When the live policy no longer allows the run, a denial ends the run as
+  `blocked` with `denied`, and `except Denied` does not run. See
+  [When the policy changed](operations.md#when-the-policy-changed-while-the-run-waited).
 - Cancelling the run, the run's deadline and a revoked permission never go
   to a handler. They end the run as before. Keep the step's `timeout_s`
   shorter than the run's deadline, 24 hours by default, or the deadline
@@ -587,7 +633,7 @@ of a quarantine and the `ai_client` of a new case. Any other changed value
 makes another action, and a different change, such as tagging the sensor
 instead, can still be asked for.
 
-The target of `cases.create@1` and `http.send@1` is only a label. A workflow
+The target of `cases.create@2` and `http.send@1` is only a label. A workflow
 that opens a case for each host must name the host in the case's summary or
 detection. Otherwise denying the case of one host refuses those of the
 other hosts that were not sent yet. In a test, two connections of an outside
@@ -721,7 +767,7 @@ async def main(w, alert):
     await w.sleep("gather", seconds=5)
     first = await w.collect("take_first", max_items=256, release=False, timeout_s=60)
     text = await w.activity("summary", "describe", {"alert": alert, "more": first})
-    case = w.intent("open", "cases.create@1", connection="cases", target=alert["user_key"],
+    case = w.intent("open", "cases.create@2", connection="cases", target=alert["user_key"],
                     args={"severity": "high", "summary": text["text"]}, operation_key=w.run_id)
     filed = await w.effect("open_case", case, timeout_s=30)
     answer = await w.group("respond", fn=respond, inputs=alert, timeout_s=7200)
@@ -744,7 +790,7 @@ def describe(ctx, inputs):
 ```
 
 ```toml
-effects = ["cases.create@1", "cases.note@2", "sensor.isolate@1"]
+effects = ["cases.create@2", "cases.note@2", "sensor.isolate@1"]
 approvals = ["ask"]
 
 [connections.lc]
@@ -753,7 +799,7 @@ operations = ["sensor.isolate@1"]
 
 [connections.cases]
 adapter = "cases@1"
-operations = ["cases.create@1", "cases.note@2"]
+operations = ["cases.create@2", "cases.note@2"]
 
 [activities.describe]
 entry = "activities.alerts:describe"
@@ -938,7 +984,7 @@ async def main(w, alert):
         await w.table_write("keep_open", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
                                                "value": {"case_number": number}}])
         return {"case_number": number, "new_case": False}
-    case = w.intent("open", "cases.create@1", connection="cases", target=alert["hostname"],
+    case = w.intent("open", "cases.create@2", connection="cases", target=alert["hostname"],
                     args={"severity": "medium", "summary": text["text"]}, operation_key=w.run_id)
     filed = await w.effect("open_case", case, timeout_s=30)
     await w.table_write("remember", ops=[{"table": "open_cases", "key": trigger["key"], "op": "put",
@@ -948,11 +994,11 @@ async def main(w, alert):
 
 ```toml
 triggers = ["dr"]
-effects = ["cases.create@1", "cases.note@2"]
+effects = ["cases.create@2", "cases.note@2"]
 
 [connections.cases]
 adapter = "cases@1"
-operations = ["cases.create@1", "cases.note@2"]
+operations = ["cases.create@2", "cases.note@2"]
 
 [tables]
 open_cases = "write"
@@ -1005,7 +1051,8 @@ if w.branch("lost_race", not res["ok"]):
   `delete` removes it.
 - Preconditions: `if_etag` or `if_absent`, never both.
 - One write holds up to 32 operations over at most 4 tables, each
-  `(table, key)` once. It is all or nothing. A failed precondition writes
+  `(table, key)` once, also when two aliases name the same table. It is all or
+  nothing. A failed precondition writes
   nothing and returns `{"ok": false, "conflicts": [{table, key, reason}]}`
   with the reason `etag_mismatch`, `exists`, `absent` or `table_full`.
   Branch on `res["ok"]`. A type error fails the step with `table_invalid`.
@@ -1119,7 +1166,9 @@ A failed item does not stop the others in any mode. These stop or hold a map
 whatever its mode:
 
 - An item that is `blocked`, for example by a denied approval, ends the run as
-  `blocked`.
+  `blocked`. When a person denied an approval in it, the reason is `denied`,
+  unless another item ended without success for another reason: then it is
+  `child_outcome`.
 - When the map's `timeout_s` passes, the run ends `timed_out` with `deadline`,
   and the results of the finished items are lost. For a map inside an item of
   another map, only that item ends this way. Give the map more time than its
@@ -1128,7 +1177,10 @@ whatever its mode:
   item with a write nobody knows once a person settled it. No step
   after the map runs before they all stopped. A `join` that runs out of time
   stops its spawned function the same way.
-- Results over 512 KiB together fail the step with `result_limit`.
+- Results over 512 KiB together fail the step with `result_limit`. So do
+  results that bring the run over 256
+  [values that look like credentials](http.md#fields-that-hold-credentials),
+  or 128 KiB of them.
 - An item with a write whose outcome is unknown holds the map. The run is
   `needs_resolution` until you
   [resolve the write](operations.md#reconcile-an-unknown-write), also after
@@ -1197,7 +1249,8 @@ not complete:
 | The child | The parent |
 | --- | --- |
 | Failed, was cancelled, completed only in part, or timed out in one of its own steps | The step fails with `child_outcome` |
-| Ended `blocked` | Ends `blocked` with `child_outcome` |
+| Ended `blocked` because a person denied an approval | Ends `blocked` with `denied`, which is [no failure](operations.md#a-run-that-a-person-denied) |
+| Ended `blocked` for another reason | Ends `blocked` with `child_outcome` |
 | Is `needs_resolution` | Waits as `needs_resolution`. [Resolve the write in the child](operations.md#when-a-child-run-needs-a-resolution). When the child continues and ends, the parent goes on by itself. |
 | Has not ended when its time is up: the step's `timeout_s`, or `limits.run_seconds` in the child's policy (24 hours by default) if that is shorter | Ends `timed_out` with `child_timeout`, and stops the child |
 
@@ -1228,8 +1281,23 @@ To set one up:
 Writing the parent's policy pins the child release that is active at that
 moment. To move the parent to a new child package, repeat steps 2 to 5 and
 publish the parent. To move it to a new child configuration, write the
-parent's policy again. When the parent is cancelled or reaches its deadline,
+parent's policy again. A changed connection, Secret or AI agent of the child
+needs no write: the next start makes new releases of the child and the parent,
+which wait for their approval where a policy requires review. When the parent is cancelled or reaches its deadline,
 the child stops too. Children can nest 4 levels deep.
+
+**A paused child** holds every workflow that starts it, at any depth:
+
+- The parent is `blocked` with the reason `POLICY_PAUSED`, and `blocking_child`
+  names the child. A start of the parent is refused with `POLICY_PAUSED` and the
+  field `children.<alias>`.
+- A run of the parent that is under way ends when it comes to the step of the
+  child: `blocked`, with `authorization_revoked`. Runs of the child that had
+  begun go on.
+- The parent's schedule stays armed. The slots during the pause start nothing.
+- When the pause ends, the parent is ready again, with no write and no review.
+- Until then, a changed policy of the parent is refused with
+  `CHILD_NOT_READY`. You can still pause the parent or roll it back.
 
 Every child run is a run of its own: it counts toward the child's
 `max_starts_per_hour` and the monthly run limits. A `map` over 200 items that
@@ -1237,7 +1305,8 @@ calls a child starts 200 more runs.
 
 ## Compile diagnostics
 
-Every error names the place and says what to write instead. The most common
+Every error names the place and says what to write instead, on your machine and
+in the [regional build](testing.md#the-regional-build-gate). The most common
 codes:
 
 | Code | Fix |
@@ -1274,8 +1343,10 @@ codes:
 | `invalid_project` | Fix `workflow.toml`. |
 | `unexpected_file` | The file is not part of the package. Add it to `include` only if the flow or an activity uses it. Otherwise keep it where it is. |
 | `invalid_package` | A declaration does not match its use, for example a `timeout_s` over the activity's `timeout_seconds`, or a schema is not closed. The message names the file and the field. |
+| `package_refused` | A Python package can't work in a step. The message names the package and what is wrong; see [When a build refuses a package](packages.md#when-a-build-refuses-a-package). |
 | `invalid_plan` | A reviewed effect has no `approval=`, a `map` has a fixed list of more than 256 items, or a value is out of its limits. |
-| `invalid_pylock`, `invalid_wheel` | Run `limacharlie workflow lock` again. |
+| `invalid_pylock`, `invalid_wheel` | If `pylock.toml` is damaged, for example after a merge conflict, first restore a good version from Git. Then run `limacharlie workflow deps add` without a name, with `--find-links` for a [private wheel](projects.md#shared-code-in-a-private-wheel). It locks the packages of `pyproject.toml` again. If the message names two modules, rename yours. If you write `pylock.toml` yourself, correct it there and run `limacharlie workflow lock`. |
+| `older_generation` | A warning beside other errors: the project is [locked for an older toolchain](projects.md#update-a-project). If the step uses something newer, run `limacharlie workflow lock --upgrade`. |
 | `plan_limit` | Keep the plan within 512 steps and 8 nested scopes. |
 | `suite_version`, `invalid_suite` | Suites are version 3. The message names the case and the step. |
 | `not_decided_locally` | The case calls a child workflow. [Fake the call](testing.md#child-workflows), or let the regional build run it. |

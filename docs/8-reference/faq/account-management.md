@@ -30,7 +30,7 @@ Create a new key, switch your clients to it, then delete the old one. See [Rotat
 
 ## Is There a Way to Wipe an Organization?
 
-You can wipe the data retention by deleting the `Insight` add-on (using `DELETE /insight/{oid}`) and re-enabling it again. The call requires the `insight.del` permission. No built-in role includes it, not even Owner, and the web app does not list it, so grant it first with the CLI: `limacharlie user permissions add --email <email> --permission insight.del`. Please note that disabling `Insight` (unsubscribing from the marketplace) will only pause data collection but will **not** delete historical telemetry. To permanently delete all stored telemetry for a selected organization, you must explicitly issue a delete operation, and this action cannot be undone.
+To permanently delete all the telemetry stored for an organization, contact [support@limacharlie.io](mailto:support@limacharlie.io). This cannot be undone. Disabling `Insight` (unsubscribing from the marketplace) only pauses data collection. It does **not** delete historical telemetry.
 
 To wipe the configuration, you can use Templates / Infrastructure as Code functionality with the `is_force` flag to remove everything. To learn more about the infrastructure as code, visit [Infrastructure Extension](../../5-integrations/extensions/limacharlie/infrastructure.md).
 

@@ -68,12 +68,12 @@ depth, such as `tags` of `sensor.tag@1`. Such a value is kept whole. For an appr
 of the flow: a function that two `w.group` or `w.map` steps run repeats its
 step IDs, and a selector that names one of them is refused with the places
 where it runs. The build refuses a selector with a `/` or a `~`, and one whose
-name holds, in any case, `auth`, `token`, `password`, `passwd`, `secret`,
-`cookie`, `credential`, `api_key`, `private_key`, `header`, `body`,
-`signature` or `session_id`, so `author` and `apiToken` are refused too. The
-policy also refuses a field named exactly `response`, `passphrase` or `jwt`, in
-any case. In a value kept whole, a member with a secret in its name, such as `apiToken`, is
-left out, while `author` and `max_tokens` are kept. Selectors are checked against the
+last name is a [credential's](http.md#fields-that-hold-credentials), such as
+`token` or `client_secret`: `create.json.token.id` is taken, and
+`input.tokens.0` is not, because a list item has the name of its list. Names
+such as `author`, `authenticated`, `headers`, `body` and `max_tokens` are
+taken. In a value kept whole, `[redacted]` stands in place of a credential.
+Selectors are checked against the
 package and catalog. Activity logs are kept only with `activity.log`.
 
 `inspect_fields` reads the steps of the run itself. The value of a step
@@ -87,10 +87,9 @@ show for the run. Writing such a policy is taken, with the warning
 `highlight_in_group`; see
 [Warnings on a policy that is taken](releases.md#warnings-on-a-policy-that-is-taken).
 
-`inspect_fields` also has stricter rules for names than `capture_fields`. Each
+`inspect_fields` also has a stricter rule for names than `capture_fields`. Each
 part is a lowercase name or a list index, so `fetch.webUrl` can be captured but
-not inspected. A field named exactly `raw`, `request` or `session` is refused
-too.
+not inspected.
 
 Omitting capture does not mean capture everything: such a run is not recorded,
 and you cannot export or [replay](testing.md#replay-recorded-observations) it
@@ -150,6 +149,13 @@ A preview is refused while an [emergency stop](governance.md#emergency-stop)
 holds the workflow. A preview holds at most 16 KiB of the answer. A list read whose page is larger
 is refused with `REQUEST_INVALID`: run the workflow and inspect the step to
 see it.
+
+A preview waits up to 20 seconds for a search or a call to an outside
+service, and up to 10 seconds for other reads. A read that takes longer is
+refused as `unavailable`, and the message says that it was too slow: preview
+a shorter time range of a search, or run the workflow, where a read has the
+time limit of its step. A search that finds no room to start is refused with
+`CAPACITY_BUSY`: try again with a new idempotency key.
 
 ## Step values
 
@@ -219,10 +225,8 @@ starts with a lowercase letter, then has lowercase letters, digits, `-` and
 `_`, 64 characters in all. The same rule applies to the names of workflows,
 profiles, tables and aliases. A column name that says it holds a
 secret, such as `password` or `access_token`, is refused: keep credentials in
-Secrets. A TTL or `max_records` change applies on the next write. Changing
-`columns` starts a fresh, empty table, and the old records expire. Then
-[write the policy again](releases.md#when-to-write-the-policy-again) of each
-workflow that uses the table.
+Secrets. A TTL or `max_records` change applies on the next write. To change
+`columns`, see [Change the columns of a table](#change-the-columns-of-a-table).
 
 A flow uses a table through an alias: see [Tables](language.md#tables).
 Reading needs the policy grant `tables: {record-name: read}`, writing needs
@@ -334,6 +338,74 @@ each conflict's reason: `etag_mismatch`, `exists`, `absent` or
 `table_full`. A schema or type error refuses the whole request. In Python,
 `Workflows(org).change_records(ops=[...], idempotency_key=...)` sends the
 same batch.
+
+### Change the columns of a table
+
+Change `columns` in the definition while the table is in use. No records are
+lost:
+
+| Change | Records | Workflows that use the table |
+| --- | --- | --- |
+| Add a column | Stay. The new column is absent until something writes it. | Go on, and so do waiting runs. You don't write a policy again. |
+| Remove a column | Stay. The values of the column are kept out of sight, and are back when you add the column again. | One that uses the column is `blocked` with `STALE_REFERENCES`, and is ready again when the column is back. Others go on. |
+| Give a column another type | The write is refused | Use a new column name, or a new table |
+
+- **See what a write removes.** The answer of a write or a validation has the
+  warning `column_removed` for each column that goes, when you have
+  `workflow_policy.get`. Validate first to learn it before anything changes:
+
+  ```bash
+  limacharlie --oid "$OID" hive validate --hive-name workflow_table \
+    --key score-entity-scores --input-file table.json
+  ```
+
+- **A removed column is never read as empty.** A run that waits fails at its
+  next step with that table, with `reference_invalid`, and `detail` names the
+  table and the column. Add the column again, or change the workflow and
+  release it. This holds for a read with a default too, when the table had the
+  column at the time of the release.
+- **What counts as using a column.** A workflow uses a column when the
+  column's name is anywhere in its workflow function, as a key or a member that
+  it reads or writes. If yours has the same word for something else, it is
+  blocked too. The message names the column: check the workflow, then
+  [write the policy again](releases.md#when-to-write-the-policy-again). An
+  `incr` whose column name the workflow computes does not count: its step fails
+  with `table_invalid` when the column is gone.
+- **While an update waits for its review,** the version that runs until then is
+  checked against the table in the same way: a new column does not stop it, and
+  a removed one that it uses does.
+- **A column that the table never had** can be read with a default, as in
+  `flags.get("shadow", False)`: the run gets the default until the table has
+  the column.
+- **Whole records.** When a workflow passes on a whole record, to an activity,
+  a step or its output, nobody can tell which columns matter. A release that
+  was frozen before the removal fails that step when the record has a value in
+  the removed column, and `detail` names the column. To go on without it,
+  [write the policy again](releases.md#when-to-write-the-policy-again): a
+  release that is frozen after the removal gets the record without the column.
+- **Child workflows.** A child that uses a removed column does not start, so
+  none of its steps run. The step of the parent that would start it fails with
+  `reference_invalid`, and `detail` names the table, the column and the child.
+  The same goes for a child of that child. If the column does not come back,
+  two writes are needed: first the policy of the child, then the policy of each
+  workflow that starts it.
+- **A new name** for a column is one removed and one new column: the values
+  don't move to the new name.
+- **Removed, then added again with another type** in a later write, a column blocks the workflows that use it
+  until you check them and
+  [write the policy again](releases.md#when-to-write-the-policy-again). A
+  record can still hold an old value that does not fit the new type. A step
+  that gets such a record fails with `reference_invalid` when the workflow uses
+  the column, and `detail` names the table and the column. Write the column of
+  that record again, or delete the record.
+- **Removing a column does not erase its values.** `put`, `merge` and `incr`
+  keep them. To erase them, delete the records. The values that are out of
+  sight don't count toward the 8 KiB of a record, but a record can't have more
+  than 64 KiB with them.
+- **A deleted table** does not come back. One that you create under the same
+  name is a new table and starts empty, and the old records are deleted after
+  30 days. [Write the policy again](releases.md#when-to-write-the-policy-again)
+  of each workflow that uses it.
 
 ## Flags and live configuration
 
