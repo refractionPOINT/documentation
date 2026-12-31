@@ -207,11 +207,15 @@ one.
 - Actions for many organizations at once, such as `fleet_summary` of
   `ext-deception`. They end `extension_fleet_action`.
 - Actions that LimaCharlie does with an operation of its own. They end
-  `extension_use_operation`, and the build names the operation to use:
-  `cases.create@2`, `cases.note@2`, `cases.update@2`, `cases.receipt@2` and
-  `cases.note_receipt@2` for those of `ext-cases`, and `notify.person@2` for
-  all of `ext-feedback`. The operation keeps a case exactly once and shows a
-  reviewer what it does, which a call of the extension cannot.
+  `extension_use_operation`, and the build names the operation to use.
+  Of `ext-cases`, these are `create_case` and `ingest_detection`
+  (`cases.create@2`), `add_case_note` (`cases.note@2`), `update_case`
+  (`cases.update@2`), `get_create_case_receipt` (`cases.receipt@2`) and
+  `get_case_note_receipt` (`cases.note_receipt@2`). Its other actions are
+  not refused, and `edit_note` needs an approval. All actions of
+  `ext-feedback` are refused, for `notify.person@2`. The operation keeps a
+  case exactly once and shows a reviewer what it does, which a call of the
+  extension cannot.
 
 ## Secrets
 
