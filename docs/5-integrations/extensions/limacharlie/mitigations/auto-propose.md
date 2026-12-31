@@ -134,6 +134,7 @@ To stop a record being chosen for a CVE, set it back to draft. A CVE that only d
 | `monitor_unavailable` | The host cannot monitor this version. |
 | `platform_unsupported` | The record is for another platform. |
 | `sleeper_mode` | The host's sensor is in sleeper mode. |
+| `sensor_too_old` | The host's sensor is older than 5.5.0, which has no mitigations. It is proposed once the sensor is updated. |
 | `not_in_scope`, `excluded_tag` | The organization's `scope` leaves the host out. |
 | `unknown_sensor`, `sensor_deleted` | The sensor could not be read, or was deleted. |
 | `not_exposed` | The finding closed before the proposal was made. |

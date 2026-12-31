@@ -10,7 +10,7 @@ file, line range, package and fixed version where they apply.
 
 ### Overview tab
 
-**Cloud Security → Code security → Overview** is the place to start:
+**Code Security → Overview** is the place to start:
 
 - **Open findings**, **Priority repositories**, **Scanner coverage** and
   **Container images** at a glance. **Open risk worklist** jumps to Risks.
@@ -28,8 +28,8 @@ file, line range, package and fixed version where they apply.
   set up, needs attention, or could not be verified.
 - **Code to runtime evidence** follows an image from the repositories that build
   it to the workloads running it.
-- **GitHub webhooks** and **Webhook automation** show whether push rescans and
-  pull-request checks can fire. See
+- **Webhooks & automation** has a **Manage webhooks** button. It opens a dialog
+  that shows whether push rescans and pull-request checks can fire. See
   [Pull-request checks and push rescans](pull-requests.md#webhook-status).
 
 ### Repositories tab
@@ -77,7 +77,8 @@ Code findings appear in the main worklist on **Risks**. Use the **Repository**
 filter for one repository, and **Code source** to separate **Hosted** scans
 from **Pushed** results (see [Bring your own scanner](bring-your-own-scanner.md)).
 
-A dependency finding's detail page has an **Open AutoFix PR** button. See
+A dependency finding's detail page has an **Open AutoFix PR** button. AutoFix is
+not available yet, so the button returns `503 disabled`. See
 [AutoFix pull requests](autofix.md).
 
 ## From the CLI

@@ -87,7 +87,7 @@ Cloudflare resources are either **account-scoped** or **zone-scoped**. Set defau
 
 Every action that targets an entity requires an explicit selector (an `ip` / `asn` / `country`, a `rule_id`, an `email`, a `list_id` + `values`, a `registration_id`, a `service_token_id`, a `dns_record_id`, a `member_id`, …) — the extension refuses to run without one, preventing an accidental account-wide response. `purge_cache` additionally refuses unless exactly one purge mode is chosen.
 
-Typed list actions return `{data: [...], pagination: {...}}`, where `pagination` carries Cloudflare's `result_info` verbatim — offset fields (`page`, `per_page`, `total_pages`, …) or a `cursor`. Page by incrementing `page` until `page == total_pages`, or by passing the `cursor` back. `per_page` is clamped to 100.
+Typed list actions return `{data: [...], pagination: {...}}`, where `pagination` carries Cloudflare's `result_info` verbatim — offset fields (`page`, `per_page`, `total_pages`, …) or a `cursor`. Page by incrementing `page` until `page == total_pages`, or by passing the `cursor` back. `per_page` is clamped to 100, except for the Email Security actions, which accept up to 1000 and refuse a larger value.
 
 Most list actions take `extra_query` for filters the API offers that have no typed field. It sends one value per key (a list is comma-joined into that one value) and is applied last, replacing anything a typed field set for the same key.
 
@@ -125,7 +125,7 @@ Returns the whole response body verbatim — the `{success, errors, result, resu
 | `list_gateway_lists` | `account_id`, `page`, `per_page` | List Zero Trust Gateway lists — find a `list_id`. |
 | `list_members` | `account_id`, `status`, `page`, `per_page` | List account members — use a returned membership id (`result[].id`, **not** `user.id`) with `remove_member`. |
 | `get_audit_logs` | `account_id`, `since`, `before`, `action_type`, `actor_email`, `limit`, `cursor`, `direction`, the filters below, `exclude`, `extra_query` | Query the account audit log (v2, cursor-paginated). The v2 API requires a `since`+`before` window; if omitted it defaults to the last 7 days. Pass the same explicit window across pages for stable pagination. |
-| `search_firewall_events` | `zone_id`, `since`, `until`, `client_ip`, `action`, `limit`, the filters below, `before`, `order`, `include_limits` | Search a zone's WAF/firewall events via the GraphQL Analytics API (`firewallEventsAdaptive`). Counts are sampled; the window is plan-dependent (~31 days). |
+| `search_firewall_events` | `zone_id`, `since`, `until`, `client_ip`, `action`, `limit`, the filters below, `before`, `order`, `include_limits` | Search a zone's WAF/firewall events via the GraphQL Analytics API (`firewallEventsAdaptive`). Without `since`, only the last 24 hours are searched. `limit` defaults to 100 (maximum 1000). Counts are sampled; the window is plan-dependent (~31 days). |
 | `get_waf_custom_ruleset` | `account_id`/`zone_id` | Fetch the `http_request_firewall_custom` phase ruleset — its id is the `ruleset_id` for `add_waf_custom_rule`. |
 | `list_devices` | `account_id`, `search`, `last_seen_user_email`, `active_registrations`, `seen_after`, `seen_before`, `per_page`, `cursor`, `extra_query` | List physical WARP devices (cursor-paginated). |
 | `list_device_registrations` | `account_id`, `status`, `user_id`, `device_id`, `seen_after`, `seen_before`, `search`, `per_page`, `cursor`, `extra_query` | List WARP device registrations (cursor-paginated); find ids for `delete_device_registration`. `status` defaults to `active`; revoked registrations are listed only with `status=revoked` or `status=all`. |
@@ -489,7 +489,7 @@ Example response action that blocks the source IP named in a detection at the Cl
   extension action: block_ip
   extension name: ext-cloudflare
   extension request:
-    ip: '{{ .event/SOURCE_IP }}'
+    ip: '{{ .event.SOURCE_IP }}'
     zone_id: '{{ "<your-zone-id>" }}'
     notes: '{{ "Blocked by LimaCharlie D&R rule" }}'
 ```

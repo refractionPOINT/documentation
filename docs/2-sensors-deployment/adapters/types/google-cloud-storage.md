@@ -30,7 +30,7 @@ gcs:
     platform: "json"
     sensor_seed_key: "gcs-log-processor"
     mapping:
-      sensor_hostname_path: "resource.labels.instance_id"
+      sensor_hostname_path: "resource/labels/instance_id"
       event_type_path: "logName"
       event_time_path: "timestamp"
     indexing: []

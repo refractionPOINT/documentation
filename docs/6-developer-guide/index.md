@@ -10,6 +10,12 @@ Programmatic access to LimaCharlie:
 - [Go SDK](sdks/go-sdk.md) - Native Go implementation
 - [SDK Overview](sdks/index.md) - Getting started with SDKs
 
+## REST API
+
+- [REST API reference](https://api.limacharlie.io/static/swagger/) - Public routes, with their parameters and permissions
+- [API Keys](../7-administration/access/api-keys.md) - How to authenticate
+- [API Rate Limits](../8-reference/api-rate-limits.md) - Request limits and how to handle them
+
 ## Command Line Interface
 
 - [CLI Quick Start](cli-quickstart.md) - Install, authenticate, and run your first commands

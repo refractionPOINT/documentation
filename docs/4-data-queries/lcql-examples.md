@@ -18,7 +18,7 @@ Every LCQL query is scoped to a time range. Where that range comes from depends 
 | CLI (`limacharlie search run`) | The **`--start` and `--end`** flags, in Unix epoch seconds. |
 
 !!! note
-    In the Search API, the CLI, and the Query Console, the explicit range (the picker, `startTime` / `endTime`, or `--start` / `--end`) always wins: any time prefix written into the query string is stripped and replaced. The examples on this page include the leading time component (`-24h |`) because they are written as raw LCQL, where the time range is the first component of the query string.
+    In the Search API, the CLI, and the Query Console, the explicit range (the picker, `startTime` / `endTime`, or `--start` / `--end`) always wins: a time prefix written into the query string is stripped and replaced. This works for a prefix that starts with a relative duration such as `-24h`, or for a range written as `YYYY-MM-DD HH:MM:SS to YYYY-MM-DD HH:MM:SS`. Any other form of prefix is left in, and the query is rejected. The examples on this page include the leading time component (`-24h |`) because they are written as raw LCQL, where the time range is the first component of the query string.
 
 ### Time Formats in the Query String
 
@@ -146,7 +146,7 @@ When ingested with EDR telemetry, or as a separate Adapter, `WEL` type events ar
 ### Overpass-the-Hash
 
 ```lcql
--12h | plat == windows | WEL | event/EVENT/System/EventID == "4624" and event/EVENT/EventData/LogonType == "9" and event/EVENT/EventData/AuthenticationPackageName == "Negotiate" and event/EVENT/EventData/LogonProcess == "seclogo" | event/EVENT/EventData/TargetUserName as User event/EVENT/EventData/IpAddress as SrcIP routing/hostname as Host
+-12h | plat == windows | WEL | event/EVENT/System/EventID == "4624" and event/EVENT/EventData/LogonType == "9" and event/EVENT/EventData/AuthenticationPackageName == "Negotiate" and event/EVENT/EventData/LogonProcessName == "seclogo" | event/EVENT/EventData/TargetUserName as User event/EVENT/EventData/IpAddress as SrcIP routing/hostname as Host
 ```
 
 ### Taskkill from a Non-System Account
@@ -202,18 +202,19 @@ Combined example - executables launched from outside `system32`:
 Use `>` / `<` (or the words `is greater than` / `is lower than`):
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1024
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1024
 ```
 
 ### IP address and CIDR
 
-- Match a CIDR range: `event/IP_ADDRESS cidr "10.0.0.0/8"`
-- Public vs private address: `event/IP_ADDRESS is public address` (also `is private address`)
+- Match a CIDR range: `event/DESTINATION/IP_ADDRESS cidr "10.0.0.0/8"`
+- Public vs private address: `event/DESTINATION/IP_ADDRESS is public address` (also `is private address`)
+- The same test for one IP version: `is public ipv4 address`, `is public ipv6 address`, `is private ipv4 address`, `is private ipv6 address`
 
 Example - outbound connections to public IPs on high ports:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/IP_ADDRESS is public address and event/PORT > 1024 | event/IP_ADDRESS as IP event/PORT as Port routing/hostname as Host
+-1h | * | NEW_TCP4_CONNECTION | event/IS_OUTGOING == 1 and event/DESTINATION/IP_ADDRESS is public address and event/DESTINATION/PORT > 1024 | event/DESTINATION/IP_ADDRESS as IP event/DESTINATION/PORT as Port routing/hostname as Host
 ```
 
 ### Field existence
@@ -222,6 +223,28 @@ Example - outbound connections to public IPs on high ports:
 
 ```lcql
 -1h | plat == windows | NEW_PROCESS | event/PARENT/FILE_PATH exists
+```
+
+### Paths inside lists
+
+Some events hold a list, such as the connections of a `NETWORK_CONNECTIONS` event. A path can reach into it in three ways:
+
+| Path | What it reads |
+|------|---------------|
+| `event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT` | The port of the first item only. Positions start at `0`. |
+| `event/NETWORK_ACTIVITY/*/DESTINATION/PORT` | Any item. It reads the same values as a path with no position. |
+| `event/NETWORK_ACTIVITY/DESTINATION/PORT` | No position: the port of every item. |
+
+In a filter, a path without a position, or with `*`, matches when any item matches. This finds the events with a connection to port 443, wherever it is in the list:
+
+```lcql
+-1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/DESTINATION/PORT == 443 | COUNT(event) as Connections
+```
+
+In the selected fields, `GROUP BY` and aggregations, a path without a position, or with `*`, returns the value of every item. An event with one item gives that value. An event with several items gives the list of their values, so in a `GROUP BY` it lands in a group of its own for that whole list. To group by one item, name its position:
+
+```lcql
+-1h | * | NETWORK_CONNECTIONS | * | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT as Port COUNT(event) as Connections GROUP BY(Port) ORDER BY(Connections desc) LIMIT 10
 ```
 
 ### Boolean logic and grouping
@@ -263,6 +286,14 @@ cmd.exe --> firefox.exe --> calc.exe    (no match)
 
 !!! tip "Repetition thresholds (count / within)"
     To match *repeated* events - for example 5 failed logons within 60 seconds - use the `count` and `within` modifiers. Those are available in [D&R stateful rules](../3-detection-response/stateful-rules.md) (YAML), which use the same `with child` / `with descendant` / `with events` model and include additional sample data.
+
+### Sensor tag and platform
+
+`is tagged` and `is platform` test the sensor an event came from, so they take no field: `is tagged "production"`, `is not tagged "test"`, `is platform "windows"`. Use them to combine a tag or a platform with other conditions. To limit the whole query to some sensors, use the sensor field instead (see [Target specific sensors](#target-specific-sensors)).
+
+```lcql
+-1h | * | NEW_PROCESS | event/FILE_PATH ends with "powershell.exe" and is not tagged "test"
+```
 
 ### Target specific sensors
 
@@ -318,7 +349,7 @@ Event 7 looks like this in full:
 }
 ```
 
-Without `ORDER BY`, the rows of a `GROUP BY` result come back in no particular order, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
+Without `ORDER BY`, the order of the rows of a `GROUP BY` result is not guaranteed, so every grouped example below sorts them. If no event matches, an aggregation returns no rows at all, with or without `GROUP BY`.
 
 ### COUNT
 
@@ -633,7 +664,7 @@ Byte-wise comparison is case-sensitive and not numeric or version-aware: `"Z"` s
 ### How `AVG`, `MIN` and `MAX` Treat Values
 
 - **Missing and `null` values are ignored**, as in SQL. They neither count as zero nor make the result `null`.
-- **A group with no usable values reports `null`** for `AVG`, `MIN` and `MAX`. This differs from `SUM`, which reports `0` for such a group, and from `COUNT`, which reports `0`.
+- **A group with no usable values reports `null`** for `AVG`, `MIN` and `MAX`. This differs from `SUM`, which reports `0` for such a group, and from `COUNT`, which still reports the number of events in the group.
 - **`AVG` is always a floating-point number.** It is the exact sum of the numeric values divided by the number of numeric values, rounded once. Events where the field is missing or not a number do not count towards the divisor, so `AVG(x)` is not the same as `SUM(x)` divided by `COUNT(event)`.
 - **`AVG` uses only JSON numbers**, like `SUM`. Strings, booleans and objects are skipped.
 - **`MIN` and `MAX` keep the type of the value** they return: an integer stays an integer and a string stays a string. Numbers are compared exactly, whether they are integers or floating-point values.
@@ -676,10 +707,10 @@ ORDER BY(<field> [asc|desc])
 ORDER BY(<field>)                       # direction omitted; defaults to ascending
 ```
 
-The parentheses are mandatory - they delimit the operator's arguments inside the space-delimited projection clause. Direction keywords are case-insensitive but the canonical form is lowercase `asc` / `desc`. Sort keys may reference either raw selectors (e.g. `event/PORT`) or projection aliases (e.g. `Port`).
+The parentheses are optional but recommended: they make it clear where the sort keys end. Direction keywords are case-insensitive but the canonical form is lowercase `asc` / `desc`. Sort keys may reference either raw selectors (e.g. `event/DESTINATION/PORT`) or projection aliases (e.g. `Port`).
 
 !!! note
-    `ORDER BY` currently sorts on a single key. Multi-key sort expressions are not supported by the backend at this time.
+    `ORDER BY` accepts several sort keys separated by spaces, each with its own direction, for example `ORDER BY(Host asc Connections desc)`. Rows are sorted on the first key, then on the next one where the first is equal.
 
 ### LIMIT Syntax
 
@@ -693,14 +724,55 @@ LIMIT <N>
 -1h | * | NEW_PROCESS | event/FILE_PATH ends with ".exe" LIMIT 100
 ```
 
-`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection.
+`| LIMIT 100` is not accepted: after a `|`, `LIMIT` is read as the start of a projection. A negative `LIMIT` is rejected; leave the `LIMIT` out to get every result.
+
+What `LIMIT` does depends on the query:
+
+| Query | What `LIMIT N` returns | Does it scan less? |
+|-------|------------------------|--------------------|
+| Filter, or a projection that only selects fields | The first `N` matching events found. | Yes. The search can stop once it has `N` events. |
+| Stateful filter, such as `with child` | Up to `N` matches. | No |
+| `ORDER BY` | The first `N` rows of the whole time range, in sorted order. | No |
+| Aggregation (`COUNT`, `SUM`, `GROUP BY`, and similar) | `N` finished groups. Every count, sum and other value covers the whole time range. | No |
+
+`LIMIT` never changes the values of an aggregation. This query returns one row, with the count of every matching event, with or without the `LIMIT`:
+
+```lcql
+-1h | * | NETWORK_CONNECTIONS | event/NETWORK_ACTIVITY/[0]/DESTINATION/PORT == 443 | COUNT(event) as Connections LIMIT 5
+```
+
+A `GROUP BY` with a `LIMIT` and no `ORDER BY` returns any `N` of the groups, not necessarily the largest ones. Which groups you get, and their order, are not guaranteed and can change between runs or over time, so do not rely on them even if repeated runs return the same groups. The values of each returned group are still complete. To choose the groups, add an `ORDER BY`. For example, `COUNT(event) as n GROUP BY(host) ORDER BY(n desc) LIMIT 10` returns the 10 hosts with the most events.
+
+#### When a LIMIT Leaves Out Groups
+
+When the `LIMIT` of an aggregation leaves out some of its groups, the [Search API](index.md#search-api-endpoint) response has a `limit` object next to `results`:
+
+```json
+"limit": {
+  "value": 10,
+  "groupsTotal": 482,
+  "ordered": true
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `value` | The query's `LIMIT`, which is also the number of groups returned. |
+| `groupsTotal` | How many groups the aggregation has in total. If the response also has a `partial` object (see below), the real number can be higher. |
+| `ordered` | `true` when an `ORDER BY` chose the returned groups. `false` means they are any `value` of the groups, not the largest ones. |
+
+The object is present only when groups were left out. A `LIMIT` at or above the number of groups does not add it, and neither does a `LIMIT` on a query that does not aggregate. It is not an error: the values of every returned group are complete.
+
+A result that is missing data the query asked for is marked differently, with a `partial` object in the same response, and a response can have both. A `LIMIT` that leaves out groups never adds `partial` by itself.
+
+To make a query with a `LIMIT` faster or cheaper, see [Make LIMIT Queries Scan Less](query-limits-and-performance.md#make-limit-queries-scan-less).
 
 ### Top N Noisiest Destination Ports
 
 Sort raw events by a numeric field, no aggregation:
 
 ```lcql
--1h | * | NETWORK_CONNECTIONS | event/PORT > 1000 | event/IP_ADDRESS as IP event/PORT as Port ORDER BY(Port desc) LIMIT 100
+-1h | * | NEW_TCP4_CONNECTION | event/DESTINATION/PORT > 1000 | event/DESTINATION/IP_ADDRESS as IP event/DESTINATION/PORT as Port ORDER BY(Port desc) LIMIT 100
 ```
 
 ### Top 50 Failed-Logon Source IPs

@@ -1,6 +1,6 @@
 # Deception: Requests
 
-You drive Deception with extension requests, from the CLI, the API, MCP or a D&R rule. From version 5.14.0, the LimaCharlie CLI has a command for each request, with a flag for each field (`limacharlie deception <command> --ai-help` lists them; see the [command reference](https://github.com/refractionPOINT/python-limacharlie/blob/master/doc/cli/deception.md)):
+You drive Deception with extension requests, from the CLI, the API, MCP or a D&R rule. From version 5.15.0, the LimaCharlie CLI has a command for each request, with a flag for each field (`limacharlie deception <command> --ai-help` lists them; see the [command reference](https://github.com/refractionPOINT/python-limacharlie/blob/master/doc/cli/deception.md)):
 
 | Request | CLI command |
 | --- | --- |
@@ -44,7 +44,7 @@ Secret values of decoys placed on hosts never appear in any response: decoys are
 | [`uninstall`](operations.md#uninstalling-before-you-unsubscribe) | Remove everything the extension owns, before you unsubscribe. |
 | [`uninstall_status`](#uninstall_status) | Read where an uninstall stands, without changing anything. |
 
-Every `list*` request applies its filters before it cuts a page, so a page holds `page_size` rows unless it is the last one, and `next_page_token` is empty exactly when nothing more exists. A page token is tied to the filters it was issued for. `page_size` is at most 500, default 100.
+Every `list*` request applies its filters before it cuts a page, so a page holds `page_size` rows unless it is the last one, and `next_page_token` is empty exactly when nothing more exists. A page token is tied to the filters it was issued for. `page_size` is at most 500, default 100. For `list_hosts` it is at most 100: a larger value still returns pages of 100 sensors.
 
 Most requests accept `policy` (limit to one policy) and `sid` (limit to one sensor). Requests that read your configuration reject an unknown policy name (`unknown_policy`). The exception is `remove`, `verify`, `list` and `list_hosts`: they also accept the name of a policy that is deleted or renamed while a live decoy (planned, placed or verified) is still recorded under it, so you can list, verify or remove those decoys by name before the [daily run](operations.md#the-daily-run) retires them or hands them to another policy (see [When a policy is deleted or disabled](configuration.md#when-a-policy-is-deleted-or-disabled)). A test decoy counts only for a request that reaches it: `remove`, `list` and `list_hosts` with `include_test`, and `verify` when it names `instance_ids` (a `verify` by name alone never acts on test decoys). With no live decoy the request can reach under the name, the answer is still `unknown_policy`, and a disabled or unreadable configuration record keeps its own error. `rotate`, `deploy`, `plan`, `coverage`, `test_fire` and `list_test_paths` are computed from the configuration and still refuse a name it does not have.
 
@@ -90,6 +90,8 @@ A code's meaning never changes; new codes may be added.
 | `platform_forbidden` | The platform refused the extension's permissions or credentials for this organization. |
 | `sensor_not_in_org` | The platform says the sensor does not exist in this organization. |
 | `sensor_offline` | The sensor is offline or unreachable. |
+| `sensor_busy` | The sensor is online, but its link is still delivering an earlier task, so this one was not sent. It is sent again later. |
+| `task_delivery_in_progress` | The platform answered while the task was still being delivered to the sensor over a slow link. The task will most likely arrive and is not sent again. |
 | `platform_rate_limited` | The platform is rate limiting the organization or its quota is used up. |
 | `acl_restricted` | The sensor's `acl:` tags name a scope the extension's API key is not a member of. |
 
@@ -218,6 +220,7 @@ An entry of `issues` that is not a refusal still has a `code`, and names what it
 | `host_sleeper_mode` | The sensor is in lc:sleeper mode: no decoy can be placed. |
 | `host_epp_mode` | The sensor is in lc:epp mode: its file forensics collector is off, so no decoy can be placed. |
 | `host_no_eligible_user` | The template's decoy goes in a user's home and the host has no user that can hold it (on Windows: no enabled account whose profile folder exists): none is placed there. |
+| `host_user_account_unknown` | The template's decoy goes in the folder of a Windows user whose account name is not known: the folder belongs to a domain or Entra ID account that neither the sensor nor Windows' own records on the host name. None is placed there, because its owner would be a guess. Windows records the name when the user signs in at the screen or over Remote Desktop, and the host is checked again every day. |
 | `host_only_unavailable_templates` | Every template that targets the sensor is unavailable: nothing is placed on it. |
 | `target_count_lower_bound`, `decoy_count_lower_bound` | The policy's count is a lower bound. |
 | `detail_first_sensors` | Placed, to-place and to-retire cover the first targeted sensors only (count is how many). |
@@ -515,7 +518,7 @@ Read-only, paginated by reader: who reads the decoys. It groups the recorded on-
 Each row of `readers` has `reader_key`, `policy`, `platform`, `image_path`, `signer` or `file_hash`, the counts `hits`, `observe_hits`, `live_hits`, `context_hits`, `decoys` and `hosts`, `first_seen`, `last_seen`, and:
 
 - `allowed` and `allowed_by`: whether the current allowlist approves the reader for that policy's decoys, and by which entries. An entry that also constrains the user, package or ancestry is marked `conditional`.
-- `approvable` and `allowlist_entry`: an entry to paste into `reader_allowlist` as is, when the identity has what one needs; otherwise `not_approvable_reason`. A shared interpreter, a missing signer (Windows), or an unknown platform is never approvable. A Linux reader is offered a `match: path` entry only when the file event named it, it is not in a container, and the [starter list](configuration.md#starter-list-of-benign-readers) lists a program at exactly that path. A macOS reader is offered one when it is not in a container, the path passes the [macOS rules](configuration.md#macos-program-paths) and the starter list holds that path (compared ignoring case), whichever event named it; a path the rules refuse comes with the reason (`xpcproxy`, for example, is explained), and any other macOS path is yours to write by hand (see [Reader allowlist](configuration.md#reader-allowlist)).
+- `approvable` and `allowlist_entry`: an entry to paste into `reader_allowlist` as is, when the identity has what one needs; otherwise `not_approvable_reason`. A shared interpreter or an unknown platform is never approvable. A Windows reader whose events name no signer is offered a `match: path` entry, with its `user`, only when the starter list holds that path (see [Windows program paths](configuration.md#windows-program-paths)). A Linux reader is offered a `match: path` entry only when the file event named it, it is not in a container, and the [starter list](configuration.md#starter-list-of-benign-readers) lists a program at exactly that path. A macOS reader is offered one when it is not in a container, the path passes the [macOS rules](configuration.md#macos-program-paths) and the starter list holds that path (compared ignoring case), whichever event named it; a path the rules refuse comes with the reason (`xpcproxy`, for example, is explained), and any other macOS path is yours to write by hand (see [Reader allowlist](configuration.md#reader-allowlist)).
 - `library_id`: the starter-list entry this reader is, if any.
 
 The first page also has `unknown_process`: reads whose event named no process, which can never be approved. When the window holds more than 50,000 hits, `window.capped` is true and `window.since` is the oldest hit read.

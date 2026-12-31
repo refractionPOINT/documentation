@@ -6,7 +6,7 @@ For this example, we will aggregate and analyze Windows processes making network
 
 ## Preparing BigQuery
 
-Within your project of choice, begin by creating a new dataset. For the purposes of this tutorial, I'm going to create a dataset named `windows_process_details`. Within this dataset, I'll create a table named `network_connections`.
+Within your project of choice, begin by creating a new dataset. For the purposes of this tutorial, I'm going to create a dataset named `windows_process_details`. Within this dataset, I'll create a table named `network_connections` with three columns of type `STRING`: `hostname`, `command_line` and `user`. LimaCharlie does not create the table or its columns, so they must exist before you add the output.
 
 Let's examine this hierarchy for a moment:
 

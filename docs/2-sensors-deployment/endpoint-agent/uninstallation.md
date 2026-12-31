@@ -2,6 +2,8 @@
 
 There are multiple options available to uninstall the LimaCharlie Sensor, depending on the operating system and/or method of installation. macOS, Windows and Linux systems allow for easy uninstallation via sensor commands or  rules. On Linux the sensor command has sensor version requirements, as detailed below.
 
+To stop the sensors quickly without removing them, see [Emergency Stop](emergency-stop.md).
+
 ## Manually Uninstalling the Endpoint Agent
 
 When uninstalling macOS and Windows Sensors, please attempt to utilize a method similar to sensor deployment. For example, if sensors were deployed via a package manager, then the same package manager may have uninstall options as well. This will help keep software inventories up to date.
@@ -67,4 +69,4 @@ op: is windows
 
 ## Package Management Tools
 
-For Package Management tools, and other enterprise application-management tools, we recommend utilizing the integrated program removal options, rather than installing from LimaCharlie. This will help keep software inventories up to date.
+For Package Management tools, and other enterprise application-management tools, we recommend utilizing the integrated program removal options, rather than uninstalling from LimaCharlie. This will help keep software inventories up to date.

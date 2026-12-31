@@ -95,8 +95,8 @@ A profile is a named set of tools. Add the profile's name to the URL to offer th
 | `live_investigation` | Live inspection of an endpoint | `get_processes`, `get_network_connections`, `yara_scan_process`, `yara_scan_file` |
 | `threat_response` | Response actions | `isolate_network`, `rejoin_network`, `add_tag`, `reliable_tasking` |
 | `fleet_management` | Installation keys and cloud sensors | `list_installation_keys`, `create_installation_key`, `list_cloud_sensors` |
-| `detection_engineering` | Detection, false positive and YARA rules | `list_dr_general_rules`, `set_dr_general_rule`, `get_detection_rules` |
-| `platform_admin` | Outputs, secrets, lookups, extensions, billing and pricing | `get_org_info`, `get_usage_stats`, `get_billing_details`, `get_pricing` |
+| `detection_engineering` | Detection and false positive rules, with validation and replay | `list_dr_general_rules`, `set_dr_general_rule`, `get_detection_rules` |
+| `platform_admin` | Outputs, secrets, lookups, extensions, users, groups, API keys, playbooks, payloads, vulnerability findings, billing and pricing | `get_org_info`, `get_usage_stats`, `list_org_users`, `vulnerability_query_cves`, `get_pricing` |
 | `ai_powered` | Generated queries, rules and playbooks | `generate_lcql_query`, `generate_dr_rule_detection`, `generate_python_playbook` |
 | `investigation_management` | Cases and investigations | `create_case`, `list_cases`, `get_investigation` |
 | `cloud_security`, `cloud_security_readonly` | Cloud Security and Code Security findings | See [CloudSec in your IDE](../cloud-security/mcp.md) |
@@ -104,8 +104,11 @@ A profile is a named set of tools. Add the profile's name to the URL to offer th
 | `deception`, `deception_readonly` | Decoys, coverage and hits | `deception_plan`, `deception_list_decoys`, `deception_list_hits` |
 | `mitigation`, `mitigation_readonly` | CVE exposure and mitigations | `mitigation_get_status`, `mitigation_get_exposure` |
 | `app_control`, `app_control_readonly` | Application and Network Control | `app_control_get_status`, `app_control_list_observations` |
+| `workflows`, `workflows_readonly`, `workflows_approval`, `workflows_policy` | Workflows (experimental). Offered only where Workflows is turned on. | See [Workflows with an AI assistant](../3-detection-response/workflows/api.md#ai-assistants-mcp) |
 
 The full list for each profile is in the [server source](https://github.com/refractionPOINT/lc-mcp-server/blob/master/internal/tools/registry.go). For a first connection, use a read-only profile with a read-only key.
+
+To choose individual tools instead of a profile, use the URL without a profile name (`https://mcp.limacharlie.io/mcp`) and send an `X-MCP-Tools` header with the tool names separated by commas, for example `X-MCP-Tools: list_sensors,run_lcql_query`. The assistant can then list and call only those tools. A request with an unknown tool name is refused.
 
 ## Pricing
 
@@ -295,7 +298,7 @@ configured profile can override the URL profile.
 `ai_agent.operate` must be granted to the API key or user authenticated to MCP,
 even for read-only investigation. Add it to each permission set below. It does
 not grant the operation-specific permissions by itself. `ai_agent.exec` is a
-separate permission for launching configured agent UI actions; it is not required
+separate permission for launching configured agent [UI actions](../9-ai-sessions/ui-actions.md); it is not required
 merely to call MCP investigation tools. See the
 [AI agent permissions reference](../8-reference/permissions.md#ai_agentexec-launch-a-configured-agent)
 for examples and troubleshooting.
@@ -396,7 +399,7 @@ for pilot setup and first tools.
 
 **For users (OAuth/JWT):**
 
-1. Go to your organization in [app.limacharlie.io](https://app.limacharlie.io) → **Access Management** → **Users**
+1. Go to your organization in [app.limacharlie.io](https://app.limacharlie.io) → **Access Management** → **Users & Roles**
 2. Click the Edit icon next to the user
 3. Assign permissions individually or select a pre-set permission scheme
 

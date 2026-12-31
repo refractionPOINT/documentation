@@ -113,7 +113,7 @@ provider handles preserve the recipient observation without inventing a mailbox 
 ## Optional Microsoft quarantine target (beta)
 
 **Beta — requires Defender for Office 365 Plan 2; validated with early customers.**
-The default remains the LC hidden folder. Opt in through **Email Security → Policy →
+The default remains the LC hidden folder. Opt in through **Email Security → Policies →
 Quarantine target**, or save this flat `mailsec_policy` record:
 
 ```json

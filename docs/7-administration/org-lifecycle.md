@@ -61,6 +61,8 @@ When you hit the limit, the API returns `Maximum number of organization reached,
 
 Organization names are unique across all of LimaCharlie, ignoring case. Check name availability before creating an organization, with `GET /v1/orgs/new?name=NAME` or `Organization.check_name`. After deletion starts, the name used to create the organization stays reserved for about 2 hours by default. The create error tells you how long remains. Renaming an organization later changes only its display name, so the original name is the one that stays reserved.
 
+To rename an organization in the web app, open **Organization Settings**, then **General**. You need the `billing.ctrl` permission. The same page sets an **Organization color**, which needs `org.conf.set`. The color shows as a banner at the top of every page of the organization and as a dot next to its name in organization lists, so you can see which one you are working in.
+
 ## Regions
 
 The region is the organization's primary data region. It decides which datacenter hosts the organization. It is set at creation and cannot be changed afterwards. For the list by country and common residency questions, see [Data Residency](data-residency.md).
@@ -96,6 +98,7 @@ Organization API keys cannot delete an organization. Use a user session or a use
 - The subscription is cancelled immediately.
 - Deletion removes the organization's configuration: Hive records, D&R rules, outputs, extension subscriptions, installation keys, API keys, and user and group memberships.
 - Deleting the organization starts cleanup of its stored telemetry. Backups become eligible for purge after about 2 days. Cleanup can take longer.
+- [Workflows](../3-detection-response/workflows/operations.md#delete-an-organization-with-workflows) stop for good, and their runs and data are removed in the background. Deletion does not wait for a run to finish and cannot recall a request already sent to another service.
 - Every connected sensor is told to disconnect. The agent is **not** uninstalled from the endpoint, so uninstall it first if you want it gone.
 
 ### How to delete

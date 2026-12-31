@@ -69,6 +69,62 @@ A few types need care:
 - **Installation keys.** The name of each key in the file is its description in the organization, and how a later pull finds it again.
 - **Outputs and organization values.** An export writes them as stored. A credential typed into an output, or an API key stored as an organization value, is written to the repository in clear text. Use `hive://secret/<name>` references in outputs and leave `export_org_values` off.
 
+## Workflows
+
+[Workflows](../../../3-detection-response/workflows/index.md) are plain hive
+records, so Git Sync deploys them like any other hive. Turn on the hives you
+keep in Git: `workflow` (drafts naming a package and its profiles),
+`workflow_policy` (grants and live controls), `workflow_table`,
+`workflow_connection` and `workflow_library`. All default to off, in both
+`sync_hives` and `export_hives`. To pull a new or changed
+`workflow_connection`, the Git Sync key must be able to read every Secret
+that the connection names; see
+[Shared connections](../../../3-detection-response/workflows/governance.md#shared-connections).
+
+**Writing an enabled `workflow_policy` activates the workflow.** No other
+call is needed. Publish the package to each organization before the pull
+that writes its records: a policy whose package the organization does not
+hold is refused with `PACKAGE_NOT_SUBMITTED`, and the organization keeps its
+current release. A refused record ends the pull as `apply_failed` with
+`status: partial`, listing the record with its `reason_code`, `field` and
+message, and the records held back because they depend on it. See
+[Records the platform refuses](#records-the-platform-refuses).
+
+A pull writes children before parents, so one push can carry a new child
+workflow and its parent. A pause or an
+[`approvers` list](../../../3-detection-response/workflows/requests.md#choose-who-may-approve)
+set by hand with `limacharlie workflow policy update` or in the console lasts
+only until the next pull writes the policy from Git again. Without the list,
+everybody with `workflow.approve` may decide approvals again, so keep
+`approvers` in the policy file in Git. An emergency stop and a revocation are not records, so
+a pull leaves them in force. See [Stop a bad release everywhere](../../../3-detection-response/workflows/multi-org.md#stop-a-bad-release-everywhere).
+
+Give repository writers `workflow_policy` access only if they should be able
+to grant what a policy grants. For a fleet layout, rendering in CI and
+rollback, see [Multiple organizations](../../../3-detection-response/workflows/multi-org.md).
+
+An organization that subscribed to Git Sync before it carried the Workflows
+hives needs a new key once. An Owner runs
+`limacharlie extension rekey --name ext-git-sync`. Without it, the sync
+reports a missing permission, such as `workflow.get.mtd`, and applies only
+part of the records.
+
+The platform accepts a D&R rule that starts a workflow that does not exist,
+because the workflow may come later. Such a rule starts nothing. When the
+`workflow` hive is synced, Git Sync checks each rule it synced that starts a
+workflow in the same organization. It warns when that workflow does not
+exist, has no policy, or has a policy whose `dr_rules` does not list the
+rule. It also warns when an emergency stop keeps a workflow it synced from
+running, and gives the stop ID to lift. The warnings, at most 20, are in the
+reply to the sync and in its `apply` event, as `warnings`. They do not fail
+the sync.
+
+Git Sync cannot create or change a D&R rule that starts a workflow in another
+organization (`org` in the `start workflow` action): its key works in one
+organization only. It leaves such a rule alone when it is already saved with
+the same content. Push the rule with the CLI first. See
+[Save the rule in each tenant](../../../3-detection-response/workflows/multi-org.md#save-the-rule-in-each-tenant).
+
 ## Repository structure
 
 A pull needs this file for each organization:
@@ -279,14 +335,14 @@ A pull or push you run by hand returns its outcome to you: a toast in the web ap
 
 | Event | Sent when | Fields |
 | --- | --- | --- |
-| `apply` | A pull succeeded. | `status`, `options`, `changed`, `unchanged` |
-| `export` | A push succeeded. | `status`, `oid`, `options` |
+| `apply` | A pull succeeded. | `status`, `options`, `changed`, `unchanged`; when there are any, also `warnings` and `ignored_legacy_sections` (older sections that the pull ignored, such as `exfil`) |
+| `export` | A push succeeded. | `status`, `oid`, `options`; when there are any, also `unserved_hives` (selected hives that the organization's region does not have, so they were not exported) |
 | `apply_failed` | A pull failed, or applied only part of the repository. | `status`, `oid`, `stage`, `error`, `branch`, `options`; when partial, also `changed`, `unchanged`, `refused`, `skipped`, `refused_count`, `skipped_count` |
 | `export_failed` | A push failed. | `status`, `oid`, `stage`, `error`, `branch`, `options` |
 
 `status` is `ok` on `apply` and `export`, `failed` on a failure, and `partial` on an `apply_failed` whose pull applied every record it could but not all of them (see [Records the platform refuses](#records-the-platform-refuses)).
 
-An `apply` event has two lists. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
+An `apply` event has two lists of records. `changed` holds the records that were added or updated, and `unchanged` the ones that already matched. Hive records are named `<hive>/<record>`. An `export` event records the options used.
 
 A failure event carries the same error text a caller would get, plus where the run failed. It never contains the SSH key. `error` is the message, and `stage` is one of:
 
@@ -307,6 +363,7 @@ For example, a pull whose `index.yaml` includes a file that does not exist recor
 ```json
 {
   "event": "apply_failed",
+  "status": "failed",
   "oid": "a326700d-3cd7-49d1-ad08-20b396d8549d",
   "stage": "sync",
   "error": "failed to apply configuration: file not found: hives/missing.yaml",
@@ -331,11 +388,11 @@ A record that uses a refused one is not written either, so the organization neve
 
 A refused record in the `secret`, `yara` or `lookup` hive still stops the pull where it is, as before: D&R rules, outputs and extensions use those records in ways Git Sync cannot see, so it does not go on without them.
 
-A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more). The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
+A pull that refused records ends as a failure, never as a success: it records an `apply_failed` event with `status: partial` and `stage: sync`, so a rule alerting on `apply_failed` (below) fires as it did before. The request returns an error that names the records (the first 20, then how many more), with each platform message cut to 256 characters. The event keeps up to 1,024 characters of each. The platform does not retry a partial pull, since the same record would be refused again, so it records one event. On top of the failure fields, the event lists what was applied (`changed`, `unchanged`, as in an `apply` event) and what was not:
 
 | Field | What it holds |
 | --- | --- |
-| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, else a general one such as `INVALID`. |
+| `refused` | Each refused record: `hive`, `key`, `operation` (`add` for a new record, `update` for an existing one), `code` and `error`, the platform's message. `code` is the most specific one the platform gave, else a general one such as `INVALID`. `error_code`, `reason_code` and `field` are there when the platform gave them. For a Workflows record, `error` says what is allowed in the field. |
 | `skipped` | Each record not written because it uses a refused or skipped record: `hive`, `key`, `operation` (as above) and `depends_on`, the records it waits on as `<hive>/<record>` (at most 10, then an `and N more` entry). |
 | `refused_count`, `skipped_count` | How many records each list would hold. The lists hold at most 200 entries each. |
 
@@ -357,6 +414,12 @@ For example, a repository whose `notify-chat` playbook is refused, and whose `tr
   "refused_count": 1,
   "skipped_count": 1
 }
+```
+
+A refused Workflows record names the field:
+
+```json
+{"hive": "workflow_policy", "key": "triage", "operation": "update", "code": "invalid", "error_code": "invalid", "field": "queue.ttl_seconds", "error": "queue.ttl_seconds must be a whole number from 300 to 604800"}
 ```
 
 This behaviour is always on; there is nothing to configure. The event's `options` show it as `continue_past_refused_records: true`.
@@ -491,8 +554,8 @@ Each error below is also the `error` of the failure event, see [Seeing the resul
 | `ssh key is required` | The configuration is enabled but has no `ssh_key`. |
 | `organization not found in the repository: no orgs/<OID>/index.yaml on branch <branch>` | No `orgs/<OID>/index.yaml` on the configured branch. |
 | `failed to apply configuration: file not found: <path>` | An `include:` path does not exist, or it is a wildcard. |
-| `failed to apply configuration: yaml: ...` | A YAML syntax error in an included file. |
-| `invalid version found` | An included file has no `version: 3`. |
+| `failed to apply configuration: invalid configuration in <path> at line <n>` | A YAML syntax error in that file, or a value of the wrong type. The line is not always given. |
+| `failed to apply configuration: unsupported version in <path>: 0` | That file has no `version: 3`. |
 | `failed using secret ssh_key ... RECORD_NOT_FOUND` | The secret named in `ssh_key` does not exist in the organization. |
 | `ssh: no key found` | `ssh_key` holds a literal value that is not a private key. |
 | `failed to clone repo: repository not found` | Wrong URL, or the deploy key is not on that repository. |

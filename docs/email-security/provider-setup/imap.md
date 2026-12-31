@@ -179,7 +179,7 @@ the capability that is reduced.
 
 | Action | What happens |
 |---|---|
-| `quarantine_message` | The message moves to a folder named `LC Quarantine`, created the first time it is needed. On Gmail the folder is a label, so the message leaves the Inbox and the user can still find it under that label |
+| `quarantine_message` | The message moves to a folder named `LC Quarantine`, created by the connection test or the first time it is needed. On Gmail the folder is a label, so the message leaves the Inbox and the user can still find it under that label |
 | `trash_message` | Moves to the Trash folder |
 | `move_to_spam` | Moves to the Junk/Spam folder |
 | `restore_message` | Moves back to the folder it came from |
