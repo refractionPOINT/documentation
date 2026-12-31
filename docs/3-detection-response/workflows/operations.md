@@ -1613,6 +1613,8 @@ fails as it would with an answer of the service that lacks the field:
 has no `answer_missing`, because nothing reads the answer. When the answer
 lacks such a field, `run reconcile` also says so in a line, such as
 `The answer lacks /json/url. Only some paths of the flow read that: a run that takes such a path can fail there (invalid_input).`
+An empty path in `answer_missing` stands for the answer as a whole. There is
+no field to name, so that line starts `The answer lacks a value.`
 
 The refusal message and `answer_missing` name a place as the flow reads it,
 also inside a member without a schema of its own, such as `json` of
