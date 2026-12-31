@@ -376,7 +376,7 @@ callers who hold all of them see what the run holds.
 | A start by a D&R rule, or an event that waited under its key | The `acl:` tags of what the rule matched |
 | `detection.get@1`, `event.around@2` | The `acl:` tags that the sensor has at that time |
 | `sensor.get@2` | The `acl:` tags in the answer |
-| `search.query@2`, `lookup.get@1`, `cases.get@1`, `cases.notes@1`, `cases.list@1`, `cases.find_by_entity@1`, `mail.message`, `mail.action@1`, `mail.copies@1`, `mail.copies_action@1`, `entity.resolve@2`, `entity.get@1` and `entity.activity@1` | **Every scope that the workflow's `identity` holds** |
+| `search.query@2`, `lookup.get@1`, `cases.get@1`, `cases.notes@1`, `cases.list@1`, `cases.find_by_entity@1`, `mail.message@2`, `mail.message@3`, `mail.action@1`, `mail.copies@1`, `mail.copies_action@1`, `entity.resolve@2`, `entity.get@1` and `entity.activity@1` | **Every scope that the workflow's `identity` holds** |
 | Its parent run | Those of the parent when the child begins. What a child gets counts at once for every run above it. |
 | Inputs of a manual or API start, a signed webhook or a schedule | None: whoever sends them decides what is in them |
 | Names, counts and states, such as `sensor.list@2`, `sensor.count@1`, `adapter.list@1` or `ip.locate@1` | None |
@@ -1014,7 +1014,7 @@ receive them. Each event has the type `workflow_<kind>`:
 | `workflow_run_unclear_cleared` | That action was settled. The same names, without `state` and `reason`. It says nothing of the outcome. |
 | `workflow_restored` | The region was [restored from a backup](#after-a-restore). Every organization with a workflow gets one without `count` right after the region opens, with `message`, `forbidden_known_until_ms`, `still_forbidden`, `tables_behind` and `tables_not_compared`; see [What stays forbidden](#what-stays-forbidden). A second one, with `count`, `hosts_isolated`, `workflow` of the first held action and `restored` (`data_until_ms`, `opened_ms`), comes when an action is held. A rule on the event alone can match twice for one restore. |
 | `workflow_failures_suppressed` | Once a minute with the `count` of failures over that cap. The two `workflow_run_unclear` events have the same cap: what is over it becomes one event with `reason: summary`, `count` and `window_s`. |
-| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. |
+| `workflow_failure_handled` | A run ends without failing after a [handler](failures.md) took over from a failed step. Once per run, with `state`, `failed_step` and `reason` of the first, and `count`. Same cap as `workflow_run_failed`. A run that fails in the end sends only `workflow_run_failed`. For a [restricted run](#restricted-runs) it has no `reason` or `detail_code`. |
 | `workflow_limit_reached`, `workflow_limit_cleared` | A limit starts refusing work, then goes a minute without refusing any. An hourly limit stays reached until its clock hour ends or it has room again, for example because somebody raised it. `limit` is `max_active`, `max_starts_per_hour`, `max_events_per_hour`, `max_events_per_source_hour` (with `source_oid`), `run_budget` or `queue_full` (a keyed event was refused because its queue is full). `run_budget` comes once a month and is cleared differently; see [When a run budget is reached](governance.md#when-a-run-budget-is-reached). With `starts_wait: true`, alerts from D&R rules [wait for the limit](triggers.md#alerts-above-an-hourly-limit) and are not refused. Then `workflow_limit_cleared` comes when the clock hour ends, or within about 5 minutes after somebody raises the limit. |
 | `workflow_queue_full` | The number of queued events reached `monitor.queue_depth`. An early warning: nothing is refused yet. Going back under sends `workflow_limit_cleared` with `limit: queue_full` and `reason: queue_depth`. When a real refusal clears, that event has no `reason`. |
 | `workflow_events_dropped` | Queued keyed events were dropped, with a `count` and a `reason`; see below |
@@ -1117,7 +1117,9 @@ respond:
 | `workflow_rebuild_required` | The environment of live workflows can no longer be run safely: they must be [rebuilt](#numbers) before a date, when they stop. One event for all of them: `workflow` is only the first. | `workflows`, `count`, `rebuild_by_ms`, `state` |
 
 The fields are under `event/`, and `routing/event_type` names the event.
-`workflow_trigger_refused` can come several times a minute for the same rule.
+For a [restricted run](#restricted-runs), `workflow_run_failed` has no
+`reason` or `subject`, and `workflow_run_unclear` has no `effect_id` for a
+step in a `w.map`. `workflow_trigger_refused` can come several times a minute for the same rule.
 To get fewer detections for it, take it out of this rule's `events` and use
 the rule with `suppression` in [refused starts](triggers.md#refused-starts).
 
