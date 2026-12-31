@@ -213,7 +213,7 @@ Create a ticket for a LimaCharlie Case, or update the one that exists.
 When HaloPSA refuses to create a ticket of `mirror_case`, or of `create_ticket` with an `external_reference`, it does not say that nothing was saved. So the extension looks for the ticket by its external link and among the 100 newest tickets:
 
 - **No ticket found:** the error starts with HaloPSA's own words and says that no new ticket was found. Correct what it names and send the request again.
-- **A ticket found, or the search failed:** the error says which ticket it is or what could not be checked. Check in HaloPSA before you send the request again.
+- **A ticket found, or the search failed:** the error says which ticket it is or what could not be checked. Check in HaloPSA before you send the request again. The search also counts as failed when the API application sees no tickets at all, as on a brand-new HaloPSA.
 
 This search relies on the API application being able to view the tickets it creates.
 
