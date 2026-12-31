@@ -86,17 +86,19 @@ and it can read LimaCharlie data on your behalf. Three things keep that safe.
 
 ## Who can use apps
 
-Access is governed by a small set of organization permissions:
+Access is governed by the `app.*` permissions of the organization:
 
 | To… | You need |
 | --- | --- |
-| See and open apps | `app.get` |
+| See and open apps, and read their code | `app.get` |
+| See only an app record's metadata: whether it is enabled, its tags, and when and by whom it was last changed | `app.get.mtd` |
 | Create or edit apps | `app.set` |
+| Turn an app on or off, or change its tags, without changing its code | `app.set.mtd` |
 | Delete apps | `app.del` |
-| Turn an app on or off | `app.set.mtd` |
 
 These permissions control who can *manage app records*. They are separate from the
-permissions an individual app requests to do its job. See
+permissions an individual app requests to do its job, described in
+[Permissions and consent](reference.md#permissions-and-consent). See
 [Permissions](../8-reference/permissions.md) for the full model.
 
 ## Your first app in two minutes
