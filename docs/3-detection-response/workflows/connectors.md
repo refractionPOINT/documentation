@@ -80,8 +80,9 @@ does not add one: reach other services with `http.get@1`, `http.query@1` and
 [operation reference](operation-reference.md) lists the arguments, results,
 limits, permissions and refusals of each one.
 
-An operation keeps its version. A change of what an operation does comes as
-a new version next to the old one, and a project picks one of them.
+A change of what an operation does comes as a new version, such as
+`entity.resolve@2`. The catalog lists the versions that the service offers
+now, and a project names the version it uses.
 
 ## Read a catalog entry
 
