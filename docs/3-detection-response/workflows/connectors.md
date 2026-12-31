@@ -11,10 +11,10 @@ support before adding it to a project.
 
 `limacharlie workflow catalog` prints the same list, with the limits of your
 region. Without an account, or with `--offline`, it prints the catalog that
-ships with the CLI. `limacharlie workflow schema cases.create@1` shows one
+ships with the CLI. `limacharlie workflow schema cases.create@2` shows one
 operation offline: its inputs and outputs, the permissions of the API key,
 the extension that the policy must grant, its limits, refusals and failures.
-Without `@1` it shows the newest version. See [Actions and connectors](actions.md) for how to declare and grant
+Without `@2` it shows the newest version. See [Actions and connectors](actions.md) for how to declare and grant
 an operation.
 
 ## Native operations
@@ -27,9 +27,8 @@ an operation.
 | `sensor.isolate@1` | Write, needs approval | [Isolate a sensor](actions.md#isolate-and-tag-a-sensor) from the network |
 | `sensor.rejoin@1` | Write | Return an isolated sensor to the network |
 | `sensor.tag@1` | Write, needs approval for `acl:` and `lc:` tags | Add or remove tags on a sensor |
-| `detection.get@1` | Read | [Read a detection](actions.md#detections-events-and-searches) by its ID |
+| `detection.get@1` | Read | [Read a detection](actions.md#detections-events-and-searches) by its ID, with the event that the rule matched |
 | `event.around@2` | Read | [Read the sensor's events closest to a detection](actions.md#detections-events-and-searches), and how far they reach |
-| `search.query@1` | Read | Run a search over a time window, only when it is free |
 | `search.query@2` | Read | Read a search over a time window page by page, only when it is free |
 | `ioc.prevalence@1` | Read | Count the hosts that saw an indicator, in four time windows |
 | `lookup.get@1` | Read | Read one entry of a lookup |
@@ -52,7 +51,7 @@ an operation.
 | `okta.suspend@1` | Write, needs approval | [Request an account suspension](actions.md#review-an-account-suspension) after approval |
 | `jira.inspect@1` | Read | Compare one status or public comment on a linked case and Jira issue |
 | `jira.sync@1` | Write, needs approval | [Apply an approved change](actions.md#sync-a-linked-case-and-jira-issue) in the selected direction |
-| `cases.create@1` | Write | Create a case once per business key |
+| `cases.create@2` | Write | Create a case once per business key, with what the workflow knows of the detection |
 | `cases.receipt@2` | Read | Look up a case created earlier with a business key, with `found: false` for a key without a receipt |
 | `cases.list@1` | Read | List one page of the cases created in a time range |
 | `cases.find_by_entity@1` | Read | List up to 100 cases that hold an entity, such as an IP, a hash or a user |
@@ -69,10 +68,12 @@ an operation.
 | `notify.fleet@1` | Write | Send a notice that a workflow needs attention, with a link to the page of all organizations |
 | `ai.ask@1` | Read | [Ask an AI agent](requests.md#ask-an-ai-agent) of the organization one question, with `w.ask` |
 | `http.get@1` | Read | [Read from an outside HTTPS service](http.md) with a shared connection's credential |
+| `http.query@1` | Read | [Send a search or another read by `POST`](http.md#reads-sent-by-post) that the connection lists as an entry |
 | `http.send@1` | Write | [Send to an outside HTTPS service](http.md): `POST`, `PUT`, `PATCH` or `DELETE` |
 
 These are all the operations there are today. A credential for another service
-does not add one: reach other services with `http.get@1` and `http.send@1`. The
+does not add one: reach other services with `http.get@1`, `http.query@1` and
+`http.send@1`. The
 [operation reference](operation-reference.md) lists the arguments, results,
 limits, permissions and refusals of each one.
 
@@ -117,12 +118,14 @@ Each entry in the catalog has:
 
 `lc@1`, `cases@1` and `feedback@1` use the policy's `identity`. `okta@1`,
 `jira@1` and `http@1` use a [shared connection](actions.md#connections).
+`jira@1` needs the policy's `identity` as well: without it, the policy is
+refused with `REFERENCE_INVALID` on `identity`.
 
 ## Use another service
 
 An activity has no network access, and a policy cannot add an operation.
-To reach another HTTPS service, use [`http.get@1` and `http.send@1`](http.md)
-with a connection the policy grants. You can also involve another system
+To reach another HTTPS service, use [`http.get@1`, `http.query@1` and
+`http.send@1`](http.md) with a connection the policy grants. You can also involve another system
 without calling it:
 
 - **It starts the workflow.** Send a [signed webhook](triggers.md#signed-webhooks)
@@ -131,4 +134,4 @@ without calling it:
   [send the signal](operations.md#send-a-signal) with an API key, or
   [answer by its own reference](requests.md#answer-from-another-system).
 - **It acts on the result.** Write the result to a [table](data.md#shared-tables)
-  and read it with the API, or create a case with `cases.create@1`.
+  and read it with the API, or create a case with `cases.create@2`.

@@ -207,8 +207,8 @@ part of the records.
 
 Give repository writers policy access only if they should be able to grant
 what the policy grants. A policy that sets `require_review` waits, in each
-organization, for a reviewer with `workflow.approve` who did not write it;
-see [Optional review](releases.md#optional-review).
+organization, until somebody with `workflow.approve` approves it, which can be
+the person who wrote it; see [Optional review](releases.md#optional-review).
 
 ### Add a tenant
 
@@ -345,6 +345,10 @@ or up to 10,000 explicit `--oid` values. You can combine a group and explicit
 IDs, and without either you get every organization you can read. Filtering
 happens on the server, and a policy write shows up on the next call. Look for `blocked`,
 `awaiting_review`, `unknown` and organizations still on the previous package.
+A release that waits for its review because a connection, Secret or AI agent
+changed has [`renewed`](releases.md#who-may-approve-an-update). Stderr names
+the records, with one line for all organizations where the same records
+changed.
 
 To check a rollout, add `--expect` with the package you released:
 
@@ -394,7 +398,11 @@ same. It leaves out what each organization sets for itself, such as `paused`,
 `max_active`, `queue`, `owner` and `monitor`. Use it only to compare: a
 difference does not mean that an organization needs a write. When a child
 workflow keeps this one `blocked` or `revoked`, `blocking_child` names it by
-its alias. Check that child's activation next.
+its alias. Check that child's activation next. A blocked row has
+[`remedy`](releases.md#check-activation-status) when the platform can tell
+what a person has to do, such as restore a Secret, correct a connection or
+save the policy. stderr says it in words, once for each workflow and repair,
+with the number of organizations.
 
 While an update waits for its review in an organization, the row's `state` and
 package are those of the update. `waiting_since_ms` says since when it waits, and
@@ -416,7 +424,7 @@ state `unknown` with one of these reasons:
 
 | Reason | Meaning | Send again? | Exit status of the lists | Exit status of `fleet stop`, `fleet lift` |
 | --- | --- | --- | --- | --- |
-| `SITE_UNAVAILABLE` | Its region did not answer | Yes, the same request | 3 | 3 |
+| `SITE_UNAVAILABLE` | Its region did not answer, or gave no usable answer | Yes, the same request | 3 | 3 |
 | `NOT_SUPPORTED` | Workflows is open there, but its region cannot answer this call yet. It may have workflows that nobody read, so never take it as all clear. After a stop, what runs there goes on. | Not right away: after the region was updated | 3 | 4 |
 | `ORG_NOT_IN_REGION` | The region does not have the organization, or its deletion began | No | 3 | 4 |
 | `NOT_OPEN` | Workflows is not open in its region, so nothing is missing and there is nothing to stop | No | 0 | 0 |
@@ -577,11 +585,15 @@ A lift needs no policy write.
 A new value in a Secret needs nothing else, in any organization. The next read
 or write uses it.
 
-Some other changes stop the workflow with `STALE_REFERENCES` until each
-organization's policy is written again, for example a new `host` in a shared
-connection. See
-[the full list](releases.md#when-to-write-the-policy-again). A new column in a
-table is not one of them: the workflows go on. Git Sync writes
+A changed connection, Secret or AI agent needs no policy write either, for
+example a new `host` in a shared connection. In each organization, the next
+start or status read makes a new release with the record as it is now. With
+`require_review`, approve that release in each organization.
+
+A few changes still stop the workflow with `STALE_REFERENCES` until each
+organization's policy is written again, such as a table that was deleted and
+made again. See [the full list](releases.md#when-to-write-the-policy-again). A
+new column in a table is not one of them: the workflows go on. Git Sync writes
 your change but skips the policy, because the policy did not change. Once the
 change has reached every organization, write the policies again:
 
@@ -645,7 +657,8 @@ done:
    credential at the service.
 
 Recreating the Secret or the connection record, rather than writing a new
-value, needs a policy write; see
+value, makes a new release in each organization at the next start, which waits
+for its approval where the policy requires review; see
 [After you change a shared record](#after-you-change-a-shared-record).
 
 ### Infrastructure extension
@@ -680,20 +693,46 @@ can read:
 limacharlie workflow fleet attention --all
 limacharlie workflow fleet attention --kind waiting --workflow contain-host --group "$GROUP"
 limacharlie workflow fleet attention --since 7d --all --output json
+limacharlie workflow fleet attention --kind waiting_for_sandbox --all
+limacharlie workflow fleet attention --kind start_limit --all
 ```
 
 - `failed` are the runs that ended as a failure in the last 24 hours, or
-  since `--since`, up to 30 days. A longer `--since` is refused. `waiting` are the runs that wait for an
+  since `--since`, up to 30 days. A longer `--since` is refused. A run that a
+  person denied is [no failure](operations.md#a-run-that-a-person-denied) and
+  is not listed. `waiting` are the runs that wait for an
   approval or an answer, and `unclear` those with a change that nobody knows
   happened. These two are listed however old they are.
-- A run is in one kind at a time. While a person has to settle its outcome it
+- A workflow whose policy was deleted or has expired is in no row and no
+  count, and neither are its runs. They stay in `workflow run list`. The
+  exception is `unclear`: a person must still settle such an action, and can
+  without the policy. A workflow that is only turned off stays in the list.
+  With a new policy of the same name, everything of the old one is back.
+- A run is in one of these three kinds at a time. While a person has to settle its outcome it
   is `unclear`, not `failed`. Then it goes by how it ends: a run that
   completes is in none.
+- `waiting_for_sandbox` are the runs with a Python step that has
+  [waited for a sandbox](operations.md#steps-that-wait-for-a-sandbox) for more
+  than 5 minutes. They go on by themselves, so they are listed and counted
+  only when you ask for them with `--kind waiting_for_sandbox`. Such a run can
+  also be `waiting` or `unclear`, and then has a row in both, so don't add up
+  the kinds to a number of runs. The row is the top-level run, also when the
+  step is in a child run. Its `waiting_since_ms` is since when its step that
+  has waited longest waits. An organization with more waiting steps than one
+  list reads is in `incomplete`, as for the two lists below.
+- `start_limit` lists workflows, not runs: their alerts wait for room in an
+  [hourly limit](triggers.md#alerts-above-an-hourly-limit) of the policy, or
+  expired while they waited, in this clock hour or the one before. Such a row
+  has `limits`, with the same entries as `starts_waiting_for_limit` in
+  [health](operations.md#numbers), and no `run_id`, `release_sha256` or
+  `state`. The limit itself need not be reached. These rows too are listed
+  and counted only when you ask for them with `--kind start_limit`.
 - Counts stop at 100 for each kind and organization. `at_least` says that
   there may be more than the count, also with a count of 0.
 - Each row has the organization, the workflow, the top-level run and its
   `subject`, or else its host. A run whose child failed or waits is listed
-  too. For a `waiting` run, `expires_at_ms` is when the first of its waits
+  too. A `failed` row has `reason`, the code of why the run ended. For a
+  `waiting` run, `expires_at_ms` is when the first of its waits
   ends without an answer, and `waiting_since_ms` when the oldest of its waits
   that still go on began.
 - With the counts, `waiting_for` says what the `waiting` runs wait for:
@@ -723,7 +762,8 @@ limacharlie workflow fleet attention --since 7d --all --output json
   [Check the fleet](#check-the-fleet).
 
 `fleet status --health` adds to each row the workflow's last run
-(`last_run_ms`, `last_state`), its `open_alerts`, and `connection_problems` when
+(`last_run_ms`, `last_state`, and `last_reason` when it ended without
+succeeding), its `open_alerts`, and `connection_problems` when
 connections to outside services
 [can't sign in](operations.md#numbers). Without
 `workflow.run.get` in an organization, the row has `health_withheld`.
@@ -760,7 +800,7 @@ In each tenant organization, add `org` to the action:
 detect:
   target: detection
   op: exists
-  path: cat
+  path: priority
 respond:
   - action: start workflow
     workflow: score-entity
@@ -773,8 +813,9 @@ respond:
       priority: {$path: priority}
 ```
 
-A detection without a hostname fails this action, because `key` has nothing
-to use. See [Fields that can be missing](triggers.md#fields-that-can-be-missing).
+The rule matches only detections with a `priority`, which the action reads.
+A detection without a hostname still fails this action, because `key` has
+nothing to use. See [Fields that can be missing](triggers.md#fields-that-can-be-missing).
 
 In the home organization, list the tenants and the rule name in the policy:
 
@@ -808,7 +849,9 @@ max_active: 20000
   two batches.
 - `max_events_per_source_hour` caps the events of each source organization
   per hour, so one tenant cannot use up the workflow's whole
-  `max_events_per_hour`.
+  `max_events_per_hour`. A tenant's alerts above it wait for room, up to
+  `max_start_delay_seconds`, and the other tenants go on; see
+  [Alerts above an hourly limit](triggers.md#alerts-above-an-hourly-limit).
 
 **Same region only.** Home and tenant must be in the same region. The home
 organization's datacenter refuses any other with `ORG_NOT_IN_REGION`, so the
@@ -819,12 +862,15 @@ organization per region. A separate staging home organization keeps staging
 runs out of the limits, queues and history of production.
 
 When the home side refuses a start (the tenant is not in `source_orgs`, the
-rule is not in `dr_rules`, the wrong region, a paused workflow or a limit),
+rule is not in `dr_rules`, the wrong region, a paused workflow, a limit that
+refuses, or an alert that waited above an hourly limit until it expired),
 the tenant organization receives a `workflow_trigger_refused` event in its
 `deployment` stream with `home_oid`, `workflow`, `rule` and `reason`, at most
 once per rule and reason per minute. `reason` is `SOURCE_NOT_ALLOWED`,
 `RULE_NOT_ALLOWED`, `ORG_NOT_IN_REGION` or `QUEUE_FULL` when it is about the
-rule, its organization or the queue. Anything else, such as a paused
+rule, its organization or the queue, and `START_TOO_OLD` for an alert that
+expired while it waited. Expired alerts come in one event per workflow, rule
+and reason, with `count`. Anything else, such as a paused
 workflow, shows only the error code, for example `denied` or
 `budget_exceeded`: the tenant does not see the home organization's policy.
 Limit refusals also produce a `workflow_limit_reached` event in the home

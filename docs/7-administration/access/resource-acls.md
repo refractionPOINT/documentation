@@ -27,7 +27,7 @@ ACLs are opt-in. An organization with no `acl:` tags behaves exactly as before.
 A few details:
 
 - A restricted hive record comes back with its metadata intact and `data` replaced by `{"acl_restricted": true}`. Its `etag` is computed over that redacted view. Writing the marker back as data, or a conditional write using the redacted `etag`, is rejected, so a sync from a restricted view cannot erase the real content.
-- Fetching a restricted record for execution, such as a playbook or AI agent, is refused instead of redacted. A `hive://secret/...` reference to a restricted secret is left unresolved for callers outside its scope. In an extension request parameter, such as the Playbook extension's `credentials`, the request is refused with `ACL_CONTENT_RESTRICTED`. The scopes checked are those of the user or key that made the request, or the `acl_scopes` of the D&R rule that sent it.
+- Fetching a restricted record for execution, such as a playbook or AI agent, is refused instead of redacted. The same goes for a restricted lookup that a Replay request reads with [`use_org_lookups`](../../5-integrations/services/replay.md#reading-your-organizations-lookups). A `hive://secret/...` reference to a restricted secret is left unresolved for callers outside its scope. In an extension request parameter, such as the Playbook extension's `credentials`, the request is refused with `ACL_CONTENT_RESTRICTED`. The scopes checked are those of the user or key that made the request, or the `acl_scopes` of the D&R rule that sent it.
 - Tasking a restricted sensor is refused for every command.
 - A detection is hidden when its sensor, or any sensor that contributed to a stateful detection, is restricted for the caller.
 - Restricted records are dropped from results rather than reported as an error, so searches, timelines and detection lists return fewer rows. Two analysts running the same query can legitimately get different totals.
@@ -180,7 +180,7 @@ limacharlie output create --name siem --module syslog --type event --input-file 
 
 D&R rules cannot add or remove `acl:` tags. The `add tag`, `remove tag`, `add hive tag` and `remove hive tag` actions reject them, because rules run without a user identity to check `acl.set` against.
 
-Two response actions send event content outside the platform and are refused on events from restricted sensors: `extension request` and `start ai agent`. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
+Two response actions send event content outside the platform and are refused on events from restricted sensors: `extension request` and `start ai agent`. [`start workflow`](../../3-detection-response/workflows/triggers.md#from-a-dr-rule) follows the same `acl_scopes` rules, and is also refused on content of which a part couldn't be read for its scopes, whatever the rule lists. The [`ask ai`](../../8-reference/detection-logic-operators.md#ask-ai) detection operator sends event content to an AI provider and is refused the same way: it produces an operator error and the rule does not match. To allow them, list the scopes in the rule's `acl_scopes` field, next to `detect` and `respond`:
 
 ```yaml
 detect:

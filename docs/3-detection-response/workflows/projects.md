@@ -110,9 +110,15 @@ schema: an activity's outputs, and a workflow's inputs, outputs and config.
 
 | Resource class | Memory | CPU |
 | --- | --- | --- |
-| `small` | 1 GiB | 0.5 |
+| `small` | 1 GiB | 0.5, up to 1 while there is room |
 | `standard` | 2 GiB | 1 |
 | `large` | 4 GiB | 2 |
+
+A `small` step always has at least half a core. It may use up to one core while
+there is room, so the same code can take twice as long in one run as in
+another. Set `timeout_seconds` for half a core. `cpu_ms` counts half a core for
+each millisecond that the step runs, whatever it used. `standard` and `large`
+always have their cores.
 
 ### What a run is about
 
@@ -289,9 +295,10 @@ max_calls = 1
 `effects` lists every operation a `w.intent` names, and `approvals` the step
 ID of every `w.approval`. Both go above the first `[table]`. In `[reads]`,
 `projection` holds the only fields the code sees, sorted and without
-duplicates. A field can be a whole list or object, such as `/items`. At any
-depth, Workflows leaves out of it a member whose name holds a secret word,
-such as `token` or `password`. `max_calls` (1 to 8) is how
+duplicates. A field can be a whole list or object, such as `/items`.
+LimaCharlie's own data arrives whole. In the answer of an outside service,
+fields whose names look like credentials are withheld: see
+[Fields that hold credentials](http.md#fields-that-hold-credentials). `max_calls` (1 to 8) is how
 many different keys one step can use with `ctx.read`. Some effects also
 need a read operation on the same connection, such as `okta.user@1` for
 `okta.suspend@1`: the error names it. See the
@@ -322,10 +329,10 @@ You need Linux, or macOS 13 or later, on x86-64 or ARM64, with CPython 3.13
 installed. The
 compiler runs in it. The CLI itself runs on Python 3.10 or later.
 
-Workflows needs `limacharlie` 5.27.0 or later.
+Workflows needs `limacharlie` 5.33.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.27.0' pytest
+pip install --upgrade 'limacharlie>=5.33.0' pytest
 ```
 
 The first command that needs the toolchain (the compiler and the simulator),
@@ -333,7 +340,9 @@ usually `workflow init`, downloads it, about 6 MB, and says so in one line. It c
 `https://storage.googleapis.com`, so a firewall must let the machine reach that
 host. The package
 holds the SHA-256 of the toolchain, and the CLI checks it before anything
-runs. Later commands need no network, except `deps`. An upgrade of `limacharlie` downloads a
+runs. Later commands need no network, except `deps`, and `workflow test` when
+a locked wheel is not in the folder `wheels` or your computer needs a wheel
+of another platform (a Mac, or another Python than 3.13). An upgrade of `limacharlie` downloads a
 new toolchain when it needs one. Your projects
 [build as before](#update-a-project).
 
@@ -345,8 +354,10 @@ can also write, build and test the project in the console.
 the toolchain nor CPython 3.13, so a job that only deploys needs just
 `pip install limacharlie`. If the project has Python packages, run
 [`deps fetch`](#dependencies) before them. It needs pip or `uv`, and any Python
-that runs the CLI. A job that runs `workflow test` needs the toolchain and
-CPython 3.13. In
+that runs the CLI. A job that runs `workflow test` needs the toolchain,
+CPython 3.13 and `pytest` in the Python of the CLI
+(`pip install limacharlie pytest`). It installs none of the workflow's
+packages: after `deps fetch`, the test takes them from `wheels`. In
 GitHub Actions, the CLI refuses the Python of `actions/setup-python`, because
 other users can write to its folder. Run the job in the `python:3.13`
 container, or install the Python with `uv python install 3.13`.
@@ -379,7 +390,8 @@ that Python.
 
 `workflow.lock` names the runtime, the compiler and the operations that a
 project is built with. An update of `limacharlie` changes none of them: the
-project builds to the same package. To move it to the newest ones, run:
+project builds to the same package. A newer Python environment doesn't change
+a workflow that is built either: it keeps running as it was built. To move it to the newest ones, run:
 
 ```bash
 limacharlie workflow lock --project demo --upgrade
@@ -446,7 +458,7 @@ When it fails, those three files stay as they were.
     A package can install and import, and still not work: code in a step
     can't connect to anything. `requests`, `boto3`, `msal` and the SDKs of
     vendors install, but each call they make to a service fails. Call an
-    outside API with [`http.get@1` or `http.send@1`](http.md) and a
+    outside API with [`http.get@1`, `http.query@1` or `http.send@1`](http.md) and a
     [connection](http.md#the-credential) that the policy grants. The
     credential stays in the connection, out of your code. A step can't write
     files either.
@@ -489,8 +501,10 @@ limacharlie workflow deps fetch --project demo
 `deps fetch` changes no lock. It takes only a wheel with the SHA-256 in
 `pylock.toml`, whatever the index sends.
 
-**Tests.** `workflow test` runs activities in your own Python, so install the
-same versions there. `deps add` prints the `pip install` command.
+**Tests.** `workflow test` runs activities in your own Python with the
+versions of the lock, and installs them by itself into a folder that only the
+tests see. There is nothing to install; see
+[Run the tests](testing.md#run-the-tests).
 
 **Another folder.** `lock`, `validate`, `test`, `render`, `publish` and
 `package-sha256` find the wheels in `wheels` by themselves. For another folder,
@@ -533,9 +547,9 @@ workflows/noisy-host/ a workflow project that uses mspkit
     limacharlie workflow deps fetch --find-links ../../wheels
     ```
 
-5. Activities run in your own Python during tests, so install the wheel
-   there too: `pip install ../../wheels/mspkit-1.0.0-py3-none-any.whl`. Then
-   run `limacharlie workflow test`.
+5. Run `limacharlie workflow test`. `deps add` and `deps fetch` put your wheel
+   into the folder `wheels`, and the test installs it from there with the
+   other locked packages.
 
 !!! warning "A public package can have the same name"
     When you name your package in `deps add` without `--no-index`, a public

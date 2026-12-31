@@ -8,8 +8,14 @@ pytest is the dev loop. The JSON suite is the build gate: the region runs it
 once for each package and refuses to activate a package whose suite failed.
 `run.to_case` moves a pytest scenario into the suite.
 
-Neither kind of test grants permission to change a live system, and neither
-reaches the network.
+Neither kind of test grants permission to change a live system. Reads,
+actions and HTTP steps get fakes or the suite's observations, never the real
+service. The code of an activity meets the limits of the sandbox in a local
+test as on the platform: it can't open a connection, look up a host name,
+write a file, or start a thread or another program, and gets the same errors.
+When one of them fails the step, the failure says what to use instead. To call
+another service, use an [HTTP step](http.md) with a connection in the flow.
+Fakes, fixtures and the test itself can do all of this.
 
 | Test | Where it runs | What it uses |
 | --- | --- | --- |
@@ -43,8 +49,31 @@ and `--junit FILE` writes a report.
   `object_id`, the pytest test itself fails. Live, the step fails with
   `user_error`. And a test does not apply an activity's timeout or memory limit,
   or the size limits of `ctx.read`. Use a `Fault` to test those outcomes.
-  Nor does it stop an activity from writing a file: one that works in a test
-  fails live with `PermissionError` (see [Activities](language.md#activities)).
+- The tests run with the packages of `pylock.toml`, in the versions of the
+  lock. You install none of them. When your Python doesn't have exactly these,
+  the first test after a change of the lock installs them into a folder of
+  their own under `~/.limacharlie.d/workflow-packages`. Only the tests see it,
+  and the packages of `limacharlie` stay as they are. Don't install the
+  workflow's packages into the Python of `limacharlie`.
+- The wheels come from the folder `wheels` of the project, or from the index by
+  their SHA-256, and nothing is built from source. On a Mac, or with another
+  Python than 3.13, some packages need another wheel of the same version: the
+  command names them in one line. It takes such a wheel only from an index that
+  also has the wheel of the lock. For a package of your own that has only a
+  wheel for the platform, install a wheel for your computer into your Python
+  yourself.
+- After a change of the lock the folder is a new one. A folder that no test
+  used for 30 days is removed. `workflow test` prints the folder as
+  `packages_dir`.
+- `--no-install` tests with what your Python has. It stops when a package there
+  has another version than the lock, and a package that is missing fails where
+  it is imported.
+- The test runner is the `pytest` of your Python. When the lock has `pytest`,
+  `pluggy` or `iniconfig` in another version, the command stops and says what
+  to install.
+- When a suite case fails, the output has a line for each difference, such as
+  `output /score: expected 5, got 2`. Values that look like a credential show
+  as `[redacted]`.
 - A test does not know the [limits in your policy](governance.md#run-limits). A
   run in a test ends after 24 hours, also when your policy sets a longer
   `run_seconds`, so let a signal or a timer fire earlier in the test.
@@ -110,15 +139,15 @@ def test_shadow_mode_scores_without_saving():
 | `Fakes(clock_ms=...)` | Holds `reads`, `asks`, `effects`, `approvals`, `activities`, `children`, `claims`, `references`, `signals`, `events`, `tables` and `table_faults` |
 | `fakes.reads["alias"] = fn_or_value` | Answer a read. A function receives the arguments. |
 | `fakes.asks["alias"] = fn_or_value` | Answer a [`w.ask`](requests.md#ask-an-ai-agent). A function receives `data`. The answer must fit the question's schema. Test a wrong answer too, and a `Fault("failed", "ai_answer_invalid")`. |
-| `fakes.effects["cases.create@1"] = value` | Answer an effect by operation |
-| `fakes.ok("cases.create@1", case_number=7)` | Answer a write as the platform does when it worked. It returns the fakes, so calls chain. `help(Fakes.ok)` lists the fields a test can choose for each write. |
-| `fakes.approvals["step_id"] = value` | Answer an approval by step ID |
+| `fakes.effects["cases.create@2"] = value` | Answer an effect by operation |
+| `fakes.ok("cases.create@2", case_number=7)` | Answer a write as the platform does when it worked. It returns the fakes, so calls chain. `help(Fakes.ok)` lists the fields a test can choose for each write. |
+| `fakes.approvals["step_id"] = value` | Answer an approval by step ID: `True`, `False`, or `Answered(...)` to say who decided |
 | `fakes.activities["alias"] = fn_or_value` | Replace an activity instead of running its code |
 | `fakes.children["alias"] = fn_or_value` | Answer a [child workflow](#child-workflows). A function receives the child's inputs. |
 | `fakes.claims["step_id"] = {"joined": True, "run_id": ...}` | Let another run own the key of a `w.claim`. Without a fake, this run owns it. |
 | `fakes.references["step_id"] = Fault("failed", "reference_in_use")` | Fail a [`w.reference`](requests.md#answer-from-another-system) because another run holds the reference. Without a fake, it is bound. |
 | `fakes.events.at(offset_ms, value, flush=False)` | Queue a keyed event at a virtual time |
-| `fakes.signals[name] = value`, `fakes.signals.at(offset_ms, name, value)` | Answer `w.signal` |
+| `fakes.signals[name] = value`, `fakes.signals.at(offset_ms, name, value, by=None)` | Answer `w.signal`. `by` names who answered. |
 | `fakes.tables.define(alias, definition)`, `fakes.tables[alias][key] = value` | Define, seed and read tables |
 | `Fault(status, code)` | Use as a fake, or raise from one, to fail that step, for example `Fault("failed", "not_sent")`. An `http_refused` also takes `response={"status": 422, "json": {...}}`, what the service answered. |
 | `fakes.table_faults["step_id"] = Fault(...)` | Fail a table step |
@@ -148,12 +177,36 @@ fields in the `projection`. For a write that worked, `fakes.ok` builds that
 result from the request, receipt included, so it always fits:
 
 ```python
-fakes = Fakes().ok("cases.create@1", case_number=7).ok("http.send@1", json={"id": "7"})
+fakes = Fakes().ok("cases.create@2", case_number=7).ok("http.send@1", json={"id": "7"})
 ```
+
+**Who decided.** `Answered` from `limacharlie.workflow.testing` says who
+approved, denied or answered, so the flow can read
+[`approved_by`, `denied_by` and `answered_by`](requests.md):
+
+```python
+from limacharlie.workflow.testing import Answered, Fakes
+
+fakes.approvals["ask"] = Answered(True, by=["user:ana", "user:bo"])   # all who approved, as many as the quorum
+fakes.approvals["ask"] = Answered(False, by=["user:ana", "user:bo"])  # bo denied after ana approved
+fakes.signals["go"] = Answered({"decision": "go"}, by="user:ana")
+fakes.signals.at(5000, "go", {"decision": "go"}, by="user:ana")
+```
+
+- A name is `user:<user ID>` or `apikey:<key ID>`. An email address is
+  refused. A signal takes one name.
+- `True` without `Answered` is approved by `user:approver-1`, and with a
+  quorum of 2 also by `user:approver-2`, and so on. `False` is denied by
+  `user:approver-1`, with `approved_by` empty.
+- A signal answered with a plain value has `answered_by: None`, as an answer
+  through the workflow's webhook.
+- `Fault("timed_out")` still means that nobody answered.
+- A denial that the flow doesn't catch with `except Denied` ends the run
+  without an output, as it does live, so `run.output` is `None`.
 
 Every write has a ready answer except one with a callback: set
 `fakes.effects[operation]` to what the service calls back with. To see the
-shape of any result, run `limacharlie workflow schema cases.create@1`, which
+shape of any result, run `limacharlie workflow schema cases.create@2`, which
 needs no account. A fake that the platform could not give fails at once and
 names the field, for example "`CaseCreateResult: replayed is required`". So
 does a fake that is not JSON, or an activity output that does not fit its
@@ -168,7 +221,7 @@ gone then. For the [quiet-hour recipe](language.md#one-case-until-an-hour-of-qui
 
 ```python
 def fakes():
-    f = Fakes().ok("cases.create@1", case_number=7).ok("cases.note@2")
+    f = Fakes().ok("cases.create@2", case_number=7).ok("cases.note@2")
     f.tables.define("open_cases", {"columns": {"case_number": "number"}, "ttl_seconds": 3600, "ttl_from": "write"})
     return f
 
@@ -205,7 +258,7 @@ def not_sent(intent):
     raise Fault("failed", "not_sent")
 
 
-fakes.effects["cases.create@1"] = not_sent
+fakes.effects["cases.create@2"] = not_sent
 fakes.table_faults["save"] = Fault("failed", "table_invalid")
 ```
 
@@ -213,13 +266,20 @@ What a `Fault` can say for each step. The first code is the default:
 
 | Step | Status and codes |
 | --- | --- |
-| Read | `failed` (`unknown`, `not_sent`, `conflict`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`), `denied` (`denied`, `authorization_revoked`), `timed_out` |
-| Effect | `failed` (`not_sent`, `conflict`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`, `not_applied`), `denied` (`denied`, `authorization_revoked`), `unknown`, `timed_out`. The last two mean that the change may or may not have happened: the run ends `needs_resolution` with `outcome_unknown`. |
+| Read | `failed` (`unknown`, `not_sent`, `conflict`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`), `denied` (`authorization_revoked`, `denied`), `timed_out` |
+| Effect | `failed` (`not_sent`, `conflict`, `send_window_passed`, `destination_busy`, `gateway_refused`, `request_refused`, `not_applied`), `denied` (`authorization_revoked`, `denied`), `unknown`, `timed_out`. The last two mean that the change may or may not have happened: the run ends `needs_resolution` with `outcome_unknown`. |
 | Approval | `denied`, `timed_out` |
 | Activity | `failed` (`user_error`, `infrastructure`, `lease_expired`, `oom`, `timeout`, `import_error`, `output_too_large`, `number_too_large`, `read_limit`, `conflict`, `gateway_refused`, `request_refused`, and the `refusals` of the reads it declares) |
 | Child workflow | `failed`, `timed_out`, `denied`, `unknown`, with no code |
 | `w.reference` | `failed` (`reference_in_use`) |
-| Table step | `failed` (`table_invalid`, `reference_invalid`), `denied` |
+| Table step | `failed` (`table_invalid`, `reference_invalid`), `denied` (`authorization_revoked`) |
+
+The service refuses a read, an effect or a table step that the policy does
+not allow with `authorization_revoked`, which is a failure. So
+`Fault("denied")` of a read or an effect has that code, the same as
+`Fault("denied", "authorization_revoked")`. In the service, the reason `denied`
+means only that a person denied an approval: test it with
+`fakes.approvals["step_id"] = False`.
 
 A read or an effect also takes, with `failed`, each reason that its operation
 lists under `refusals` in the [catalog](connectors.md). Use it to test what
@@ -251,12 +311,27 @@ A read whose last try got an error answer is
 
 The plugin also adds the pytest options `--workflow-project`,
 `--workflow-suite` and `--workflow-case SUITE/CASE`, and the fixtures
-`workflow_project` and `workflow_fakes`. To use it from your own pytest
-command, add `-p limacharlie.workflow.testing.plugin`.
+`workflow_project` and `workflow_fakes`. `pytest` that you start yourself,
+or that an editor starts, doesn't see the folder of the locked packages. Give
+it the plugin and the `packages_dir` that `workflow test` printed last:
+
+```bash
+pytest -p limacharlie.workflow.testing.plugin --workflow-packages PACKAGES_DIR
+```
+
+Give an editor the same folder as one more place to search for modules, in VS
+Code with `python.analysis.extraPaths`. Run `workflow test` again after a
+change of the lock, and use the new `packages_dir`.
 
 `write_case` cannot save a run that replaced an activity with a value,
 because the build runs the real code. A fake that only raises a `Fault` is
 fine.
+
+When your tests change the JSON suite with `write_case`, `workflow test` runs
+once more and reports that second run. One `workflow test`, for example after
+`workflow lock --upgrade`, brings such a suite up to date. When the suite is
+out of date, `workflow validate` and `workflow build` say to run
+`workflow test`.
 
 ## Child workflows
 
@@ -291,7 +366,7 @@ and a `Fault` in pytest does the same:
 | --- | --- |
 | `failed` | The step fails, with the reason `child_outcome`. This stands for any child that failed, timed out, was cancelled or completed in part. |
 | `timed_out` | The child ran out of time: the step's `timeout_s`, or the child's own `run_seconds`. The step and the run end `timed_out`, with the reason `child_timeout`. |
-| `denied` | The step and the run end `blocked` |
+| `denied` | A person denied something in the child. The step and the run end `blocked` with the reason `denied`, as in the service, which is [no failure](operations.md#a-run-that-a-person-denied). |
 | `unknown` | The child [needs a resolution](operations.md#when-a-child-run-needs-a-resolution). The test ends with the run in `needs_resolution`, with the reason `child_needs_resolution`. |
 
 - When a case has this observation, it is used everywhere, also in the
@@ -355,7 +430,13 @@ pytest test passes.
   effects, approvals, signals and [child workflows](#child-workflows) are
   observations too, identified by step ID, branch or iteration path, and
   attempt. A `w.ask` is a `read` with `op` `ai.ask@1`, `request`
-  `{"data": {...}}` and the answer as `value`.
+  `{"data": {...}}` and the answer as the `value` in `result`. An approval
+  has `op` and `request` as its effect, and
+  `"result": {"status": "ok", "value": true, "by": ["user:<user ID>"]}`, or
+  `false` for a denial. `by` names everyone who voted, in the order of their
+  votes, as many as the step's quorum, each once, as `user:<user ID>` or
+  `apikey:<key ID>`. For a
+  denial, the last one in `by` denied it.
 - `kind: table_change` stands for a change that something else makes to a
   table record while the run goes on: `offset_ms`, `op` (the table's alias),
   `key`, and `value` `{value, expires_at_ms?}` to write the record. Leave out
@@ -367,6 +448,22 @@ pytest test passes.
   `op`: the operation, the name of the signal or the alias of the child. A
   signal also needs `key`, with the same name. A `ctx.read` needs the `key` of
   the call. A read, an effect and an approval need the exact `request`.
+- A signal has no `request`, and its answer is in `result`, as for a read.
+  `result.by` is a list with one name, who sent it; leave it out for an
+  answer that came through the webhook. When nobody answers, `result` is
+  `{"status": "timed_out", "code": "deadline"}`. This is the form for a
+  signal:
+
+    ```json
+    {"kind": "signal", "at": {"step_id": "wait_human", "path": [], "attempt": 1},
+     "offset_ms": 0, "op": "answer", "key": "answer",
+     "result": {"status": "ok", "value": {"reason": "Known host"}, "by": ["user:<user ID>"]}}
+    ```
+
+- When an observation of any kind has a wrong or missing field,
+  `workflow validate --strict` and `workflow test` refuse the case with
+  `invalid_suite`. The message names each wrong field, such as "has no `at`"
+  or "it belongs in `result.value`", and the hint shows the correct form.
 - Every effect also needs an `intent` assertion with the whole request.
 - `run.to_case` writes the observations and the `intent` assertions for you.
 - An activity runs its real code. When it raises, its step fails with
@@ -519,7 +616,7 @@ release** before **Replay**, or add `--candidate-sha256` with the
 | State | Result |
 | --- | --- |
 | `matched`, `different`, `incomplete`, `nondeterministic` | A completed comparison with that outcome |
-| `failed`, `timed_out` | Execution did not produce a comparison |
+| `failed`, `timed_out` | Execution did not produce a comparison. A `timed_out` replay with the reason `no_sandbox` found no free sandbox in time: replay it again with a new idempotency key. |
 | `evaluating` | Python work is still running. Read the same replay with `replays get --replay-id ID`. |
 
 A comparison with another version is `matched` when the candidate does what
@@ -590,7 +687,9 @@ limacharlie --oid "$OID" workflow replays list --workflow score-entity
 limacharlie --oid "$OID" workflow replays list --run-id "$RUN_ID"
 ```
 
-The newest comes first, with its `state`. `replays get` has the comparison.
+The newest comes first, with its `state`, and with the `reason` `no_sandbox`
+for a replay that timed out because no sandbox was free. `replays get` has
+the comparison.
 A finished replay stays readable after you release a new version or change the
 policy. Its `output` then leaves out what the live policy no longer selects
 (`not_selected`).

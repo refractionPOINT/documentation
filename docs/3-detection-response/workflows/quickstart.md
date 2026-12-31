@@ -10,9 +10,9 @@ Both branches return the original input. Neither contacts a provider.
 
 You need a test organization with Workflows enabled, and a user or API key
 with `org.get`, `workflow.get`, `workflow.set`, `workflow_policy.get`,
-`workflow_policy.set`, `workflow.exec`, `workflow.run.get` and `ext.request`
-in it. Set `OID` to its ID. No role includes the Workflows permissions, not
-even Owner: see [Get access](index.md#get-access) to add them.
+`workflow_policy.set`, `workflow.exec`, `workflow.run.get`,
+`workflow.evidence.get` and `ext.request` in it. Set `OID` to its ID. No
+role includes the Workflows permissions, not even Owner: see [Get access](index.md#get-access) to add them.
 
 `sync push` uses the
 [Infrastructure extension](../../5-integrations/extensions/limacharlie/infrastructure.md).
@@ -31,10 +31,10 @@ a Linux container.
 
 ## Install the CLI
 
-Workflows needs `limacharlie` 5.27.0 or later.
+Workflows needs `limacharlie` 5.33.0 or later.
 
 ```bash
-pip install --upgrade 'limacharlie>=5.27.0' pytest
+pip install --upgrade 'limacharlie>=5.33.0' pytest
 ```
 
 The first command below, `workflow init`, downloads the compiler, about 6 MB,
@@ -87,10 +87,15 @@ Write the profile and the policy grants, then render both records:
 
 ```bash
 echo '{}' > profile.json
-echo '{"allow_manual": true}' > grants.json
+echo '{"allow_manual": true, "inspect_step_values": true, "inspect_seconds": 86400}' > grants.json
 limacharlie workflow render demo --project demo --profile default \
   --profile-file profile.json --policy-file grants.json --out deploy.yaml
 ```
+
+`inspect_step_values` and `inspect_seconds` let you read what each step got
+and returned, for a day after the run begins. Without them a run shows its
+state and never its values, and a run that began before you turn them on
+stays unreadable. See [Step values](data.md#step-values).
 
 The first argument of `render` names both records, whatever `name` the
 project has in `workflow.toml`.
@@ -114,17 +119,31 @@ not published to this organization. See
 
 ```bash
 echo '{"flag": true}' > inputs.json
-limacharlie --oid "$OID" workflow run start demo --input-file inputs.json --idempotency-key "run-$(date +%s)"
+limacharlie --oid "$OID" workflow run start demo --input-file inputs.json \
+  --idempotency-key "run-$(date +%s)" --wait 600
 ```
 
-The receipt carries the `run_id`. Set `RUN_ID` to it and follow the run:
+`--wait 600` waits until the run has ended, at most 600 seconds, and prints
+the run. The exit status is 0 when it completed. Set `RUN_ID` to its `run_id`
+and look at its steps:
 
 ```bash
-limacharlie --oid "$OID" workflow run get --run-id "$RUN_ID"
 limacharlie --oid "$OID" workflow run graph --run-id "$RUN_ID"
 ```
 
-The run graph shows each step with its state. Start another run with
+The run graph shows each step with its state. To see what the run returned,
+list its jobs, set `JOB_ID` to the `job_id` of the one job, and read its
+values:
+
+```bash
+limacharlie --oid "$OID" workflow run jobs --run-id "$RUN_ID"
+limacharlie --oid "$OID" workflow run io --run-id "$RUN_ID" --job-id "$JOB_ID"
+```
+
+`output` is the value of the job's last step, here what the workflow
+returned: `{"flag": true}`. Add `--step-id` to read another step.
+
+Start another run with
 `{"flag": false}` and check that it takes `skip`. In the console, open the
 workflow in **All workflows** and select **Canvas** to see the plan. Open the run in
 **Runs** to see the same plan with a state on each step.

@@ -10,7 +10,7 @@ This page lists every operation of the catalog: what a step passes in `args`,
 what the step's value holds, and the limits of each field. It is generated
 from the catalog that ships with the `limacharlie` Python package. The type
 names in parentheses are those that `limacharlie workflow schema TYPE` prints, and
-`limacharlie workflow schema cases.create@1` prints one operation offline. See
+`limacharlie workflow schema cases.create@2` prints one operation offline. See
 [Operation catalog](connectors.md) for what each operation is for, and
 [Actions and connectors](actions.md) for how to declare and grant one.
 
@@ -18,7 +18,8 @@ names in parentheses are those that `limacharlie workflow schema TYPE` prints, a
   *optional* may be absent, never `null`: read it with `.get()`.
 - **Permissions** are those the policy's `identity` needs. Operations of
   `http@1`, `okta@1` and `jira@1` use the credential of a
-  [connection](actions.md#connections) instead.
+  [connection](actions.md#connections) instead. `jira@1` also uses the
+  policy's `identity`, for the LimaCharlie case.
 - **Refusals** are the reasons the destination may give when it refuses for
   good. The step fails at once, and its retry does not apply. A
   `Fault("failed", code)` in a test takes only these codes. See
@@ -294,7 +295,7 @@ Returns (`CaseReceiptRecord`):
 
 ### `detection.get@1`
 
-Read a detection by its ID.
+Read a detection by its ID, with the event that the rule matched (detect). detect_omitted: too_large says that the event was left out: it has over 48 KiB, or the answer would pass 64 KiB.
 
 - Kind: Read
 - Adapter: `lc@1`
@@ -311,7 +312,9 @@ Returns (`Detection`):
 | Field | Always there | Value |
 | --- | --- | --- |
 | `cat` | yes | text |
+| `detect` | optional | object |
 | `detect_mtd` | yes | object |
+| `detect_omitted` | optional | `"too_large"` |
 | `detection_id` | yes | text, 1 to 128 characters |
 | `found` | yes | true or false |
 | `priority` | yes | whole number, 0 or more |
@@ -389,7 +392,7 @@ Returns (`EventWindow2`):
 
 ### `http.get@1`
 
-GET a path of a host the policy lists, with the credential of a shared connection. A 404 is an answer, with its status.
+GET a path of a host the policy lists, with the credential of a shared connection. A 404 is an answer, with its status. A redirect is refused.
 
 - Kind: Read
 - Adapter: `http@1`
@@ -413,6 +416,39 @@ Returns (`HttpResponse`):
 | `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
+
+### `http.query@1`
+
+POST a search or another read that a shared connection lists under reads. The step gives only what the entry leaves free. Sent again when no answer comes. A 404 is an answer, with its status.
+
+- Kind: Read
+- Adapter: `http@1`
+- Refusals: `address_refused`, `capacity_busy`, `http_refused`, `invalid_request`, `no_ipv4_address`, `redirect_refused`
+
+Takes (`HttpQueryInput`):
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `entry` | yes | text |
+| `form` | no | object of value, up to 256 entries |
+| `headers` | no | object of text, up to 1,024 characters, up to 8 entries |
+| `json` | no | object |
+| `params` | no | object of text, up to 1,024 characters, up to 16 entries |
+| `query` | no | object of text, up to 1,024 characters, up to 32 entries |
+
+Returns (`HttpResponse`):
+
+| Field | Always there | Value |
+| --- | --- | --- |
+| `content_type` | optional | text, up to 256 characters |
+| `json` | optional | any JSON value |
+| `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
+| `status` | yes | whole number, 100 to 599 |
+| `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `ioc.prevalence@1`
 
@@ -445,6 +481,7 @@ Compare a case with its linked Jira issue and plan the next sync step.
 
 - Kind: Read
 - Adapter: `jira@1`
+- Permissions: `investigation.get`
 
 Takes (`TicketLink`):
 
@@ -705,33 +742,6 @@ Returns (`QuotaPlanResult`):
 | `revision` | yes | whole number written as text |
 | `usage` | yes | whole number, 0 to 2,147,483,647 |
 
-### `search.query@1`
-
-Run a search over a time window, only when it costs nothing; a search that would be billed is refused before it starts.
-
-- Kind: Read
-- Adapter: `lc@1`
-- Permissions: `insight.evt.get`
-- Refusals: `search_not_free`
-
-Takes (`SearchInput`):
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `end_ms` | yes | time in milliseconds since 1970 |
-| `limit` | no | whole number, 1 to 100 |
-| `query` | yes | text, 1 to 8,192 characters |
-| `start_ms` | yes | time in milliseconds since 1970 |
-| `stream` | no | one of `event`, `detect`, `audit` |
-
-Returns (`SearchResult`):
-
-| Field | Always there | Value |
-| --- | --- | --- |
-| `count` | yes | whole number, 0 or more |
-| `partial` | yes | true or false |
-| `rows` | yes | list of objects (up to 100) |
-
 ### `search.query@2`
 
 Read one page (up to 100 rows) of a search over a time window; pass the cursor back for the next. missing counts what could not be read. A search that would be billed is refused before it starts.
@@ -745,7 +755,7 @@ Takes (`SearchInput2`):
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `cursor` | no | text, up to 4,608 characters |
+| `cursor` | no | text, up to 6,144 characters |
 | `end_ms` | yes | time in milliseconds since 1970 |
 | `limit` | no | whole number, 1 to 100 |
 | `query` | yes | text, 1 to 8,192 characters |
@@ -757,7 +767,7 @@ Returns (`SearchResult2`):
 | Field | Always there | Value |
 | --- | --- | --- |
 | `count` | yes | whole number, 0 or more |
-| `cursor` | yes | text, up to 4,608 characters |
+| `cursor` | yes | text, up to 6,144 characters |
 | `missing` | yes | object |
 | `missing.large_events` | yes | whole number, 0 or more |
 | `missing.large_rows` | yes | whole number, 0 or more |
@@ -958,23 +968,30 @@ Returns (`CaseEntityResult`):
 | `value` | yes | text, 1 to 1,024 characters and 4,096 bytes |
 | `verdict` | optional | one of `malicious`, `suspicious`, `benign`, `unknown`, `informational` |
 
-### `cases.create@1`
+### `cases.create@2`
 
-Open a case, or return the case that already holds the detection.
+Open a case, or return the case that already holds the detection. The case shows the detection as the workflow gave it: it is not compared with the stored one.
 
 - Kind: Write
 - Adapter: `cases@1`
 - Permissions: `ext.request`
 - A lost reply is looked up with `cases.receipt@2`, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
+- Refusals: `ambiguous_detection`, `destination_busy`, `gateway_refused`, `operation_conflict`, `request_refused`, `tenant_inactive`
 
 Takes (`CaseInput`):
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `ai_client` | no | text |
-| `ai_session_id` | no | text |
+| `ai_client` | no | text, up to 256 characters |
+| `ai_session_id` | no | text, up to 256 characters and 1,024 bytes |
 | `detection` | no | object |
-| `severity` | no | text |
+| `detection.cat` | yes | text, 1 to 512 characters and 2,048 bytes |
+| `detection.detection_id` | yes | text, 1 to 128 characters |
+| `detection.hostname` | no | text, up to 512 characters and 2,048 bytes |
+| `detection.priority` | no | whole number, 0 to 2,147,483,647 |
+| `detection.sid` | no | text, up to 128 characters and 512 bytes |
+| `detection.source` | no | text, up to 256 characters and 1,024 bytes |
+| `severity` | no | one of `critical`, `high`, `medium`, `low`, `info` |
 | `summary` | yes | text |
 
 Returns (`CaseCreateResult`):
@@ -1147,6 +1164,8 @@ Returns (`HttpResponse`):
 | `omitted` | optional | one of `too_large`, `withheld`, `unsupported_type`, `too_deep`, `invalid_json` |
 | `status` | yes | whole number, 100 to 599 |
 | `text` | optional | text |
+| `withheld_fields` | optional | list of text, 6 to 256 characters (at least 1, up to 32) |
+| `withheld_more` | optional | true or false |
 
 ### `jira.sync@1`
 
@@ -1154,6 +1173,7 @@ Copy a case's status or comment to its linked Jira issue, once.
 
 - Kind: Write, needs approval
 - Adapter: `jira@1`
+- Permissions: `ext.request`, `investigation.get`, `investigation.set`
 - A lost reply is not looked up at the destination, see [Reconcile an unknown write](operations.md#reconcile-an-unknown-write)
 
 Takes (`TicketSync`):

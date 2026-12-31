@@ -39,7 +39,7 @@ async def main(w, event):
     try:
         await w.effect("open_ticket", ticket, timeout_s=300)
     except Failed as failure:
-        case = w.intent("describe_case", "cases.create@1", connection="cases", target=event["host"],
+        case = w.intent("describe_case", "cases.create@2", connection="cases", target=event["host"],
                         args={"severity": "high", "summary": event["title"]},
                         operation_key=w.run_id)
         opened = await w.effect("open_case", case, timeout_s=30)
@@ -198,7 +198,7 @@ async def ask_reputation(w, alert):
 async def main(w, alert):
     reputation = await w.group("ask_reputation", fn=ask_reputation, inputs=alert, timeout_s=600)
     verdict = await w.activity("decide", "decide", {"alert": alert, "reputation": reputation})
-    case = w.intent("describe_case", "cases.create@1", connection="cases", target=alert["host"],
+    case = w.intent("describe_case", "cases.create@2", connection="cases", target=alert["host"],
                     args={"severity": verdict["severity"], "summary": verdict["summary"]},
                     operation_key=w.run_id)
     opened = await w.effect("open_case", case, timeout_s=30)
@@ -300,7 +300,9 @@ A run that handled a failure ends `completed`, not plain green:
 A failure that no handler catches ends the run. Two things report it:
 
 - Every top-level run that ends `failed`, `timed_out` or `blocked` emits
-  `workflow_run_failed` into the `deployment` stream, with no setting. A
+  `workflow_run_failed` into the `deployment` stream, with no setting. A run
+  that a person denied is [no failure](operations.md#a-run-that-a-person-denied)
+  and emits nothing. A
   child's failure shows in its parent. A run whose action has an outcome that
   nobody knows has not failed: it emits `workflow_run_unclear`. A ready D&R
   rule on these and the other events is in
@@ -313,8 +315,13 @@ A failure that no handler catches ends the run. Two things report it:
   See [Monitors](governance.md#monitors-and-health-thresholds).
 
 Set both the handler and the alert. The alert reports what no handler can
-catch: a denial, a revoked permission, an unknown outcome, and a failure in
-the handler itself. `limacharlie workflow init` writes
+catch: a revoked permission, an unknown outcome, and a failure in the
+handler itself. A denial by a person is
+[no failure](operations.md#a-run-that-a-person-denied) and sends nothing:
+handle it with `except Denied` where a handler can catch it. A denial below
+a map, group or child, or one made after the policy changed, ends the run
+`blocked` with `denied`, and no handler sees it. Find such runs with
+`workflow run list --state blocked`. `limacharlie workflow init` writes
 `deployment/grants.json`, a start for the policy with `monitor.failures`,
 `monitor.approvals` and the Feedback grant. Set `identity` and `monitor.channel` in it, or delete
 what you don't need: `workflow render` refuses the file while it still has

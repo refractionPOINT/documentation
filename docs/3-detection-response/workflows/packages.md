@@ -12,10 +12,11 @@ which packages work once they are there.
 
 Code in a step can't connect to anything. A package that talks to a service
 installs and imports, but each of its calls fails. `requests.get(...)` ends
-the step with `ConnectionError`.
+the step with `ConnectionError`, in `workflow test` as in a run, and
+`workflow validate` warns about the call.
 
 To call a service, use an HTTP step,
-[`http.get@1` or `http.send@1`](http.md), with a
+[`http.get@1`, `http.query@1` or `http.send@1`](http.md), with a
 [connection](http.md#the-credential) that the policy grants. Workflows signs
 in for you and keeps the credential out of your code. Where an extension or
 [`w.ask`](requests.md#ask-an-ai-agent) does what you need, use that instead.
@@ -47,7 +48,7 @@ the limits of a step.
 | google-auth | For signing and checking tokens. |
 | jinja2 | |
 | jsonschema, pydantic | |
-| matplotlib | Set `os.environ["MPLCONFIGDIR"] = "/tmp"` before the import. A step can't write files, so save a figure into an `io.BytesIO`. |
+| matplotlib | 3.11 or later: older versions start a thread at the import, which a step can't do. A step can't write files, so save a figure into an `io.BytesIO`. |
 | msgpack, orjson, ujson, protobuf, zstandard | |
 | networkx | |
 | numpy, pandas, scipy, scikit-learn | |
@@ -59,6 +60,7 @@ the limits of a step.
 | pyyaml, ruamel.yaml | |
 | rapidfuzz, regex | |
 | tiktoken | Bring your own encoding file: it can't download one. |
+| tldextract | Use `tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)`, which takes the list of suffixes that comes with the package and downloads nothing. |
 | xlsxwriter | Open the workbook with `{"in_memory": True}`. |
 | yara-python | |
 
@@ -83,8 +85,7 @@ parsing. Each call they make to a service fails.
 | Package | Why | Use instead |
 | --- | --- | --- |
 | msgraph-sdk | It has paths longer than 256 bytes | An HTTP step; see [Microsoft Graph](#microsoft-graph) |
-| polars | It has a file of 155 MiB; the most is 128 MiB | pandas |
-| tldextract | It installs, but its list of suffixes is a hidden file, which is left out | publicsuffixlist |
+| polars | It starts a thread, which a step can't | pandas |
 | shodan | It has no wheel on PyPI, and it needs the network | An HTTP step |
 
 For pyarrow, use pandas.
@@ -94,14 +95,38 @@ For pyarrow, use pandas.
 Only the package itself is installed. A build leaves out these files and
 doesn't list them:
 
-- **Hidden files**, whose name or folder starts with a dot. A package that
-  reads one at run time fails with its own error.
 - **Commands** that a package installs (`scripts`).
 - **Files for other places of a machine**, such as data and headers that a
   wheel puts outside the package.
 
 A wheel that has a library or a module in one of these places is refused; see
-[When a build refuses a package](#when-a-build-refuses-a-package).
+[When a build refuses a package](#when-a-build-refuses-a-package). Hidden
+files and folders, whose name starts with a dot, are installed like the rest.
+
+A build also leaves out the folders named `tests` of the packages in
+`pylock.toml`. In some packages they are more than half of the files, and each
+file makes every step start later. A `tests` folder stays when another file of
+the same package imports from it, as in astropy, and the folders of your own
+code always stay. The build completes with the warning `tests_left_out`, whose
+message gives the number of files, in all and for the 8 packages with the most.
+
+Code that imports from a left-out folder, or opens a file in it, fails. The
+job's `detail_code` is `not_in_package`, and its sentence says so. If your own
+code needs it, copy what you need into your files. If a package needs it, try
+another version of that package.
+
+### Compiled files
+
+The build compiles each Python file of up to 3 MiB once, so that a step doesn't
+compile what it imports. The compiled files don't count toward the 384 MiB of a
+project. When the package would get too large with them, the build leaves out
+the compiled files of whole packages, the largest first and your own code
+last, and warns with `not_compiled`, whose message names those packages.
+Everything still works; a step that imports from them starts later.
+
+`limacharlie workflow publish` and `workflow builds get` show both warnings in
+the build's `diagnostics`. A build of the same project again gives the same
+warnings.
 
 ## What the author sees when a package fails
 

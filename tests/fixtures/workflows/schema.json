@@ -32,12 +32,6 @@
         "blocking_child": {
           "$ref": "#/$defs/id"
         },
-        "cause": {
-          "$ref": "#/$defs/ReleaseCause"
-        },
-        "change_refusal": {
-          "$ref": "#/$defs/ChangeRefusal"
-        },
         "disabled_because": {
           "enum": [
             "turned_off",
@@ -45,6 +39,9 @@
           ]
         },
         "expired_at_ms": {
+          "$ref": "#/$defs/epoch"
+        },
+        "expires_at_ms": {
           "$ref": "#/$defs/epoch"
         },
         "intent_sha256": {
@@ -67,6 +64,15 @@
         },
         "release_sha256": {
           "$ref": "#/$defs/hash"
+        },
+        "remedy": {
+          "$ref": "#/$defs/remedy"
+        },
+        "renewed": {
+          "$ref": "#/$defs/Renewed"
+        },
+        "review_note": {
+          "$ref": "#/$defs/finding_note"
         },
         "revision": {
           "$ref": "#/$defs/dec"
@@ -253,6 +259,9 @@
         "description": {
           "$ref": "#/$defs/s"
         },
+        "extension": {
+          "$ref": "#/$defs/s"
+        },
         "inputs": {
           "$ref": "#/$defs/s"
         },
@@ -431,6 +440,9 @@
         },
         "idempotency_key": {
           "$ref": "#/$defs/key"
+        },
+        "note": {
+          "$ref": "#/$defs/finding_note"
         },
         "proof_sha256": {
           "$ref": "#/$defs/hash"
@@ -842,6 +854,28 @@
       ],
       "type": "object"
     },
+    "ApprovalTakenBack": {
+      "additionalProperties": false,
+      "properties": {
+        "at_ms": {
+          "$ref": "#/$defs/epoch"
+        },
+        "by": {
+          "$ref": "#/$defs/s"
+        },
+        "by_label": {
+          "$ref": "#/$defs/person_label"
+        },
+        "release_sha256": {
+          "$ref": "#/$defs/hash"
+        }
+      },
+      "required": [
+        "release_sha256",
+        "at_ms"
+      ],
+      "type": "object"
+    },
     "Artifact": {
       "additionalProperties": false,
       "properties": {
@@ -991,6 +1025,12 @@
         "oid": {
           "$ref": "#/$defs/oid"
         },
+        "rule_fault": {
+          "$ref": "#/$defs/u"
+        },
+        "start_limit": {
+          "$ref": "#/$defs/u"
+        },
         "unclear": {
           "$ref": "#/$defs/u"
         },
@@ -999,6 +1039,9 @@
         },
         "waiting_for": {
           "$ref": "#/$defs/AttentionWaits"
+        },
+        "waiting_for_sandbox": {
+          "$ref": "#/$defs/u"
         }
       },
       "required": [
@@ -1022,14 +1065,36 @@
           "enum": [
             "failed",
             "waiting",
-            "unclear"
+            "unclear",
+            "waiting_for_sandbox",
+            "start_limit",
+            "rule_fault"
           ]
+        },
+        "limits": {
+          "items": {
+            "$ref": "#/$defs/StartsWaitingForLimit"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array"
         },
         "oid": {
           "$ref": "#/$defs/oid"
         },
+        "reason": {
+          "$ref": "#/$defs/s"
+        },
         "release_sha256": {
           "$ref": "#/$defs/hash"
+        },
+        "rule_faults": {
+          "items": {
+            "$ref": "#/$defs/RuleFault"
+          },
+          "maxItems": 14,
+          "minItems": 1,
+          "type": "array"
         },
         "run_id": {
           "$ref": "#/$defs/hash"
@@ -1054,9 +1119,6 @@
         "oid",
         "kind",
         "workflow",
-        "run_id",
-        "release_sha256",
-        "state",
         "at_ms"
       ],
       "type": "object"
@@ -1778,6 +1840,34 @@
       ],
       "type": "object"
     },
+    "CaseDetection": {
+      "additionalProperties": false,
+      "properties": {
+        "cat": {
+          "$ref": "#/$defs/case_detection_cat"
+        },
+        "detection_id": {
+          "$ref": "#/$defs/detection_id"
+        },
+        "hostname": {
+          "$ref": "#/$defs/case_detection_hostname"
+        },
+        "priority": {
+          "$ref": "#/$defs/detection_priority"
+        },
+        "sid": {
+          "$ref": "#/$defs/case_detection_sid"
+        },
+        "source": {
+          "$ref": "#/$defs/case_detection_source"
+        }
+      },
+      "required": [
+        "detection_id",
+        "cat"
+      ],
+      "type": "object"
+    },
     "CaseEntityHit": {
       "additionalProperties": false,
       "properties": {
@@ -1909,16 +1999,16 @@
       "additionalProperties": false,
       "properties": {
         "ai_client": {
-          "$ref": "#/$defs/s"
+          "$ref": "#/$defs/case_ai_client"
         },
         "ai_session_id": {
-          "$ref": "#/$defs/s"
+          "$ref": "#/$defs/case_ai_session"
         },
         "detection": {
-          "$ref": "#/$defs/obj"
+          "$ref": "#/$defs/CaseDetection"
         },
         "severity": {
-          "$ref": "#/$defs/s"
+          "$ref": "#/$defs/case_severity"
         },
         "summary": {
           "$ref": "#/$defs/s"
@@ -2843,23 +2933,6 @@
       ],
       "type": "object"
     },
-    "ChangeRefusal": {
-      "additionalProperties": false,
-      "properties": {
-        "field": {
-          "$ref": "#/$defs/path"
-        },
-        "message": {
-          "$ref": "#/$defs/s",
-          "maxLength": 1024,
-          "minLength": 1
-        }
-      },
-      "required": [
-        "message"
-      ],
-      "type": "object"
-    },
     "ChangeUndo": {
       "additionalProperties": false,
       "properties": {
@@ -2885,50 +2958,11 @@
       ],
       "type": "object"
     },
-    "ChangedField": {
-      "additionalProperties": false,
-      "properties": {
-        "after": {
-          "$ref": "#/$defs/s"
-        },
-        "before": {
-          "$ref": "#/$defs/s"
-        },
-        "field": {
-          "$ref": "#/$defs/s",
-          "maxLength": 512,
-          "minLength": 1
-        },
-        "hidden": {
-          "$ref": "#/$defs/b"
-        }
-      },
-      "required": [
-        "field"
-      ],
-      "type": "object"
-    },
     "ChangedRecord": {
       "additionalProperties": false,
       "properties": {
-        "at_ms": {
-          "$ref": "#/$defs/epoch"
-        },
-        "by": {
-          "$ref": "#/$defs/s"
-        },
-        "by_label": {
-          "$ref": "#/$defs/person_label"
-        },
         "child": {
           "$ref": "#/$defs/id"
-        },
-        "fields": {
-          "items": {
-            "$ref": "#/$defs/ChangedField"
-          },
-          "maxItems": 64,
-          "type": "array"
         },
         "kind": {
           "enum": [
@@ -2938,27 +2972,15 @@
             "ai_agent"
           ]
         },
-        "last_writer": {
-          "$ref": "#/$defs/b"
-        },
         "name": {
           "$ref": "#/$defs/s",
-          "maxLength": 1024,
+          "maxLength": 256,
           "minLength": 1
-        },
-        "notes": {
-          "items": {
-            "$ref": "#/$defs/s"
-          },
-          "maxItems": 4,
-          "minItems": 1,
-          "type": "array"
         }
       },
       "required": [
         "kind",
-        "name",
-        "fields"
+        "name"
       ],
       "type": "object"
     },
@@ -3385,6 +3407,9 @@
         "job_id": {
           "$ref": "#/$defs/hash"
         },
+        "note": {
+          "$ref": "#/$defs/finding_note"
+        },
         "run_id": {
           "$ref": "#/$defs/hash"
         }
@@ -3404,6 +3429,14 @@
     "Deciders": {
       "additionalProperties": false,
       "properties": {
+        "cannot_decide": {
+          "enum": [
+            "not_listed",
+            "not_yet",
+            "already_voted",
+            "unnamed"
+          ]
+        },
         "entries": {
           "items": {
             "$ref": "#/$defs/decider"
@@ -3425,6 +3458,75 @@
       },
       "required": [
         "entries"
+      ],
+      "type": "object"
+    },
+    "DeclaredRead": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/s",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "body": {
+          "enum": [
+            "json",
+            "form"
+          ]
+        },
+        "fixed": {
+          "maxProperties": 64,
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/http_name"
+          },
+          "type": "object"
+        },
+        "free": {
+          "items": {
+            "$ref": "#/$defs/http_name"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "headers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ReadHeader"
+          },
+          "maxProperties": 8,
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/http_header_name"
+          },
+          "type": "object"
+        },
+        "name": {
+          "$ref": "#/$defs/id"
+        },
+        "path": {
+          "$ref": "#/$defs/http_path"
+        },
+        "query": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ReadParameter"
+          },
+          "maxProperties": 32,
+          "minProperties": 1,
+          "propertyNames": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "path"
       ],
       "type": "object"
     },
@@ -3486,8 +3588,14 @@
         "cat": {
           "$ref": "#/$defs/s"
         },
+        "detect": {
+          "$ref": "#/$defs/obj"
+        },
         "detect_mtd": {
           "$ref": "#/$defs/obj"
+        },
+        "detect_omitted": {
+          "const": "too_large"
         },
         "detection_id": {
           "$ref": "#/$defs/detection_id"
@@ -3702,6 +3810,14 @@
     "Error": {
       "additionalProperties": false,
       "properties": {
+        "cannot_decide": {
+          "enum": [
+            "not_listed",
+            "not_yet",
+            "already_voted",
+            "unnamed"
+          ]
+        },
         "error_code": {
           "enum": [
             "invalid",
@@ -3727,6 +3843,12 @@
         },
         "reason_code": {
           "$ref": "#/$defs/reason"
+        },
+        "record": {
+          "$ref": "#/$defs/MissingRecord"
+        },
+        "remedy": {
+          "$ref": "#/$defs/remedy"
         },
         "retry_after_ms": {
           "$ref": "#/$defs/u"
@@ -3786,6 +3908,9 @@
         },
         "decided_by_label": {
           "$ref": "#/$defs/person_label"
+        },
+        "decision_note": {
+          "$ref": "#/$defs/finding_note"
         },
         "denied_at": {
           "$ref": "#/$defs/Occurrence"
@@ -4242,8 +4367,14 @@
         "expired_at_ms": {
           "$ref": "#/$defs/epoch"
         },
+        "expires_at_ms": {
+          "$ref": "#/$defs/epoch"
+        },
         "health_withheld": {
           "$ref": "#/$defs/b"
+        },
+        "last_reason": {
+          "$ref": "#/$defs/s"
         },
         "last_run_ms": {
           "$ref": "#/$defs/epoch"
@@ -4283,6 +4414,9 @@
         },
         "release_sha256": {
           "$ref": "#/$defs/hash"
+        },
+        "remedy": {
+          "$ref": "#/$defs/remedy"
         },
         "revision": {
           "$ref": "#/$defs/dec"
@@ -4389,10 +4523,13 @@
             "enum": [
               "failed",
               "waiting",
-              "unclear"
+              "unclear",
+              "waiting_for_sandbox",
+              "start_limit",
+              "rule_fault"
             ]
           },
-          "maxItems": 3,
+          "maxItems": 6,
           "minItems": 1,
           "type": "array"
         },
@@ -4403,7 +4540,10 @@
           "enum": [
             "failed",
             "waiting",
-            "unclear"
+            "unclear",
+            "waiting_for_sandbox",
+            "start_limit",
+            "rule_fault"
           ]
         },
         "limit": {
@@ -5182,7 +5322,6 @@
               "max_events_per_hour",
               "max_events_per_source_hour",
               "run_budget",
-              "record_changes_per_hour",
               "queue_full"
             ]
           },
@@ -5202,6 +5341,9 @@
         },
         "events_last_hour": {
           "$ref": "#/$defs/dec"
+        },
+        "expires_at_ms": {
+          "$ref": "#/$defs/epoch"
         },
         "failure_alert_configured": {
           "$ref": "#/$defs/b"
@@ -5280,11 +5422,21 @@
               "max_events_per_hour",
               "max_events_per_source_hour",
               "run_budget",
-              "record_changes_per_hour",
               "queue_full"
             ]
           },
           "type": "object"
+        },
+        "rule_faults": {
+          "items": {
+            "$ref": "#/$defs/RuleFault"
+          },
+          "maxItems": 14,
+          "minItems": 1,
+          "type": "array"
+        },
+        "sandbox_waits": {
+          "$ref": "#/$defs/SandboxWaits"
         },
         "slow_handoffs_last_hour": {
           "$ref": "#/$defs/dec"
@@ -5300,6 +5452,14 @@
         },
         "starts_last_hour": {
           "$ref": "#/$defs/dec"
+        },
+        "starts_waiting_for_limit": {
+          "items": {
+            "$ref": "#/$defs/StartsWaitingForLimit"
+          },
+          "maxItems": 3,
+          "minItems": 1,
+          "type": "array"
         },
         "state": {
           "enum": [
@@ -5355,8 +5515,7 @@
             "max_starts_per_hour",
             "max_events_per_hour",
             "max_events_per_source_hour",
-            "run_budget",
-            "record_changes_per_hour"
+            "run_budget"
           ]
         },
         "since_ms": {
@@ -5396,20 +5555,29 @@
         "at": {
           "$ref": "#/$defs/Occurrence"
         },
-        "cause": {
-          "$ref": "#/$defs/ReleaseCause"
-        },
         "count": {
           "$ref": "#/$defs/u"
         },
         "detail_code": {
           "$ref": "#/$defs/s"
         },
+        "disabled_because": {
+          "enum": [
+            "turned_off",
+            "expired"
+          ]
+        },
         "effect_id": {
           "$ref": "#/$defs/hash"
         },
         "event_id": {
           "$ref": "#/$defs/hash"
+        },
+        "expired_at_ms": {
+          "$ref": "#/$defs/epoch"
+        },
+        "expires_at_ms": {
+          "$ref": "#/$defs/epoch"
         },
         "failed_step": {
           "$ref": "#/$defs/id"
@@ -5436,7 +5604,6 @@
             "max_events_per_hour",
             "max_events_per_source_hour",
             "run_budget",
-            "record_changes_per_hour",
             "queue_full"
           ]
         },
@@ -5476,8 +5643,22 @@
         "standing": {
           "$ref": "#/$defs/b"
         },
+        "starts_wait": {
+          "$ref": "#/$defs/b"
+        },
         "state": {
           "$ref": "#/$defs/s"
+        },
+        "state_before": {
+          "enum": [
+            "ready",
+            "awaiting_review",
+            "paused",
+            "disabled",
+            "denied",
+            "revoked",
+            "blocked"
+          ]
         },
         "still_forbidden": {
           "items": {
@@ -5612,7 +5793,8 @@
             "workflow_run_unclear_cleared",
             "workflow_rebuild_required",
             "workflow_message_undelivered",
-            "workflow_restored"
+            "workflow_restored",
+            "workflow_policy_expiring"
           ]
         },
         "oid": {
@@ -5800,8 +5982,14 @@
         "approval_id": {
           "$ref": "#/$defs/hash"
         },
+        "content_restricted": {
+          "$ref": "#/$defs/b"
+        },
         "job_id": {
           "$ref": "#/$defs/hash"
+        },
+        "operation": {
+          "$ref": "#/$defs/s"
         },
         "outcome": {
           "enum": [
@@ -5818,11 +6006,16 @@
         },
         "state": {
           "$ref": "#/$defs/s"
+        },
+        "workflow": {
+          "$ref": "#/$defs/id"
         }
       },
       "required": [
         "run_id",
         "job_id",
+        "workflow",
+        "operation",
         "outcome",
         "state",
         "revision"
@@ -5889,22 +6082,55 @@
     "HttpEndpoint": {
       "additionalProperties": false,
       "properties": {
+        "action": {
+          "$ref": "#/$defs/s"
+        },
         "activity": {
           "$ref": "#/$defs/id"
+        },
+        "body": {
+          "enum": [
+            "json",
+            "form"
+          ]
+        },
+        "changed_by": {
+          "$ref": "#/$defs/s"
+        },
+        "changed_by_label": {
+          "$ref": "#/$defs/person_label"
+        },
+        "changed_ms": {
+          "$ref": "#/$defs/epoch"
         },
         "code_chooses": {
           "items": {
             "enum": [
+              "body",
               "headers",
               "query"
             ]
           },
-          "maxItems": 2,
+          "maxItems": 3,
           "minItems": 0,
           "type": "array"
         },
         "connection": {
           "$ref": "#/$defs/s"
+        },
+        "credential_fields": {
+          "items": {
+            "$ref": "#/$defs/withheld_path"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        "declared_read": {
+          "$ref": "#/$defs/b"
+        },
+        "entry": {
+          "$ref": "#/$defs/id"
         },
         "filled_headers": {
           "items": {
@@ -5913,6 +6139,12 @@
           "maxItems": 8,
           "minItems": 0,
           "type": "array"
+        },
+        "fixed": {
+          "additionalProperties": {
+            "$ref": "#/$defs/s"
+          },
+          "type": "object"
         },
         "headers": {
           "additionalProperties": {
@@ -5938,6 +6170,9 @@
         "path": {
           "$ref": "#/$defs/http_path"
         },
+        "path_unclear": {
+          "$ref": "#/$defs/b"
+        },
         "query": {
           "items": {
             "$ref": "#/$defs/HttpQuery"
@@ -5945,6 +6180,23 @@
           "maxItems": 32,
           "minItems": 0,
           "type": "array"
+        },
+        "role_arn": {
+          "$ref": "#/$defs/s"
+        },
+        "scope": {
+          "$ref": "#/$defs/s"
+        },
+        "sets": {
+          "items": {
+            "$ref": "#/$defs/s"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/s"
         },
         "token_host": {
           "$ref": "#/$defs/http_host"
@@ -6022,6 +6274,69 @@
       ],
       "type": "object"
     },
+    "HttpQueryInput": {
+      "additionalProperties": false,
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/id"
+        },
+        "form": {
+          "additionalProperties": {
+            "$ref": "#/$defs/form_value"
+          },
+          "maxProperties": 256,
+          "minProperties": 1,
+          "propertyNames": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "headers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/http_header_value"
+          },
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "#/$defs/http_header_name"
+          },
+          "type": "object"
+        },
+        "json": {
+          "$ref": "#/$defs/obj"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/http_value"
+          },
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "query": {
+          "additionalProperties": {
+            "$ref": "#/$defs/http_value"
+          },
+          "maxProperties": 32,
+          "propertyNames": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "entry"
+      ],
+      "type": "object"
+    },
     "HttpResponse": {
       "additionalProperties": false,
       "properties": {
@@ -6046,6 +6361,18 @@
         },
         "text": {
           "$ref": "#/$defs/s"
+        },
+        "withheld_fields": {
+          "items": {
+            "$ref": "#/$defs/withheld_path"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "withheld_more": {
+          "$ref": "#/$defs/b"
         }
       },
       "required": [
@@ -6298,6 +6625,9 @@
         "decided_by_label": {
           "$ref": "#/$defs/person_label"
         },
+        "decision_note": {
+          "$ref": "#/$defs/finding_note"
+        },
         "denied_at": {
           "$ref": "#/$defs/Occurrence"
         },
@@ -6364,6 +6694,9 @@
         "revision": {
           "$ref": "#/$defs/dec"
         },
+        "sandbox_wait_since_ms": {
+          "$ref": "#/$defs/epoch"
+        },
         "state": {
           "$ref": "#/$defs/s"
         },
@@ -6427,6 +6760,11 @@
           },
           "maxItems": 8,
           "type": "array"
+        },
+        "hint": {
+          "$ref": "#/$defs/s",
+          "maxLength": 256,
+          "minLength": 1
         },
         "observed_items": {
           "$ref": "#/$defs/u"
@@ -6530,6 +6868,9 @@
       "properties": {
         "cursor": {
           "$ref": "#/$defs/s"
+        },
+        "expired": {
+          "$ref": "#/$defs/b"
         },
         "limit": {
           "$ref": "#/$defs/page"
@@ -6851,6 +7192,12 @@
           "minItems": 1,
           "type": "array",
           "uniqueItems": true
+        },
+        "waits_on": {
+          "enum": [
+            "caller",
+            "others"
+          ]
         },
         "workflow": {
           "$ref": "#/$defs/s"
@@ -7493,6 +7840,27 @@
         "source_map",
         "capabilities",
         "suite"
+      ],
+      "type": "object"
+    },
+    "MissingRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "workflow",
+            "workflow_policy"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/s",
+          "maxLength": 1024,
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "name"
       ],
       "type": "object"
     },
@@ -9215,6 +9583,9 @@
         "duration_ms": {
           "$ref": "#/$defs/u"
         },
+        "entry": {
+          "$ref": "#/$defs/id"
+        },
         "host": {
           "$ref": "#/$defs/s"
         },
@@ -9318,7 +9689,21 @@
         "approval_id": {
           "$ref": "#/$defs/hash"
         },
+        "cannot_decide": {
+          "enum": [
+            "not_listed",
+            "not_yet",
+            "already_voted",
+            "unnamed"
+          ]
+        },
         "expires_at_ms": {
+          "$ref": "#/$defs/epoch"
+        },
+        "may_decide": {
+          "$ref": "#/$defs/b"
+        },
+        "may_decide_from_ms": {
           "$ref": "#/$defs/epoch"
         },
         "operation": {
@@ -9761,6 +10146,47 @@
       ],
       "type": "object"
     },
+    "PolicySave": {
+      "additionalProperties": false,
+      "properties": {
+        "added": {
+          "$ref": "#/$defs/u"
+        },
+        "at_ms": {
+          "$ref": "#/$defs/epoch"
+        },
+        "by": {
+          "$ref": "#/$defs/s"
+        },
+        "by_label": {
+          "$ref": "#/$defs/person_label"
+        },
+        "child": {
+          "$ref": "#/$defs/id"
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/s"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "release_sha256": {
+          "$ref": "#/$defs/hash"
+        },
+        "removed": {
+          "$ref": "#/$defs/u"
+        },
+        "yours": {
+          "$ref": "#/$defs/b"
+        }
+      },
+      "required": [
+        "at_ms"
+      ],
+      "type": "object"
+    },
     "PolicyWarning": {
       "additionalProperties": false,
       "properties": {
@@ -9774,6 +10200,9 @@
           "$ref": "#/$defs/s",
           "maxLength": 1024,
           "minLength": 1
+        },
+        "since_ms": {
+          "$ref": "#/$defs/epoch"
         }
       },
       "required": [
@@ -9847,6 +10276,12 @@
     "Probe": {
       "additionalProperties": false,
       "properties": {
+        "checked": {
+          "enum": [
+            "signed_in",
+            "form_only"
+          ]
+        },
         "code": {
           "$ref": "#/$defs/s"
         },
@@ -10141,6 +10576,15 @@
         "binding": {
           "$ref": "#/$defs/id"
         },
+        "entries": {
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
         "max_calls": {
           "$ref": "#/$defs/u"
         },
@@ -10185,6 +10629,36 @@
         "export_id",
         "offset"
       ],
+      "type": "object"
+    },
+    "ReadHeader": {
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "minProperties": 1,
+      "properties": {
+        "free": {
+          "const": true
+        },
+        "value": {
+          "$ref": "#/$defs/http_header_value"
+        }
+      },
+      "required": [],
+      "type": "object"
+    },
+    "ReadParameter": {
+      "additionalProperties": false,
+      "maxProperties": 1,
+      "minProperties": 1,
+      "properties": {
+        "free": {
+          "const": true
+        },
+        "value": {
+          "$ref": "#/$defs/http_value"
+        }
+      },
+      "required": [],
       "type": "object"
     },
     "ReadSession": {
@@ -10247,11 +10721,17 @@
         "artifact_sha256": {
           "$ref": "#/$defs/hash"
         },
+        "content_restricted": {
+          "$ref": "#/$defs/b"
+        },
         "kept": {
           "$ref": "#/$defs/b"
         },
         "key": {
           "$ref": "#/$defs/runkey"
+        },
+        "operation": {
+          "$ref": "#/$defs/s"
         },
         "outcome": {
           "enum": [
@@ -10274,6 +10754,9 @@
         },
         "state": {
           "$ref": "#/$defs/s"
+        },
+        "workflow": {
+          "$ref": "#/$defs/id"
         }
       },
       "required": [
@@ -10286,6 +10769,9 @@
       "properties": {
         "created_ms": {
           "$ref": "#/$defs/u"
+        },
+        "reason": {
+          "$ref": "#/$defs/s"
         },
         "run_id": {
           "$ref": "#/$defs/s"
@@ -10421,34 +10907,6 @@
         "key",
         "reason"
       ],
-      "type": "object"
-    },
-    "RecordEditor": {
-      "additionalProperties": false,
-      "properties": {
-        "at_ms": {
-          "$ref": "#/$defs/epoch"
-        },
-        "by": {
-          "$ref": "#/$defs/s"
-        },
-        "by_label": {
-          "$ref": "#/$defs/person_label"
-        },
-        "kind": {
-          "enum": [
-            "connection",
-            "table",
-            "secret",
-            "ai_agent",
-            "workflow"
-          ]
-        },
-        "name": {
-          "$ref": "#/$defs/s"
-        }
-      },
-      "required": [],
       "type": "object"
     },
     "RecordMetadata": {
@@ -10664,6 +11122,9 @@
           },
           "type": "object"
         },
+        "expires_at_ms": {
+          "$ref": "#/$defs/epoch"
+        },
         "intent_sha256": {
           "$ref": "#/$defs/hash"
         },
@@ -10690,6 +11151,9 @@
         },
         "release_sha256": {
           "$ref": "#/$defs/hash"
+        },
+        "remedy": {
+          "$ref": "#/$defs/remedy"
         },
         "reviews": {
           "items": {
@@ -10743,52 +11207,6 @@
       ],
       "type": "object"
     },
-    "ReleaseCause": {
-      "additionalProperties": false,
-      "properties": {
-        "at_ms": {
-          "$ref": "#/$defs/epoch"
-        },
-        "editors": {
-          "items": {
-            "$ref": "#/$defs/RecordEditor"
-          },
-          "maxItems": 32,
-          "minItems": 1,
-          "type": "array"
-        },
-        "editors_more": {
-          "$ref": "#/$defs/u"
-        },
-        "records": {
-          "items": {
-            "$ref": "#/$defs/ChangedRecord"
-          },
-          "maxItems": 32,
-          "type": "array"
-        },
-        "records_more": {
-          "$ref": "#/$defs/u"
-        },
-        "replaced_sha256": {
-          "$ref": "#/$defs/hash"
-        },
-        "saved": {
-          "$ref": "#/$defs/b"
-        },
-        "since_sha256": {
-          "$ref": "#/$defs/hash"
-        }
-      },
-      "required": [
-        "replaced_sha256",
-        "since_sha256",
-        "at_ms",
-        "saved",
-        "records"
-      ],
-      "type": "object"
-    },
     "ReleaseDetails": {
       "additionalProperties": false,
       "properties": {
@@ -10827,9 +11245,6 @@
         },
         "bindings_sha256": {
           "$ref": "#/$defs/hash"
-        },
-        "cause": {
-          "$ref": "#/$defs/ReleaseCause"
         },
         "config": {
           "$ref": "#/$defs/obj"
@@ -10885,6 +11300,9 @@
         "approved": {
           "$ref": "#/$defs/b"
         },
+        "review_note": {
+          "$ref": "#/$defs/finding_note"
+        },
         "reviewer": {
           "$ref": "#/$defs/s"
         },
@@ -10909,9 +11327,6 @@
         },
         "author_label": {
           "$ref": "#/$defs/person_label"
-        },
-        "cause": {
-          "$ref": "#/$defs/ReleaseCause"
         },
         "deselected_ms": {
           "$ref": "#/$defs/u"
@@ -10938,6 +11353,9 @@
             "denied",
             "revoked"
           ]
+        },
+        "review_note": {
+          "$ref": "#/$defs/finding_note"
         },
         "reviewer": {
           "$ref": "#/$defs/s"
@@ -11038,9 +11456,6 @@
         "can_review": {
           "$ref": "#/$defs/b"
         },
-        "cause": {
-          "$ref": "#/$defs/ReleaseCause"
-        },
         "frozen_ms": {
           "$ref": "#/$defs/u"
         },
@@ -11073,6 +11488,9 @@
             "revoked"
           ]
         },
+        "review_note": {
+          "$ref": "#/$defs/finding_note"
+        },
         "reviewer": {
           "$ref": "#/$defs/s",
           "maxLength": 1024
@@ -11103,6 +11521,24 @@
         "blockers",
         "frozen_ms"
       ],
+      "type": "object"
+    },
+    "Renewed": {
+      "additionalProperties": false,
+      "properties": {
+        "more": {
+          "$ref": "#/$defs/u"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/ChangedRecord"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [],
       "type": "object"
     },
     "Replay": {
@@ -11190,6 +11626,9 @@
         },
         "expires_at_ms": {
           "$ref": "#/$defs/epoch"
+        },
+        "reason": {
+          "$ref": "#/$defs/replay_reason"
         },
         "replay_id": {
           "$ref": "#/$defs/hash"
@@ -11289,6 +11728,9 @@
         "last_ms": {
           "$ref": "#/$defs/epoch"
         },
+        "reason": {
+          "$ref": "#/$defs/fault_reason"
+        },
         "workflow": {
           "$ref": "#/$defs/s"
         }
@@ -11367,6 +11809,12 @@
     "Result": {
       "additionalProperties": false,
       "properties": {
+        "by": {
+          "items": {
+            "$ref": "#/$defs/principal"
+          },
+          "type": "array"
+        },
         "by_person": {
           "$ref": "#/$defs/b"
         },
@@ -11426,6 +11874,9 @@
             "revoke"
           ]
         },
+        "note": {
+          "$ref": "#/$defs/finding_note"
+        },
         "reviewer": {
           "$ref": "#/$defs/s"
         },
@@ -11457,6 +11908,9 @@
           "maxItems": 512,
           "type": "array"
         },
+        "approval_taken_back": {
+          "$ref": "#/$defs/ApprovalTakenBack"
+        },
         "asks": {
           "items": {
             "$ref": "#/$defs/AskDetail"
@@ -11477,9 +11931,6 @@
         "can_review": {
           "$ref": "#/$defs/b"
         },
-        "cause": {
-          "$ref": "#/$defs/ReleaseCause"
-        },
         "constant_tags": {
           "items": {
             "$ref": "#/$defs/sensor_tag"
@@ -11490,6 +11941,9 @@
         },
         "dynamic_tags": {
           "$ref": "#/$defs/b"
+        },
+        "expires_at_ms": {
+          "$ref": "#/$defs/epoch"
         },
         "http_calls": {
           "items": {
@@ -11502,11 +11956,25 @@
         "package_sha256": {
           "$ref": "#/$defs/hash"
         },
+        "policy_saves": {
+          "items": {
+            "$ref": "#/$defs/PolicySave"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
+        "policy_saves_more": {
+          "$ref": "#/$defs/u"
+        },
         "proof_sha256": {
           "$ref": "#/$defs/hash"
         },
         "release_sha256": {
           "$ref": "#/$defs/hash"
+        },
+        "renewed": {
+          "$ref": "#/$defs/Renewed"
         },
         "review": {
           "enum": [
@@ -11515,6 +11983,9 @@
             "denied",
             "revoked"
           ]
+        },
+        "review_note": {
+          "$ref": "#/$defs/finding_note"
         },
         "reviewer": {
           "$ref": "#/$defs/s",
@@ -11767,6 +12238,44 @@
       ],
       "type": "object"
     },
+    "RuleFault": {
+      "additionalProperties": false,
+      "properties": {
+        "last_hour": {
+          "$ref": "#/$defs/dec"
+        },
+        "last_ms": {
+          "$ref": "#/$defs/epoch"
+        },
+        "reason": {
+          "enum": [
+            "inputs_render",
+            "inputs_missing",
+            "inputs_too_large",
+            "inputs_too_complex",
+            "inputs_ambiguous",
+            "inputs_unsupported",
+            "acl_restricted",
+            "field_render",
+            "field_missing",
+            "key_empty",
+            "key_invalid",
+            "delay_invalid",
+            "flush_invalid",
+            "other"
+          ]
+        },
+        "rule": {
+          "$ref": "#/$defs/s"
+        }
+      },
+      "required": [
+        "reason",
+        "last_hour",
+        "last_ms"
+      ],
+      "type": "object"
+    },
     "Run": {
       "additionalProperties": false,
       "properties": {
@@ -11864,6 +12373,9 @@
         },
         "run_id": {
           "$ref": "#/$defs/s"
+        },
+        "sandbox_wait_since_ms": {
+          "$ref": "#/$defs/epoch"
         },
         "source_oid": {
           "$ref": "#/$defs/oid"
@@ -12398,6 +12910,24 @@
       ],
       "type": "object"
     },
+    "SandboxWaits": {
+      "additionalProperties": false,
+      "properties": {
+        "at_least": {
+          "$ref": "#/$defs/b"
+        },
+        "runs": {
+          "$ref": "#/$defs/u"
+        },
+        "since_ms": {
+          "$ref": "#/$defs/epoch"
+        }
+      },
+      "required": [
+        "runs"
+      ],
+      "type": "object"
+    },
     "Schedule": {
       "additionalProperties": false,
       "properties": {
@@ -12492,32 +13022,6 @@
       ],
       "type": "object"
     },
-    "SearchInput": {
-      "additionalProperties": false,
-      "properties": {
-        "end_ms": {
-          "$ref": "#/$defs/epoch"
-        },
-        "limit": {
-          "$ref": "#/$defs/search_limit"
-        },
-        "query": {
-          "$ref": "#/$defs/search_query"
-        },
-        "start_ms": {
-          "$ref": "#/$defs/epoch"
-        },
-        "stream": {
-          "$ref": "#/$defs/search_stream"
-        }
-      },
-      "required": [
-        "query",
-        "start_ms",
-        "end_ms"
-      ],
-      "type": "object"
-    },
     "SearchInput2": {
       "additionalProperties": false,
       "properties": {
@@ -12606,30 +13110,6 @@
       },
       "required": [
         "table"
-      ],
-      "type": "object"
-    },
-    "SearchResult": {
-      "additionalProperties": false,
-      "properties": {
-        "count": {
-          "$ref": "#/$defs/u"
-        },
-        "partial": {
-          "$ref": "#/$defs/b"
-        },
-        "rows": {
-          "items": {
-            "$ref": "#/$defs/obj"
-          },
-          "maxItems": 100,
-          "type": "array"
-        }
-      },
-      "required": [
-        "rows",
-        "count",
-        "partial"
       ],
       "type": "object"
     },
@@ -13454,6 +13934,35 @@
       ],
       "type": "object"
     },
+    "StartsWaitingForLimit": {
+      "additionalProperties": false,
+      "properties": {
+        "expired_last_hour": {
+          "$ref": "#/$defs/u"
+        },
+        "limit": {
+          "enum": [
+            "max_starts_per_hour",
+            "max_events_per_hour",
+            "max_events_per_source_hour"
+          ]
+        },
+        "since_ms": {
+          "$ref": "#/$defs/epoch"
+        },
+        "sources": {
+          "$ref": "#/$defs/u"
+        },
+        "waiting": {
+          "$ref": "#/$defs/u"
+        }
+      },
+      "required": [
+        "limit",
+        "waiting"
+      ],
+      "type": "object"
+    },
     "Step": {
       "additionalProperties": false,
       "properties": {
@@ -13529,6 +14038,9 @@
           "$ref": "#/$defs/s"
         },
         "failure": {
+          "$ref": "#/$defs/s"
+        },
+        "operation": {
           "$ref": "#/$defs/s"
         },
         "output": {
@@ -14577,6 +15089,15 @@
         "approval_or_outcome": {
           "$ref": "#/$defs/WaitCount"
         },
+        "on_caller": {
+          "$ref": "#/$defs/WaitCount"
+        },
+        "on_caller_or_outcome": {
+          "$ref": "#/$defs/WaitCount"
+        },
+        "on_others": {
+          "$ref": "#/$defs/WaitCount"
+        },
         "outcome": {
           "$ref": "#/$defs/WaitCount"
         },
@@ -14592,7 +15113,10 @@
         "signal",
         "outcome",
         "approval_or_outcome",
-        "unknown"
+        "unknown",
+        "on_caller",
+        "on_others",
+        "on_caller_or_outcome"
       ],
       "type": "object"
     },
@@ -14604,6 +15128,9 @@
             "body",
             "basic"
           ]
+        },
+        "external_id": {
+          "$ref": "#/$defs/s"
         },
         "header": {
           "$ref": "#/$defs/s"
@@ -14619,14 +15146,36 @@
             "bearer",
             "basic",
             "api_key",
-            "oauth2"
+            "oauth2",
+            "aws",
+            "google_service_account"
           ]
+        },
+        "reads": {
+          "items": {
+            "$ref": "#/$defs/DeclaredRead"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "region": {
+          "$ref": "#/$defs/s"
+        },
+        "role_arn": {
+          "$ref": "#/$defs/s"
         },
         "scope": {
           "$ref": "#/$defs/http_value"
         },
         "secret": {
           "$ref": "#/$defs/s"
+        },
+        "service": {
+          "$ref": "#/$defs/s"
+        },
+        "subject": {
+          "$ref": "#/$defs/http_value"
         },
         "test_secret": {
           "$ref": "#/$defs/s"
@@ -14905,6 +15454,18 @@
       "type": "string",
       "x-maxBytes": 1024
     },
+    "case_ai_client": {
+      "maxLength": 256,
+      "pattern": "^[^\\x00]*$",
+      "type": "string",
+      "x-maxBytes": 256
+    },
+    "case_ai_session": {
+      "maxLength": 256,
+      "pattern": "^[^\\x00]*$",
+      "type": "string",
+      "x-maxBytes": 1024
+    },
     "case_classification": {
       "enum": [
         "pending",
@@ -14912,6 +15473,31 @@
         "false_positive"
       ],
       "type": "string"
+    },
+    "case_detection_cat": {
+      "maxLength": 512,
+      "minLength": 1,
+      "pattern": "^[^\\x00]*$",
+      "type": "string",
+      "x-maxBytes": 2048
+    },
+    "case_detection_hostname": {
+      "maxLength": 512,
+      "pattern": "^[^\\x00]*$",
+      "type": "string",
+      "x-maxBytes": 2048
+    },
+    "case_detection_sid": {
+      "maxLength": 128,
+      "pattern": "^[^\\x00]*$",
+      "type": "string",
+      "x-maxBytes": 512
+    },
+    "case_detection_source": {
+      "maxLength": 256,
+      "pattern": "^[^\\x00]*$",
+      "type": "string",
+      "x-maxBytes": 1024
     },
     "case_entity_note": {
       "maxLength": 2048,
@@ -15068,6 +15654,11 @@
       "type": "string",
       "x-maxBytes": 128
     },
+    "detection_priority": {
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+    },
     "entity_confidence": {
       "enum": [
         "none",
@@ -15116,6 +15707,11 @@
       "minLength": 1,
       "type": "string",
       "x-maxBytes": 256
+    },
+    "fault_reason": {
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "type": "string"
     },
     "find_text": {
       "maxLength": 256,
@@ -15209,6 +15805,12 @@
       "maxLength": 253,
       "minLength": 3,
       "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "type": "string"
+    },
+    "http_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]+$",
       "type": "string"
     },
     "http_path": {
@@ -15520,7 +16122,8 @@
     "output_omitted": {
       "enum": [
         "too_large",
-        "not_selected"
+        "not_selected",
+        "withheld"
       ],
       "type": "string"
     },
@@ -15547,8 +16150,16 @@
       "pattern": "^[1-9][0-9]{0,18}$",
       "type": "string"
     },
+    "principal": {
+      "maxLength": 1024,
+      "minLength": 6,
+      "pattern": "^(user|apikey):[^\\x00-\\x1f\\x7f]+$",
+      "type": "string",
+      "x-maxBytes": 1024
+    },
     "problem_code": {
-      "pattern": "^[a-z][a-z_]{0,63}$",
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)?$",
       "type": "string"
     },
     "problem_count": {
@@ -15674,6 +16285,16 @@
       ],
       "type": "string"
     },
+    "remedy": {
+      "enum": [
+        "restore_record",
+        "correct_record",
+        "save_policy",
+        "publish_version",
+        "fix_child"
+      ],
+      "type": "string"
+    },
     "replay_reason": {
       "enum": [
         "no_sandbox"
@@ -15715,10 +16336,10 @@
       "type": "string"
     },
     "search_cursor": {
-      "maxLength": 4608,
+      "maxLength": 6144,
       "pattern": "^[\\x21-\\x7e]*$",
       "type": "string",
-      "x-maxBytes": 4608
+      "x-maxBytes": 6144
     },
     "search_limit": {
       "maximum": 100,
@@ -15906,6 +16527,13 @@
       "maximum": 600,
       "minimum": 0,
       "type": "integer"
+    },
+    "withheld_path": {
+      "maxLength": 256,
+      "minLength": 6,
+      "pattern": "^/json/",
+      "type": "string",
+      "x-maxBytes": 256
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema"
