@@ -823,7 +823,10 @@ except Failed:  # such as text that is no email address
     return {"known": False, "sensors": [], "all_looked_at": False}
 if w.branch("is_nobody", who["outcome"] != "matched"):
     return {"known": False, "sensors": [], "all_looked_at": False}
-card = await w.read("card", "card", args={"entity_id": who.get("entity_id", "")}, timeout_s=60)
+try:
+    card = await w.read("card", "card", args={"entity_id": who.get("entity_id", "")}, timeout_s=60)
+except Failed:  # such as a person with more records than one read takes
+    return {"known": True, "sensors": [], "all_looked_at": False}
 try:
     seen = await w.read("seen", "activity", timeout_s=60,
                         args={"entity_id": who.get("entity_id", ""), "since_ms": event["at_ms"],
