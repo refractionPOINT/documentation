@@ -478,10 +478,10 @@ What you set up:
   for case events and one for that adapter.
 - The profile, with `min_severity`, and for ServiceNow `table`, the table of
   its tickets (`incident` when you leave it out). The starter's `table` comes
-  before the extension's `mirror_table`. The extension has a
-  `mirror_state_map` for each table, so for a table whose states have other
-  numbers than those of `incident`, such as security incidents, set the map
-  for that table.
+  before the extension's `mirror_table`. The extension has one
+  `mirror_state_map` for all tables, so for a table whose states have other
+  numbers than those of `incident`, such as security incidents, set that map
+  to the states of your table.
 - The policy, which lets the workflow call the product's extension.
 - In the product, the call to the adapter.
 
