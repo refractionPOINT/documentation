@@ -17,6 +17,10 @@ response identifies the
 run, workflow, artifact, permitted fields and expiry. Inspect values only within
 that scope and lifetime.
 
+The values, evidence and replays of a [restricted
+run](operations.md#restricted-runs) are only for callers who hold its `acl:`
+scopes, whatever the policy lets people inspect.
+
 Inspection is decided from the run's approved settings together with current
 authority. Changing a policy later does not reconstruct past values or reopen an
 expired window. Do not infer availability from the current draft or policy.
