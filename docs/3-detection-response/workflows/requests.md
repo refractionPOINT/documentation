@@ -134,6 +134,9 @@ named people:
   decide, and says
   [whether you may now, and if not, why](operations.md#whether-you-may-decide).
   `run list --waits-on caller` leaves out the approvals that are not yours.
+- For a [restricted run](operations.md#restricted-runs), an approver also has
+  to hold every scope of the run. Otherwise the decision is refused with
+  `ACL_CONTENT_RESTRICTED`, so add the approvers to the scopes too.
 
 ```bash
 limacharlie --oid "$OID" workflow policy update contain-host \

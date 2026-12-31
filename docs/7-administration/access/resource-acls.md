@@ -205,8 +205,7 @@ acl_scopes:
 - Changing `acl_scopes` requires `acl.set` or membership in every scope in the new list. Removing all scopes requires `acl.set`.
 - Editing other parts of the rule does not require membership, as long as `acl_scopes` is unchanged. Include `acl_scopes` whenever you rewrite the whole rule. `limacharlie dr set --detect ... --respond ...` writes only `detect` and `respond`, which counts as removing every scope.
 - The rule's scopes are forwarded to the extension, which uses them to decide what the request may reach.
-- Whoever may read what the action started sees what the rule passed in, also without the scope: the sessions of an AI agent, or whatever the extension keeps. Name a scope only in rules whose action may have the content. The runs of a workflow are the exception: they [stay restricted to the scope](../../3-detection-response/workflows/operations.md#restricted-runs).
-- `start workflow` is the strictest of the four. When the tags of the matched content cannot be read, or one is not a valid scope name, the start is refused, whatever `acl_scopes` says. Once started, the workflow reads with its own API key: without membership, its steps cannot read the sensor's events and detections. See [Sensors with an `acl:` tag](../../3-detection-response/workflows/triggers.md#sensors-with-an-acl-tag).
+- A workflow that a rule starts reads with its own API key, which needs membership in the scope to read the sensor's content. Its run stays [restricted to the scope](../../3-detection-response/workflows/operations.md#restricted-runs): others who may read the workflow's runs see that it ran, not what it is about.
 - `report` and `task` actions are not affected. Their results go through channels that are already gated.
 - A refused action does not disable the rule. The refusal shows up as a rate-limited org error naming the rule, the action and the scope, and the rule keeps running for the sensors it is allowed to act on.
 

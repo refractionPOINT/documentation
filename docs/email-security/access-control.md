@@ -207,8 +207,6 @@ mode does not change this. That covers the most common Email Security automation
   ([Acting on mail from a D&R rule](automation.md#acting-on-mail-from-a-dr-rule))
 - AI triage with `start ai agent` ([AI Triage](ai-triage.md))
 - AI triage with `ask ai` ([AI Triage with ask ai](ask-ai-triage.md))
-- a [workflow](../3-detection-response/workflows/triggers.md#sensors-with-an-acl-tag)
-  that a rule starts with `start workflow`
 
 Add the scope to each such rule now, at the top level next to `detect` and
 `respond`. You can save `acl_scopes` before anything carries the tag:

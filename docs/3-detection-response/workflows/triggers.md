@@ -17,10 +17,6 @@ the policy.
 | Schedule | `schedule` | `allow_schedule: true` |
 | Parent workflow | `subflow` | `allow_subflow: true` |
 
-A rule starts a workflow for a sensor with an `acl:` tag only when its
-`acl_scopes` cover every scope of the sensor: see [Sensors with an `acl:`
-tag](#sensors-with-an-acl-tag).
-
 ## Manual and API starts
 
 ```bash
@@ -86,7 +82,7 @@ limacharlie --oid "$OID" workflow queue list score-entity
 queue: each entry has the source organization, key, depth, first event
 time, flush and pending flags, and the owner run. Entries of
 [restricted runs](operations.md#restricted-runs) are left out for callers
-outside the scope, and `withheld` counts them.
+outside their scope, and `withheld` counts them.
 
 These policy fields bound keyed starts. All are live controls.
 
@@ -264,10 +260,10 @@ on one line: a YAML `|` block adds a newline to every key, so saving the rule
 fails. White space around a rendered `delay` or `flush` is ignored.
 
 <a id="refused-starts"></a>
-When Workflows refuses a start, it sends `workflow_trigger_refused` to the
-rule's organization. Its `reason` is a [`reason_code`](api.md#errors) such as
-`RULE_NOT_ALLOWED`, `NOT_ACTIVE`, `POLICY_PAUSED`, `INPUT_INVALID` or
-`LIMIT_REACHED`. A workflow in a
+A start that Workflows refuses sends `workflow_trigger_refused` to the rule's
+organization. Its `reason` is a
+[`reason_code`](api.md#errors) such as `RULE_NOT_ALLOWED`, `NOT_ACTIVE`,
+`POLICY_PAUSED`, `INPUT_INVALID` or `LIMIT_REACHED`. A workflow in a
 [home organization](multi-org.md#send-detections-to-a-home-organization)
 gives fewer reasons.
 
@@ -352,75 +348,13 @@ tag that isn't a valid scope name, never starts one: no `acl_scopes` can allow
 it. Every such start is refused with `acl_restricted`, which sends the event
 and the error-list line of the other [refused starts](#refused-starts). See the [response-action reference](../../8-reference/response-actions.md#start-workflow).
 
-### Sensors with an `acl:` tag
-
-A [resource ACL](../../7-administration/access/resource-acls.md) keeps the
-events and detections of a sensor to the members of a scope. A rule starts a
-workflow for such a sensor only when its `acl_scopes` cover every `acl:` tag
-the sensor has. `acl_scopes` stands next to `detect` and `respond`:
-
-```yaml
-detect:
-  target: detection
-  op: exists
-  path: cat
-respond:
-  - action: start workflow
-    workflow: score-entity
-    inputs:
-      detect_id: '{{ .detect_id }}'
-acl_scopes:
-  - soc
-```
-
-Two things have to know the scope, and they are separate:
-
-1. **The rule**, so that it may start the workflow. Name the scopes in
-   `acl_scopes`, which needs membership in each of them or `acl.set`. A rule
-   that an organization API key saves can list
-   [`'*'`](../../7-administration/access/resource-acls.md#rules-written-by-an-api-key)
-   instead: the scopes that this key holds when the rule fires. Without them
-   the start is refused, and the organization's error says which scopes are
-   missing.
-2. **The workflow's `identity`**, so that its steps may read the content. Add
-   the name of its API key as an `api_key` member of each
-   [scope record](../../7-administration/access/resource-acls.md#scope-records).
-   The key also needs its usual permissions. A key outside the scope still
-   reads the sensor's name, tags and online status with `sensor.get@2`. It
-   does not see the sensor's detections, and cannot read its events or isolate
-   it. For `detection.get@1` such a detection is not there: when it is new,
-   the step waits and then ends with
-   [`detection_not_stored`](actions.md#detections-events-and-searches).
-
-The run is then [restricted to the same scopes](operations.md#restricted-runs).
-Everybody else with `workflow.run.get` sees that it ran, when, and how it
-ended, but not what it is about. Only members of the scopes can approve its
-actions. So add the people who read and approve these runs to the scopes too.
-
-Some events of such a sensor do not carry its `acl:` tags yet: deployment events
-(`enrollment`, `sensor_crash`, `sensor_over_quota` and `deleted_sensor`) and
-[artifact](../../5-integrations/extensions/limacharlie/artifact.md) events, with
-the detections of artifact rules. A rule that matches one starts the workflow
-without `acl_scopes`, and the run gets no scope from it.
-
-!!! warning "The scope does not follow what the workflow sends out"
-    A message, a ticket, a table record or a case that the workflow writes is
-    open to everybody who can read it there. Put no restricted content in
-    them that those people may not see.
-
-For many organizations with one configuration, use the same scope names and
-the same name for the workflow's API key everywhere: scope records match a key
-by its name. The identity that applies the configuration needs `acl.set`, or
-membership in each scope, in every organization. Only an organization API key
-can save a new or changed rule with `'*'`. [Git
-Sync](../../5-integrations/extensions/limacharlie/git-sync.md) does not carry
-scope records, so create those with the API or the CLI.
-
-A start in a [home
-organization](multi-org.md#send-detections-to-a-home-organization) follows the
-same rule. The scopes are those of the rule's organization, and a user needs
-both: `workflow.run.get` in the home organization, and membership in the scope
-in the rule's organization. See [Who holds a scope](operations.md#who-holds-a-scope).
+Once started, the workflow reads with the API key of its `identity`. To read
+the sensor's events and detections, that key has to be a member of each
+scope: add its name as an `api_key` member of the
+[scope record](../../7-administration/access/resource-acls.md#scope-records).
+The run is then [restricted to the same scopes](operations.md#restricted-runs):
+others with `workflow.run.get` see that it ran, but not what it is about, and
+only members of the scopes can approve its actions.
 
 ### When a start can't begin at once
 
@@ -441,17 +375,6 @@ a full queue or the start pace holds a D&R start, it is refused at once with
 with `CAPACITY_BUSY`; see
 [When an organization starts very many runs](#when-an-organization-starts-very-many-runs). Change it like any [live control](governance.md#live-controls).
 
-After an outage, or in a flood of alerts, the starts that wait begin bit by
-bit and not in order. With many thousands of them, some can get older than
-this limit before their turn. They are refused as `START_TOO_OLD`, and both
-organizations are told, as below. If your alerts are still worth handling
-after more than two hours, raise the limit. If many alerts belong together,
-give them a [key](#keyed-starts): events of a key that already has a run join
-it, and don't wait for a turn of their own.
-
-After an outage, the late alerts of a key can come in more and smaller runs
-than usual, because their delay is already over when they arrive.
-
 - A late start is checked when it arrives, against the policy, release,
   limits and budgets in force then. A paused or inactive workflow, or a rule
   that is no longer allowed, refuses it. Lifting a pause does not bring back
@@ -463,8 +386,7 @@ than usual, because their delay is already over when they arrive.
   [`workflow_trigger_refused`](operations.md#health-events) event for it.
 - The workflow's organization gets one
   [`workflow_starts_late`](operations.md#health-events) event per workflow
-  and outage, not one per start. In it, `too_old` counts the starts that
-  were too old.
+  and outage, not one per start.
 - `run get` shows `late_ms`, how many milliseconds later than asked the run
   began. It is absent for a run that began on time.
 
