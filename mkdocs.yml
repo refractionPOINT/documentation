@@ -567,6 +567,7 @@ nav:
           - Third Party:
               - Overview: 5-integrations/extensions/third-party/index.md
               - Atomic Red Team: 5-integrations/extensions/third-party/atomic-red-team.md
+              - ConnectWise PSA: 5-integrations/extensions/third-party/connectwise.md
               - Govee: 5-integrations/extensions/third-party/govee.md
               - HaloPSA: 5-integrations/extensions/third-party/halopsa.md
               - Hayabusa: 5-integrations/extensions/third-party/hayabusa.md

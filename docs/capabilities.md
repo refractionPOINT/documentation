@@ -771,7 +771,7 @@ Tools for running a large fleet of sensors. None of them is needed to get starte
 
 ### Third-party extensions {#third-party-extensions}
 
-- What it does: Integrations built by other developers, such as ticketing (ServiceNow, HaloPSA), paging (PagerDuty, Twilio) and response in other security products. The marketplace changes often, so this page does not list each one.
+- What it does: Integrations built by other developers, such as ticketing (ServiceNow, HaloPSA, ConnectWise PSA), paging (PagerDuty, Twilio) and response in other security products. The marketplace changes often, so this page does not list each one.
 - Good fit for: Organizations that use one of the integrated tools.
 - Requires: none
 - Works with: Varies by extension. Some use the [EDR sensor](#edr) or [Artifact collection](#artifacts). Read the extension's page.
