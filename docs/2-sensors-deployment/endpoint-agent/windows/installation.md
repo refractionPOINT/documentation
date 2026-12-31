@@ -6,17 +6,23 @@ This guide walks you through installing the LimaCharlie Endpoint Detection and R
 
 **Desktop:**
 
-- Windows 7, 8, 8.1, 10, 11
+- Windows 7 SP1, 8, 8.1, 10, 11
 
 **Server:**
 
-- Windows Server 2008 R2, 2012, 2012 R2, 2016, 2019, 2022
+- Windows Server 2008 R2 SP1, 2012, 2012 R2, 2016, 2019, 2022, 2025
 
 **Architectures:**
 
 - x64 (64-bit) - Most common
 - x86 (32-bit) - Legacy systems
-- ARM64 - Windows on ARM devices
+- ARM64 - Windows 10 and 11 on ARM devices
+
+Windows Vista and Windows Server 2008 (not R2) are not supported.
+
+!!! note "Windows 7 and Windows Server 2008 R2"
+    - Install Microsoft's SHA-2 code signing updates, [KB4474419](https://support.microsoft.com/help/4474419) and [KB4490628](https://support.microsoft.com/help/4490628). The sensor's kernel driver is signed with SHA-2 only, and without these updates Windows refuses to load it.
+    - The kernel driver does not load on Windows 7 or Windows Server 2008 R2 in sensor versions 5.3.8 and every later 5.3.x release, or in 5.4.0 through 5.4.4. The fix is in 5.4.5, and no 5.3.x release has it. To move sensors to a fixed version, see [Upgrading to Specific Versions](../versioning-upgrades.md#upgrading-to-specific-versions).
 
 ## Prerequisites
 
@@ -121,17 +127,11 @@ The sensor is now installed and running as a Windows service. It will start auto
 
 MSI installers are ideal for enterprise deployment using tools like Group Policy, SCCM, or Intune.
 
-#### Interactive Installation
-
-1. Download the appropriate MSI for your architecture
-2. Double-click the MSI file to launch the installer
-3. Follow the installation prompts
-
-> **Note:** The MSI installation will require you to provide the Installation Key. Ensure you have it ready.
+> **Note:** The MSI has no installation dialogs and cannot ask for the Installation Key. Started by a double-click, it stops with the message `InstallationKey argument is required`. Install it from the command line, passing the key as shown below.
 
 #### Silent Installation (Command Line)
 
-For automated deployments, use the following command in an elevated Command Prompt or PowerShell:
+Download the appropriate MSI for your architecture, then use the following command in an elevated Command Prompt or PowerShell:
 
 ```batch
 msiexec /i "path\to\installer.msi" /qn INSTALLATIONKEY="YOUR_INSTALLATION_KEY_GOES_HERE"
@@ -151,101 +151,27 @@ Options explained:
 
 ### Method 3: PowerShell Script (Automated)
 
-This script automates the download and installation process. It detects your system architecture and downloads the correct installer.
-
-> **Note:** This script requires PowerShell 3.0 or later. Windows 7 and Server 2008 R2 ship with PowerShell 2.0 by default; you may need to install [Windows Management Framework 3.0+](https://www.microsoft.com/en-us/download/details.aspx?id=34595) first.
-
-Save this script as `Install-LimaCharlie.ps1`:
+LimaCharlie hosts a PowerShell script that detects the architecture, downloads the matching EXE and installs it as a service. Run this line in PowerShell as Administrator:
 
 ```powershell
-#Requires -RunAsAdministrator
-<#
-.SYNOPSIS
-    Downloads and installs the LimaCharlie sensor.
-.DESCRIPTION
-    This script detects the system architecture, downloads the appropriate
-    LimaCharlie sensor installer, and installs it as a Windows service.
-.PARAMETER InstallationKey
-    The LimaCharlie installation key for enrollment.
-#>
-
-param(
-    [Parameter(Mandatory=$true)]
-    [string]$InstallationKey
-)
-
-# Determine system architecture using WMI for accurate detection
-$CpuArch = (Get-CimInstance -ClassName Win32_Processor).Architecture
-# Architecture values: 0 = x86, 9 = x64, 12 = ARM64
-$Arch = switch ($CpuArch) {
-    0  { "32" }
-    9  { "64" }
-    12 { "arm64" }
-    default { if ([Environment]::Is64BitOperatingSystem) { "64" } else { "32" } }
-}
-
-Write-Host "Detected architecture: $Arch" -ForegroundColor Cyan
-
-# Set download URL and local path
-$InstallerUrl = "https://downloads.limacharlie.io/sensor/windows/$Arch"
-$TempDownload = Join-Path $env:TEMP "lc_sensor_download.exe"
-$InstallerPath = Join-Path $env:TEMP "rphcp.exe"
-
-# Download the installer (filename from server varies, so we normalize it)
-Write-Host "Downloading LimaCharlie sensor..." -ForegroundColor Cyan
-try {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -Uri $InstallerUrl -OutFile $TempDownload -UseBasicParsing
-    # Rename to consistent filename
-    Move-Item -Path $TempDownload -Destination $InstallerPath -Force
-    Write-Host "Download complete." -ForegroundColor Green
-} catch {
-    Write-Host "Error downloading installer: $_" -ForegroundColor Red
-    Remove-Item $TempDownload -Force -ErrorAction SilentlyContinue
-    exit 1
-}
-
-# Install the sensor
-Write-Host "Installing LimaCharlie sensor..." -ForegroundColor Cyan
-try {
-    $process = Start-Process -FilePath $InstallerPath -ArgumentList "-i", $InstallationKey -Wait -PassThru -NoNewWindow
-    if ($process.ExitCode -eq 0) {
-        Write-Host "Installation successful!" -ForegroundColor Green
-    } else {
-        Write-Host "Installation may have encountered issues. Exit code: $($process.ExitCode)" -ForegroundColor Yellow
-    }
-} catch {
-    Write-Host "Error during installation: $_" -ForegroundColor Red
-    exit 1
-}
-
-# Verify installation
-Write-Host "Verifying installation..." -ForegroundColor Cyan
-$service = Get-Service -Name "rphcpsvc" -ErrorAction SilentlyContinue
-if ($service -and $service.Status -eq "Running") {
-    Write-Host "LimaCharlie sensor is installed and running." -ForegroundColor Green
-} else {
-    Write-Host "Warning: Service may not be running. Please check manually." -ForegroundColor Yellow
-}
-
-# Clean up
-Remove-Item $InstallerPath -Force -ErrorAction SilentlyContinue
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; irm https://downloads.limacharlie.io/sensor/windows/install.ps1 | iex; Install-LCSensor -License "YOUR_INSTALLATION_KEY_GOES_HERE"
 ```
 
-**To run the script:**
+The first command sets TLS 1.2 because older versions of Windows PowerShell may default to an older TLS version. The script prints `Installation completed successfully` when it is done, and stops with an error if the download or the installation fails.
 
-1. Open PowerShell as Administrator
-2. If you haven't already, allow script execution:
+> **Note:** This line requires PowerShell 3.0 or later. Windows 7 and Server 2008 R2 ship with PowerShell 2.0 by default; you may need to install [Windows Management Framework 3.0+](https://www.microsoft.com/en-us/download/details.aspx?id=34595) first.
 
-   ```powershell
-   Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-   ```
+Loading the script adds these commands to the PowerShell session:
 
-3. Run the script with your Installation Key:
+| Command | Description |
+|---------|-------------|
+| `Install-LCSensor -License "KEY"` | Install the sensor. Without `-License`, the command reads the key from the `LC_INSTALLATION_KEY` environment variable, then from a file named `lc_installation_key.txt` in the current directory. |
+| `Upgrade-LCSensor` | Replace the installed service with the latest version. See [Service Upgrades](../service-upgrades.md). |
+| `Uninstall-LCSensor` | Remove the service and the sensor's identity files. |
 
-   ```powershell
-   .\Install-LimaCharlie.ps1 -InstallationKey "YOUR_INSTALLATION_KEY_GOES_HERE"
-   ```
+Each command uses the latest sensor version. To use a specific one, add `-Version`, for example `Install-LCSensor -License "KEY" -Version "5.6.1"`.
+
+To uninstall a sensor that was installed with the MSI, use [the MSI](#using-the-msi) instead of `Uninstall-LCSensor`, which does not unregister the MSI product.
 
 ## Verifying Installation
 
@@ -301,7 +227,7 @@ if ($null -eq $service) {
     Write-Host "LimaCharlie sensor is installed but NOT running." -ForegroundColor Yellow
     Write-Host "  Current Status: $($service.Status)"
 }
-```python
+```
 
 ### LimaCharlie Web Application
 
@@ -319,17 +245,26 @@ if ($null -eq $service) {
 
 ### Architecture Mismatch Error
 
-**Cause:** Using a 32-bit installer on a 64-bit system (or vice versa).
+**Cause:** Using an installer built for another CPU architecture: the 32-bit (x86) sensor on 64-bit Windows, or the x64 sensor on a Windows on Arm PC. The sensor does not run under emulation.
 
-**Solution:** Download and use the correct installer for your system architecture. The sensor will display an error message indicating the mismatch.
+**What you see:** From endpoint agent 5.4.4, the installer refuses before it changes anything:
+
+- The `.exe` prints `Installation Failure`, the host's `CPU Architecture`, the `Build Architecture` of the file you ran, and the build to use instead.
+- The x86 MSI on 64-bit Windows fails with `This is the 32-bit LimaCharlie installer, and this is 64-bit Windows.`
+- The x64 MSI on a Windows on Arm PC fails with `This is the x64 LimaCharlie installer, and this is an Arm PC. Use the arm64 installer for this machine.`
+
+Older installers failed partway through instead. The MSI reported a generic error 1920, saying the service failed to start and asking you to check your privileges, and rolled back.
+
+**Solution:** Download the installer for the host's architecture from the tables above: x64 for 64-bit Intel and AMD, ARM64 for Windows on Arm, x86 only for 32-bit Windows.
 
 ### Antivirus Blocking Installation
 
 **Cause:** Some antivirus software may flag the sensor installer.
 
 **Solution:**
+
 1. Temporarily disable your antivirus during installation, OR
-2. Add an exclusion for `rphcp.exe` and `C:\Windows\System32\rphcp.exe`
+2. Add an exclusion for `rphcp.exe` in both places it can be installed, `C:\Program Files\limacharlie\rphcp.exe` (an EXE installation, and any installation after a service upgrade) and `C:\Windows\System32\rphcp.exe` (an MSI installation), and for the sensor's data directory `C:\ProgramData\limacharlie`
 3. Contact your antivirus vendor if issues persist
 
 ### Firewall Blocking Connection
@@ -337,61 +272,60 @@ if ($null -eq $service) {
 **Cause:** The sensor cannot reach LimaCharlie cloud services.
 
 **Solution:** Ensure outbound HTTPS (port 443) traffic is allowed to:
+
 - `*.limacharlie.io`
+- `storage.googleapis.com`, which is only needed to upgrade the installed service to a pinned version with `upgrade_core --version`
 
 ### Installation Key Errors
 
-**Cause:** The installation key is invalid, expired, or incorrectly copied.
+**Cause:** The installation key was copied incorrectly, was deleted, or has used up its enrollment quota.
 
 **Solution:**
+
 1. Verify the key in the LimaCharlie web application
 2. Ensure you copied the entire key without extra spaces
-3. Check that the key hasn't been revoked or expired
+3. Check that the key hasn't been deleted and that its quota isn't used up. Installation keys do not expire
 
 ### Service Won't Start
 
 **Cause:** Various issues including file permission problems or system configuration.
 
 **Solution:**
+
 1. Check Windows Event Viewer (Application and System logs) for errors
 2. Ensure the system meets minimum requirements
 3. Try reinstalling with the `-c` flag first to clean up, then install fresh
 
 ## Uninstallation
 
+!!! note "Sealed sensors"
+    A [sealed](../tamper-resistance.md) sensor cannot be uninstalled locally, even by an administrator. Uninstall it from LimaCharlie, or unseal it first.
+
 ### Using the Executable
 
 Run the installer with the clean uninstall flag:
 
-```
-
+```batch
 rphcp.exe -c
-
-```text
+```
 
 This removes the service and deletes all identity files.
 
 To uninstall but keep identity files (for potential reinstallation):
 
-```
-
+```batch
 rphcp.exe -r
-
-```text
+```
 
 ### Using the MSI
 
-1. Open **Control Panel** > **Programs** > **Programs and Features**
-2. Find **LimaCharlie** in the list
-3. Click **Uninstall**
+Uninstall an MSI installation from the command line:
 
-Or via command line:
-
+```batch
+msiexec /x "path\to\installer.msi" /qn
 ```
 
-msiexec /x "path\to\installer.msi" /qn
-
-```text
+An MSI installation is hidden from **Control Panel** > **Programs** > **Programs and Features**, unless the property `SHOW_ARP=1` was added to the `msiexec /i` command that installed it. In that case it is listed as **LimaCharlie installer**, and can be uninstalled from there.
 
 ### Using LimaCharlie Console
 
@@ -399,13 +333,18 @@ You can remotely uninstall the sensor from the LimaCharlie web application:
 
 1. Navigate to the sensor in the Sensors list
 2. Open the **Console** tab
-3. Run the command: `uninstall`
+3. Run the command: `uninstall --is-confirmed`
 
-For MSI installations, use: `uninstall --msi`
+For MSI installations, use: `uninstall --is-confirmed --msi`
+
+The `--is-confirmed` flag is required: without it the command is refused and nothing is sent to the sensor.
 
 For more uninstallation options, see [Endpoint Agent Uninstallation](../uninstallation.md).
 
 ## Next Steps
+
+!!! tip "Recommended: seal your sensors"
+    [Sealing](../tamper-resistance.md) stops local users, administrators included, from stopping or removing the sensor. Seal sensors automatically with a D&R rule so that every new Windows sensor is protected.
 
 Now that your sensor is installed, you can:
 

@@ -6,7 +6,7 @@ This Adapter connects to the [Wiz GraphQL API](https://win.wiz.io/reference/welc
 
 The adapter is query-driven. You provide the `query` to run and tell the adapter where the items sit in the response (`data_path`), which field holds each item's timestamp (`time_field`) and which field uniquely identifies an item (`id_field`).
 
-Every 30 seconds the adapter sends the query once and ships the items from that single response. It does not follow `pageInfo` or `$after` cursors, so it reads at most one page per poll. See [How polling works](#how-polling-works) for what that means for your query.
+Every 30 seconds the adapter runs the query for the items that are newer than the last ones it read. When the query is written for paging, it follows the result to the last page. See [How polling works](#how-polling-works) and [Paging](#paging) for what your query needs.
 
 ## Deployment Configurations
 
@@ -35,15 +35,34 @@ The adapter authenticates with the OAuth2 `client_credentials` grant (audience `
 
 ### How polling works
 
-On each poll the adapter sends your `query` with a copy of `variables` in which it has set `filterBy.<time_field>` to `{"after": "<watermark>"}`. The watermark is an RFC 3339 timestamp. If your `variables` already contain a `filterBy` object, the adapter keeps your other keys and only adds or replaces the `<time_field>` key.
+On each poll the adapter sends your `query` with a copy of `variables` in which it has set `filterBy.<time_field>` to `{"after": "<watermark>"}`. The watermark starts 24 hours before the adapter started. After that, it is the `time_field` value of the newest item read. If your `variables` already contain a `filterBy` object, the adapter keeps your other keys and only adds or replaces the `<time_field>` key.
 
 - **Declare `$filterBy`.** The adapter always sends `filterBy` in the variables. Your query must declare a `$filterBy` variable and pass it to the field you are querying, otherwise the time filter never reaches Wiz and every poll covers the same window. The filter input type must accept `<time_field>: {after: <timestamp>}`. For Issues that is `$filterBy: IssueFilters` with `createdAt`.
 - **Return items newest first.** The adapter takes the watermark from the first item in the response, so the newest item must come first. If the order is ascending, the watermark lands on the oldest item and the adapter re-reads the same items on every poll. Pass an ordering through `variables` (the example query declares `$orderBy`), sorted descending on the same field as `time_field`. The valid ordering values depend on the query you run, so take them from the Wiz API reference.
-- **Set `first` high enough.** There is no paging. If more new items arrive between two polls than the page holds, the extra items are skipped, because the watermark moves to the newest item. Use the largest page size Wiz allows for your query.
-- **Timestamps and IDs must be strings.** An item is skipped if its `id_field` or `time_field` value is not a string.
+- **Timestamps and IDs must be strings.** An item is skipped, with a warning in the adapter's log, if its `id_field` or `time_field` value is missing, empty or not a string.
 - **First run and restarts.** The first poll asks for the last 24 hours. The watermark lives in memory only, so a restarted adapter looks back 24 hours again and may ship items it already sent.
 
-Each shipped event is one item from the array at `data_path`, unchanged. A GraphQL error returned with HTTP 200 shows up in the adapter's error log as a `data_path` error, because the response has no `data` object. Non-200 responses are logged with the response body.
+Each shipped event is one item from the array at `data_path`, unchanged.
+
+### Paging
+
+The adapter reads every page of a result when the query does all of this:
+
+- It declares a `$after: String` variable and passes `after: $after` to the field that `data_path` goes through.
+- It selects `pageInfo { hasNextPage endCursor }` next to the array of items.
+- It is one plain query operation. Fragments on the path to the items, several operations in one query, other names for the variable and aliases for the `pageInfo` fields do not work.
+
+Without paging, the adapter reads the first page only. If more new items arrive between two polls than the page holds, the extra items are never collected, because the watermark moves to the newest item. When a query selects `pageInfo` but does not use `$after`, the adapter logs a warning on each poll.
+
+The adapter holds the complete result of a poll in memory before it ships it.
+
+Paging needs adapter version 1.32.59 or later. Cloud Adapters have it.
+
+### Errors
+
+- A response other than HTTP 200 is logged as an error, with the response body. The next poll asks for the same time range again.
+- A GraphQL error on data the adapter needs, a failed page or a missing cursor also stops the poll, and the next one asks for the same time range again.
+- A GraphQL error on an optional field is logged as a warning, and the item is still shipped.
 
 ### Getting Your Credentials
 
@@ -66,8 +85,8 @@ wiz:
   client_secret: "hive://secret/wiz-client-secret"
   url: "https://api.us1.app.wiz.io/graphql"
   query: |
-    query IssuesTable($filterBy: IssueFilters, $first: Int, $orderBy: IssueOrder) {
-      issues: issuesV2(filterBy: $filterBy, first: $first, orderBy: $orderBy) {
+    query IssuesTable($filterBy: IssueFilters, $first: Int, $after: String, $orderBy: IssueOrder) {
+      issues: issuesV2(filterBy: $filterBy, first: $first, after: $after, orderBy: $orderBy) {
         nodes {
           id
           createdAt
@@ -75,6 +94,7 @@ wiz:
           status
           entitySnapshot { name type }
         }
+        pageInfo { hasNextPage endCursor }
       }
     }
   variables:

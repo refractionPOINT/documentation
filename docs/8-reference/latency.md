@@ -4,7 +4,7 @@
 
 The LimaCharlie Detection & Response (D&R) engine processes events in real-time with very low latency. You can expect D&R rule evaluation to complete in under 100ms in typical conditions.
 
-There is no long-term backlog queue — events are processed in real-time as they arrive. If a sensor generates data at an unsustainable rate (thousands of events per second over an extended period), the platform will eventually emit a **queue drop** event rather than silently falling behind.
+There is no long-term backlog queue: events are processed in real-time as they arrive. If a sensor generates data at an unsustainable rate (thousands of events per second over an extended period), the platform will eventually drop events and record an organization error for that sensor (`too many events, queue dropped`) rather than silently falling behind. List these errors with `limacharlie org errors --oid <oid> --output yaml`.
 
 ## Output Latency
 
@@ -12,7 +12,7 @@ Some outputs are delivered in batches (e.g., Amazon S3, SFTP, Google Cloud Stora
 
 ## Understanding `routing.latency`
 
-Detections include a `routing.latency` field, which is the delta between `routing.event_time` and `gen_time` (detection creation time), expressed in milliseconds. This value represents the **total end-to-end time** from when the event originally occurred to when LimaCharlie created the detection — it is **not** a measure of D&R engine processing time.
+Every event a sensor or adapter sends gets a `routing.latency` field: the time in milliseconds from `routing.event_time`, when the event originally occurred, to the moment LimaCharlie processed the event, just before D&R rules run on it. A detection inherits the value from the event that triggered it. `routing.latency` is **not** a measure of D&R engine processing time. A source whose clock runs ahead can produce a negative value.
 
 The `routing.event_time` is the timestamp of the original event as reported by the source. This means `routing.latency` includes all delays that occur **before** the event reaches LimaCharlie, such as:
 

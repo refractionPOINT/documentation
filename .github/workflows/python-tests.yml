@@ -1,8 +1,9 @@
 name: Python Tests
 
 # Unit tests for the Python that shapes the site: the LCQL Pygments lexer, the
-# release-notes feed generator, the release-notes heading lint, and the
-# generated-block hash guard on the Code Security pull-request page. Also runs
+# release-notes feed generator, the release-notes heading lint, the pricing hook
+# (prices come from the Pricing API at build time) and the guard against typed
+# prices, and the generated-block hash guard on the Code Security pull-request page. Also runs
 # the downloadable Google Workspace setup script end to end against stand-ins
 # for gcloud and the limacharlie CLI.
 
@@ -49,3 +50,25 @@ jobs:
 
       - name: Run unit tests
         run: pytest tests/ -v
+
+  # Prices come from the Pricing API at build time (hooks/pricing.py). A `$`
+  # amount typed into a page goes stale, so it fails here unless the amount is
+  # allowlisted with a reason in scripts/typed-prices-allowlist.json. Needs no
+  # secrets and no network, so it also runs for pull requests from forks.
+  typed-prices:
+    name: Typed prices
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Check for typed prices
+        run: python scripts/check-typed-prices.py

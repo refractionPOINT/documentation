@@ -27,6 +27,12 @@ Interactive AI sessions accessed through the web interface or API. Use cases inc
 
 [Learn more about User Sessions](user-sessions.md)
 
+#### SOC Bots
+
+SOC Bots are built on User Sessions: named AI specialists in the web app that keep their own conversations and work together in groups. Ready-made teams for service providers, in-house security teams and platform exploration get new users started quickly.
+
+[Learn more about SOC Bots](soc-bots.md)
+
 ## Key Features
 
 | Feature | D&R-Driven Sessions | User Sessions |
@@ -93,11 +99,15 @@ Event fields go in `data:`, which the platform marks as untrusted for the model.
 - [Architecture](architecture.md) - How the platform is organized, the isolation model
 - [D&R-Driven Sessions](dr-sessions.md) - Automated sessions triggered by D&R rules
 - [User Sessions](user-sessions.md) - Interactive sessions via web UI or API, including the session lifecycle
+- [UI Actions](ui-actions.md) - Buttons in the web app that start one of your agents or playbooks on what you are looking at
+- [Session History and Retention](session-history.md) - 90 day retention, `truncated` history and full transcript download
+- [Session Ended Event](session-ended-event.md) - The `ai_session_ended` event for Outputs and D&R rules
+- [SOC Bots](soc-bots.md) - Named bots, groups and ready-made teams in the web app
 - [AI Providers](providers.md) - Running user sessions on OpenAI, Azure OpenAI, Google Gemini, or OpenRouter with your own keys
 - [Tool Permissions & Profiles](tool-permissions.md) - How `allowed_tools`, `denied_tools`, and `permission_mode` work
 - [Runner Environment](runner-environment.md) - CLI tools, language runtimes, and reference data pre-installed in the session container
 - [Rich Cards & Slash Commands](rich-cards.md) - Interactive cards the agent renders inline, and the `/` commands that summon them
-- [AI Skills](skills.md) - Reusable Claude Code skill definitions stored in your org
+- [AI Skills](skills.md) - Reusable procedures stored in your org that agents can fetch
 - [AI Memory](memory.md) - Per-agent persistent memory with partial-merge writes
 - [API Reference](api-reference.md) - REST API and WebSocket protocol
 - [Cost Tracking & Savings](cost-tracking.md) - AI spend, analyst-equivalent value, and net savings measured from your case resolution mix
@@ -111,11 +121,11 @@ AI Sessions usage is billed based on:
 
 Since you provide your own Anthropic API key, Claude API costs are billed directly by Anthropic to your account.
 
-To track what your AI agents spend and the analyst work they took on — including net savings versus the cost of doing the same investigations by hand — see [Cost Tracking & Savings](cost-tracking.md). To hard-cap what a single session can spend, set `max_budget_usd` (see [D&R-Driven Sessions](dr-sessions.md)).
+To track what your AI agents spend and the analyst work they took on — including net savings versus the cost of doing the same investigations by hand — see [Cost Tracking & Savings](cost-tracking.md). To hard-cap what a single session can spend, set `max_budget_usd` (see [D&R-Driven Sessions](dr-sessions.md)). The model also sees a token budget, derived from `max_budget_usd` unless you set `task_budget_tokens`; see [How the Token Budget Works](dr-sessions.md#how-the-token-budget-works).
 
 ## Privacy & Security
 
-- **Bring Your Own Key**: You provide your own Anthropic API key; LimaCharlie never has access to your Claude conversations
+- **Bring Your Own Key**: You provide your own AI provider credentials, and the provider processes the conversations under your own account. LimaCharlie stores each session's conversation for 90 days after the session ends so that you can read and download it (see [Session History and Retention](session-history.md))
 - **Isolated execution**: Each session runs in an isolated container
 - **Encrypted storage**: Credentials are encrypted at rest using AES-256-GCM
 - **No training**: Neither LimaCharlie nor Anthropic uses your data for model training

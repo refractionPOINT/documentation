@@ -2,7 +2,7 @@
 
 !!! tip "Connecting from the web app?"
     Follow the prerequisites and credential creation instructions below, then
-    return to **Cloud Security → Settings → Providers → Add provider**. Enter
+    return to **Code Security → Settings → Source control → Add provider**. Enter
     the provider IDs under **Configuration** and save the credential using
     **New secret** under **Permissions**. Run **Test Provider**, fix required
     failures, and save. The LimaCharlie CLI examples below are an alternative.
@@ -21,6 +21,14 @@ reads: every API call is a `GET`, and a scan's clone is a fetch.
 !!! note "Bitbucket Data Center is not supported"
     Bitbucket Data Center (self-hosted) is a different product with a different API. This
     connector is for Bitbucket Cloud (`bitbucket.org`) only.
+
+## What we check
+
+- The inventory of repositories, for [Code Security](../code-security/index.md).
+
+Not checked: workspace members, groups, app passwords, access keys, repository
+variables and branch restrictions. The branch protection checks that run on GitHub
+do not run on Bitbucket repositories.
 
 ## Prerequisites
 
