@@ -4,8 +4,9 @@ description: Write automation as a tested Python project, deploy it as two Hive 
 
 # Workflows (experimental)
 
-Workflows is not available yet in any production region. It will be opened
-region by region.
+Workflows is in development and not yet open to customers. Its console pages
+are hidden, and no role includes its permissions. The console steps in these
+pages apply once it opens.
 
 Use Workflows to automate a response that spans several steps or needs to
 wait. A workflow can batch the detections of one host for 15 minutes, score
@@ -25,43 +26,15 @@ and a release needs an approval only when its policy asks for a
 Start with the [quickstart](quickstart.md).
 
 !!! warning "Experimental"
-    Your organization needs Workflows access. The feature changes without
-    backward compatibility while it is experimental. Records, suites and
+    The feature changes without backward compatibility while it is
+    experimental. Records, suites and
     webhook signatures in older formats are refused with an error that says
     what to change.
 
-## Get access
+## Permissions by job
 
-No role includes the Workflows permissions, not even Owner. The owner of an
-organization starts without them, like everyone else. Somebody with
-`user.ctrl` grants them to people, and that can be the owner, for themselves.
-Somebody with `apikey.ctrl` makes an API key that has them.
-
-**For yourself or a teammate**, add each permission the person needs, in the
-console's user permissions or with the CLI:
-
-```bash
-limacharlie user permissions add --email "$EMAIL" --permission workflow.get --oid "$OID"
-```
-
-The console lists these permissions only in organizations with Workflows
-access; the CLI and the API take them in any organization. Run the command
-once for each permission. `user permissions set-role` replaces all of
-a user's permissions with a role, so it removes the Workflows permissions
-again. Add them after a role change.
-
-**For infrastructure as code**, make an API key in each organization:
-
-```bash
-limacharlie api-key create --oid "$OID" --name workflows-deploy \
-  --permissions "org.get,secret.get,workflow.get,workflow.set,workflow_policy.get,workflow_policy.set,ext.request"
-```
-
-To publish to many organizations at once, use a user API key, or a login,
-whose user holds `workflow.set` in each of them. See
-[Many organizations](multi-org.md).
-
-Pick the permissions by job:
+No role includes the Workflows permissions, not even Owner. Each job needs
+these:
 
 | Job | Permissions |
 | --- | --- |
