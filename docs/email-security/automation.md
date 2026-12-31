@@ -572,7 +572,7 @@ is opened. Opening a hunt link fills in the filters and runs the hunt through
 the same cost check described below, so a large search still asks before it
 runs. Without search permission, the link only fills in the filters.
 
-While a hunt runs, **Run hunt** shows that it is still working and **Cancel**
+While a hunt runs, the **Run hunt** button reads **Running…** and **Cancel**
 stops the search. Matches already found stay on screen after you cancel.
 
 **Body contains** matches a case-insensitive phrase in any of the message's
