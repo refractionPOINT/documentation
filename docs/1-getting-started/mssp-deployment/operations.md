@@ -28,7 +28,7 @@ Three habits keep it working:
 
 ### What to keep out of Git Sync
 
-Git Sync carries detection and false-positive rules, lookups, saved queries, YARA, playbooks, AI agents, SOPs, org notes, cloud adapters, Application Control policies and rules, investigation policies and plans, Email Security (`mailsec_provider`, `mailsec_policy`, `dr-mail`), Cloud Security (`cloudsec_provider`, `cloudsec_policy`, `cloudsec_query`, `cloudsec_code_rule`), Host Posture rules (`host_posture_rule`, coming soon), outputs, extension subscriptions and settings, and installation keys, for the types you enable in each tenant's Git Sync settings. See [Email Security, Cloud Security and Host Posture](../../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture) for those products' records. A tenant subscribed to Git Sync before it carried them needs a one-time `limacharlie extension rekey --name ext-git-sync`, run by an Owner.
+Git Sync carries detection and false-positive rules, lookups, saved queries, YARA, playbooks, AI agents, SOPs, org notes, cloud adapters, Application Control policies and rules, Email Security (`mailsec_provider`, `mailsec_policy`, `dr-mail`), Cloud Security (`cloudsec_provider`, `cloudsec_policy`, `cloudsec_query`, `cloudsec_code_rule`), Host Posture rules (`host_posture_rule`, coming soon), outputs, extension subscriptions and settings, and installation keys, for the types you enable in each tenant's Git Sync settings. See [Email Security, Cloud Security and Host Posture](../../5-integrations/extensions/limacharlie/git-sync.md#email-security-cloud-security-and-host-posture) for those products' records. A tenant subscribed to Git Sync before it carried them needs a one-time `limacharlie extension rekey --name ext-git-sync`, run by an Owner.
 
 Two kinds of record stay out of the repository, because they would put credentials in it:
 
@@ -57,6 +57,7 @@ The walkthrough's [feedback loop](../mssp-walkthrough.md#feedback-loop-on-detect
 - Prefer outputs to GCP destinations in the datacenter's region for the full copy; other destinations bill on egress. See [Output billing](../../5-integrations/outputs/billing.md).
 - Review AI spend per tenant in [cost tracking](../../9-ai-sessions/cost-tracking.md), and keep `max_budget_usd` on every agent.
 - Use [Unified Billing](../../7-administration/billing/options.md) so every tenant lands on one invoice.
+- Check [Fleet Billing](../../7-administration/billing/fleet-billing.md) for the cost of every tenant, and export it as CSV to reconcile your invoices.
 
 The walkthrough's [cost guardrails part](../mssp-walkthrough.md#part-16-cost-guardrails-and-operational-hygiene) has the template records.
 
@@ -76,7 +77,7 @@ Each of these is a D&R rule you write once in `global/`.
 A few views work across every tenant you manage:
 
 - `limacharlie cloudsec fleet overview` and the console's Cloud Security fleet view roll risk up across tenants. See [Cloud Security CLI](../../cloud-security/cli.md).
-- **Fleet Billing → AI Spend** rolls AI savings up across tenants. See [Fleet / MSSP rollup](../../9-ai-sessions/cost-tracking.md#fleet-mssp-rollup).
+- [Fleet Billing](../../7-administration/billing/fleet-billing.md) shows what each tenant costs and which ones changed. Its **AI Spend** tab rolls AI savings up across tenants. See [Fleet / MSSP rollup](../../9-ai-sessions/cost-tracking.md#fleet-mssp-rollup).
 - Cases' [cross-case entity search](../../5-integrations/extensions/limacharlie/cases.md#cross-case-entity-search) looks for an indicator across the cases of every tenant you can read.
 - Anything else, build on the public API with an API key per tenant. See [Custom portals and dashboards](ai.md#custom-portals-and-dashboards).
 

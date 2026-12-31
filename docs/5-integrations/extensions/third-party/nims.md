@@ -6,7 +6,7 @@ The Notion template uses interconnected relational databases to enable effective
 
 The LimaCharlie NIMS extension allows you to send detections from LimaCharlie to NIMS via the Notion API.
 
-Once you subscribe an org to the extension, it creates a D&R rule that sends all detections from your org to your NIMS alert database. Because Notion databases do have a limit on the number of records, the extension also has the ability to purge old alerts that are 1) not associated with any incidents, and 2) older than the specified number of days. A D&R rule is also created to perform this cleanup automatically (or not) based on your configuration.
+Once you subscribe an org to the extension, it creates a D&R rule that sends the detections from your org to your NIMS alert database. Repeats are suppressed: at most one alert is sent every 10 minutes for the same detection name and hostname. Because Notion databases do have a limit on the number of records, the extension also has the ability to purge old alerts that are 1) not associated with any incidents, and 2) older than the specified number of days. A D&R rule is also created to perform this cleanup automatically (or not) based on your configuration.
 
 [More information about NIMS, including the template and corresponding docs](https://nims-template.notion.site/), is available on the project's Notion page.
 

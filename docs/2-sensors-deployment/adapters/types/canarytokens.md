@@ -19,7 +19,7 @@ Regardless of which method utilized, Steps 2 and 3 will still be the same.
 
 ### 1a. Initial deployment via the LimaCharlie web UI
 
-Within the LimaCharlie UI, navigate to **Sensors** > **Sensors List** > **+ Add** Sensor. Select the **Canary Token** option.
+Within the LimaCharlie UI, navigate to **Sensors** > **Sensors List** > **+ Add** Sensor. Select the **Canarytokens** option.
 
 After selecting or creating an Installation Key, the web UI will ask you to name the Adapter and select a Secret value.
 
@@ -45,7 +45,7 @@ The following configuration can be modified to easily configure a Webhook Adapte
             "platform": "canary_token",
             "sensor_seed_key": "canary-super-secret-key",
             "mapping" : {
-                "event_type_path" : {{ 'Canarytoken Hit' }}
+                "event_type_path": "{{ \"Canarytoken Hit\" }}"
             }
         }
     }
@@ -56,14 +56,14 @@ Note that in the mapping above, the `event_type_path` field is set to a static s
 
 To create this webhook adapter, run the following command, replacing `<json_config_file>` with the name of the config file from above:
 
-`limacharlie hive set cloud_sensor --key canarytoken --data <json_config_file>`
+`limacharlie hive set --hive-name cloud_sensor --key canarytoken --input-file <json_config_file> --enabled`
 
 ### 2. Building the Webhook URL
 
 After creating the webhook, you'll need to retrieve the webhook URL from the [Get Org URLs](https://api.limacharlie.io/static/swagger/#/Org/get_orgs__oid___urls) API call. You'll need the following information to complete the Webhook URL:
 
 - Organization ID
-- Webhook name (from the config)
+- Webhook name (the name, or key, you gave the `cloud_sensor` record, `canarytoken` in the command above, not the `hostname`)
 - Secret (from the config)
 
 Let's assume the returned domain looks like `9157798c50af372c.hook.limacharlie.io`, the format of the URL would be:

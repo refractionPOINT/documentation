@@ -9,9 +9,9 @@ To access the Community Rules:
 1. Log into LimaCharlie
 2. Select an Organization
 3. Click the Automation drop down on the left panel
-4. Select Rules
-5. Look in the upper right corner of the D&R Rules page for the Add Rule button
-6. Click the Add Rule button
+4. Select D&R Rules
+5. Look in the upper right corner of the D&R Rules page for the New Rule button
+6. Click the New Rule button
 7. Look in the upper right corner of the rule creation page for the Community Library button
 8. Click the Community Library button
 
@@ -27,7 +27,7 @@ Once you find the rule you want to use, import it to the organization by clickin
 
 > This process may take a few seconds so please be patient.
 
-Once the rule is ready, it will return you to the Add Rule page in LimaCharlie. The Detect and Response sections of the rule will be filled out with LimaCharlie logic that includes explanatory comments. From here you can manage this rule just as you would any other D&R rule.
+Once the rule is ready, it will return you to the rule editor in LimaCharlie. The Detect and Response sections of the rule will be filled out with LimaCharlie logic that includes explanatory comments. From here you can manage this rule just as you would any other D&R rule.
 
 ## Digging Deeper
 

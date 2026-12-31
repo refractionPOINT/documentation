@@ -43,7 +43,7 @@ The web app searches one organization at a time.
 1. Open the organization and open its search dialog.
 2. Enter the indicator in **Search for sensors or indicators**. Use `%` as a wildcard, for example `%gle.com`.
 3. Choose the **Indicator type** and the **Time period**.
-4. Click **Search**. The results list the sensors that saw the indicator.
+4. Click **Search**. The results list the sensors that saw the indicator. For a domain, [**Domain details**](domain-details.md) shows its age, registrar, registration and expiry dates, and nameservers, when the registry publishes them.
 
 ![The organization search dialog, with the indicator field, indicator type and time period](../assets/images/ioc-search-dialog.png)
 
@@ -213,3 +213,6 @@ Domains, IP addresses, file hashes, file paths, file names, users, email address
 
 **Can I search for many indicators at once?**
 Yes. A batch search checks a list of indicators in one request per organization.
+
+**Where is each organization's data stored?**
+In the region chosen when the organization was created. Each client organization can have its own region. See [Data Residency](../7-administration/data-residency.md) for the list by country.

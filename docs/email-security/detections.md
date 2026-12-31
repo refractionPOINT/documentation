@@ -34,7 +34,7 @@ The verdict object on a message carries:
 | `rule_severity` | Maximum unsuppressed authored rule impact, retained for later verdict upgrades |
 | `inspection_incomplete` | `true` when an inspection gap was observed, independent of the threat verdict. Omitted otherwise, which does not prove inspection was complete. Unlike message rows and events, this object never carries `false` or `null` |
 | `coverage_signals` | Every matched coverage-tagged rule ID, including score-excluded rules |
-| `link_inspection_required` | `true` when the engine kept the verdict below `suspicious` on the condition that the message's links are still inspected: the decision rests on the sender's identity and the age of the domains involved, not on what the links lead to. [Link detonation](#link-detonation) still visits such a message and can raise the verdict from what it finds. It clears once a completed detonation covers the link the decision relied on; a message with several such links keeps it. Omitted otherwise |
+| `link_inspection_required` | `true` when the verdict can still change once the message's links have been inspected. [Link detonation](#link-detonation) visits such a message and can raise the verdict from what it finds. Omitted otherwise |
 | `top_signals` | Up to five contributing rules, heaviest first, each with `rule_id`, `name` and `weight`. This is the "why this verdict" block |
 | `matched_signals` | Every rule id that matched, including suppressed ones — the hunting surface |
 | `tags` | The deduplicated, sorted tags of the rules that actually contributed |
@@ -225,8 +225,8 @@ Model** — the parsed message — plus the enrichments the pipeline stamped ont
 Enrichments are fields in the message, so a rule reads them as ordinary paths.
 A replay of the emitted event can read its original stamps; the MailSec
 [rule backtest](custom-rules.md#what-a-backtest-can-evaluate) instead re-parses
-stored EMLs and does not reconstruct those enrichments. See the
-[Rule Reference](rule-reference.md) for JSON fields, types, and presence rules.
+stored EMLs and, apart from the lookalike facts, does not reconstruct those
+enrichments. See the [Rule Reference](rule-reference.md) for JSON fields, types, and presence rules.
 
 ### The parsed message
 
@@ -432,10 +432,13 @@ or other message enrichment is unchanged.
 
 ### Outbound data loss detections
 
-The optional email DLP pack looks at mail your users send. It is a set of platform
-D&R rules on `EMAIL_MESSAGE`, separate from the engine verdict. Installing it does
-not change the verdict or automatically move mail. Each rule only considers
-`outbound` messages.
+The optional email DLP pack looks at mail your users send. Install it in
+**Email Security → Settings → Additional protection**, under **Outbound DLP
+detections**. It is a set of platform D&R rules on `EMAIL_MESSAGE`, separate from
+the engine verdict. Installing it does not change the verdict or automatically move
+mail. Each rule only considers `outbound` messages, so it only sees mail from
+connections that have [`outbound_observation`](providers.md) on, which is the
+default.
 
 | Detection | What it looks for |
 |---|---|
@@ -516,7 +519,10 @@ the ordinary list above, where QR destinations already come early.
 
 The URLs come from the message's own link list, **after** a mail gateway's
 rewrite has been unwrapped. Detonating the wrapper would describe your mail
-plumbing rather than the attacker's infrastructure.
+plumbing rather than the attacker's infrastructure. The exception is a gateway
+whose link names only the destination's host (Mimecast): there the gateway's own
+link is opened, because it is the only one that leads to the real page. A visit
+that ends on the gateway's block page does not count as a finished check.
 
 Two other things reach the same machinery: an analyst or a rule dispatching
 [`crawl_link`](policy.md#the-two-asking-actions), and an
@@ -562,6 +568,7 @@ typed reason — never an error a caller would log as infrastructure and discard
 | `missing_location` | A redirect status with no usable destination |
 | `budget_exceeded` | The target stalled past the time budget — itself evidence |
 | `transport_error` | The connection failed |
+| `request_policy` | The scanner's own policy declined a request before it was made, for example because opening the page could act on the reader's behalf. `policy_reason` carries the policy's code. It means the link was not fully inspected, not that the link is a threat |
 
 Both address refusals carry a `refusal_category` that says what was observed, so
 a rule can tell a link that points inward from a visit that the sandbox's own
@@ -580,7 +587,7 @@ refusals that are not about an address. An omitted or unrecognised category is
 never read as safe: the default private-pivot rule still treats a bare
 `blocked_address` or `no_usable_address` as one.
 
-(A thirteenth code, `disabled`, is reserved in the contract for "asked for
+(A fourteenth code, `disabled`, is reserved in the contract for "asked for
 where detonation is not deployed". Nothing stamps it on a message — in that
 situation nothing is stamped at all — so do not write a rule that waits for it.)
 
@@ -774,21 +781,24 @@ rules:
     is_global: true
     keys:
       - 'mailsec-raw-download'
-      - '{{ .detect.event.actor }}'
-    max_count: 25
+      - '{{ .event.actor }}'
+    min_count: 26
+    max_count: 26
     period: 1h
 ```
 
-The suppression block is doing the real work: it lets twenty-five downloads an
-hour by one identity pass without a detection and reports the twenty-sixth, so
-the rule is quiet for normal use and loud for a scrape. Set `max_count` to what
-your team actually does in an hour, not to a number that feels safe.
+The suppression block is doing the real work: `min_count` lets twenty-five
+downloads an hour by one identity pass without a detection and reports the
+twenty-sixth, and `max_count` keeps it to one detection for the rest of the
+period, so the rule is quiet for normal use and loud for a scrape. Set both to one
+more than what your team actually does in an hour, not to a number that feels safe.
 `is_global: true` keys the budget on the identity across the whole organization
 rather than per sensor — an analyst working two mail connections is still one
 analyst.
 
 Templates in `detect_data` and `metadata` resolve against the **detection**, not
-the raw event, which is why the paths above are `.detect.event.…`.
+the raw event, which is why the paths above are `.detect.event.…`. Suppression
+`keys` are different: they resolve against the event, so they use `.event.…`.
 
 !!! tip "Alert on the refusals too — they are the earlier signal"
     A stolen or over-broad key usually fails before it succeeds. Match

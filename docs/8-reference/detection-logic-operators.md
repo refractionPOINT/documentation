@@ -190,6 +190,16 @@ Example:
 op: is 64 bit
 ```
 
+### is windows, is linux, is mac, is chrome and other shorthands
+
+These operators take no additional arguments. `is windows`, `is linux`, `is mac`, `is net` (the `vpn` platform), `is text`, `is json`, `is gcp` and `is carbon_black` match if the Sensor is of that platform. `is chrome` matches the Chrome browser sensor on every operating system. For any other platform, use [`is platform`](#is-platform).
+
+Example:
+
+```yaml
+op: is windows
+```
+
 ### is platform
 
 Checks if the event under evaluation is from a sensor of the given platform.
@@ -257,6 +267,7 @@ Takes a `name` parameter for the platform name. The current platforms are:
 - `office365`
 - `slack`
 - `email`
+- `gmail`
 
 **IT & Business Services:**
 
@@ -271,6 +282,7 @@ Takes a `name` parameter for the platform name. The current platforms are:
 **Network & Infrastructure:**
 
 - `canary_token`
+- `cato` (Cato Networks)
 - `fortigate`
 - `iis` (Internet Information Services)
 - `netscaler`
@@ -299,7 +311,7 @@ op: is platform
 name: 1password
 ```
 
-Note: Platform names are case-sensitive and should be lowercase.
+Note: The case of the platform name does not matter. A rule with an unknown name is rejected when you save it.
 
 ### is tagged
 
@@ -323,11 +335,43 @@ The value is supplied via the `path` parameter and the lookup is defined in the 
 
 Supports the [file name](#file-name) and [sub domain](#sub-domain) transforms.
 
-When a rule is run with [Replay](../5-integrations/services/replay.md), its `hive://lookup/` lookups are not read from your Organization: you supply them inline in the Replay request, with sample indicators or empty to only validate the rule. See [Lookups in Replay](../5-integrations/services/replay.md#lookups-in-replay).
+When a rule is run with [Replay](../5-integrations/services/replay.md), you supply its `hive://lookup/` lookups inline in the Replay request, with sample indicators or empty to only validate the rule. Inline lookups are the recommended way to test and replay lookup rules, because the results are reproducible. A Replay request can also opt in to reading the Organization's own lookups. See [Lookups in Replay](../5-integrations/services/replay.md#lookups-in-replay).
 
 > API-based lookups, like VirusTotal and IP Geolocation, work a little bit differently. For more information, see [Using API-based lookups](../5-integrations/api-integrations/index.md).
 >
 > You can create your own lookups and optionally publish them in the add-on marketplace. To learn more, see [Lookups](../7-administration/config-hive/lookups.md) and [Lookup Manager](../5-integrations/extensions/limacharlie/lookup-manager.md).
+
+#### Metadata of the match
+
+On a match, the detection's `mtd` has the metadata of the matching entry under the lookup's name, for example `"mtd": {"malwaredomains": {"category": "c2"}}`. The name is the resource without its `hive://lookup/` or `lcr://` prefix, and with `/` replaced by `_`, so `lcr://api/ip-geo` gives `api_ip-geo`. To use it in a template, see [Metadata Key Naming](../3-detection-response/behavioral-detection.md#metadata-key-naming).
+
+#### Paths with several values
+
+When `path` gives several values, such as `event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS`, they are checked in turn and the operator stops at the first match:
+
+- `mtd` has the metadata of that one entry. It has neither the value that matched nor any other matches. In your own lookups, you can repeat the value in the entry's metadata to see it in the detection.
+- `?` over a list checks the values in the order of the list. With `*` in the path, or `?` over an object, the order is not stable: if several of the values are in the lookup, which one `mtd` describes can change from one evaluation to the next.
+
+#### Filtering on the metadata
+
+The optional `metadata_rules` parameter holds detection logic that is evaluated against the metadata of the entry. The operator then matches only if that logic matches too. Paths are relative to the metadata, so write `score`, not `mtd/...`.
+
+```yaml
+event: NETWORK_CONNECTIONS
+op: lookup
+path: event/NETWORK_ACTIVITY/?/DESTINATION/IP_ADDRESS
+resource: hive://lookup/ip-reputation
+metadata_rules:
+  op: is greater than
+  path: score
+  value: 7
+```
+
+When `path` gives several values, `metadata_rules` is tested on each value that is in the lookup, in turn, until one passes:
+
+- The operator matches if any value passes, and `mtd` has the metadata of the first one that did.
+- With `not: true`, it matches only if no value passes.
+- With an API-based lookup, each distinct value tested can use one request of your quota with that service.
 
 ### ask ai
 
@@ -412,7 +456,7 @@ Event data is sent to the configured provider. The same resource ACL egress rest
 The answer is attached to the detection under `mtd.ai_agent_<name>`. Response templates read it from there:
 
 - In a `report` action's `detect_data` and `metadata`, the template context is the detection, so write `{{ .mtd.ai_agent_<name>.<field> }}`. The original event is at `.detect.event`.
-- An `extension request` or `service request` is built from the event unless it sets `based on report: true`. With it, the request is built from the detection the preceding `report` made, so the same `.mtd.ai_agent_<name>.<field>` paths work.
+- An `extension request` is built from the event unless it sets `based on report: true`. With it, the request is built from the detection the preceding `report` made, so the same `.mtd.ai_agent_<name>.<field>` paths work.
 - The report's `name` is templated against the event, so it cannot include the answer.
 
 Name the `ai_agent` record with letters, digits and underscores. Go templates cannot read a field name that contains a hyphen, so `{{ .mtd.ai_agent_cmdline-triage.verdict }}` fails. A record named `cmdline_triage` gives `{{ .mtd.ai_agent_cmdline_triage.verdict }}`.
@@ -582,6 +626,8 @@ rule:
       path: event/DESTINATION/PORT
       value: 445
 ```
+
+`scope` stops at the first element that matches. The detection still contains the whole event, not only that element, and does not say which element matched. Templates in the response also see the whole event.
 
 ### cidr
 

@@ -4,6 +4,8 @@
 
 This Adapter allows you to connect to CrowdStrike Falcon Cloud to stream events as they happen in the CrowdStrike Falcon Console.
 
+Event Streams carries detections, audit events and notifications. For raw endpoint telemetry, use [Falcon Data Replicator](../bring-your-own-edr.md#crowdstrike-raw-telemetry) instead.
+
 ## Deployment Configurations
 
 All adapters support the same `client_options`, which you should always specify if using the binary adapter or creating a webhook adapter. If you use any of the Adapter helpers in the web app, you will not need to specify these values.
@@ -54,7 +56,7 @@ client_options.identity.oid=$OID \
 client_options.platform=json \
 client_options.sensor_seed_key=$SENSOR_NAME \
 client_options.hostname=$SENSOR_NAME \
-client_options.mappings.event_type_path=metadata/eventType \
+client_options.mapping.event_type_path=metadata/eventType \
 client_id=$CLIENT_ID \
 client_secret=$CLIENT_SECRET
 ```
@@ -63,22 +65,22 @@ client_secret=$CLIENT_SECRET
 
 ```python
 sensor_type: "falconcloud"
-  falconcloud:
-    client_id: "YOUR_CROWDSTRIKE_FALCON_API_CLIENT_ID"
-    client_secret: "YOUR_CROWDSTRIKE_FALCON_API_CLIENT_SECRET"
-    client_options:
-      identity:
-        oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-        installation_key: "YOUR_LC_INSTALLATION_KEY_FALCONCLOUD"
-      hostname: "crowdstrike-falcon-adapter"
-      platform: "falconcloud"
-      sensor_seed_key: "falcon-cloud-sensor"
-      indexing: []
-    # Optional configuration
-    write_timeout_sec: 600  # Default: 10 minutes
-    is_using_offset: false  # Default: false (recommended)
-    offset: 0               # Only used if is_using_offset is true
-    not_before: "2026-06-01T00:00:00Z"  # Only used if is_using_offset is false
+falconcloud:
+  client_id: "YOUR_CROWDSTRIKE_FALCON_API_CLIENT_ID"
+  client_secret: "YOUR_CROWDSTRIKE_FALCON_API_CLIENT_SECRET"
+  client_options:
+    identity:
+      oid: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+      installation_key: "YOUR_LC_INSTALLATION_KEY_FALCONCLOUD"
+    hostname: "crowdstrike-falcon-adapter"
+    platform: "falconcloud"
+    sensor_seed_key: "falcon-cloud-sensor"
+    indexing: []
+  # Optional configuration
+  write_timeout_sec: 600  # Default: 10 minutes
+  is_using_offset: false  # Default: false (recommended)
+  offset: 0               # Only used if is_using_offset is true
+  not_before: "2026-06-01T00:00:00Z"  # Only used if is_using_offset is false
 ```
 
 ## API Doc

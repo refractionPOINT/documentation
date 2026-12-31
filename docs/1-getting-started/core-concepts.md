@@ -2,22 +2,27 @@
 
 ## Sensors
 
+A Sensor is anything that sends telemetry to LimaCharlie. There are two kinds:
+
+- **Endpoint agents** (EDR) run on a host. They send its telemetry and can take action on it.
+- **Adapters** bring in telemetry from external sources, such as cloud platforms, SaaS applications and log files. They only collect data, and cannot take response actions on the source. Some, such as AWS S3, delete the files they have read: see [Adapters](#adapters) below.
+
 ### Endpoint Agents
 
 The LimaCharlie endpoint agent is a cross platform endpoint Sensor. It is a low-level, light-weight sensor which executes detection and response functionality in real-time.
 
-The sensor provides a wide range of advanced capability.
+The endpoint agent provides a wide range of advanced capability.
 
 - Flight Data Recorder (FDR) type functionality like Processes, Network Connections, Domain Name requests etc.
 - Host isolation, automated response rules, intelligent local caching of events for in-depth Incident Response (IR) as well as some forensic features like dumping memory.
 
-Sensors are designed to limit the potential for abuse resulting from unauthorized access to the LimaCharlie platform. This is achieved by limiting open-ended commands which might enable an attacker to covertly upload malicious software to your hosts. This means the LimaCharlie sensor is extremely powerful but also keeps its "read-only" qualities on your infrastructure. Of course, all access and interactions with the hosts are also logged for audit both within the cloud and tamper-proof forwarding to your own infrastructure.
+The endpoint agent can change a host as well as observe it. For example, `run` executes a shell command or a payload, and other commands delete files, kill processes or isolate the host from the network. Sending a command requires the `sensor.task` permission, and `run` also requires `payload.use`, so grant both only to the people and API keys that need them. All access and interactions with the hosts are also logged for audit both within the cloud and tamper-proof forwarding to your own infrastructure.
 
 Full commands list is in the [Endpoint Agent Commands](../8-reference/endpoint-commands.md) section.
 
 ### Adapters
 
-The LimaCharlie Adapter allows for real-time ingestion of any structured data, such as logs or telemetry, into the LimaCharlie platform, treating it as a first-class data source. This enables users to apply detection and response rules or send data to other outputs. Adapters support formats like JSON, Syslog, and CEFL, and can be deployed on-premise or cloud-to-cloud, either with or without the EDR sensor. For known sources like cloud platforms or Windows Event Logs, built-in mappings simplify data ingestion. Text-based Adapters allow for custom mapping and automation of any structured text. Additionally, pre-defined Adapters offer guided setups for common data sources like AWS CloudTrail and GuardDuty, while specialized connectors like Office 365 and Slack are supported with detailed configuration guidance. Some cloud-to-cloud Adapters, such as AWS S3, delete data after ingestion, so dedicated buckets with proper permissions are recommended.
+The LimaCharlie Adapter allows for real-time ingestion of any structured data, such as logs or telemetry, into the LimaCharlie platform, treating it as a first-class data source. This enables users to apply detection and response rules or send data to other outputs. Adapters support formats like JSON, Syslog, and CEF, and can be deployed on-premise or cloud-to-cloud, either with or without the EDR sensor. For known sources like cloud platforms or Windows Event Logs, built-in mappings simplify data ingestion. Text-based Adapters allow for custom mapping and automation of any structured text. Additionally, pre-defined Adapters offer guided setups for common data sources like AWS CloudTrail and GuardDuty, while specialized connectors like Office 365 and Slack are supported with detailed configuration guidance. Some cloud-to-cloud Adapters, such as AWS S3, delete data after ingestion, so dedicated buckets with proper permissions are recommended.
 
 ## Installation Keys
 
@@ -51,12 +56,15 @@ If you are using Insight (data retention) this section is optional.
 
 LimaCharlie can relay the data somewhere for longer term storage and analysis. Where that data is sent depends on which Outputs are activated. You can have as many Output modules active as you want, so you can send it to multiple syslog destinations using the Syslog Output module and then send it to some cold storage over an Scp Output module.
 
-Output is also split between four categories:
+Output is also split between these streams:
 
-- event
-- detect
-- audit
-- deployment
+- Events (`event`)
+- Detections (`detect`)
+- Audit logs (`audit`)
+- Deployments (`deployment`)
+- Artifacts (`artifact`): files and logs collected from sensors or uploaded
+- Tailored (`tailored`): events that a D&R rule sends with its [`output`](../8-reference/response-actions.md#output) action
+- Billing (`billing`): billing events
 
 Selecting a Stream when creating an Output will select the relevant type of data to flow through it.
 
@@ -84,16 +92,16 @@ Events are the foundation of LimaCharlie. They capture what's happening on your 
 #### 2. Detections (`detect` stream)
 
 **What**: Alerts generated when D&R rules match events
-**Structure**: Includes original event's `routing`, the triggering `detect` (event data), plus detection metadata
+**Structure**: Includes original event's `routing`, the triggering event under `detect` (a copy of the whole event), plus detection metadata
 **Key Fields**: `cat` (detection name), `source`, `detect_id`, `priority`, `detect_mtd` (metadata), `detect_data` (extracted IOCs)
 
 When a D&R rule matches an event, LimaCharlie creates a Detection. Detections inherit the event's routing information and add:
 
 - Detection metadata: rule name, author, priority, tags
 - Extracted data: Structured IOCs pulled from the event
-- Links: References to documentation or playbooks
+- Link: `link`, the web app address of the triggering event in the sensor's Timeline. References to documentation or playbooks go in the rule's `metadata` and arrive in `detect_mtd`
 
-[See complete Detection Structure Reference](../3-detection-response/tutorials/writing-testing-rules.md)
+[See complete Detection Structure Reference](../5-integrations/outputs/stream-structures.md#2-detection-stream-structure)
 
 #### 3. Audit (`audit` stream)
 
@@ -112,7 +120,7 @@ Audit logs track what happens in your LimaCharlie organization:
 
 **What**: Sensor deployment and lifecycle events
 **Structure**: Similar to events - `routing` and `event` objects
-**Examples**: Sensor installations, uninstallations, version updates
+**Examples**: Sensor enrollments (`enrollment`), cloned sensors (`sensor_clone`), sensors refused over quota (`sensor_over_quota`), connection attempts by deleted sensors (`deleted_sensor`)
 
 ### Why These Structures Matter
 
@@ -129,7 +137,7 @@ D&R rules operate on Events and produce Detections. Understanding the Event stru
 LCQL can query all three primary streams. In search they are named `event`, `detection` and `audit`. Knowing the structure helps you:
 
 - Select the right fields for investigation
-- Join data across streams
+- Pick the right stream (each query reads one stream)
 - Filter efficiently using the correct field paths
 
 #### For Outputs
@@ -153,7 +161,7 @@ This is the most common data transformation in LimaCharlie:
 
 3. LimaCharlie creates Detection
    {routing: {...},          # Inherited from Event
-    detect: {...},           # Copy of the Event data
+    detect: {routing: {...}, event: {...}},  # Copy of the whole Event
     cat: "Suspicious File",  # Detection metadata
     detect_id: "uuid...",
     priority: 5,
@@ -165,14 +173,14 @@ This is the most common data transformation in LimaCharlie:
 All LimaCharlie structures use consistent path patterns:
 
 - **Events**: `event/FIELD_NAME` or `routing/FIELD_NAME`
-- **Detections**: `detect/FIELD_NAME` (for event data), `routing/FIELD_NAME`, or top-level like `cat`, `priority`
-- **Audit**: Direct field access like `ident`, `entity/type`, `mtd/action`
+- **Detections**: `detect/event/FIELD_NAME` (for event data), `routing/FIELD_NAME`, or top-level like `cat`, `priority`
+- **Audit**: Direct field access like `etype`, `ident`, `entity/hive_name`
 
 ### Next Steps
 
 - **Writing D&R Rules**: [Detection & Response Documentation](../3-detection-response/tutorials/writing-testing-rules.md)
 - **Querying Data**: [LCQL Examples](../4-data-queries/lcql-examples.md)
-- **Configuring Outputs**: [Output Stream Structures](../5-integrations/outputs/index.md)
+- **Configuring Outputs**: [Output Stream Structures](../5-integrations/outputs/stream-structures.md)
 - **Event Schema Details**: [Event Schemas](../8-reference/event-schemas.md#event-structure-reference)
 
 ## API Keys

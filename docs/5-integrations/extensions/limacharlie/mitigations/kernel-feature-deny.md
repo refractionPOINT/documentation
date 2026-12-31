@@ -4,7 +4,7 @@ The `kernel_feature_deny` action takes a kernel feature away from programs that 
 
 The host-wide switches for these (`user.max_user_namespaces`, `kernel.io_uring_disabled`, `kernel.unprivileged_bpf_disabled`, `kernel.perf_event_paranoid`) take the feature from everyone, cannot be monitored, and break the containers and sandboxes that need it. This action refuses the feature to non-root processes except the programs you name, or to named programs only.
 
-It works on Linux. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
+It works on Linux. It needs sensor version 5.6.0 or later. How a mitigation is proposed, approved and removed is on the [Mitigations](../mitigations.md) page.
 
 ## A record
 
@@ -51,7 +51,7 @@ A refused call fails with "operation not permitted", the answer the host's own s
 
 ## Who is judged
 
-With `callers: non_root` (the default), the callers judged are those whose effective user id in the initial user namespace is not 0. Root needs no kernel bug to be root. With `callers: all`, root is judged too.
+`callers: non_root` (the default) exempts a caller only when both its real and effective user ids, in the initial user namespace, are 0. Root needs no kernel bug to be root. A setuid-root program that a user runs (real user not root, effective user root) is still judged, like any other non-root caller. With `callers: all`, root is judged too.
 
 Never judged, whatever the record says: kernel threads, the sensor's own process, and the system's service manager (PID 1, its helper that sets up a unit's sandbox, and `systemd-executor`, only when they run as root). Every user's own `systemd --user` manager is judged like any other program, so an unprivileged user cannot have a user namespace made for them through their own `PrivateUsers=yes` unit.
 

@@ -32,10 +32,11 @@ The telemetry and finding sources in this guide write into the tenant as ordinar
 | Adapters | One sensor per source (or per device), with the source's events |
 | Email Security | Each mailbox is a sensor: `EMAIL_MESSAGE`, `EMAIL_VERDICT`, `EMAIL_ACTION`, `EMAIL_USER_REPORT` |
 | Cloud Security | `cloud_finding.created`, `.closed`, `.still_open` on its adapter |
-| Vulnerability Reporting | `vuln_finding.created`, `.closed`, `.kev_match`, `.state_changed` on its adapter |
+| Vulnerability Reporting | `vuln_finding.created`, `.closed`, `.kev_match`, `.state_changed`, and `vuln_host_finding.opened`, `.closed` on its adapter |
 | Application Control | `APP_CONTROL_DENIED` and related events on the endpoint |
 | Host Posture (coming soon) | `config_finding` events on its adapter |
-| Deception (coming soon) | `deception_hit` (decoys) and `deception_drop_hit` (tokens) events on its adapter |
+| Deception | `deception_hit` (decoys) and `deception_drop_hit` (tokens) events on its adapter |
+| Mitigations | `mitigation.*` events on its adapter and, with Exfil subscribed, `MITIGATION_BLOCKED` and `MITIGATION_WOULD_BLOCK` on the endpoint |
 
 So one D&R language detects on all of it, and your Outputs can carry any of it to your SIEM. In the default `all` ingestion mode, the detections your rules raise land in one Cases queue.
 
@@ -88,13 +89,13 @@ A detection from any product can become a case. Several products ship the rules 
 - **Cloud Security**: one toggle installs rules that open a case on each high or critical finding the feed emits, resolve it when the finding closes, and reopen it if it was closed while the finding is still open. See [Findings and Cases automation](../../cloud-security/automation.md#findings-cases-automation).
 - **Email Security**: the [Cases detection pack](../../email-security/groups.md#opt-in-cases-detection-pack) keys its detections to the message group, so the flagged copies of one phish share a case.
 - **Application Control**: four managed alert rules, off by default. See [Managed alerts](../../5-integrations/extensions/limacharlie/app-control.md#managed-alerts).
-- **Deception** and **Host Posture** (coming soon) ship rules too.
+- **Deception** and **Mitigations** ship rules too, and so will **Host Posture** (coming soon).
 
 Case events go to the organization's webhook adapter once you add one, so a D&R rule on a new case can start an AI agent or a playbook. See [Cases](../../5-integrations/extensions/limacharlie/cases.md#webhook-notifications).
 
 ### Endpoint tags and every endpoint product: one targeting key
 
-The same sensor tags select the App Control policy, the Vulnerability Reporting risk weight (`lc:asset:*`), Exfil and Integrity rules, and, once launched, Host Posture rule scope and Deception policy targeting. Tags come from the installation key, the API, or a D&R `add tag` action with an optional time to live.
+The same sensor tags select the App Control policy, the Vulnerability Reporting risk weight (`lc:asset:*`), Exfil and Integrity rules, Deception policy targeting, the Mitigations scope and canaries, and, once launched, Host Posture rule scope. Tags come from the installation key, the API, or a D&R `add tag` action with an optional time to live.
 
 ```mermaid
 flowchart LR
@@ -104,10 +105,12 @@ flowchart LR
     TAG --> AC["App Control policy<br/>(lockdown: appctl-lockdown)"]
     TAG --> VR["Vulnerability Reporting<br/>risk weight (lc:asset:*)"]
     TAG --> EI["Exfil and Integrity rules"]
-    TAG --> LATER["Host Posture, Deception<br/>(coming soon)"]
+    TAG --> DEC["Deception policies"]
+    TAG --> MIT["Mitigations scope<br/>and canaries"]
+    TAG --> LATER["Host Posture<br/>(coming soon)"]
 ```
 
-The strongest example: once the reserved lockdown policy exists in the organization, a D&R rule on an endpoint event adds `appctl-lockdown`, and App Control locks a Windows or macOS host down on its next sync, while it stays reachable for your investigation. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr). The trigger has to be an event from the endpoint itself, so the tag lands on the right sensor.
+The strongest example: once the reserved lockdown policy exists in the organization, a D&R rule on an endpoint event adds `appctl-lockdown`, and App Control locks the host down on its next sync (Windows, macOS, and Linux when the policy names it), while it stays reachable for your investigation. See [Automate lockdown with D&R](../../5-integrations/extensions/limacharlie/app-control.md#automate-lockdown-with-dr). The trigger has to be an event from the endpoint itself, so the tag lands on the right sensor.
 
 ### Lookups and every rule engine: one threat-intel record
 
@@ -121,17 +124,17 @@ In audit mode, every program a policy would block is an `APP_CONTROL_DENIED` eve
 
 The first time the sensor sees a binary at a path, [BinLib](../../5-integrations/extensions/limacharlie/binlib.md) records it. `find_hosts` lists the sensors where matching binaries were seen, and a D&R rule can send acquired files to a BinLib YARA scan with rules from YARA Manager. `find_hosts` runs as the person or agent asking, so a D&R rule cannot call it.
 
-### Deception, endpoints and Cases (coming soon)
+### Deception, endpoints and Cases
 
 Decoys are placed through the endpoint agent on sensors that a policy selects by tag. Read and modify alerts ride on Exfil and Integrity rules that Deception writes for you, only on hosts that hold a decoy. A qualifying live decoy hit becomes a priority-10 detection. If Cases ingests it, it is a critical case under the endpoint that held the decoy, not under the Deception adapter. To isolate that endpoint, write your own rule on the hit's host copy, which lands on the endpoint's own sensor: the Deception docs give a ready-to-copy rule that leaves out scanners and observe-mode hits and caps isolations per hour with `suppression` ([Respond to a hit](../../5-integrations/extensions/limacharlie/deception/detections.md#respond-to-a-hit)).
+
+### Vulnerability Reporting and Mitigations
+
+Vulnerability Reporting finds a known-exploited CVE on a host. If an active mitigation record lists that CVE and the host's tags are in scope, Mitigations proposes the change for that host, about 15 minutes after the scan sees it. Once a later scan shows the host is patched, the change is removed. **You configure:** the scope tags, which records are active, and who approves. See [How a mitigation reaches a host](../../5-integrations/extensions/limacharlie/mitigations.md#how-a-mitigation-reaches-a-host).
 
 ### Host Posture and Cloud Security (coming soon)
 
 When a tenant has both, each failing Host Posture rule shows up in Cloud Security as one finding that rolls up every failing host, next to the cloud misconfigurations. Host configuration and cloud configuration land in one worklist with one ranking. If Cases ingests the per-host detections, each one is filed under the host it is about, not under the Host Posture adapter.
-
-### Investigation Engine and everything (coming soon)
-
-The Investigation Engine reads mail, Entities, endpoint telemetry, identity sign-ins, cloud findings, App Control observations and vulnerabilities in one run. Its phishing templates check, for each recipient of a flagged message, whether the person's own laptops or signed-in Chrome profile looked up the link's landing domain after delivery, and label the answer clicked, possible, not clicked or unknown. That label is the engine's reading of the telemetry, not proof of a click. With no owner, no sensor or no telemetry, the answer is unknown, never "not clicked". Containment of the mail and the machine follows the tenant's investigation policy. Like Entities, it needs an ownership source.
 
 ### AI on top of all of it
 
@@ -183,8 +186,8 @@ Adapter telemetry does not feed CAASM by itself. Push records with `limacharlie 
 
 Do not build a service on these. They are listed because each is a reasonable thing to expect.
 
-- **One D&R rule that follows a sequence across sensors.** "A phish was delivered, then that user's laptop ran a new binary" or "then that user signed in" cannot be one rule, because stateful logic is per sensor. Use the IOC search, Entities, pivots, global suppression counting, an AI agent, or the Investigation Engine once it launches.
-- **Mailbox to laptop without an ownership source.** Pivots and the Investigation Engine follow confirmed ownership only, and the endpoint agent alone does not provide it.
+- **One D&R rule that follows a sequence across sensors.** "A phish was delivered, then that user's laptop ran a new binary" or "then that user signed in" cannot be one rule, because stateful logic is per sensor. Use the IOC search, Entities, pivots, global suppression counting or an AI agent.
+- **Mailbox to laptop without an ownership source.** Pivots follow confirmed ownership only, and the endpoint agent alone does not provide it.
 - **Entities or pivots without Cloud Security.**
 - **A join between Vulnerability Reporting and BinLib.** They are separate inventories: installed packages and observed binaries. An analyst or agent can use both.
 - **Cloud Security custom posture rules that use lookups, tags or sensor context.** Their operator allowlist excludes them.

@@ -5,6 +5,127 @@ Release notes for the EDR sensor installed on Windows, macOS, Linux and Chrome e
 !!! tip "Subscribe"
     Get each release as it ships with the [Endpoint Agent RSS feed](https://docs.limacharlie.io/10-release-notes/endpoint-agent.xml).
 
+## 2026-12-25
+
+### Endpoint Agent 5.3.25
+
+#### Bug Fixes
+
+- Windows: programs that open their files through a network share hosted on the same machine no longer get a sharing violation while the sensor reads a new document there.
+- macOS: the sensor now reconnects right after an update replaces its system extension, instead of staying offline for up to 10 minutes.
+- A sensor no longer stays online without recording events after an update that a stuck task kept from completing; it now restarts itself and finishes the update.
+- Linux and macOS: `file_hash` on a named pipe now returns an error instead of never finishing.
+- `upgrade_core` no longer skips the upgrade on hosts where only the Host Based Sensor had been updated.
+
+## 2026-12-21
+
+### Endpoint Agent 5.6.1
+
+#### Bug Fixes
+
+- Windows: DNS and AMSI events no longer stop after the sensor is killed and restarted, as seen on Windows Server 2022.
+- Windows: DNS and AMSI collection now restarts on its own when Windows stops its trace session, instead of staying off until the sensor restarts.
+- Windows: fixed a sensor crash caused by reading shortcuts in the common Startup folder through the Windows shell.
+- Windows: Startup folder shortcuts with an upper-case `.LNK` extension are now reported.
+- Windows: a Startup folder shortcut to something other than a file, such as a Store app, is now reported by its own path instead of an empty one.
+- Windows: programs in the common Startup folder are no longer reported twice by `os_autoruns`, once under `%ProgramData%` and again under `%ALLUSERSPROFILE%`.
+- Windows: stopping the kernel driver no longer leaves its network callouts registered in the Windows Filtering Platform until the next reboot.
+- Windows App Control: an unsigned program carrying a malformed certificate table is now refused by an enforcing allowlist instead of running unjudged.
+- Windows App Control: a file the sensor cannot read is now reported as unreadable instead of unsigned.
+- Windows App Control: in permissive mode, an unsigned program whose permissions keep the sensor from opening it is now reported as refused, as an enforcing allowlist already refuses it. The running-process scan reports such a program and leaves it running.
+- App Control: a healthy Windows or macOS host in permissive mode no longer reports a lapsed lease.
+- macOS App Control: Apple's own programs, such as its developer tools, are now recognized as Apple code in permissive mode and in the running-process scan, as they already were when enforcing.
+- macOS and Windows: events waiting for the cloud's storage confirmation keep their resend protection when the host wakes from sleep.
+- Linux: after a suspend and resume, the sensor reports process, file, network and DNS events from every CPU again, instead of from one CPU until it restarts.
+- Linux: the sensor now stays in the cgroup it was started in, such as its systemd service's.
+- Kubernetes: a DaemonSet sensor now stays in its pod, so the pod's resource limits apply and a containerd restart no longer leads Kubernetes to start a second sensor.
+- Linux: stopping the sensor service no longer ends in a systemd failure status, a regression since 5.5.2.
+- Linux: a failed kernel acquisition start no longer closes a file the sensor was using, a regression since 5.5.2.
+- Linux: fixed another case where a process start was reported twice.
+- Linux and macOS: a process that runs another program in its place no longer has its exit reported twice.
+- Linux: a process that exits as the sensor starts is no longer reported as a running process with no parent, path or command line.
+- Linux: `container_list` no longer includes stopped containers unless `--include-stopped` is given.
+- Linux: a small `container_list` `--limit` no longer leaves out running containers.
+- Linux: `container_list --include-images` now lists Podman 4.0 and later images instead of reporting a daemon error.
+- Linux: `container_list` now says when the container runtime cut its list short.
+- Linux: `CONTAINER_IMAGE_DIGEST` is now filled in for Kubernetes containers running under containerd.
+- `mem_strings`, `mem_find_string` and `mem_read` now return an error for a process whose memory cannot be read, instead of empty results.
+- macOS: `mem_strings` on a protected process no longer makes the sensor use several gigabytes of memory.
+- The sensor no longer exits when it runs short of memory while receiving a component from the cloud.
+
+#### Improvements
+
+- Linux: `NETWORK_CONNECTIONS` events on container hosts are about a third smaller.
+- Linux: each connection in `NETWORK_CONNECTIONS` now carries `IS_CONTAINER`, `CONTAINER_ID` and `CONTAINER_POD_UID` only when they differ from the event's own top-level values.
+- Memory searches now read a process at most 16 MiB at a time, keeping the sensor's memory use low on large processes.
+- Linux: lower sensor memory use, by capping the number of memory pools the C library keeps.
+- The sensor now reads commands from the cloud while it is sending telemetry, so tasking is no longer held up behind a large upload.
+- A sensor that the cloud asks to reconnect while it is still starting now reconnects after half a second instead of five, so it starts recording sooner.
+- Windows: the kernel driver's network filters are now registered under a "LimaCharlie" provider in the Windows Filtering Platform, so firewall tools can attribute them.
+
+## 2026-12-16
+
+### Endpoint Agent 5.6.0
+
+#### New Features
+
+- Network control: a host firewall that the sensor enforces on Windows, macOS and Linux from a signed policy set in the cloud.
+- Network control rules match on protocol, port, direction, remote address or domain, application, user and time window.
+- Network control has monitor and permissive modes, which report the connections a policy would block without blocking them.
+- Mitigations: new `file_write_deny` (Windows, macOS, Linux) stops chosen processes from modifying protected files and folders, and has a monitor mode that only reports.
+- Mitigations: new `file_read_deny` (Windows, macOS, Linux) protects sensitive files such as SSH keys and cloud credentials from being read.
+- Mitigations: `exec_deny` and `windows_exec_deny` can now stop a process from launching programs from a given location.
+- Windows mitigations: new `rpc_interface_deny` blocks chosen RPC interfaces.
+- Windows mitigations: new `url_scheme_disable` turns off chosen URL schemes (protocol handlers).
+- Windows mitigations: new `asr_rule_set` puts Microsoft Defender Attack Surface Reduction rules in block mode.
+- Linux mitigations: new `kernel_feature_deny` restricts a kernel feature to allowlisted programs.
+- Linux mitigations: new `service_sandbox` sandboxes a systemd service.
+- Mitigations: `web_path_deny` now supports IIS on Windows.
+- Linux: events now carry the container and Kubernetes workload (pod name and namespace) they come from.
+- Linux: `container_list` now identifies Kubernetes pods and their namespaces.
+- Linux: process command lines longer than 511 bytes are now kept in full, with exec arguments recovered up to 6 MiB.
+- Linux: a `NEW_PROCESS` event whose command line could not be fully recovered is now flagged as truncated.
+- Windows: `os_version` reports the installed .NET Framework releases and patch levels, so vulnerability assessment can see .NET Framework CVEs.
+- Windows: `os_version` reports the Microsoft Defender engine, platform and signature versions.
+- Software inventory (`os_packages`) now lists Windows Store apps and macOS apps installed in users' `~/Applications`.
+- Software inventory (`os_packages`) now lists Python, npm and Java (jar and Maven) packages and common server applications on every platform.
+- Software inventory (`os_packages`) replies now say when a scan was cut short, and how long the scan took.
+- Host posture (Linux): detects a root disk encrypted with dm-crypt.
+- Host posture (Linux): reports active inbound firewall filtering from nftables and iptables.
+- Host posture (Windows): a new check reads a policy registry value for every logged-in user.
+
+#### Bug Fixes
+
+- App Control: an enforcing allowlist no longer allows a binary the sensor could not hash (over 50 MiB, unreadable or timed out); the rest of the policy now decides.
+- Linux: a network-isolated host is no longer reported as rejoined after a reconnect or a sync.
+- macOS: a sensor service restarted while the Mac is network-isolated can now reconnect to the cloud, and the Mac stays isolated.
+- The `restart` command is now refused while the host is network-isolated, since a restart would lift isolation; the reply says why.
+- Windows: sealed sensors whose service was installed before version 5.2 now come back online after a reboot.
+- `upgrade_core` and version pins no longer skip the upgrade on hosts where only the Host Based Sensor had been updated.
+- Sensor service: no longer crashes on a host short of memory when it receives a large message from the cloud; it retries the connection instead.
+- Linux: fixed a crash after a sensor component update, during OS information collection.
+- Windows: code identity for autoruns and services now identifies the file a registry value points to, instead of failing on CLSIDs and command lines.
+- Host posture: `CODE_IDENTITY` events for the posture evaluator now include its hash and signature.
+- Linux: a process start is no longer reported twice when kernel acquisition recovers.
+- Mitigations: after the kernel component reconnects, such as during a driver upgrade, the sensor rechecks what it supports before applying or removing a block.
+- Mitigations: a failed exec block no longer makes the sensor drop its connection to the kernel component.
+- Mitigations: a port or socket family block that timed out while being applied is now tracked and removed, instead of possibly being left in force.
+- Mitigations: a failed block that only a reboot can fully undo now reports a pending reboot and finishes at the next boot.
+- macOS: the sensor's ten-minute check-in with the cloud no longer drifts to fourteen minutes.
+- macOS: after the system extension is replaced, the sensor notices a lost cloud connection at once instead of at the next check-in.
+
+#### Improvements
+
+- Linux: fewer file events are dropped under heavy file activity.
+- Linux and macOS: with diagnostic logging turned on, the sensor no longer forces a disk flush for every log line, which had slowed event collection.
+- Mitigations: `web_path_deny` supports custom nginx and Apache builds and directory layouts.
+- Mitigations: `web_path_deny` rules can add request-header conditions.
+- Linux App Control: large package executables (up to 1 GiB) can now be trusted through their vendor's package.
+- Linux App Control: Audit mode now reports scripts run with `#!`.
+- Linux App Control: enforced refusals now include the user and the parent process path.
+- App Control: summaries now keep the label and mode of the policy that made the decision.
+- App Control: the sensor no longer lists itself in its scan of running processes.
+
 ## 2026-12-09
 
 ### Endpoint Agent 5.5.1
