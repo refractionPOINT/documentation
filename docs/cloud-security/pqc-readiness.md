@@ -83,7 +83,7 @@ A finding of a `pqc-` rule, a mail crypto rule or a rule the `pqc-readiness` fra
 | Field | Meaning |
 |---|---|
 | `crypto_use` | `key_exchange`, `signature`, `certificate` or `encryption` |
-| `pq_status` | `legacy` (the rule reports something weak today) or `classical` (the rule reports quantum-vulnerable cryptography that has a post-quantum option) |
+| `pq_status` | `legacy` (the rule reports something weak today) or `classical` (the rule reports quantum-vulnerable cryptography that NIST has set an end date for) |
 | `crypto_algorithm` | The algorithm the rule judged, for example `TLS1.0`, `RSA-1024` or `RSASHA1`. Absent when the rule's evidence names none, such as a rule that counts load balancers with different policies |
 | `crypto_algorithms` | Rollup findings only: the distinct algorithms of the affected resources, sorted, at most 10 |
 | `crypto_algorithms_truncated` | Rollup findings only: `true` when more than 10 distinct algorithms were seen and the list is cut |
@@ -144,7 +144,7 @@ DANE needs DNSSEC-signed MX hosts. A domain whose MX hosts are not DNSSEC-signed
 | `mail-mta-sts-policy-unusable` | Low | An `_mta-sts` record is published but the record or policy is unusable (host missing, certificate, HTTP status, syntax) | Fix the named fault. The finding includes a valid policy file |
 | `mail-tls-rpt-missing` | Low | No valid TLS-RPT record, so TLS failures go unreported | Publish `_smtp._tls.<domain>` as a TXT record `v=TLSRPTv1; rua=mailto:<address>` |
 | `mail-dane-tlsa-not-dnssec-validated` | Low | TLSA records exist but are not DNSSEC-validated, so senders ignore them | Sign the zone with DNSSEC and publish the DS record at the registrar (Microsoft 365: `Enable-DnssecForVerifiedDomain`, `Enable-SmtpDaneInbound`) |
-| `mail-dkim-key-quantum-vulnerable` | Info | Inventory only: the DKIM key is RSA 2048 or larger, or Ed25519. No post-quantum DKIM algorithm is standardized yet | Keep RSA keys at 2048 bits or more, and plan to replace them once your provider supports a post-quantum algorithm. Replace an Ed25519 key with an RSA key before the end of 2027, when NIST disallows Ed25519 |
+| `mail-dkim-key-quantum-vulnerable` | Info | Inventory only: the DKIM key is RSA 2048 or larger, or Ed25519. No post-quantum DKIM algorithm is standardized yet | Keep RSA keys at 2048 bits or more, and plan to replace them once your provider supports a post-quantum algorithm. Replace an Ed25519 key before the end of 2027, when NIST disallows it, with an RSA key of 3072 bits or more where your provider supports it, and 2048 bits otherwise |
 
 A lookup that fails (a DNS error, or a policy host that times out or refuses the connection) never opens or closes a finding: the previous state is kept until the next successful read.
 
@@ -173,9 +173,9 @@ The `pqc-readiness` framework ("Post-Quantum Cryptography Readiness", NSA immedi
 
 The framework has 14 controls: 10 are graded automatically and 4 are manual.
 
-Control 3.1a is separate from 3.1 because these curves have an earlier date. On the console's Crypto Readiness page its findings have their own group, **Short EC keys**, from the next web app release; until then they are listed under **Signatures**.
+Control 3.1a is separate from 3.1 because these curves have an earlier date. It is graded on its own rules like any other automatic control, and 3.1 does not depend on it. On the console's Crypto Readiness page its findings have their own group, **Short EC keys**, from the next web app release; until then they are listed under **Signatures**.
 
-Controls 2.2, 4.1 and 5.1 each have a sibling control with an `a` suffix (2.2a, 4.1a, 5.1a) that holds the AWS and Azure edge and API-management parity rules. An `a` control reads `NOT_ASSESSED` until the posture areas it grades are enabled for the deployment, so the base control grades its own rules in the meantime. The ids 2.2, 4.1 and 5.1 are unchanged. A parity rule is now graded in the `a` control: `NOT_ASSESSED` until its areas are enabled, a failure after. An estate that failed a base control only on a parity rule therefore no longer fails it.
+Controls 2.2, 4.1 and 5.1 each have a sibling control with an `a` suffix (2.2a, 4.1a, 5.1a) that holds the AWS and Azure edge and API-management parity rules. Such a parity control (3.1a is not one) reads `NOT_ASSESSED` until the posture areas it grades are enabled for the deployment, so the base control grades its own rules in the meantime. The ids 2.2, 4.1 and 5.1 are unchanged. A parity rule is now graded in the `a` control: `NOT_ASSESSED` until its areas are enabled, a failure after. An estate that failed a base control only on a parity rule therefore no longer fails it.
 
 The manual controls take [scoped evidence](compliance.md#scoped-assignments) like any other manual control. For `pqc-6.1`, the endpoint `NETWORK_CRYPTO` event and the Host Posture rules described in the [overview](../1-getting-started/post-quantum-readiness.md) are evidence you can attach.
 
