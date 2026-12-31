@@ -2,7 +2,7 @@
 
 [HaloPSA](https://halopsa.com/) is a professional services automation platform used by MSPs for ticketing, asset management, and time tracking.
 
-The HaloPSA LimaCharlie Extension exposes outbound HaloPSA actions to D&R rules and AI agents: ticket lifecycle (create/update/search), notes and billable time entries, asset linkage from LC sensor telemetry to the MSP CMDB, and client/site lookup.
+The HaloPSA LimaCharlie Extension exposes outbound HaloPSA actions to D&R rules and AI agents: ticket lifecycle (create/update/search), notes and billable time entries, asset linkage from LC sensor telemetry to the MSP CMDB, client/site lookup, and a ticket for each LimaCharlie Case ([case mirroring](#mirror_case)).
 
 ## Setup
 
@@ -14,13 +14,17 @@ In HaloPSA, create an API application (under **Configuration → Integrations �
 - **Login Type:** Log on as **Agent** — pick the HaloPSA agent that should own the tickets, actions, and assets this extension creates.
 - **Permissions:** grant `edit:tickets`, `edit:assets`, `read:customers`
 
-These three scopes are the verified least-privilege set for the six actions below:
+These three scopes are the verified least-privilege set for the first six actions below (`get_ticket` and `mirror_case` follow after the list):
 
 - `edit:tickets` covers `create_ticket`, `update_ticket`, `search_tickets`, and `add_action`. Actions are a HaloPSA ticket sub-resource — there is no separate `read:actions` or `edit:actions` scope (the HaloPSA token endpoint rejects them as `invalid_scope`).
 - `edit:assets` covers asset lookup and the create-if-missing path in `link_asset_to_ticket`.
 - `read:customers` covers `lookup_client_site` for both clients *and* sites (sites are a customer sub-resource). The extension never writes clients or sites, so `edit:customers` is not required.
 
 If you'd rather not enumerate scopes, the extension's default of `all` also works.
+
+`get_ticket` and `mirror_case` also read and write the ticket's External Links. HaloPSA does not document which scope covers them, so keep the default `all` for case mirroring: the permissions of the API application then decide.
+
+For `mirror_case`, and `create_ticket` with an `external_reference`, the agent and role of the API application must be able to view the tickets it creates, not only add them. Otherwise a request that HaloPSA refused can lead to a second ticket when it is sent again; see [When HaloPSA refuses a new ticket](#when-halopsa-refuses-a-new-ticket).
 
 Copy the **Client ID** and **Client Secret** — you will need them in the next step. Refer to HaloPSA's own product documentation for the current UI path; the labels above may differ slightly across HaloPSA versions.
 
@@ -43,12 +47,19 @@ In **Extensions → ext-halopsa → Configuration**, fill in:
 | `client_secret` | A reference to the secret created in step 3, e.g. `hive://secret/halopsa-client-secret` |
 | `tenant` | (optional) Tenant identifier — only needed on shared-auth hosted deployments |
 | `scope` | (optional) OAuth2 scopes (space-separated). Defaults to `all`. |
+| `default_company` | (optional) The HaloPSA client of a new ticket of `mirror_case` when the request has no `company`: exact name or id. |
+| `default_ticket_type` | (optional) The ticket type of a new ticket of `mirror_case` when the request has no `ticket_type`. Empty: HaloPSA chooses. |
+| `reference_label` | (optional) Start of the external reference of a mirrored case. Defaults to `LimaCharlie`. Give each organization that shares a HaloPSA server its own. |
+| `mirror_subject_prefix` | (optional) Start of a mirrored ticket's summary. Defaults to `LimaCharlie Case`. |
+| `mirror_status_map` | (optional) Which ticket status each case status becomes, by name or id, such as `{"new": "New", "in_progress": "In Progress", "resolved": "Resolved", "closed": "Closed"}`. No default: a status that is not listed leaves the ticket's status alone. |
+| `mirror_priority_map` | (optional) Which ticket priority each case severity (`critical`, `high`, `medium`, `low`, `info`) becomes, by name or id. No default, as above. |
+| `mirror_customer_visible` | (optional) `true` lets the customer read the case's text and conclusion. By default they are private notes. |
 
 The configuration is validated at save time against `instance_url`, `client_id`, and `client_secret`. If the OAuth2 token cannot be obtained, requests will surface a `401` from the upstream HaloPSA API.
 
 ## Actions
 
-The extension exposes six actions, all accepting a JSON request body when invoked from a D&R rule via `extension request`.
+The extension exposes eight actions, all accepting a JSON request body when invoked from a D&R rule via `extension request`.
 
 ### `create_ticket`
 
@@ -73,8 +84,9 @@ Open a new ticket. Only `summary` is required.
 | `asset_ids` | list of int | Asset ids to attach. |
 | `customfields` | list of object | Each entry `{name\|id, value}`. |
 | `extra` | object | Raw HaloPSA ticket fields to merge into the request — escape hatch for fields not modeled above. |
+| `external_reference` | string | What the ticket is about, such as the id of a detection: letters, digits, spaces and `. _ : / # @ + = -`, at most 100 characters. When a ticket with this reference exists, it is returned and nothing is created. |
 
-Returns the created ticket, including its assigned `id`.
+Returns the created ticket, including its assigned `id`. With `external_reference`, the answer has `created` (`true` or `false`), `ticket_id` and the `ticket`, so a repeated request does not create a second ticket.
 
 ### `update_ticket`
 
@@ -155,6 +167,58 @@ Resolve a HaloPSA client or site id from a name. Useful as plumbing for AI agent
 
 Returns `{ "record_count": N, "clients": [...] }` or `{ "record_count": N, "sites": [...] }` depending on `type`.
 
+### `get_ticket`
+
+Read one ticket by its id or by its external reference. It only reads.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | The id of the ticket. |
+| `external_reference` | string | The external reference given when the ticket was created. For the ticket of a mirrored case it is `<reference_label>:<case id>`. |
+
+One of the two is required. The answer has `found`. When it is `true`, it also has `ticket_id`, the `ticket`, `case_id` (the case the ticket belongs to, or empty) and `case_status` (the case status that the ticket's status means according to `mirror_status_map`). When the last two can't be told, they are left out and `warnings` says why. A deleted ticket is not found.
+
+### `mirror_case`
+
+Create a ticket for a LimaCharlie Case, or update the one that exists.
+
+!!! warning "Not tried on a real HaloPSA server yet"
+    Case mirroring follows HaloPSA's documentation. Start with a test ticket.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `case_id` | string | **Required.** The id of the case. |
+| `case_number` | int | The number of the case, shown in the ticket's summary. |
+| `status` | enum | `new`, `in_progress`, `resolved` or `closed`. `mirror_status_map` gives the ticket status. |
+| `severity` | enum | `critical`, `high`, `medium`, `low` or `info`. `mirror_priority_map` gives the ticket priority. |
+| `classification` | string | Such as `true_positive`. |
+| `summary` | string | The first line becomes the ticket's summary, and the whole text goes into a note once. Without it, an existing ticket keeps its summary. |
+| `conclusion` | string | Added to the ticket once. |
+| `assignees`, `tags` | string list | Listed in the note. |
+| `company` | string | The HaloPSA client of a new ticket, by exact name or id. Defaults to `default_company`. |
+| `ticket_type` | string | The ticket type of a new ticket. Defaults to `default_ticket_type`. |
+| `sync_note` | string | A private note, added each time it is given. |
+| `extra` | object | More ticket fields, with the names of the HaloPSA API. They replace the values of the other fields. Text set here in `details` or `summary` is visible to your customer. |
+
+- An External Link in HaloPSA holds the case's id, so repeated calls work on the same ticket, also after a lost answer. Nothing has to be set up in HaloPSA for it.
+- An update writes only what is different: the summary, and the status and priority when the configuration maps them.
+- The ticket's summary has the first line of the case's summary, and a customer who can see the ticket can read it, whatever `mirror_customer_visible` says.
+- The answer has `created`, `updated`, `ticket_id`, the `ticket`, `case_id` and `case_status`. What could not be done after the ticket was written, such as a note, is in `warnings`, and the next call adds it.
+- Clients, ticket types, statuses and priorities are given by exact name or id. A name that matches nothing, or more than one, is an error before anything is written.
+- HaloPSA has no unique field, so two first calls for one case at the same moment can both create a ticket. The later one then answers with an error that names both.
+- When an error says that the outcome is not known, check in HaloPSA before you send the request again.
+
+#### When HaloPSA refuses a new ticket
+
+When HaloPSA refuses to create a ticket of `mirror_case`, or of `create_ticket` with an `external_reference`, it does not say that nothing was saved. So the extension looks for the ticket by its external link and among the 100 newest tickets:
+
+- **No ticket found:** the error starts with HaloPSA's own words and says that no new ticket was found. Correct what it names and send the request again.
+- **A ticket found, or the search failed:** the error says which ticket it is or what could not be checked. Check in HaloPSA before you send the request again. The search also counts as failed when the API application sees no tickets at all, as on a brand-new HaloPSA.
+
+This search relies on the API application being able to view the tickets it creates.
+
+The [`halopsa-tickets` starter](#workflows) of Workflows calls `mirror_case` and `get_ticket` for you. Don't also call `mirror_case` from a D&R rule for the same cases.
+
 ## Detection & Response
 
 Example response action that opens a HaloPSA ticket for a detection:
@@ -192,6 +256,11 @@ To append triage findings on an existing ticket (for example from a Playbook or 
     timetaken: 1
     outcome: '{{ "Note" }}'
 ```
+
+## Workflows
+
+The `halopsa-tickets` starter of [Workflows](../../../3-detection-response/workflows/projects.md#keep-cases-and-tickets-together)
+keeps a case and its HaloPSA ticket together, in both directions.
 
 ## Notes
 
