@@ -13,7 +13,7 @@ The following response action returns a list of all users in your Organization.
   extension action: run
   extension name: ext-cloud-cli
   extension request:
-    cloud: '{{ "sdm" }}'
+    tool: '{{ "sdm" }}'
     command_line: '{{ "admin users list" }}'
     credentials: '{{ "hive://secret/secret-name" }}'
 ```

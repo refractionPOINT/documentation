@@ -76,13 +76,15 @@ Not checked: workloads and RBAC inside AKS clusters.
 | Grant | Unlocks | Preflight check |
 |---|---|---|
 | **Key Vault Reader** RBAC role (RBAC vaults), or **Secret permissions: List** (legacy access-policy vaults) | Enabled secret-version expiration metadata. No secret values are read | `keyvault_secret_metadata` (one representative vault) |
-| **Policy.Read.All** (application) | Conditional Access policy posture | *(collected during the sweep)* |
+| **Policy.Read.All** (application) | Conditional Access policy posture and the Entra tenant policy settings | `graph_tenant_policy` |
 | **AuditLog.Read.All** (application) | Two things: last-sign-in / dormancy enrichment on identities, and each identity's **MFA-registration state** (whether the user is MFA-registered / MFA-capable, from the authentication-methods registration report). **Requires an Entra ID P1 or P2 licence** — without the licence the reports are unavailable regardless of consent | `signin_activity` covers the sign-in half only |
-| **RoleManagement.Read.Directory** (application) | Directory role assignments and PIM eligibility | *(collected during the sweep)* |
-| **Application.Read.All** (application) | Fuller app-registration / service-principal credential detail | *(collected during the sweep)* |
-| **AdministrativeUnit.Read.All** (application) | Administrative-unit scoping | *(collected during the sweep)* |
+| **RoleManagement.Read.Directory** (application) | Directory role assignments and PIM eligibility | `graph_pim` |
+| **Application.Read.All** (application) | Fuller app-registration / service-principal credential detail | `graph_applications` |
+| **AdministrativeUnit.Read.All** (application) | Administrative-unit scoping | `graph_admin_units` |
 | **AgentIdentity.Read.All** (application) | Source-asserted AI-agent identities in the directory | *(collected during the sweep)* |
 | *(covered by Reader)* | Defender for Cloud vulnerability assessments via Azure Resource Graph — **server** VMs and **container registry images** | `defender_vuln` |
+| **AcrPull** RBAC role on each registry | Inventory of the repositories and image digests in Azure Container Registry. Reader alone lists only the registries | `container_registry` (one representative registry) |
+| **Management Group Reader** (or **Reader**) RBAC role on the tenant root management group | The management-group hierarchy and the role assignments inherited from it. Reader on a subscription does not cover it. **Reader** at the root also brings every subscription in the tenant into the sweep | `management_groups` |
 
 A denied Graph permission 403s only its own collector — that surface goes
 unobserved while everything else still collects.
@@ -104,9 +106,9 @@ unobserved while everything else still collects.
     one finding however many tags point at it — the same shape we use for
     Amazon ECR and GCP Artifact Registry. Two limits are worth knowing:
 
-    - **Images are not inventoried yet.** An affected image is a finding
-      subject, not an entry in Inventory or the topology, and nothing links it
-      to the workloads that run it.
+    - **Images are not linked to the workloads that run them.** Repositories and
+      image digests are in Inventory when the app also holds **AcrPull** on the
+      registry, but nothing links an image to the Azure workload running it.
     - **Very large registries are skipped whole, not truncated.** A subscription
       whose registries hold more scan results than our per-subscription
       ingestion budget reports **none** of them rather than an arbitrary
@@ -274,20 +276,30 @@ preset, or **Custom interval** for a duration of your own).
 limacharlie cloudsec provider test --input-file provider.yaml
 ```
 
-The report opens with the `config` and `credential` checks common to every
-provider, [documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first);
-the Azure-specific checks follow.
+The report opens with the `config` check, and lists the `credential` check only
+when it fails. Both are common to every provider and
+[documented once in Provider Setup](index.md#the-two-checks-every-provider-reports-first).
+The Azure-specific checks follow.
 
 | Check | Required | Meaning if it fails |
 |---|:--:|---|
-| `microsoft_cloud` | ✅ | The tenant is in a different Microsoft cloud than the record's `microsoft_cloud` (a GCC High tenant saved as Commercial, for example). The message names the value to set. Required on a confirmed mismatch; if Microsoft's metadata cannot be read, it fails as optional and the test continues. See [Microsoft US Government clouds](microsoft-government-clouds.md#what-the-connection-test-says). |
-| `auth` | ✅ | The client ID/secret pair was rejected, or the secret expired. |
+| `microsoft_cloud` | — | Reported only when the tenant's Microsoft cloud could not be confirmed, or when a GCC tenant is saved as Commercial. The test continues. See [Microsoft US Government clouds](microsoft-government-clouds.md#what-the-connection-test-says). |
+| `auth` | ✅ | The client ID/secret pair was rejected, or the secret expired. It also fails when the tenant is in a different Microsoft cloud than the record's `microsoft_cloud` (a GCC High tenant saved as Commercial, for example). The message then names the value to set. |
 | `arm_reader` | ✅ | Reader is not assigned on the configured subscription — no resource inventory. |
 | `graph_directory` | ✅ | `Directory.Read.All` not consented — no identity inventory. |
 | `subscriptions` | — | Subscription fan-out disabled; only the configured subscription is swept. |
 | `keyvault_secret_metadata` | — | Secret metadata is unavailable on the representative vault; expiry stays unassessed. No discovered vault leaves permission unverified. |
 | `defender_vuln` | — | Workload **and container image** vulnerability findings unavailable — both are rows in the same Resource Graph table behind the same grant, so one check covers both. |
+| `container_registry` | — | Azure Container Registry inventory unavailable. If the message asks for **AcrPull**, only the repositories and images are missing. |
+| `management_groups` | — | The management-group hierarchy is unreadable, so role assignments inherited from management groups are not seen and effective access is a lower bound. Expected until you grant the [optional role](#optional-permissions) on the root management group. |
+| `aks_clusters` | — | AKS cluster posture unavailable. Reader covers it, so check for a narrowed custom role. |
+| `authorization_constraints` | — | Azure deny assignments are unreadable, so access that a deny may block is reported as possible. |
+| `resource_pim` | — | Eligible and temporary Azure resource roles unavailable (usually a missing Entra ID P2 or Entra ID Governance licence). |
 | `signin_activity` | — | Last-sign-in and dormancy enrichment unavailable (usually a missing Entra ID P1/P2 licence). |
+
+An Azure connection also reports the other `graph_*` checks, `m365_entra-ext`,
+`m365_intune`, `m365_m365-org`, `m365_sharepoint` and `intune_devices`. All are
+optional. They are explained in the [Entra ID check table](entra.md#verify).
 
 ## Troubleshooting
 

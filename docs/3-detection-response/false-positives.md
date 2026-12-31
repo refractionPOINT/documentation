@@ -316,7 +316,8 @@ value: web-server-2
         Key:          "suppress-known-app",
     })
     enabled := false
-    hc.Add(limacharlie.HiveArgs{
+    // Update without Data changes the metadata only.
+    if _, err := hc.Update(limacharlie.HiveArgs{
         HiveName:     "fp",
         PartitionKey: org.GetOID(),
         Key:          "suppress-known-app",
@@ -324,7 +325,9 @@ value: web-server-2
         Tags:         existing.UsrMtd.Tags,
         Expiry:       &existing.UsrMtd.Expiry,
         Comment:      &existing.UsrMtd.Comment,
-    })
+    }); err != nil {
+        panic(err)
+    }
     ```
 
 === "CLI"

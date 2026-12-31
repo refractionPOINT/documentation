@@ -84,7 +84,7 @@ Generic passthrough to the Okta management API.
 | `method` | enum | `GET` (default), `POST`, `PUT`, `DELETE`. |
 | `path` | string | **Required.** Path relative to the org base (e.g. `api/v1/users/{id}/lifecycle/reactivate`) or a full `Link: rel="next"` URL. |
 | `query` | object | Query-string parameters. |
-| `headers` | object | Extra request headers. |
+| `headers` | object | Extra request headers. Only `Accept`, `Accept-Language`, `Content-Type`, `If-Match`, `If-None-Match`, `If-Modified-Since`, `Prefer` and `X-Request-Id` are accepted. |
 | `body` | object | JSON body for `POST`/`PUT`. |
 
 ### User investigation
@@ -156,7 +156,7 @@ Example response action that suspends the Okta user named in a detection:
   extension action: suspend_user
   extension name: ext-okta
   extension request:
-    user_id: '{{ .event/user_id }}'
+    user_id: '{{ .event.user_id }}'
 ```
 
 > **Wrap literal strings in `{{ "..." }}`.**
