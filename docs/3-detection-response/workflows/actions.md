@@ -921,6 +921,11 @@ For all three reads:
   workflow's identity.
 - `freshness` of the first two says when each source was last read, and `stale`
   whether that is too long ago.
+- A logon is what the machine reports, matched by the name of the account.
+  Somebody who controls the machine can make one up, also one with `confidence`
+  `authoritative`. `entity.activity@1` counts such machines and their detections
+  as the person's too. Ask for an [approval](requests.md#ask-for-an-approval) before you act on a person or
+  a machine because of a logon.
 - People outside the organization can choose names, accounts and hostnames. Use
   `ctx.printable` before you show them to a person, and don't let them decide
   alone.
